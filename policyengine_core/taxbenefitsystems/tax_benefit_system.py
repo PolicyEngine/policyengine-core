@@ -835,7 +835,16 @@ class TaxBenefitSystem:
                         period=periods.period(time_period),
                     )
         else:
-            reform_parameters = modifier_function(self.parameters)
+            parameters = self.parameters
+            try:
+                reform_parameters = modifier_function(parameters)
+            finally:
+                # The modifier may have changed the tree in place without
+                # ``update`` (assigning ``values_list``, say), so count a
+                # change, as ``mark_as_modified`` does (see
+                # ``ParameterNode._change_count``).
+                if isinstance(parameters, ParameterNode):
+                    parameters._change_count += 1
             if not isinstance(reform_parameters, ParameterNode):
                 return ValueError(
                     "modifier_function {} in module {} must return a ParameterNode".format(

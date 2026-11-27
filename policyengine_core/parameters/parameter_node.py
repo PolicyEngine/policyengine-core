@@ -130,6 +130,15 @@ class ParameterNode(AtInstantLike):
     parent: "ParameterNode" = None
     """The parent of the node, or None if the node is the root of the tree."""
 
+    _change_count: int = 0
+    """How many times a change below this node was recorded: each
+    ``mark_as_modified`` that reaches the node (``Parameter.update`` calls it,
+    and so do the scale and node equivalents) adds one, as does
+    ``TaxBenefitSystem.modify_parameters`` for the tree it passes on. A
+    read-only simulation compares its tree's count with the one it recorded
+    (see ``Simulation.make_read_only``). An edit that bypasses those, such as
+    assigning ``values_list`` or calling ``add_child`` directly, adds nothing."""
+
     def __init__(
         self,
         name: str = "",
@@ -391,6 +400,7 @@ class ParameterNode(AtInstantLike):
 
     def mark_as_modified(self):
         self.modified = True
+        self._change_count += 1
         if self.parent is not None:
             self.parent.mark_as_modified()
 

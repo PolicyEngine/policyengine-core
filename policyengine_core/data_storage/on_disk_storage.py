@@ -9,6 +9,7 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import (
     _period_from_storage_key,
     advance_sequence_past,
@@ -112,6 +113,10 @@ class OnDiskStorage:
     # Whether this storage writes only new files (see ``_path_to_write``).
     _detached = False
     _own_epoch = None
+    # Whether ``get`` returns, and ``put`` leaves, only non-writable arrays:
+    # set by ``make_read_only`` for a read-only simulation's holders (see
+    # ``Simulation.make_read_only``). A clone is not read-only.
+    read_only = False
 
     def __init__(
         self,
@@ -290,6 +295,17 @@ class OnDiskStorage:
         self._own_paths = {}
         return clone
 
+    def make_read_only(self) -> None:
+        """Make ``get`` return non-writable arrays from here on, and ``put``
+        mark the arrays it stores non-writable.
+
+        Each ``get`` reads its file into a new array, so writing into one in
+        place never changed the stored value; the flag makes that write raise
+        all the same, as it does for a read-only ``InMemoryStorage``. The
+        files themselves are left as they are.
+        """
+        self.read_only = True
+
     def _decode_file(self, file: str) -> ArrayLike:
         enum = self._enums.get(file)
         if enum is not None:
@@ -305,7 +321,10 @@ class OnDiskStorage:
         values = self._files.get(f"{branch_name}_{period}")
         if values is None:
             return None
-        return self._decode_file(values)
+        array = self._decode_file(values)
+        if self.read_only:
+            make_non_writable(array)
+        return array
 
     def has(self, period: Period, branch_name: str = "default") -> bool:
         """Whether a value is stored for ``period`` under ``branch_name``.
@@ -335,7 +354,8 @@ class OnDiskStorage:
         """Store ``value`` for ``period`` on ``branch_name``.
 
         ``derived`` and ``sequence_number`` are as in
-        :meth:`InMemoryStorage.put`.
+        :meth:`InMemoryStorage.put`. In a read-only storage ``value`` is
+        marked non-writable, as there.
         """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
@@ -345,6 +365,8 @@ class OnDiskStorage:
         # ``InMemoryStorage.put`` rejects. A month anchored mid-month, say,
         # would be stored under the key of the calendar month.
         check_storable(branch_name, period)
+        if self.read_only:
+            make_non_writable(value)
 
         filename = f"{branch_name}_{period}"
         path = self._path_to_write(filename)

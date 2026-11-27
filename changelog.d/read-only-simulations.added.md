@@ -1,0 +1,1 @@
+Added `Simulation.make_read_only()`: a read-only simulation still calculates and keeps new values, but refuses input, array, parameter and system changes with `ReadOnlySimulationError`, stores only non-writable arrays, and makes private branches that are never kept in its `branches`.

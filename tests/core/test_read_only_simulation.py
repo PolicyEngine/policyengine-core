@@ -173,6 +173,18 @@ REFUSED_OPERATIONS = [
         ),
         id="assign-tax_benefit_system",
     ),
+    pytest.param(
+        lambda simulation: delattr(simulation, "tax_benefit_system"),
+        id="delete-tax_benefit_system",
+    ),
+    pytest.param(
+        # The next calculation would delete the value (see
+        # ``purge_cache_of_invalid_values``).
+        lambda simulation: simulation.invalidate_cache_entry(
+            "salary", periods.period(PERIOD)
+        ),
+        id="invalidate_cache_entry",
+    ),
 ]
 
 
@@ -330,6 +342,55 @@ def test_the_first_read_of_an_array_shared_with_another_simulation_is_non_writab
 
     assert not income_tax.flags.writeable
     assert not branch.calculate("salary", PERIOD).flags.writeable
+
+
+def test_a_read_only_branch_keeps_its_values_when_its_parent_writes_in_place(
+    shared_system,
+):
+    parent = build_simulation(shared_system)
+    income_tax = np.array(parent.calculate("income_tax", PERIOD), copy=True)
+    branch = parent.get_branch("made_read_only_later")
+    branch.make_read_only()
+
+    # The parent is not read-only: a formula there could write into a value
+    # it stores, which the branch shared until it first read it.
+    parent.get_array("income_tax", PERIOD)[0] = -1.0
+
+    assert np.array_equal(branch.get_array("income_tax", PERIOD), income_tax)
+    assert np.array_equal(branch.calculate("income_tax", PERIOD), income_tax)
+
+
+# ----- Simulations that are not read-only ----- #
+
+
+def test_deleting_the_system_of_a_simulation_that_is_not_read_only_still_works(
+    shared_system,
+):
+    simulation = build_simulation(shared_system)
+
+    del simulation.tax_benefit_system
+
+    assert not hasattr(simulation, "tax_benefit_system")
+
+
+def test_a_parents_reform_leaves_a_read_only_branch_unchanged():
+    parent = build_simulation(CountryTaxBenefitSystem())
+    branch = parent.get_branch("own_system", clone_system=True)
+    for output in OUTPUTS:
+        branch.calculate(output, PERIOD)
+    branch.make_read_only()
+    branch_system = branch.tax_benefit_system
+    values_before = stored_values(branch)
+
+    parent.apply_reform(removal_basic_income)
+
+    assert branch.tax_benefit_system is branch_system
+    assert_same_values(values_before, stored_values(branch))
+    for output in OUTPUTS:
+        assert np.array_equal(
+            branch.calculate(output, PERIOD),
+            values_before[(output, "own_system", PERIOD)],
+        )
 
 
 # ----- Parameter changes ----- #

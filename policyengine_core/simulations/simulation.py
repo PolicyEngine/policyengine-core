@@ -816,6 +816,14 @@ class Simulation:
         refuse_on_read_only(self, "Assigning tax_benefit_system")
         self.__dict__["tax_benefit_system"] = system
 
+    @tax_benefit_system.deleter
+    def tax_benefit_system(self) -> None:
+        refuse_on_read_only(self, "Deleting tax_benefit_system")
+        try:
+            del self.__dict__["tax_benefit_system"]
+        except KeyError:
+            raise AttributeError("tax_benefit_system") from None
+
     def __init__(
         self,
         tax_benefit_system: "TaxBenefitSystem" = None,
@@ -999,16 +1007,21 @@ class Simulation:
         here on:
 
         - ``set_input`` and ``delete_arrays`` (on the simulation or one of its
-          holders), ``drop_computed_arrays``, ``apply_reform``, ``subsample``,
-          ``build_from_dataset``, ``build_from_populations`` and assigning
+          holders), ``drop_computed_arrays``, ``invalidate_cache_entry``,
+          ``apply_reform``, ``subsample``, ``build_from_dataset``,
+          ``build_from_populations`` and assigning or deleting
           ``tax_benefit_system`` raise ``ReadOnlySimulationError`` and change
-          nothing.
-        - Every array it stores is non-writable: those it holds now (marked in
-          place, so for anything else holding the same array object too, such
-          as an array given to ``set_input`` that was stored as it was given),
-          those it calculates, and those its disk storage reads back. Writing
-          into one in place, as a formula that modifies an array it read
-          would, raises numpy's ``ValueError``.
+          nothing. As a registered branch, it keeps what it holds when its
+          parent applies a reform.
+        - Every array it stores is non-writable: those it holds now, those it
+          calculates, and those its disk storage reads back. Writing into one
+          in place, as a formula that modifies an array it read would, raises
+          numpy's ``ValueError``. The flag is set on the array object itself,
+          so it holds for anything else holding the same object: an array
+          given to ``set_input`` that was stored as it was given, or another
+          simulation's array that a formula returned as it was. An array it
+          still shares with the simulation it was branched from is copied
+          first.
         - Its parameter tree is recorded with its change count (see
           ``ParameterNode._change_count``). Its next calculation, including
           one answered from what it holds, raises ``ReadOnlySimulationError``
@@ -1025,7 +1038,8 @@ class Simulation:
         parameters. Nothing else is made read-only: not a clone, and not a
         branch registered before this call (a reform simulation's
         ``baseline``, or one a formula made in an earlier calculation), which
-        ``get_branch`` still returns as it is.
+        ``get_branch`` still returns as it is. A pickled or deep-copied
+        read-only simulation is the same simulation, and stays read-only.
 
         Not detected:
 
@@ -1040,7 +1054,10 @@ class Simulation:
           ``put_in_cache``, or straight into its storage, which still store
           (non-writable) values, replacing what is stored;
         - the populations' structure arrays (IDs, memberships and roles),
-          which stay writable: clones and branches share them.
+          which stay writable: clones and branches share them;
+        - writes through a view of a stored array taken before this call, or
+          into an array object a formula returned as a view of another
+          simulation's writable array.
         """
         if self.read_only:
             return
@@ -1212,7 +1229,11 @@ class Simulation:
             for holder in population._holders.values():
                 holder._record_inputs(None)
         for branch in self.branches.values():
-            branch._invalidate_all_caches()
+            # A read-only branch keeps what it holds (see ``make_read_only``):
+            # if the change reached its parameters, its next calculation
+            # raises instead.
+            if not branch.read_only:
+                branch._invalidate_all_caches()
 
     def build_from_populations(self, populations: Dict[str, Population]) -> None:
         """This method of initialisation requires the populations to be pre-initialised.
@@ -1531,7 +1552,10 @@ class Simulation:
         ):
             self.input_variables = [name for name in input_variables if kept(name)]
         for branch in self.branches.values():
-            branch._bind_to_tax_benefit_system()
+            # Binding can drop a read-only branch's holders, and with them
+            # what it holds (see ``make_read_only``).
+            if not branch.read_only:
+                branch._bind_to_tax_benefit_system()
 
     def create_shortcuts(self) -> None:
         for _key, population in self.populations.items():
@@ -2767,6 +2791,17 @@ class Simulation:
             raise SpiralError(message, variable)
 
     def invalidate_cache_entry(self, variable: str, period: Period) -> None:
+        """Delete the value of ``variable`` for ``period`` once the running
+        calculation ends (see :meth:`purge_cache_of_invalid_values`).
+
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`). Core's own handling of a spiral, which is
+        part of a calculation, still invalidates values there.
+        """
+        refuse_on_read_only(self, "invalidate_cache_entry")
+        self._invalidate_cache_entry(variable, period)
+
+    def _invalidate_cache_entry(self, variable: str, period: Period) -> None:
         invalidated_caches = getattr(self, "invalidated_caches", None)
         if invalidated_caches is None:
             self.invalidated_caches = {(variable, period)}
@@ -2780,7 +2815,7 @@ class Simulation:
         # for deletion from the cache once the calculation ends.
         count = 0
         for frame in reversed(self.tracer.stack):
-            self.invalidate_cache_entry(frame["name"], frame["period"])
+            self._invalidate_cache_entry(frame["name"], frame["period"])
             if frame["name"] == variable:
                 count += 1
                 if count > self.max_spiral_loops:

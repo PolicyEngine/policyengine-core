@@ -128,10 +128,20 @@ class InMemoryStorage:
 
     def make_read_only(self) -> None:
         """Mark every array this storage holds non-writable, and every array
-        it stores or copies from here on (see ``put`` and ``get``)."""
+        it stores or copies from here on (see ``put`` and ``get``).
+
+        An array still shared with the storage this one was cloned from (see
+        ``clone``) is copied first: the other storage can write into its own
+        array in place, which would change what this one reads.
+        """
         self.read_only = True
-        for array in self._arrays.values():
+        shared = self._shared
+        for key, array in list(self._arrays.items()):
+            if key in shared:
+                array = self._arrays[key] = array.copy()
             make_non_writable(array)
+        # Nothing is shared any more (see ``_release_if_empty``).
+        self.__dict__.pop("_shared", None)
 
     def clone(self, share_arrays: bool = False) -> "InMemoryStorage":
         """Copy this storage.

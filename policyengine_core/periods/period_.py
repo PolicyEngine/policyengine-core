@@ -178,7 +178,11 @@ class Period(tuple):
 
     def get_subperiods(self, unit: str) -> List["Period"]:
         """
-        Return the list of all the periods of unit ``unit`` contained in self.
+        Partition this period into pieces of the given unit.
+
+        Year and month boundaries follow the original start date's
+        anniversaries. If an internal anniversary does not exist, the piece
+        spans multiple years or months. Day pieces include both endpoints.
 
         Examples:
 
@@ -200,19 +204,27 @@ class Period(tuple):
         if helpers.unit_weight(self.unit) < helpers.unit_weight(unit):
             raise ValueError("Cannot subdivide {0} into {1}".format(self.unit, unit))
 
-        if unit == config.YEAR:
-            return [self.this_year.offset(i, config.YEAR) for i in range(self.size)]
+        if self.size <= 0:
+            return []
 
-        if unit == config.MONTH:
-            return [
-                self.first_month.offset(i, config.MONTH)
-                for i in range(self.size_in_months)
-            ]
+        if unit in (config.YEAR, config.MONTH):
+            count = self.size if unit == config.YEAR else self.size_in_months
+            subperiods = []
+            start = self.start
+            size = 1
+            for _ in range(1, count):
+                next_start = start.offset(size, unit)
+                if next_start.day != start.day:
+                    size += 1
+                    continue
+                subperiods.append(start.period(unit, size))
+                start = next_start
+                size = 1
+            subperiods.append(start.period(unit, size))
+            return subperiods
 
         if unit == config.DAY:
-            return [
-                self.first_day.offset(i, config.DAY) for i in range(self.size_in_days)
-            ]
+            return [self.first_day.offset(i, config.DAY) for i in range(self.days)]
 
     def offset(self, offset: int, unit: str = None) -> "Period":
         """

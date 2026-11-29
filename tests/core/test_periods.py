@@ -234,3 +234,86 @@ def test_subperiods(test):
         assert subperiods[-1] == last
 
         check_subperiods(*test)
+
+
+def test_subperiods_keep_rolling_year_start():
+    years = period("year:2014-03:2").get_subperiods(YEAR)
+
+    assert (years[0].start, years[-1].stop, sum(year.days for year in years)) == (
+        Instant((2014, 3, 1)),
+        Instant((2016, 2, 29)),
+        731,
+    )
+
+
+@pytest.mark.parametrize(
+    "value, stop, length",
+    [
+        ("month:1900-01-02", Instant((1900, 2, 1)), 1),
+        ("year:1900-01-02", Instant((1901, 1, 1)), 12),
+    ],
+)
+def test_subperiods_keep_midmonth_start(value, stop, length):
+    months = period(value).get_subperiods(MONTH)
+
+    assert (months[0].start, months[-1].stop, len(months)) == (
+        Instant((1900, 1, 2)),
+        stop,
+        length,
+    )
+
+
+@pytest.mark.parametrize(
+    "value, stop, length",
+    [
+        ("month:1900-01-29", Instant((1900, 2, 28)), 31),
+        ("year:2012-02-29", Instant((2013, 2, 28)), 366),
+    ],
+)
+def test_subperiods_include_last_day(value, stop, length):
+    days = period(value).get_subperiods(DAY)
+
+    assert (days[-1].stop, len(days)) == (stop, length)
+
+
+@pytest.mark.parametrize(
+    "parent_unit, subperiod_unit",
+    [
+        (YEAR, YEAR),
+        (YEAR, MONTH),
+        (YEAR, DAY),
+        (MONTH, MONTH),
+        (MONTH, DAY),
+        (DAY, DAY),
+    ],
+)
+@pytest.mark.parametrize("size", [1, 2, 4])
+@pytest.mark.parametrize(
+    "start",
+    [
+        (1900, 1, 1),
+        (1900, 1, 2),
+        (1900, 1, 29),
+        (1900, 1, 30),
+        (1900, 1, 31),
+        (1900, 3, 1),
+        (1900, 3, 31),
+        (2012, 2, 29),
+        (2012, 12, 31),
+    ],
+)
+def test_subperiods_partition_parent(parent_unit, subperiod_unit, size, start):
+    parent = Instant(start).period(parent_unit, size)
+    pieces = parent.get_subperiods(subperiod_unit)
+
+    assert pieces[0].start == parent.start
+    assert pieces[-1].stop == parent.stop
+    assert all(piece.unit == subperiod_unit for piece in pieces)
+    assert all(
+        parent.start <= piece.start <= piece.stop <= parent.stop for piece in pieces
+    )
+    assert all(
+        left.stop.offset(1, DAY) == right.start
+        for left, right in zip(pieces, pieces[1:])
+    )
+    assert sum(piece.days for piece in pieces) == parent.days

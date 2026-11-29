@@ -1017,9 +1017,27 @@ def uprate_by_cadence(
 
     # Set a starting reference value to calculate against
     reference_value = parameter.get_at_instant(instant(first_date.date()))
+    rounding = meta.get("rounding")
+    carry_unrounded = (
+        isinstance(rounding, dict) and rounding.get("carry_unrounded") is True
+    )
+    explicit_values = (
+        sorted(parameter.values_list, key=lambda entry: entry.instant_str, reverse=True)
+        if carry_unrounded
+        else []
+    )
 
     # For each entry (corresponding to an enactment date) in the iteration list...
     for enactment_date in iterations:
+        enactment_instant = enactment_date.date().isoformat()
+        has_explicit_value = False
+        while explicit_values and explicit_values[-1].instant_str <= enactment_instant:
+            explicit = explicit_values.pop()
+            reference_value = explicit.value
+            has_explicit_value = explicit.instant_str == enactment_instant
+        if has_explicit_value:
+            continue
+
         # Calculate the start and end calculation dates
         start_calc_date: datetime = enactment_date - enactment_start_offset
         end_calc_date: datetime = enactment_date - enactment_end_offset
@@ -1040,19 +1058,17 @@ def uprate_by_cadence(
         difference = end_val / start_val
 
         # Uprate value
-        uprated_value = difference * reference_value
+        unrounded_value = difference * reference_value
+        published_value = unrounded_value
         if "rounding" in meta:
-            uprated_value = round_uprated_value(meta, uprated_value)
+            published_value = round_uprated_value(meta, unrounded_value)
 
         # Add uprated value to data list
         uprated_data.append(
-            ParameterAtInstant(
-                parameter.name, str(enactment_date.date()), data=uprated_value
-            )
+            ParameterAtInstant(parameter.name, enactment_instant, data=published_value)
         )
 
-        # Swap reference_value with new value
-        reference_value = uprated_value
+        reference_value = unrounded_value if carry_unrounded else published_value
 
     return uprated_data
 

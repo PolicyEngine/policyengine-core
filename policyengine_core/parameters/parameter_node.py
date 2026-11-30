@@ -93,6 +93,31 @@ def _clear_at_instant_caches_upward(node) -> None:
         node = getattr(node, "parent", None)
 
 
+def change_counting_node(parameters):
+    """The node whose ``_change_count`` counts the changes made in the tree
+    under ``parameters``.
+
+    ``mark_as_modified`` adds one to the count of every node it passes on its
+    way up the ``parent`` links, so the node at the top of those links counts
+    every change made below it. That is normally ``parameters`` itself. But a
+    shallow copy of a tree's top node (policyengine-us makes one for each
+    traced simulation) shares the original's children, whose ``parent`` is
+    still the original, so changes made through them are counted on the
+    original. This therefore goes up the ``parent`` links from one of
+    ``parameters``' children. It returns ``parameters`` itself when it has no
+    children, or is not a parameter node.
+    """
+    children = getattr(parameters, "children", None)
+    if not children:
+        return parameters
+    node = next(iter(children.values()))
+    visited = set()
+    while getattr(node, "parent", None) is not None and id(node) not in visited:
+        visited.add(id(node))
+        node = node.parent
+    return node
+
+
 class _AtInstantCache(dict):
     """A parameter node's nodes at instant, by instant.
 
@@ -135,8 +160,9 @@ class ParameterNode(AtInstantLike):
     ``mark_as_modified`` that reaches the node (``Parameter.update`` calls it,
     and so do the scale and node equivalents) adds one, as does
     ``TaxBenefitSystem.modify_parameters`` for the tree it passes on. A
-    read-only simulation compares its tree's count with the one it recorded
-    (see ``Simulation.make_read_only``). An edit that bypasses those, such as
+    read-only simulation compares its tree's count, on the node
+    ``change_counting_node`` finds, with the one it recorded (see
+    ``Simulation.make_read_only``). An edit that bypasses those, such as
     assigning ``values_list`` or calling ``add_child`` directly, adds nothing."""
 
     def __init__(

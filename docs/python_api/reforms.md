@@ -7,4 +7,6 @@ The `policyengine_core.reforms` module contains the definition for `Reform`, a c
 ```{eval-rst}
 .. autoclass:: policyengine_core.reforms.Reform
     :members:
+
+    .. automethod:: modify_parameters
 ```

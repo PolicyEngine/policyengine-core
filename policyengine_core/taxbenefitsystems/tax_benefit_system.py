@@ -795,25 +795,28 @@ class TaxBenefitSystem:
         run_tests(self, paths, options=dict(verbose=verbose))
 
     def modify_parameters(
-        self, modifier_function: Callable[[ParameterNode], ParameterNode]
+        self,
+        modifier_function: Callable[[ParameterNode], ParameterNode]
+        | dict[str, dict[str | int | Instant | Period, Any]],
     ) -> TaxBenefitSystem | ValueError:
-        """Make modifications on the parameters of the legislation.
+        """Modify this system's legislation parameters, including from a reform's ``apply()``.
 
-        Call this function in `apply()` if the reform asks for legislation parameter modifications.
+        A callback receives this system's current tree and may edit it in place
+        or return a replacement. An instance reform owns a clone with private
+        parameter values and metadata.
 
-        The modifier gets this system's own parameter tree, with every change
-        made to it so far, and may change it in place. A reform built with
-        ``Reform(baseline)`` holds a clone of the baseline's tree, so its changes
-        stay out of the baseline. A clone shares nested metadata and list values
-        with what it was cloned from, so a modifier replaces those rather than
-        editing them.
-
-        This system and its tree read as the changes left them, however the
-        modifier made them: every node cached at an instant is dropped once it
-        finishes, even if it raises. Edits it made before raising stay.
+        This method clears cached reads when the call exits, including when it
+        raises. During a callback, reads can still return cached values after a
+        direct edit. Edits made before an error remain in the tree.
 
         Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
+            modifier_function: A callable taking and returning a
+                :class:`.ParameterNode`, or a dict mapping parameter paths
+                (such as ``tax[1].rate``) to dicts of periods and values.
+
+        Returns:
+            This system on success, or a ``ValueError`` object if a callable
+            returns something other than a parameter tree.
         """
         parameters = self.parameters
         reform_parameters = parameters
@@ -829,22 +832,26 @@ class TaxBenefitSystem:
             else:
                 reform_parameters = modifier_function(parameters)
                 if not isinstance(reform_parameters, ParameterNode):
+                    modifier_type = type(modifier_function)
+                    name = getattr(
+                        modifier_function, "__name__", modifier_type.__name__
+                    )
+                    module = getattr(
+                        modifier_function, "__module__", modifier_type.__module__
+                    )
                     return ValueError(
-                        "modifier_function {} in module {} must return a ParameterNode".format(
-                            modifier_function.__name__,
-                            modifier_function.__module__,
-                        )
+                        f"modifier_function {name} in module {module} must return a ParameterNode"
                     )
                 self.parameters = reform_parameters
         finally:
             self._parameters_at_instant_cache = {}
             if parameters is not None:
-                parameters.clear_descendant_caches()
+                ParameterNode.clear_descendant_caches(parameters)
             if (
                 isinstance(reform_parameters, ParameterNode)
                 and reform_parameters is not parameters
             ):
-                reform_parameters.clear_descendant_caches()
+                ParameterNode.clear_descendant_caches(reform_parameters)
         return self
 
     def add_modelled_policy_metadata(self):

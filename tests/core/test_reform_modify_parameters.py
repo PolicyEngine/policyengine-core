@@ -15,6 +15,8 @@ Both paths now run ``TaxBenefitSystem.modify_parameters``. See #618.
 """
 
 import copy
+from functools import partial
+from typing import get_args, get_origin, get_type_hints
 
 import pytest
 
@@ -181,6 +183,37 @@ def test_dict_form_clears_what_an_update_under_a_bracket_leaves_behind():
 
     assert system.get_parameters_at_instant("2016-01-01").tax.rates == [0.1, 0.9]
     assert system.parameters("2016-01-01").tax.rates == [0.1, 0.9]
+
+
+def test_dict_form_keeps_bracket_edit_when_a_later_path_raises():
+    system = new_system()
+    warm(system)
+
+    with pytest.raises(ValueError, match="Could not find the parameter missing"):
+        system.modify_parameters(
+            {"tax[1].rate": {"year:2016:1": 0.9}, "missing": {"year:2016:1": 1}}
+        )
+
+    assert system.get_parameters_at_instant("2016-01-01").tax.rates == [0.1, 0.9]
+    assert system.parameters("2016-01-01").tax.rates == [0.1, 0.9]
+
+
+@pytest.mark.parametrize("name", ["clear_descendant_caches", "get_descendants"])
+@pytest.mark.parametrize("replace", [False, True], ids=["same tree", "replacement"])
+def test_a_child_name_cannot_shadow_cache_invalidation(name, replace):
+    system = new_system()
+    system.parameters.add_child(name, ParameterNode(data={"leaf": {"2015-01-01": 1}}))
+    system.get_parameters_at_instant("2020-01-01")
+
+    def modify(root):
+        if replace:
+            root = copy.deepcopy(root)
+        root.benefit.amount.values_list[0].value = 20
+        return root
+
+    assert system.modify_parameters(modify) is system
+    assert system.get_parameters_at_instant("2020-01-01").benefit.amount == 20
+    assert system.parameters("2020-01-01")[name].leaf == 1
 
 
 @BOTH_PATHS
@@ -399,7 +432,8 @@ def test_a_reform_hands_its_modifier_the_tree_it_already_holds(monkeypatch):
 
 
 @BOTH_PATHS
-def test_a_modifier_that_returns_no_tree_keeps_its_edits(run):
+@pytest.mark.parametrize("wrap", [False, True], ids=["function", "partial"])
+def test_a_modifier_that_returns_no_tree_keeps_its_edits(run, wrap):
     """It still gets ``ValueError`` back rather than raised: see #618."""
     results = []
 
@@ -409,7 +443,7 @@ def test_a_modifier_that_returns_no_tree_keeps_its_edits(run):
     class returns_nothing(Reform):
         def apply(self):
             warm(self)
-            results.append(self.modify_parameters(modify))
+            results.append(self.modify_parameters(partial(modify) if wrap else modify))
 
     system = new_system()
     warm(system)
@@ -417,6 +451,8 @@ def test_a_modifier_that_returns_no_tree_keeps_its_edits(run):
     reformed = run(returns_nothing, system)
 
     assert type(results[0]) is ValueError
+    if wrap:
+        assert "partial in module functools" in str(results[0])
     assert reformed.get_parameters_at_instant("2020-01-01").benefit.amount == -1
 
 
@@ -436,6 +472,11 @@ def test_modify_parameters_returns_the_system_it_ran_on(run, change):
     run(records, new_system())
 
     assert results[0][0] is results[0][1]
+
+
+def test_modify_parameters_type_includes_dict_form():
+    forms = get_type_hints(Reform.modify_parameters)["modifier_function"]
+    assert any(get_origin(form) is dict for form in get_args(forms))
 
 
 def test_a_reform_instance_takes_the_dict_form():
@@ -475,28 +516,35 @@ def test_a_reform_leaves_its_baseline_and_the_baselines_caches_alone():
         )
         return parameters
 
-    edits_the_tree(system)
+    reformed = edits_the_tree(system)
+
+    assert reformed.parameters.tax.brackets[0].parent is reformed.parameters.tax
 
     assert_keeps_its_cached_nodes(cached)
     assert system.get_parameters_at_instant(INSTANT) is at_instant
     assert read(system.parameters.clone(), INSTANT) == expected
 
 
-def test_replacing_metadata_and_list_values_stays_out_of_the_baseline():
-    """A clone shares nested metadata and list values with what it was cloned
-    from, so a modifier replaces them. Editing one in place, which the deep copy
-    allowed, would reach the baseline: see ``modify_parameters``."""
+@pytest.mark.parametrize("mutate", [False, True], ids=["replace", "mutate"])
+def test_editing_metadata_and_list_values_stays_out_of_the_baseline(mutate):
     system = new_system()
     system.parameters.add_child(
         "sources", ParameterNode(data={"list": {"2015-01-01": ["salary"]}})
     )
 
+    warm(system)
+    cached = system.get_parameters_at_instant(INSTANT)
+
     def modify(parameters):
         amount = parameters.benefit.amount
-        amount.metadata["reference"] = [*amount.metadata["reference"], "new"]
-        amount.metadata["new"] = True
         entry = parameters.sources.list.values_list[0]
-        entry.value = [*entry.value, "pension"]
+        if mutate:
+            amount.metadata["reference"].append("new")
+            entry.value.append("pension")
+        else:
+            amount.metadata["reference"] = [*amount.metadata["reference"], "new"]
+            entry.value = [*entry.value, "pension"]
+        amount.metadata["new"] = True
         return parameters
 
     class replaces(Reform):
@@ -508,6 +556,7 @@ def test_replacing_metadata_and_list_values_stays_out_of_the_baseline():
     assert reformed.parameters.sources.list(INSTANT) == ["salary", "pension"]
     assert len(reformed.parameters.benefit.amount.metadata["reference"]) == 2
     assert system.parameters.sources.list(INSTANT) == ["salary"]
+    assert cached.sources.list == ["salary"]
     assert len(system.parameters.benefit.amount.metadata["reference"]) == 1
     assert "new" not in system.parameters.benefit.amount.metadata
 

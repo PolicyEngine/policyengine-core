@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from typing import Union, TYPE_CHECKING
 
 from policyengine_core.parameters import ParameterNode, Parameter
@@ -76,6 +77,19 @@ def _update_start_instant(update_kwargs: dict):
     return instant_("0001-01-01")
 
 
+def _copy_parameter_payloads(root: ParameterNode) -> None:
+    """Detach the mutable payloads shared by a parameter clone and its baseline."""
+    memo = {}
+    for item in ParameterNode._iter_subtree(root):
+        if item.metadata:
+            item.metadata = copy.deepcopy(item.metadata, memo)
+        if isinstance(item, Parameter):
+            for entry in item.values_list:
+                if entry.metadata:
+                    entry.metadata = copy.deepcopy(entry.metadata, memo)
+                entry.value = copy.deepcopy(entry.value, memo)
+
+
 class Reform(TaxBenefitSystem):
     """A modified TaxBenefitSystem
 
@@ -122,11 +136,10 @@ class Reform(TaxBenefitSystem):
         """
         super().__init__(baseline.entities)
         self.baseline = baseline
-        # Clone the parameter tree so in-place mutations inside ``apply()``
-        # (``modify_parameters(...)`` or ``self.parameters.path.update(...)``)
-        # don't leak into the baseline (bug C4).
+        # Give apply() its own tree and mutable parameter data.
         if baseline.parameters is not None:
             self.parameters = baseline.parameters.clone()
+            _copy_parameter_payloads(self.parameters)
         else:
             self.parameters = None
         # Use a fresh at-instant cache so reform mutations aren't shadowed

@@ -235,6 +235,17 @@ class ParameterNode(AtInstantLike):
         if self.parent is not None:
             self.parent.clear_parent_cache()
 
+    def _iter_subtree(self):
+        """Yield this node and all parameters, scales and brackets below it."""
+        pending = [self]
+        while pending:
+            item = pending.pop()
+            yield item
+            if isinstance(item, ParameterNode):
+                pending.extend(item.children.values())
+            elif isinstance(item, parameters.ParameterScale):
+                pending.extend(item.brackets)
+
     def clear_descendant_caches(self) -> None:
         """Drop the nodes at instant cached by this node and every node below it.
 
@@ -243,10 +254,9 @@ class ParameterNode(AtInstantLike):
         behind: a change to ``values_list``, a scale's ``brackets`` or
         ``children``.
         """
-        self._at_instant_cache.clear()
-        for descendant in self.get_descendants():
-            if isinstance(descendant, ParameterNode):
-                descendant._at_instant_cache.clear()
+        for item in ParameterNode._iter_subtree(self):
+            if isinstance(item, ParameterNode):
+                item._at_instant_cache.clear()
 
     def mark_as_modified(self):
         self.modified = True

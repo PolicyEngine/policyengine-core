@@ -1,27 +1,16 @@
-"""Properties of ``modify_parameters``.
+"""Properties of ``modify_parameters`` on generated edits and reads.
 
-For any baseline read at any instants, and any reform whose ``apply()`` edits
-the tree directly, reads it, calls modifiers ending in any way and uses the dict
-form, on either path a reform runs:
+* Fresh reads after the last modifier match a tree given the same edits
+  without warming its caches. This also holds when the modifier raises.
+* Both reform paths leave the same tree for edits independent of cached reads
+  and parent links.
+* A reform instance leaves the generated baseline and its caches unchanged.
+* One modifier makes the same edits as two when their edits are independent
+  of intermediate reads and parent links. Reads between calls see prior edits.
+* One modifier on a cold baseline matches the former deep copy for the
+  generated edits.
 
-* Fresh reads: once ``modify_parameters`` has run last, the system, its tree and
-  each bracket read as a tree never read at all, given the same edits. That
-  holds for a modifier that raises as well.
-* The two paths agree: an instance and ``apply_reform_set`` leave the same tree.
-* The baseline stays put: an instance changes nothing in its baseline, its
-  values, its metadata or the nodes it has cached.
-* Composition: two modifiers do what one modifier making both sets of edits does.
-* Differential: for one modifier on a baseline never read, the tree matches what
-  the deep copy in ``Reform.modify_parameters`` used to leave. Only this case
-  can match: the deep copy threw away earlier steps, and read stale values.
-
-Two things are outside these properties, both on purpose. A direct edit to a tree
-already read, with no ``modify_parameters`` after it, can read stale: #621 is
-where that gets settled. A modifier that edits nested metadata or a list value in
-place reaches the baseline, as ``modify_parameters`` documents: the edits here
-replace top-level metadata keys only, and the tree has no list values.
-
-Examples are in ``test_reform_modify_parameters.py``.
+See #621 for cache behavior after direct edits without a modifier call.
 """
 
 import copy
@@ -174,14 +163,61 @@ def test_a_reform_instance_changes_nothing_in_its_baseline(instants, steps, rais
 @settings(**_SETTINGS)
 @given(instants=WARMED, first=EDIT_LISTS, second=EDIT_LISTS, run=PATHS)
 def test_two_modifiers_make_the_edits_of_one(instants, first, second, run):
-    apart = run(
-        warmed_system(instants),
-        [("modify", first, "same tree"), ("modify", second, "same tree")],
-    )
+    expected_after_first = system_reads(never_read([("modify", first, "same tree")]))
+
+    class two_modifiers(Reform):
+        def apply(self):
+            self.modify_parameters(modifier(first))
+            assert system_reads(self) == expected_after_first
+            self.modify_parameters(modifier(second))
+
+    system = warmed_system(instants)
+    if run is run_as_instance:
+        apart = two_modifiers(system)
+    else:
+        system.apply_reform_set(two_modifiers)
+        apart = system
     together = run(warmed_system(instants), [("modify", first + second, "same tree")])
 
     assert snapshot(apart.parameters) == snapshot(together.parameters)
     assert system_reads(apart) == system_reads(together)
+
+
+def test_read_dependent_edits_see_the_cache_until_a_modifier_finishes():
+    instant = "2020-01-01"
+    reads_inside_modifier = []
+
+    def assign(root):
+        root.benefit.amount.values_list[0].value = 20
+        return root
+
+    def double(root):
+        amount = root(instant).benefit.amount
+        reads_inside_modifier.append(amount)
+        root.benefit.amount.values_list[0].value = 2 * amount
+        return root
+
+    def combined(root):
+        return double(assign(root))
+
+    class combines(Reform):
+        def apply(self):
+            self.modify_parameters(combined)
+
+    separate = warmed_system([instant])
+    separate.modify_parameters(assign)
+    assert separate.parameters(instant).benefit.amount == 20
+    separate.modify_parameters(double)
+    assert separate.get_parameters_at_instant(instant).benefit.amount == 40
+
+    in_place = warmed_system([instant])
+    assert in_place.parameters(instant).benefit.amount == 140
+    in_place.apply_reform_set(combines)
+    assert in_place.get_parameters_at_instant(instant).benefit.amount == 280
+
+    instance = combines(warmed_system([instant]))
+    assert instance.get_parameters_at_instant(instant).benefit.amount == 40
+    assert reads_inside_modifier == [20, 140, 20]
 
 
 class DeepCopyingReform(Reform):

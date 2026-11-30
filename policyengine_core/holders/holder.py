@@ -470,10 +470,11 @@ class Holder:
         branch_name: str = "default",
         derived_only: bool = False,
     ) -> None:
-        """
-        Remove the value stored for exactly ``period`` under ``branch_name``, leaving the periods it contains (unlike ``delete_arrays``).
+        """Remove the value stored for exactly ``period`` under ``branch_name``.
 
-        With ``derived_only``, remove it only if the simulation calculated it (see ``put_in_cache``): an input stored there stays.
+        Leave contained periods in storage. Deleting an input invalidates
+        deferred and temporary results. With ``derived_only=True``, clear
+        only calculated values and keep inputs.
         """
         simulation = getattr(self, "simulation", None)
         user_input_keys = (

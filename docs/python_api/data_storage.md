@@ -4,12 +4,14 @@ The `policyengine_core.data_storage` module contains the classes that are used t
 
 Both storage classes provide `delete_exact(period, branch_name, derived_only)`
 to remove a single stored period, leaving contained periods in place.
-With `derived_only=True`, an input at that key remains stored; this is
-used to discard provisional results from cut period recursions. Exact holder
-deletion also evicts the corresponding fast-cache entry and storage sequence
-metadata. An explicit invalidation remains owned by its simulation: a parent's
-cleanup discards only a descendant's cut-derived values, leaving its explicit
-invalidation pending even when both refer to the same key.
+The scheduler uses `derived_only=True` to remove cut-derived results and keep
+inputs. `Holder.delete_array` also clears the matching fast-cache entry and
+storage sequence metadata. Deleting an input invalidates deferred and temporary
+results.
+
+Each simulation keeps its own explicit invalidations. A parent can clear a
+descendant's cut-derived values while the descendant's explicit invalidation
+stays pending, even when both refer to the same key.
 
 The period-recursion scheduler's temporary results are discarded after input
 writes or computed-value invalidation. Retried calculations retain foreign

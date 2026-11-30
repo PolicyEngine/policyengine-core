@@ -2373,8 +2373,14 @@ class Simulation:
             return
         for _name, _period in invalidated_caches:
             holder = self.get_holder(_name)
-            # Part of a calculation, so a read-only simulation runs it too.
-            holder._delete_arrays(_period)
+            # Part of a calculation, so a read-only simulation runs it too,
+            # through the holder's method that does not refuse. A holder that
+            # is not core's (a test's stand-in, say) may only have the public
+            # one.
+            delete_arrays = getattr(holder, "_delete_arrays", None)
+            if delete_arrays is None:
+                delete_arrays = holder.delete_arrays
+            delete_arrays(_period)
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()

@@ -10,7 +10,8 @@
 # broke it on 2026-10-27, which this job would have shown on the PR.
 #
 # A file policyengine-us renames or removes is skipped with a warning, so keep
-# the list in step when that happens.
+# the list in step when that happens. A `deselect <path>::<test>` line leaves
+# one test of a listed file out.
 policyengine_us/tests/core/test_social_security_input_state_machine.py
 policyengine_us/tests/core/test_social_security_real_core.py
 policyengine_us/tests/core/test_loss_ald_extraction_parity.py
@@ -23,4 +24,7 @@ policyengine_us/tests/test_parameter_scale_thresholds.py
 policyengine_us/tests/code_health/test_no_group_variables_in_person_adds.py
 policyengine_us/tests/microsimulation/data/test_extend_single_year_dataset.py
 policyengine_us/tests/policy/baseline/parameters/test_uprating_extensions.py
+# Builds the default Microsimulation, which downloads about 830 MB of microdata,
+# only to read parameters.
+deselect policyengine_us/tests/policy/baseline/parameters/test_uprating_extensions.py::test_retirement_contribution_limits_include_latest_explicit_irs_values
 policyengine_us/tests/policy/baseline/gov/states/or/tax/income/credits/test_or_ctc_sunset.py

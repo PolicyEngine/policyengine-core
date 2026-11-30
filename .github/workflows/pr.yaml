@@ -158,20 +158,22 @@ jobs:
           bash ./update_itemization.sh
       - name: Select the policyengine-us tests
         run: python core/.github/country_main_tests.py select core/.github/requirements/policyengine-us-main-tests.txt policyengine-us > selected.txt
-      # Both runs draw the same Hypothesis examples, so a difference between
-      # them comes from Core. A failing run still writes its report.
+      # Both runs use the same pytest command (country_main_tests.PYTEST). A
+      # run whose tests fail goes on to the comparison; one that stops early
+      # or runs nothing fails here.
       - name: Run them with the Core release
         working-directory: policyengine-us
         run: |
           uv pip list | grep -i '^policyengine-core '
-          xargs uv run --no-sync python -m pytest -p no:cacheprovider --hypothesis-seed=0 --junitxml=../released.xml < ../selected.txt || true
+          python ../core/.github/country_main_tests.py run ../selected.txt ../released.xml
       - name: Install this Core
         working-directory: policyengine-us
         run: |
           uv pip install --python .venv/bin/python --reinstall-package policyengine-core ../core
           uv run --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
+          uv pip check --python .venv/bin/python
       - name: Run them with this Core
         working-directory: policyengine-us
-        run: xargs uv run --no-sync python -m pytest -p no:cacheprovider --hypothesis-seed=0 --junitxml=../candidate.xml < ../selected.txt || true
+        run: python ../core/.github/country_main_tests.py run ../selected.txt ../candidate.xml
       - name: Fail on tests this Core breaks
         run: python core/.github/country_main_tests.py compare released.xml candidate.xml

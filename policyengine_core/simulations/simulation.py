@@ -265,6 +265,11 @@ _spiral_deferrals: ContextVar[Optional[_SpiralDeferrals]] = ContextVar(
 )
 
 
+def _cut_reached_result(state: Optional[_SpiralDeferrals], cuts: int) -> bool:
+    # A nested cut can leave the stack before its result reaches the caller.
+    return state is not None and (state.cuts != cuts or bool(state.cut_tracers))
+
+
 def _stable_hash_to_seed(value: str) -> int:
     """Deterministically hash a string to an int suitable for numpy.random.seed.
 
@@ -1847,7 +1852,7 @@ class Simulation:
     ) -> ArrayLike:
         self.tracer.record_calculation_start(variable_name, period, self.branch_name)
         state = _spiral_deferrals.get()
-        cuts = 0 if state is None else state.cuts
+        cuts = attempt_cuts = 0 if state is None else state.cuts
 
         # No per-variable RNG seeding: formulas may not use randomness at all
         # (enforced statically at variable registration by
@@ -1890,7 +1895,9 @@ class Simulation:
                     if self._may_keep(keep_state):
                         if hasattr(self, "_fast_cache"):
                             self._fast_cache[(variable_name, period)] = result
-                        if self.check_macro_cache(variable_name, str(period)):
+                        if not _cut_reached_result(
+                            state, attempt_cuts
+                        ) and self.check_macro_cache(variable_name, str(period)):
                             macro = SimulationMacroCache(self.tax_benefit_system)
                             macro.set_cache_path(
                                 self.dataset.file_path.parent,
@@ -1908,6 +1915,7 @@ class Simulation:
                 # inputs, until a run changes none, and keep that result, as a
                 # simulation given those inputs first would.
                 frame.restart()
+                attempt_cuts = 0 if state is None else state.cuts
                 result = self._calculate(variable_name, period)
             # Satisfies ``requires_computation_after`` from now on, even if a
             # branch input later drops the values.
@@ -1920,9 +1928,7 @@ class Simulation:
             if isinstance(self.tracer, FullTracer) and state is not None:
                 node = self.tracer._current_node
                 if node is not None:
-                    node._spiral_provisional = state.cuts != cuts or bool(
-                        state.cut_tracers
-                    )
+                    node._spiral_provisional = _cut_reached_result(state, cuts)
             self.tracer.record_calculation_result(result)
             if map_to is not None:
                 source_entity = self.tax_benefit_system.get_variable(
@@ -2063,6 +2069,7 @@ class Simulation:
         if variable_name not in self.tax_benefit_system.variables:
             raise ValueError(f"Variable {variable_name} does not exist.")
         state = _spiral_deferrals.get()
+        cuts = 0 if state is None else state.cuts
         if state is not None:
             state.refresh_inputs()
         input_state = self._calculation_start()
@@ -2094,7 +2101,6 @@ class Simulation:
             return cached_array
         # Then for one this calculation finished first (see
         # ``_SpiralDeferrals.finished``), which the holder may not store.
-        state = _spiral_deferrals.get()
         if state is not None and state.finished:
             finished = state.finished_value(self, variable_name, period)
             if finished is not None:
@@ -2197,6 +2203,7 @@ class Simulation:
             if (
                 is_cache_available
                 and not self._fallback_is_uncached(variable_name, period)
+                and not _cut_reached_result(state, cuts)
                 and self._may_keep(input_state)
             ):
                 smc.set_cache_value(cache_path, values)
@@ -2439,7 +2446,7 @@ class Simulation:
         # Neither cache keeps a result an input change may have made obsolete
         # (see ``_cache_result``).
         unchanged = self._may_keep(input_state)
-        if is_cache_available and unchanged:
+        if is_cache_available and unchanged and not _cut_reached_result(state, cuts):
             smc.set_cache_value(cache_path, array)
 
         if hasattr(self, "_fast_cache") and unchanged:

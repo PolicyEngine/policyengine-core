@@ -9,6 +9,7 @@ Person and membership IDs had the same gap.
 """
 
 import logging
+from copy import copy
 
 import pandas as pd
 import pytest
@@ -21,6 +22,7 @@ from tests.fixtures.subsample_roles import (
     ROLE,
     UNKNOWN_COLUMN_WARNING,
     assert_roles_kept,
+    dataframe,
     load,
     load_dataframe,
     role_counts,
@@ -157,13 +159,32 @@ def test_integer_role_variable_rejects_roleless_members_before_changing_anything
     assert simulation.calculate("household_weight", DATASET_YEAR).tolist() == weights
 
 
-def test_integer_role_variable_carries_flattened_roles():
+@pytest.mark.parametrize("detach_role", [False, True], ids=["canonical", "detached"])
+def test_integer_role_variable_carries_flattened_roles(detach_role):
     households = [["first_parent", "second_parent", "child"], ["child", "first_parent"]]
     simulation = load(households, role_variable="integer", role_column="role")
+    if detach_role:
+        roles = simulation.household.members_role
+        second_parent = roles[1]
+        roles[1] = copy(second_parent)
+        assert roles[1] is not second_parent
+        assert roles[1].key == second_parent.key == "second_parent"
 
     simulation.subsample(n=4, seed="roles", time_period=DATASET_YEAR)
 
     assert_roles_kept(simulation, households)
+
+
+def test_recorded_role_input_takes_precedence_over_loaded_roles():
+    simulation = load(
+        [["first_parent", "child"]], role_variable="integer", role_column="role"
+    )
+    assert roles_by_person(simulation) == {100: "first_parent", 101: "child"}
+    simulation.set_input(ROLE, ETERNITY, [2, 0])
+
+    assert simulation.subsample(n=1, seed=0) is simulation
+
+    assert roles_by_person(simulation) == {100: "child", 101: "first_parent"}
 
 
 def unknown_column_warnings(caplog):
@@ -212,18 +233,41 @@ def test_unknown_columns_are_still_reported_beside_structural_ones(caplog):
     assert ROLE not in warning
 
 
-def test_time_period_array_role_column_is_used_and_not_reported(caplog):
+def test_unused_period_role_column_is_reported(caplog):
+    households = [["first_parent", "child"]]
+    data = dataframe(households)
+    loaded_column = f"{ROLE}__{DATASET_YEAR}"
+    unused_column = f"{ROLE}__2025"
+    data[unused_column] = ["child", "first_parent"]
+
+    with caplog.at_level(logging.WARNING):
+        simulation = load_dataframe(data)
+
+    [warning] = unknown_column_warnings(caplog)
+    assert "1 column(s)" in warning
+    assert unused_column in warning
+    assert loaded_column not in warning
+    assert_roles_kept(simulation, households)
+
+
+@pytest.mark.parametrize("data_format", [Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS])
+def test_array_role_column_is_used_and_not_reported(caplog, data_format):
     frame = load(HOUSEHOLDS).dataset.load()
-    data = {column.split("__")[0]: {ETERNITY: frame[column].values} for column in frame}
-    data["household_id"] = {ETERNITY: [10, 20, 30, 40, 50]}
-    data["household_weight"] = {DATASET_YEAR: [1.0, 2.0, 3.0, 4.0, 5.0]}
+    data = {column.split("__")[0]: frame[column].values for column in frame}
+    data["household_id"] = [10, 20, 30, 40, 50]
+    data["household_weight"] = [1.0, 2.0, 3.0, 4.0, 5.0]
+    if data_format == Dataset.TIME_PERIOD_ARRAYS:
+        data = {
+            name: {DATASET_YEAR if name == "household_weight" else ETERNITY: values}
+            for name, values in data.items()
+        }
     dataset = type(
         "RoleArrays",
         (Dataset,),
         {
             "name": "role_arrays",
             "label": "Role arrays",
-            "data_format": Dataset.TIME_PERIOD_ARRAYS,
+            "data_format": data_format,
             "file_path": "dataframe",
             "time_period": DATASET_YEAR,
             "load": lambda self: data,

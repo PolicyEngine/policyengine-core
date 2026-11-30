@@ -1106,13 +1106,14 @@ class Simulation:
         structural_columns = set()
 
         def get_eternity_array(name):
-            structural_columns.add(name)
             if self.dataset.data_format == Dataset.FLAT_FILE:
                 # Look for any column with variablename__timeperiod
                 for col in data:
                     if col.split("__")[0] == name:
+                        structural_columns.add(col)
                         return data[col]
-            elif self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
+            structural_columns.add(name)
+            if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
                 return data[name][list(data[name].keys())[0]]
             return data[name]
 
@@ -1202,7 +1203,7 @@ class Simulation:
                     time_period = self.dataset.time_period or self.default_input_period
 
                 if variable_name not in self.tax_benefit_system.variables:
-                    if variable_name not in structural_columns:
+                    if variable not in structural_columns:
                         unknown_columns.append(variable)
                     continue
 
@@ -3377,14 +3378,11 @@ class Simulation:
         Calculated weights and other formula results are recomputed on the
         sample. Calculation branches are recreated on its populations;
         baseline policy is kept.
-        If structural inputs are absent, loaded population IDs, memberships
-        and roles supply the leaves needed to rebuild the same partition.
-        This also supports structural variables whose IDs have formulas.
-        These leaves are carried whether or not the system defines a variable
-        for them, and roles are carried by key, so every kept member keeps
-        the role it was loaded with instead of the default role. An integer
-        role variable cannot represent a member with no role; subsampling
-        raises ``ValueError`` before changing anything in that case.
+        Recorded structural inputs take precedence in the rebuild. For each
+        field without a recorded input, subsampling uses the loaded IDs,
+        memberships or role keys, including fields without backing variables.
+        Reconstructing an integer role column raises ``ValueError`` before the
+        rebuild if any loaded member lacks a recognized flattened role.
 
         Args:
             n (int, optional): The number of households to sample. Defaults to 10_000.
@@ -3393,7 +3391,7 @@ class Simulation:
             time_period (str, optional): Sample households based on their weight in this time period. Defaults to the default calculation period.
 
         Returns:
-            Simulation: The quantized simulation.
+            Simulation: This simulation, rebuilt in place with the sample.
         """
         default_calculation_period = self.default_calculation_period
         # Set default key if not provided

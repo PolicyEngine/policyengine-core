@@ -136,6 +136,9 @@ class Reform(TaxBenefitSystem):
         # by previously-computed baseline ``ParameterNodeAtInstant`` objects.
         self._parameters_at_instant_cache = {}
         self.variables = baseline.variables.copy()
+        self.source_input_variables = (
+            baseline.source_input_variables | self.source_input_variables
+        )
         self.decomposition_file_path = baseline.decomposition_file_path
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):

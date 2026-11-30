@@ -73,6 +73,9 @@ _branch_clone: ContextVar[Optional[_BranchClone]] = ContextVar(
 )
 
 
+_FLAT_STRUCTURE_SUFFIX = "__STRUCTURE"
+
+
 def _flat_column_variable(column: str) -> str:
     """The variable a flat-file column belongs to: ``variable__period``."""
     return column.rsplit("__", 1)[0]
@@ -1117,40 +1120,54 @@ class Simulation:
                 + "Make sure you have downloaded or built it using the `policyengine-core data` command."
             ) from e
 
-        if self.dataset.data_format == Dataset.FLAT_FILE:
-            data_copy = {col: data[col].values for col in data.copy().columns}
-            data = {col: data[col].values for col in data.columns}
+        is_flat_file = self.dataset.data_format == Dataset.FLAT_FILE
+        if is_flat_file:
+            row_count = len(data)
+            data = {column: data[column].values for column in data.columns}
 
         person_entity = self.tax_benefit_system.person_entity
         entity_id_field = f"{person_entity.key}_id"
 
+        def flat_column_variable(column):
+            if column in self.tax_benefit_system.variables:
+                return column
+            return column.rsplit("__", 1)[0]
+
+        def take_flat_structure(name):
+            return data.pop(f"{name}{_FLAT_STRUCTURE_SUFFIX}", None)
+
         def get_eternity_array(name):
-            if self.dataset.data_format == Dataset.FLAT_FILE:
-                # Look for any column with variablename__timeperiod
+            if is_flat_file:
                 for col in data:
-                    if _flat_column_variable(col) == name:
+                    if flat_column_variable(col) == name:
                         return data[col]
             elif self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
                 return data[name][list(data[name].keys())[0]]
             return data[name]
 
-        if self.dataset.data_format != Dataset.FLAT_FILE:
+        def has_column(name):
+            if is_flat_file:
+                return any(flat_column_variable(column) == name for column in data)
+            return name in data
+
+        entity_ids = None
+        if is_flat_file:
+            entity_ids = take_flat_structure(entity_id_field)
+            if entity_ids is None and not has_column(entity_id_field):
+                entity_ids = np.arange(row_count)
+        else:
             assert entity_id_field in data, (
                 f"Missing {entity_id_field} column in the dataset. Each person entity must have an ID array defined for ETERNITY."
             )
-        elif not any(
-            _flat_column_variable(column) == entity_id_field for column in data
-        ):
-            # Each row of a flat file is one person, so the rows number them.
-            data[entity_id_field] = np.arange(len(next(iter(data.values()), ())))
 
-        entity_ids = get_eternity_array(entity_id_field)
+        if entity_ids is None:
+            entity_ids = get_eternity_array(entity_id_field)
         builder.declare_person_entity(person_entity.key, entity_ids)
 
         for group_entity in self.tax_benefit_system.group_entities:
             entity_id_field = f"{group_entity.key}_id"
             person_membership_id_field = f"{person_entity.key}_{group_entity.key}_id"
-            if self.dataset.data_format != Dataset.FLAT_FILE:
+            if not is_flat_file:
                 assert entity_id_field in data, (
                     f"Missing {entity_id_field} column in the dataset. Each group entity must have an ID array defined for ETERNITY."
                 )
@@ -1160,47 +1177,66 @@ class Simulation:
                 )
                 person_membership_ids = get_eternity_array(person_membership_id_field)
             else:
-                # A flat file has one row per person, so it declares each
-                # group only through its members' rows: their membership
-                # column or, failing that, the group's ID column repeated on
-                # each member's row. Number the distinct IDs 0, 1, ... and
-                # give each person their group's number.
-                membership_field = next(
-                    (
-                        field
-                        for field in (person_membership_id_field, entity_id_field)
-                        if any(
-                            _flat_column_variable(column) == field for column in data
-                        )
-                    ),
-                    None,
-                )
-                if membership_field is None:
-                    raise ValueError(
-                        f"The dataset has no {person_membership_id_field} or "
-                        f"{entity_id_field} column. A flat file needs one, on "
-                        f"every person's row, to say which {group_entity.key} "
-                        "that person belongs to."
+                group_labels = take_flat_structure(entity_id_field)
+                membership_values = take_flat_structure(person_membership_id_field)
+                if membership_values is not None:
+                    membership_field = (
+                        f"{person_membership_id_field}{_FLAT_STRUCTURE_SUFFIX}"
                     )
-                membership_values = get_eternity_array(membership_field)
+                else:
+                    if group_labels is not None:
+                        raise ValueError(
+                            f"{entity_id_field}{_FLAT_STRUCTURE_SUFFIX} requires "
+                            f"{person_membership_id_field}{_FLAT_STRUCTURE_SUFFIX}."
+                        )
+                    membership_field = next(
+                        (
+                            field
+                            for field in (person_membership_id_field, entity_id_field)
+                            if has_column(field)
+                        ),
+                        None,
+                    )
+                    if membership_field is None:
+                        raise ValueError(
+                            f"The dataset has no {person_membership_id_field} or "
+                            f"{entity_id_field} column. A flat file needs one, on "
+                            f"every person's row, to say which {group_entity.key} "
+                            "that person belongs to."
+                        )
+                    membership_values = get_eternity_array(membership_field)
                 if pd.isna(membership_values).any():
-                    # np.unique would merge every missing membership into one
-                    # group.
                     raise ValueError(
                         f"{int(pd.isna(membership_values).sum())} person(s) "
                         f"have no {membership_field} in the dataset."
                     )
-                distinct_ids, person_membership_ids = np.unique(
-                    membership_values, return_inverse=True
-                )
-                entity_ids = np.arange(len(distinct_ids))
+                if group_labels is None:
+                    # Number the distinct groups in an ordinary flat file.
+                    distinct_ids, person_membership_ids = np.unique(
+                        membership_values, return_inverse=True
+                    )
+                    entity_ids = np.arange(len(distinct_ids))
+                else:
+                    # Rebuild the original group order and labels from member rows.
+                    _, first_rows, positions = np.unique(
+                        membership_values, return_index=True, return_inverse=True
+                    )
+                    person_membership_ids = np.asarray(group_labels)
+                    entity_ids = person_membership_ids[first_rows]
+                    if not np.array_equal(person_membership_ids, entity_ids[positions]):
+                        raise ValueError(
+                            f"Members of a {group_entity.key} position must share an ID."
+                        )
 
             builder.declare_entity(group_entity.key, entity_ids)
 
             person_role_field = f"{person_entity.key}_{group_entity.key}_role"
-            if any(
-                _flat_column_variable(column) == person_role_field for column in data
-            ):
+            structural_roles = (
+                take_flat_structure(person_role_field) if is_flat_file else None
+            )
+            if structural_roles is not None:
+                person_roles = structural_roles
+            elif has_column(person_role_field):
                 person_roles = get_eternity_array(person_role_field)
             elif "role" in data:
                 person_roles = get_eternity_array("role")
@@ -1238,12 +1274,8 @@ class Simulation:
 
         self.build_from_populations(builder.populations)
 
-        if self.dataset.data_format == Dataset.FLAT_FILE:
-            # Ensure we're back to all person-level data.
-            data = data_copy
-
         unknown_columns = []
-        if self.dataset.data_format != Dataset.FLAT_FILE:
+        if not is_flat_file:
             for variable in data:
                 if variable in self.tax_benefit_system.variables:
                     if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
@@ -1261,11 +1293,11 @@ class Simulation:
                     unknown_columns.append(variable)
         else:
             for variable in data:
-                if "__" in variable:
-                    variable_name, time_period = variable.rsplit("__", 1)
-                else:
-                    variable_name = variable
+                variable_name = flat_column_variable(variable)
+                if variable_name == variable:
                     time_period = self.dataset.time_period or self.default_input_period
+                else:
+                    time_period = variable.rsplit("__", 1)[1]
 
                 if variable_name not in self.tax_benefit_system.variables:
                     unknown_columns.append(variable)
@@ -1549,14 +1581,20 @@ class Simulation:
             if requested is None:
                 requested = self._get_requested_variables()
             requested.add(variable_name)
-            if isinstance(result, EnumArray) and decode_enums:
-                result = result.decode_to_str()
-            self.tracer.record_calculation_result(result)
-            if map_to is not None:
-                source_entity = self.tax_benefit_system.get_variable(
-                    variable_name
-                ).entity.key
-                result = self.map_result(result, source_entity, map_to)
+            traced_result = (
+                result.decode_to_str()
+                if decode_enums and isinstance(result, EnumArray)
+                else result
+            )
+            self.tracer.record_calculation_result(traced_result)
+            if map_to is None:
+                return traced_result
+            source_entity = self.tax_benefit_system.get_variable(
+                variable_name
+            ).entity.key
+            result = self.map_result(result, source_entity, map_to)
+            if decode_enums and isinstance(result, EnumArray):
+                return result.decode_to_str()
             return result
         finally:
             try:
@@ -1579,14 +1617,21 @@ class Simulation:
     ):
         """Maps values from one entity to another.
 
+        With the default mapping to another group, a text or enum value must
+        agree across all members of each target group. An empty group receives
+        an empty string or the first enum member. Enum results retain their
+        enum type. Use ``calculate(..., map_to=..., decode_enums=True)`` to get
+        string labels for comparisons.
+
         Args:
-            arr (np.array): The values in their original position.
+            values (np.array): The values in their original position.
             source_entity (str): The source entity key.
             target_entity (str): The target entity key.
             how (str, optional): A function to use when mapping. Defaults to None.
 
         Raises:
-            ValueError: If an invalid (dis)aggregation function is passed.
+            ValueError: If the aggregation function is invalid or members of a
+                target group have different text or enum values.
 
         Returns:
             np.array: The mapped values.
@@ -3344,12 +3389,11 @@ class Simulation:
         include_computed_variables: bool = False,
         period: Period = None,
     ) -> pd.DataFrame:
-        """Exports a DataFrame that can be loaded back into a new Simulation.
+        """Exports input columns on person rows.
 
-        Columns are named ``variable__period``, so a variable defined for all
-        time exports as ``variable__ETERNITY``. A filter on a year's suffix
-        leaves those columns out, and the inputs that year carries from an
-        earlier one; pass ``period`` to keep both.
+        Input columns use ``variable__period``, including ``variable__ETERNITY``
+        for all-time inputs. Period exports also use reserved ``__STRUCTURE``
+        columns for person IDs and groups with members.
 
         By default, only inputs populated through ``set_input`` are exported
         from their recorded storage tiers: variables with no formula, the IDs
@@ -3363,11 +3407,10 @@ class Simulation:
         Args:
             include_computed_variables: If ``True``, export every variable with
                 a known period, matching the historical unsafe behavior.
-            period: Export what this period reads, so that the export reloads
-                on its own: its stored inputs, each input it carries or
-                uprates from an earlier period, the variables defined for all
-                time and the IDs that rebuild the population. Defaults to
-                every stored period.
+            period: Export stored inputs for this period, all-time inputs, and
+                inputs the period carries or uprates. A formula that reads
+                another period needs that period's inputs too. Omit ``period``
+                to export inputs from every stored period.
 
         Returns:
             pd.DataFrame: The DataFrame containing the input values.
@@ -3398,7 +3441,7 @@ class Simulation:
         if requested is not None:
             if not include_computed_variables:
                 self._export_carried_inputs(df, requested)
-            self._retain_population_structure(df, requested)
+            self._export_flat_file_structure(df)
         return df
 
     def _warn_about_inputs_left_out_of_export(self, exporter: str) -> None:
@@ -3420,11 +3463,13 @@ class Simulation:
         if requested.unit == ETERNITY:
             return
         system = self.tax_benefit_system
+        person_key = self.persons.entity.key
         for name, variable in system.variables.items():
             stored = self._get_exportable_input_periods(name, False)
             unit = variable.definition_period
-            carries = (
-                system.auto_carry_over_input_variables or variable.uprating is not None
+            carries = variable.uprating is not None or (
+                system.auto_carry_over_input_variables
+                and variable.calculate_output is None
             )
             if not stored or unit == ETERNITY or not carries:
                 continue
@@ -3434,14 +3479,40 @@ class Simulation:
                 else [requested.start.offset("first-of", unit).period(unit)]
             )
             for period in read_periods:
-                if (
-                    variable.get_formula(period) is None
-                    and not any(known.contains(period) for known in stored)
-                    and any(known.start <= period.start for known in stored)
-                ):
+                earlier = [known for known in stored if known.start <= period.start]
+                if not earlier or any(known.contains(period) for known in earlier):
+                    continue
+                if variable.is_input_variable():
                     df[f"{name}__{period}"] = Simulation.calculate(
-                        self, name, period, map_to=self.persons.entity.key
+                        self, name, period, map_to=person_key
                     )
+                else:
+                    # Replay observations so a formula can still run and may fall back.
+                    for known in earlier:
+                        column = f"{name}__{known}"
+                        if column in df:
+                            continue
+                        values = self._get_recorded_input_array(name, known)
+                        if values is not None:
+                            df[column] = self.map_result(
+                                values, variable.entity.key, person_key
+                            )
+
+    def _export_flat_file_structure(self, df: pd.DataFrame) -> None:
+        person_key = self.persons.entity.key
+        df[f"{person_key}_id{_FLAT_STRUCTURE_SUFFIX}"] = self.persons.ids
+        for entity in self.tax_benefit_system.group_entities:
+            population = self.populations[entity.key]
+            positions = population.members_entity_id
+            field = f"{person_key}_{entity.key}"
+            df[f"{entity.key}_id{_FLAT_STRUCTURE_SUFFIX}"] = np.asarray(population.ids)[
+                positions
+            ]
+            df[f"{field}_id{_FLAT_STRUCTURE_SUFFIX}"] = positions
+            roles = np.broadcast_to(population.members_role, self.persons.count)
+            df[f"{field}_role{_FLAT_STRUCTURE_SUFFIX}"] = np.array(
+                [getattr(role, "key", "") for role in roles], dtype=str
+            )
 
     def _retain_population_structure(self, df: pd.DataFrame, period: Period) -> None:
         """Add the IDs, memberships and roles ``df`` needs to rebuild this population.
@@ -3527,10 +3598,9 @@ class Simulation:
     def to_input_dict(self, include_computed_variables: bool = False) -> dict:
         """Exports a dictionary that can be loaded back into a new Simulation.
 
-        By default, only structurally input variables populated through
-        ``set_input`` are exported from their recorded storage tiers. This
-        avoids serializing pseudo-inputs and stale calculated values that
-        would override formulas when reloaded.
+        By default, exports recorded inputs, including population ID inputs
+        and formula variables declared in ``source_input_variables``. It logs a
+        warning naming other formula variables whose supplied values it omits.
 
         Args:
             include_computed_variables: If ``True``, export every variable with

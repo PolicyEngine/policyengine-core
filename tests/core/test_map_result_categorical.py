@@ -181,3 +181,20 @@ def test_an_explicit_how_keeps_its_meaning():
             values, "person", "household", how="value_from_first_person"
         )
     ) == ["x", "z"]
+
+
+def test_a_decoded_enum_uses_its_first_value_for_an_empty_group():
+    simulation = two_families_in_one_household()
+    family = simulation.populations["family"]
+    family.ids = np.arange(4)
+    family.count = 4
+    family.members_entity_id = np.array([0, 0, 2, 3])
+    result = simulation.calculate("region", 2024, map_to="family", decode_enums=True)
+    assert result.tolist() == ["SOUTH", "NORTH", "SOUTH", "NORTH"]
+
+
+def test_different_enum_values_in_a_group_raise():
+    simulation = build([1, 2, 2], [1, 1, 2])
+    simulation.set_input("region", 2024, np.array([Region.SOUTH, Region.NORTH]))
+    with pytest.raises(ValueError, match="different values"):
+        simulation.calculate("region", 2024, map_to="family")

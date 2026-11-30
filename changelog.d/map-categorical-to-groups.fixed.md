@@ -1,1 +1,1 @@
-Map strings and enums to a group entity as the value its members share, and raise when they differ. An enum used to map as a sum of its indices.
+Map text and enums to the value each group's members share, use the first enum member for empty groups, and raise when members disagree.

@@ -134,9 +134,6 @@ class TaxBenefitSystem:
     parameters_dir: str = None
     """Directory containing the YAML parameter tree."""
     auto_carry_over_input_variables: bool = False
-    # Formula variables whose stored values are observed data rather than saved
-    # results, so ``Simulation.to_input_dataframe`` exports them like inputs.
-    source_input_variables: frozenset = frozenset()
     """Whether a variable with no formula result for a period (and no
     ``uprating`` path from an earlier period) takes an input from another
     period. If so, the period takes the input stored for the latest-starting
@@ -146,6 +143,10 @@ class TaxBenefitSystem:
     stored for the period itself is read back as stored. An input never carries backwards, and values the simulation
     calculated never carry (see ``Holder.is_derived``), so the result does
     not depend on which periods were calculated first."""
+    source_input_variables: frozenset[str] = frozenset()
+    """Formula variables that may hold recorded observations. The default
+    DataFrame and dictionary exports include their supplied values. Reforms
+    inherit the baseline declaration."""
     basic_inputs: List[str] = None
     """Short list of basic inputs to get medium accuracy."""
     modelled_policies: str = None

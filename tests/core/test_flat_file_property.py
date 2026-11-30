@@ -8,7 +8,7 @@ import pytest
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
-from tests.core.test_flat_file_datasets import Carrying
+from tests.core.test_flat_file_datasets import Carrying, reload_frame
 from tests.core.test_flat_file_datasets import build as build_flat
 from tests.core.test_map_result_categorical import build as build_groups
 
@@ -106,3 +106,18 @@ def test_a_period_export_reloads_to_what_that_period_reads(rows, years_later):
     assert reloaded.calculate("age", year).tolist() == (
         source.calculate("age", year).tolist()
     )
+
+
+@hypothesis.given(memberships)
+@hypothesis.settings(deadline=None, max_examples=40)
+def test_period_export_preserves_memberships_without_id_variables(partition):
+    source = build_groups(*partition)
+    reloaded = reload_frame(source, source.to_input_dataframe(period=2024), 2024)
+    for key in ("household", "family"):
+        np.testing.assert_array_equal(
+            reloaded.populations[key].ids, source.populations[key].ids
+        )
+        np.testing.assert_array_equal(
+            reloaded.populations[key].members_entity_id,
+            source.populations[key].members_entity_id,
+        )

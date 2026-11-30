@@ -12,6 +12,24 @@ The `policyengine_core.simulations` module contains the definition of `Simulatio
     :show-inheritance:
 ```
 
+### Exporting flat-file inputs
+
+`Simulation.to_input_dataframe(period=...)` exports stored inputs for the
+requested period, all-time inputs, and the inputs the simulation carries or
+uprates for that period. It also exports person IDs, group membership and
+roles. A group appears in the file if it has at least one member. A formula
+that reads another period needs inputs from that period too. Omit `period`
+to include inputs from every stored period.
+
+### Mapping text and enums
+
+A group receives the text or enum value its members share. Members with
+different values raise a `ValueError`. An empty group receives an empty string
+or the first enum member. Enum mapping returns an `EnumArray` by default. Use
+`calculate(..., map_to=..., decode_enums=True)` to compare enum labels, such
+as `"IA"`. If you need arithmetic on enum codes, convert the source values to
+a numeric array before mapping.
+
 ## Microsimulation
 
 ```{eval-rst}

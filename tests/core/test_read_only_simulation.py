@@ -21,6 +21,7 @@ the read-only simulation. The branch is not read-only itself.
 
 from __future__ import annotations
 
+import copy
 import warnings
 
 import numpy as np
@@ -393,6 +394,29 @@ def test_a_parents_reform_leaves_a_read_only_branch_unchanged():
         )
 
 
+def test_a_parents_reform_still_clears_the_branches_of_a_read_only_branch():
+    parent = build_simulation(CountryTaxBenefitSystem())
+    # Both branches share the parent's system, so the reform reaches them.
+    read_only_branch = parent.get_branch("read_only_branch")
+    nested_branch = read_only_branch.get_branch("nested_branch")
+    nested_branch.calculate("income_tax", PERIOD)
+    read_only_branch.make_read_only()
+
+    parent.apply_reform(
+        {"taxes.income_tax_rate": {"2022-01-01": REFORM_INCOME_TAX_RATE}}
+    )
+
+    # The nested branch is not read-only: it recalculates under the reform.
+    assert np.allclose(
+        nested_branch.calculate("income_tax", PERIOD),
+        np.array(SALARY) * REFORM_INCOME_TAX_RATE,
+    )
+    # The read-only branch keeps its values, and refuses to calculate with
+    # parameters that changed under it.
+    with pytest.raises(errors.ReadOnlySimulationError):
+        read_only_branch.calculate("income_tax", PERIOD)
+
+
 # ----- Parameter changes ----- #
 
 
@@ -485,6 +509,45 @@ def test_a_parameter_change_on_a_branch_with_its_own_system_is_accepted(
 
     income_tax = simulation.calculate("income_tax", PERIOD)
     assert np.allclose(income_tax, np.array(SALARY) * BASELINE_INCOME_TAX_RATE)
+
+
+def _give_the_system_a_shallow_copy_of_its_top_node(system):
+    """Replace the system's parameter tree's top node with a shallow copy, as
+    policyengine-us does for each traced simulation (``isolate_parameter_tracing``).
+    The copy shares the original's children, whose ``parent`` is still the
+    original top node."""
+    private_top_node = copy.copy(system.parameters)
+    private_top_node._at_instant_cache = {}
+    system.parameters = private_top_node
+    system._parameters_at_instant_cache = {}
+
+
+@pytest.mark.parametrize("change_parameters", PARAMETER_CHANGES)
+def test_a_parameter_change_is_caught_when_the_top_node_is_a_shallow_copy(
+    change_parameters,
+):
+    system = CountryTaxBenefitSystem()
+    _give_the_system_a_shallow_copy_of_its_top_node(system)
+    simulation = build_simulation(system)
+    simulation.calculate("income_tax", PERIOD)
+    simulation.make_read_only()
+
+    change_parameters(system)
+
+    with pytest.raises(errors.ReadOnlySimulationError):
+        simulation.calculate("income_tax", PERIOD)
+
+
+def test_a_shallow_copy_of_the_top_node_made_later_is_not_a_parameter_change():
+    system = CountryTaxBenefitSystem()
+    simulation = build_simulation(system)
+    expected = {output: simulation.calculate(output, PERIOD) for output in OUTPUTS}
+    simulation.make_read_only()
+
+    _give_the_system_a_shallow_copy_of_its_top_node(system)
+
+    for output in OUTPUTS:
+        assert np.array_equal(simulation.calculate(output, PERIOD), expected[output])
 
 
 def test_making_a_simulation_read_only_again_keeps_the_first_parameter_record():

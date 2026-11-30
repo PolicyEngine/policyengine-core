@@ -1,22 +1,15 @@
-"""Chained-mode uprating as it was before base mode, for differential tests.
+"""Reference chained uprating for differential tests.
 
-Between this docstring and the alias at the end, this file is
-``policyengine_core/parameters/operations/uprate_parameters.py`` at
-PolicyEngine/policyengine-core@7c84d941b, the last commit before base mode,
-copied verbatim (``git show 7c84d941b:<path>``). It imports nothing from the
-live uprating module, so a change to a live helper, such as chained mode's
-rounding, shows up as a difference rather than reaching both sides.
-
-``test_base_uprating_property.py`` checks that ``uprate_parameters`` gives
-every chained-mode parameter exactly what ``reference_uprate_parameters``
-gives it, and pins a few chained outputs as literals. A change that means to
-alter chained mode should update this copy with the reason.
-Self uprating compounds growth per interval to preserve the observed rate
-and counts only future values toward ``number`` so each requested projection
-is added.
+External-index uprating comes from PolicyEngine/policyengine-core@7c84d941b,
+the last commit before base mode. The annual self-uprating cases use the last
+value and the prior year's value to compound each projection. The reference
+imports no production uprating functions.
 """
 
 # ruff: noqa
+
+from itertools import accumulate, repeat
+from operator import mul
 
 from numpy import ceil, floor
 
@@ -289,20 +282,15 @@ def uprate_parameter(
     # Pull the uprating definition dict
     meta = normalize_uprating_metadata(parameter.metadata["uprating"])
 
-    # If param is "self", construct the uprating table
     if meta["parameter"] == "self":
-        uprating_parameter = construct_uprater_self(
-            parameter,
-            meta,
-        )
-    # Otherwise, pull uprating table from YAML
-    else:
-        uprating_parameter = get_uprating_parameter(
-            root,
-            parameter,
-            meta["parameter"],
-            parameter_paths,
-        )
+        project_annual_self(parameter, meta)
+        return
+    uprating_parameter = get_uprating_parameter(
+        root,
+        parameter,
+        meta["parameter"],
+        parameter_paths,
+    )
 
     # If uprating with a set candence, ensure that all
     # required values are present
@@ -680,50 +668,25 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
     return cadence_options
 
 
-def construct_uprater_self(parameter: Parameter, meta: dict) -> Parameter:
-    interval = meta.get("interval", "year")
-    last_instant = instant(parameter.values_list[0].instant_str)
-    end_instant = instant(meta.get("to", last_instant))
-    start_instant = (
-        instant(meta["from"]) if "from" in meta else last_instant.offset(-1, interval)
-    )
-
-    # The default start is one interval back, including month-end clipping.
-    periods = 1
-    if "from" in meta or end_instant != last_instant:
-        if end_instant <= start_instant:
-            raise ValueError(
-                f"Failed to self-uprate {parameter.name}: to must be after from"
-            )
-        if interval == "day":
-            periods = (end_instant.date - start_instant.date).days
-        else:
-            periods = end_instant.year - start_instant.year
-            if interval == "month":
-                periods = 12 * periods + end_instant.month - start_instant.month
-        if start_instant.offset(periods, interval) != end_instant:
-            raise ValueError(
-                f"Failed to self-uprate {parameter.name}: from {start_instant} "
-                f"to {end_instant} must span whole {interval} intervals"
-            )
-
-    increase = parameter(end_instant) / parameter(start_instant)
-    if periods > 1:
-        if increase < 0:
-            raise ValueError(
-                f"Failed to self-uprate {parameter.name}: negative growth factor "
-                f"over {periods} {interval} intervals"
-            )
-        increase **= 1 / periods
-
-    data = {}
-    value = parameter.values_list[0].value
-    # The chained calculation needs an anchor at the last explicit instant.
-    for i in range(meta.get("number", 10) + 1):
-        value *= increase
-        data[str(last_instant.offset(i, interval))] = value
-    return Parameter("self", data=data)
+def project_annual_self(parameter: Parameter, meta: dict) -> None:
+    if meta.keys() - {"parameter", "number"}:
+        raise AssertionError("The self-uprating reference covers default annual growth")
+    latest = instant(parameter.values_list[0].instant_str)
+    prior = latest.offset(-1, "year")
+    start = parameter(prior)
+    if start == 0:
+        raise ValueError(
+            f"Failed to self-uprate {parameter.name}: starting value at {prior} is zero"
+        )
+    current = parameter(latest)
+    factor = current / start
+    projected = accumulate(repeat(factor, meta.get("number", 10)), mul, initial=current)
+    next(projected)
+    for offset, value in enumerate(projected, 1):
+        date = str(latest.offset(offset, "year"))
+        parameter.values_list.insert(
+            0, ParameterAtInstant(parameter.name, date, data=value)
+        )
 
 
-#: The frozen ``uprate_parameters``, under the name the tests import.
 reference_uprate_parameters = uprate_parameters

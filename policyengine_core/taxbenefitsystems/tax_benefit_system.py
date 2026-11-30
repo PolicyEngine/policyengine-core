@@ -40,7 +40,7 @@ from policyengine_core.parameters import (
     ParameterNodeAtInstant,
     Parameter,
 )
-from policyengine_core.parameters.parameter_node import change_counting_node
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.parameters.operations.homogenize_parameters import (
     homogenize_parameter_structures,
 )
@@ -844,9 +844,10 @@ class TaxBenefitSystem:
                 # ``update`` (assigning ``values_list``, say), so count a
                 # change where ``mark_as_modified`` would (see
                 # ``ParameterNode._change_count``).
-                counting_node = change_counting_node(parameters)
-                if isinstance(counting_node, ParameterNode):
-                    counting_node._change_count += 1
+                for counting_node in change_counting_nodes(parameters):
+                    counting_node._change_count = (
+                        getattr(counting_node, "_change_count", 0) + 1
+                    )
             if not isinstance(reform_parameters, ParameterNode):
                 return ValueError(
                     "modifier_function {} in module {} must return a ParameterNode".format(

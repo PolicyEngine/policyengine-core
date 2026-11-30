@@ -180,7 +180,7 @@ from policyengine_core.tracers import SimpleTracer
 from policyengine_core.variables import Variable, QuantityType
 from policyengine_core.reforms.reform import Reform
 from policyengine_core.parameters import get_parameter
-from policyengine_core.parameters.parameter_node import change_counting_node
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
@@ -759,8 +759,9 @@ class Simulation:
     tax-benefit system. Set by :meth:`make_read_only`, and copied to nothing
     else: a clone or branch of a read-only simulation is not read-only."""
 
-    # The node counting changes to the parameter tree (see
-    # ``change_counting_node``) and its count when ``make_read_only`` ran.
+    # The parameter tree's top node's ``children`` mapping, and the nodes
+    # counting changes to the tree (see ``change_counting_nodes``) with their
+    # counts, when ``make_read_only`` ran.
     _read_only_parameters: Optional[Tuple[Any, int]] = None
 
     # The temporary folder this simulation made for the values it stores on
@@ -1024,14 +1025,14 @@ class Simulation:
           simulation's array that a formula returned as it was. An array it
           still shares with the simulation it was branched from is copied
           first.
-        - Its parameter tree's change count is recorded, on the node that
-          counts the tree's changes (see ``change_counting_node``: normally
-          the tree's top node, or the original a shallow copy of it shares
-          children with). Its next calculation, including one answered from
-          what it holds, raises ``ReadOnlySimulationError`` once that count
+        - Its parameter tree's change counts are recorded, on the nodes
+          that count the tree's changes (see ``change_counting_nodes``:
+          normally the tree's top node, or the original a shallow copy of it
+          shares children with). Its next calculation, including one answered
+          from what it holds, raises ``ReadOnlySimulationError`` once a count
           has moved (an update anywhere in the tree, made through any
           simulation or system that shares it) or its system has another
-          tree.
+          tree. A clone of part of the tree is a tree of its own.
         - ``get_branch`` with a name it has not registered returns a new
           branch every time and keeps it out of ``branches``, so nothing done
           through the branch stays in this simulation. The branch is part of
@@ -1070,10 +1071,13 @@ class Simulation:
         """
         if self.read_only:
             return
-        counting_node = change_counting_node(self.tax_benefit_system.parameters)
+        parameters = self.tax_benefit_system.parameters
         self._read_only_parameters = (
-            counting_node,
-            getattr(counting_node, "_change_count", 0),
+            getattr(parameters, "children", None),
+            tuple(
+                (counting_node, getattr(counting_node, "_change_count", 0))
+                for counting_node in change_counting_nodes(parameters)
+            ),
         )
         self.read_only = True
         for population in getattr(self, "populations", {}).values():
@@ -1084,22 +1088,29 @@ class Simulation:
 
     def _refuse_if_parameters_changed(self) -> None:
         """Raise ``ReadOnlySimulationError`` if the parameters a read-only
-        simulation recorded have changed since (see :meth:`make_read_only`)."""
-        recorded_counting_node, recorded_change_count = self._read_only_parameters
-        counting_node = change_counting_node(self.tax_benefit_system.parameters)
-        if counting_node is not recorded_counting_node:
+        simulation recorded have changed since (see :meth:`make_read_only`).
+
+        The tree is the same while its top node holds the same ``children``
+        mapping: a shallow copy of the top node (policyengine-us makes one
+        for each traced simulation) holds the original's, while a clone or
+        another tree holds its own.
+        """
+        recorded_children, recorded_change_counts = self._read_only_parameters
+        parameters = self.tax_benefit_system.parameters
+        if getattr(parameters, "children", None) is not recorded_children:
             raise ReadOnlySimulationError(
                 "The tax-benefit system of this read-only simulation has a "
                 "different parameter tree from the one it had when "
                 "make_read_only() was called, so the values it holds may no "
                 "longer match its parameters."
             )
-        if getattr(counting_node, "_change_count", 0) != recorded_change_count:
-            raise ReadOnlySimulationError(
-                "A parameter of this read-only simulation changed after "
-                "make_read_only() was called, so the values it holds may no "
-                "longer match its parameters."
-            )
+        for counting_node, recorded_change_count in recorded_change_counts:
+            if getattr(counting_node, "_change_count", 0) != recorded_change_count:
+                raise ReadOnlySimulationError(
+                    "A parameter of this read-only simulation changed after "
+                    "make_read_only() was called, so the values it holds may "
+                    "no longer match its parameters."
+                )
 
     def apply_reform(self, reform: Union[tuple, Reform]):
         refuse_on_read_only(self, "apply_reform")

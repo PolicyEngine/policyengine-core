@@ -117,8 +117,11 @@ class ParameterScale(AtInstantLike):
             self.parent.mark_as_modified()
 
     def clone(self) -> "ParameterScale":
+        """Copy this scale and its brackets, with no parent (see
+        ``ParameterNode.clone``)."""
         clone = commons.empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
+        clone.parent = None
 
         clone.brackets = [bracket.clone() for bracket in self.brackets]
         for bracket in clone.brackets:

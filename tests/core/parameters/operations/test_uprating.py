@@ -1020,3 +1020,110 @@ def test_parameter_uprating_cadence_minimal_data():
     uprated = uprate_parameters(root)
 
     assert round(uprated.to_be_uprated("2023-04-01"), 3) == 1.101
+
+
+@pytest.mark.parametrize(
+    "year, later_observation",
+    [("2004", None), ("2004", "2005-03-01"), ("2096", "2104-02-28")],
+)
+def test_cadence_uses_latest_leap_day(year, later_observation):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    index = {f"{year}-01-01": 100, f"{year}-02-29": 102}
+    if later_observation:
+        index[later_observation] = 103
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {f"{year}-02-29": 1},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "index",
+                        "at_defined_interval": {
+                            "start": f"{year}-01-01",
+                            "end": f"{year}-02-29",
+                            "enactment": f"{year}-03-01",
+                        },
+                    },
+                },
+            },
+            "index": {"values": index},
+        }
+    )
+
+    amount = uprate_parameters(root).amount
+
+    assert [(entry.instant_str, entry.value) for entry in amount.values_list] == [
+        (f"{year}-03-01", 1.02),
+        (f"{year}-02-29", 1),
+    ]
+
+
+@pytest.mark.parametrize(
+    "amount, rounding_type, expected",
+    [
+        pytest.param(0.29, "downwards", 0.29, id="aligned-downwards"),
+        pytest.param(0.7, "downwards", 0.7, id="downwards-bound"),
+        pytest.param(0.030000000000000002, "upwards", 0.04, id="upwards-bound"),
+        pytest.param(0.695, "nearest", 0.7, id="nearest-product"),
+        pytest.param(0.125, "nearest", 0.12, id="half-to-even"),
+    ],
+)
+def test_flat_index_cadence_rounds_to_exact_cents(amount, rounding_type, expected):
+    from numpy import float64
+
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2026-07-01": amount},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "index",
+                        "rounding": {"interval": 0.01, "type": rounding_type},
+                        "at_defined_interval": {
+                            "start": "2026-05-01",
+                            "end": "2027-05-01",
+                            "enactment": "2027-07-01",
+                        },
+                    },
+                },
+            },
+            "index": {"values": {"2026-05-01": 100, "2027-05-01": 100}},
+        }
+    )
+
+    projected = uprate_parameters(root).amount("2027-07-01")
+    assert projected == expected
+    assert type(projected) is (float if rounding_type == "nearest" else float64)
+
+
+@pytest.mark.parametrize(
+    "rounding",
+    [
+        pytest.param(50, id="bare-int"),
+        pytest.param(50.0, id="bare-float"),
+        pytest.param({"interval": 50, "type": "nearest"}, id="mapped-int"),
+    ],
+)
+def test_chained_rounding_interval_forms(rounding):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2026-01-01": 50},
+                "metadata": {
+                    "uprating": {"parameter": "index", "rounding": rounding},
+                },
+            },
+            "index": {"values": {"2026-01-01": 2, "2027-01-01": 5}},
+        }
+    )
+
+    if isinstance(rounding, int):
+        with pytest.raises(UnboundLocalError, match="rounding.*float or a mapping"):
+            uprate_parameters(root)
+    else:
+        assert uprate_parameters(root).amount("2027-01-01") == 100

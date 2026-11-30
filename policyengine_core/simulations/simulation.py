@@ -160,6 +160,9 @@ class _SpiralDeferrals:
     input_generation: int = field(default_factory=lambda: _spiral_input_generation)
     input_restarts: int = 0
     current_key: Optional[tuple] = None
+    # Branches can use different tracers. Keep one stack with the owner
+    # of each frame for cycle and anchor checks.
+    frames: List[Tuple["Simulation", str, Period]] = field(default_factory=list)
     completed_frame: Any = None
     # Every cut-touched key, including those with a pending explicit invalidation.
     invalidated: dict = field(default_factory=dict)
@@ -1861,6 +1864,8 @@ class Simulation:
         frame = _frame_for(self, outermost)
         if frame is not None:
             frame.__enter__()
+        if state is not None:
+            state.frames.append((self, variable_name, period))
         try:
             result = self._calculate(variable_name, period)
             previous_transition = None
@@ -1941,6 +1946,8 @@ class Simulation:
                 self._calculations_in_flight -= 1
                 if frame is not None:
                     frame.__exit__(None, None, None)
+                if state is not None:
+                    state.frames.pop()
                 self.tracer.record_calculation_end()
                 self._leave_frame()
                 self.purge_cache_of_invalid_values()
@@ -3026,38 +3033,45 @@ class Simulation:
         a heuristic, against "quasicircles", where the evaluation of a variable at a period involves
         the same variable at a different period.
         """
-        # The last frame is the current calculation, so it should be ignored from cycle detection
-        previous_periods = [
-            frame["period"]
-            for frame in self.tracer.stack[:-1]
-            if frame["name"] == variable and frame["branch_name"] == self.branch_name
+        state = _spiral_deferrals.get()
+        if state is None:
+            stack = [
+                (frame["branch_name"], frame["name"], frame["period"])
+                for frame in self.tracer.stack
+            ]
+        else:
+            stack = state.frames
+
+        previous_frames = [
+            (index, frame_period)
+            for index, (owner, name, frame_period) in enumerate(stack[:-1])
+            if name == variable
+            and (owner == self.branch_name if state is None else owner is self)
         ]
-        if period in previous_periods:
-            found_last_frame = False
-            i = -2
-            while not found_last_frame:
-                frame = self.tracer.stack[i]
-                if (
-                    frame["name"] == variable
-                    and frame["branch_name"] == self.branch_name
-                ):
-                    found_last_frame = True
-                i -= 1
+        cycle_start = next(
+            (
+                index
+                for index, old_period in reversed(previous_frames)
+                if old_period == period
+            ),
+            None,
+        )
+        if cycle_start is not None:
+            lines = [
+                f"{name}@{frame_period} (branch {owner if state is None else owner.branch_name})"
+                for owner, name, frame_period in stack
+            ]
             raise CycleError(
                 f"Circular definition detected on formula {variable}@{period}. The circle is:\n\nNormal computation tree:\n"
-                + "\n".join(
-                    f"  {frame['name']}@{frame['period']} (branch {frame['branch_name']})"
-                    for frame in self.tracer.stack[:i]
-                )
+                + "\n".join(f"  {line}" for line in lines[:cycle_start])
                 + "\n\nCycle start:\n"
-                + "\n".join(
-                    f"  >> {frame['name']}@{frame['period']} (branch {frame['branch_name']})"
-                    for frame in self.tracer.stack[i:]
-                )
+                + "\n".join(f"  >> {line}" for line in lines[cycle_start:])
             )
-        spiral = len(previous_periods) >= self.max_spiral_loops
+        spiral = len(previous_frames) >= self.max_spiral_loops
         if spiral and self._has_calculation(variable, period):
-            if self._can_finish_deeper_period_first(variable, period):
+            if previous_frames and self._can_finish_deeper_period_first(
+                variable, period, previous_frames[-1][0]
+            ):
                 raise self._defer(variable, period)
             self.invalidate_spiral_variables(variable)
             message = "Quasicircular definition detected on formula {}@{} involving {}".format(
@@ -3082,7 +3096,7 @@ class Simulation:
         return bool(variable.adds or variable.subtracts or variable.get_formula(period))
 
     def _can_finish_deeper_period_first(
-        self, variable_name: str, period: Period
+        self, variable_name: str, period: Period, previous: int
     ) -> bool:
         """Whether a recursion that reached ``max_spiral_loops`` is anchored.
 
@@ -3128,41 +3142,27 @@ class Simulation:
             or self._branch_root() is not deferrals.root
         ):
             return False
-        tax_benefit_system = getattr(self, "tax_benefit_system", None)
-        if tax_benefit_system is None:
-            return False
-        stack = self.tracer.stack
-        previous = max(
-            (
-                index
-                for index, frame in enumerate(stack[:-1])
-                if frame["name"] == variable_name
-                and frame["branch_name"] == self.branch_name
-            ),
-            default=None,
-        )
-        if previous is None:  # max_spiral_loops is 0
-            return False
-        previous_period = stack[previous]["period"]
+        previous_period = deferrals.frames[previous][2]
         if period.start < previous_period.start:
             backward = True
         elif period.start > previous_period.start:
             backward = False
         else:
             return False
-        turn = stack[previous + 1 :]
-        for frame in turn:
-            variable = tax_benefit_system.get_variable(frame["name"])
-            frame_period = frame["period"]
-            if variable is None or not isinstance(frame_period, Period):
+        for owner, name, frame_period in deferrals.frames[previous + 1 :]:
+            if (
+                not isinstance(frame_period, Period)
+                or owner._branch_root() is not deferrals.root
+            ):
+                continue
+            variable = owner.tax_benefit_system.get_variable(name)
+            if variable is None:
                 continue
             if self._has_formula_boundary_ahead(variable, frame_period, backward):
                 return True
-            # The set_input registry can outlive deleted inputs. Use the
-            # provenance of the value this branch actually reads, including
-            # ancestor fallback and replacements by calculated values.
-            holder = self.get_holder(variable.name)
-            for input_period in holder.get_input_periods(self.branch_name):
+            # Check the input this frame reads, including any ancestor fallback.
+            holder = owner.get_holder(name)
+            for input_period in holder.get_input_periods(owner.branch_name):
                 if input_period.unit == variable.definition_period and (
                     input_period.start < frame_period.start
                     if backward

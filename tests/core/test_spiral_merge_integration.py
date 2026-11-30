@@ -6,7 +6,7 @@ import pytest
 from policyengine_core import periods
 from policyengine_core.country_template.entities import Person
 from policyengine_core.variables import QuantityType, Variable
-from tests.fixtures.spirals import build
+from tests.fixtures.spirals import build, build_parent_branch_recurrence
 
 
 @pytest.mark.parametrize("traced", [False, True])
@@ -323,3 +323,19 @@ def test_a_cut_option_keeps_an_input_set_meanwhile_at_its_requested_period(
     assert not simulation.get_holder("recursive").is_derived(periods.period(target))
     assert simulation.tracer.stack == []
     assert simulation._calculations_in_flight == 0
+
+
+@pytest.mark.parametrize("traced", [False, True], ids=["untraced", "traced"])
+@pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
+def test_registered_parent_input_anchors_branch_recursion(traced, warm):
+    parent, branch = build_parent_branch_recurrence(traced)
+    if warm:
+        np.testing.assert_array_equal(parent.calculate("branch_a", "2024"), [68.0])
+    np.testing.assert_array_equal(branch.calculate("branch_b", "2024"), [67.0])
+
+
+@pytest.mark.parametrize("traced", [False, True], ids=["untraced", "traced"])
+def test_registered_branch_input_anchors_parent_recursion(traced):
+    parent, branch = build_parent_branch_recurrence(traced, anchor_on_branch=True)
+    np.testing.assert_array_equal(parent.calculate("branch_a", "2024"), [69.0])
+    np.testing.assert_array_equal(branch.calculate("branch_b", "2024"), [68.0])

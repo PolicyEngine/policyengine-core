@@ -15,7 +15,11 @@ import pytest
 from policyengine_core.country_template.entities import Person
 from policyengine_core.periods import YEAR, period
 from policyengine_core.variables import Variable
-from tests.fixtures.spirals import build, make_recurrence
+from tests.fixtures.spirals import (
+    build,
+    build_parent_branch_recurrence,
+    make_recurrence,
+)
 
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
@@ -347,3 +351,22 @@ def test_cut_copies_and_descendant_inputs_are_independent(
     np.testing.assert_array_equal(
         actual, fresh.calculate("unanchored", str(year + later))
     )
+
+
+@hypothesis.settings(max_examples=24, deadline=None)
+@hypothesis.given(
+    traced=st.booleans(),
+    warmups=st.lists(
+        st.tuples(st.sampled_from(("branch_a", "branch_b")), st.integers(2011, 2024)),
+        unique=True,
+        max_size=12,
+    ),
+)
+def test_registered_branch_recursion_has_the_same_values_in_any_order(traced, warmups):
+    parent, branch = build_parent_branch_recurrence(traced)
+    for variable, year in [*warmups, ("branch_b", 2024)]:
+        simulation = parent if variable == "branch_a" else branch
+        expected = 41 + 2 * (year - 2011) + (variable == "branch_a")
+        np.testing.assert_array_equal(
+            simulation.calculate(variable, str(year)), [expected]
+        )

@@ -83,3 +83,38 @@ def stored_years(simulation, variable: str, branch_name: str = "default"):
         for branch, period in simulation.get_holder(variable).get_known_branch_periods()
         if branch == branch_name
     )
+
+
+def build_parent_branch_recurrence(traced, anchor_on_branch=False):
+    """Build A(y) = branch.B(y) + 1 and B(y) = parent.A(y-1) + 1."""
+
+    class branch_a(Variable):
+        value_type = float
+        entity = Person
+        definition_period = periods.YEAR
+        label = "Parent recurrence"
+
+        def formula(person, period):
+            branch = person.simulation.get_branch("recurrence")
+            return branch.calculate("branch_b", period) + 1
+
+    class branch_b(Variable):
+        value_type = float
+        entity = Person
+        definition_period = periods.YEAR
+        label = "Branch recurrence"
+
+        def formula(person, period):
+            return (
+                person.simulation.parent_branch.calculate("branch_a", period.last_year)
+                + 1
+            )
+
+    parent = build([branch_a, branch_b], max_spiral_loops=1)
+    parent.trace = traced
+    branch = parent.get_branch("recurrence")
+    if anchor_on_branch:
+        branch.set_input("branch_b", "2010", [40])
+    else:
+        parent.set_input("branch_a", "2010", [40])
+    return parent, branch

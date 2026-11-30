@@ -37,6 +37,11 @@ from policyengine_core.country_template.reforms.removal_basic_income import (
     removal_basic_income,
 )
 from policyengine_core.experimental import MemoryConfig
+from policyengine_core.holders import (
+    set_input_dispatch_by_period,
+    set_input_divide_by_period,
+)
+from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 
 PERIOD = "2022-01"
@@ -186,7 +191,54 @@ REFUSED_OPERATIONS = [
         ),
         id="invalidate_cache_entry",
     ),
+    pytest.param(
+        lambda simulation: SimulationBuilder().build_from_dict(
+            simulation.tax_benefit_system,
+            {
+                "persons": {"x": {}, "y": {}, "z": {}},
+                "households": {"h": {"parents": ["x", "y"], "children": ["z"]}},
+            },
+            simulation,
+        ),
+        id="builder-entities-into-it",
+    ),
+    pytest.param(
+        lambda simulation: SimulationBuilder().build_from_dict(
+            simulation.tax_benefit_system,
+            {"salary": {PERIOD: [1.0, 2.0, 3.0, 4.0, 5.0]}},
+            simulation,
+        ),
+        id="builder-variables-into-it",
+    ),
+    pytest.param(
+        lambda simulation: set_input_divide_by_period(
+            simulation.get_holder("salary"),
+            periods.period("2022"),
+            np.array([12000.0, 24000.0]),
+        ),
+        id="set_input_divide_by_period",
+    ),
+    pytest.param(
+        lambda simulation: set_input_dispatch_by_period(
+            simulation.get_holder("salary"),
+            periods.period("2022"),
+            np.array([1000.0, 2000.0]),
+        ),
+        id="set_input_dispatch_by_period",
+    ),
 ]
+
+
+def population_structure(simulation) -> dict:
+    """Each population's size, IDs and memberships."""
+    return {
+        key: (
+            population.count,
+            list(population.ids),
+            None if population.entity.is_person else list(population.members_entity_id),
+        )
+        for key, population in simulation.populations.items()
+    }
 
 
 @pytest.mark.parametrize("refused_operation", REFUSED_OPERATIONS)
@@ -204,9 +256,12 @@ def test_a_read_only_simulation_refuses_the_operation_and_changes_nothing(
     variables_before = dict(system_before.variables)
     branches_before = dict(simulation.branches)
     start_instant_before = simulation.start_instant
+    structure_before = population_structure(simulation)
 
     with pytest.raises(errors.ReadOnlySimulationError):
         refused_operation(simulation)
+
+    assert population_structure(simulation) == structure_before
 
     assert_same_values(values_before, stored_values(simulation))
     assert simulation.tax_benefit_system is system_before

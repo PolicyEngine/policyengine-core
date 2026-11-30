@@ -1107,25 +1107,45 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
 
 
 def construct_uprater_self(parameter: Parameter, meta: dict) -> Parameter:
+    interval = meta.get("interval", "year")
     last_instant = instant(parameter.values_list[0].instant_str)
-    start_instant = instant(
-        meta.get(
-            "from",
-            last_instant.offset(-1, meta.get("interval", "year")),
-        )
-    )
-    start = parameter(start_instant)
     end_instant = instant(meta.get("to", last_instant))
-    end = parameter(end_instant)
-    increase = end / start
-    if "from" in meta:
-        # This won't work for non-year periods, which are more complicated
-        increase / (end_instant.year - start_instant.year)
+    start_instant = (
+        instant(meta["from"]) if "from" in meta else last_instant.offset(-1, interval)
+    )
+
+    # The default start is one interval back, including month-end clipping.
+    periods = 1
+    if "from" in meta or end_instant != last_instant:
+        if end_instant <= start_instant:
+            raise ValueError(
+                f"Failed to self-uprate {parameter.name}: to must be after from"
+            )
+        if interval == "day":
+            periods = (end_instant.date - start_instant.date).days
+        else:
+            periods = end_instant.year - start_instant.year
+            if interval == "month":
+                periods = 12 * periods + end_instant.month - start_instant.month
+        if start_instant.offset(periods, interval) != end_instant:
+            raise ValueError(
+                f"Failed to self-uprate {parameter.name}: from {start_instant} "
+                f"to {end_instant} must span whole {interval} intervals"
+            )
+
+    increase = parameter(end_instant) / parameter(start_instant)
+    if periods > 1:
+        if increase < 0:
+            raise ValueError(
+                f"Failed to self-uprate {parameter.name}: negative growth factor "
+                f"over {periods} {interval} intervals"
+            )
+        increase **= 1 / periods
+
     data = {}
     value = parameter.values_list[0].value
-    for i in range(meta.get("number", 10)):
-        data[str(last_instant.offset(i, meta.get("interval", "year")))] = (
-            value * increase
-        )
+    # The chained calculation needs an anchor at the last explicit instant.
+    for i in range(meta.get("number", 10) + 1):
         value *= increase
+        data[str(last_instant.offset(i, interval))] = value
     return Parameter("self", data=data)

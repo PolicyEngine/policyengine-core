@@ -90,6 +90,8 @@ metadata:
 
 `rounding` rounds the uprated amount, as a floating-point number, to a multiple of `interval`; `nearest` takes an exact half to the even multiple. A bare float, such as `rounding: 0.01`, rounds to the nearest multiple. Chained mode also takes `start_instant`, to project from an instant other than the last explicit value; `at_defined_interval`, to uprate on a fixed cadence; and `parameter: self`, to extend the parameter's own growth.
 
+Self uprating compounds the growth from `from` to `to` at a constant rate per `interval` (`year` by default, or `month` or `day`). The dates default to one interval before the last explicit value and the date of that value, respectively. The growth span must be positive and cover whole intervals. `number` sets how many future values to add after the last explicit value and defaults to ten.
+
 ### Base mode
 
 Some statutes index a fixed base amount and round the increase rather than the increased amount. 26 U.S.C. 63(c)(7)(B)(ii), for example, increases the $23,625 head-of-household standard deduction by the cost-of-living adjustment since 2024 and rounds that increase down to a multiple of $50. A `base` block opts a parameter into this rule:

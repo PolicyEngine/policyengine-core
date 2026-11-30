@@ -431,6 +431,143 @@ def test_parameter_uprating_with_self():
     assert uprated.to_be_uprated("2018-01-01") == 8
 
 
+@pytest.mark.parametrize(
+    "interval, start, end, next_instant, end_value, projected",
+    [
+        pytest.param(
+            "year", "2020-01-01", "2022-01-01", "2023-01-01", 4, 8, id="two-years"
+        ),
+        pytest.param(
+            "year", "2020-01-01", "2022-01-01", "2023-01-01", 9, 27, id="ninefold"
+        ),
+        pytest.param(
+            "month", "2020-11-01", "2021-01-01", "2021-02-01", 9, 27, id="two-months"
+        ),
+        pytest.param(
+            "day", "2020-02-28", "2020-03-01", "2020-03-02", 9, 27, id="two-days"
+        ),
+    ],
+)
+def test_self_uprating_compounds_growth_per_interval(
+    interval, start, end, next_instant, end_value, projected
+):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {start: 1, end: end_value},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "self",
+                        "interval": interval,
+                        "from": start,
+                        "to": end,
+                    },
+                },
+            },
+        }
+    )
+
+    assert uprate_parameters(root).amount(next_instant) == projected
+
+
+@pytest.mark.parametrize(
+    "interval, start, end, options, expected",
+    [
+        pytest.param(
+            "year",
+            "1999-01-01",
+            "2000-01-01",
+            {"number": 1},
+            {"2001-01-01": 4},
+            id="one-year",
+        ),
+        pytest.param(
+            "month",
+            "2021-02-28",
+            "2021-03-31",
+            {"number": 1},
+            {"2021-04-30": 4},
+            id="one-month",
+        ),
+        pytest.param(
+            "day",
+            "2020-12-31",
+            "2021-01-01",
+            {"number": 1},
+            {"2021-01-02": 4},
+            id="one-day",
+        ),
+        pytest.param("year", "1999-01-01", "2000-01-01", {"number": 0}, {}, id="zero"),
+        pytest.param(
+            "year",
+            "1999-01-01",
+            "2000-01-01",
+            {},
+            {f"{2000 + i}-01-01": 2 ** (i + 1) for i in range(1, 11)},
+            id="default-ten",
+        ),
+    ],
+)
+def test_self_uprating_counts_future_values(interval, start, end, options, expected):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {start: 1, end: 2},
+                "metadata": {
+                    "uprating": {"parameter": "self", "interval": interval, **options},
+                },
+            },
+        }
+    )
+
+    amount = uprate_parameters(root).amount
+    assert {entry.instant_str: entry.value for entry in amount.values_list} == {
+        start: 1,
+        end: 2,
+        **expected,
+    }
+
+
+@pytest.mark.parametrize(
+    "interval, start, end, end_value, error",
+    [
+        ("year", "2020-01-01", "2022-02-01", 4, "whole year intervals"),
+        ("month", "2020-11-01", "2021-01-02", 4, "whole month intervals"),
+        ("day", "2020-01-01", "2020-01-01", 4, "to must be after from"),
+        ("day", "2020-01-03", "2020-01-01", 4, "to must be after from"),
+        ("year", "2020-01-01", "2022-01-01", -4, "negative growth factor"),
+    ],
+    ids=["partial-year", "partial-month", "same-date", "reversed", "negative-factor"],
+)
+def test_self_uprating_rejects_invalid_growth_spans(
+    interval, start, end, end_value, error
+):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {start: 1, end: end_value},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "self",
+                        "interval": interval,
+                        "from": start,
+                        "to": end,
+                    },
+                },
+            },
+        }
+    )
+
+    with pytest.raises(ValueError, match=error):
+        uprate_parameters(root)
+
+
 def test_parameter_uprating_with_cadence():
     from policyengine_core.parameters import ParameterNode
 

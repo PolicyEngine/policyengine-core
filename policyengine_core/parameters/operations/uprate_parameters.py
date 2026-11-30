@@ -992,6 +992,12 @@ def uprate_by_cadence(
     last_date: datetime,
     meta: dict,
 ) -> list[ParameterAtInstant]:
+    """Project values on the parameter's cadence.
+
+    With unrounded carry, finite inputs use exact decimal arithmetic.
+    Each projection stores its unrounded value for future index extensions.
+    Explicit amounts reset the carry, and removals pause it until reinstatement.
+    """
     # Determine the frequency module to utilize within rrule
     interval = ""
     rrule_interval = ""
@@ -1021,7 +1027,7 @@ def uprate_by_cadence(
     carry_unrounded = (
         isinstance(rounding, dict) and rounding.get("carry_unrounded") is True
     )
-    explicit_values = (
+    history = (
         sorted(parameter.values_list, key=lambda entry: entry.instant_str, reverse=True)
         if carry_unrounded
         else []
@@ -1030,12 +1036,12 @@ def uprate_by_cadence(
     # For each entry (corresponding to an enactment date) in the iteration list...
     for enactment_date in iterations:
         enactment_instant = enactment_date.date().isoformat()
-        has_explicit_value = False
-        while explicit_values and explicit_values[-1].instant_str <= enactment_instant:
-            explicit = explicit_values.pop()
-            reference_value = explicit.value
-            has_explicit_value = explicit.instant_str == enactment_instant
-        if has_explicit_value:
+        has_value_on_enactment = False
+        while history and history[-1].instant_str <= enactment_instant:
+            entry = history.pop()
+            reference_value = getattr(entry, "_unrounded_cadence_value", entry.value)
+            has_value_on_enactment = entry.instant_str == enactment_instant
+        if has_value_on_enactment or (carry_unrounded and reference_value is None):
             continue
 
         # Calculate the start and end calculation dates
@@ -1054,19 +1060,36 @@ def uprate_by_cadence(
                 f"Failed to uprate {parameter.name} using {uprating_parameter.name}: uprater missing values at date {start_calc_date.date()}"
             )
 
-        # Find difference of these values
-        difference = end_val / start_val
+        if carry_unrounded and all(
+            map(
+                math.isfinite,
+                (reference_value, start_val, end_val, rounding["interval"]),
+            )
+        ):
+            if not isinstance(reference_value, Fraction):
+                reference_value = exact_decimal(reference_value)
+            unrounded_value = (
+                reference_value * exact_decimal(end_val) / exact_decimal(start_val)
+            )
+            step = exact_decimal(rounding["interval"])
+            round_intervals = {
+                "nearest": round,
+                "upwards": math.ceil,
+                "downwards": math.floor,
+            }[rounding["type"]]
+            published_value = float(round_intervals(unrounded_value / step) * step)
+        else:
+            unrounded_value = (end_val / start_val) * reference_value
+            published_value = unrounded_value
+            if "rounding" in meta:
+                published_value = round_uprated_value(meta, unrounded_value)
 
-        # Uprate value
-        unrounded_value = difference * reference_value
-        published_value = unrounded_value
-        if "rounding" in meta:
-            published_value = round_uprated_value(meta, unrounded_value)
-
-        # Add uprated value to data list
-        uprated_data.append(
-            ParameterAtInstant(parameter.name, enactment_instant, data=published_value)
+        entry = ParameterAtInstant(
+            parameter.name, enactment_instant, data=published_value
         )
+        if carry_unrounded:
+            entry._unrounded_cadence_value = unrounded_value
+        uprated_data.append(entry)
 
         reference_value = unrounded_value if carry_unrounded else published_value
 

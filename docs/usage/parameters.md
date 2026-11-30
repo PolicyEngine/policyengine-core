@@ -88,9 +88,9 @@ metadata:
       interval: 50
 ```
 
-`rounding` rounds the uprated amount, as a floating-point number, to a multiple of `interval`; `nearest` takes an exact half to the even multiple. A bare float, such as `rounding: 0.01`, rounds to the nearest multiple. Chained mode also takes `start_instant`, to project from an instant other than the last explicit value; `at_defined_interval`, to uprate on a fixed cadence; and `parameter: self`, to extend the parameter's own growth.
+`rounding` rounds the uprated amount to a multiple of `interval`. The `nearest` type takes an exact half to the even multiple. A bare float, such as `rounding: 0.01`, rounds to the nearest multiple. Chained mode also accepts `start_instant` to project from a chosen date, `at_defined_interval` to set a cadence, and `parameter: self` to extend the parameter's own growth.
 
-With `at_defined_interval`, cadence rounding feeds each rounded projection into the next adjustment by default. Set `carry_unrounded: true` in the `rounding` mapping alongside `type` and `interval` to use the previous unrounded amount for the next adjustment. Each projection still publishes a rounded value. An explicit value resets the carry to its stated amount and takes the place of any projection on the same date.
+With `at_defined_interval`, cadence rounding feeds each rounded projection into the next adjustment by default. Set `carry_unrounded: true` in the `rounding` mapping alongside `type` and `interval` to use the previous unrounded amount for the next adjustment. The calculation uses exact arithmetic on finite decimal inputs before publishing each rounded value. Appending index values and uprating the same parameter tree again continues from the stored unrounded amount. An explicit numeric value resets the carry to its stated amount and takes the place of any projection on the same date. An explicit `null` removes the parameter and pauses projections until an explicit numeric value reinstates it.
 
 ### Base mode
 

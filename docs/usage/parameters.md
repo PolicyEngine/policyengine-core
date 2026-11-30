@@ -90,7 +90,9 @@ metadata:
 
 `rounding` rounds the uprated amount, as a floating-point number, to a multiple of `interval`; `nearest` takes an exact half to the even multiple. A bare float, such as `rounding: 0.01`, rounds to the nearest multiple. Chained mode also takes `start_instant`, to project from an instant other than the last explicit value; `at_defined_interval`, to uprate on a fixed cadence; and `parameter: self`, to extend the parameter's own growth.
 
-Self uprating compounds the growth from `from` to `to` at a constant rate per `interval` (`year` by default, or `month` or `day`). The dates default to one interval before the last explicit value and the date of that value, respectively. The growth span must be positive and cover whole intervals. `number` sets how many future values to add after the last explicit value and defaults to ten.
+Self uprating compounds the growth from `from` to `to` at a constant rate per `interval` (`year` by default, or `month` or `day`). The dates default to one interval before the last explicit value and the date of that value, respectively. The span must be positive and cover whole intervals. A calendar offset from either endpoint may clip to the last valid day of the target month. For example, February 28 to March 31 can be one month, and February 28 to February 29 of the following year can be one year.
+
+The value at `from` must be nonzero. Growth to zero is valid. `number` sets how many future values to add after the last explicit value, including when `at_defined_interval` sets the projection dates. It defaults to ten and accepts zero.
 
 ### Base mode
 

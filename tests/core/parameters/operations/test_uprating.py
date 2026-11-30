@@ -568,6 +568,139 @@ def test_self_uprating_rejects_invalid_growth_spans(
         uprate_parameters(root)
 
 
+MONTHLY_SELF_CADENCE = {
+    "interval": "month",
+    "start": "2022-01-01",
+    "end": "2022-02-01",
+    "enactment": "2022-03-01",
+    "effective": "2022-03-01",
+}
+
+
+@pytest.mark.parametrize(
+    "values, options, expected",
+    [
+        pytest.param(
+            {"2021-02-28": 1, "2021-03-31": 2},
+            {"interval": "month", "from": "2021-02-28", "number": 1},
+            {"2021-04-30": 4},
+            id="explicit-month-end",
+        ),
+        pytest.param(
+            {"2019-02-28": 1, "2020-02-29": 2},
+            {"from": "2019-02-28", "number": 1},
+            {"2021-02-28": 4},
+            id="explicit-leap-day",
+        ),
+        pytest.param(
+            {"2020-01-01": 2, "2021-01-01": 0},
+            {"number": 1},
+            {"2022-01-01": 0},
+            id="zero-ending-value",
+        ),
+        pytest.param(
+            {"2020-01-01": -1, "2022-01-01": -4, "2024-01-01": -5},
+            {"from": "2020-01-01", "to": "2022-01-01", "number": 2},
+            {"2025-01-01": -10, "2026-01-01": -20},
+            id="historical-end-with-negative-values",
+        ),
+        pytest.param(
+            {"2020-01-01": 16, "2022-01-01": 4},
+            {
+                "from": "2020-01-01",
+                "number": 2,
+                "rounding": {"type": "downwards", "interval": 2},
+            },
+            {"2023-01-01": 2, "2024-01-01": 0},
+            id="decline-with-rounding",
+        ),
+        pytest.param(
+            {"2021-01-01": 1, "2022-01-01": 2},
+            {"number": 1, "at_defined_interval": MONTHLY_SELF_CADENCE},
+            {"2022-03-01": 2},
+            id="cadence-count",
+        ),
+        pytest.param(
+            {"2021-01-01": 1, "2022-01-01": 2},
+            {"number": 0, "at_defined_interval": MONTHLY_SELF_CADENCE},
+            {},
+            id="zero-cadence-count",
+        ),
+        pytest.param(
+            {"2021-12-31": 1, "2022-01-01": 2},
+            {
+                "interval": "day",
+                "number": 2,
+                "at_defined_interval": {
+                    "interval": "day",
+                    "start": "2022-01-01",
+                    "end": "2022-01-02",
+                    "enactment": "2022-01-03",
+                    "effective": "2022-01-03",
+                },
+            },
+            {"2022-01-03": 4, "2022-01-04": 8},
+            id="daily-cadence",
+        ),
+        pytest.param(
+            {"2021-01-01": 2, "2022-01-01": 0},
+            {
+                "number": 2,
+                "at_defined_interval": {
+                    "interval": "year",
+                    "start": "2022-01-01",
+                    "end": "2023-01-01",
+                    "enactment": "2023-02-01",
+                    "effective": "2023-02-01",
+                },
+            },
+            {"2023-02-01": 0, "2024-02-01": 0},
+            id="zero-ending-value-with-cadence",
+        ),
+        pytest.param(
+            {"2020-01-01": 1e-100, "2021-01-01": 1e100},
+            {"number": 1},
+            {"2022-01-01": pytest.approx(1e300)},
+            id="large-scale-change",
+        ),
+    ],
+)
+def test_self_uprating_projection_values(values, options, expected):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": values,
+                "metadata": {"uprating": {"parameter": "self", **options}},
+            },
+        }
+    )
+
+    result = uprate_parameters(root).amount
+    actual = {entry.instant_str: entry.value for entry in result.values_list}
+    assert len(result.values_list) == len(values) + len(expected)
+    assert actual == {**values, **expected}
+
+
+def test_self_uprating_rejects_zero_starting_value():
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2020-01-01": 0, "2021-01-01": 2},
+                "metadata": {"uprating": {"parameter": "self", "number": 1}},
+            },
+        }
+    )
+
+    with pytest.raises(
+        ValueError, match="amount: starting value at 2020-01-01 is zero"
+    ):
+        uprate_parameters(root)
+
+
 def test_parameter_uprating_with_cadence():
     from policyengine_core.parameters import ParameterNode
 

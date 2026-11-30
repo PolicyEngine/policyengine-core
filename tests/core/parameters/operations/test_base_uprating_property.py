@@ -804,6 +804,18 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
     )
 
 
+def test_chained_reference_projects_zero_ending_value():
+    data = {
+        "amount": {
+            "values": {"2020-01-01": 2, "2021-01-01": 0},
+            "metadata": {"uprating": {"parameter": "self", "number": 1}},
+        }
+    }
+    amount = reference_uprate_parameters(ParameterNode(data=data)).amount
+    assert amount.values_list[0].instant_str == "2022-01-01"
+    assert amount.values_list[0].value == 0
+
+
 @pytest.mark.parametrize(
     "case, expected",
     [

@@ -10,8 +10,8 @@ If you file an issue or a pull request, one of the maintainers (primarily [@nikh
 ## Changelog Entries
 
 Before opening a pull request, add a one-sentence Markdown fragment to
-[`changelog.d/`](./changelog.d/), such as `fix-windows-tests.fixed.md`.
-Use a type listed in the [changelog fragment guide](./docs/engineering/skills/github-prs.md#changelog-fragment).
+[`changelog.d/`](https://github.com/PolicyEngine/policyengine-core/tree/master/changelog.d), such as `fix-windows-tests.fixed.md`.
+Use a type listed in the [changelog fragment guide](https://github.com/PolicyEngine/policyengine-core/blob/master/docs/engineering/skills/github-prs.md#changelog-fragment).
 The release workflow builds the changelog from these fragments after merge.
 
 ## Pull requests

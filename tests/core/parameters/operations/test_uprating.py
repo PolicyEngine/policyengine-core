@@ -301,6 +301,112 @@ def test_parameter_uprating():
     assert interpolated.to_be_uprated("2018-01-01") == 2 * 3
 
 
+def test_chained_uprating_keeps_one_entry_at_an_explicit_date():
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2025-01-01": 0, "2026-01-01": 1},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "index",
+                        "start_instant": "2025-01-01",
+                    },
+                },
+            },
+            "index": {"values": {"2025-01-01": 1, "2026-01-01": 1}},
+        }
+    )
+    explicit = root.amount.values_list[0]
+
+    uprate_parameters(root)
+
+    assert root.amount("2026-01-01") == 1
+    entries = [
+        entry for entry in root.amount.values_list if entry.instant_str == "2026-01-01"
+    ]
+    assert [entry.value for entry in entries] == [1]
+    assert entries[0] is explicit
+
+
+def test_chained_uprating_with_fixed_start_is_idempotent():
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2025-01-01": 0},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "index",
+                        "start_instant": "2025-01-01",
+                    },
+                },
+            },
+            "index": {"values": {"2025-01-01": 1, "2026-01-01": 1}},
+        }
+    )
+    expected = [("2026-01-01", 0.0), ("2025-01-01", 0)]
+
+    for tree in (root, root.clone()):
+        uprate_parameters(tree)
+        history = [
+            (entry.instant_str, entry.value) for entry in tree.amount.values_list
+        ]
+        assert history == expected
+
+    for tree in (root, root.clone()):
+        uprate_parameters(tree)
+        history = [
+            (entry.instant_str, entry.value) for entry in tree.amount.values_list
+        ]
+        assert history == expected
+
+
+def test_chained_uprating_keeps_an_ended_parameter_ended():
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2024-01-01": 0, "2025-01-01": None},
+                "metadata": {"uprating": "index"},
+            },
+            "index": {"values": {"2025-01-01": 1, "2026-01-01": 1}},
+        }
+    )
+    history = root.amount.values_list.copy()
+    assert root.amount("2026-01-01") is None
+
+    uprate_parameters(root)
+
+    assert root.amount("2026-01-01") is None
+    assert root.amount.values_list == history
+
+
+def test_chained_self_uprating_projects_zero_from_a_zero_anchor():
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2019-01-01": 1, "2020-01-01": 0},
+                "metadata": {"uprating": "self"},
+            },
+        }
+    )
+
+    uprate_parameters(root)
+
+    future = [
+        (entry.instant_str, entry.value)
+        for entry in root.amount.values_list
+        if entry.instant_str > "2020-01-01"
+    ]
+    assert future == [(f"{year}-01-01", 0.0) for year in range(2029, 2020, -1)]
+
+
 def test_parameter_uprating_with_rounding():
     from policyengine_core.parameters import ParameterNode
 

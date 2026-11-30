@@ -342,6 +342,14 @@ def uprate_parameter(
         uprate_parameter_from_base(parameter, root, meta, parameter_paths)
         return
 
+    cadence_meta = meta.get("at_defined_interval")
+    if (
+        not cadence_meta
+        and parameter.values_list
+        and parameter.values_list[0].value is None
+    ):
+        return
+
     # If param is "self", construct the uprating table
     if meta["parameter"] == "self":
         uprating_parameter = construct_uprater_self(
@@ -359,7 +367,6 @@ def uprate_parameter(
 
     # If uprating with a set candence, ensure that all
     # required values are present
-    cadence_meta = meta.get("at_defined_interval")
     cadence_options = {}
     if cadence_meta:
         cadence_options_test = [
@@ -427,6 +434,7 @@ def uprate_parameter(
 
         has_rounding = "rounding" in meta
 
+        occupied_instants = {value.instant_str for value in parameter.values_list}
         # For each defined instant in the uprating parameter
         for entry in uprating_parameter.values_list[::-1]:
             entry_instant = instant(entry.instant_str)
@@ -434,10 +442,16 @@ def uprate_parameter(
             if entry_instant > last_instant:
                 # Apply the uprater and add to the parameter
                 uprater_at_entry = uprating_parameter(entry_instant)
-                uprater_change = uprater_at_entry / uprater_at_start
+                uprater_change = (
+                    uprater_at_entry / uprater_at_start
+                    if uprater_at_start != 0
+                    else 0.0
+                )
                 uprated_value = value_at_start * uprater_change
                 if has_rounding:
                     uprated_value = round_uprated_value(meta, uprated_value)
+                if entry.instant_str in occupied_instants:
+                    continue
                 parameter.values_list.append(
                     ParameterAtInstant(
                         parameter.name,
@@ -445,6 +459,7 @@ def uprate_parameter(
                         data=uprated_value,
                     )
                 )
+                occupied_instants.add(entry.instant_str)
     # Whether using cadence or not, sort the parameter values_list
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
 

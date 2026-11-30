@@ -46,6 +46,15 @@ from policyengine_core.tools.google_cloud import (
 import json
 
 
+class _FormulaPeriod(Period):
+    """A rolling formula period whose subperiods default to calendar values."""
+
+    def get_subperiods(
+        self, unit: str, *, calendar_aligned: bool = True
+    ) -> List[Period]:
+        return super().get_subperiods(unit, calendar_aligned=calendar_aligned)
+
+
 class _BranchClone:
     """The simulation ``get_branch`` is cloning into a new branch.
 
@@ -1559,7 +1568,9 @@ class Simulation:
                         period,
                         keep_state,
                     )
-                    if self._may_keep(keep_state):
+                    if self._may_keep(keep_state) and (
+                        period is None or not period.starts_midmonth
+                    ):
                         if hasattr(self, "_fast_cache"):
                             self._fast_cache[(variable_name, period)] = result
                         if self.check_macro_cache(variable_name, str(period)):
@@ -1741,8 +1752,18 @@ class Simulation:
         except Exception as e:
             pass
 
-        # First look for a value already cached
-        cached_array = holder.get_array(period, self.branch_name)
+        # A rolling date can use a supplied calendar value. Its formula can
+        # depend on the actual date, so a calculated calendar value cannot serve it.
+        starts_midmonth = period is not None and period.starts_midmonth
+        if starts_midmonth and variable.definition_period != ETERNITY:
+            calendar_period = period.offset("first-of", MONTH)
+            cached_array = (
+                None
+                if holder.is_derived(calendar_period, self.branch_name)
+                else holder.get_array(calendar_period, self.branch_name)
+            )
+        else:
+            cached_array = holder.get_array(period, self.branch_name)
         if cached_array is not None:
             return cached_array
 
@@ -1752,7 +1773,9 @@ class Simulation:
                 return cached_array
 
         # Check if cache can be used, if available, check if path exists
-        is_cache_available = self.check_macro_cache(variable_name, str(period))
+        is_cache_available = not starts_midmonth and self.check_macro_cache(
+            variable_name, str(period)
+        )
         if is_cache_available:
             smc = SimulationMacroCache(self.tax_benefit_system)
             smc.set_cache_path(
@@ -1803,8 +1826,7 @@ class Simulation:
         alternate_period_handling = False
         if variable.definition_period == MONTH and period.unit == YEAR:
             if variable.quantity_type == QuantityType.STOCK:
-                contained_months = period.get_subperiods(MONTH)
-                source = contained_months[-1]
+                source = period.get_subperiods(MONTH, calendar_aligned=True)[-1]
                 values = self._calculate(variable_name, source)
                 self._set_fallback_cache_status(
                     variable_name,
@@ -2077,7 +2099,7 @@ class Simulation:
         if is_cache_available and unchanged:
             smc.set_cache_value(cache_path, array)
 
-        if hasattr(self, "_fast_cache") and unchanged:
+        if hasattr(self, "_fast_cache") and unchanged and not starts_midmonth:
             self._fast_cache[(variable_name, period)] = array
 
         return array
@@ -2134,6 +2156,8 @@ class Simulation:
         ``started_at`` ran (by its own formula, say), under any branch name
         the simulation reads.
         """
+        if period is not None and period.starts_midmonth:
+            period = period.offset("first-of", MONTH)
         stored_on = holder._branch_storing(period, self.branch_name)
         if (
             stored_on is not None
@@ -2166,7 +2190,13 @@ class Simulation:
                 return stored_input
         frames = _calculation_frames.get()
         may_keep = not frames or frames[-1].may_keep()
-        if epoch == self._input_epoch and may_keep:
+        # The period string drops a mid-month start day. A frame can still
+        # remember the value using the full Period as its key.
+        if (
+            epoch == self._input_epoch
+            and may_keep
+            and (period is None or not period.starts_midmonth)
+        ):
             holder.put_in_cache(array, period, self.branch_name, derived=True)
         else:
             # Not kept, but whatever reads it is stored after it all the same.
@@ -2229,7 +2259,16 @@ class Simulation:
                 )
             )
 
-        sub_periods = list(period.get_subperiods(variable.definition_period))
+        sub_periods = period.get_subperiods(
+            variable.definition_period,
+            calendar_aligned=False,
+        )
+        # ADD reads one value for each native period. Preserve rolling
+        # anniversaries when all pieces can be read individually.
+        if any(sub_period.size != 1 for sub_period in sub_periods):
+            sub_periods = period.get_subperiods(
+                variable.definition_period, calendar_aligned=True
+            )
 
         def total():
             result = 0
@@ -2535,6 +2574,8 @@ class Simulation:
         # A rules-engine formula must be a pure, deterministic function of its
         # inputs. Randomness is forbidden statically at variable registration
         # (check_formula_determinism), so no runtime guard is needed here.
+        if period is not None and period.starts_midmonth:
+            period = _FormulaPeriod(period)
         if formula.__code__.co_argcount == 2:
             array = formula(population, period)
         else:
@@ -3570,7 +3611,7 @@ class Simulation:
             else requested
         )
         calculation_periods = (
-            requested.get_subperiods(MONTH)
+            requested.get_subperiods(MONTH, calendar_aligned=True)
             if variable.definition_period == MONTH and requested.unit == YEAR
             else [calculation_period]
         )

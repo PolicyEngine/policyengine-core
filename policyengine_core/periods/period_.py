@@ -176,13 +176,20 @@ class Period(tuple):
             )
         )
 
-    def get_subperiods(self, unit: str) -> List["Period"]:
+    def get_subperiods(
+        self, unit: str, *, calendar_aligned: bool = False
+    ) -> List["Period"]:
         """
         Partition this period into pieces of the given unit.
 
         Year and month boundaries follow the original start date's
         anniversaries. If an internal anniversary does not exist, the piece
         spans multiple years or months. Day pieces include both endpoints.
+
+        With ``calendar_aligned``, return one calendar year or month per
+        requested unit, starting in the calendar year or month of this
+        period's first day. Use these pieces to read calendar-based values.
+        Day pieces always follow the actual dates.
 
         Examples:
 
@@ -209,6 +216,9 @@ class Period(tuple):
 
         if unit in (config.YEAR, config.MONTH):
             count = self.size if unit == config.YEAR else self.size_in_months
+            if calendar_aligned:
+                first = self.this_year if unit == config.YEAR else self.first_month
+                return [first.offset(i) for i in range(count)]
             subperiods = []
             start = self.start
             size = 1
@@ -498,6 +508,11 @@ class Period(tuple):
     @property
     def unit(self) -> str:
         return self[0]
+
+    @property
+    def starts_midmonth(self) -> bool:
+        """Whether a month or year starts after the first of its month."""
+        return self.unit in (config.MONTH, config.YEAR) and self.start.day != 1
 
     # Reference periods
 

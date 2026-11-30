@@ -112,7 +112,9 @@ class IndividualSim:
                     if def_period in ["eternity", "year"]:
                         input_periods = [input_period]
                     else:
-                        input_periods = period(input_period).get_subperiods(def_period)
+                        input_periods = period(input_period).get_subperiods(
+                            def_period, calendar_aligned=True
+                        )
                     data[var] = {str(subperiod): value for subperiod in input_periods}
                 except:
                     data[var] = value

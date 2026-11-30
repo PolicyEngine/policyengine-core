@@ -79,6 +79,8 @@ By default, uprating scales the last explicit value, at instant `L`, by the inde
 value(t) = value(L) × index(t) / index(L)
 ```
 
+On index dates, chained mode skips dates with an explicit value or an undefined index value. A zero index at the start instant gives a zero projection at eligible dates. If the parameter's last recorded entry is null, projections stop before that date, including on a fixed cadence.
+
 ```yaml
 metadata:
   uprating:

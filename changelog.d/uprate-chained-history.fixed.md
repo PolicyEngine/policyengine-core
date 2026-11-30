@@ -1,1 +1,1 @@
-Chained uprating preserves explicit values, avoids duplicate projections, keeps ended parameters ended, and projects zero from a zero index anchor.
+Chained uprating preserves recorded entries, stops before a terminal null, skips undefined index dates, and projects zero at eligible dates from a zero index anchor.

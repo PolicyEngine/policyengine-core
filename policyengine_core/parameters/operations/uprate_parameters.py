@@ -320,8 +320,11 @@ def uprate_parameter(
 ) -> None:
     """Add projected values to a parameter according to its uprating metadata.
 
-    Chained mode, the default, grows the parameter's last explicit value by the
-    index's change since that value's instant and rounds the uprated amount.
+    Chained mode scales the amount at the start instant by the index ratio
+    and applies configured rounding.
+    On index dates it skips existing entries and undefined index values, and
+    a zero index at the start gives a zero projection. A terminal null ends
+    projections in chained mode, including on a fixed cadence.
     Base mode, chosen by an ``uprating.base`` block, computes each projected
     value from a fixed base amount and rounds the increase over it; see
     :func:`uprate_parameter_from_base`.
@@ -343,10 +346,14 @@ def uprate_parameter(
         return
 
     cadence_meta = meta.get("at_defined_interval")
-    if (
-        not cadence_meta
-        and parameter.values_list
-        and parameter.values_list[0].value is None
+    end_date = (
+        parameter.values_list[0].instant_str
+        if parameter.values_list and parameter.values_list[0].value is None
+        else None
+    )
+    if end_date is not None and (
+        meta["parameter"] == "self"
+        or (not cadence_meta and "start_instant" not in meta)
     ):
         return
 
@@ -402,6 +409,11 @@ def uprate_parameter(
         uprating_last_date: datetime = find_cadence_last(
             uprating_parameter, cadence_options
         )
+        if end_date is not None:
+            end = datetime.fromisoformat(end_date)
+            if uprating_first_date >= end:
+                return
+            uprating_last_date = min(uprating_last_date, end - dt.timedelta(days=1))
 
         # Uprate data
         uprated_data = uprate_by_cadence(
@@ -425,6 +437,8 @@ def uprate_parameter(
 
         # Pre-compute values that don't change in the loop
         value_at_start = parameter(last_instant)
+        if end_date is not None and value_at_start is None:
+            return
         uprater_at_start = uprating_parameter(last_instant)
 
         if uprater_at_start is None:
@@ -435,31 +449,32 @@ def uprate_parameter(
         has_rounding = "rounding" in meta
 
         occupied_instants = {value.instant_str for value in parameter.values_list}
-        # For each defined instant in the uprating parameter
         for entry in uprating_parameter.values_list[::-1]:
+            if end_date is not None and entry.instant_str >= end_date:
+                break
+            if entry.instant_str in occupied_instants:
+                continue
             entry_instant = instant(entry.instant_str)
-            # If the uprater instant is defined after the last parameter instant
-            if entry_instant > last_instant:
-                # Apply the uprater and add to the parameter
-                uprater_at_entry = uprating_parameter(entry_instant)
-                uprater_change = (
-                    uprater_at_entry / uprater_at_start
-                    if uprater_at_start != 0
-                    else 0.0
+            if entry_instant <= last_instant:
+                continue
+            uprater_at_entry = uprating_parameter(entry_instant)
+            if uprater_at_entry is None:
+                continue
+            uprated_value = (
+                value_at_start * (uprater_at_entry / uprater_at_start)
+                if uprater_at_start != 0
+                else 0.0
+            )
+            if has_rounding:
+                uprated_value = round_uprated_value(meta, uprated_value)
+            parameter.values_list.append(
+                ParameterAtInstant(
+                    parameter.name,
+                    entry.instant_str,
+                    data=uprated_value,
                 )
-                uprated_value = value_at_start * uprater_change
-                if has_rounding:
-                    uprated_value = round_uprated_value(meta, uprated_value)
-                if entry.instant_str in occupied_instants:
-                    continue
-                parameter.values_list.append(
-                    ParameterAtInstant(
-                        parameter.name,
-                        entry.instant_str,
-                        data=uprated_value,
-                    )
-                )
-                occupied_instants.add(entry.instant_str)
+            )
+            occupied_instants.add(entry.instant_str)
     # Whether using cadence or not, sort the parameter values_list
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
 

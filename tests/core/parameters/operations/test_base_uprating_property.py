@@ -816,28 +816,28 @@ def uprating_outcome(data: dict, uprate) -> object:
         }
     )
 )
+@example(
+    ChainedModeCase(
+        data={
+            "amount": {
+                "values": {"2024-01-01": 100, "2025-01-01": 125},
+                "metadata": {
+                    "uprating": {"parameter": "index", "start_instant": "2024-01-01"},
+                },
+            },
+            "index": {
+                "values": {"2024-01-01": 100, "2025-01-01": None, "2026-01-01": 150}
+            },
+            "derived": {
+                "values": {"2024-01-01": 50},
+                "metadata": {"uprating": "amount"},
+            },
+        }
+    )
+)
 def test_chained_mode_matches_the_implementation_before_base_mode(case):
-    from tests.fixtures import chained_uprating_reference as reference
-
-    def reference_with_explicit_dates(root):
-        uprate_one = reference.uprate_parameter
-
-        def keep_explicit_entries(parameter, root, paths):
-            explicit = {entry.instant_str: entry for entry in parameter.values_list}
-            uprate_one(parameter, root, paths)
-            # Remove shadowed projections before a dependent uses this history.
-            parameter.values_list[:] = [
-                entry
-                for entry in parameter.values_list
-                if explicit.get(entry.instant_str, entry) is entry
-            ]
-
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(reference, "uprate_parameter", keep_explicit_entries)
-            return reference_uprate_parameters(root)
-
     actual = uprating_outcome(case.data, uprate_parameters)
-    expected = uprating_outcome(case.data, reference_with_explicit_dates)
+    expected = uprating_outcome(case.data, reference_uprate_parameters)
     assert actual == expected
     if isinstance(expected, dict):
         for name, spec in case.data.items():

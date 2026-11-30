@@ -6,7 +6,11 @@ import pytest
 from policyengine_core import periods
 from policyengine_core.country_template.entities import Person
 from policyengine_core.variables import QuantityType, Variable
-from tests.fixtures.spirals import build, build_parent_branch_recurrence
+from tests.fixtures.spirals import (
+    build,
+    build_parent_branch_recurrence,
+    make_recurrence,
+)
 
 
 @pytest.mark.parametrize("traced", [False, True])
@@ -339,3 +343,57 @@ def test_registered_branch_input_anchors_parent_recursion(traced):
     parent, branch = build_parent_branch_recurrence(traced, anchor_on_branch=True)
     np.testing.assert_array_equal(parent.calculate("branch_a", "2024"), [69.0])
     np.testing.assert_array_equal(branch.calculate("branch_b", "2024"), [68.0])
+
+
+@pytest.mark.parametrize("delete", ["delete_array", "delete_arrays"])
+def test_deleting_an_input_discards_finished_deeper_periods(delete):
+    before_delete = []
+
+    class source(Variable):
+        value_type = float
+        entity = Person
+        definition_period = periods.YEAR
+        label = "Input deleted during the calculation"
+
+    class recursive(Variable):
+        value_type = float
+        entity = Person
+        definition_period = periods.YEAR
+        label = "Recurrence that reads the deleted input"
+
+        def formula_2010(person, period):
+            return person("recursive", period.last_year) + person("source", "2010")
+
+    class caller(Variable):
+        value_type = float
+        entity = Person
+        definition_period = periods.YEAR
+        label = "Caller that deletes the source between reads"
+
+        def formula(person, period):
+            before_delete.append(person("recursive", period).item())
+            holder = person.simulation.get_holder("source")
+            getattr(holder, delete)(periods.period("2010"))
+            return person("recursive", period)
+
+    simulation = build([source, recursive, caller], {("source", 2010): 1}, 1)
+    simulation.trace = True
+    simulation.opt_out_cache = True
+    simulation.tax_benefit_system.cache_blacklist = {"source", "recursive"}
+
+    result = simulation.calculate("caller", "2024")
+
+    assert before_delete[0] == 15.0
+    assert simulation.get_array("source", "2010") is None
+    np.testing.assert_array_equal(result, [0.0])
+
+
+def test_spiral_cleanup_does_not_record_an_input_change():
+    recursive = make_recurrence("recursive", [("recursive", 1)])
+    simulation = build([recursive], max_spiral_loops=1)
+    input_generation = simulation._spiral_input_generation
+
+    np.testing.assert_array_equal(simulation.calculate("recursive", "2020"), [1.0])
+
+    assert simulation.get_array("recursive", "2020") is None
+    assert simulation._spiral_input_generation == input_generation

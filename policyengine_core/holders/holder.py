@@ -481,6 +481,12 @@ class Holder:
         )
         stored_before = self._stored_keys() if user_input_keys else None
 
+        if simulation is not None and not derived_only:
+            from policyengine_core.simulations.simulation import _note_input_change
+
+            _note_input_change(
+                simulation, "delete", self.variable.name, period, branch_name
+            )
         self._memory_storage.delete_exact(period, branch_name, derived_only)
         if self._disk_storage:
             self._disk_storage.delete_exact(period, branch_name, derived_only)

@@ -79,3 +79,11 @@ performance logs still contain the retry attempts.
     :inherited-members:
     :show-inheritance:
 ```
+
+## TracingChildren
+
+```{eval-rst}
+.. autoclass:: policyengine_core.tracers.tracing_parameter_node_at_instant.TracingChildren
+    :members:
+    :show-inheritance:
+```

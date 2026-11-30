@@ -41,6 +41,7 @@ from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
 )
+from policyengine_core.parameters import ParameterNode
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 
@@ -347,6 +348,53 @@ def test_a_formula_writing_into_an_array_it_read_raises():
     assert simulation.calculate("salary", PERIOD).tolist() == SALARY
 
 
+class salary_as_masked_array(Variable):
+    value_type = float
+    entity = Person
+    definition_period = periods.MONTH
+    label = "Salary, returned as a masked array"
+
+    def formula(person, period, parameters):
+        return np.ma.masked_array(person("salary", period))
+
+
+def _assert_mask_refuses_changes(stored) -> None:
+    assert isinstance(stored, np.ma.MaskedArray)
+    with pytest.raises(ValueError, match="read-only"):
+        stored[0] = np.ma.masked
+    with pytest.raises(ValueError, match="read-only"):
+        stored.mask = [True, False]
+    assert not np.ma.getmaskarray(stored).any()
+
+
+@pytest.mark.parametrize(
+    "masked_salary",
+    [
+        pytest.param(np.ma.masked_array(SALARY), id="no-mask"),
+        pytest.param(np.ma.masked_array(SALARY, mask=[False, False]), id="mask"),
+    ],
+)
+def test_a_masked_array_stored_before_make_read_only_refuses_masking(
+    shared_system, masked_salary
+):
+    simulation = build_simulation(shared_system)
+    simulation.set_input("salary", PERIOD, masked_salary)
+    simulation.make_read_only()
+
+    _assert_mask_refuses_changes(simulation.get_array("salary", PERIOD))
+
+
+def test_a_masked_array_a_read_only_simulation_calculates_refuses_masking():
+    system = CountryTaxBenefitSystem()
+    system.add_variable(salary_as_masked_array)
+    simulation = build_simulation(system)
+    simulation.make_read_only()
+
+    simulation.calculate("salary_as_masked_array", PERIOD)
+
+    _assert_mask_refuses_changes(simulation.get_array("salary_as_masked_array", PERIOD))
+
+
 def _simulation_storing_on_disk(tax_benefit_system) -> Simulation:
     simulation = build_simulation(tax_benefit_system)
     with warnings.catch_warnings():
@@ -417,6 +465,19 @@ def test_a_read_only_branch_keeps_its_values_when_its_parent_writes_in_place(
 
 
 # ----- Simulations that are not read-only ----- #
+
+
+def test_updating_a_clone_of_a_subtree_leaves_the_original_tree_unmarked():
+    system = CountryTaxBenefitSystem()
+    assert not system.parameters.modified
+    taxes_copy = system.parameters.taxes.clone()
+
+    taxes_copy.income_tax_rate.update(start=INSTANT, value=0.5)
+
+    assert taxes_copy.parent is None
+    assert not system.parameters.modified
+    assert not system.parameters.taxes.modified
+    assert system.parameters.taxes.income_tax_rate(INSTANT) == BASELINE_INCOME_TAX_RATE
 
 
 def test_deleting_the_system_of_a_simulation_that_is_not_read_only_still_works(
@@ -603,6 +664,70 @@ def test_a_shallow_copy_of_the_top_node_made_later_is_not_a_parameter_change():
 
     for output in OUTPUTS:
         assert np.array_equal(simulation.calculate(output, PERIOD), expected[output])
+
+
+def test_a_shallow_copy_of_a_top_node_without_children_is_not_a_parameter_change():
+    system = CountryTaxBenefitSystem()
+    system.parameters = ParameterNode("", data={})
+    system._parameters_at_instant_cache = {}
+    simulation = build_simulation(system)
+    simulation.make_read_only()
+
+    _give_the_system_a_shallow_copy_of_its_top_node(system)
+
+    assert simulation.calculate("salary", PERIOD).tolist() == SALARY
+
+
+def _update_a_clone_of_a_node(system):
+    taxes_copy = system.parameters.taxes.clone()
+    taxes_copy.income_tax_rate.update(start=INSTANT, value=0.5)
+
+
+def _update_a_clone_of_a_scale(system):
+    scale_copy = system.parameters.taxes.social_security_contribution.clone()
+    scale_copy.brackets[0].rate.update(start=INSTANT, value=0.5)
+
+
+def _update_a_clone_of_a_parameter(system):
+    rate_copy = system.parameters.taxes.income_tax_rate.clone()
+    rate_copy.update(start=INSTANT, value=0.5)
+
+
+@pytest.mark.parametrize(
+    "update_a_clone",
+    [
+        pytest.param(_update_a_clone_of_a_node, id="node"),
+        pytest.param(_update_a_clone_of_a_scale, id="scale"),
+        pytest.param(_update_a_clone_of_a_parameter, id="parameter"),
+    ],
+)
+def test_updating_a_clone_of_a_subtree_is_not_a_change_to_the_tree(update_a_clone):
+    system = CountryTaxBenefitSystem()
+    simulation = build_simulation(system)
+    simulation.make_read_only()
+
+    update_a_clone(system)
+
+    assert np.allclose(
+        simulation.calculate("income_tax", PERIOD),
+        np.array(SALARY) * BASELINE_INCOME_TAX_RATE,
+    )
+
+
+def test_a_change_to_a_child_added_through_a_shallow_copied_top_node_is_caught():
+    system = CountryTaxBenefitSystem()
+    _give_the_system_a_shallow_copy_of_its_top_node(system)
+    added_node = ParameterNode(
+        "added_node", data={"rate": {"values": {"2000-01-01": 0.1}}}
+    )
+    system.parameters.add_child("added_node", added_node)
+    simulation = build_simulation(system)
+    simulation.make_read_only()
+
+    system.parameters.added_node.rate.update(start=INSTANT, value=0.5)
+
+    with pytest.raises(errors.ReadOnlySimulationError):
+        simulation.calculate("income_tax", PERIOD)
 
 
 def test_making_a_simulation_read_only_again_keeps_the_first_parameter_record():

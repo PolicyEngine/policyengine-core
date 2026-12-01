@@ -1,0 +1,1 @@
+`Simulation.subsample` carries loaded person IDs, membership IDs and roles for fields without recorded inputs, including distinct integer role slots, and the dataset loader leaves the structural columns it reads out of ignored-column warnings.

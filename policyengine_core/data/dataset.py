@@ -73,6 +73,7 @@ class Dataset:
     FLAT_FILE = "flat_file"
 
     _table_cache: Dict[str, pd.DataFrame] = None
+    _preserve_group_ids: bool = False
 
     def __init__(self, require: bool = False):
         # Setup dataset
@@ -481,8 +482,16 @@ class Dataset:
         return dataset
 
     @staticmethod
-    def from_dataframe(dataframe: pd.DataFrame, time_period: str = None):
+    def from_dataframe(
+        dataframe: pd.DataFrame,
+        time_period: str = None,
+        *,
+        preserve_group_ids: bool = False,
+    ):
         """Creates a dataset from a DataFrame.
+
+        If ``preserve_group_ids`` is true, the simulation uses the membership
+        labels as group IDs when loading the dataset.
 
         Returns:
             Dataset: The dataset.
@@ -497,6 +506,7 @@ class Dataset:
                 "file_path": "dataframe",
                 "time_period": time_period,
                 "load": lambda self: dataframe,
+                "_preserve_group_ids": preserve_group_ids,
             },
         )()
 

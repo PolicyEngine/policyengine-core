@@ -54,6 +54,7 @@ SITUATION = {
 
 
 class declared_monthly_tax(Variable):
+    label = "Income tax in the month"
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -64,6 +65,7 @@ class declared_monthly_tax(Variable):
 
 
 class declared_yearly_tax(Variable):
+    label = "Income tax in the year"
     value_type = float
     entity = Person
     definition_period = YEAR
@@ -74,6 +76,7 @@ class declared_yearly_tax(Variable):
 
 
 class declared_household_monthly_tax(Variable):
+    label = "Household income tax in the month"
     value_type = float
     entity = Household
     definition_period = MONTH
@@ -84,6 +87,7 @@ class declared_household_monthly_tax(Variable):
 
 
 class declared_household_yearly_tax(Variable):
+    label = "Household income tax in the year"
     value_type = float
     entity = Household
     definition_period = YEAR
@@ -97,6 +101,7 @@ class declared_household_yearly_tax(Variable):
 
 
 class makes_every_declared_call(Variable):
+    label = "Current-law income tax, read with every declared call"
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -111,6 +116,7 @@ class makes_every_declared_call(Variable):
 
 
 class reads_the_baseline_alias(Variable):
+    label = "Whether the baseline alias returns a simulation"
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -176,8 +182,9 @@ def _current_law_values(entity_key, variable, period):
     return plain.populations[entity_key](variable, period)
 
 
-def _income_tax(salary, rate):
-    return np.array(salary) * rate
+def _assert_income_tax(values, salary, rate):
+    """Income tax is calculated in float32, so compare to one part in a million."""
+    np.testing.assert_allclose(values, np.array(salary) * rate, rtol=1e-6)
 
 
 DECLARED_READS = [
@@ -294,9 +301,10 @@ def test_current_law_system_never_builds_a_copy():
 def test_without_a_reform_a_declared_read_returns_the_simulations_own_values():
     simulation = _declared_simulation(reform=None)
 
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD),
-        _income_tax(MONTHLY_SALARY, BASELINE_RATE),
+        MONTHLY_SALARY,
+        BASELINE_RATE,
     )
     assert simulation.current_law_simulation() is simulation
     assert simulation.baseline is None
@@ -334,9 +342,10 @@ def test_a_copy_reached_only_through_the_alias_stays_writable_until_a_declared_c
     copy.set_input("salary", MONTH_PERIOD, OTHER_MONTHLY_SALARY)
 
     # The declared call reads the copy as it was given its input.
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD),
-        _income_tax(OTHER_MONTHLY_SALARY, BASELINE_RATE),
+        OTHER_MONTHLY_SALARY,
+        BASELINE_RATE,
     )
     assert simulation.baseline is copy
     assert copy.read_only
@@ -348,27 +357,27 @@ def test_get_branch_baseline_returns_the_copy():
     copy = simulation.get_branch("baseline")
 
     assert simulation.baseline is copy
-    np.testing.assert_array_equal(
-        copy.calculate("income_tax", MONTH_PERIOD),
-        _income_tax(MONTHLY_SALARY, BASELINE_RATE),
+    _assert_income_tax(
+        copy.calculate("income_tax", MONTH_PERIOD), MONTHLY_SALARY, BASELINE_RATE
     )
 
 
 def test_a_copy_built_after_reform_calculations_holds_no_reform_values():
     simulation = _declared_simulation()
-    np.testing.assert_array_equal(
-        simulation.calculate("income_tax", MONTH_PERIOD),
-        _income_tax(MONTHLY_SALARY, REFORM_RATE),
+    _assert_income_tax(
+        simulation.calculate("income_tax", MONTH_PERIOD), MONTHLY_SALARY, REFORM_RATE
     )
     simulation.calculate("declared_yearly_tax", YEAR_PERIOD)
 
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD),
-        _income_tax(MONTHLY_SALARY, BASELINE_RATE),
+        MONTHLY_SALARY,
+        BASELINE_RATE,
     )
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.persons.current_law("declared_yearly_tax", YEAR_PERIOD),
-        _income_tax(YEARLY_SALARY, BASELINE_RATE),
+        YEARLY_SALARY,
+        BASELINE_RATE,
     )
 
 
@@ -377,9 +386,10 @@ def test_an_input_set_after_construction_reaches_a_copy_built_later():
 
     simulation.set_input("salary", MONTH_PERIOD, OTHER_MONTHLY_SALARY)
 
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.baseline.calculate("income_tax", MONTH_PERIOD),
-        _income_tax(OTHER_MONTHLY_SALARY, BASELINE_RATE),
+        OTHER_MONTHLY_SALARY,
+        BASELINE_RATE,
     )
 
 
@@ -408,9 +418,7 @@ def test_a_branch_made_before_the_copy_reads_its_parents_copy():
     # As the branch's ``baseline`` was its parent's, the branch reads the copy
     # built from its parent's inputs.
     assert branch.current_law_simulation() is simulation.current_law_simulation()
-    np.testing.assert_array_equal(
-        branch_values, _income_tax(MONTHLY_SALARY, BASELINE_RATE)
-    )
+    _assert_income_tax(branch_values, MONTHLY_SALARY, BASELINE_RATE)
     assert branch.compares_with_current_law is True
     assert "baseline" not in branch.branches
 
@@ -425,9 +433,10 @@ def test_assigning_a_simulation_to_baseline_makes_it_the_copy():
     assert simulation.baseline is separate
     assert simulation.current_law_simulation() is separate
     assert simulation.compares_with_current_law is True
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD),
-        _income_tax(OTHER_MONTHLY_SALARY, BASELINE_RATE),
+        OTHER_MONTHLY_SALARY,
+        BASELINE_RATE,
     )
     # Kept as it was given: core does not make it read-only.
     assert not separate.read_only
@@ -442,9 +451,10 @@ def test_assigning_none_to_baseline_stops_comparing_with_current_law():
     assert simulation.baseline is None
     assert simulation.compares_with_current_law is False
     assert simulation.current_law_simulation() is simulation
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD),
-        _income_tax(MONTHLY_SALARY, REFORM_RATE),
+        MONTHLY_SALARY,
+        REFORM_RATE,
     )
     assert "baseline" not in simulation.branches
 
@@ -481,15 +491,17 @@ def test_a_clone_of_a_simulation_without_a_copy_builds_its_own_from_its_inputs()
 
     clone.set_input("salary", MONTH_PERIOD, OTHER_MONTHLY_SALARY)
 
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         clone.persons.current_law("declared_monthly_tax", MONTH_PERIOD),
-        _income_tax(OTHER_MONTHLY_SALARY, BASELINE_RATE),
+        OTHER_MONTHLY_SALARY,
+        BASELINE_RATE,
     )
     assert clone.current_law_simulation().parent_branch is clone
     assert "baseline" not in simulation.branches
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD),
-        _income_tax(MONTHLY_SALARY, BASELINE_RATE),
+        MONTHLY_SALARY,
+        BASELINE_RATE,
     )
 
 
@@ -586,7 +598,8 @@ def test_a_tracer_without_the_new_method_still_calculates():
     simulation = _declared_simulation()
     simulation.tracer = TracerWithoutCurrentLawCalls()
 
-    np.testing.assert_array_equal(
+    _assert_income_tax(
         simulation.calculate("makes_every_declared_call", MONTH_PERIOD),
-        _income_tax(MONTHLY_SALARY, BASELINE_RATE),
+        MONTHLY_SALARY,
+        BASELINE_RATE,
     )

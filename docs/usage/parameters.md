@@ -79,7 +79,9 @@ By default, uprating scales the last explicit value, at instant `L`, by the inde
 value(t) = value(L) × index(t) / index(L)
 ```
 
-On index dates, chained mode skips dates with an explicit value or an undefined index value. A zero index at the start instant gives a zero projection at eligible dates. If the parameter's last recorded entry is null, projections stop before that date, including on a fixed cadence.
+On index dates, chained mode skips dates that already have an entry or have an undefined index value. A zero starting index projects a value of zero when the amount at the start instant is defined. Self-uprating leaves the history unchanged when both growth observations are zero.
+
+With `at_defined_interval`, an undefined or zero index at the start of a projection window raises a `ValueError`. The default cadence starts after the last defined amount. A recorded entry takes precedence on its date and supplies the amount for later projections. A terminal null ends projections on index dates and on a fixed cadence.
 
 ```yaml
 metadata:

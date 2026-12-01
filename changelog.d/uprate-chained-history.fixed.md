@@ -1,1 +1,1 @@
-Chained uprating preserves recorded entries, stops before a terminal null, skips undefined index dates, and projects zero at eligible dates from a zero index anchor.
+Chained uprating preserves recorded entries, fills eligible cadence dates before a terminal null, requires a defined amount for zero index projections, and preserves zero self-projections on repeat runs.

@@ -179,3 +179,125 @@ def test_chained_uprating_supplies_pre_end_income_tax_rate_to_formula():
     )
 
     assert_array_equal(simulation.calculate("income_tax", "2025-01"), [2500, 5000])
+
+
+def test_zero_index_does_not_project_an_undefined_amount():
+    root = chained_parameters(
+        {"2026-01-01": 100},
+        {"2024-01-01": 0, "2025-01-01": 25, "2026-01-01": 50},
+        {"parameter": "index", "start_instant": "2024-01-01"},
+    )
+
+    assert root.amount("2025-01-01") is None
+    assert history(root.amount) == [("2026-01-01", 100)]
+
+
+@pytest.mark.parametrize("clone", [False, True], ids=["original", "clone"])
+def test_zero_self_uprating_is_idempotent(clone):
+    root = uprate_parameters(
+        ParameterNode(
+            data={
+                "amount": {
+                    "values": {"2019-01-01": 1, "2020-01-01": 0},
+                    "metadata": {"uprating": "self"},
+                }
+            }
+        )
+    )
+    expected = [
+        *((f"{year}-01-01", 0) for year in range(2029, 2019, -1)),
+        ("2019-01-01", 1),
+    ]
+    assert history(root.amount) == expected
+
+    repeated = root.clone() if clone else root
+    uprate_parameters(repeated)
+
+    assert history(repeated.amount) == expected
+
+
+ANNUAL_CADENCE = {"start": "2000-10-01", "end": "2001-10-01", "enactment": "2002-04-01"}
+CADENCE_INDEX = {"2015-10-01": 2, "2016-10-01": 4, "2017-10-01": 6, "2018-10-01": 3}
+
+
+@pytest.mark.parametrize(
+    "end_date, index, projections",
+    [
+        pytest.param(
+            "2019-04-01",
+            CADENCE_INDEX,
+            [("2018-04-01", 6), ("2017-04-01", 4)],
+            id="eligible-dates",
+        ),
+        pytest.param("2017-04-01", {"2016-10-01": 4}, [], id="no-eligible-date"),
+    ],
+)
+def test_default_cadence_projects_eligible_dates_before_cessation(
+    end_date, index, projections
+):
+    root = chained_parameters(
+        {"2016-04-01": 2, end_date: None},
+        index,
+        {"parameter": "index", "at_defined_interval": ANNUAL_CADENCE},
+    )
+
+    assert root.amount("2020-04-01") is None
+    assert history(root.amount) == [(end_date, None), *projections, ("2016-04-01", 2)]
+
+
+@pytest.mark.parametrize("recorded_date", ["2018-04-01", "2018-06-01"])
+def test_cadence_carries_forward_the_latest_recorded_amount(recorded_date):
+    root = chained_parameters(
+        {"2016-04-01": 2, recorded_date: 10, "2020-04-01": None},
+        CADENCE_INDEX,
+        {
+            "parameter": "index",
+            "at_defined_interval": {**ANNUAL_CADENCE, "effective": "2017-04-01"},
+        },
+    )
+
+    assert root.amount("2019-04-01") == 5
+    intervening_projection = (
+        [("2018-04-01", 6)] if recorded_date == "2018-06-01" else []
+    )
+    assert history(root.amount) == [
+        ("2020-04-01", None),
+        ("2019-04-01", 5),
+        (recorded_date, 10),
+        *intervening_projection,
+        ("2017-04-01", 4),
+        ("2016-04-01", 2),
+    ]
+
+
+@pytest.mark.parametrize("clone", [False, True], ids=["original", "clone"])
+def test_cadence_with_an_effective_date_is_idempotent(clone):
+    root = chained_parameters(
+        {"2016-04-01": 2, "2019-04-01": None},
+        CADENCE_INDEX,
+        {
+            "parameter": "index",
+            "at_defined_interval": {**ANNUAL_CADENCE, "effective": "2017-04-01"},
+        },
+    )
+    expected = [
+        ("2019-04-01", None),
+        ("2018-04-01", 6),
+        ("2017-04-01", 4),
+        ("2016-04-01", 2),
+    ]
+    assert history(root.amount) == expected
+
+    repeated = root.clone() if clone else root
+    uprate_parameters(repeated)
+
+    assert history(repeated.amount) == expected
+
+
+def test_cadence_requires_a_nonzero_starting_index():
+    with pytest.raises(ValueError, match="uprater missing values at date 2015-10-01"):
+        chained_parameters(
+            {"2016-04-01": 2},
+            {"2015-10-01": 0, "2016-10-01": 4, "2017-10-01": 6},
+            {"parameter": "index", "at_defined_interval": ANNUAL_CADENCE},
+        )

@@ -322,9 +322,11 @@ def uprate_parameter(
 
     Chained mode scales the amount at the start instant by the index ratio
     and applies configured rounding.
-    On index dates it skips existing entries and undefined index values, and
-    a zero index at the start gives a zero projection. A terminal null ends
-    projections in chained mode, including on a fixed cadence.
+    On index dates it skips existing entries and undefined index values.
+    A zero starting index projects a value of zero when the starting amount
+    is defined. On a fixed cadence, each projection requires a defined,
+    nonzero index at the start of its window. Existing entries take
+    precedence and a terminal null ends projections in both cases.
     Base mode, chosen by an ``uprating.base`` block, computes each projected
     value from a fixed base amount and rounds the increase over it; see
     :func:`uprate_parameter_from_base`.
@@ -363,6 +365,8 @@ def uprate_parameter(
             parameter,
             meta,
         )
+        if uprating_parameter is None:
+            return
     # Otherwise, pull uprating table from YAML
     else:
         uprating_parameter = get_uprating_parameter(
@@ -401,18 +405,14 @@ def uprate_parameter(
                 f"Failed to uprate {parameter.name} using {uprating_parameter.name}: enactment must come after end"
             )
 
-        # Determine the first date from which to start uprating -
-        # this should be the first application date (month, day)
-        # following the last defined param value (not including the
-        # final value)
-        uprating_first_date: datetime = find_cadence_first(parameter, cadence_options)
-        uprating_last_date: datetime = find_cadence_last(
-            uprating_parameter, cadence_options
-        )
-        if end_date is not None:
-            end = datetime.fromisoformat(end_date)
-            if uprating_first_date >= end:
-                return
+        uprating_first_date = find_cadence_first(parameter, cadence_options)
+        end = datetime.fromisoformat(end_date) if end_date is not None else None
+        if uprating_first_date is None or (
+            end is not None and uprating_first_date >= end
+        ):
+            return
+        uprating_last_date = find_cadence_last(uprating_parameter, cadence_options)
+        if end is not None:
             uprating_last_date = min(uprating_last_date, end - dt.timedelta(days=1))
 
         # Uprate data
@@ -445,6 +445,8 @@ def uprate_parameter(
             raise ValueError(
                 f"Failed to uprate using {uprating_parameter.name} at {last_instant} for {parameter.name} because the uprating parameter is not defined at {last_instant}."
             )
+        if uprater_at_start == 0 and value_at_start is None:
+            return
 
         has_rounding = "rounding" in meta
 
@@ -868,11 +870,12 @@ def round_uprated_value(meta: dict, uprated_value: float) -> float:
     return uprated_value
 
 
-def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
-    """
-    Find first value to uprate. This should be the same (month, day) as
-    the uprating enactment date, but occurring after the last value within
-    the default parameter. This is overriden by the "effective" date option
+def find_cadence_first(
+    parameter: Parameter, cadence_options: dict
+) -> Optional[datetime]:
+    """Find the first enactment date after the last defined amount.
+
+    The ``effective`` date overrides the default start.
 
     >>> if enactment: "0002-04-01", last value: "2022-10-01"
     "2023-04-01"
@@ -883,31 +886,17 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
 
     """
 
-    # Clone parameter's value list
-    # param_values: ParameterNode = parameter.values_list.clone()
-    param_values = []
-    for i in range(len(parameter.values_list)):
-        param_values.append(parameter.values_list[i].clone())
-
-    # There's no guarantee of a particular order for the value list's items;
-    # sort the list to ensure newest item is first, akin to defined order elsewhere in repo
-    param_values.sort(key=lambda x: x.instant_str, reverse=True)
-
-    # If an "effective" date is provided, return that;
-    # note that cadence_options["effective"] is already of type
-    # Instant within the options object
     if cadence_options.get("effective") is not None:
         return cadence_options["effective"]
 
-    # Save the "interval", if provided, else set to "year"
-    interval = None
-    if cadence_options.get("interval") is not None:
-        interval = cadence_options["interval"]
-    else:
-        interval = "year"
+    latest = next(
+        (entry for entry in parameter.values_list if entry.value is not None), None
+    )
+    if latest is None:
+        return None
 
-    # Pull of the first (newest) value and parse into datetime object
-    newest_param: datetime = parse(param_values[0].instant_str)
+    interval = cadence_options.get("interval", "year")
+    newest_param = parse(latest.instant_str)
 
     # Create an offset of one day; if the newest param date is the same as our
     # enactment date, (e.g., newest param is 2022-04-01 and enactment is 04-01),
@@ -1045,11 +1034,21 @@ def uprate_by_cadence(
         cadence_options["enactment"], cadence_options["end"]
     )
 
-    # Set a starting reference value to calculate against
-    reference_value = parameter.get_at_instant(instant(first_date.date()))
+    recorded_entries = iter(reversed(parameter.values_list))
+    recorded = next(recorded_entries, None)
+    reference_value = None
 
-    # For each entry (corresponding to an enactment date) in the iteration list...
     for enactment_date in iterations:
+        date_str = enactment_date.date().isoformat()
+        # Carry forward projections until a later recorded amount takes precedence.
+        while recorded is not None and recorded.instant_str < date_str:
+            reference_value = recorded.value
+            recorded = next(recorded_entries, None)
+        if recorded is not None and recorded.instant_str == date_str:
+            continue
+        if reference_value is None:
+            continue
+
         # Calculate the start and end calculation dates
         start_calc_date: datetime = enactment_date - enactment_start_offset
         end_calc_date: datetime = enactment_date - enactment_end_offset
@@ -1076,9 +1075,7 @@ def uprate_by_cadence(
 
         # Add uprated value to data list
         uprated_data.append(
-            ParameterAtInstant(
-                parameter.name, str(enactment_date.date()), data=uprated_value
-            )
+            ParameterAtInstant(parameter.name, date_str, data=uprated_value)
         )
 
         # Swap reference_value with new value
@@ -1136,7 +1133,7 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
     return cadence_options
 
 
-def construct_uprater_self(parameter: Parameter, meta: dict) -> Parameter:
+def construct_uprater_self(parameter: Parameter, meta: dict) -> Optional[Parameter]:
     last_instant = instant(parameter.values_list[0].instant_str)
     start_instant = instant(
         meta.get(
@@ -1147,6 +1144,8 @@ def construct_uprater_self(parameter: Parameter, meta: dict) -> Parameter:
     start = parameter(start_instant)
     end_instant = instant(meta.get("to", last_instant))
     end = parameter(end_instant)
+    if start == end == 0:
+        return None
     increase = end / start
     if "from" in meta:
         # This won't work for non-year periods, which are more complicated

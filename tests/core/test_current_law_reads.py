@@ -18,8 +18,6 @@ from __future__ import annotations
 
 import copy as copy_module
 import functools
-import gc
-import weakref
 
 import numpy as np
 import pytest
@@ -874,15 +872,19 @@ def test_a_clone_announced_as_a_branch_builds_its_own_copy():
     assert "baseline" not in simulation.branches
 
 
-def test_a_clone_announced_as_a_branch_does_not_keep_its_source_alive():
+def test_a_clone_announced_as_a_branch_does_not_refer_to_its_source():
+    """Its current-law record must not keep the source alive.
+
+    (A weak reference cannot show this: the template's module-level system
+    names the last simulation built from it, which keeps it alive anyway.)
+    """
     simulation = _declared_simulation(reform=None)
+
     clone = _clone_announced_as_a_branch(simulation)
-    source = weakref.ref(simulation)
 
-    del simulation
-    gc.collect()
-
-    assert source() is None
+    record = clone._current_law_source()
+    assert record.owner is clone
+    assert record.simulation is None
     assert clone.compares_with_current_law is False
 
 

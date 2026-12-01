@@ -16,15 +16,24 @@ The `policyengine_core.simulations` module contains the definition of `Simulatio
 
 `Simulation.make_read_only()` makes a simulation refuse every change to its
 inputs, stored values and tax-benefit system, while it still calculates and
-keeps values it does not hold yet. `set_input`, `delete_arrays`,
-`drop_computed_arrays`, `apply_reform`, `subsample`, `build_from_dataset`,
-`build_from_populations` and assigning `tax_benefit_system` raise
-`ReadOnlySimulationError`. Every array it stores is non-writable, so a formula
-that writes in place into an array it read raises numpy's `ValueError`. A
-parameter change after `make_read_only()` makes its next calculation raise
-`ReadOnlySimulationError`. `get_branch` with a new name returns a branch that is
-not kept in `branches` and is not read-only itself. The method's docstring
-lists what is not detected.
+keeps values it does not hold yet.
+
+- `set_input` and `delete_arrays` (on the simulation or a holder),
+  `drop_computed_arrays`, `invalidate_cache_entry`, `apply_reform`,
+  `subsample`, `build_from_dataset`, `build_from_populations`,
+  `SimulationBuilder` building into it, the `set_input_dispatch_by_period` and
+  `set_input_divide_by_period` helpers, and assigning or deleting
+  `tax_benefit_system` raise `ReadOnlySimulationError`.
+- Every array it stores, reads back from disk storage or reads from the macro
+  cache is non-writable, so a formula that writes in place into an array it
+  read raises numpy's `ValueError`.
+- A parameter change after `make_read_only()` is not refused, since other
+  simulations may share the parameter tree; the read-only simulation's next
+  calculation raises `ReadOnlySimulationError` instead.
+- `get_branch` with a new name returns a branch that is not kept in `branches`
+  and is not read-only itself.
+
+The method's docstring lists what is not detected.
 
 ### Current-law reads
 

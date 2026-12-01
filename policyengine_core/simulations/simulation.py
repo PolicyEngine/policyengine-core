@@ -840,15 +840,23 @@ class Simulation:
     start_instant: str = None
     """The earliest data input instant of the simulation."""
 
-    read_only: bool = False
-    """Whether the simulation refuses changes to its inputs, stored values and
-    tax-benefit system. Set by :meth:`make_read_only`, and copied to nothing
-    else: a clone or branch of a read-only simulation is not read-only."""
+    # Set by ``make_read_only``; see ``read_only``.
+    _read_only: bool = False
 
     # The parameter tree's top node's ``children`` mapping, and the nodes
     # counting changes to the tree (see ``change_counting_nodes``) with their
     # counts, when ``make_read_only`` ran.
-    _read_only_parameters: Optional[Tuple[Any, int]] = None
+    _read_only_parameters: Optional[
+        Tuple[Optional[Dict[str, Any]], Tuple[Tuple[Any, int], ...]]
+    ] = None
+
+    @property
+    def read_only(self) -> bool:
+        """Whether the simulation refuses changes to its inputs, stored values
+        and tax-benefit system. Only :meth:`make_read_only` sets it, and it is
+        copied to nothing else: a clone or branch of a read-only simulation is
+        not read-only."""
+        return self._read_only
 
     # The temporary folder this simulation made for the values it stores on
     # disk, if it made one (see ``data_storage_dir``).
@@ -1157,7 +1165,7 @@ class Simulation:
                 for counting_node in change_counting_nodes(parameters)
             ),
         )
-        self.read_only = True
+        self._read_only = True
         for population in getattr(self, "populations", {}).values():
             for holder in population._holders.values():
                 holder._make_read_only()
@@ -2231,6 +2239,9 @@ class Simulation:
                     sequence_number = next_sequence_number()
                     holder._record_store(period, sequence_number)
                     self._get_store_history().record_unknown_sources(sequence_number)
+                    if self.read_only:
+                        # As a value read back from disk storage is.
+                        make_non_writable(value)
                     return value
 
         if variable.requires_computation_after is not None:
@@ -3517,7 +3528,7 @@ class Simulation:
                 "branches",
                 "_fast_cache",
                 # A copy of a read-only simulation is not read-only.
-                "read_only",
+                "_read_only",
                 "_read_only_parameters",
             ):
                 new_dict[key] = value

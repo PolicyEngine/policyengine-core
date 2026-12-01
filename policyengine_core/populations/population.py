@@ -179,6 +179,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
     # Helpers
 
+    @projectors.projectable
     def current_law(
         self,
         variable_name: str,
@@ -199,13 +200,19 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         ``UndeclaredCurrentLawReadError``. Each call is reported to the
         simulation's tracer, with the variable and period.
 
-        Example:
+        Example, for a variable ``income_tax`` declaring
+        ``current_law_read = True``:
 
         >>> person.current_law('income_tax', '2017-04')
         >>> array([45.])
+
+        Called through a projection (``person.household.current_law(...)``),
+        the result is projected as a call's would be.
         """
         from policyengine_core.errors import UndeclaredCurrentLawReadError
 
+        # Before anything is built, so a missing period names the caller.
+        self.check_period_validity(variable_name, period)
         simulation = self.simulation
         variable = simulation._current_law_system().get_variable(
             variable_name, check_existence=True

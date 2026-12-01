@@ -179,6 +179,53 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
     # Helpers
 
+    def current_law(
+        self,
+        variable_name: str,
+        period: Period = None,
+        options: Optional[Container[str]] = None,
+    ):
+        """Calculate ``variable_name`` under current law, for this entity.
+
+        In a simulation that compares with current law (one built with a
+        reform, or one of its branches), the value its current-law copy
+        calculates (see ``Simulation.current_law_simulation``), which this
+        builds if there is none yet and makes read-only. Otherwise the
+        simulation is current law itself, and this is the same as calling
+        the population. ``period`` and ``options`` are as for a call.
+
+        The variable must declare ``current_law_read = True`` in the
+        current-law tax-benefit system; otherwise this raises
+        ``UndeclaredCurrentLawReadError``. Each call is reported to the
+        simulation's tracer, with the variable and period.
+
+        Example:
+
+        >>> person.current_law('income_tax', '2017-04')
+        >>> array([45.])
+        """
+        from policyengine_core.errors import UndeclaredCurrentLawReadError
+
+        simulation = self.simulation
+        variable = simulation._current_law_system().get_variable(
+            variable_name, check_existence=True
+        )
+        if not variable.current_law_read:
+            raise UndeclaredCurrentLawReadError(
+                f'The variable "{variable_name}" does not declare '
+                "current_law_read = True, so formulas may not read its "
+                "current-law value with current_law(). Declare it on the "
+                "variable."
+            )
+        simulation._report_current_law_call("current_law", variable_name, period)
+        source = simulation._current_law_source()
+        if not source.compares:
+            return self(variable_name, period, options)
+        current_law_simulation = source.get(make_read_only=True)
+        return current_law_simulation.populations[self.entity.key](
+            variable_name, period, options
+        )
+
     def get_holder(self, variable_name: str) -> Holder:
         self.entity.check_variable_defined_for_entity(variable_name)
         variable = self.entity.get_variable(variable_name)

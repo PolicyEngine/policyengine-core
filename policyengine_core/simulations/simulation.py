@@ -678,6 +678,95 @@ def _taint_waiting_frames(simulation: "Simulation") -> None:
         simulation = getattr(simulation, "parent_branch", None)
 
 
+class _CurrentLawSource:
+    """Where a simulation's current-law values come from.
+
+    ``compares`` says whether the simulation compares with current law (it
+    was built with a reform, or a simulation was assigned to its
+    ``baseline``). ``simulation`` is the simulation that calculates
+    current-law values for it, once built or assigned, and ``owner`` the one
+    it is built from. A simulation shares this record with the branches
+    ``get_branch`` makes of it, as it shared its ``baseline`` before: a
+    branch reads its parent's copy, built once from the parent's inputs.
+    Assigning ``baseline`` gives the simulation a new record, so branches
+    made before keep the old one. ``assigned`` marks a simulation assigned to
+    ``baseline``, which core keeps as it was given and never makes read-only.
+    """
+
+    def __init__(
+        self,
+        owner: "Simulation",
+        compares: bool,
+        simulation: Optional["Simulation"] = None,
+        assigned: bool = False,
+    ):
+        self.owner = owner
+        self.compares = compares
+        self.simulation = simulation
+        self.assigned = assigned
+        self.building = False
+
+    def get(self, make_read_only: bool) -> "Simulation":
+        """The current-law copy, built first if there is none yet.
+
+        With ``make_read_only``, as for a declared call, a copy core built is
+        made read-only (see ``Simulation.make_read_only``).
+        """
+        copy = self.simulation
+        if copy is None:
+            if self.building:
+                raise RuntimeError(
+                    "The current-law copy of this simulation was requested while "
+                    "it was being built. _build_current_law_simulation must not "
+                    "read current-law values or the baseline alias."
+                )
+            self.building = True
+            try:
+                copy = self.owner._build_current_law_simulation()
+            finally:
+                self.building = False
+            # The copy is current law: it compares with nothing.
+            copy.__dict__["_current_law"] = _CurrentLawSource(copy, compares=False)
+            self.simulation = copy
+        if make_read_only and not self.assigned:
+            copy.make_read_only()
+        return copy
+
+    def for_clone(
+        self,
+        source: "Simulation",
+        clone: "Simulation",
+        debug: bool,
+        trace: bool,
+    ) -> "_CurrentLawSource":
+        """The record for a clone of ``source``, whose record this is.
+
+        A copy not built yet is not shared: the clone builds its own from its
+        own inputs when it needs one. A built copy that is a branch of
+        ``source`` is copied for the clone, as a branch of the clone; any
+        other (a simulation a country package built and assigned) is shared.
+        """
+        copy = self.simulation
+        if copy is None or getattr(copy, "parent_branch", None) is not source:
+            return _CurrentLawSource(
+                clone, self.compares, simulation=copy, assigned=self.assigned
+            )
+        # A copy of the copy, not a new branch of the clone: the clone's
+        # cached arrays include values calculated under ``source``'s policy,
+        # which a new branch would read as its own.
+        new_copy = copy.clone(debug=debug, trace=trace, clone_tax_benefit_system=False)
+        new_copy.parent_branch = clone
+        # A copy traced in its simulation (as the builder makes it) is traced
+        # in the clone.
+        if copy.tracer is source.tracer:
+            new_copy.tracer = clone.tracer
+        if source.branches.get(copy.branch_name) is copy:
+            clone.branches[copy.branch_name] = new_copy
+        return _CurrentLawSource(
+            clone, self.compares, simulation=new_copy, assigned=self.assigned
+        )
+
+
 @dataclass(frozen=True)
 class PreservedUserInput:
     variable_name: str
@@ -738,9 +827,6 @@ class Simulation:
 
     datasets: List[Dataset] = []
     """The list of datasets available for this simulation."""
-
-    baseline: "Simulation" = None
-    """The baseline simulation, if this simulation is a reform."""
 
     is_over_dataset: bool = False
     """Whether this simulation is built over a dataset."""
@@ -983,22 +1069,10 @@ class Simulation:
             )
             np.random.seed(hashed_input)
 
-        if reform is not None:
-            self.baseline = self.get_branch("baseline")
-            self.baseline.trace = self.trace
-            self.baseline.tracer = self.tracer
-            self.baseline.tax_benefit_system = self.default_tax_benefit_system_instance
-            # The branch was built under the reform's system: its populations
-            # looked variables up there, and its holders kept the reform's
-            # variables, so a variable the reform neutralized read as the
-            # default in the baseline too.
-            self.baseline._bind_to_tax_benefit_system()
-            # The branch shares this simulation's list of input variables,
-            # and the binding keeps a list it drops nothing from. The
-            # baseline runs under another system, so it keeps its own list.
-            self.baseline.input_variables = list(self.baseline.input_variables)
-        else:
-            self.baseline = None
+        # A reform simulation compares with current law. The simulation that
+        # calculates its current-law values is built when first needed (see
+        # ``current_law_simulation``), from the inputs held then.
+        self._current_law = _CurrentLawSource(self, compares=reform is not None)
 
         self.parent_branch = None
 
@@ -1111,6 +1185,165 @@ class Simulation:
                     "make_read_only() was called, so the values it holds may "
                     "no longer match its parameters."
                 )
+
+    def _current_law_source(self) -> _CurrentLawSource:
+        """This simulation's record of where its current-law values come from.
+
+        A simulation that core's ``__init__`` did not build (a country
+        package may build its own) gets one when first asked: it compares
+        with current law only once a simulation is assigned to ``baseline``.
+        """
+        source = self.__dict__.get("_current_law")
+        if source is None:
+            source = _CurrentLawSource(self, compares=False)
+            self.__dict__["_current_law"] = source
+        return source
+
+    def _report_current_law_call(
+        self,
+        call: str,
+        variable: Optional[str] = None,
+        period: Optional[Period] = None,
+    ) -> None:
+        """Report a declared current-law call to this simulation's tracer.
+
+        A tracer without ``record_current_law_call`` (one written before core
+        reported these calls) is not told.
+        """
+        record = getattr(getattr(self, "tracer", None), "record_current_law_call", None)
+        if record is None:
+            return
+        if period is not None and not isinstance(period, Period):
+            period = periods.period(period)
+        record(call, variable, period, getattr(self, "branch_name", "default"))
+
+    @property
+    def compares_with_current_law(self) -> bool:
+        """Whether this simulation compares with current law.
+
+        True for a simulation built with a reform, and for its branches;
+        False without a reform, and for the current-law copy itself.
+        Assigning ``baseline`` changes it: a simulation makes it true, and
+        ``None`` false. A declared call: it is reported to the simulation's
+        tracer, and it never builds the current-law copy.
+        """
+        self._report_current_law_call("compares_with_current_law")
+        return self._current_law_source().compares
+
+    @property
+    def current_law_system(self) -> "TaxBenefitSystem":
+        """The tax-benefit system of current law, without building a copy.
+
+        For a simulation that compares with current law, the system its
+        current-law copy calculates with (the class's
+        ``default_tax_benefit_system_instance`` unless a simulation was
+        assigned to ``baseline``); otherwise this simulation's own system. A
+        declared call, reported to the simulation's tracer.
+        """
+        self._report_current_law_call("current_law_system")
+        return self._current_law_system()
+
+    def _current_law_system(self) -> "TaxBenefitSystem":
+        source = self._current_law_source()
+        if not source.compares:
+            return self.tax_benefit_system
+        if source.simulation is not None:
+            return source.simulation.tax_benefit_system
+        return source.owner.default_tax_benefit_system_instance
+
+    def current_law_simulation(self) -> "Simulation":
+        """The simulation that calculates this simulation's current-law values.
+
+        For a simulation that compares with current law, the current-law
+        copy, built on the first call (by :meth:`_build_current_law_simulation`)
+        from the inputs the simulation holds then. A branch gets its parent's.
+        A copy core built is made read-only (see :meth:`make_read_only`); a
+        simulation assigned to ``baseline`` is returned as it was given.
+        Without a comparison, this simulation itself. A declared call,
+        reported to the simulation's tracer.
+        """
+        self._report_current_law_call("current_law_simulation")
+        source = self._current_law_source()
+        if not source.compares:
+            return self
+        return source.get(make_read_only=True)
+
+    @property
+    def baseline(self) -> Optional["Simulation"]:
+        """Deprecated alias: use the declared current-law calls instead.
+
+        The current-law copy for a simulation that compares with current law
+        (see :meth:`current_law_simulation`), otherwise ``None``. Reading it
+        builds the copy if there is none, and does not make it read-only, so
+        code that sets inputs on the baseline keeps working; the first
+        declared call makes it read-only. Assigning a simulation makes it the
+        copy, kept as it is given, and the simulation then compares with
+        current law; assigning ``None`` stops the comparison. Each read is
+        reported to the tracer as a ``baseline`` call. Formulas should use
+        ``Population.current_law``, ``compares_with_current_law``,
+        ``current_law_system`` and ``current_law_simulation``; the alias is
+        due to be removed once country packages read current law only through
+        them.
+        """
+        self._report_current_law_call("baseline")
+        source = self._current_law_source()
+        if not source.compares:
+            return None
+        return source.get(make_read_only=False)
+
+    @baseline.setter
+    def baseline(self, simulation: Optional["Simulation"]) -> None:
+        self.__dict__["_current_law"] = _CurrentLawSource(
+            self,
+            compares=simulation is not None,
+            simulation=simulation,
+            assigned=simulation is not None,
+        )
+
+    def _build_current_law_simulation(self) -> "Simulation":
+        """Build the simulation that calculates this one's current-law values.
+
+        Called once, the first time a simulation that compares with current
+        law needs current-law values (see :meth:`current_law_simulation`),
+        which may be in the middle of a calculation. Country packages may
+        override it to give the copy their own state; an override must not
+        read current-law values or ``baseline`` itself.
+
+        The copy is a branch of this simulation named ``baseline``, traced in
+        this simulation, under the class's
+        ``default_tax_benefit_system_instance``. It keeps the inputs this
+        simulation holds now and none of the values it has calculated, which
+        were calculated under the reform: so an input set on this simulation
+        before the copy is built reaches the copy, and one set afterwards
+        does not.
+        """
+        # A branch registered under the name, by code that ran before the copy
+        # was needed, may hold the reform's values; the copy replaces it.
+        self.branches.pop("baseline", None)
+        copy = self.get_branch("baseline")
+        copy.__dict__["_current_law"] = _CurrentLawSource(copy, compares=False)
+        copy.trace = self.trace
+        copy.tracer = self.tracer
+        copy.tax_benefit_system = self.default_tax_benefit_system_instance
+        # The branch was built under the reform's system: its populations
+        # looked variables up there, and its holders kept the reform's
+        # variables, so a variable the reform neutralized read as the
+        # default in the copy too.
+        copy._bind_to_tax_benefit_system()
+        # The branch shares this simulation's list of input variables, and
+        # the binding keeps a list it drops nothing from. The copy runs under
+        # another system, so it keeps its own list.
+        copy.input_variables = list(copy.input_variables)
+        # The branch started from everything this simulation holds, including
+        # what it calculated under the reform. Keep only the inputs, and read
+        # macro-cache files as this simulation does.
+        macro_cache_read = self.macro_cache_read
+        copy.drop_computed_arrays()
+        copy.macro_cache_read = macro_cache_read
+        # Nor has the copy requested what this simulation requested, which
+        # ``requires_computation_after`` reads.
+        copy._requested_variables = set()
+        return copy
 
     def apply_reform(self, reform: Union[tuple, Reform]):
         refuse_on_read_only(self, "apply_reform")
@@ -3323,40 +3556,24 @@ class Simulation:
         # A ``set_input`` running on this simulation is not running on the copy.
         new._user_input_contexts = []
 
-        # A branch shares its parent's baseline: formulas that run in a
-        # branch read the parent's baseline values through it. That holds for
-        # every clone of this simulation made while ``get_branch`` is making
-        # a branch of it, not only the one that shares its arrays (a subclass
-        # ``clone`` may clone it directly first; see ``_BranchClone``).
+        # A branch shares its parent's record of where its current-law
+        # values come from: formulas that run in a branch read the parent's
+        # current-law copy. That holds for every clone of this simulation
+        # made while ``get_branch`` is making a branch of it, not only the
+        # one that shares its arrays (a subclass ``clone`` may clone it
+        # directly first; see ``_BranchClone``).
         branching = request is not None and request.simulation is self
-        baseline = getattr(self, "baseline", None)
-        if (
-            not branching
-            and baseline is not None
-            and getattr(baseline, "parent_branch", None) is self
-        ):
-            # This simulation's own baseline branch (``__init__`` makes one
-            # for a reform). A shared one filled this simulation's caches
-            # with the copy's baseline calculations and took inputs set
-            # through either, ``get_branch("baseline")`` on the copy made a
-            # branch under the copy's (reform) policy, ``subsample`` of the
-            # copy left its baseline at the old size, and the copy kept this
-            # simulation alive through the branch's ``parent_branch``. The
-            # copy gets a copy of the branch, not a new branch of itself as in
-            # ``__init__``: its cached arrays include values calculated under
-            # this simulation's policy, which a new branch would read as its
-            # own.
-            new_baseline = baseline.clone(
-                debug=debug, trace=trace, clone_tax_benefit_system=False
+        current_law = self.__dict__.get("_current_law")
+        if not branching and current_law is not None and current_law.owner is self:
+            # This simulation's own record. A shared copy filled this
+            # simulation's caches with the clone's current-law calculations
+            # and took inputs set through either, ``subsample`` of the clone
+            # left the copy at the old size, and the clone kept this
+            # simulation alive through the copy's ``parent_branch``. A record
+            # this simulation shares with its parent stays shared.
+            new.__dict__["_current_law"] = current_law.for_clone(
+                self, new, debug, trace
             )
-            new_baseline.parent_branch = new
-            # A baseline traced in its simulation (as ``__init__`` makes it)
-            # is traced in the copy.
-            if baseline.tracer is self.tracer:
-                new_baseline.tracer = new.tracer
-            if self.branches.get(baseline.branch_name) is baseline:
-                new.branches[baseline.branch_name] = new_baseline
-            new.baseline = new_baseline
 
         return new
 
@@ -3409,6 +3626,23 @@ class Simulation:
         """
         if name == self.branch_name:
             return self
+        if name == "baseline" and name not in self.branches:
+            current_law = self.__dict__.get("_current_law")
+            if (
+                current_law is not None
+                and current_law.owner is self
+                and current_law.compares
+                and not current_law.building
+                and (
+                    current_law.simulation is None
+                    or getattr(current_law.simulation, "parent_branch", None) is self
+                )
+            ):
+                # Construction used to register the current-law copy under
+                # this name, and code reached it here. A copy built after
+                # ``make_read_only`` is not registered (see ``get_branch`` on a
+                # read-only simulation), so it is returned from the record.
+                return current_law.get(make_read_only=False)
         if name in self.branches:
             branch = self.branches[name]
             frames = _calculation_frames.get()
@@ -4073,9 +4307,19 @@ class Simulation:
         # rebuilt baseline branch kept the reform system and reform-vs-baseline
         # comparisons after ``subsample`` compared the reform against itself.
         if "baseline" in self.branches:
+            # A current-law copy that was built (or a baseline branch that was
+            # assigned). One not built yet is built from the new sample when
+            # needed.
             baseline_tax_benefit_system = self.branches["baseline"].tax_benefit_system
             del self.branches["baseline"]
-            baseline = self.get_branch("baseline")
+            # A new branch, not the copy this replaces (see ``get_branch``).
+            current_law = self._current_law_source()
+            building = current_law.building
+            current_law.building = True
+            try:
+                baseline = self.get_branch("baseline")
+            finally:
+                current_law.building = building
             # As in ``__init__``, the branch is traced in this simulation,
             # uses the baseline system's entities and variables, and has no
             # baseline of its own: ``get_branch`` gave it this simulation's,
@@ -4086,9 +4330,17 @@ class Simulation:
             baseline._bind_to_tax_benefit_system()
             # As in ``__init__``, the baseline keeps its own list.
             baseline.input_variables = list(baseline.input_variables)
-            baseline.baseline = None
-            if getattr(self, "baseline", None) is not None:
-                self.baseline = baseline
+            baseline.__dict__["_current_law"] = _CurrentLawSource(
+                baseline, compares=False
+            )
+            current_law = self._current_law_source()
+            if current_law.compares:
+                self.__dict__["_current_law"] = _CurrentLawSource(
+                    self,
+                    compares=True,
+                    simulation=baseline,
+                    assigned=current_law.assigned,
+                )
 
         self.default_calculation_period = default_calculation_period
         return self

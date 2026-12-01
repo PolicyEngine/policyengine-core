@@ -26,6 +26,38 @@ parameter change after `make_read_only()` makes its next calculation raise
 not kept in `branches` and is not read-only itself. The method's docstring
 lists what is not detected.
 
+### Current-law reads
+
+A simulation built with a reform compares with current law. Formulas read
+current law through declared calls, each reported to the simulation's tracer
+(`record_current_law_call`, kept as `TraceNode.current_law_calls` by the full
+tracer):
+
+- `population.current_law(variable, period)` returns the variable's value under
+  current law, for a variable that declares `current_law_read = True` in the
+  current-law tax-benefit system; any other variable raises
+  `UndeclaredCurrentLawReadError`. Without a reform it returns the
+  simulation's own value.
+- `simulation.compares_with_current_law` says whether the simulation compares
+  with current law.
+- `simulation.current_law_system` is the current-law tax-benefit system.
+- `simulation.current_law_simulation()` is the simulation that calculates
+  current-law values: the simulation itself without a reform.
+
+Construction no longer branches a copy under current law. The copy is built the
+first time something needs it, by the overridable
+`_build_current_law_simulation()`: a branch named `baseline`, under
+`default_tax_benefit_system_instance`, holding the inputs the simulation holds
+then and none of its calculated values. `compares_with_current_law` and
+`current_law_system` never build it. The first declared call that reaches it
+makes it read-only (see above). Branches read their parent's copy; `clone()`
+and `subsample()` keep a copy only if one was built.
+
+`simulation.baseline` is deprecated. It returns the copy (built if needed, and
+left writable) or `None`, and each read is reported to the tracer. Assigning a
+simulation to it makes that simulation the copy, kept as it is given;
+assigning `None` stops the comparison.
+
 ## Microsimulation
 
 ```{eval-rst}

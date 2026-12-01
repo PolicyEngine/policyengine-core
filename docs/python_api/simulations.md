@@ -50,13 +50,15 @@ first time something needs it, by the overridable
 `default_tax_benefit_system_instance`, holding the inputs the simulation holds
 then and none of its calculated values. `compares_with_current_law` and
 `current_law_system` never build it. The first declared call that reaches it
-makes it read-only (see above). Branches read their parent's copy; `clone()`
-and `subsample()` keep a copy only if one was built.
+makes it read-only (see above). A read-only simulation registers the copy it
+builds in `branches`, unlike its other branches. Branches read their parent's
+copy; `clone()` and `subsample()` keep a copy only if one was built.
 
 `simulation.baseline` is deprecated. It returns the copy (built if needed, and
 left writable) or `None`, and each read is reported to the tracer. Assigning a
 simulation to it makes that simulation the copy, kept as it is given;
-assigning `None` stops the comparison.
+assigning `None` stops the comparison. Assigning it on a read-only simulation
+raises `ReadOnlySimulationError`.
 
 ## Microsimulation
 

@@ -207,7 +207,10 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         >>> array([45.])
 
         Called through a projection (``person.household.current_law(...)``),
-        the result is projected as a call's would be.
+        the result is projected as a call's would be. Once the copy is
+        read-only, the array returned from it is non-writable, as every array
+        a read-only simulation stores: a formula that writes into what it
+        read must copy it first.
         """
         from policyengine_core.errors import UndeclaredCurrentLawReadError
 

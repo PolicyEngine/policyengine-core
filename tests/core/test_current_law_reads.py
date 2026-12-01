@@ -110,6 +110,19 @@ class declared_tax_after_income_tax(Variable):
         return person("income_tax", period)
 
 
+class sets_salary_then_reads_current_law(Variable):
+    label = "Current-law income tax, read after the formula changes salary"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        # An input set on the simulation while it calculates makes core run
+        # the calculation again.
+        person.simulation.set_input("salary", period, OTHER_MONTHLY_SALARY)
+        return person.current_law("declared_monthly_tax", period)
+
+
 # Variables whose formulas make declared calls.
 
 
@@ -173,6 +186,7 @@ TEST_VARIABLES = (
     declared_tax_after_income_tax,
     reform_then_current_law_tax,
     income_tax_change,
+    sets_salary_then_reads_current_law,
     makes_every_declared_call,
     reads_the_baseline_alias,
 )
@@ -727,6 +741,107 @@ def test_an_attribute_error_while_building_is_not_read_as_no_baseline():
 
     with pytest.raises(RuntimeError, match="builder failed"):
         getattr(simulation, "baseline", None)
+
+
+def test_a_read_only_simulation_registers_the_copy_it_builds():
+    simulation = _declared_simulation()
+    simulation.make_read_only()
+
+    copy = simulation.current_law_simulation()
+
+    assert simulation.branches.get("baseline") is copy
+    assert simulation.get_branch("baseline") is copy
+    # Other branches of a read-only simulation stay unregistered.
+    assert "temporary" not in simulation.get_branch("temporary").branches
+    assert "temporary" not in simulation.branches
+
+
+def test_a_clone_of_a_read_only_simulation_with_a_copy_keeps_it_registered():
+    _, microsimulation_class = _simulation_classes()
+    simulation = microsimulation_class(reform=REFORM)
+    simulation.make_read_only()
+    simulation.current_law_simulation()
+
+    clone = simulation.clone()
+
+    clone_copy = clone.branches.get("baseline")
+    assert clone_copy is not None
+    assert clone.get_branch("baseline") is clone_copy
+    assert clone.current_law_simulation() is clone_copy
+    clone.subsample(n=3, seed="current-law", time_period="2022")
+    rebuilt = clone.current_law_simulation()
+    assert rebuilt is not clone_copy
+    assert rebuilt.persons.count == clone.persons.count
+    assert rebuilt.tax_benefit_system is clone_copy.tax_benefit_system
+
+
+def test_subsample_builds_a_read_only_copy_again_as_a_writable_one():
+    _, microsimulation_class = _simulation_classes()
+    simulation = microsimulation_class(reform=REFORM)
+    old_copy = simulation.current_law_simulation()
+    assert old_copy.read_only
+
+    simulation.subsample(n=3, seed="current-law", time_period="2022")
+
+    new_copy = simulation.branches["baseline"]
+    assert new_copy is not old_copy
+    assert not new_copy.read_only
+    assert old_copy.read_only
+    values = simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD)
+    assert len(values) == simulation.persons.count
+    assert simulation.current_law_simulation() is new_copy
+    assert new_copy.read_only
+
+
+def test_subsample_builds_the_copy_again_with_an_overridden_builder():
+    _, microsimulation_class = _simulation_classes()
+
+    class MarkingMicrosimulation(microsimulation_class):
+        def _build_current_law_simulation(self):
+            copy = super()._build_current_law_simulation()
+            copy.built_by_override = True
+            return copy
+
+    simulation = MarkingMicrosimulation(reform=REFORM)
+    simulation.current_law_simulation()
+
+    simulation.subsample(n=3, seed="current-law", time_period="2022")
+
+    assert simulation.current_law_simulation().built_by_override is True
+
+
+def test_a_copy_built_in_a_calculation_that_runs_again_reads_the_new_input():
+    simulation = _declared_simulation()
+
+    values = simulation.calculate("sets_salary_then_reads_current_law", MONTH_PERIOD)
+
+    # The formula set the input before the copy was built.
+    _assert_income_tax(values, OTHER_MONTHLY_SALARY, BASELINE_RATE)
+
+
+def test_a_saved_simulations_own_baseline_branch_is_copied_by_clone():
+    """An earlier core kept ``baseline``, a branch, in the instance dictionary."""
+    simulation = Simulation(situation=SITUATION, reform=REFORM)
+    branch = simulation.baseline
+    del simulation.__dict__["_current_law"]
+    simulation.__dict__["baseline"] = branch
+
+    clone = simulation.clone()
+
+    assert clone.baseline is not branch
+    assert clone.baseline.parent_branch is clone
+    assert clone.branches.get("baseline") is clone.baseline
+    assert simulation.baseline is branch
+
+
+def test_assigning_baseline_on_a_read_only_simulation_raises():
+    simulation = _declared_simulation()
+    simulation.make_read_only()
+
+    with pytest.raises(errors.ReadOnlySimulationError):
+        simulation.baseline = None
+
+    assert simulation.compares_with_current_law is True
 
 
 def _node_named(nodes, name):

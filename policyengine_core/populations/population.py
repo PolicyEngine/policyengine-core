@@ -191,7 +191,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         In a simulation that compares with current law (one built with a
         reform, or one of its branches), the value its current-law copy
         calculates (see ``Simulation.current_law_simulation``), which this
-        builds if there is none yet and makes read-only. Otherwise the
+        builds if there is none yet and makes read-only (unless it is a
+        simulation assigned to ``baseline``, which is kept as it was given). Otherwise the
         simulation is current law itself, and this is the same as calling
         the population. ``period`` and ``options`` are as for a call.
 

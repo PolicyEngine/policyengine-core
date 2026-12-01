@@ -46,7 +46,9 @@ class TraceNode:
     # defaulted, including one masked by ``defined_for``.
     formula_ran: bool = False
     # The declared current-law calls the formula made (``CurrentLawCall``),
-    # in order. The values those calls read are children, as other reads are.
+    # in order. The values those calls read are children, as other reads are,
+    # when the simulation that calculates them shares this tracer (core's
+    # current-law copy does; a simulation assigned to ``baseline`` may not).
     current_law_calls: typing.List[CurrentLawCall] = dataclasses.field(
         default_factory=list
     )

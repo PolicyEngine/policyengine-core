@@ -732,6 +732,30 @@ class _CurrentLawSource:
             copy.make_read_only()
         return copy
 
+    def for_announced_branch(
+        self, source: "Simulation", clone: "Simulation"
+    ) -> "_CurrentLawSource":
+        """The record for a clone of ``source`` announced as a branch.
+
+        ``get_branch`` replaces it with ``source``'s own record once the
+        clone is made, so its branches read ``source``'s copy. A caller that
+        announces a clone as a branch only to share arrays (as
+        policyengine-uk's subsample does) keeps this one: it does not refer to
+        ``source``, and a copy that is a branch of ``source`` is not kept, so
+        the clone builds its own from its own inputs when it needs one. A
+        simulation assigned to ``baseline`` that is not a branch of
+        ``source`` is shared, as ``clone`` shares it.
+        """
+        copy = self.simulation
+        if copy is not None and getattr(copy, "parent_branch", None) is source:
+            copy = None
+        return _CurrentLawSource(
+            clone,
+            self.compares,
+            simulation=copy,
+            assigned=self.assigned and copy is not None,
+        )
+
     def for_clone(
         self,
         source: "Simulation",
@@ -1255,10 +1279,10 @@ class Simulation:
         """The tax-benefit system of current law, without building a copy.
 
         For a simulation that compares with current law, the system its
-        current-law copy calculates with (the class's
-        ``default_tax_benefit_system_instance`` unless a simulation was
-        assigned to ``baseline``); otherwise this simulation's own system. A
-        declared call, reported to the simulation's tracer.
+        current-law copy calculates with: the copy's, once built or assigned,
+        and before that the ``default_tax_benefit_system_instance`` of the
+        simulation it will be built from. Otherwise this simulation's own
+        system. A declared call, reported to the simulation's tracer.
         """
         self._report_current_law_call("current_law_system")
         return self._current_law_system()
@@ -1276,9 +1300,11 @@ class Simulation:
 
         For a simulation that compares with current law, the current-law
         copy, built on the first call (by :meth:`_build_current_law_simulation`)
-        from the inputs the simulation holds then. A branch gets its parent's.
-        A copy core built is made read-only (see :meth:`make_read_only`); a
-        simulation assigned to ``baseline`` is returned as it was given.
+        from the inputs the simulation holds then, and registered in
+        ``branches`` as ``baseline``, on a read-only simulation too (unlike
+        its other branches). A branch gets its parent's. A copy core built is
+        made read-only (see :meth:`make_read_only`); a simulation assigned to
+        ``baseline`` is returned as it was given.
         Without a comparison, this simulation itself. A declared call,
         reported to the simulation's tracer.
         """
@@ -1323,6 +1349,9 @@ class Simulation:
     def baseline(self, simulation: Optional["Simulation"]) -> None:
         # It would change the values a read-only simulation's formulas read.
         refuse_on_read_only(self, "Assigning baseline")
+        # A simulation saved by an earlier core keeps ``baseline`` in its
+        # instance dictionary, which clones and pickles would still carry.
+        self.__dict__.pop("baseline", None)
         self.__dict__["_current_law"] = _CurrentLawSource(
             self,
             compares=simulation is not None,
@@ -3624,12 +3653,17 @@ class Simulation:
 
         # A branch shares its parent's record of where its current-law
         # values come from: formulas that run in a branch read the parent's
-        # current-law copy. That holds for every clone of this simulation
-        # made while ``get_branch`` is making a branch of it, not only the
-        # one that shares its arrays (a subclass ``clone`` may clone it
-        # directly first; see ``_BranchClone``).
+        # current-law copy. ``get_branch`` gives the branch that record once
+        # the clone is made. Until then, every clone of this simulation made
+        # while it is announced as a branch's (not only the one that shares
+        # its arrays; a subclass ``clone`` may clone it directly first, and a
+        # country package may announce a clone only to share arrays; see
+        # ``_BranchClone``) gets a record of its own that does not refer to
+        # this simulation.
         branching = request is not None and request.simulation is self
-        if not branching and current_law.owner is self:
+        if branching:
+            new.__dict__["_current_law"] = current_law.for_announced_branch(self, new)
+        elif current_law.owner is self:
             # This simulation's own record. A shared copy filled this
             # simulation's caches with the clone's current-law calculations
             # and took inputs set through either, ``subsample`` of the clone
@@ -3726,6 +3760,8 @@ class Simulation:
         finally:
             request.pending = False
             _branch_clone.reset(token)
+        # The branch reads this simulation's current-law copy (see ``clone``).
+        branch.__dict__["_current_law"] = self._current_law_source()
         if not self.read_only:
             self.branches[name] = branch
         branch.branch_name = name

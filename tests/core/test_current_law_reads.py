@@ -16,6 +16,7 @@ simulation assigned to ``baseline``.
 
 from __future__ import annotations
 
+import copy as copy_module
 import functools
 
 import numpy as np
@@ -112,6 +113,32 @@ class declared_tax_after_income_tax(Variable):
 # Variables whose formulas make declared calls.
 
 
+class reform_then_current_law_tax(Variable):
+    label = "Current-law income tax, read after the reform's"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        # The reform simulation calculates these first, in this calculation.
+        reform_tax = person("income_tax", period)
+        reform_declared_tax = person("declared_monthly_tax", period)
+        current_law_tax = person.current_law("declared_monthly_tax", period)
+        return current_law_tax + 0 * reform_tax + 0 * reform_declared_tax
+
+
+class income_tax_change(Variable):
+    label = "Income tax change from current law"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("income_tax", period) - person.current_law(
+            "declared_monthly_tax", period
+        )
+
+
 class makes_every_declared_call(Variable):
     label = "Current-law income tax, read with every declared call"
     value_type = float
@@ -144,6 +171,8 @@ TEST_VARIABLES = (
     declared_household_monthly_tax,
     declared_household_yearly_tax,
     declared_tax_after_income_tax,
+    reform_then_current_law_tax,
+    income_tax_change,
     makes_every_declared_call,
     reads_the_baseline_alias,
 )
@@ -543,6 +572,161 @@ def test_subsample_keeps_no_copy_when_none_was_built():
     values = simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD)
     assert len(values) == simulation.persons.count
     assert simulation.current_law_simulation().persons.count == simulation.persons.count
+
+
+def test_current_law_is_projected_like_a_population_call():
+    simulation = _declared_simulation()
+
+    per_person = simulation.persons.household.current_law(
+        "declared_household_monthly_tax", MONTH_PERIOD
+    )
+
+    household_total = sum(MONTHLY_SALARY) * BASELINE_RATE
+    _assert_income_tax(per_person, [household_total, household_total], 1.0)
+    first_person = simulation.household.first_person.current_law(
+        "declared_monthly_tax", MONTH_PERIOD
+    )
+    _assert_income_tax(first_person, [MONTHLY_SALARY[0]], BASELINE_RATE)
+
+
+def test_current_law_passes_options_on():
+    simulation = _declared_simulation()
+
+    yearly = simulation.persons.current_law(
+        "declared_monthly_tax", YEAR_PERIOD, options=["add"]
+    )
+
+    _assert_income_tax(yearly, YEARLY_SALARY, BASELINE_RATE)
+
+
+def test_current_law_without_a_period_raises_before_building_the_copy():
+    simulation = _declared_simulation()
+
+    with pytest.raises(ValueError, match="did not specify on which period") as error:
+        simulation.persons.current_law("declared_monthly_tax")
+
+    assert "baseline" not in simulation.branches
+    # The message points at the code that left the period out.
+    assert "test_current_law_reads.py" in str(error.value)
+
+
+def test_a_copy_built_in_a_calculation_ignores_what_that_calculation_calculated():
+    simulation = _declared_simulation()
+
+    values = simulation.calculate("reform_then_current_law_tax", MONTH_PERIOD)
+
+    _assert_income_tax(values, MONTHLY_SALARY, BASELINE_RATE)
+    _assert_income_tax(
+        simulation.calculate("declared_monthly_tax", MONTH_PERIOD),
+        MONTHLY_SALARY,
+        REFORM_RATE,
+    )
+
+
+def test_a_derivative_does_not_depend_on_whether_the_copy_was_built():
+    """``derivative`` changes an input on a clone; its current law does not."""
+    fresh = _declared_simulation()
+    built = _declared_simulation()
+    built.current_law_simulation()
+
+    fresh_derivative = fresh.derivative("income_tax_change", "salary", MONTH_PERIOD)
+    built_derivative = built.derivative("income_tax_change", "salary", MONTH_PERIOD)
+
+    np.testing.assert_allclose(fresh_derivative, built_derivative, rtol=1e-3)
+    np.testing.assert_allclose(fresh_derivative, [REFORM_RATE] * 2, rtol=1e-3)
+
+
+def test_removing_the_registered_copy_lets_get_branch_make_a_new_branch():
+    """As before: code that rebuilds the baseline branch itself gets a new one."""
+    simulation = _declared_simulation()
+    copy = simulation.baseline
+
+    simulation.branches.pop("baseline")
+    new_branch = simulation.get_branch("baseline")
+
+    assert new_branch is not copy
+    assert simulation.branches["baseline"] is new_branch
+
+
+def test_a_clone_of_a_simulation_with_a_read_only_copy_gets_its_own_copy():
+    simulation = _declared_simulation()
+    copy = simulation.current_law_simulation()
+    copy_values = copy.calculate("declared_monthly_tax", MONTH_PERIOD)
+
+    clone = simulation.clone()
+
+    clone_copy = clone.branches["baseline"]
+    assert clone_copy is not copy
+    assert clone_copy.parent_branch is clone
+    assert not clone_copy.read_only
+    assert clone.current_law_simulation() is clone_copy
+    assert clone_copy.read_only
+    np.testing.assert_array_equal(
+        clone_copy.calculate("declared_monthly_tax", MONTH_PERIOD), copy_values
+    )
+    assert copy.read_only
+    assert simulation.current_law_simulation() is copy
+
+
+def test_a_branch_of_a_branch_reads_the_first_simulations_copy():
+    simulation = _declared_simulation()
+    inner = simulation.get_branch("outer").get_branch("inner")
+
+    values = inner.persons.current_law("declared_monthly_tax", MONTH_PERIOD)
+
+    assert inner.current_law_simulation() is simulation.current_law_simulation()
+    _assert_income_tax(values, MONTHLY_SALARY, BASELINE_RATE)
+
+
+def test_a_deep_copy_keeps_its_own_copy():
+    simulation = Simulation(situation=SITUATION, reform=REFORM)
+    copy = simulation.baseline
+
+    duplicate = copy_module.deepcopy(simulation)
+
+    assert duplicate.compares_with_current_law is True
+    assert duplicate.baseline is duplicate.branches["baseline"]
+    assert duplicate.baseline is not copy
+    assert duplicate.baseline.parent_branch is duplicate
+    _assert_income_tax(
+        duplicate.baseline.calculate("income_tax", MONTH_PERIOD),
+        MONTHLY_SALARY,
+        BASELINE_RATE,
+    )
+
+
+def test_a_simulation_saved_by_an_earlier_core_keeps_its_baseline():
+    """An earlier core kept ``baseline`` in the instance dictionary."""
+    simulation = Simulation(situation=SITUATION)
+    separate = Simulation(situation=SITUATION)
+    del simulation.__dict__["_current_law"]
+    simulation.__dict__["baseline"] = separate
+
+    assert simulation.compares_with_current_law is True
+    assert simulation.current_law_simulation() is separate
+    assert simulation.baseline is separate
+
+
+def test_the_declaration_check_reads_an_assigned_simulations_system():
+    simulation = _declared_simulation()
+    # The template's own system has no ``declared_monthly_tax``.
+    simulation.baseline = Simulation(situation=SITUATION)
+
+    with pytest.raises(errors.VariableNotFoundError):
+        simulation.persons.current_law("declared_monthly_tax", MONTH_PERIOD)
+
+
+def test_an_attribute_error_while_building_is_not_read_as_no_baseline():
+    simulation_class, _ = _simulation_classes()
+
+    class FailingSimulation(simulation_class):
+        def _build_current_law_simulation(self):
+            raise AttributeError("a country package's builder failed")
+
+    simulation = FailingSimulation(situation=SITUATION, reform=REFORM)
+
+    with pytest.raises(RuntimeError, match="builder failed"):
+        getattr(simulation, "baseline", None)
 
 
 def _node_named(nodes, name):

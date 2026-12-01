@@ -1,7 +1,9 @@
 """A clone of a reform simulation has a baseline of its own.
 
-``Simulation.__init__`` gives a reform simulation a baseline branch,
-``baseline``, under the baseline policy. ``Simulation.clone`` copies the
+A reform simulation has a baseline branch, ``baseline``, under the baseline
+policy (the current-law copy: ``Simulation.__init__`` built it, and
+``_build_current_law_simulation`` now builds it when it is first needed, so
+these tests read ``baseline`` to build it). ``Simulation.clone`` copies the
 instance dictionary, so a clone shared that branch with its source:
 calculations on the clone's baseline filled the source's, an input set on
 either one's baseline reached the other, ``clone.get_branch("baseline")``

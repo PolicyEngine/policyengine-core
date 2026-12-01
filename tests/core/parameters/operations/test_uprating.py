@@ -1060,6 +1060,47 @@ def test_cadence_uses_latest_leap_day(year, later_observation):
 
 
 @pytest.mark.parametrize(
+    "start, enactment, earlier_index",
+    [
+        pytest.param(
+            "2004-01-31", "2004-03-01", {"2004-01-31": 100}, id="january-31-start"
+        ),
+        pytest.param(
+            "2004-01-01",
+            "2004-03-31",
+            {"2004-01-01": 100, "2004-02-27": 101},
+            id="march-31-enactment",
+        ),
+    ],
+)
+def test_leap_day_cadence_uses_month_end_dates(start, enactment, earlier_index):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2004-02-29": 1},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "index",
+                        "at_defined_interval": {
+                            "start": start,
+                            "end": "2004-02-29",
+                            "enactment": enactment,
+                        },
+                    },
+                },
+            },
+            "index": {
+                "values": {**earlier_index, "2004-02-29": 102, "2005-03-01": 103}
+            },
+        }
+    )
+
+    assert uprate_parameters(root).amount(enactment) == 1.02
+
+
+@pytest.mark.parametrize(
     "amount, rounding_type, expected",
     [
         pytest.param(0.29, "downwards", 0.29, id="aligned-downwards"),
@@ -1097,6 +1138,43 @@ def test_flat_index_cadence_rounds_to_exact_cents(amount, rounding_type, expecte
     projected = uprate_parameters(root).amount("2027-07-01")
     assert projected == expected
     assert type(projected) is (float if rounding_type == "nearest" else float64)
+
+
+@pytest.mark.parametrize(
+    "amount, index_end, rounding_type, expected",
+    [
+        pytest.param(0.07, 300, "upwards", 0.21, id="upwards-exact-cent"),
+        pytest.param(0.07, 150, "nearest", 0.10, id="nearest-half-to-even"),
+        pytest.param(-0.07, 300, "downwards", -0.21, id="downwards-negative-cent"),
+        pytest.param(0.29, 300, "downwards", 0.87, id="downwards-exact-cent"),
+    ],
+)
+def test_cadence_rounds_exact_index_projection(
+    amount, index_end, rounding_type, expected
+):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2026-07-01": amount},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "index",
+                        "rounding": {"interval": 0.01, "type": rounding_type},
+                        "at_defined_interval": {
+                            "start": "2026-05-01",
+                            "end": "2027-05-01",
+                            "enactment": "2027-07-01",
+                        },
+                    },
+                },
+            },
+            "index": {"values": {"2026-05-01": 100, "2027-05-01": index_end}},
+        }
+    )
+
+    assert uprate_parameters(root).amount("2027-07-01") == expected
 
 
 @pytest.mark.parametrize(

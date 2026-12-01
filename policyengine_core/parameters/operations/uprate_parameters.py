@@ -822,7 +822,12 @@ def project_from_base(
     return float(base + whole_intervals * step)
 
 
-def round_uprated_value(meta: dict, uprated_value: float) -> float:
+def round_uprated_value(
+    meta: dict,
+    amount: float,
+    *,
+    index_values: Optional[tuple[float, float]] = None,
+) -> float:
     rounding_config = meta["rounding"]
     if isinstance(rounding_config, float):
         interval = rounding_config
@@ -842,21 +847,29 @@ def round_uprated_value(meta: dict, uprated_value: float) -> float:
         error.add_note("Write the rounding interval as a float or a mapping.")
         raise error
 
-    if (
-        meta.get("at_defined_interval")
-        and isinstance(interval, float)
-        and interval != 0
-        and math.isfinite(interval)
-        and math.isfinite(uprated_value)
-    ):
-        step = exact_decimal(interval)
-        intervals = exact_decimal(uprated_value) / step
-        round_intervals = {ceil: math.ceil, floor: math.floor}.get(rounding_fn, round)
-        whole_intervals = round_intervals(intervals)
-        result_type = type(interval) if rounding_fn is round else float64
-        return result_type(whole_intervals * step)
+    if index_values is not None:
+        index_start, index_end = index_values
+        if (
+            isinstance(interval, float)
+            and interval != 0
+            and math.isfinite(interval)
+            and all(
+                isinstance(value, numbers.Integral) or math.isfinite(value)
+                for value in (amount, index_start, index_end)
+            )
+        ):
+            step = exact_decimal(interval)
+            ratio = exact_decimal(index_end) / exact_decimal(index_start)
+            intervals = exact_decimal(amount) * ratio / step
+            round_intervals = {ceil: math.ceil, floor: math.floor}.get(
+                rounding_fn, round
+            )
+            whole_intervals = round_intervals(intervals)
+            result_type = type(interval) if rounding_fn is round else float64
+            return result_type(whole_intervals * step)
+        amount = (index_end / index_start) * amount
 
-    return rounding_fn(uprated_value / interval) * interval
+    return rounding_fn(amount / interval) * interval
 
 
 def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
@@ -977,12 +990,10 @@ def find_cadence_last(uprater: Parameter, cadence_options: dict) -> datetime:
 
     last_end = rrule_obj.before(last_param, inc=True)
 
-    # Ensure that data exists for the "start" parameter for this "end,"
-    # otherwise raise error
-    end_start_diff: relativedelta = relativedelta(
-        cadence_options["end"], cadence_options["start"]
-    )
-    last_start = last_end - end_start_diff if last_end is not None else None
+    # Check the index at the corresponding start. A forward offset can clip
+    # the day at month-end, so compute the offset in the lookup direction.
+    end_to_start = relativedelta(cadence_options["start"], cadence_options["end"])
+    last_start = last_end + end_to_start if last_end is not None else None
     if last_start is None or uprater(instant(last_start.date())) is None:
         raise ValueError(
             f"Error while uprating using {uprater.name}: no valid start, end pair found; did "
@@ -1019,14 +1030,13 @@ def uprate_by_cadence(
     # Generate a list of iterations
     iterations = rrule.rrule(freq=rrule_interval, dtstart=first_date, until=last_date)
 
-    # Determine the offset between the first enactment
-    # date and the first start and end date
+    # Use offsets from enactment to the index dates to account for month ends.
     uprated_data: list[ParameterAtInstant] = []
-    enactment_start_offset: relativedelta = relativedelta(
-        cadence_options["enactment"], cadence_options["start"]
+    enactment_to_start = relativedelta(
+        cadence_options["start"], cadence_options["enactment"]
     )
-    enactment_end_offset: relativedelta = relativedelta(
-        cadence_options["enactment"], cadence_options["end"]
+    enactment_to_end = relativedelta(
+        cadence_options["end"], cadence_options["enactment"]
     )
 
     # Set a starting reference value to calculate against
@@ -1035,8 +1045,8 @@ def uprate_by_cadence(
     # For each entry (corresponding to an enactment date) in the iteration list...
     for enactment_date in iterations:
         # Calculate the start and end calculation dates
-        start_calc_date: datetime = enactment_date - enactment_start_offset
-        end_calc_date: datetime = enactment_date - enactment_end_offset
+        start_calc_date: datetime = enactment_date + enactment_to_start
+        end_calc_date: datetime = enactment_date + enactment_to_end
 
         # Find uprater value at cadence start
         start_val = uprating_parameter.get_at_instant(instant(start_calc_date.date()))
@@ -1050,13 +1060,13 @@ def uprate_by_cadence(
                 f"Failed to uprate {parameter.name} using {uprating_parameter.name}: uprater missing values at date {start_calc_date.date()}"
             )
 
-        # Find difference of these values
-        difference = end_val / start_val
-
         # Uprate value
-        uprated_value = difference * reference_value
         if "rounding" in meta:
-            uprated_value = round_uprated_value(meta, uprated_value)
+            uprated_value = round_uprated_value(
+                meta, reference_value, index_values=(start_val, end_val)
+            )
+        else:
+            uprated_value = (end_val / start_val) * reference_value
 
         # Add uprated value to data list
         uprated_data.append(

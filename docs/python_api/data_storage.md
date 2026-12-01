@@ -2,6 +2,25 @@
 
 The `policyengine_core.data_storage` module contains the classes that are used to handle the storage of data in simulations.
 
+Both storage classes provide `delete_exact(period, branch_name, derived_only)`
+to remove a single stored period, leaving contained periods in place.
+The scheduler uses `derived_only=True` to remove cut-derived results and keep
+inputs. `Holder.delete_array` also clears the matching fast-cache entry and
+storage sequence metadata. Removing a stored input clears the simulation's
+fast cache and invalidates deferred results. Deleting an absent period leaves
+the input state unchanged.
+
+Each simulation keeps its own explicit invalidations. A parent can clear a
+descendant's cut-derived values while the descendant's explicit invalidation
+stays pending, even when both refer to the same key.
+
+The period-recursion scheduler's temporary results are discarded after input
+writes or computed-value invalidation. Retried calculations retain foreign
+input dependencies, and repeated input changes use the existing calculation
+retry limit; stable anchored chains have no scheduling count limit. ADD and
+DIVIDE aggregates derived from a recursion cut are returned without being
+cached, while inputs supplied during the calculation still take precedence.
+
 ## InMemoryStorage
 
 ```{eval-rst}

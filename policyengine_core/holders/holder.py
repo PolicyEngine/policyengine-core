@@ -176,7 +176,7 @@ class Holder:
     def _forget_deleted_inputs(
         self, user_input_keys: set, stored_before: Tuple[set, set]
     ) -> None:
-        """Drop the simulation's record of the inputs ``delete_arrays`` deleted.
+        """Drop the simulation's record of the inputs removed from storage.
 
         ``_user_input_keys`` records each (variable, branch, period) stored
         through ``set_input``, with the period as storage keys it (see
@@ -463,6 +463,55 @@ class Holder:
             self._disk_storage is not None
             and self._disk_storage.has_unnumbered_values()
         )
+
+    def delete_array(
+        self,
+        period: Period,
+        branch_name: str = "default",
+        derived_only: bool = False,
+    ) -> None:
+        """Remove the value stored for exactly ``period`` under ``branch_name``.
+
+        Leave contained periods in storage. Removing a stored input clears
+        this simulation's fast cache and invalidates deferred results.
+        Deleting an absent period leaves the input state unchanged. With
+        ``derived_only=True``, clear only calculated values and keep inputs.
+        """
+        simulation = getattr(self, "simulation", None)
+        user_input_keys = (
+            None if derived_only else getattr(simulation, "_user_input_keys", None)
+        )
+        stored_before = self._stored_keys() if user_input_keys else None
+        removes_input = (
+            simulation is not None
+            and not derived_only
+            and any(
+                storage is not None
+                and storage.has(period, branch_name)
+                and not storage.is_derived(period, branch_name)
+                for storage in (self._memory_storage, self._disk_storage)
+            )
+        )
+
+        self._memory_storage.delete_exact(period, branch_name, derived_only)
+        if self._disk_storage:
+            self._disk_storage.delete_exact(period, branch_name, derived_only)
+        self._evict_fast_cache(period, branch_name)
+
+        if user_input_keys:
+            self._forget_deleted_inputs(user_input_keys, stored_before)
+
+        if removes_input:
+            from policyengine_core.simulations.simulation import _note_input_change
+
+            # A fast-cache hit can bypass the deferred-result refresh, even
+            # for a result the holder never stored.
+            fast_cache = getattr(simulation, "_fast_cache", None)
+            if fast_cache is not None:
+                fast_cache.clear()
+            _note_input_change(
+                simulation, "delete", self.variable.name, period, branch_name
+            )
 
     def _get_array_from_storage(
         self, period: Period, branch_name: str = "default"
@@ -882,6 +931,7 @@ class Holder:
             return
 
         self._set(period, value, branch_name, is_input=False, derived=derived)
+        self.simulation._note_cached_value(self.variable.name, period)
 
     def _record_store(self, period: Period, sequence_number: int) -> None:
         simulation = getattr(self, "simulation", None)

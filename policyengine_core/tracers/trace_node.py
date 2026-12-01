@@ -28,6 +28,7 @@ class TraceNode:
     # ``subtracts``. It stays False for a value that was stored, cached or
     # defaulted, including one masked by ``defined_for``.
     formula_ran: bool = False
+    _spiral_provisional: bool = False
 
     def calculation_time(self, round_: bool = True) -> Time:
         result = self.end - self.start

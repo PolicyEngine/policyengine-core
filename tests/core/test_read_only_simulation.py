@@ -22,6 +22,7 @@ the read-only simulation. The branch is not read-only itself.
 from __future__ import annotations
 
 import copy
+import types
 import warnings
 
 import numpy as np
@@ -43,6 +44,9 @@ from policyengine_core.holders import (
 )
 from policyengine_core.parameters import ParameterNode
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations.simulation_macro_cache import (
+    SimulationMacroCache,
+)
 from policyengine_core.variables import Variable
 
 PERIOD = "2022-01"
@@ -227,7 +231,17 @@ REFUSED_OPERATIONS = [
         ),
         id="set_input_dispatch_by_period",
     ),
+    pytest.param(
+        lambda simulation: _finalize_builder_persons_into(simulation),
+        id="builder-finalize_variables_init",
+    ),
 ]
+
+
+def _finalize_builder_persons_into(simulation) -> None:
+    builder = SimulationBuilder()
+    builder.add_person_entity(simulation.persons.entity, {"x": {}, "y": {}, "z": {}})
+    builder.finalize_variables_init(simulation.persons)
 
 
 def population_structure(simulation) -> dict:
@@ -531,6 +545,45 @@ def test_a_parents_reform_still_clears_the_branches_of_a_read_only_branch():
     # parameters that changed under it.
     with pytest.raises(errors.ReadOnlySimulationError):
         read_only_branch.calculate("income_tax", PERIOD)
+
+
+def test_a_value_read_from_the_macro_cache_is_non_writable(tmp_path, monkeypatch):
+    system = CountryTaxBenefitSystem()
+    simulation = build_simulation(system)
+    simulation.make_read_only()
+    # Serve income_tax from a macro-cache file, as a simulation built over a
+    # dataset would.
+    cache_file_path = tmp_path / "income_tax.h5"
+    cache_file_path.touch()
+    simulation.macro_cache_read = True
+    simulation.dataset = types.SimpleNamespace(
+        file_path=tmp_path / "dataset.h5", name="dataset"
+    )
+    monkeypatch.setattr(Simulation, "check_macro_cache", lambda *arguments: True)
+    monkeypatch.setattr(SimulationMacroCache, "set_cache_path", lambda *arguments: None)
+    monkeypatch.setattr(
+        SimulationMacroCache, "get_cache_path", lambda self: cache_file_path
+    )
+    monkeypatch.setattr(
+        SimulationMacroCache,
+        "get_cache_value",
+        lambda self, path: np.array([600.0, 375.0], dtype=np.float32),
+    )
+
+    income_tax = simulation.calculate("income_tax", PERIOD)
+
+    assert income_tax.tolist() == [600.0, 375.0]
+    assert not income_tax.flags.writeable
+
+
+def test_assigning_read_only_directly_is_refused(shared_system):
+    simulation = build_simulation(shared_system)
+
+    with pytest.raises(AttributeError):
+        simulation.read_only = True
+
+    assert simulation.read_only is False
+    assert simulation.calculate("salary", PERIOD).tolist() == SALARY
 
 
 # ----- Parameter changes ----- #

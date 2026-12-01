@@ -392,9 +392,6 @@ def uprate_parameter(
         # following the last defined param value (not including the
         # final value)
         uprating_first_date: datetime = find_cadence_first(parameter, cadence_options)
-        uprating_last_date: datetime = find_cadence_last(
-            uprating_parameter, cadence_options
-        )
 
         # Uprate data
         uprated_data = uprate_by_cadence(
@@ -402,7 +399,6 @@ def uprate_parameter(
             uprating_parameter,
             cadence_options,
             uprating_first_date,
-            uprating_last_date,
             meta,
         )
 
@@ -447,6 +443,8 @@ def uprate_parameter(
                 )
     # Whether using cadence or not, sort the parameter values_list
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
+    if cadence_meta and uprated_data:
+        parameter.parent.clear_parent_cache()
 
 
 def uprate_parameter_from_base(
@@ -903,7 +901,9 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
     return rrule_obj[0]
 
 
-def find_cadence_last(uprater: Parameter, cadence_options: dict) -> datetime:
+def find_cadence_last(
+    uprater: Parameter, cadence_options: dict, *, validate_pair: bool = True
+) -> datetime:
     """
     Determine latest date to uprate until. This should be first (month, day) to
     occur after the last defined uprating end value
@@ -963,17 +963,14 @@ def find_cadence_last(uprater: Parameter, cadence_options: dict) -> datetime:
     # in this array
     last_end: datetime = rrule_obj[-1]
 
-    # Ensure that data exists for the "start" parameter for this "end,"
-    # otherwise raise error
-    end_start_diff: relativedelta = relativedelta(
-        cadence_options["end"], cadence_options["start"]
-    )
-    last_start = last_end - end_start_diff
-    if (uprater(instant(last_start.date()))) is None:
-        raise ValueError(
-            f"Error while uprating using {uprater.name}: no valid start, end pair found; did "
-            + "you forget to add earlier values, or is there a long gap between start and end year?"
-        )
+    if validate_pair:
+        end_start_diff = relativedelta(cadence_options["end"], cadence_options["start"])
+        last_start = last_end - end_start_diff
+        if uprater(instant(last_start.date())) is None:
+            raise ValueError(
+                f"Error while uprating using {uprater.name}: no valid start, end pair found; did "
+                + "you forget to add earlier values, or is there a long gap between start and end year?"
+            )
 
     # We're seeking the last uprating enactment date, not end date; find gap between
     # end and enactment, find the date corresponding to that gap, then return that
@@ -989,15 +986,24 @@ def uprate_by_cadence(
     uprating_parameter: Parameter,
     cadence_options: dict,
     first_date: datetime,
-    last_date: datetime,
     meta: dict,
 ) -> list[ParameterAtInstant]:
     """Project values on the parameter's cadence.
 
     With unrounded carry, finite inputs use exact decimal arithmetic.
     Each projection stores its unrounded value for future index extensions.
-    Explicit amounts reset the carry, and removals pause it until reinstatement.
+    An explicit amount sets both the historical value and the carry seed.
+    A removal pauses projections and their index checks until reinstatement.
     """
+    rounding = meta.get("rounding")
+    carry_unrounded = (
+        isinstance(rounding, dict) and rounding.get("carry_unrounded") is True
+    )
+    # With unrounded carry, check the index only for dates that project a value.
+    last_date = find_cadence_last(
+        uprating_parameter, cadence_options, validate_pair=not carry_unrounded
+    )
+
     # Determine the frequency module to utilize within rrule
     interval = ""
     rrule_interval = ""
@@ -1023,10 +1029,6 @@ def uprate_by_cadence(
 
     # Set a starting reference value to calculate against
     reference_value = parameter.get_at_instant(instant(first_date.date()))
-    rounding = meta.get("rounding")
-    carry_unrounded = (
-        isinstance(rounding, dict) and rounding.get("carry_unrounded") is True
-    )
     history = (
         sorted(parameter.values_list, key=lambda entry: entry.instant_str, reverse=True)
         if carry_unrounded

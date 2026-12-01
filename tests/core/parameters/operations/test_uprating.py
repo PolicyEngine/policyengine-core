@@ -477,7 +477,9 @@ def test_parameter_uprating_with_cadence():
     assert uprated.to_be_uprated("2019-04-01") == 3
 
 
-def _july_rate_tree(index_levels, carry_unrounded, values=None, effective=None):
+def _july_rate_tree(
+    index_levels, carry_unrounded, values=None, effective=None, *, index_start_year=2026
+):
     from policyengine_core.parameters import ParameterNode
 
     rounding = {"interval": 0.01, "type": "downwards"}
@@ -506,7 +508,7 @@ def _july_rate_tree(index_levels, carry_unrounded, values=None, effective=None):
             "index": {
                 "values": {
                     f"{year}-05-01": level
-                    for year, level in enumerate(index_levels, start=2026)
+                    for year, level in enumerate(index_levels, start=index_start_year)
                 },
             },
         }
@@ -528,6 +530,14 @@ def test_cadence_rounding_school_meal_rates(carry_unrounded, expected_2028):
 
     assert rate("2027-07-01") == pytest.approx(4.42)
     assert rate("2028-07-01") == pytest.approx(expected_2028)
+
+
+@pytest.mark.parametrize("seed, projection", [(4.36, 4.42), (4.3695, 4.43)])
+def test_cadence_rounding_seeds_carry_from_explicit_rate(seed, projection):
+    rate = _project_july_rates([335.123, 340.3], True, values={"2026-07-01": seed})
+
+    assert rate("2026-07-01") == seed
+    assert rate("2027-07-01") == projection
 
 
 def test_cadence_rounding_gap_grows_over_ten_steps():
@@ -594,6 +604,21 @@ def test_cadence_rounding_pauses_until_reinstatement():
     assert rate("2030-07-01") == pytest.approx(5.04)
 
 
+def test_cadence_rounding_pauses_without_usable_index_pair():
+    from policyengine_core.parameters import uprate_parameters
+
+    root = _july_rate_tree(
+        [348.3],
+        True,
+        values={"2026-07-01": 4.36, "2027-07-01": None},
+        index_start_year=2028,
+    )
+    uprate_parameters(root)
+
+    assert root.rate("2028-07-01") is None
+    assert len(root.rate.values_list) == 2
+
+
 def test_cadence_rounding_continues_unrounded_carry_after_index_extension():
     from policyengine_core.parameters import uprate_parameters
 
@@ -608,6 +633,19 @@ def test_cadence_rounding_continues_unrounded_carry_after_index_extension():
     assert fresh("2028-07-01") == pytest.approx(4.53)
     assert root.rate("2028-07-01") == fresh("2028-07-01")
     assert root.rate("2027-07-01") == pytest.approx(4.42)
+
+
+def test_cadence_rounding_refreshes_tree_lookup_after_index_extension():
+    from policyengine_core.parameters import uprate_parameters
+
+    root = _july_rate_tree([335.123, 340.3], True)
+    uprate_parameters(root)
+    root.index.update(start="2028-05-01", value=348.3)
+    assert root("2028-07-01").rate == 4.42
+
+    uprate_parameters(root)
+
+    assert root("2028-07-01").rate == 4.53
 
 
 def test_cadence_rounding_carries_zero_amount():

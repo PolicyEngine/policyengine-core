@@ -196,7 +196,8 @@ def test_the_baseline_drops_a_holder_built_for_another_entity():
     # Create the reform's household holder before cloning the baseline branch so
     # ``_bind_to_tax_benefit_system`` must drop the cross-entity holder.
     reform.calculate("salary", PERIOD)
-    del reform.branches["baseline"]
+    # Construction no longer builds the baseline branch; drop one if built.
+    reform.branches.pop("baseline", None)
     baseline = reform.get_branch("baseline")
     baseline.tax_benefit_system = reform.default_tax_benefit_system_instance
     baseline._bind_to_tax_benefit_system()

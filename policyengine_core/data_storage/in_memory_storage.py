@@ -212,6 +212,9 @@ class InMemoryStorage:
             # First read of an array shared by ``clone``: from here on the
             # caller may write into it, so it needs to be this storage's own.
             values = values.copy()
+            # Not reached today, since ``make_read_only`` copies every shared
+            # array and only ``clone`` shares them, in a storage that is not
+            # read-only; kept so the rule holds if that changes.
             if self.read_only:
                 make_non_writable(values)
             self._arrays[key] = values

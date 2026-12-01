@@ -714,6 +714,12 @@ class SimulationBuilder:
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
         # so that the months are set first and the years last.
+        # A read-only simulation's population is refused before anything in it
+        # changes (see ``Simulation.make_read_only``).
+        refuse_on_read_only(
+            getattr(population, "simulation", None),
+            "SimulationBuilder.finalize_variables_init",
+        )
         plural_key = population.entity.plural
         if plural_key in self.entity_counts:
             population.count = self.get_count(plural_key)

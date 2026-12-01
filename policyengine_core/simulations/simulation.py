@@ -1,5 +1,6 @@
 import hashlib
 import os
+from collections import Counter
 from contextlib import nullcontext
 import types
 from contextvars import ContextVar
@@ -1120,9 +1121,11 @@ class Simulation:
 
         Entity-specific role columns take precedence over a generic ``role``
         column, including period-suffixed entity role columns in flat files.
-        Without either, each person receives the literal ``default_role``
-        key. Only flattened-role keys match: unmatched and compound keys remain
-        unrecognized rather than selecting a first role or subrole.
+        The loader uses the first matching column in dataset order.
+        Integer role arrays index flattened role slots. String role arrays
+        match flattened role keys literally, leaving other keys unmatched.
+        Without a role column, each person receives the literal
+        ``default_role`` key.
 
         A recognized implicit default with a finite role maximum must fit every
         group's membership count. Otherwise an explicit role column is required.
@@ -1193,8 +1196,7 @@ class Simulation:
                 # A flat file has one row per person, so it declares each
                 # group only through its members' rows: their membership
                 # column or, failing that, the group's ID column repeated on
-                # each member's row. Number the distinct IDs 0, 1, ... and
-                # give each person their group's number.
+                # each member's row.
                 membership_field = next(
                     (
                         field
@@ -1211,10 +1213,14 @@ class Simulation:
                         f"{int(pd.isna(membership_values).sum())} person(s) "
                         f"have no {membership_field} in the dataset."
                     )
-                distinct_ids, person_membership_ids = np.unique(
-                    membership_values, return_inverse=True
-                )
-                entity_ids = np.arange(len(distinct_ids))
+                if self.dataset._preserve_group_ids:
+                    entity_ids = np.unique(membership_values)
+                    person_membership_ids = membership_values
+                else:
+                    distinct_ids, person_membership_ids = np.unique(
+                        membership_values, return_inverse=True
+                    )
+                    entity_ids = np.arange(len(distinct_ids))
 
             builder.declare_entity(group_entity.key, entity_ids)
 
@@ -3642,11 +3648,15 @@ class Simulation:
         Calculated weights and other formula results are recomputed on the
         sample. Calculation branches are recreated on its populations;
         baseline policy is kept.
-        Recorded structural inputs take precedence in the rebuild. For each
-        field without a recorded input, subsampling uses the loaded IDs,
-        memberships or role keys, including fields without backing variables.
-        Reconstructing an integer role column raises ``ValueError`` before the
-        rebuild if any loaded member lacks a recognized flattened role.
+        Recorded structural inputs take precedence in the rebuild and can
+        change household membership or roles. The dataset loader uses the
+        first matching column. Subsampling exports recorded periods in sorted
+        order, so the reload can use a different period from the source.
+        Fields without recorded inputs use loaded person IDs, membership IDs
+        and role assignments, including fields without backing variables.
+        Role columns use keys or, for integer variables, flattened role
+        indices. Reconstructing an integer column raises ``ValueError`` before
+        rebuilding if a member's flattened role cannot be identified.
 
         Args:
             n (int, optional): The number of households to sample. Defaults to 10_000.
@@ -3704,33 +3714,47 @@ class Simulation:
             role_name = f"{person_key}_{entity.key}_role"
             if any(column.split("__")[0] == role_name for column in df):
                 continue
-            # Carry each member's own role by key; the rebuild otherwise
-            # gives everyone the default. Members the loader matched to no
-            # role hold 0, and an empty key reloads them the same way.
             role_variable = self.tax_benefit_system.get_variable(role_name)
             roles = np.broadcast_to(
                 np.asarray(population.members_role, dtype=object),
                 self.persons.count,
             )
-            role_keys = [getattr(role, "key", "") for role in roles]
+            flattened_roles = entity.flattened_roles
+            key_counts = Counter(role.key for role in flattened_roles)
             if role_variable is not None and role_variable.value_type == int:
-                # An integer role column indexes flattened roles, so it has
-                # no value for "no role". Stop before anything is replaced.
-                index_of = {
-                    role.key: index for index, role in enumerate(entity.flattened_roles)
+                # Canonical role objects identify their slots even when keys
+                # repeat. A detached role's key can identify a unique slot.
+                by_role = {role: index for index, role in enumerate(flattened_roles)}
+                by_key = {
+                    role.key: index
+                    for role, index in by_role.items()
+                    if key_counts[role.key] == 1
                 }
-                unindexed = sorted({key for key in role_keys if key not in index_of})
-                if unindexed:
+                role_values = [
+                    by_role.get(role, by_key.get(getattr(role, "key", None), -1))
+                    for role in roles
+                ]
+                if -1 in role_values:
+                    unindexed = sorted(
+                        {
+                            getattr(role, "key", "(no role)")
+                            for role, index in zip(roles, role_values)
+                            if index == -1
+                        }
+                    )
                     raise ValueError(
                         f"Cannot subsample: {role_name} is an integer role "
                         f"variable, so it can only hold the {entity.key} roles "
-                        f"{[role.key for role in entity.flattened_roles]}, but "
-                        "some members hold "
-                        f"{[key or '(no role)' for key in unindexed]}."
+                        f"{[role.key for role in flattened_roles]}, but "
+                        f"some members hold {unindexed}."
                     )
-                retain_structure(role_name, [index_of[key] for key in role_keys])
             else:
-                retain_structure(role_name, role_keys)
+                # Use a key the loader will leave unmatched.
+                no_role = ""
+                while no_role in key_counts:
+                    no_role += "_"
+                role_values = [getattr(role, "key", no_role) for role in roles]
+            retain_structure(role_name, role_values)
 
         # Flat-file loading can infer households from membership IDs even
         # when the household ID variable has a formula. Use the same leaves
@@ -3843,7 +3867,9 @@ class Simulation:
         df = subset_df
 
         # Rebuilding replaces storage, its input record, and store history.
-        self.dataset = Dataset.from_dataframe(df, self.dataset.time_period)
+        self.dataset = Dataset.from_dataframe(
+            df, self.dataset.time_period, preserve_group_ids=True
+        )
         self._store_history = StoreHistory()
         self._user_input_keys = set()
         self.build_from_dataset()

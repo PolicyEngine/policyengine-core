@@ -11,11 +11,21 @@ Person and membership IDs had the same gap.
 import logging
 from copy import copy
 
+import numpy as np
 import pandas as pd
 import pytest
 
+from policyengine_core.country_template.entities import Person
+from policyengine_core.country_template.variables.ids import (
+    person_household_id,
+    person_id,
+)
 from policyengine_core.data import Dataset
-from policyengine_core.periods import ETERNITY
+from policyengine_core.entities import build_entity
+from policyengine_core.periods import ETERNITY, YEAR
+from policyengine_core.simulations import Simulation
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.variables import Variable
 from tests.fixtures.subsample_roles import (
     DATASET_YEAR,
     NO_ROLE,
@@ -23,6 +33,7 @@ from tests.fixtures.subsample_roles import (
     UNKNOWN_COLUMN_WARNING,
     assert_roles_kept,
     dataframe,
+    integer_role,
     load,
     load_dataframe,
     role_counts,
@@ -175,6 +186,58 @@ def test_integer_role_variable_carries_flattened_roles(detach_role):
     assert_roles_kept(simulation, households)
 
 
+def system_with_role_keys(keys):
+    household = build_entity(
+        "household", "households", "Household", roles=[{"key": key} for key in keys]
+    )
+
+    class household_weight(Variable):
+        entity = household
+        value_type = float
+        definition_period = YEAR
+        label = "Household weight"
+
+    system = TaxBenefitSystem([Person, household])
+    system.add_variables(person_id, person_household_id, household_weight)
+    return system
+
+
+def test_integer_role_indices_keep_distinct_slots_with_the_same_key():
+    system = system_with_role_keys(["adult", "adult", "child"])
+    system.add_variable(integer_role)
+    simulation = load([[0, 1]], role_column="role", system=system)
+
+    def counts_by_slot():
+        household = simulation.household
+        return [
+            household.nb_persons(role).tolist()
+            for role in household.entity.flattened_roles
+        ]
+
+    assert counts_by_slot() == [[1], [1], [0]]
+    simulation.subsample(n=1, seed=0)
+    assert counts_by_slot() == [[1], [1], [0]]
+
+
+def test_unmatched_role_stays_unmatched_when_empty_key_is_a_role():
+    simulation = load(
+        [["unknown", "child"]],
+        role_column="role",
+        system=system_with_role_keys(["", "child"]),
+    )
+    assert simulation.household.members_role.tolist() == [
+        0,
+        simulation.household.entity.CHILD,
+    ]
+
+    simulation.subsample(n=1, seed=0)
+
+    assert simulation.household.members_role.tolist() == [
+        0,
+        simulation.household.entity.CHILD,
+    ]
+
+
 def test_recorded_role_input_takes_precedence_over_loaded_roles():
     simulation = load(
         [["first_parent", "child"]], role_variable="integer", role_column="role"
@@ -185,6 +248,48 @@ def test_recorded_role_input_takes_precedence_over_loaded_roles():
     assert simulation.subsample(n=1, seed=0) is simulation
 
     assert roles_by_person(simulation) == {100: "child", 101: "first_parent"}
+
+
+def test_recorded_membership_can_change_the_sampled_household_partition():
+    simulation = load([["first_parent", "child"]])
+    assert simulation.persons.ids.tolist() == [100, 101]
+    assert simulation.household.members_entity_id.tolist() == [0, 0]
+    simulation.set_input("person_household_id", ETERNITY, [10, 20])
+
+    simulation.subsample(n=1, seed=0)
+
+    assert simulation.persons.ids.tolist() == [100]
+
+
+def test_recorded_annual_roles_reload_in_period_order():
+    class person_household_role(Variable):
+        value_type = str
+        entity = Person
+        definition_period = YEAR
+        label = "Annual household role"
+
+    system = role_system("string")
+    system.replace_variable(person_household_role)
+    system.load_extension("policyengine_core.extension_template")
+    data = dataframe([["first_parent", "child"]], role_column=None)
+    data[f"{ROLE}__2025"] = ["first_parent", "child"]
+    data[f"{ROLE}__2024"] = ["child", "child"]
+    data["age__2024"] = [30, 7]
+    data["salary__2024"] = [0, 0]
+    simulation = load_dataframe(data, system=system)
+    assert role_keys(simulation).tolist() == ["first_parent", "child"]
+    assert simulation.calculate("parenting_allowance", "2024-01").tolist() == [600]
+    assert simulation.calculate("local_town_child_allowance", "2024-01").tolist() == [
+        100
+    ]
+
+    simulation.subsample(n=1, seed=0)
+
+    assert role_keys(simulation).tolist() == ["child", "child"]
+    assert simulation.calculate("parenting_allowance", "2024-01").tolist() == [0]
+    assert simulation.calculate("local_town_child_allowance", "2024-01").tolist() == [
+        200
+    ]
 
 
 def unknown_column_warnings(caplog):
@@ -250,18 +355,13 @@ def test_unused_period_role_column_is_reported(caplog):
     assert_roles_kept(simulation, households)
 
 
-@pytest.mark.parametrize("data_format", [Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS])
-def test_array_role_column_is_used_and_not_reported(caplog, data_format):
-    frame = load(HOUSEHOLDS).dataset.load()
-    data = {column.split("__")[0]: frame[column].values for column in frame}
-    data["household_id"] = [10, 20, 30, 40, 50]
-    data["household_weight"] = [1.0, 2.0, 3.0, 4.0, 5.0]
+def role_arrays(data, data_format):
     if data_format == Dataset.TIME_PERIOD_ARRAYS:
         data = {
             name: {DATASET_YEAR if name == "household_weight" else ETERNITY: values}
             for name, values in data.items()
         }
-    dataset = type(
+    return type(
         "RoleArrays",
         (Dataset,),
         {
@@ -273,6 +373,15 @@ def test_array_role_column_is_used_and_not_reported(caplog, data_format):
             "load": lambda self: data,
         },
     )()
+
+
+@pytest.mark.parametrize("data_format", [Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS])
+def test_array_role_column_is_used_and_not_reported(caplog, data_format):
+    frame = load(HOUSEHOLDS).dataset.load()
+    data = {column.split("__")[0]: frame[column].values for column in frame}
+    data["household_id"] = [10, 20, 30, 40, 50]
+    data["household_weight"] = [1.0, 2.0, 3.0, 4.0, 5.0]
+    dataset = role_arrays(data, data_format)
     simulation_class = type(load(HOUSEHOLDS))
     with caplog.at_level(logging.WARNING):
         simulation = simulation_class(
@@ -282,3 +391,40 @@ def test_array_role_column_is_used_and_not_reported(caplog, data_format):
     assert unknown_column_warnings(caplog) == []
     assert_roles_kept(simulation, HOUSEHOLDS)
     assert NO_ROLE in role_keys(simulation).tolist()
+
+
+@pytest.mark.parametrize("data_format", [Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS])
+def test_repeated_sampling_keeps_unbacked_membership_ids(data_format):
+    system = role_system("absent")
+    for name in ("person_id", "person_household_id", "household_id"):
+        del system.variables[name]
+    data = {
+        "person_id": np.array([100, 101, 102]),
+        "household_id": np.array([10, 20]),
+        "person_household_id": np.array([10, 10, 20]),
+        ROLE: np.array(["first_parent", "child", "first_parent"]),
+        "household_weight": np.array([1.0, 1.0]),
+    }
+    simulation = Simulation(
+        tax_benefit_system=system, dataset=role_arrays(data, data_format)
+    )
+
+    def assert_loaded_ids(simulation):
+        assert simulation.persons.ids.tolist() == [100, 101, 102]
+        household = simulation.household
+        assert household.ids[household.members_entity_id].tolist() == [10, 10, 20]
+        assert role_keys(simulation).tolist() == [
+            "first_parent",
+            "child",
+            "first_parent",
+        ]
+
+    assert_loaded_ids(simulation)
+    for _ in range(2):
+        simulation.subsample(n=2, seed=0)
+        assert simulation.dataset.data_format == Dataset.FLAT_FILE
+        assert_loaded_ids(simulation)
+        frame = simulation.dataset.load()
+        assert frame[f"person_household_id__{ETERNITY}"].tolist() == [10, 10, 20]
+
+    assert_loaded_ids(Simulation(tax_benefit_system=system, dataset=simulation.dataset))

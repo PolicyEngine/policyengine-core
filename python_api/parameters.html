@@ -295,7 +295,9 @@ parameter’s values.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.parameters.parameter.Parameter.clone" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Copy this parameter and its values, with no parent (see
+<code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code>).</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter.Parameter.get_descendants">
@@ -373,7 +375,12 @@ built without the new child, so they are cleared.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_node.ParameterNode.clone" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Copy this node and everything below it.</p>
+<p>The copy has no parent: it is the top node of a tree of its own, so
+changes made in it do not mark the tree this node is in modified, nor
+clear its caches. Cloning the node holding this one sets the parent
+of the copy it makes.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_node.ParameterNode.get_child">
@@ -475,7 +482,9 @@ every child is built up front, as before.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.parameters.parameter_scale.ParameterScale" title="policyengine_core.parameters.parameter_scale.ParameterScale"><span class="pre">ParameterScale</span></a></span></span><a class="headerlink" href="#policyengine_core.parameters.parameter_scale.ParameterScale.clone" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Copy this scale and its brackets, with no parent (see
+<code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code>).</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.parameters.parameter_scale.ParameterScale.get_descendants">

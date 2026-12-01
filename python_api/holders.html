@@ -278,6 +278,8 @@ Explicit or preserved storages keep the <code class="docutils literal notranslat
 <p>If <code class="docutils literal notranslate"><span class="pre">period</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code>, only remove all values for any period included in period (e.g. if period is “2017”, values for “2017-01”, “2017-07”, etc. would be removed)</p>
 <p>A deleted value set with <code class="docutils literal notranslate"><span class="pre">set_input</span></code> stops counting as an input, so
 a value calculated later for the same period is not taken for one.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> for a read-only simulation’s
+holder (see <code class="docutils literal notranslate"><span class="pre">Simulation.make_read_only</span></code>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -392,6 +394,8 @@ period) key written, and any later write to that key replaces it.</p>
 <p>Custom handlers store replayable inputs with <code class="docutils literal notranslate"><span class="pre">holder._set</span></code> or
 <code class="docutils literal notranslate"><span class="pre">holder.set_input</span></code>. Values written through <code class="docutils literal notranslate"><span class="pre">put_in_cache</span></code> are
 excluded from input export and reform replay.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> for a read-only simulation’s
+holder (see <code class="docutils literal notranslate"><span class="pre">Simulation.make_read_only</span></code>).</p>
 </dd></dl>
 
 </dd></dl>

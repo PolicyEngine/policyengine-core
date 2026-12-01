@@ -474,6 +474,8 @@ and <code class="docutils literal notranslate"><span class="pre">to_input_datafr
 <span class="go">True</span>
 </pre></div>
 </div>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -517,6 +519,8 @@ and the simulation stops reading macro-cache files.</p>
 from its parent’s, whose values the branch would otherwise inherit;
 <code class="docutils literal notranslate"><span class="pre">set_input</span></code> on a branch drops what depends on the input by itself.
 Branches already created from this simulation keep their values.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The number of arrays deleted.</p>
@@ -579,6 +583,11 @@ set on the branch drops those that may have been calculated from the
 value it replaces (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.set_input" title="policyengine_core.simulations.simulation.Simulation.set_input"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_input()</span></code></a>). A branch whose
 tax-benefit system or parameters are changed should call
 <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.drop_computed_arrays" title="policyengine_core.simulations.simulation.Simulation.drop_computed_arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">drop_computed_arrays()</span></code></a> before calculating.</p>
+<p>On a read-only simulation (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>), a name it has
+not registered gives a new branch every time, which is not kept in
+<code class="docutils literal notranslate"><span class="pre">branches</span></code>: nothing done through it stays in this simulation. The
+branch is not read-only. A name registered before <code class="docutils literal notranslate"><span class="pre">make_read_only</span></code>
+gives that branch, as it is.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -665,7 +674,12 @@ through <code class="docutils literal notranslate"><span class="pre">set_input</
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.invalidate_cache_entry">
 <span class="sig-name descname"><span class="pre">invalidate_cache_entry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.invalidate_cache_entry" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Delete the value of <code class="docutils literal notranslate"><span class="pre">variable</span></code> for <code class="docutils literal notranslate"><span class="pre">period</span></code> once the running
+calculation ends (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.purge_cache_of_invalid_values" title="policyengine_core.simulations.simulation.Simulation.purge_cache_of_invalid_values"><code class="xref py py-meth docutils literal notranslate"><span class="pre">purge_cache_of_invalid_values()</span></code></a>).</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>). Core’s own handling of a spiral, which is
+part of a calculation, still invalidates values there.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.invalidate_spiral_variables">
@@ -691,6 +705,75 @@ through <code class="docutils literal notranslate"><span class="pre">set_input</
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.macro_cache_write">
 <span class="sig-name descname"><span class="pre">macro_cache_write</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.macro_cache_write" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.make_read_only">
+<span class="sig-name descname"><span class="pre">make_read_only</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="Permalink to this definition">#</a></dt>
+<dd><p>Make this simulation refuse every change to its inputs, stored
+values and tax-benefit system.</p>
+<p>It still calculates a value it does not hold yet, and keeps it. From
+here on:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">set_input</span></code> and <code class="docutils literal notranslate"><span class="pre">delete_arrays</span></code> (on the simulation or one of its
+holders), <code class="docutils literal notranslate"><span class="pre">drop_computed_arrays</span></code>, <code class="docutils literal notranslate"><span class="pre">invalidate_cache_entry</span></code>,
+<code class="docutils literal notranslate"><span class="pre">apply_reform</span></code>, <code class="docutils literal notranslate"><span class="pre">subsample</span></code>, <code class="docutils literal notranslate"><span class="pre">build_from_dataset</span></code>,
+<code class="docutils literal notranslate"><span class="pre">build_from_populations</span></code> and assigning or deleting
+<code class="docutils literal notranslate"><span class="pre">tax_benefit_system</span></code> raise <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> and change
+nothing. As a registered branch, it keeps what it holds when its
+parent applies a reform; its own branches are cleared as usual.</p></li>
+<li><p>Every array it stores is non-writable: those it holds now, those it
+calculates, and those its disk storage reads back. Writing into one
+in place, as a formula that modifies an array it read would, raises
+numpy’s <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. The flag is set on the array object itself,
+so it holds for anything else holding the same object: an array
+given to <code class="docutils literal notranslate"><span class="pre">set_input</span></code> that was stored as it was given, or another
+simulation’s array that a formula returned as it was. An array it
+still shares with the simulation it was branched from is copied
+first.</p></li>
+<li><p>Its parameter tree’s change counts are recorded, on the nodes
+that count the tree’s changes (see <code class="docutils literal notranslate"><span class="pre">change_counting_nodes</span></code>:
+normally the tree’s top node, or the original a shallow copy of it
+shares children with). Its next calculation, including one answered
+from what it holds, raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> once a count
+has moved (an update anywhere in the tree, made through any
+simulation or system that shares it) or its system has another
+tree. A clone of part of the tree is a tree of its own.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">get_branch</span></code> with a name it has not registered returns a new
+branch every time and keeps it out of <code class="docutils literal notranslate"><span class="pre">branches</span></code>, so nothing done
+through the branch stays in this simulation. The branch is part of
+the simulation, reads its values, and is not read-only: it takes
+inputs and keeps branches of its own. A second <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> with
+the same name, including one made when core runs a calculation
+again after an input change, gets another new branch, without what
+was set on the first.</p></li>
+</ul>
+<p>Calling it again changes nothing, and keeps the first record of the
+parameters. Nothing else is made read-only: not a clone, and not a
+branch registered before this call (a reform simulation’s
+<code class="docutils literal notranslate"><span class="pre">baseline</span></code>, or one a formula made in an earlier calculation), which
+<code class="docutils literal notranslate"><span class="pre">get_branch</span></code> still returns as it is. A pickled or deep-copied
+read-only simulation stays read-only, but a value it keeps only in its
+fast cache (a variable its memory configuration does not store)
+comes back writable.</p>
+<p>Not detected:</p>
+<ul class="simple">
+<li><p>formula changes made in place on its tax-benefit system object
+(<code class="docutils literal notranslate"><span class="pre">neutralize_variable</span></code>, <code class="docutils literal notranslate"><span class="pre">update_variable</span></code>, <code class="docutils literal notranslate"><span class="pre">add_variable</span></code>), by
+a branch that shares the system (<code class="docutils literal notranslate"><span class="pre">get_branch</span></code> without
+<code class="docutils literal notranslate"><span class="pre">clone_system</span></code>) or anything else holding it;</p></li>
+<li><p>parameter edits that record no change: assigning <code class="docutils literal notranslate"><span class="pre">values_list</span></code> or
+a <code class="docutils literal notranslate"><span class="pre">ParameterAtInstant</span></code>’s value, or <code class="docutils literal notranslate"><span class="pre">add_child</span></code>, outside
+<code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.modify_parameters</span></code>;</p></li>
+<li><p>writes made through a holder’s low-level <code class="docutils literal notranslate"><span class="pre">_set</span></code> or
+<code class="docutils literal notranslate"><span class="pre">put_in_cache</span></code>, or straight into its storage, which still store
+(non-writable) values, replacing what is stored;</p></li>
+<li><p>the populations’ structure arrays (IDs, memberships and roles),
+which stay writable: clones and branches share them;</p></li>
+<li><p>writes through a view of a stored array taken before this call, or
+into an array object a formula returned as a view of another
+simulation’s writable array.</p></li>
+</ul>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.map_result">
@@ -721,6 +804,15 @@ through <code class="docutils literal notranslate"><span class="pre">set_input</
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.purge_cache_of_invalid_values">
 <span class="sig-name descname"><span class="pre">purge_cache_of_invalid_values</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.purge_cache_of_invalid_values" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.read_only">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">read_only</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.read_only" title="Permalink to this definition">#</a></dt>
+<dd><p>Whether the simulation refuses changes to its inputs, stored values
+and tax-benefit system. Only <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a> sets it, and it is
+copied to nothing else: a clone or branch of a read-only simulation is
+not read-only.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.sample_person">
@@ -802,6 +894,8 @@ runs only on branches; branches already created from the branch keep
 their values; and a value another simulation calculated from the
 branch and kept stays when the branch’s input changes after that
 calculation ended.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>); a branch of it takes inputs.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -834,13 +928,27 @@ This also supports structural variables whose IDs have formulas.</p>
 <li><p><strong>time_period</strong> (<em>str</em><em>, </em><em>optional</em>) – Sample households based on their weight in this time period. Defaults to the default calculation period.</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The quantized simulation.</p>
+</dl>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The quantized simulation.</p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation">Simulation</a></p>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation">Simulation</a></p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.tax_benefit_system">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">tax_benefit_system</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem"><span class="pre">TaxBenefitSystem</span></a></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.tax_benefit_system" title="Permalink to this definition">#</a></dt>
+<dd><p>The tax-benefit system the simulation calculates with.</p>
+<p>Kept in the instance’s <code class="docutils literal notranslate"><span class="pre">__dict__</span></code> under the same name, which this
+property takes precedence over, so <code class="docutils literal notranslate"><span class="pre">clone</span></code> copies it with the rest
+of the instance. Assigning it on a read-only simulation raises
+<code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -900,6 +1008,29 @@ a known period, matching the historical unsafe behavior.</p>
 
 </dd></dl>
 
+<section id="read-only-simulations">
+<h3>Read-only simulations<a class="headerlink" href="#read-only-simulations" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">Simulation.make_read_only()</span></code> makes a simulation refuse every change to its
+inputs, stored values and tax-benefit system, while it still calculates and
+keeps values it does not hold yet.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">set_input</span></code> and <code class="docutils literal notranslate"><span class="pre">delete_arrays</span></code> (on the simulation or a holder),
+<code class="docutils literal notranslate"><span class="pre">drop_computed_arrays</span></code>, <code class="docutils literal notranslate"><span class="pre">invalidate_cache_entry</span></code>, <code class="docutils literal notranslate"><span class="pre">apply_reform</span></code>,
+<code class="docutils literal notranslate"><span class="pre">subsample</span></code>, <code class="docutils literal notranslate"><span class="pre">build_from_dataset</span></code>, <code class="docutils literal notranslate"><span class="pre">build_from_populations</span></code>,
+<code class="docutils literal notranslate"><span class="pre">SimulationBuilder</span></code> building into it, the <code class="docutils literal notranslate"><span class="pre">set_input_dispatch_by_period</span></code> and
+<code class="docutils literal notranslate"><span class="pre">set_input_divide_by_period</span></code> helpers, and assigning or deleting
+<code class="docutils literal notranslate"><span class="pre">tax_benefit_system</span></code> raise <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code>.</p></li>
+<li><p>Every array it stores, reads back from disk storage or reads from the macro
+cache is non-writable, so a formula that writes in place into an array it
+read raises numpy’s <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></li>
+<li><p>A parameter change after <code class="docutils literal notranslate"><span class="pre">make_read_only()</span></code> is not refused, since other
+simulations may share the parameter tree; the read-only simulation’s next
+calculation raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> instead.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">get_branch</span></code> with a new name returns a branch that is not kept in <code class="docutils literal notranslate"><span class="pre">branches</span></code>
+and is not read-only itself.</p></li>
+</ul>
+<p>The method’s docstring lists what is not detected.</p>
+</section>
 </section>
 <section id="microsimulation">
 <h2>Microsimulation<a class="headerlink" href="#microsimulation" title="Permalink to this heading">#</a></h2>
@@ -1127,6 +1258,8 @@ and <code class="docutils literal notranslate"><span class="pre">to_input_datafr
 <span class="go">True</span>
 </pre></div>
 </div>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1170,6 +1303,8 @@ and the simulation stops reading macro-cache files.</p>
 from its parent’s, whose values the branch would otherwise inherit;
 <code class="docutils literal notranslate"><span class="pre">set_input</span></code> on a branch drops what depends on the input by itself.
 Branches already created from this simulation keep their values.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>The number of arrays deleted.</p>
@@ -1232,6 +1367,11 @@ set on the branch drops those that may have been calculated from the
 value it replaces (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.set_input" title="policyengine_core.simulations.microsimulation.Microsimulation.set_input"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_input()</span></code></a>). A branch whose
 tax-benefit system or parameters are changed should call
 <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.drop_computed_arrays" title="policyengine_core.simulations.microsimulation.Microsimulation.drop_computed_arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">drop_computed_arrays()</span></code></a> before calculating.</p>
+<p>On a read-only simulation (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>), a name it has
+not registered gives a new branch every time, which is not kept in
+<code class="docutils literal notranslate"><span class="pre">branches</span></code>: nothing done through it stays in this simulation. The
+branch is not read-only. A name registered before <code class="docutils literal notranslate"><span class="pre">make_read_only</span></code>
+gives that branch, as it is.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1324,7 +1464,12 @@ through <code class="docutils literal notranslate"><span class="pre">set_input</
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.invalidate_cache_entry">
 <span class="sig-name descname"><span class="pre">invalidate_cache_entry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.invalidate_cache_entry" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>Delete the value of <code class="docutils literal notranslate"><span class="pre">variable</span></code> for <code class="docutils literal notranslate"><span class="pre">period</span></code> once the running
+calculation ends (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.purge_cache_of_invalid_values" title="policyengine_core.simulations.microsimulation.Microsimulation.purge_cache_of_invalid_values"><code class="xref py py-meth docutils literal notranslate"><span class="pre">purge_cache_of_invalid_values()</span></code></a>).</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>). Core’s own handling of a spiral, which is
+part of a calculation, still invalidates values there.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.invalidate_spiral_variables">
@@ -1350,6 +1495,75 @@ through <code class="docutils literal notranslate"><span class="pre">set_input</
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.macro_cache_write">
 <span class="sig-name descname"><span class="pre">macro_cache_write</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.macro_cache_write" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only">
+<span class="sig-name descname"><span class="pre">make_read_only</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="Permalink to this definition">#</a></dt>
+<dd><p>Make this simulation refuse every change to its inputs, stored
+values and tax-benefit system.</p>
+<p>It still calculates a value it does not hold yet, and keeps it. From
+here on:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">set_input</span></code> and <code class="docutils literal notranslate"><span class="pre">delete_arrays</span></code> (on the simulation or one of its
+holders), <code class="docutils literal notranslate"><span class="pre">drop_computed_arrays</span></code>, <code class="docutils literal notranslate"><span class="pre">invalidate_cache_entry</span></code>,
+<code class="docutils literal notranslate"><span class="pre">apply_reform</span></code>, <code class="docutils literal notranslate"><span class="pre">subsample</span></code>, <code class="docutils literal notranslate"><span class="pre">build_from_dataset</span></code>,
+<code class="docutils literal notranslate"><span class="pre">build_from_populations</span></code> and assigning or deleting
+<code class="docutils literal notranslate"><span class="pre">tax_benefit_system</span></code> raise <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> and change
+nothing. As a registered branch, it keeps what it holds when its
+parent applies a reform; its own branches are cleared as usual.</p></li>
+<li><p>Every array it stores is non-writable: those it holds now, those it
+calculates, and those its disk storage reads back. Writing into one
+in place, as a formula that modifies an array it read would, raises
+numpy’s <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. The flag is set on the array object itself,
+so it holds for anything else holding the same object: an array
+given to <code class="docutils literal notranslate"><span class="pre">set_input</span></code> that was stored as it was given, or another
+simulation’s array that a formula returned as it was. An array it
+still shares with the simulation it was branched from is copied
+first.</p></li>
+<li><p>Its parameter tree’s change counts are recorded, on the nodes
+that count the tree’s changes (see <code class="docutils literal notranslate"><span class="pre">change_counting_nodes</span></code>:
+normally the tree’s top node, or the original a shallow copy of it
+shares children with). Its next calculation, including one answered
+from what it holds, raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> once a count
+has moved (an update anywhere in the tree, made through any
+simulation or system that shares it) or its system has another
+tree. A clone of part of the tree is a tree of its own.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">get_branch</span></code> with a name it has not registered returns a new
+branch every time and keeps it out of <code class="docutils literal notranslate"><span class="pre">branches</span></code>, so nothing done
+through the branch stays in this simulation. The branch is part of
+the simulation, reads its values, and is not read-only: it takes
+inputs and keeps branches of its own. A second <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> with
+the same name, including one made when core runs a calculation
+again after an input change, gets another new branch, without what
+was set on the first.</p></li>
+</ul>
+<p>Calling it again changes nothing, and keeps the first record of the
+parameters. Nothing else is made read-only: not a clone, and not a
+branch registered before this call (a reform simulation’s
+<code class="docutils literal notranslate"><span class="pre">baseline</span></code>, or one a formula made in an earlier calculation), which
+<code class="docutils literal notranslate"><span class="pre">get_branch</span></code> still returns as it is. A pickled or deep-copied
+read-only simulation stays read-only, but a value it keeps only in its
+fast cache (a variable its memory configuration does not store)
+comes back writable.</p>
+<p>Not detected:</p>
+<ul class="simple">
+<li><p>formula changes made in place on its tax-benefit system object
+(<code class="docutils literal notranslate"><span class="pre">neutralize_variable</span></code>, <code class="docutils literal notranslate"><span class="pre">update_variable</span></code>, <code class="docutils literal notranslate"><span class="pre">add_variable</span></code>), by
+a branch that shares the system (<code class="docutils literal notranslate"><span class="pre">get_branch</span></code> without
+<code class="docutils literal notranslate"><span class="pre">clone_system</span></code>) or anything else holding it;</p></li>
+<li><p>parameter edits that record no change: assigning <code class="docutils literal notranslate"><span class="pre">values_list</span></code> or
+a <code class="docutils literal notranslate"><span class="pre">ParameterAtInstant</span></code>’s value, or <code class="docutils literal notranslate"><span class="pre">add_child</span></code>, outside
+<code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.modify_parameters</span></code>;</p></li>
+<li><p>writes made through a holder’s low-level <code class="docutils literal notranslate"><span class="pre">_set</span></code> or
+<code class="docutils literal notranslate"><span class="pre">put_in_cache</span></code>, or straight into its storage, which still store
+(non-writable) values, replacing what is stored;</p></li>
+<li><p>the populations’ structure arrays (IDs, memberships and roles),
+which stay writable: clones and branches share them;</p></li>
+<li><p>writes through a view of a stored array taken before this call, or
+into an array object a formula returned as a view of another
+simulation’s writable array.</p></li>
+</ul>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.map_result">
@@ -1380,6 +1594,15 @@ through <code class="docutils literal notranslate"><span class="pre">set_input</
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.purge_cache_of_invalid_values">
 <span class="sig-name descname"><span class="pre">purge_cache_of_invalid_values</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.purge_cache_of_invalid_values" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.read_only">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">read_only</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.read_only" title="Permalink to this definition">#</a></dt>
+<dd><p>Whether the simulation refuses changes to its inputs, stored values
+and tax-benefit system. Only <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a> sets it, and it is
+copied to nothing else: a clone or branch of a read-only simulation is
+not read-only.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.sample_person">
@@ -1461,6 +1684,8 @@ runs only on branches; branches already created from the branch keep
 their values; and a value another simulation calculated from the
 branch and kept stays when the branch’s input changes after that
 calculation ended.</p>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>); a branch of it takes inputs.</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -1493,13 +1718,27 @@ This also supports structural variables whose IDs have formulas.</p>
 <li><p><strong>time_period</strong> (<em>str</em><em>, </em><em>optional</em>) – Sample households based on their weight in this time period. Defaults to the default calculation period.</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The quantized simulation.</p>
+</dl>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The quantized simulation.</p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation">Simulation</a></p>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation">Simulation</a></p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.tax_benefit_system">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">tax_benefit_system</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem"><span class="pre">TaxBenefitSystem</span></a></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.tax_benefit_system" title="Permalink to this definition">#</a></dt>
+<dd><p>The tax-benefit system the simulation calculates with.</p>
+<p>Kept in the instance’s <code class="docutils literal notranslate"><span class="pre">__dict__</span></code> under the same name, which this
+property takes precedence over, so <code class="docutils literal notranslate"><span class="pre">clone</span></code> copies it with the rest
+of the instance. Assigning it on a read-only simulation raises
+<code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1871,7 +2110,10 @@ role capacity.</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Simulations</a><ul>
-<li><a class="reference internal" href="#simulation">Simulation</a></li>
+<li><a class="reference internal" href="#simulation">Simulation</a><ul>
+<li><a class="reference internal" href="#read-only-simulations">Read-only simulations</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#microsimulation">Microsimulation</a></li>
 <li><a class="reference internal" href="#simulationbuilder">SimulationBuilder</a></li>
 </ul>

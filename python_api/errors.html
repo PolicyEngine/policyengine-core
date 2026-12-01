@@ -280,6 +280,23 @@
 </dd></dl>
 
 </section>
+<section id="readonlysimulationerror">
+<h2>ReadOnlySimulationError<a class="headerlink" href="#readonlysimulationerror" title="Permalink to this heading">#</a></h2>
+<p>Raised when an operation would change a simulation made read-only with
+<code class="docutils literal notranslate"><span class="pre">Simulation.make_read_only()</span></code>, and by its next calculation once its parameters
+have changed.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.errors.read_only_simulation_error.ReadOnlySimulationError">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.errors.read_only_simulation_error.</span></span><span class="sig-name descname"><span class="pre">ReadOnlySimulationError</span></span><a class="reference internal" href="../_modules/policyengine_core/errors/read_only_simulation_error.html#ReadOnlySimulationError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.errors.read_only_simulation_error.ReadOnlySimulationError" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">RuntimeError</span></code></p>
+<p>An operation would change a simulation made read-only.</p>
+<p>Raised by an operation that would change the inputs, stored values or
+tax-benefit system of a simulation after <code class="docutils literal notranslate"><span class="pre">Simulation.make_read_only()</span></code>,
+and by its next calculation once its parameters have changed (see
+<code class="docutils literal notranslate"><span class="pre">Simulation.make_read_only</span></code>).</p>
+</dd></dl>
+
+</section>
 <section id="situationparsingerror">
 <h2>SituationParsingError<a class="headerlink" href="#situationparsingerror" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
@@ -401,6 +418,7 @@
 <li><a class="reference internal" href="#parameternotfounderror">ParameterNotFoundError</a></li>
 <li><a class="reference internal" href="#parameterparsingerror">ParameterParsingError</a></li>
 <li><a class="reference internal" href="#periodmismatcherror">PeriodMismatchError</a></li>
+<li><a class="reference internal" href="#readonlysimulationerror">ReadOnlySimulationError</a></li>
 <li><a class="reference internal" href="#situationparsingerror">SituationParsingError</a></li>
 <li><a class="reference internal" href="#spiralerror">SpiralError</a></li>
 <li><a class="reference internal" href="#variablenameconflicterror">VariableNameConflictError</a></li>

@@ -258,6 +258,9 @@ arrays and copies an array only when it is first read through
 <code class="docutils literal notranslate"><span class="pre">get</span></code> returns is the clone’s own array either way, so writing into
 it in place does not change this storage. (Masked arrays are copied
 straight away: a view would share their mask.)</p>
+<p>The clone is not read-only, even when this storage is (see
+<code class="docutils literal notranslate"><span class="pre">make_read_only</span></code>): what it copies is writable, and what it shares
+is copied on first read, as usual.</p>
 <p>The clone has its own index in both cases: <code class="docutils literal notranslate"><span class="pre">put</span></code> and <code class="docutils literal notranslate"><span class="pre">delete</span></code> on
 either storage replace or drop index entries without touching the
 arrays, so neither storage sees what the other stores, replaces or
@@ -336,6 +339,16 @@ stored with <code class="docutils literal notranslate"><span class="pre">derived
 <dd></dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.make_read_only">
+<span class="sig-name descname"><span class="pre">make_read_only</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.make_read_only" title="Permalink to this definition">#</a></dt>
+<dd><p>Mark every array this storage holds non-writable, and every array
+it stores or copies from here on (see <code class="docutils literal notranslate"><span class="pre">put</span></code> and <code class="docutils literal notranslate"><span class="pre">get</span></code>).</p>
+<p>An array still shared with the storage this one was cloned from (see
+<code class="docutils literal notranslate"><span class="pre">clone</span></code>) is copied first: the other storage can write into its own
+array in place, which would change what this one reads.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.mark_derived_except">
 <span class="sig-name descname"><span class="pre">mark_derived_except</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">keys</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Set</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.mark_derived_except" title="Permalink to this definition">#</a></dt>
 <dd><p>Mark every stored value derived except those stored for <code class="docutils literal notranslate"><span class="pre">keys</span></code>.</p>
@@ -348,7 +361,15 @@ stored with <code class="docutils literal notranslate"><span class="pre">derived
 <p><code class="docutils literal notranslate"><span class="pre">derived</span></code> marks a value the simulation calculated rather than took
 as input (see <code class="docutils literal notranslate"><span class="pre">_inputs</span></code>), and <code class="docutils literal notranslate"><span class="pre">sequence_number</span></code> records when the
 value was stored (a new number by default); see <a class="reference internal" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.drop_computed" title="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.drop_computed"><code class="xref py py-meth docutils literal notranslate"><span class="pre">drop_computed()</span></code></a>.</p>
+<p>In a read-only storage (see <code class="docutils literal notranslate"><span class="pre">make_read_only</span></code>) <code class="docutils literal notranslate"><span class="pre">value</span></code> itself is
+marked non-writable, so a caller still holding it cannot write into
+the stored value either.</p>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.read_only">
+<span class="sig-name descname"><span class="pre">read_only</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.read_only" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 </dd></dl>
 
@@ -443,6 +464,17 @@ stored with <code class="docutils literal notranslate"><span class="pre">derived
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.data_storage.on_disk_storage.OnDiskStorage.make_read_only">
+<span class="sig-name descname"><span class="pre">make_read_only</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.on_disk_storage.OnDiskStorage.make_read_only" title="Permalink to this definition">#</a></dt>
+<dd><p>Make <code class="docutils literal notranslate"><span class="pre">get</span></code> return non-writable arrays from here on, and <code class="docutils literal notranslate"><span class="pre">put</span></code>
+mark the arrays it stores non-writable.</p>
+<p>Each <code class="docutils literal notranslate"><span class="pre">get</span></code> reads its file into a new array, so writing into one in
+place never changed the stored value; the flag makes that write raise
+all the same, as it does for a read-only <code class="docutils literal notranslate"><span class="pre">InMemoryStorage</span></code>. The
+files themselves are left as they are.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.on_disk_storage.OnDiskStorage.mark_derived_except">
 <span class="sig-name descname"><span class="pre">mark_derived_except</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">keys</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Set</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.on_disk_storage.OnDiskStorage.mark_derived_except" title="Permalink to this definition">#</a></dt>
 <dd><p>As <code class="xref py py-meth docutils literal notranslate"><span class="pre">InMemoryStorage.mark_derived_except()</span></code>.</p>
@@ -468,8 +500,14 @@ keeps that storage alive, so the files last while it reads them.</p>
 <span class="sig-name descname"><span class="pre">put</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'default'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">derived</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sequence_number</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.on_disk_storage.OnDiskStorage.put" title="Permalink to this definition">#</a></dt>
 <dd><p>Store <code class="docutils literal notranslate"><span class="pre">value</span></code> for <code class="docutils literal notranslate"><span class="pre">period</span></code> on <code class="docutils literal notranslate"><span class="pre">branch_name</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">derived</span></code> and <code class="docutils literal notranslate"><span class="pre">sequence_number</span></code> are as in
-<code class="xref py py-meth docutils literal notranslate"><span class="pre">InMemoryStorage.put()</span></code>.</p>
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">InMemoryStorage.put()</span></code>. In a read-only storage <code class="docutils literal notranslate"><span class="pre">value</span></code> is
+marked non-writable, as there.</p>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.data_storage.on_disk_storage.OnDiskStorage.read_only">
+<span class="sig-name descname"><span class="pre">read_only</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.data_storage.on_disk_storage.OnDiskStorage.read_only" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.on_disk_storage.OnDiskStorage.restore">

@@ -345,8 +345,49 @@ def test_registered_branch_input_anchors_parent_recursion(traced):
     np.testing.assert_array_equal(branch.calculate("branch_b", "2024"), [68.0])
 
 
-@pytest.mark.parametrize("delete", ["delete_array", "delete_arrays"])
-def test_deleting_an_input_discards_finished_deeper_periods(delete):
+@pytest.mark.parametrize("traced", [False, True])
+@pytest.mark.parametrize("year, expected", [(2011, 2.0), (2024, 15.0)])
+def test_deleting_an_absent_period_does_not_cut_a_recurrence(traced, year, expected):
+    class source(Variable):
+        value_type = float
+        entity = Person
+        definition_period = periods.YEAR
+        label = "Source with no stored value"
+
+    class recursive(Variable):
+        value_type = float
+        entity = Person
+        definition_period = periods.YEAR
+        label = "Recurrence that deletes an absent period"
+
+        def formula_2010(person, period):
+            person.simulation.get_holder("source").delete_array(periods.period("2010"))
+            return person("recursive", period.last_year) + 1
+
+    simulation = build([source, recursive], max_spiral_loops=1)
+    simulation.trace = traced
+    simulation.opt_out_cache = True
+    simulation.tax_benefit_system.cache_blacklist = {"recursive"}
+    input_generation = simulation._spiral_input_generation
+
+    np.testing.assert_array_equal(
+        simulation.calculate("recursive", str(year)), [expected]
+    )
+    assert simulation.get_array("source", "2010") is None
+    assert simulation._spiral_input_generation == input_generation
+
+
+@pytest.mark.parametrize(
+    "delete, traced, increment",
+    [
+        ("delete_array", True, 0),
+        ("delete_arrays", True, 0),
+        ("delete_array", False, 0),
+        ("delete_array", True, 1),
+        ("delete_array", False, 1),
+    ],
+)
+def test_deleting_an_input_discards_finished_deeper_periods(delete, traced, increment):
     before_delete = []
 
     class source(Variable):
@@ -362,7 +403,11 @@ def test_deleting_an_input_discards_finished_deeper_periods(delete):
         label = "Recurrence that reads the deleted input"
 
         def formula_2010(person, period):
-            return person("recursive", period.last_year) + person("source", "2010")
+            return (
+                person("recursive", period.last_year)
+                + person("source", "2010")
+                + increment
+            )
 
     class caller(Variable):
         value_type = float
@@ -377,15 +422,16 @@ def test_deleting_an_input_discards_finished_deeper_periods(delete):
             return person("recursive", period)
 
     simulation = build([source, recursive, caller], {("source", 2010): 1}, 1)
-    simulation.trace = True
+    simulation.trace = traced
     simulation.opt_out_cache = True
     simulation.tax_benefit_system.cache_blacklist = {"source", "recursive"}
 
     result = simulation.calculate("caller", "2024")
 
-    assert before_delete[0] == 15.0
+    assert before_delete[0] == 15.0 * (1 + increment)
     assert simulation.get_array("source", "2010") is None
-    np.testing.assert_array_equal(result, [0.0])
+    # With the increment, a recurrence cut cannot produce the expected value.
+    np.testing.assert_array_equal(result, [15.0 * increment])
 
 
 def test_spiral_cleanup_does_not_record_an_input_change():

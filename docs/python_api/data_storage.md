@@ -6,8 +6,9 @@ Both storage classes provide `delete_exact(period, branch_name, derived_only)`
 to remove a single stored period, leaving contained periods in place.
 The scheduler uses `derived_only=True` to remove cut-derived results and keep
 inputs. `Holder.delete_array` also clears the matching fast-cache entry and
-storage sequence metadata. Deleting an input invalidates deferred and temporary
-results.
+storage sequence metadata. Removing a stored input clears the simulation's
+fast cache and invalidates deferred results. Deleting an absent period leaves
+the input state unchanged.
 
 Each simulation keeps its own explicit invalidations. A parent can clear a
 descendant's cut-derived values while the descendant's explicit invalidation

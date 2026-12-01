@@ -219,12 +219,16 @@ def test_holder_exact_deletion_forgets_only_an_input_it_removes(on_disk):
     holder = simulation.get_holder("income_tax")
     january_key = ("income_tax", "default", january)
     february_key = ("income_tax", "default", february)
+    storage = holder._disk_storage if on_disk else holder._memory_storage
+    assert storage.has(january)
+    input_generation = simulation._spiral_input_generation
 
     holder.delete_array(january, derived_only=True)
 
     np.testing.assert_array_equal(holder.get_array(january), [7])
     assert january_key in simulation._user_input_keys
     assert holder._stores_user_input(january, "default")
+    assert simulation._spiral_input_generation == input_generation
 
     holder.delete_array(january)
 
@@ -233,6 +237,11 @@ def test_holder_exact_deletion_forgets_only_an_input_it_removes(on_disk):
     assert ("income_tax", january) not in simulation._fast_cache
     assert february_key in simulation._user_input_keys
     assert holder._stores_user_input(february, "default")
+    assert simulation._spiral_input_generation == input_generation + 1
+
+    holder.delete_array(january)
+
+    assert simulation._spiral_input_generation == input_generation + 1
     simulation.calculate("income_tax", january)
     assert holder.is_derived(january)
     assert january_key not in simulation._user_input_keys

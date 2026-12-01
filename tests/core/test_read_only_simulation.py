@@ -4,13 +4,15 @@ A read-only simulation still calculates values it does not hold yet, and
 keeps them. It refuses everything that would change its inputs, its stored
 values or its tax-benefit system:
 
-- ``set_input`` (on the simulation or a holder), ``delete_arrays`` (on the
-  simulation or a holder), ``drop_computed_arrays``, ``apply_reform``,
-  ``subsample``, ``build_from_dataset``, ``build_from_populations`` and
-  assigning ``tax_benefit_system`` raise ``ReadOnlySimulationError`` and
-  change nothing;
-- every array it stores is non-writable, in memory or on disk, so writing
-  into one in place raises numpy's ``ValueError``;
+- ``set_input`` and ``delete_arrays`` (on the simulation or a holder),
+  ``drop_computed_arrays``, ``invalidate_cache_entry``, ``apply_reform``,
+  ``subsample``, ``build_from_dataset``, ``build_from_populations``,
+  ``SimulationBuilder`` building into it, the ``set_input`` helpers, and
+  assigning or deleting ``tax_benefit_system`` raise
+  ``ReadOnlySimulationError`` and change nothing;
+- every array it stores is non-writable, in memory or on disk, and so is a
+  value it reads from the macro cache, so writing into one in place raises
+  numpy's ``ValueError``;
 - a parameter change after ``make_read_only()`` (an update anywhere in its
   parameter tree, or a new tree) makes its next calculation raise.
 
@@ -22,6 +24,7 @@ the read-only simulation. The branch is not read-only itself.
 from __future__ import annotations
 
 import copy
+import pickle
 import types
 import warnings
 
@@ -31,6 +34,7 @@ import pytest
 from policyengine_core import errors, periods
 from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
+    Microsimulation,
     Simulation,
 )
 from policyengine_core.country_template.entities import Person
@@ -898,6 +902,65 @@ def test_a_read_only_simulation_calculates_new_values_and_keeps_them(shared_syst
         result = simulation.calculate(output, PERIOD)
         assert np.array_equal(result, plain_simulation.calculate(output, PERIOD))
         assert np.array_equal(simulation.get_array(output, PERIOD), result)
+
+
+def test_values_calculate_add_and_calculate_divide_keep_are_non_writable(
+    shared_system,
+):
+    plain_simulation = build_simulation(shared_system)
+    simulation = build_simulation(shared_system)
+    simulation.make_read_only()
+
+    results = {
+        "salary over the year": simulation.calculate("salary", "2022"),
+        "salary summed": simulation.calculate_add("salary", "2022"),
+        "housing_tax over a month": simulation.calculate_divide("housing_tax", PERIOD),
+    }
+
+    assert np.array_equal(
+        results["salary over the year"], plain_simulation.calculate("salary", "2022")
+    )
+    assert np.array_equal(
+        results["salary summed"], plain_simulation.calculate_add("salary", "2022")
+    )
+    assert np.array_equal(
+        results["housing_tax over a month"],
+        plain_simulation.calculate_divide("housing_tax", PERIOD),
+    )
+    for description, result in results.items():
+        assert not result.flags.writeable, description
+    for key, array in stored_arrays(simulation).items():
+        assert not array.flags.writeable, key
+
+
+def test_a_read_only_microsimulation_gives_the_same_weighted_results():
+    plain_microsimulation = Microsimulation()
+    read_only_microsimulation = Microsimulation()
+    read_only_microsimulation.make_read_only()
+
+    for variable_name in ("disposable_income", "income_tax", "housing_tax"):
+        period = "2022" if variable_name == "housing_tax" else PERIOD
+        assert (
+            read_only_microsimulation.calculate(variable_name, period).sum()
+            == plain_microsimulation.calculate(variable_name, period).sum()
+        )
+    for key, array in stored_arrays(read_only_microsimulation).items():
+        assert not array.flags.writeable, key
+
+
+def test_a_pickled_read_only_simulation_stays_read_only(shared_system):
+    simulation = build_simulation(shared_system)
+    expected = simulation.calculate("disposable_income", PERIOD).copy()
+    simulation.make_read_only()
+
+    restored = pickle.loads(pickle.dumps(simulation))
+
+    assert restored.read_only is True
+    for key, array in stored_arrays(restored).items():
+        assert not array.flags.writeable, key
+    with pytest.raises(errors.ReadOnlySimulationError):
+        restored.set_input("salary", PERIOD, OTHER_SALARY)
+    assert np.array_equal(restored.calculate("disposable_income", PERIOD), expected)
 
 
 class spiral_this_month(Variable):

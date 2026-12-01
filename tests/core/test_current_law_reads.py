@@ -97,6 +97,18 @@ class declared_household_yearly_tax(Variable):
         return household.sum(household.members("income_tax", period, options=["add"]))
 
 
+class declared_tax_after_income_tax(Variable):
+    label = "Income tax, calculated only once income tax was requested"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+    current_law_read = True
+    requires_computation_after = "income_tax"
+
+    def formula(person, period, parameters):
+        return person("income_tax", period)
+
+
 # Variables whose formulas make declared calls.
 
 
@@ -131,6 +143,7 @@ TEST_VARIABLES = (
     declared_yearly_tax,
     declared_household_monthly_tax,
     declared_household_yearly_tax,
+    declared_tax_after_income_tax,
     makes_every_declared_call,
     reads_the_baseline_alias,
 )
@@ -379,6 +392,21 @@ def test_a_copy_built_after_reform_calculations_holds_no_reform_values():
         YEARLY_SALARY,
         BASELINE_RATE,
     )
+
+
+def test_a_copy_built_later_has_requested_nothing_its_simulation_requested():
+    """``requires_computation_after`` holds in the copy as in one built at once.
+
+    The reform simulation requested income tax; the copy has not, so a
+    variable that must be calculated after income tax raises there, as it did
+    when construction built the copy.
+    """
+    simulation = _declared_simulation()
+    simulation.calculate("income_tax", MONTH_PERIOD)
+    simulation.calculate("declared_tax_after_income_tax", MONTH_PERIOD)
+
+    with pytest.raises(ValueError, match="requires income_tax to be requested first"):
+        simulation.persons.current_law("declared_tax_after_income_tax", MONTH_PERIOD)
 
 
 def test_an_input_set_after_construction_reaches_a_copy_built_later():

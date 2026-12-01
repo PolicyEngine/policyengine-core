@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import copy
-from typing import Callable, Union, TYPE_CHECKING
+from types import MappingProxyType
+from typing import Union, TYPE_CHECKING
 
 from policyengine_core.parameters import ParameterNode, Parameter
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
@@ -77,6 +78,50 @@ def _update_start_instant(update_kwargs: dict):
     return instant_("0001-01-01")
 
 
+def _copy_payload(value, memo):
+    """Copy a payload, preserving read-only mapping views over copied data."""
+    key = id(value)
+    if key in memo:
+        return memo[key]
+
+    value_type = type(value)
+    if value_type in (dict, MappingProxyType):
+        items = {}
+        copied = MappingProxyType(items) if value_type is MappingProxyType else items
+        memo[key] = copied
+        for name, item in value.items():
+            items[copy.deepcopy(name, memo)] = _copy_payload(item, memo)
+    elif value_type is list:
+        copied = []
+        memo[key] = copied
+        copied.extend(_copy_payload(item, memo) for item in value)
+    elif value_type is tuple:
+        copied = tuple(_copy_payload(item, memo) for item in value)
+        # A mutable item may have led back to this tuple during the copy.
+        if key in memo:
+            return memo[key]
+        memo[key] = copied
+    else:
+        return copy.deepcopy(value, memo)
+
+    # As with deepcopy, keep the source alive while its id is in the memo.
+    memo.setdefault(id(memo), []).append(value)
+    return copied
+
+
+def _copy_parameter_payloads(root: ParameterNode) -> None:
+    """Detach the mutable payloads shared by a parameter clone and its baseline."""
+    memo = {}
+    for item in ParameterNode._iter_subtree(root):
+        if item.metadata:
+            item.metadata = _copy_payload(item.metadata, memo)
+        if isinstance(item, Parameter):
+            for entry in item.values_list:
+                if entry.metadata:
+                    entry.metadata = _copy_payload(entry.metadata, memo)
+                entry.value = _copy_payload(entry.value, memo)
+
+
 class Reform(TaxBenefitSystem):
     """A modified TaxBenefitSystem
 
@@ -123,13 +168,10 @@ class Reform(TaxBenefitSystem):
         """
         super().__init__(baseline.entities)
         self.baseline = baseline
-        # Clone the parameter tree so in-place mutations inside ``apply()``
-        # (``set_parameter(...)`` or ``self.parameters.path.update(...)``)
-        # don't leak into the baseline. ``modify_parameters()`` was already
-        # deep-copying, but plenty of reforms mutate ``self.parameters``
-        # directly (bug C4).
+        # Give apply() its own tree and mutable parameter data.
         if baseline.parameters is not None:
             self.parameters = baseline.parameters.clone()
+            _copy_parameter_payloads(self.parameters)
         else:
             self.parameters = None
         # Use a fresh at-instant cache so reform mutations aren't shadowed
@@ -146,6 +188,10 @@ class Reform(TaxBenefitSystem):
 
     def __getattr__(self, attribute):
         return getattr(self.baseline, attribute)
+
+    def _prepare_parameter_replacement(self, root: ParameterNode) -> ParameterNode:
+        _copy_parameter_payloads(root)
+        return root
 
     def preprocess_situation(self, situation: dict, default_period=None) -> dict:
         # TaxBenefitSystem defines a no-op hook, so ``__getattr__`` never
@@ -173,29 +219,6 @@ class Reform(TaxBenefitSystem):
             baseline_full_key = self.baseline.full_key
             key = ".".join([baseline_full_key, key])
         return key
-
-    def modify_parameters(
-        self, modifier_function: Callable[[ParameterNode], ParameterNode]
-    ) -> None:
-        """Make modifications on the parameters of the legislation.
-
-        Call this function in `apply()` if the reform asks for legislation parameter modifications.
-
-        Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
-        """
-        baseline_parameters = self.baseline.parameters
-        baseline_parameters_copy = copy.deepcopy(baseline_parameters)
-        reform_parameters = modifier_function(baseline_parameters_copy)
-        if not isinstance(reform_parameters, ParameterNode):
-            return ValueError(
-                "modifier_function {} in module {} must return a ParameterNode".format(
-                    modifier_function.__name__,
-                    modifier_function.__module__,
-                )
-            )
-        self.parameters = reform_parameters
-        self._parameters_at_instant_cache = {}
 
     @staticmethod
     def from_dict(

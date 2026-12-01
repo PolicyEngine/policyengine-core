@@ -816,35 +816,70 @@ class TaxBenefitSystem:
 
         run_tests(self, paths, options=dict(verbose=verbose))
 
-    def modify_parameters(
-        self, modifier_function: Callable[[ParameterNode], ParameterNode]
-    ) -> None:
-        """Make modifications on the parameters of the legislation.
+    def _prepare_parameter_replacement(self, root: ParameterNode) -> ParameterNode:
+        return root
 
-        Call this function in `apply()` if the reform asks for legislation parameter modifications.
+    def modify_parameters(
+        self,
+        modifier_function: Callable[[ParameterNode], ParameterNode]
+        | dict[str, dict[str | int | Instant | Period, Any]],
+    ) -> TaxBenefitSystem | ValueError:
+        """Modify this system's legislation parameters, including from a reform's ``apply()``.
+
+        A callback receives this system's current tree and may edit it in place
+        or return a replacement with its own nodes. An instance reform copies
+        parameter values and metadata when it clones the baseline or accepts
+        a replacement.
+
+        This method clears cached reads for the system, the tree passed to the
+        callback, and the tree installed when the call exits, including when
+        it raises. During a callback, reads can still return cached values
+        after a direct edit. Edits made before an error remain in the tree.
 
         Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
+            modifier_function: A callable taking and returning a
+                :class:`.ParameterNode`, or a dict mapping parameter paths
+                (such as ``tax[1].rate``) to dicts of periods and values.
+
+        Returns:
+            This system on success, or a ``ValueError`` object if a callable
+            returns something other than a parameter tree.
         """
-        if isinstance(modifier_function, dict):
-            for parameter in modifier_function:
-                for time_period in modifier_function[parameter]:
-                    param: Parameter = self.parameters.get_child(parameter)
-                    param.update(
-                        value=modifier_function[parameter][time_period],
-                        period=periods.period(time_period),
+        parameters = self.parameters
+        try:
+            if isinstance(modifier_function, dict):
+                for parameter in modifier_function:
+                    for time_period in modifier_function[parameter]:
+                        param: Parameter = self.parameters.get_child(parameter)
+                        param.update(
+                            value=modifier_function[parameter][time_period],
+                            period=periods.period(time_period),
+                        )
+            else:
+                reform_parameters = modifier_function(parameters)
+                if not isinstance(reform_parameters, ParameterNode):
+                    modifier_type = type(modifier_function)
+                    name = getattr(
+                        modifier_function, "__name__", modifier_type.__name__
                     )
-        else:
-            reform_parameters = modifier_function(self.parameters)
-            if not isinstance(reform_parameters, ParameterNode):
-                return ValueError(
-                    "modifier_function {} in module {} must return a ParameterNode".format(
-                        modifier_function.__name__,
-                        modifier_function.__module__,
+                    module = getattr(
+                        modifier_function, "__module__", modifier_type.__module__
                     )
-                )
-            self.parameters = reform_parameters
-        self._parameters_at_instant_cache = {}
+                    return ValueError(
+                        f"modifier_function {name} in module {module} must return a ParameterNode"
+                    )
+                if reform_parameters is not parameters:
+                    reform_parameters = self._prepare_parameter_replacement(
+                        reform_parameters
+                    )
+                self.parameters = reform_parameters
+        finally:
+            self._parameters_at_instant_cache = {}
+            if parameters is not None:
+                ParameterNode.clear_descendant_caches(parameters)
+            current = self.parameters
+            if isinstance(current, ParameterNode) and current is not parameters:
+                ParameterNode.clear_descendant_caches(current)
         return self
 
     def add_modelled_policy_metadata(self):

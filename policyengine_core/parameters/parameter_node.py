@@ -351,7 +351,11 @@ class ParameterNode(AtInstantLike):
         clone.metadata = copy.copy(self.metadata)
         clone.children = {key: child.clone() for key, child in self.children.items()}
         for child_key, child in clone.children.items():
-            if _can_expose_child_as_attribute(clone, child_key):
+            # Older pickles can expose a child whose name is now reserved.
+            if (
+                _can_expose_child_as_attribute(clone, child_key)
+                or self.__dict__.get(child_key) is self.children[child_key]
+            ):
                 setattr(clone, child_key, child)
             child.parent = clone
         clone._at_instant_cache = _AtInstantCache()
@@ -388,6 +392,29 @@ class ParameterNode(AtInstantLike):
         self._at_instant_cache.clear()
         if self.parent is not None:
             self.parent.clear_parent_cache()
+
+    def _iter_subtree(self):
+        """Yield this node and all parameters, scales and brackets below it."""
+        pending = [self]
+        while pending:
+            item = pending.pop()
+            yield item
+            if isinstance(item, ParameterNode):
+                pending.extend(item.children.values())
+            elif isinstance(item, parameters.ParameterScale):
+                pending.extend(item.brackets)
+
+    def clear_descendant_caches(self) -> None:
+        """Drop the nodes at instant cached by this node and every node below it.
+
+        ``Parameter.update`` clears the nodes above it, as far as ``parent``
+        links reach. This reaches the nodes an edit made some other way leaves
+        behind: a change to ``values_list``, a scale's ``brackets`` or
+        ``children``.
+        """
+        for item in ParameterNode._iter_subtree(self):
+            if isinstance(item, ParameterNode):
+                item._at_instant_cache.clear()
 
     def mark_as_modified(self):
         self.modified = True

@@ -46,6 +46,23 @@ from policyengine_core.tools.google_cloud import (
 import json
 
 
+def _monthly_stock_source(period: Period) -> Period:
+    """Return the final monthly anniversary or the last calendar slot."""
+    last = period.get_subperiods(MONTH, calendar_aligned=False)[-1]
+    return last if last.size == 1 else last.first_month.offset(last.size - 1)
+
+
+class _FormulaPeriod(Period):
+    """Preserve anniversaries and supply calendar slots for grouped pieces."""
+
+    def get_subperiods(
+        self, unit: str, *, calendar_aligned: Optional[bool] = None
+    ) -> List[Period]:
+        if calendar_aligned is None:
+            return self._get_unit_subperiods(unit)
+        return super().get_subperiods(unit, calendar_aligned=calendar_aligned)
+
+
 class _BranchClone:
     """The simulation ``get_branch`` is cloning into a new branch.
 
@@ -1559,7 +1576,9 @@ class Simulation:
                         period,
                         keep_state,
                     )
-                    if self._may_keep(keep_state):
+                    if self._may_keep(keep_state) and (
+                        period is None or not period.starts_midmonth
+                    ):
                         if hasattr(self, "_fast_cache"):
                             self._fast_cache[(variable_name, period)] = result
                         if self.check_macro_cache(variable_name, str(period)):
@@ -1741,8 +1760,18 @@ class Simulation:
         except Exception as e:
             pass
 
-        # First look for a value already cached
-        cached_array = holder.get_array(period, self.branch_name)
+        # A rolling date can use a supplied calendar value. Its formula can
+        # depend on the actual date, so a calculated calendar value cannot serve it.
+        starts_midmonth = period is not None and period.starts_midmonth
+        if starts_midmonth and variable.definition_period != ETERNITY:
+            calendar_period = period.offset("first-of", MONTH)
+            cached_array = (
+                None
+                if holder.is_derived(calendar_period, self.branch_name)
+                else holder.get_array(calendar_period, self.branch_name)
+            )
+        else:
+            cached_array = holder.get_array(period, self.branch_name)
         if cached_array is not None:
             return cached_array
 
@@ -1752,7 +1781,9 @@ class Simulation:
                 return cached_array
 
         # Check if cache can be used, if available, check if path exists
-        is_cache_available = self.check_macro_cache(variable_name, str(period))
+        is_cache_available = not starts_midmonth and self.check_macro_cache(
+            variable_name, str(period)
+        )
         if is_cache_available:
             smc = SimulationMacroCache(self.tax_benefit_system)
             smc.set_cache_path(
@@ -1803,8 +1834,7 @@ class Simulation:
         alternate_period_handling = False
         if variable.definition_period == MONTH and period.unit == YEAR:
             if variable.quantity_type == QuantityType.STOCK:
-                contained_months = period.get_subperiods(MONTH)
-                source = contained_months[-1]
+                source = _monthly_stock_source(period)
                 values = self._calculate(variable_name, source)
                 self._set_fallback_cache_status(
                     variable_name,
@@ -2077,7 +2107,7 @@ class Simulation:
         if is_cache_available and unchanged:
             smc.set_cache_value(cache_path, array)
 
-        if hasattr(self, "_fast_cache") and unchanged:
+        if hasattr(self, "_fast_cache") and unchanged and not starts_midmonth:
             self._fast_cache[(variable_name, period)] = array
 
         return array
@@ -2134,6 +2164,8 @@ class Simulation:
         ``started_at`` ran (by its own formula, say), under any branch name
         the simulation reads.
         """
+        if period is not None and period.starts_midmonth:
+            period = period.offset("first-of", MONTH)
         stored_on = holder._branch_storing(period, self.branch_name)
         if (
             stored_on is not None
@@ -2166,7 +2198,17 @@ class Simulation:
                 return stored_input
         frames = _calculation_frames.get()
         may_keep = not frames or frames[-1].may_keep()
-        if epoch == self._input_epoch and may_keep:
+        # The period string drops a mid-month start day. Eternal holders
+        # store a canonical key, and frames can remember the full Period.
+        if (
+            epoch == self._input_epoch
+            and may_keep
+            and (
+                holder.variable.definition_period == ETERNITY
+                or period is None
+                or not period.starts_midmonth
+            )
+        ):
             holder.put_in_cache(array, period, self.branch_name, derived=True)
         else:
             # Not kept, but whatever reads it is stored after it all the same.
@@ -2229,7 +2271,7 @@ class Simulation:
                 )
             )
 
-        sub_periods = list(period.get_subperiods(variable.definition_period))
+        sub_periods = period._get_unit_subperiods(variable.definition_period)
 
         def total():
             result = 0
@@ -2535,6 +2577,8 @@ class Simulation:
         # A rules-engine formula must be a pure, deterministic function of its
         # inputs. Randomness is forbidden statically at variable registration
         # (check_formula_determinism), so no runtime guard is needed here.
+        if period is not None and period.starts_midmonth:
+            period = _FormulaPeriod(period)
         if formula.__code__.co_argcount == 2:
             array = formula(population, period)
         else:
@@ -3561,6 +3605,7 @@ class Simulation:
         A calculated default is not evidence of available sampling weights.
         Check the input/formula paths, rather than comparing values with the
         default, so a formula intentionally returning uniform weights is kept.
+        Monthly stock weights for a year come from its final monthly source.
         """
         requested = periods.period(time_period)
         variable = self.tax_benefit_system.get_variable("household_weight")
@@ -3569,17 +3614,24 @@ class Simulation:
             if variable.definition_period == YEAR and requested.unit == MONTH
             else requested
         )
-        calculation_periods = (
-            requested.get_subperiods(MONTH)
-            if variable.definition_period == MONTH and requested.unit == YEAR
-            else [calculation_period]
-        )
+        calculation_periods = [calculation_period]
+        if variable.definition_period == MONTH and requested.unit == YEAR:
+            if variable.quantity_type == QuantityType.STOCK:
+                calculation_period = _monthly_stock_source(requested)
+                calculation_periods = [calculation_period]
+            else:
+                calculation_periods = requested._get_unit_subperiods(MONTH)
         input_period = (
             periods.period(ETERNITY)
             if variable.definition_period == ETERNITY
             else calculation_period
         )
         inputs = self._get_set_input_periods("household_weight")
+        has_input = any(
+            (value.offset("first-of", MONTH) if value.starts_midmonth else value)
+            in inputs
+            for value in (requested, input_period, *calculation_periods)
+        )
         has_formula = (
             any(
                 variable.get_formula(value) is not None for value in calculation_periods
@@ -3598,14 +3650,7 @@ class Simulation:
             and variable.calculate_output is None
             and any(source.start <= calculation_period.start for source in inputs)
         )
-        if (
-            requested in inputs
-            or input_period in inputs
-            or any(value in inputs for value in calculation_periods)
-            or has_formula
-            or can_uprate
-            or can_carry
-        ):
+        if has_input or has_formula or can_uprate or can_carry:
             return requested
         dataset_period = periods.period(self.dataset.time_period).start.period(
             variable.definition_period

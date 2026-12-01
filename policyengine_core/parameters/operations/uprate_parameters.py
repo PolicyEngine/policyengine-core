@@ -324,6 +324,7 @@ def uprate_parameter(
     index's change since that value's instant and rounds the uprated amount.
     Self uprating applies the parameter's own per-interval growth to the last
     explicit value and adds ``number`` future values, including on a cadence.
+    Self-uprating cadence windows must start on or after the last explicit date.
     Base mode, chosen by an ``uprating.base`` block, computes each projected
     value from a fixed base amount and rounds the increase over it; see
     :func:`uprate_parameter_from_base`.
@@ -350,7 +351,7 @@ def uprate_parameter(
     if meta["parameter"] == "self":
         self_growth = get_self_uprating_growth(parameter, meta)
         number = meta.get("number", 10)
-        if not isinstance(number, int) or number < 0:
+        if isinstance(number, bool) or not isinstance(number, int) or number < 0:
             raise ValueError(
                 f"Failed to self-uprate {parameter.name}: number must be a non-negative integer"
             )
@@ -1150,7 +1151,10 @@ def self_uprating_step(anchor: Instant, date: Instant, interval: str) -> int:
 
 
 def get_self_uprating_growth(parameter: Parameter, meta: dict) -> float:
-    """Measure growth across whole intervals, allowing calendar clipping."""
+    """Measure floating-point growth across whole intervals with calendar clipping.
+
+    Opposite signs require an odd interval count for a real growth factor.
+    """
     interval = meta.get("interval", "year")
     last_instant = instant(parameter.values_list[0].instant_str)
     end_instant = instant(meta.get("to", last_instant))
@@ -1178,16 +1182,32 @@ def get_self_uprating_growth(parameter: Parameter, meta: dict) -> float:
         raise ValueError(
             f"Failed to self-uprate {parameter.name}: starting value at {start_instant} is zero"
         )
-    increase = parameter(end_instant) / start
-    if periods > 1:
-        if increase < 0:
-            raise ValueError(
-                f"Failed to self-uprate {parameter.name}: negative growth factor "
-                f"over {periods} {interval} intervals"
-            )
-        increase **= 1 / periods
+    end = parameter(end_instant)
+    if periods == 1 or end == 0:
+        return end / start
 
-    return increase
+    negative = (start < 0) != (end < 0)
+    if negative and periods % 2 == 0:
+        raise ValueError(
+            f"Failed to self-uprate {parameter.name}: negative growth factor "
+            f"over {periods} {interval} intervals"
+        )
+
+    start_magnitude = abs(start)
+    end_magnitude = abs(end)
+    root = 1 / periods
+    # Take roots first if the ratio could overflow or lose precision below the
+    # smallest normal float.
+    if (
+        start_magnitude <= sys.float_info.max
+        and end_magnitude <= start_magnitude * sys.float_info.min
+    ) or (
+        start_magnitude < 1 and end_magnitude >= start_magnitude * sys.float_info.max
+    ):
+        growth = end_magnitude**root / start_magnitude**root
+    else:
+        growth = (end_magnitude / start_magnitude) ** root
+    return -growth if negative else growth
 
 
 def uprate_parameter_from_self(

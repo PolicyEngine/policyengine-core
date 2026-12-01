@@ -532,6 +532,23 @@ def test_self_uprating_counts_future_values(interval, start, end, options, expec
     }
 
 
+@pytest.mark.parametrize("number", [True, False])
+def test_self_uprating_rejects_boolean_counts(number):
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2020-01-01": 1, "2021-01-01": 2},
+                "metadata": {"uprating": {"parameter": "self", "number": number}},
+            },
+        }
+    )
+
+    with pytest.raises(ValueError, match="number must be a non-negative integer"):
+        uprate_parameters(root)
+
+
 @pytest.mark.parametrize(
     "interval, start, end, end_value, error",
     [
@@ -663,6 +680,46 @@ MONTHLY_SELF_CADENCE = {
             {"2022-01-01": pytest.approx(1e300)},
             id="large-scale-change",
         ),
+        pytest.param(
+            {"2020-01-01": 1e-200, "2030-01-01": 1e200},
+            {"from": "2020-01-01", "number": 1},
+            {"2031-01-01": pytest.approx(1e240, rel=1e-12, abs=0)},
+            id="overflow-before-root",
+        ),
+        pytest.param(
+            {"2020-01-01": 1e200, "2030-01-01": 1e-200},
+            {"from": "2020-01-01", "number": 1},
+            {"2031-01-01": pytest.approx(1e-240, rel=1e-12, abs=0)},
+            id="underflow-before-root",
+        ),
+        pytest.param(
+            {"2020-01-01": 1, "2023-01-01": -8},
+            {"from": "2020-01-01", "number": 1},
+            {"2024-01-01": 16},
+            id="odd-span-sign-change",
+        ),
+        pytest.param(
+            {"2020-01-01": 1, "2021-01-01": -2},
+            {"number": 2},
+            {"2022-01-01": 4, "2023-01-01": -8},
+            id="single-interval-sign-change",
+        ),
+        pytest.param(
+            {"2020-01-01": 1, "2023-01-01": 1000},
+            {
+                "from": "2020-01-01",
+                "number": 1,
+                "rounding": {"type": "downwards", "interval": 1},
+            },
+            {"2024-01-01": 9999},
+            id="downward-rounding-at-float-boundary",
+        ),
+        pytest.param(
+            {"2020-01-01": 1, "2021-01-01": 2},
+            {"start_instant": "2023-06-01", "number": 2},
+            {"2024-01-01": 4, "2025-01-01": 8},
+            id="later-start",
+        ),
     ],
 )
 def test_self_uprating_projection_values(values, options, expected):
@@ -681,6 +738,32 @@ def test_self_uprating_projection_values(values, options, expected):
     actual = {entry.instant_str: entry.value for entry in result.values_list}
     assert len(result.values_list) == len(values) + len(expected)
     assert actual == {**values, **expected}
+
+
+def test_self_uprating_rejects_cadence_window_before_last_value():
+    from policyengine_core.parameters import ParameterNode, uprate_parameters
+
+    root = ParameterNode(
+        data={
+            "amount": {
+                "values": {"2020-01-01": 1, "2021-01-01": 2, "2022-01-01": 4},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "self",
+                        "number": 1,
+                        "at_defined_interval": {
+                            "start": "2021-01-01",
+                            "end": "2022-01-01",
+                            "enactment": "2022-02-01",
+                        },
+                    },
+                },
+            },
+        }
+    )
+
+    with pytest.raises(ValueError, match="uprater missing values at date 2021-01-01"):
+        uprate_parameters(root)
 
 
 def test_self_uprating_rejects_zero_starting_value():

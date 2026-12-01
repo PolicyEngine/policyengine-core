@@ -15,7 +15,9 @@ Both paths now run ``TaxBenefitSystem.modify_parameters``. See #618.
 """
 
 import copy
+import pickle
 from functools import partial
+from types import MappingProxyType
 from typing import get_args, get_origin, get_type_hints
 
 import pytest
@@ -216,6 +218,28 @@ def test_a_child_name_cannot_shadow_cache_invalidation(name, replace):
     assert system.parameters("2020-01-01")[name].leaf == 1
 
 
+def test_legacy_pickled_child_attribute_is_rebound_to_the_reform_child():
+    name = "clear_descendant_caches"
+    root = ParameterNode(data={name: {"2015-01-01": 1}})
+    # Older versions stored this child in both children and the instance dict.
+    root.__dict__[name] = root.children[name]
+    system = new_system()
+    system.parameters = pickle.loads(pickle.dumps(root))
+
+    class EditsLegacyChild(Reform):
+        def apply(self):
+            def modify(parameters):
+                parameters.clear_descendant_caches.values_list[0].value = 2
+                return parameters
+
+            self.modify_parameters(modify)
+
+    reformed = EditsLegacyChild(system)
+
+    assert reformed.get_parameters_at_instant(INSTANT)[name] == 2
+    assert system.get_parameters_at_instant(INSTANT)[name] == 1
+
+
 @BOTH_PATHS
 @pytest.mark.parametrize(
     "replace", [copy.deepcopy, ParameterNode.clone], ids=["deep copy", "clone"]
@@ -271,6 +295,32 @@ def test_a_modifier_that_raises_leaves_a_tree_that_reads_fresh():
 
     assert system.get_parameters_at_instant("2020-01-01").benefit.amount == -1
     assert system.parameters("2020-01-01").benefit.amount == -1
+
+
+@pytest.mark.parametrize("raises", [False, True], ids=["returns-none", "raises"])
+def test_a_modifier_that_installs_a_tree_before_failure_leaves_it_fresh(raises):
+    system = new_system()
+    replacement = ParameterNode(data={"leaf": {INSTANT: 1}})
+
+    def install_and_edit(parameters):
+        system.parameters = replacement
+        assert system.get_parameters_at_instant(INSTANT).leaf == 1
+        assert replacement(INSTANT).leaf == 1
+        replacement.leaf.values_list[0].value = 2
+        if raises:
+            raise ModifierFailed
+
+    if raises:
+        with pytest.raises(ModifierFailed):
+            system.modify_parameters(install_and_edit)
+    else:
+        assert isinstance(system.modify_parameters(install_and_edit), ValueError)
+
+    assert system.parameters is replacement
+    assert (
+        system.get_parameters_at_instant(INSTANT).leaf,
+        replacement(INSTANT).leaf,
+    ) == (2, 2)
 
 
 @BOTH_PATHS
@@ -559,6 +609,51 @@ def test_editing_metadata_and_list_values_stays_out_of_the_baseline(mutate):
     assert cached.sources.list == ["salary"]
     assert len(system.parameters.benefit.amount.metadata["reference"]) == 1
     assert "new" not in system.parameters.benefit.amount.metadata
+
+
+def test_a_replacement_baseline_clone_keeps_later_list_edits_private():
+    system = new_system()
+    system.parameters.add_child(
+        "sources", ParameterNode(data={"list": {INSTANT: ["salary"]}})
+    )
+    cached = system.get_parameters_at_instant(INSTANT)
+    assert cached.sources.list == ["salary"]
+
+    class ReplacesWithBaselineClone(Reform):
+        def apply(self):
+            self.modify_parameters(lambda _: self.baseline.parameters.clone())
+
+            def append(parameters):
+                parameters.sources.list.values_list[0].value.append("pension")
+                return parameters
+
+            self.modify_parameters(append)
+
+    reformed = ReplacesWithBaselineClone(system)
+
+    assert reformed.get_parameters_at_instant(INSTANT).sources.list == [
+        "salary",
+        "pension",
+    ]
+    assert system.parameters.sources.list(INSTANT) == ["salary"]
+    assert cached.sources.list == ["salary"]
+
+
+def test_a_reform_without_a_modifier_copies_read_only_metadata():
+    system = new_system()
+    settings = MappingProxyType({"flag": True, "sources": ["salary"]})
+    system.parameters.metadata["settings"] = settings
+
+    class EmptyReform(Reform):
+        def apply(self):
+            pass
+
+    copied = EmptyReform(system).parameters.metadata["settings"]
+
+    assert isinstance(copied, MappingProxyType)
+    assert copied["flag"] is True
+    copied["sources"].append("pension")
+    assert settings["sources"] == ["salary"]
 
 
 def test_a_reform_of_a_system_with_no_parameters_can_supply_a_tree():

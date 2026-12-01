@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+from types import MappingProxyType
 from typing import Union, TYPE_CHECKING
 
 from policyengine_core.parameters import ParameterNode, Parameter
@@ -77,17 +78,48 @@ def _update_start_instant(update_kwargs: dict):
     return instant_("0001-01-01")
 
 
+def _copy_payload(value, memo):
+    """Copy a payload, preserving read-only mapping views over copied data."""
+    key = id(value)
+    if key in memo:
+        return memo[key]
+
+    value_type = type(value)
+    if value_type in (dict, MappingProxyType):
+        items = {}
+        copied = MappingProxyType(items) if value_type is MappingProxyType else items
+        memo[key] = copied
+        for name, item in value.items():
+            items[copy.deepcopy(name, memo)] = _copy_payload(item, memo)
+    elif value_type is list:
+        copied = []
+        memo[key] = copied
+        copied.extend(_copy_payload(item, memo) for item in value)
+    elif value_type is tuple:
+        copied = tuple(_copy_payload(item, memo) for item in value)
+        # A mutable item may have led back to this tuple during the copy.
+        if key in memo:
+            return memo[key]
+        memo[key] = copied
+    else:
+        return copy.deepcopy(value, memo)
+
+    # As with deepcopy, keep the source alive while its id is in the memo.
+    memo.setdefault(id(memo), []).append(value)
+    return copied
+
+
 def _copy_parameter_payloads(root: ParameterNode) -> None:
     """Detach the mutable payloads shared by a parameter clone and its baseline."""
     memo = {}
     for item in ParameterNode._iter_subtree(root):
         if item.metadata:
-            item.metadata = copy.deepcopy(item.metadata, memo)
+            item.metadata = _copy_payload(item.metadata, memo)
         if isinstance(item, Parameter):
             for entry in item.values_list:
                 if entry.metadata:
-                    entry.metadata = copy.deepcopy(entry.metadata, memo)
-                entry.value = copy.deepcopy(entry.value, memo)
+                    entry.metadata = _copy_payload(entry.metadata, memo)
+                entry.value = _copy_payload(entry.value, memo)
 
 
 class Reform(TaxBenefitSystem):
@@ -156,6 +188,10 @@ class Reform(TaxBenefitSystem):
 
     def __getattr__(self, attribute):
         return getattr(self.baseline, attribute)
+
+    def _prepare_parameter_replacement(self, root: ParameterNode) -> ParameterNode:
+        _copy_parameter_payloads(root)
+        return root
 
     def preprocess_situation(self, situation: dict, default_period=None) -> dict:
         # TaxBenefitSystem defines a no-op hook, so ``__getattr__`` never

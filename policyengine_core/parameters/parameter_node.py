@@ -351,7 +351,11 @@ class ParameterNode(AtInstantLike):
         clone.metadata = copy.copy(self.metadata)
         clone.children = {key: child.clone() for key, child in self.children.items()}
         for child_key, child in clone.children.items():
-            if _can_expose_child_as_attribute(clone, child_key):
+            # Older pickles can expose a child whose name is now reserved.
+            if (
+                _can_expose_child_as_attribute(clone, child_key)
+                or self.__dict__.get(child_key) is self.children[child_key]
+            ):
                 setattr(clone, child_key, child)
             child.parent = clone
         clone._at_instant_cache = _AtInstantCache()

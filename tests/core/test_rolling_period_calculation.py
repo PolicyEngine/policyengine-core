@@ -1,10 +1,13 @@
 from types import SimpleNamespace
+from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template.entities import Household, Person
+from policyengine_core.parameters import Parameter
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.individual_sim import IndividualSim
 from policyengine_core.variables import Variable
@@ -68,6 +71,18 @@ class probe_start_day(Variable):
         return person.filled_array(period.start.day)
 
 
+@pytest.mark.parametrize(
+    "requested, final_day",
+    [("year:2024-07-02", 2), ("year:2024-01-31", 31)],
+)
+def test_monthly_stock_keeps_valid_final_anniversary(requested, final_day):
+    sim = build(probe_start_day)
+    sim.opt_out_cache = True
+    sim.tax_benefit_system.cache_blacklist = {"probe_start_day"}
+
+    assert sim.calculate("probe_start_day", requested).tolist() == [final_day] * 2
+
+
 @pytest.mark.parametrize("read_calendar_first", [False, True])
 def test_midmonth_add_is_independent_of_cache(read_calendar_first):
     sim = build(probe_start_day)
@@ -114,6 +129,100 @@ def test_subsample_selects_rolling_year_weights():
     selected = sim._subsample_weight_period(requested)
     assert selected == requested
     assert sim.calculate("household_weight", selected).tolist() == [20, 10]
+    with patch("numpy.random.choice", wraps=np.random.choice) as choose:
+        sim.subsample(n=1, seed=668, time_period=requested)
+
+    assert choose.call_args.kwargs["p"].tolist() == pytest.approx([2 / 3, 1 / 3])
+
+
+def test_subsample_uses_dataset_weights_without_final_month_input():
+    sim = build(household_weight)
+    sim.dataset = SimpleNamespace(time_period="2024-01")
+    sim.tax_benefit_system.auto_carry_over_input_variables = False
+    sim.set_input("household_weight", "2024-01", [5, 15])
+    sim.set_input("household_weight", "2024-07", [50, 60])
+
+    with patch("numpy.random.choice", wraps=np.random.choice) as choose:
+        sim.subsample(n=1, seed=668, time_period="year:2024-07-02")
+
+    assert choose.call_args.kwargs["p"].tolist() == [0.25, 0.75]
+
+
+class annual_eligibility(Variable):
+    value_type = bool
+    entity = Person
+    label = "Eligibility based on an annual input"
+    definition_period = YEAR
+
+    def formula(person, period):
+        return person(PROBE, period.get_subperiods(YEAR)[0])
+
+
+def test_annual_formula_keeps_eligibility_anniversary():
+    sim = build(make_probe(YEAR, STOCK, value_type=bool), annual_eligibility)
+    sim.opt_out_cache = True
+    sim.tax_benefit_system.cache_blacklist = {"annual_eligibility"}
+    sim.set_input(PROBE, "year:2024-04", [True, False])
+    sim.set_input(PROBE, "2024", [False, True])
+
+    assert sim.calculate("annual_eligibility", "year:2024-04-06").tolist() == [
+        True,
+        False,
+    ]
+
+
+class annual_contribution(Variable):
+    value_type = float
+    entity = Person
+    label = "Annual contribution at the rate on each monthly anniversary"
+    definition_period = YEAR
+
+    def formula(person, period, parameters):
+        rate = (
+            sum(
+                parameters(month).contribution_rate
+                for month in period.get_subperiods(MONTH)
+            )
+            / 12
+        )
+        return person(PROBE, period) * rate
+
+
+def test_annual_formula_reads_rate_at_valid_monthly_anniversary():
+    sim = build(make_probe(YEAR, FLOW), annual_contribution)
+    sim.opt_out_cache = True
+    sim.tax_benefit_system.cache_blacklist = {"annual_contribution"}
+    sim.tax_benefit_system.parameters.add_child(
+        "contribution_rate",
+        Parameter(
+            "contribution_rate", data={"values": {"2024-01-01": 0, "2024-01-02": 0.01}}
+        ),
+    )
+    sim.set_input(PROBE, "2024", [12000, 12000])
+
+    assert sim.calculate(
+        "annual_contribution", "year:2024-01-02"
+    ).tolist() == pytest.approx([120, 120])
+
+
+class eternal_probe(Variable):
+    value_type = int
+    entity = Person
+    label = "A value with no time variation"
+    definition_period = periods.ETERNITY
+
+    def formula(person, period):
+        return person.filled_array(7)
+
+
+def test_eternal_formula_keeps_canonical_cache_key_on_rolling_request():
+    sim = build(eternal_probe)
+    name = "eternal_probe"
+
+    assert sim.calculate(name, "month:2024-01-02").tolist() == [7, 7]
+    assert sim.get_holder(name).get_known_periods() == [
+        periods.period(periods.ETERNITY)
+    ]
 
 
 class rolling_annual_total(Variable):

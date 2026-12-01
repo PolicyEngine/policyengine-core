@@ -236,6 +236,13 @@ class Period(tuple):
         if unit == config.DAY:
             return [self.first_day.offset(i, config.DAY) for i in range(self.days)]
 
+    def _get_unit_subperiods(self, unit: str) -> List["Period"]:
+        """Return one piece per unit, using calendar slots for grouped pieces."""
+        pieces = self.get_subperiods(unit, calendar_aligned=False)
+        if any(piece.size != 1 for piece in pieces):
+            return self.get_subperiods(unit, calendar_aligned=True)
+        return pieces
+
     def offset(self, offset: int, unit: str = None) -> "Period":
         """
         Increment (or decrement) the given period with offset units.

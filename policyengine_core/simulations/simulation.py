@@ -15,6 +15,7 @@ from pathlib import Path
 
 from policyengine_core import commons, periods
 from policyengine_core.data.dataset import Dataset
+from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import (
     StoreHistory,
     next_sequence_number,
@@ -25,7 +26,8 @@ from policyengine_core.data_storage.storage_directory import (
 )
 from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
-from policyengine_core.errors import CycleError, SpiralError
+from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
@@ -178,6 +180,7 @@ from policyengine_core.tracers import SimpleTracer
 from policyengine_core.variables import Variable, QuantityType
 from policyengine_core.reforms.reform import Reform
 from policyengine_core.parameters import get_parameter
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
@@ -751,6 +754,24 @@ class Simulation:
     start_instant: str = None
     """The earliest data input instant of the simulation."""
 
+    # Set by ``make_read_only``; see ``read_only``.
+    _read_only: bool = False
+
+    # The parameter tree's top node's ``children`` mapping, and the nodes
+    # counting changes to the tree (see ``change_counting_nodes``) with their
+    # counts, when ``make_read_only`` ran.
+    _read_only_parameters: Optional[
+        Tuple[Optional[Dict[str, Any]], Tuple[Tuple[Any, int], ...]]
+    ] = None
+
+    @property
+    def read_only(self) -> bool:
+        """Whether the simulation refuses changes to its inputs, stored values
+        and tax-benefit system. Only :meth:`make_read_only` sets it, and it is
+        copied to nothing else: a clone or branch of a read-only simulation is
+        not read-only."""
+        return self._read_only
+
     # The temporary folder this simulation made for the values it stores on
     # disk, if it made one (see ``data_storage_dir``).
     _storage_directory: TemporaryStorageDirectory = None
@@ -784,6 +805,35 @@ class Simulation:
         self._storage_dir_keeper = (
             None if path is None else directory_containing(os.fspath(path))
         )
+
+    @property
+    def tax_benefit_system(self) -> "TaxBenefitSystem":
+        """The tax-benefit system the simulation calculates with.
+
+        Kept in the instance's ``__dict__`` under the same name, which this
+        property takes precedence over, so ``clone`` copies it with the rest
+        of the instance. Assigning it on a read-only simulation raises
+        ``ReadOnlySimulationError`` (see :meth:`make_read_only`).
+        """
+        try:
+            return self.__dict__["tax_benefit_system"]
+        except KeyError:
+            raise AttributeError(
+                f"{type(self).__name__!r} object has no attribute 'tax_benefit_system'"
+            ) from None
+
+    @tax_benefit_system.setter
+    def tax_benefit_system(self, system: "TaxBenefitSystem") -> None:
+        refuse_on_read_only(self, "Assigning tax_benefit_system")
+        self.__dict__["tax_benefit_system"] = system
+
+    @tax_benefit_system.deleter
+    def tax_benefit_system(self) -> None:
+        refuse_on_read_only(self, "Deleting tax_benefit_system")
+        try:
+            del self.__dict__["tax_benefit_system"]
+        except KeyError:
+            raise AttributeError("tax_benefit_system") from None
 
     def __init__(
         self,
@@ -960,7 +1010,118 @@ class Simulation:
 
         self.parent_branch = None
 
+    def make_read_only(self) -> None:
+        """Make this simulation refuse every change to its inputs, stored
+        values and tax-benefit system.
+
+        It still calculates a value it does not hold yet, and keeps it. From
+        here on:
+
+        - ``set_input`` and ``delete_arrays`` (on the simulation or one of its
+          holders), ``drop_computed_arrays``, ``invalidate_cache_entry``,
+          ``apply_reform``, ``subsample``, ``build_from_dataset``,
+          ``build_from_populations`` and assigning or deleting
+          ``tax_benefit_system`` raise ``ReadOnlySimulationError`` and change
+          nothing. As a registered branch, it keeps what it holds when its
+          parent applies a reform; its own branches are cleared as usual.
+        - Every array it stores is non-writable: those it holds now, those it
+          calculates, and those its disk storage reads back. Writing into one
+          in place, as a formula that modifies an array it read would, raises
+          numpy's ``ValueError``. The flag is set on the array object itself,
+          so it holds for anything else holding the same object: an array
+          given to ``set_input`` that was stored as it was given, or another
+          simulation's array that a formula returned as it was. An array it
+          still shares with the simulation it was branched from is copied
+          first.
+        - Its parameter tree's change counts are recorded, on the nodes
+          that count the tree's changes (see ``change_counting_nodes``:
+          normally the tree's top node, or the original a shallow copy of it
+          shares children with). Its next calculation, including one answered
+          from what it holds, raises ``ReadOnlySimulationError`` once a count
+          has moved (an update anywhere in the tree, made through any
+          simulation or system that shares it) or its system has another
+          tree. A clone of part of the tree is a tree of its own.
+        - ``get_branch`` with a name it has not registered returns a new
+          branch every time and keeps it out of ``branches``, so nothing done
+          through the branch stays in this simulation. The branch is part of
+          the simulation, reads its values, and is not read-only: it takes
+          inputs and keeps branches of its own. A second ``get_branch`` with
+          the same name, including one made when core runs a calculation
+          again after an input change, gets another new branch, without what
+          was set on the first.
+
+        Calling it again changes nothing, and keeps the first record of the
+        parameters. Nothing else is made read-only: not a clone, and not a
+        branch registered before this call (a reform simulation's
+        ``baseline``, or one a formula made in an earlier calculation), which
+        ``get_branch`` still returns as it is. A pickled or deep-copied
+        read-only simulation stays read-only, but a value it keeps only in its
+        fast cache (a variable its memory configuration does not store)
+        comes back writable.
+
+        Not detected:
+
+        - formula changes made in place on its tax-benefit system object
+          (``neutralize_variable``, ``update_variable``, ``add_variable``), by
+          a branch that shares the system (``get_branch`` without
+          ``clone_system``) or anything else holding it;
+        - parameter edits that record no change: assigning ``values_list`` or
+          a ``ParameterAtInstant``'s value, or ``add_child``, outside
+          ``TaxBenefitSystem.modify_parameters``;
+        - writes made through a holder's low-level ``_set`` or
+          ``put_in_cache``, or straight into its storage, which still store
+          (non-writable) values, replacing what is stored;
+        - the populations' structure arrays (IDs, memberships and roles),
+          which stay writable: clones and branches share them;
+        - writes through a view of a stored array taken before this call, or
+          into an array object a formula returned as a view of another
+          simulation's writable array.
+        """
+        if self.read_only:
+            return
+        parameters = self.tax_benefit_system.parameters
+        self._read_only_parameters = (
+            getattr(parameters, "children", None),
+            tuple(
+                (counting_node, getattr(counting_node, "_change_count", 0))
+                for counting_node in change_counting_nodes(parameters)
+            ),
+        )
+        self._read_only = True
+        for population in getattr(self, "populations", {}).values():
+            for holder in population._holders.values():
+                holder._make_read_only()
+        for array in (getattr(self, "_fast_cache", None) or {}).values():
+            make_non_writable(array)
+
+    def _refuse_if_parameters_changed(self) -> None:
+        """Raise ``ReadOnlySimulationError`` if the parameters a read-only
+        simulation recorded have changed since (see :meth:`make_read_only`).
+
+        The tree is the same while its top node holds the same ``children``
+        mapping: a shallow copy of the top node (policyengine-us makes one
+        for each traced simulation) holds the original's, while a clone or
+        another tree holds its own.
+        """
+        recorded_children, recorded_change_counts = self._read_only_parameters
+        parameters = self.tax_benefit_system.parameters
+        if getattr(parameters, "children", None) is not recorded_children:
+            raise ReadOnlySimulationError(
+                "The tax-benefit system of this read-only simulation has a "
+                "different parameter tree from the one it had when "
+                "make_read_only() was called, so the values it holds may no "
+                "longer match its parameters."
+            )
+        for counting_node, recorded_change_count in recorded_change_counts:
+            if getattr(counting_node, "_change_count", 0) != recorded_change_count:
+                raise ReadOnlySimulationError(
+                    "A parameter of this read-only simulation changed after "
+                    "make_read_only() was called, so the values it holds may "
+                    "no longer match its parameters."
+                )
+
     def apply_reform(self, reform: Union[tuple, Reform]):
+        refuse_on_read_only(self, "apply_reform")
         if isinstance(reform, tuple):
             for subreform in reform:
                 self.apply_reform(subreform)
@@ -990,7 +1151,16 @@ class Simulation:
         else (formula outputs, cached short-path results, on-disk caches) is
         wiped so the next ``calculate`` recomputes under the new
         tax-benefit system.
+
+        A read-only simulation (see ``make_read_only``) keeps what it holds,
+        and only its branches are cleared: it is reached here only as a
+        branch of a simulation applying a reform, and if the reform changed
+        its parameters, its next calculation raises instead.
         """
+        if self.read_only:
+            for branch in self.branches.values():
+                branch._invalidate_all_caches()
+            return
         self.invalidated_caches = set()
         # Snapshot user-provided inputs before wiping so they can be
         # replayed into the fresh storage. Use the storage API instead of
@@ -1104,6 +1274,7 @@ class Simulation:
         Args:
             populations (Dict[str, Population]): A dictionary of populations, indexed by entity key.
         """
+        refuse_on_read_only(self, "build_from_populations")
         self.populations = populations
         self.link_to_entities_instances()
         self.create_shortcuts()
@@ -1129,6 +1300,7 @@ class Simulation:
         Explicit dataset role columns do not validate role capacity.
         ``default_role=None`` requires a role column.
         """
+        refuse_on_read_only(self, "build_from_dataset")
         self.build_from_populations(self.tax_benefit_system.instantiate_entities())
         from policyengine_core.simulations.simulation_builder import (
             SimulationBuilder,
@@ -1366,6 +1538,13 @@ class Simulation:
         gives it a list of its own. Between reforms, ``Population.get_holder``
         keeps compatible holders on the current definitions.
         """
+        if self.read_only:
+            # Binding can drop holders, and with them what a read-only
+            # simulation holds (see ``make_read_only``). Its branches are
+            # bound as usual.
+            for branch in self.branches.values():
+                branch._bind_to_tax_benefit_system()
+            return
         system = self.tax_benefit_system
         if system is None:
             # A reform simulation of a class with no default system instance
@@ -1497,6 +1676,9 @@ class Simulation:
         Returns:
             ArrayLike: The calculated variable.
         """
+
+        if self.read_only:
+            self._refuse_if_parameters_changed()
 
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
@@ -1777,6 +1959,9 @@ class Simulation:
                     sequence_number = next_sequence_number()
                     holder._record_store(period, sequence_number)
                     self._get_store_history().record_unknown_sources(sequence_number)
+                    if self.read_only:
+                        # As a value read back from disk storage is.
+                        make_non_writable(value)
                     return value
 
         if variable.requires_computation_after is not None:
@@ -2078,6 +2263,9 @@ class Simulation:
             smc.set_cache_value(cache_path, array)
 
         if hasattr(self, "_fast_cache") and unchanged:
+            if self.read_only:
+                # The default a spiral returns is kept here, not stored.
+                make_non_writable(array)
             self._fast_cache[(variable_name, period)] = array
 
         return array
@@ -2158,7 +2346,13 @@ class Simulation:
         first. A calculation that was running when an input set on this
         simulation dropped values may have read the replaced value, so its
         result is returned but not kept (see ``_drop_computed``).
+
+        In a read-only simulation the value returned is non-writable, as what
+        is stored is: the caller, and the fast cache, may hold this array
+        rather than the stored one (storing can convert it).
         """
+        if self.read_only:
+            make_non_writable(array)
         epoch, inputs_set, started_at = input_state
         if inputs_set != self._inputs_set:
             stored_input = self._input_set_meanwhile(holder, period, started_at)
@@ -2190,7 +2384,14 @@ class Simulation:
             return
         for _name, _period in invalidated_caches:
             holder = self.get_holder(_name)
-            holder.delete_arrays(_period)
+            # Part of a calculation, so a read-only simulation runs it too,
+            # through the holder's method that does not refuse. A holder that
+            # is not core's (a test's stand-in, say) may only have the public
+            # one.
+            delete_arrays = getattr(holder, "_delete_arrays", None)
+            if delete_arrays is None:
+                delete_arrays = holder.delete_arrays
+            delete_arrays(_period)
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()
@@ -2636,6 +2837,17 @@ class Simulation:
             raise SpiralError(message, variable)
 
     def invalidate_cache_entry(self, variable: str, period: Period) -> None:
+        """Delete the value of ``variable`` for ``period`` once the running
+        calculation ends (see :meth:`purge_cache_of_invalid_values`).
+
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`). Core's own handling of a spiral, which is
+        part of a calculation, still invalidates values there.
+        """
+        refuse_on_read_only(self, "invalidate_cache_entry")
+        self._invalidate_cache_entry(variable, period)
+
+    def _invalidate_cache_entry(self, variable: str, period: Period) -> None:
         invalidated_caches = getattr(self, "invalidated_caches", None)
         if invalidated_caches is None:
             self.invalidated_caches = {(variable, period)}
@@ -2649,7 +2861,7 @@ class Simulation:
         # for deletion from the cache once the calculation ends.
         count = 0
         for frame in reversed(self.tracer.stack):
-            self.invalidate_cache_entry(frame["name"], frame["period"])
+            self._invalidate_cache_entry(frame["name"], frame["period"])
             if frame["name"] == variable:
                 count += 1
                 if count > self.max_spiral_loops:
@@ -2719,7 +2931,11 @@ class Simulation:
         True
         >>> simulation.get_array('age', '2018-05') is None
         True
+
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`).
         """
+        refuse_on_read_only(self, "delete_arrays")
         holder = self.get_holder(variable)
         for branch_name in self._get_visible_branch_names():
             holder.delete_arrays(period, branch_name)
@@ -2750,9 +2966,13 @@ class Simulation:
         ``set_input`` on a branch drops what depends on the input by itself.
         Branches already created from this simulation keep their values.
 
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`).
+
         Returns:
             int: The number of arrays deleted.
         """
+        refuse_on_read_only(self, "drop_computed_arrays")
         # Recalculate rather than read macro-cache files written before.
         self.macro_cache_read = False
         for frame in _calculation_frames.get():
@@ -2841,7 +3061,11 @@ class Simulation:
         their values; and a value another simulation calculated from the
         branch and kept stays when the branch's input changes after that
         calculation ended.
+
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`); a branch of it takes inputs.
         """
+        refuse_on_read_only(self, "set_input")
         period = periods.period(period)
         if self.start_instant is None or self.start_instant > period.start:
             self.start_instant = period.start
@@ -3015,6 +3239,9 @@ class Simulation:
                 "tracer",
                 "branches",
                 "_fast_cache",
+                # A copy of a read-only simulation is not read-only.
+                "_read_only",
+                "_read_only_parameters",
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a
@@ -3178,6 +3405,12 @@ class Simulation:
         tax-benefit system or parameters are changed should call
         :meth:`drop_computed_arrays` before calculating.
 
+        On a read-only simulation (see :meth:`make_read_only`), a name it has
+        not registered gives a new branch every time, which is not kept in
+        ``branches``: nothing done through it stays in this simulation. The
+        branch is not read-only. A name registered before ``make_read_only``
+        gives that branch, as it is.
+
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".
             clone_system (bool, optional): Whether to clone the tax-benefit system. Use this if you're changing policy parameters. Defaults to False.
@@ -3202,7 +3435,8 @@ class Simulation:
         finally:
             request.pending = False
             _branch_clone.reset(token)
-        self.branches[name] = branch
+        if not self.read_only:
+            self.branches[name] = branch
         branch.branch_name = name
         branch.parent_branch = self
         branch._fixed_point_branch = True
@@ -3646,9 +3880,13 @@ class Simulation:
             seed (int, optional): The key used to seed the random number generator. Defaults to the dataset name.
             time_period (str, optional): Sample households based on their weight in this time period. Defaults to the default calculation period.
 
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`).
+
         Returns:
             Simulation: The quantized simulation.
         """
+        refuse_on_read_only(self, "subsample")
         default_calculation_period = self.default_calculation_period
         # Set default key if not provided
         if seed is None:

@@ -4,6 +4,7 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.storage_keys import check_storable
 from policyengine_core.data_storage.store_history import (
     _period_from_storage_key,
@@ -85,6 +86,10 @@ class InMemoryStorage:
     # every holder, so copying at each clone would cost a set per input
     # holder per branch for inputs most branches never change.
     _inputs: Union[Set[str], FrozenSet[str]] = _NO_INPUTS
+    # Whether every array this storage holds is non-writable: set by
+    # ``make_read_only`` for a read-only simulation's holders (see
+    # ``Simulation.make_read_only``). A clone is not read-only.
+    read_only: bool = False
     is_eternal: bool
 
     def __init__(self, is_eternal: bool):
@@ -117,6 +122,26 @@ class InMemoryStorage:
         # those of stores made after unpickling it.
         if self._sequence_numbers:
             advance_sequence_past(max(self._sequence_numbers.values()))
+        # Unpickled arrays are writable again.
+        if self.read_only:
+            self.make_read_only()
+
+    def make_read_only(self) -> None:
+        """Mark every array this storage holds non-writable, and every array
+        it stores or copies from here on (see ``put`` and ``get``).
+
+        An array still shared with the storage this one was cloned from (see
+        ``clone``) is copied first: the other storage can write into its own
+        array in place, which would change what this one reads.
+        """
+        self.read_only = True
+        shared = self._shared
+        for key, array in list(self._arrays.items()):
+            if key in shared:
+                array = self._arrays[key] = array.copy()
+            make_non_writable(array)
+        # Nothing is shared any more (see ``_release_if_empty``).
+        self.__dict__.pop("_shared", None)
 
     def clone(self, share_arrays: bool = False) -> "InMemoryStorage":
         """Copy this storage.
@@ -129,6 +154,10 @@ class InMemoryStorage:
         ``get`` returns is the clone's own array either way, so writing into
         it in place does not change this storage. (Masked arrays are copied
         straight away: a view would share their mask.)
+
+        The clone is not read-only, even when this storage is (see
+        ``make_read_only``): what it copies is writable, and what it shares
+        is copied on first read, as usual.
 
         The clone has its own index in both cases: ``put`` and ``delete`` on
         either storage replace or drop index entries without touching the
@@ -183,6 +212,11 @@ class InMemoryStorage:
             # First read of an array shared by ``clone``: from here on the
             # caller may write into it, so it needs to be this storage's own.
             values = values.copy()
+            # Not reached today, since ``make_read_only`` copies every shared
+            # array and only ``clone`` shares them, in a storage that is not
+            # read-only; kept so the rule holds if that changes.
+            if self.read_only:
+                make_non_writable(values)
             self._arrays[key] = values
             self._stop_sharing(key)
         return values
@@ -284,6 +318,10 @@ class InMemoryStorage:
         ``derived`` marks a value the simulation calculated rather than took
         as input (see ``_inputs``), and ``sequence_number`` records when the
         value was stored (a new number by default); see :meth:`drop_computed`.
+
+        In a read-only storage (see ``make_read_only``) ``value`` itself is
+        marked non-writable, so a caller still holding it cannot write into
+        the stored value either.
         """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
@@ -293,6 +331,8 @@ class InMemoryStorage:
         # would be ambiguous to parse back, as ``OnDiskStorage.put`` does.
         check_storable(branch_name, period)
         key = f"{branch_name}:{period}"
+        if self.read_only:
+            make_non_writable(value)
         self._arrays[key] = value
         self._stop_sharing(key)
         if derived:

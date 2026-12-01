@@ -6,6 +6,7 @@ from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data_storage.store_history import _period_from_storage_key
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Period
 
@@ -76,8 +77,10 @@ def _store_input(
     The value is added to the simulation's record of inputs even when the
     helper is called directly instead of through ``Holder.set_input``, and
     ``calculate``'s fast cache drops the value it held for the period.
+    Raises ``ReadOnlySimulationError`` for a read-only simulation's holder.
     """
     simulation = getattr(holder, "simulation", None)
+    refuse_on_read_only(simulation, "set_input")
     input_keys = getattr(simulation, "_user_input_keys", None)
     # Let the holder normalize and record the supplied-input tier, including
     # direct helper calls. Keep a legacy holder without an input record in
@@ -261,6 +264,8 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
 
     To read more about ``set_input`` attributes, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
     """
+    # Before anything is dropped or stored (see ``Simulation.make_read_only``).
+    refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     array = holder._to_array(array, validate_nan=True)
 
     period_size = period.size
@@ -307,6 +312,8 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
 
     To read more about ``set_input`` attributes, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
     """
+    # Before anything is dropped or stored (see ``Simulation.make_read_only``).
+    refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     if not isinstance(array, numpy.ndarray):
         array = numpy.array(array)
     array = holder._to_array(array, validate_nan=True)

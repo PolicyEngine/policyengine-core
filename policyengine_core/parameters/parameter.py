@@ -127,8 +127,11 @@ class Parameter(AtInstantLike):
         return (self.name == other.name) and (self.values_list == other.values_list)
 
     def clone(self):
+        """Copy this parameter and its values, with no parent (see
+        ``ParameterNode.clone``)."""
         clone = empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
+        clone.parent = None
 
         # Own dict, shared values: see ParameterAtInstant.clone.
         clone.metadata = copy.copy(self.metadata)
@@ -214,7 +217,9 @@ class Parameter(AtInstantLike):
 
         self.values_list = new_values
 
-        self.parent.clear_parent_cache()
+        # A parameter cloned on its own has no parent (see ``clone``).
+        if getattr(self, "parent", None) is not None:
+            self.parent.clear_parent_cache()
 
         self.mark_as_modified()
 
@@ -222,7 +227,8 @@ class Parameter(AtInstantLike):
 
     def mark_as_modified(self):
         self.modified = True
-        self.parent.mark_as_modified()
+        if getattr(self, "parent", None) is not None:
+            self.parent.mark_as_modified()
 
     def get_descendants(self):
         return iter(())

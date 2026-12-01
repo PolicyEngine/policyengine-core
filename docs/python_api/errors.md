@@ -38,6 +38,19 @@
     :show-inheritance:
 ```
 
+## ReadOnlySimulationError
+
+Raised when an operation would change a simulation made read-only with
+`Simulation.make_read_only()`, and by its next calculation once its parameters
+have changed.
+
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.read_only_simulation_error.ReadOnlySimulationError
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
 ## SituationParsingError
     
 ```{eval-rst}

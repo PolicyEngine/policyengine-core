@@ -16,6 +16,7 @@ from policyengine_core.errors import (
 )
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.simulations.simulation import Simulation
 from policyengine_core.simulations.helpers import (
     check_type,
@@ -173,6 +174,7 @@ class SimulationBuilder:
 
         This method uses :any:`build_from_entities` if entities are fully specified, or :any:`build_from_variables` if not.
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_dict")
 
         input_dict = self.explicit_singular_entities(tax_benefit_system, input_dict)
         if any(
@@ -218,6 +220,7 @@ class SimulationBuilder:
             'households': {'household': {'parents': ['Javier']}}
             })
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
         input_dict = copy.deepcopy(input_dict)
 
         if simulation is None:
@@ -323,6 +326,7 @@ class SimulationBuilder:
             {'salary': {'2016-10': 12000}}
             )
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_variables")
         count = _get_person_count(input_dict)
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
@@ -356,6 +360,7 @@ class SimulationBuilder:
             TypeError: if ``count`` is not an integer, as ``range(count)``
                 would.
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_default_simulation")
 
         # ``np.arange`` accepts 2.5 or 2.0, and the simulation then fails in
         # ``sum`` or ``calculate``; ``operator.index`` refuses what ``range``
@@ -709,6 +714,12 @@ class SimulationBuilder:
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
         # so that the months are set first and the years last.
+        # A read-only simulation's population is refused before anything in it
+        # changes (see ``Simulation.make_read_only``).
+        refuse_on_read_only(
+            getattr(population, "simulation", None),
+            "SimulationBuilder.finalize_variables_init",
+        )
         plural_key = population.entity.plural
         if plural_key in self.entity_counts:
             population.count = self.get_count(plural_key)

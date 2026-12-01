@@ -12,6 +12,7 @@ from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
@@ -47,6 +48,15 @@ class Holder:
                 self._on_disk_storable = True
             if self.variable.name in self.simulation.memory_config.variables_to_drop:
                 self._do_not_store = True
+        if getattr(self.simulation, "read_only", False):
+            self._make_read_only()
+
+    def _make_read_only(self) -> None:
+        """Make every array this holder stores non-writable, now and from
+        here on (see ``Simulation.make_read_only``)."""
+        self._memory_storage.make_read_only()
+        if self._disk_storage is not None:
+            self._disk_storage.make_read_only()
 
     def _follow_definition(self, variable: "Variable") -> None:
         """Take ``variable`` as this holder's definition when its storage fits.
@@ -147,6 +157,21 @@ class Holder:
 
         A deleted value set with ``set_input`` stops counting as an input, so
         a value calculated later for the same period is not taken for one.
+
+        Raises ``ReadOnlySimulationError`` for a read-only simulation's
+        holder (see ``Simulation.make_read_only``).
+        """
+        refuse_on_read_only(getattr(self, "simulation", None), "delete_arrays")
+        self._delete_arrays(period, branch_name)
+
+    def _delete_arrays(
+        self, period: Period = None, branch_name: str = "default"
+    ) -> None:
+        """:meth:`delete_arrays`, for a read-only simulation too.
+
+        Core calls this when the deletion is part of a calculation: after a
+        spiral, it deletes the values calculated from the default the spiral
+        returned (``Simulation.purge_cache_of_invalid_values``).
         """
         simulation = getattr(self, "simulation", None)
         user_input_keys = getattr(simulation, "_user_input_keys", None)
@@ -616,7 +641,11 @@ class Holder:
         Custom handlers store replayable inputs with ``holder._set`` or
         ``holder.set_input``. Values written through ``put_in_cache`` are
         excluded from input export and reform replay.
+
+        Raises ``ReadOnlySimulationError`` for a read-only simulation's
+        holder (see ``Simulation.make_read_only``).
         """
+        refuse_on_read_only(getattr(self, "simulation", None), "set_input")
 
         period = periods.period(period)
         if (

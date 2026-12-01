@@ -40,6 +40,7 @@ from policyengine_core.parameters import (
     ParameterNodeAtInstant,
     Parameter,
 )
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.parameters.operations.homogenize_parameters import (
     homogenize_parameter_structures,
 )
@@ -835,7 +836,18 @@ class TaxBenefitSystem:
                         period=periods.period(time_period),
                     )
         else:
-            reform_parameters = modifier_function(self.parameters)
+            parameters = self.parameters
+            try:
+                reform_parameters = modifier_function(parameters)
+            finally:
+                # The modifier may have changed the tree in place without
+                # ``update`` (assigning ``values_list``, say), so count a
+                # change where ``mark_as_modified`` would (see
+                # ``ParameterNode._change_count``).
+                for counting_node in change_counting_nodes(parameters):
+                    counting_node._change_count = (
+                        getattr(counting_node, "_change_count", 0) + 1
+                    )
             if not isinstance(reform_parameters, ParameterNode):
                 return ValueError(
                     "modifier_function {} in module {} must return a ParameterNode".format(

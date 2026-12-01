@@ -93,6 +93,36 @@ def _clear_at_instant_caches_upward(node) -> None:
         node = getattr(node, "parent", None)
 
 
+def change_counting_nodes(parameters) -> tuple:
+    """The nodes whose ``_change_count`` count the changes made in the tree
+    under ``parameters``.
+
+    ``mark_as_modified`` adds one to the count of every node it passes on its
+    way up the ``parent`` links, so the node at the top of those links counts
+    every change made below it. For each child of ``parameters`` this follows
+    its ``parent`` links to the top, and returns each node reached once, in
+    the order of the children. That is normally just ``parameters``. But a
+    shallow copy of a tree's top node (policyengine-us makes one for each
+    traced simulation) shares the original's children, whose ``parent`` is
+    still the original, while a child added through the copy has the copy as
+    its parent. Empty when ``parameters`` has no children (or is not a
+    parameter node): such a tree holds no parameter values.
+    """
+    children = getattr(parameters, "children", None)
+    if not children:
+        return ()
+    counting_nodes = []
+    for child in children.values():
+        node = child
+        visited = set()
+        while getattr(node, "parent", None) is not None and id(node) not in visited:
+            visited.add(id(node))
+            node = node.parent
+        if not any(node is counting_node for counting_node in counting_nodes):
+            counting_nodes.append(node)
+    return tuple(counting_nodes)
+
+
 class _AtInstantCache(dict):
     """A parameter node's nodes at instant, by instant.
 
@@ -129,6 +159,16 @@ class ParameterNode(AtInstantLike):
 
     parent: "ParameterNode" = None
     """The parent of the node, or None if the node is the root of the tree."""
+
+    _change_count: int = 0
+    """How many times a change below this node was recorded: each
+    ``mark_as_modified`` that reaches the node (``Parameter.update`` calls it,
+    and so do the scale and node equivalents) adds one, as does
+    ``TaxBenefitSystem.modify_parameters`` for the tree it passes on. A
+    read-only simulation compares the counts on the nodes
+    ``change_counting_nodes`` finds with the ones it recorded (see
+    ``Simulation.make_read_only``). An edit that bypasses those, such as
+    assigning ``values_list`` or calling ``add_child`` directly, adds nothing."""
 
     def __init__(
         self,
@@ -344,8 +384,16 @@ class ParameterNode(AtInstantLike):
             yield from child.get_descendants()
 
     def clone(self) -> "ParameterNode":
+        """Copy this node and everything below it.
+
+        The copy has no parent: it is the top node of a tree of its own, so
+        changes made in it do not mark the tree this node is in modified, nor
+        clear its caches. Cloning the node holding this one sets the parent
+        of the copy it makes.
+        """
         clone = commons.empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
+        clone.parent = None
 
         # Own dict, shared values: see ParameterAtInstant.clone.
         clone.metadata = copy.copy(self.metadata)
@@ -391,6 +439,7 @@ class ParameterNode(AtInstantLike):
 
     def mark_as_modified(self):
         self.modified = True
+        self._change_count += 1
         if self.parent is not None:
             self.parent.mark_as_modified()
 

@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import copy as copy_module
 import functools
+import gc
+import weakref
 
 import numpy as np
 import pytest
@@ -842,6 +844,74 @@ def test_assigning_baseline_on_a_read_only_simulation_raises():
         simulation.baseline = None
 
     assert simulation.compares_with_current_law is True
+
+
+def _clone_announced_as_a_branch(simulation):
+    """Clone as policyengine-uk's subsample does, sharing arrays like a branch."""
+    from policyengine_core.simulations.simulation import _BranchClone, _branch_clone
+
+    request = _BranchClone(simulation)
+    token = _branch_clone.set(request)
+    try:
+        return simulation.clone()
+    finally:
+        request.pending = False
+        _branch_clone.reset(token)
+
+
+def test_a_clone_announced_as_a_branch_builds_its_own_copy():
+    simulation = _declared_simulation()
+    clone = _clone_announced_as_a_branch(simulation)
+
+    clone.set_input("salary", MONTH_PERIOD, OTHER_MONTHLY_SALARY)
+
+    _assert_income_tax(
+        clone.persons.current_law("declared_monthly_tax", MONTH_PERIOD),
+        OTHER_MONTHLY_SALARY,
+        BASELINE_RATE,
+    )
+    assert clone.current_law_simulation().parent_branch is clone
+    assert "baseline" not in simulation.branches
+
+
+def test_a_clone_announced_as_a_branch_does_not_keep_its_source_alive():
+    simulation = _declared_simulation(reform=None)
+    clone = _clone_announced_as_a_branch(simulation)
+    source = weakref.ref(simulation)
+
+    del simulation
+    gc.collect()
+
+    assert source() is None
+    assert clone.compares_with_current_law is False
+
+
+def test_assigning_baseline_on_a_saved_simulation_drops_the_saved_attribute():
+    simulation = Simulation(situation=SITUATION, reform=REFORM)
+    branch = simulation.baseline
+    del simulation.__dict__["_current_law"]
+    simulation.__dict__["baseline"] = branch
+    separate = Simulation(situation=SITUATION)
+
+    simulation.baseline = separate
+
+    assert "baseline" not in simulation.__dict__
+    clone = simulation.clone()
+    assert "baseline" not in clone.__dict__
+    assert clone.baseline is separate
+
+
+def test_a_traced_clone_of_a_built_copy_traces_its_copy_in_the_clone():
+    simulation = _declared_simulation(trace=True)
+    copy = simulation.current_law_simulation()
+    assert copy.tracer is simulation.tracer
+
+    clone = simulation.clone(trace=True)
+
+    clone_copy = clone.branches["baseline"]
+    assert clone_copy is not copy
+    assert clone_copy.tracer is clone.tracer
+    assert clone_copy.trace
 
 
 def _node_named(nodes, name):

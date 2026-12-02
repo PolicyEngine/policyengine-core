@@ -15,17 +15,26 @@ JUnit report: first with the Core release on PyPI, then with this checkout.
   policyengine-us renamed or removed.
 - `run SELECTED REPORT` runs them with a JUnit report. It fails unless pytest
   ran them to the end, passing or failing.
-- `compare RELEASED CANDIDATE` fails on each test that fails with this Core
-  but did not fail with the release, and on each test that passed with the
-  release but did not run with this Core. A test that fails with both Cores
-  is only a warning: policyengine-us main or an earlier Core release broke
-  it, not this checkout.
+- `compare RELEASED CANDIDATE` lists the tests this Core breaks: those that
+  fail with it but did not fail with the release, and those that passed with
+  the release in a file this Core cannot collect. A break does not fail the
+  job, since a Core change can need a policyengine-us fix after its release.
+  The job fails only when the comparison cannot be trusted: a run wrote no
+  report or no tests, or a test that passed with the release did not run for
+  another reason. A test that fails with both Cores is a warning:
+  policyengine-us main or an earlier Core release broke it.
+- `report RESULT` puts compare's result on the PR: a neutral check that
+  lists the breaks, or a successful one when there are none, and one comment
+  that lists them, updated on each run.
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -130,38 +139,47 @@ def collection_errors(report):
     return modules
 
 
-def compare(released, candidate, uncollected=()):
+def in_modules(test, modules):
+    classname = test.split("::")[0]
+    return any(
+        classname == module or classname.startswith(module + ".") for module in modules
+    )
+
+
+def compare(released, candidate, uncollected=(), lost=()):
     """Sort this Core's failures and absences against the release's results.
 
+    `uncollected` and `lost` are the modules the release and this Core could
+    not collect.
+
     - broken: fails with this Core but did not fail with the release.
-    - missing: passed with the release but did not run with this Core.
+    - uncollected: passed with the release; this Core cannot collect its file.
+    - missing: passed with the release but did not run with this Core, for
+      no reason the reports show.
     - unsure: fails with this Core in a module the release could not
       collect, so the release has no result to compare.
     - both: fails with both Cores.
     """
-
-    def uncollected_module(test):
-        classname = test.split("::")[0]
-        return any(
-            classname == module or classname.startswith(module + ".")
-            for module in uncollected
-        )
-
-    result = {"broken": [], "missing": [], "unsure": [], "both": []}
+    result = {
+        "broken": [],
+        "uncollected": [],
+        "missing": [],
+        "unsure": [],
+        "both": [],
+    }
     for test, outcome in sorted(candidate.items()):
         if outcome != "failed":
             continue
         if released.get(test) == "failed":
             result["both"].append(test)
-        elif test not in released and uncollected_module(test):
+        elif test not in released and in_modules(test, uncollected):
             result["unsure"].append(test)
         else:
             result["broken"].append(test)
-    result["missing"] = sorted(
-        test
-        for test, outcome in released.items()
-        if outcome == "passed" and test not in candidate
-    )
+    for test, outcome in sorted(released.items()):
+        if outcome == "passed" and test not in candidate:
+            key = "uncollected" if in_modules(test, lost) else "missing"
+            result[key].append(test)
     return result
 
 
@@ -183,6 +201,7 @@ def summary(released, candidate, result):
     ]
     titles = {
         "broken": "**This Core breaks {}:**",
+        "uncollected": "**Passed with the Core release; this Core cannot collect their file: {}**",
         "missing": "**Passed with the Core release but did not run with this Core: {}**",
         "unsure": "Failing with this Core in files the Core release could not collect: {}",
         "both": "Failing with both Cores: {}",
@@ -199,7 +218,7 @@ def summary(released, candidate, result):
     return "\n".join(lines) + "\n"
 
 
-def run_compare(released_report, candidate_report, summary_path=None):
+def run_compare(released_report, candidate_report, summary_path=None, json_path=None):
     for name, report in (
         ("This Core", candidate_report),
         ("The Core release", released_report),
@@ -212,7 +231,12 @@ def run_compare(released_report, candidate_report, summary_path=None):
     if not candidate:
         print("::error::This Core's run recorded no tests.")
         return 1
-    result = compare(released, candidate, collection_errors(released_report))
+    result = compare(
+        released,
+        candidate,
+        collection_errors(released_report),
+        collection_errors(candidate_report),
+    )
     for test in result["both"]:
         print(f"::warning::Fails with both Cores: {test}")
     for test in result["unsure"]:
@@ -220,16 +244,141 @@ def run_compare(released_report, candidate_report, summary_path=None):
             "::warning::Fails with this Core; the Core release could not collect "
             f"its file: {test}"
         )
+    for test in result["broken"] + result["uncollected"]:
+        print(f"::warning::This Core breaks {test}")
     for test in result["missing"]:
         print(f"::error::Passed with the Core release but did not run: {test}")
-    for test in result["broken"]:
-        print(f"::error::This Core breaks {test}")
     text = summary(released, candidate, result)
     print(text)
     if summary_path:
         with open(summary_path, "a") as output:
             output.write(text)
-    return 1 if result["broken"] or result["missing"] else 0
+    if json_path:
+        Path(json_path).write_text(json.dumps({**result, "summary": text}, indent=2))
+    return 1 if result["missing"] else 0
+
+
+MARKER = "<!-- policyengine-us-main-tests -->"
+HEADING = "### policyengine-us main against this Core"
+CHECK = "policyengine-us compatibility"
+BOT = "github-actions[bot]"
+LISTED = 50
+
+
+def github(method, path, payload=None, env=os.environ):
+    """Call the GitHub REST API with the job's token."""
+    request = urllib.request.Request(
+        env.get("GITHUB_API_URL", "https://api.github.com") + path,
+        data=None if payload is None else json.dumps(payload).encode(),
+        method=method,
+        headers={
+            "Authorization": f"Bearer {env['GITHUB_TOKEN']}",
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        body = response.read()
+    return json.loads(body) if body else None
+
+
+def find_comment(api, repo, number):
+    """The comment an earlier run of this job left on the PR, if any."""
+    page = 1
+    while True:
+        comments = api(
+            "GET", f"/repos/{repo}/issues/{number}/comments?per_page=100&page={page}"
+        )
+        for comment in comments:
+            if comment["user"]["login"] == BOT and MARKER in comment["body"]:
+                return comment
+        if len(comments) < 100:
+            return None
+        page = page + 1
+
+
+def break_comment(breaks, where):
+    noun, verb = ("test", "passes") if len(breaks) == 1 else ("tests", "pass")
+    lines = [
+        MARKER,
+        HEADING,
+        "",
+        f"This Core breaks {len(breaks)} policyengine-us {noun} that {verb} with "
+        "the Core release:",
+        "",
+        *(f"- `{test}`" for test in breaks[:LISTED]),
+    ]
+    if len(breaks) > LISTED:
+        lines.append(f"- ...and {len(breaks) - LISTED} more in the job summary.")
+    lines += [
+        "",
+        "If the change is intended, merge it and fix these tests in "
+        "policyengine-us right after the release: policyengine-us CI installs "
+        "each new Core release.",
+        "",
+        f"Checked at {where}.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def report(result_path, env=os.environ, api=None):
+    """Put compare's result on the PR as a check and, for breaks, a comment.
+
+    A break is a neutral check, not a failure: the change may be intended.
+    Without write access, as on a PR from a fork, it warns and leaves the
+    result in the job summary.
+    """
+    if api is None:
+
+        def api(method, path, payload=None):
+            return github(method, path, payload, env)
+
+    result = json.loads(Path(result_path).read_text())
+    breaks = result["broken"] + result["uncollected"]
+    repo, sha, number = env["GITHUB_REPOSITORY"], env["HEAD_SHA"], env["PR_NUMBER"]
+    where = f"`{sha[:7]}` ([run]({env['RUN_URL']}))"
+    noun = "test" if len(breaks) == 1 else "tests"
+    title = (
+        f"This Core breaks {len(breaks)} policyengine-us {noun}"
+        if breaks
+        else "No policyengine-us test breaks"
+    )
+    try:
+        api(
+            "POST",
+            f"/repos/{repo}/check-runs",
+            {
+                "name": CHECK,
+                "head_sha": sha,
+                "status": "completed",
+                "conclusion": "neutral" if breaks else "success",
+                "output": {"title": title, "summary": result["summary"][:65000]},
+            },
+        )
+        comment = find_comment(api, repo, number)
+        if breaks:
+            body = break_comment(breaks, where)
+        elif comment:
+            body = (
+                f"{MARKER}\n{HEADING}\n\nNo policyengine-us test breaks with this "
+                f"Core any more, as of {where}.\n"
+            )
+        else:
+            return 0
+        if comment:
+            api(
+                "PATCH",
+                f"/repos/{repo}/issues/comments/{comment['id']}",
+                {"body": body},
+            )
+        else:
+            api("POST", f"/repos/{repo}/issues/{number}/comments", {"body": body})
+    except urllib.error.URLError as error:
+        print(
+            f"::warning::Could not report on the PR ({error}); the job summary "
+            "has the result."
+        )
+    return 0
 
 
 def main(argv=None):
@@ -249,6 +398,9 @@ def main(argv=None):
         default=os.environ.get("GITHUB_STEP_SUMMARY"),
         help="file to append a Markdown summary to",
     )
+    checker.add_argument("--json", help="file to write the result to for report")
+    reporter = commands.add_parser("report", help="put the result on the PR")
+    reporter.add_argument("result")
     args = parser.parse_args(argv)
     if args.command == "select":
         arguments, missing = select(args.list, args.repo)
@@ -265,7 +417,9 @@ def main(argv=None):
         return 0
     if args.command == "run":
         return run_tests(args.selected, args.report)
-    return run_compare(args.released, args.candidate, args.summary)
+    if args.command == "report":
+        return report(args.result)
+    return run_compare(args.released, args.candidate, args.summary, args.json)
 
 
 if __name__ == "__main__":

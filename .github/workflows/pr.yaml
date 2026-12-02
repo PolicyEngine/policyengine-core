@@ -128,6 +128,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      # The result goes on the PR as a check and a comment.
+      checks: write
+      pull-requests: write
     env:
       PYTHONUNBUFFERED: 1
     steps:
@@ -175,5 +178,15 @@ jobs:
       - name: Run them with this Core
         working-directory: policyengine-us
         run: python ../core/.github/country_main_tests.py run ../selected.txt ../candidate.xml
-      - name: Fail on tests this Core breaks
-        run: python core/.github/country_main_tests.py compare released.xml candidate.xml
+      # A test this Core breaks is a warning here and a neutral check on the
+      # PR, since the change may be intended; a comparison that cannot be
+      # trusted fails the job.
+      - name: Compare the two runs
+        run: python core/.github/country_main_tests.py compare released.xml candidate.xml --json result.json
+      - name: Report the result on the PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python core/.github/country_main_tests.py report result.json

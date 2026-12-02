@@ -8,6 +8,7 @@ JUnit reports, the file selection, the list, and the job's steps.
 
 import importlib.util
 import sys
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -65,6 +66,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
         "t::gone": "passed",
         "t::skipped_gone": "skipped",
         "::m.test_x": "failed",  # m/test_x.py did not collect
+        "n.test_z::test_w": "passed",
     }
     candidate = {
         "t::a": "failed",  # this Core breaks it
@@ -73,9 +75,11 @@ def test_compare_sorts_this_cores_failures_and_absences():
         "t::d": "failed",  # absent before, such as a new collection error
         "t::e": "passed",
         "m.test_x::test_y": "failed",  # no release result to compare
+        "::n.test_z": "failed",  # this Core cannot collect n/test_z.py
     }
-    assert country.compare(released, candidate, {"m.test_x"}) == {
-        "broken": ["t::a", "t::c", "t::d"],
+    assert country.compare(released, candidate, {"m.test_x"}, {"n.test_z"}) == {
+        "broken": ["::n.test_z", "t::a", "t::c", "t::d"],
+        "uncollected": ["n.test_z::test_w"],
         "missing": ["t::gone"],
         "unsure": ["m.test_x::test_y"],
         "both": ["t::b"],
@@ -88,8 +92,14 @@ def test_compare_sorts_this_cores_failures_and_absences():
         (
             [("t", "a", "passed")],
             [("t", "a", "failed")],
-            1,
-            "::error::This Core breaks t::a",
+            0,
+            "::warning::This Core breaks t::a",
+        ),
+        (
+            [("t.test_b", "test_y", "passed"), ("t.test_a", "test_x", "passed")],
+            [("", "t.test_b", "uncollected"), ("t.test_a", "test_x", "passed")],
+            0,
+            "::warning::This Core breaks t.test_b::test_y",
         ),
         (
             [("t", "a", "failed")],
@@ -143,6 +153,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
     ],
     ids=[
         "broken",
+        "this-core-could-not-collect",
         "fails-with-both",
         "passes",
         "skipped",
@@ -154,7 +165,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
         "neither-could-collect",
     ],
 )
-def test_compare_passes_only_when_every_test_ran_and_none_broke(
+def test_compare_fails_only_when_the_comparison_cannot_be_trusted(
     tmp_path, capsys, released_cases, candidate_cases, status, message
 ):
     released = tmp_path / "released.xml"
@@ -171,6 +182,115 @@ def test_compare_passes_only_when_every_test_ran_and_none_broke(
         == status
     )
     assert message in capsys.readouterr().out
+
+
+class FakeGitHub:
+    """Records API calls; GET returns the PR's comments."""
+
+    def __init__(self, comments=(), refuse=False):
+        self.comments = list(comments)
+        self.refuse = refuse
+        self.calls = []
+
+    def __call__(self, method, path, payload=None):
+        self.calls.append((method, path, payload))
+        if self.refuse:
+            raise urllib.error.HTTPError(path, 403, "Forbidden", None, None)
+        return self.comments if method == "GET" else {}
+
+    def writes(self):
+        return [
+            (method, path, payload)
+            for method, path, payload in self.calls
+            if method != "GET"
+        ]
+
+
+ENV = {
+    "GITHUB_REPOSITORY": "PolicyEngine/policyengine-core",
+    "HEAD_SHA": "abcdef1234567890",
+    "PR_NUMBER": "635",
+    "RUN_URL": "https://github.com/PolicyEngine/policyengine-core/actions/runs/1",
+}
+BOT_COMMENT = {
+    "id": 7,
+    "user": {"login": "github-actions[bot]"},
+    "body": f"{country.MARKER}\nold result",
+}
+
+
+def compared(tmp_path, candidate_outcome):
+    junit(tmp_path / "released.xml", [("t", "a", "passed")])
+    junit(tmp_path / "candidate.xml", [("t", "a", candidate_outcome)])
+    result = tmp_path / "result.json"
+    arguments = [
+        "compare",
+        str(tmp_path / "released.xml"),
+        str(tmp_path / "candidate.xml"),
+    ]
+    arguments += ["--summary", str(tmp_path / "summary.md"), "--json", str(result)]
+    assert country.main(arguments) == 0
+    return result
+
+
+@pytest.mark.parametrize(
+    "candidate_outcome, comments, conclusion, comment_call",
+    [
+        ("failed", [], "neutral", "POST"),
+        ("failed", [BOT_COMMENT], "neutral", "PATCH"),
+        ("passed", [], "success", None),
+        ("passed", [BOT_COMMENT], "success", "PATCH"),
+        (
+            "failed",
+            [{**BOT_COMMENT, "user": {"login": "someone"}}],
+            "neutral",
+            "POST",
+        ),
+    ],
+    ids=[
+        "break-new-comment",
+        "break-updates-comment",
+        "no-break-no-comment",
+        "fixed-updates-comment",
+        "ignores-other-authors",
+    ],
+)
+def test_report_shows_breaks_as_a_neutral_check_and_one_comment(
+    tmp_path, candidate_outcome, comments, conclusion, comment_call
+):
+    github = FakeGitHub(comments)
+    result = compared(tmp_path, candidate_outcome)
+    assert country.report(result, ENV, github) == 0
+    (check, *comment) = github.writes()
+    assert check[:2] == ("POST", "/repos/PolicyEngine/policyengine-core/check-runs")
+    assert check[2]["name"] == "policyengine-us compatibility"
+    assert check[2]["head_sha"] == ENV["HEAD_SHA"]
+    assert check[2]["conclusion"] == conclusion
+    if comment_call is None:
+        assert comment == []
+        return
+    ((method, path, payload),) = comment
+    assert method == comment_call
+    assert path == (
+        "/repos/PolicyEngine/policyengine-core/issues/comments/7"
+        if method == "PATCH"
+        else "/repos/PolicyEngine/policyengine-core/issues/635/comments"
+    )
+    assert payload["body"].startswith(country.MARKER)
+    if conclusion == "neutral":
+        assert "This Core breaks 1 policyengine-us test that" in payload["body"]
+        assert "- `t::a`" in payload["body"]
+    else:
+        assert (
+            "No policyengine-us test breaks with this Core any more" in payload["body"]
+        )
+    assert "`abcdef1`" in payload["body"]
+
+
+def test_report_warns_without_write_access(tmp_path, capsys):
+    github = FakeGitHub(refuse=True)
+    assert country.report(compared(tmp_path, "failed"), ENV, github) == 0
+    assert "::warning::Could not report on the PR" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -268,7 +388,8 @@ def test_the_job_runs_the_release_then_this_core_and_compares_them():
         "Run them with the Core release",
         "Install this Core",
         "Run them with this Core",
-        "Fail on tests this Core breaks",
+        "Compare the two runs",
+        "Report the result on the PR",
     ]
     steps = {step["name"]: step for step in job["steps"]}
     us = steps["Checkout policyengine-us main"]["with"]
@@ -286,6 +407,18 @@ def test_the_job_runs_the_release_then_this_core_and_compares_them():
     assert "--reinstall-package policyengine-core ../core" in install
     assert "assert url.startswith('file://')" in install
     assert "uv pip check --python .venv/bin/python" in install
-    assert steps["Fail on tests this Core breaks"]["run"].endswith(
-        "compare released.xml candidate.xml"
+    assert steps["Compare the two runs"]["run"].endswith(
+        "compare released.xml candidate.xml --json result.json"
     )
+    # The result goes on the PR's head commit as a check, and as a comment.
+    report = steps["Report the result on the PR"]
+    assert (
+        report["run"] == "python core/.github/country_main_tests.py report result.json"
+    )
+    assert report["env"]["HEAD_SHA"] == "${{ github.event.pull_request.head.sha }}"
+    assert report["env"]["PR_NUMBER"] == "${{ github.event.pull_request.number }}"
+    assert job["permissions"] == {
+        "contents": "read",
+        "checks": "write",
+        "pull-requests": "write",
+    }

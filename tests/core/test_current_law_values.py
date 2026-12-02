@@ -767,9 +767,10 @@ def test_a_clone_made_before_the_copy_is_built_reads_current_law_of_its_own_inpu
 
 
 def test_a_declared_read_of_a_variable_holding_an_input_reads_the_input():
-    simulation = _simulation(current_law_values=_exported())
-
+    simulation = _simulation()
     simulation.set_input("stored_tax_thousands", YEAR_PERIOD, [99, 98])
+
+    simulation.supply_current_law_values(_exported())
 
     np.testing.assert_array_equal(
         simulation.persons.current_law("stored_tax_thousands", YEAR_PERIOD), [99, 98]
@@ -958,3 +959,37 @@ def test_a_population_replaced_directly_drops_the_values_before_filling_a_copy(c
     )
     records = [record for record in caplog.records if record.name == VALUES_LOGGER]
     assert len(records) == 1
+
+
+def test_an_input_set_after_a_supplied_read_does_not_change_later_reads():
+    def read_set_and_read_again(simulation):
+        first = simulation.persons.current_law("stored_tax_thousands", YEAR_PERIOD)
+        first = np.array(first, copy=True)
+        simulation.set_input("stored_tax_thousands", YEAR_PERIOD, [99, 98])
+        second = simulation.persons.current_law("stored_tax_thousands", YEAR_PERIOD)
+        return first, second
+
+    first, second = read_set_and_read_again(_simulation(current_law_values=_exported()))
+    _, second_without_values = read_set_and_read_again(_simulation())
+
+    # Without supplied values the first read built the copy, which the later
+    # input does not reach; one run gives one current-law value.
+    np.testing.assert_array_equal(second_without_values, [7, 4])
+    np.testing.assert_array_equal(second, first)
+    np.testing.assert_array_equal(second, second_without_values)
+
+
+def test_saving_never_changes_the_process_umask(tmp_path, monkeypatch):
+    path = tmp_path / "values.h5"
+    exported = _exported()
+    expected_mode = 0o666 & ~_current_umask()
+
+    def refuse_umask(mask):
+        raise AssertionError("save changed the process umask")
+
+    monkeypatch.setattr(os, "umask", refuse_umask)
+    _, error = _result_or_error(lambda: exported.save(path))
+    monkeypatch.undo()
+
+    assert error is None, repr(error)
+    assert stat.S_IMODE(os.stat(path).st_mode) == expected_mode

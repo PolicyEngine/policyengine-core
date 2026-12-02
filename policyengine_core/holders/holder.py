@@ -12,6 +12,7 @@ from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
@@ -47,6 +48,36 @@ class Holder:
                 self._on_disk_storable = True
             if self.variable.name in self.simulation.memory_config.variables_to_drop:
                 self._do_not_store = True
+        if getattr(self.simulation, "read_only", False):
+            self._make_read_only()
+
+    def _make_read_only(self) -> None:
+        """Make every array this holder stores non-writable, now and from
+        here on (see ``Simulation.make_read_only``)."""
+        self._memory_storage.make_read_only()
+        if self._disk_storage is not None:
+            self._disk_storage.make_read_only()
+
+    def _follow_definition(self, variable: "Variable") -> None:
+        """Take ``variable`` as this holder's definition when its storage fits.
+
+        A definition for the same entity, with the same ``ETERNITY`` storage,
+        replaces the holder's own, so reads and writes follow it: a
+        neutralized definition reads its default and ignores new inputs, and
+        a restored one stores them again. A change of entity or of
+        ``ETERNITY`` storage needs a new holder, so this leaves the holder as
+        it is; ``Simulation.apply_reform`` drops such holders when it binds
+        them to the reformed system.
+        """
+        if variable is self.variable:
+            return
+        if variable.entity.key != self.variable.entity.key:
+            return
+        if (
+            variable.definition_period == periods.ETERNITY
+        ) != self._memory_storage.is_eternal:
+            return
+        self.variable = variable
 
     def clone(self, population: "Population", share_arrays: bool = False) -> "Holder":
         """
@@ -126,6 +157,21 @@ class Holder:
 
         A deleted value set with ``set_input`` stops counting as an input, so
         a value calculated later for the same period is not taken for one.
+
+        Raises ``ReadOnlySimulationError`` for a read-only simulation's
+        holder (see ``Simulation.make_read_only``).
+        """
+        refuse_on_read_only(getattr(self, "simulation", None), "delete_arrays")
+        self._delete_arrays(period, branch_name)
+
+    def _delete_arrays(
+        self, period: Period = None, branch_name: str = "default"
+    ) -> None:
+        """:meth:`delete_arrays`, for a read-only simulation too.
+
+        Core calls this when the deletion is part of a calculation: after a
+        spiral, it deletes the values calculated from the default the spiral
+        returned (``Simulation.purge_cache_of_invalid_values``).
         """
         simulation = getattr(self, "simulation", None)
         user_input_keys = getattr(simulation, "_user_input_keys", None)
@@ -538,11 +584,25 @@ class Holder:
 
         return usage
 
-    def get_known_periods(self) -> List[Period]:
+    def get_known_periods(self, branch_name: str = None) -> List[Period]:
         """
         Get the list of periods the variable value is known for.
-        """
 
+        With ``branch_name``, list each period ``get_array(period,
+        branch_name)`` reads a stored value for, once: those stored under
+        that branch, its ``parent_branch`` ancestors or ``default`` (see
+        ``_readable_branches``). Without it, list the period of every value
+        stored, under any branch; that branch may not read some of them.
+        """
+        if branch_name is not None:
+            readable = set(self._readable_branches(branch_name))
+            return list(
+                dict.fromkeys(
+                    period
+                    for stored_branch, period in self.get_known_branch_periods()
+                    if stored_branch in readable
+                )
+            )
         return list(self._memory_storage.get_known_periods()) + list(
             (self._disk_storage.get_known_periods() if self._disk_storage else [])
         )
@@ -581,7 +641,11 @@ class Holder:
         Custom handlers store replayable inputs with ``holder._set`` or
         ``holder.set_input``. Values written through ``put_in_cache`` are
         excluded from input export and reform replay.
+
+        Raises ``ReadOnlySimulationError`` for a read-only simulation's
+        holder (see ``Simulation.make_read_only``).
         """
+        refuse_on_read_only(getattr(self, "simulation", None), "set_input")
 
         period = periods.period(period)
         if (

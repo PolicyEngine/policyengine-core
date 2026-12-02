@@ -15,6 +15,7 @@ from pathlib import Path
 
 from policyengine_core import commons, periods
 from policyengine_core.data.dataset import Dataset
+from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import (
     StoreHistory,
     next_sequence_number,
@@ -25,15 +26,17 @@ from policyengine_core.data_storage.storage_directory import (
 )
 from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
-from policyengine_core.errors import CycleError, SpiralError
+from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder
-from policyengine_core.periods import Period
+from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
 from policyengine_core.tracers import (
     FullTracer,
     SimpleTracer,
     TracingParameterNode,
+    TracingParameterNodeAtInstant,
 )
 import random
 from policyengine_core.tools.hugging_face import *
@@ -177,6 +180,7 @@ from policyengine_core.tracers import SimpleTracer
 from policyengine_core.variables import Variable, QuantityType
 from policyengine_core.reforms.reform import Reform
 from policyengine_core.parameters import get_parameter
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
@@ -283,6 +287,7 @@ class _Frame:
         "stale_parent",
         "unobserved_activity",
         "attempt_cache",
+        "uncached_fallbacks",
     )
 
     def __init__(self, simulation: "Simulation", stale_parent: bool = False):
@@ -307,6 +312,9 @@ class _Frame:
         # Restricted children share this dictionary only until this attempt
         # restarts. Foreign results never enter persistent caches this way.
         self.attempt_cache = {}
+        # Cache eligibility belongs to the requested value, not to every
+        # formula sharing this frame. A retry may find a real source input.
+        self.uncached_fallbacks = set()
         # Retain only creations whose original registration still names
         # the same object. Saved or replaced snapshots keep their identities.
         self.carried_branches = _registered_creations(
@@ -682,6 +690,18 @@ class PreservedUserInput:
     disk_enum: object = None
 
 
+def _untraced(parameters_at_instant: object) -> object:
+    """The parameter tree at an instant, without a tracing view around it.
+
+    A country package can trace its own parameter root, so reading it gives a
+    tracing view. Core's own checks read the tree through this, so that they
+    are not recorded as reads of the variable's formula.
+    """
+    if isinstance(parameters_at_instant, TracingParameterNodeAtInstant):
+        return parameters_at_instant.parameter_node_at_instant
+    return parameters_at_instant
+
+
 class Simulation:
     """
     Represents a simulation, and handles the calculation logic
@@ -734,6 +754,24 @@ class Simulation:
     start_instant: str = None
     """The earliest data input instant of the simulation."""
 
+    # Set by ``make_read_only``; see ``read_only``.
+    _read_only: bool = False
+
+    # The parameter tree's top node's ``children`` mapping, and the nodes
+    # counting changes to the tree (see ``change_counting_nodes``) with their
+    # counts, when ``make_read_only`` ran.
+    _read_only_parameters: Optional[
+        Tuple[Optional[Dict[str, Any]], Tuple[Tuple[Any, int], ...]]
+    ] = None
+
+    @property
+    def read_only(self) -> bool:
+        """Whether the simulation refuses changes to its inputs, stored values
+        and tax-benefit system. Only :meth:`make_read_only` sets it, and it is
+        copied to nothing else: a clone or branch of a read-only simulation is
+        not read-only."""
+        return self._read_only
+
     # The temporary folder this simulation made for the values it stores on
     # disk, if it made one (see ``data_storage_dir``).
     _storage_directory: TemporaryStorageDirectory = None
@@ -767,6 +805,35 @@ class Simulation:
         self._storage_dir_keeper = (
             None if path is None else directory_containing(os.fspath(path))
         )
+
+    @property
+    def tax_benefit_system(self) -> "TaxBenefitSystem":
+        """The tax-benefit system the simulation calculates with.
+
+        Kept in the instance's ``__dict__`` under the same name, which this
+        property takes precedence over, so ``clone`` copies it with the rest
+        of the instance. Assigning it on a read-only simulation raises
+        ``ReadOnlySimulationError`` (see :meth:`make_read_only`).
+        """
+        try:
+            return self.__dict__["tax_benefit_system"]
+        except KeyError:
+            raise AttributeError(
+                f"{type(self).__name__!r} object has no attribute 'tax_benefit_system'"
+            ) from None
+
+    @tax_benefit_system.setter
+    def tax_benefit_system(self, system: "TaxBenefitSystem") -> None:
+        refuse_on_read_only(self, "Assigning tax_benefit_system")
+        self.__dict__["tax_benefit_system"] = system
+
+    @tax_benefit_system.deleter
+    def tax_benefit_system(self) -> None:
+        refuse_on_read_only(self, "Deleting tax_benefit_system")
+        try:
+            del self.__dict__["tax_benefit_system"]
+        except KeyError:
+            raise AttributeError("tax_benefit_system") from None
 
     def __init__(
         self,
@@ -888,10 +955,25 @@ class Simulation:
         self.calc = self.calculate
         self.df = self.calculate_dataframe
 
+        recorded_input_names = {
+            name for name, _branch_name, _period in self._user_input_keys
+        }
+        if populations is not None:
+            # Populations passed in may already hold values this simulation
+            # did not record.
+            recorded_input_names.update(
+                name
+                for population in self.populations.values()
+                for name, holder in population._holders.items()
+                if len(holder.get_known_periods()) > 0
+            )
+        # A reform may have moved a recorded variable to another entity, leaving
+        # its value in a holder this simulation no longer reads.
         self.input_variables = [
-            variable.name
-            for variable in self.tax_benefit_system.variables.values()
-            if len(self.get_holder(variable.name).get_known_periods()) > 0
+            name
+            for name, variable in self.tax_benefit_system.variables.items()
+            if name in recorded_input_names
+            and name in self.populations[variable.entity.key]._holders
         ]
 
         self.situation_input = situation
@@ -919,12 +1001,127 @@ class Simulation:
             # variables, so a variable the reform neutralized read as the
             # default in the baseline too.
             self.baseline._bind_to_tax_benefit_system()
+            # The branch shares this simulation's list of input variables,
+            # and the binding keeps a list it drops nothing from. The
+            # baseline runs under another system, so it keeps its own list.
+            self.baseline.input_variables = list(self.baseline.input_variables)
         else:
             self.baseline = None
 
         self.parent_branch = None
 
+    def make_read_only(self) -> None:
+        """Make this simulation refuse every change to its inputs, stored
+        values and tax-benefit system.
+
+        It still calculates a value it does not hold yet, and keeps it. From
+        here on:
+
+        - ``set_input`` and ``delete_arrays`` (on the simulation or one of its
+          holders), ``drop_computed_arrays``, ``invalidate_cache_entry``,
+          ``apply_reform``, ``subsample``, ``build_from_dataset``,
+          ``build_from_populations`` and assigning or deleting
+          ``tax_benefit_system`` raise ``ReadOnlySimulationError`` and change
+          nothing. As a registered branch, it keeps what it holds when its
+          parent applies a reform; its own branches are cleared as usual.
+        - Every array it stores is non-writable: those it holds now, those it
+          calculates, and those its disk storage reads back. Writing into one
+          in place, as a formula that modifies an array it read would, raises
+          numpy's ``ValueError``. The flag is set on the array object itself,
+          so it holds for anything else holding the same object: an array
+          given to ``set_input`` that was stored as it was given, or another
+          simulation's array that a formula returned as it was. An array it
+          still shares with the simulation it was branched from is copied
+          first.
+        - Its parameter tree's change counts are recorded, on the nodes
+          that count the tree's changes (see ``change_counting_nodes``:
+          normally the tree's top node, or the original a shallow copy of it
+          shares children with). Its next calculation, including one answered
+          from what it holds, raises ``ReadOnlySimulationError`` once a count
+          has moved (an update anywhere in the tree, made through any
+          simulation or system that shares it) or its system has another
+          tree. A clone of part of the tree is a tree of its own.
+        - ``get_branch`` with a name it has not registered returns a new
+          branch every time and keeps it out of ``branches``, so nothing done
+          through the branch stays in this simulation. The branch is part of
+          the simulation, reads its values, and is not read-only: it takes
+          inputs and keeps branches of its own. A second ``get_branch`` with
+          the same name, including one made when core runs a calculation
+          again after an input change, gets another new branch, without what
+          was set on the first.
+
+        Calling it again changes nothing, and keeps the first record of the
+        parameters. Nothing else is made read-only: not a clone, and not a
+        branch registered before this call (a reform simulation's
+        ``baseline``, or one a formula made in an earlier calculation), which
+        ``get_branch`` still returns as it is. A pickled or deep-copied
+        read-only simulation stays read-only, but a value it keeps only in its
+        fast cache (a variable its memory configuration does not store)
+        comes back writable.
+
+        Not detected:
+
+        - formula changes made in place on its tax-benefit system object
+          (``neutralize_variable``, ``update_variable``, ``add_variable``), by
+          a branch that shares the system (``get_branch`` without
+          ``clone_system``) or anything else holding it;
+        - parameter edits that record no change: assigning ``values_list`` or
+          a ``ParameterAtInstant``'s value, or ``add_child``, outside
+          ``TaxBenefitSystem.modify_parameters``;
+        - writes made through a holder's low-level ``_set`` or
+          ``put_in_cache``, or straight into its storage, which still store
+          (non-writable) values, replacing what is stored;
+        - the populations' structure arrays (IDs, memberships and roles),
+          which stay writable: clones and branches share them;
+        - writes through a view of a stored array taken before this call, or
+          into an array object a formula returned as a view of another
+          simulation's writable array.
+        """
+        if self.read_only:
+            return
+        parameters = self.tax_benefit_system.parameters
+        self._read_only_parameters = (
+            getattr(parameters, "children", None),
+            tuple(
+                (counting_node, getattr(counting_node, "_change_count", 0))
+                for counting_node in change_counting_nodes(parameters)
+            ),
+        )
+        self._read_only = True
+        for population in getattr(self, "populations", {}).values():
+            for holder in population._holders.values():
+                holder._make_read_only()
+        for array in (getattr(self, "_fast_cache", None) or {}).values():
+            make_non_writable(array)
+
+    def _refuse_if_parameters_changed(self) -> None:
+        """Raise ``ReadOnlySimulationError`` if the parameters a read-only
+        simulation recorded have changed since (see :meth:`make_read_only`).
+
+        The tree is the same while its top node holds the same ``children``
+        mapping: a shallow copy of the top node (policyengine-us makes one
+        for each traced simulation) holds the original's, while a clone or
+        another tree holds its own.
+        """
+        recorded_children, recorded_change_counts = self._read_only_parameters
+        parameters = self.tax_benefit_system.parameters
+        if getattr(parameters, "children", None) is not recorded_children:
+            raise ReadOnlySimulationError(
+                "The tax-benefit system of this read-only simulation has a "
+                "different parameter tree from the one it had when "
+                "make_read_only() was called, so the values it holds may no "
+                "longer match its parameters."
+            )
+        for counting_node, recorded_change_count in recorded_change_counts:
+            if getattr(counting_node, "_change_count", 0) != recorded_change_count:
+                raise ReadOnlySimulationError(
+                    "A parameter of this read-only simulation changed after "
+                    "make_read_only() was called, so the values it holds may "
+                    "no longer match its parameters."
+                )
+
     def apply_reform(self, reform: Union[tuple, Reform]):
+        refuse_on_read_only(self, "apply_reform")
         if isinstance(reform, tuple):
             for subreform in reform:
                 self.apply_reform(subreform)
@@ -932,6 +1129,8 @@ class Simulation:
             if isinstance(reform, dict):
                 reform = Reform.from_dict(reform)
             reform.apply(self.tax_benefit_system)
+        # Refresh holders before input replay looks them up in the new system.
+        self._bind_to_tax_benefit_system()
         # Invalidate every cached value so the simulation recomputes under
         # the new tax-benefit system. Previously ``apply_reform`` left
         # ``_fast_cache``, in-memory holder storage, and on-disk holder
@@ -952,7 +1151,16 @@ class Simulation:
         else (formula outputs, cached short-path results, on-disk caches) is
         wiped so the next ``calculate`` recomputes under the new
         tax-benefit system.
+
+        A read-only simulation (see ``make_read_only``) keeps what it holds,
+        and only its branches are cleared: it is reached here only as a
+        branch of a simulation applying a reform, and if the reform changed
+        its parameters, its next calculation raises instead.
         """
+        if self.read_only:
+            for branch in self.branches.values():
+                branch._invalidate_all_caches()
+            return
         self.invalidated_caches = set()
         # Snapshot user-provided inputs before wiping so they can be
         # replayed into the fresh storage. Use the storage API instead of
@@ -1066,6 +1274,7 @@ class Simulation:
         Args:
             populations (Dict[str, Population]): A dictionary of populations, indexed by entity key.
         """
+        refuse_on_read_only(self, "build_from_populations")
         self.populations = populations
         self.link_to_entities_instances()
         self.create_shortcuts()
@@ -1091,6 +1300,7 @@ class Simulation:
         Explicit dataset role columns do not validate role capacity.
         ``default_role=None`` requires a role column.
         """
+        refuse_on_read_only(self, "build_from_dataset")
         self.build_from_populations(self.tax_benefit_system.instantiate_entities())
         from policyengine_core.simulations.simulation_builder import (
             SimulationBuilder,
@@ -1318,7 +1528,23 @@ class Simulation:
         holder was built for the reform's definition in a way a new variable
         cannot change: in another entity's population, or with storage for
         (or not for) an ``ETERNITY`` variable.
+
+        After an in-place reform, compatible holders keep their storage and
+        recorded inputs. Each existing branch binds to its own system, so
+        shared-system branches follow the reform and a baseline keeps its
+        baseline variables. This replaces ``input_variables`` and the
+        recorded inputs only when it drops an entry, so a list that a clone or
+        branch shares stays shared; the code that builds a baseline branch
+        gives it a list of its own. Between reforms, ``Population.get_holder``
+        keeps compatible holders on the current definitions.
         """
+        if self.read_only:
+            # Binding can drop holders, and with them what a read-only
+            # simulation holds (see ``make_read_only``). Its branches are
+            # bound as usual.
+            for branch in self.branches.values():
+                branch._bind_to_tax_benefit_system()
+            return
         system = self.tax_benefit_system
         if system is None:
             # A reform simulation of a class with no default system instance
@@ -1346,14 +1572,27 @@ class Simulation:
                     holder.variable = variable
 
         def kept(name):
-            return name in variables and name not in dropped
+            # A reform may supply a new entity's input before we drop the old holder.
+            return name in variables and (
+                name not in dropped
+                or name in self.populations[variables[name].entity.key]._holders
+            )
 
-        if getattr(self, "_user_input_keys", None) is not None:
-            self._user_input_keys = {
-                key for key in self._user_input_keys if kept(key[0])
-            }
-        if getattr(self, "input_variables", None) is not None:
-            self.input_variables = [name for name in self.input_variables if kept(name)]
+        # Replace a record only when it loses a name, and never edit it in
+        # place: a clone or branch may share its parent's, and callers may
+        # hold it.
+        user_input_keys = getattr(self, "_user_input_keys", None)
+        if user_input_keys is not None and not all(
+            kept(key[0]) for key in user_input_keys
+        ):
+            self._user_input_keys = {key for key in user_input_keys if kept(key[0])}
+        input_variables = getattr(self, "input_variables", None)
+        if input_variables is not None and not all(
+            kept(name) for name in input_variables
+        ):
+            self.input_variables = [name for name in input_variables if kept(name)]
+        for branch in self.branches.values():
+            branch._bind_to_tax_benefit_system()
 
     def create_shortcuts(self) -> None:
         for _key, population in self.populations.items():
@@ -1438,6 +1677,9 @@ class Simulation:
             ArrayLike: The calculated variable.
         """
 
+        if self.read_only:
+            self._refuse_if_parameters_changed()
+
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
         elif period is None and self.default_calculation_period is not None:
@@ -1487,6 +1729,8 @@ class Simulation:
                 transition = frame.transition_signature(result)
                 if transition is not None and transition == previous_transition:
                     frame.settle_reads()
+                    if (variable_name, period) in frame.uncached_fallbacks:
+                        break
                     # This run repeated the complete input transition and its
                     # result. Preserve holder input/blacklist rules and the
                     # existing fast-cache guard when keeping the fixed point.
@@ -1657,6 +1901,8 @@ class Simulation:
         if variable_name not in self.tax_benefit_system.variables:
             raise ValueError(f"Variable {variable_name} does not exist.")
         input_state = self._calculation_start()
+        frames = _calculation_frames.get()
+        self._set_fallback_cache_status(variable_name, period, uncached=False)
         # Lets a custom ``set_input`` handler tell whether it calculated.
         self._calculations_started = self._calculations_started + 1
         population = self.get_variable_population(variable_name)
@@ -1669,7 +1915,7 @@ class Simulation:
         try:
             if (
                 variable.is_neutralized
-                or self.tax_benefit_system.parameters(period).gov.abolitions[
+                or _untraced(self.tax_benefit_system.parameters(period)).gov.abolitions[
                     variable.name
                 ]
             ):
@@ -1682,7 +1928,6 @@ class Simulation:
         if cached_array is not None:
             return cached_array
 
-        frames = _calculation_frames.get()
         if frames and frames[-1].simulation is self:
             cached_array = frames[-1].recall(variable_name, period)
             if cached_array is not None:
@@ -1714,6 +1959,9 @@ class Simulation:
                     sequence_number = next_sequence_number()
                     holder._record_store(period, sequence_number)
                     self._get_store_history().record_unknown_sources(sequence_number)
+                    if self.read_only:
+                        # As a value read back from disk storage is.
+                        make_non_writable(value)
                     return value
 
         if variable.requires_computation_after is not None:
@@ -1741,7 +1989,13 @@ class Simulation:
         if variable.definition_period == MONTH and period.unit == YEAR:
             if variable.quantity_type == QuantityType.STOCK:
                 contained_months = period.get_subperiods(MONTH)
-                values = self._calculate(variable_name, contained_months[-1])
+                source = contained_months[-1]
+                values = self._calculate(variable_name, source)
+                self._set_fallback_cache_status(
+                    variable_name,
+                    period,
+                    uncached=self._fallback_is_uncached(variable_name, source),
+                )
             else:
                 values = self.calculate_add(variable_name, period)
             alternate_period_handling = True
@@ -1749,11 +2003,29 @@ class Simulation:
             alternate_period_handling = True
             if variable.quantity_type == QuantityType.STOCK:
                 values = self._calculate(variable_name, period.this_year)
+                self._set_fallback_cache_status(
+                    variable_name,
+                    period,
+                    uncached=self._fallback_is_uncached(
+                        variable_name, period.this_year
+                    ),
+                )
             else:
                 values = self.calculate_divide(variable_name, period)
 
         if alternate_period_handling:
-            if is_cache_available and self._may_keep(input_state):
+            # A formula for the source period can supply the requested
+            # period itself, including during STOCK selection. That input
+            # wins even when the converted fallback must stay uncached.
+            stored_input = self._input_set_meanwhile(holder, period, input_state[2])
+            if stored_input is not None:
+                values = stored_input
+                self._set_fallback_cache_status(variable_name, period, uncached=False)
+            if (
+                is_cache_available
+                and not self._fallback_is_uncached(variable_name, period)
+                and self._may_keep(input_state)
+            ):
                 smc.set_cache_value(cache_path, values)
             return values
 
@@ -1791,20 +2063,25 @@ class Simulation:
             finally:
                 _formula_simulation.reset(token)
 
-            # If no result, use the default value and cache it
+            # If no result, carry/uprate an input or use the default value.
             if array is None:
-                if variable.uprating is not None or (
+                cross_period_fallback = variable.uprating is not None or (
                     self.tax_benefit_system.auto_carry_over_input_variables
                     and variable.calculate_output is None
-                ):
+                )
+                if cross_period_fallback:
                     # The value is uprated or carried over from another
                     # period, or defaults for lack of one: an input set later
                     # for another period of the variable can change it.
                     self._get_store_history().record_derived(
                         variable_name, next_sequence_number()
                     )
-                # Check if the variable has a previously defined value
-                known_periods = holder.get_known_periods()
+                # Check if the variable has a previously defined value.
+                # Only periods this branch can read count: a value stored
+                # only under a branch this one cannot read must not change
+                # what it calculates or caches (below, a later stored period
+                # leaves the default uncached).
+                known_periods = holder.get_known_periods(self.branch_name)
                 earlier_known_periods = [
                     known_period
                     for known_period in known_periods
@@ -1861,6 +2138,17 @@ class Simulation:
                     value_in_this_period = _uprating_index_value(
                         uprating_parameter, period.start
                     )
+                    if self.trace:
+                        self._record_parameter_read(
+                            uprating_parameter.name,
+                            latest_known_period.start,
+                            value_in_last_period,
+                        )
+                        self._record_parameter_read(
+                            uprating_parameter.name,
+                            period.start,
+                            value_in_this_period,
+                        )
                     if (
                         value_in_last_period is None
                         or value_in_this_period is None
@@ -1923,10 +2211,17 @@ class Simulation:
                         # whether a value is stored sees. (The uprating path
                         # above skips derived periods, so it would not uprate
                         # from one.)
-                        return holder.default_array()
-                    else:
-                        array = holder.default_array()
-                else:
+                        return self._uncached_fallback(holder, period, input_state)
+                if array is None:
+                    if (
+                        cross_period_fallback
+                        and getattr(self, "parent_branch", None) is None
+                    ):
+                        # Root inputs do not invalidate dependent values.
+                        # Leave this fallback out of every cache so a later
+                        # input for an earlier period takes effect. An input
+                        # set by the formula for this period still wins.
+                        return self._uncached_fallback(holder, period, input_state)
                     array = holder.default_array()
 
             if variable.defined_for is not None:
@@ -1968,6 +2263,9 @@ class Simulation:
             smc.set_cache_value(cache_path, array)
 
         if hasattr(self, "_fast_cache") and unchanged:
+            if self.read_only:
+                # The default a spiral returns is kept here, not stored.
+                make_non_writable(array)
             self._fast_cache[(variable_name, period)] = array
 
         return array
@@ -1983,6 +2281,37 @@ class Simulation:
         """When a calculation begins: how many drops ran here (``_input_epoch``)
         and inputs were set here (``_inputs_set``), and a sequence number."""
         return self._input_epoch, self._inputs_set, next_sequence_number()
+
+    def _uncached_fallback(
+        self, holder: Holder, period: Period, input_state: Tuple[int, int, int]
+    ) -> ArrayLike:
+        """Return a default that must stay uncached even after convergence."""
+        stored_input = self._input_set_meanwhile(holder, period, input_state[2])
+        if stored_input is not None:
+            return stored_input
+        self._set_fallback_cache_status(holder.variable.name, period, uncached=True)
+        return holder.default_array()
+
+    def _set_fallback_cache_status(
+        self, variable_name: str, period: Period, *, uncached: bool
+    ) -> None:
+        # A conversion helper or a stale caller can have its own frame. Keep
+        # the returned value's eligibility visible after a nested frame exits,
+        # including when a retry replaces a fallback with a real result.
+        key = (variable_name, period)
+        for frame in _calculation_frames.get():
+            if frame.simulation is self:
+                if uncached:
+                    frame.uncached_fallbacks.add(key)
+                else:
+                    frame.uncached_fallbacks.discard(key)
+
+    def _fallback_is_uncached(self, variable_name: str, period: Period) -> bool:
+        key = (variable_name, period)
+        return any(
+            frame.simulation is self and key in frame.uncached_fallbacks
+            for frame in _calculation_frames.get()
+        )
 
     def _input_set_meanwhile(
         self, holder: Holder, period: Period, started_at: int
@@ -2017,7 +2346,13 @@ class Simulation:
         first. A calculation that was running when an input set on this
         simulation dropped values may have read the replaced value, so its
         result is returned but not kept (see ``_drop_computed``).
+
+        In a read-only simulation the value returned is non-writable, as what
+        is stored is: the caller, and the fast cache, may hold this array
+        rather than the stored one (storing can convert it).
         """
+        if self.read_only:
+            make_non_writable(array)
         epoch, inputs_set, started_at = input_state
         if inputs_set != self._inputs_set:
             stored_input = self._input_set_meanwhile(holder, period, started_at)
@@ -2049,7 +2384,14 @@ class Simulation:
             return
         for _name, _period in invalidated_caches:
             holder = self.get_holder(_name)
-            holder.delete_arrays(_period)
+            # Part of a calculation, so a read-only simulation runs it too,
+            # through the holder's method that does not refuse. A holder that
+            # is not core's (a test's stand-in, say) may only have the public
+            # one.
+            delete_arrays = getattr(holder, "_delete_arrays", None)
+            if delete_arrays is None:
+                delete_arrays = holder.delete_arrays
+            delete_arrays(_period)
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()
@@ -2091,9 +2433,15 @@ class Simulation:
         sub_periods = list(period.get_subperiods(variable.definition_period))
 
         def total():
-            return sum(
-                self.calculate(variable_name, sub_period) for sub_period in sub_periods
-            )
+            result = 0
+            uncached = False
+            for sub_period in sub_periods:
+                result = result + self.calculate(variable_name, sub_period)
+                # Preserve each returned term's status: a later term can
+                # recalculate an earlier period without changing this sum.
+                uncached |= self._fallback_is_uncached(variable_name, sub_period)
+            self._set_fallback_cache_status(variable_name, period, uncached=uncached)
+            return result
 
         # As in ``calculate``: only an outermost sum runs again, and while it
         # sums it is in flight, so its terms do not run again on their own
@@ -2104,6 +2452,7 @@ class Simulation:
         try:
             with frame if frame is not None else nullcontext():
                 input_state = self._calculation_start()
+                started_at = input_state[2]
                 result = total()
                 previous_transition = None
                 for _ in range(_RERUNS_AFTER_INPUT_CHANGE if outermost else 0):
@@ -2119,7 +2468,9 @@ class Simulation:
                     frame.restart()
                     input_state = self._calculation_start()
                     result = total()
-                return self._cache_option_result(variable, period, result, input_state)
+                return self._cache_option_result(
+                    variable, period, result, input_state, started_at=started_at
+                )
         finally:
             self._calculations_in_flight -= 1
 
@@ -2155,6 +2506,13 @@ class Simulation:
                 input_state = self._calculation_start()
                 computation_period = period.this_year
                 result = self.calculate(variable_name, period=computation_period) / 12.0
+                self._set_fallback_cache_status(
+                    variable_name,
+                    period,
+                    uncached=self._fallback_is_uncached(
+                        variable_name, computation_period
+                    ),
+                )
                 return self._cache_option_result(variable, period, result, input_state)
         elif period.unit == periods.YEAR:
             return self.calculate(variable_name, period)
@@ -2171,6 +2529,8 @@ class Simulation:
         period: Period,
         result: ArrayLike,
         input_state: Tuple[int, int, int],
+        *,
+        started_at: Optional[int] = None,
     ) -> ArrayLike:
         """Cache an ADD or DIVIDE result at ``period`` if a plain read would return it.
 
@@ -2206,17 +2566,30 @@ class Simulation:
         and export; it can name a disk input hidden by a derived memory value,
         and raw holder inputs need not be registered there. Accepted cache
         writes never register the aggregate as a supplied input.
+
+        ``started_at`` preserves the full sum's input window across retries;
+        ``input_state`` controls cache eligibility for the final attempt.
         """
-        if variable.quantity_type == QuantityType.STOCK:
+        holder = self.get_holder(variable.name)
+        # Resolve formula-time inputs before any cache rejection: returning
+        # an uncached fallback (or a result of another dtype) must not hide
+        # an input supplied for the requested period during conversion.
+        stored_input = self._input_set_meanwhile(
+            holder, period, input_state[2] if started_at is None else started_at
+        )
+        if stored_input is not None:
+            self._set_fallback_cache_status(variable.name, period, uncached=False)
+            return stored_input
+        if variable.quantity_type == QuantityType.STOCK or self._fallback_is_uncached(
+            variable.name, period
+        ):
             return result
         routed = (variable.definition_period == MONTH and period.unit == YEAR) or (
             variable.definition_period == YEAR and period.unit == MONTH
         )
         if not routed or np.asarray(result).dtype != variable.dtype:
             return result
-        return self._cache_result(
-            self.get_holder(variable.name), result, period, input_state
-        )
+        return self._cache_result(holder, result, period, input_state)
 
     def calculate_output(self, variable_name: str, period: Period = None) -> ArrayLike:
         """
@@ -2232,6 +2605,22 @@ class Simulation:
 
         return variable.calculate_output(self, variable_name, period)
 
+    def _record_parameter_read(
+        self, name: str, instant: Instant, value: object
+    ) -> None:
+        """Record a parameter core read for the variable being calculated.
+
+        ``adds``, ``subtracts`` and uprating read the parameter tree directly,
+        not through the view a formula receives. They call this only when the
+        simulation is traced, so an untraced calculation neither calls it nor
+        reads the parameter's name: a country package's tests can build a
+        stand-in simulation that copies only some of core's methods.
+        """
+        if self.trace:
+            self.tracer.record_parameter_access(
+                name, str(instant), self.branch_name, value
+            )
+
     def _run_formula(
         self, variable: str, population: Population, period: Period
     ) -> ArrayLike:
@@ -2240,6 +2629,8 @@ class Simulation:
         """
 
         formula = variable.get_formula(period)
+        if self.trace and (formula is not None or variable.adds or variable.subtracts):
+            self.tracer.record_formula_run()
         if formula is None:
             values = None
             if variable.adds is not None and len(variable.adds) > 0:
@@ -2254,6 +2645,10 @@ class Simulation:
                             f"In the variable '{variable.name}', the 'adds' attribute is a string '{variable.adds}' that does not match any parameter."
                         )
                     adds_list = adds_parameter(period.start)
+                    if self.trace:
+                        self._record_parameter_read(
+                            adds_parameter.name, period.start, adds_list
+                        )
                 else:
                     adds_list = variable.adds
                 values = 0
@@ -2268,7 +2663,12 @@ class Simulation:
                                 self.tax_benefit_system.parameters,
                                 added_variable,
                             )
-                            values = values + parameter(period.start)
+                            added_value = parameter(period.start)
+                            if self.trace:
+                                self._record_parameter_read(
+                                    parameter.name, period.start, added_value
+                                )
+                            values = values + added_value
                         except:
                             raise ValueError(
                                 f"In the variable '{variable.name}', the 'adds' attribute is a list that contains a string '{added_variable}' that does not match any variable or parameter."
@@ -2285,6 +2685,12 @@ class Simulation:
                             f"In the variable '{variable.name}', the 'subtracts' attribute is a string '{variable.subtracts}' that does not match any parameter."
                         )
                     subtracts_list = subtracts_parameter(period.start)
+                    if self.trace:
+                        self._record_parameter_read(
+                            subtracts_parameter.name,
+                            period.start,
+                            subtracts_list,
+                        )
                 else:
                     subtracts_list = variable.subtracts
                 if values is None:
@@ -2302,7 +2708,14 @@ class Simulation:
                                 self.tax_benefit_system.parameters,
                                 subtracted_variable,
                             )
-                            values = values - parameter(period.start)
+                            subtracted_value = parameter(period.start)
+                            if self.trace:
+                                self._record_parameter_read(
+                                    parameter.name,
+                                    period.start,
+                                    subtracted_value,
+                                )
+                            values = values - subtracted_value
                         except:
                             raise ValueError(
                                 f"In the variable '{variable.name}', the 'subtracts' attribute is a list that contains a string '{subtracted_variable}' that does not match any variable or parameter."
@@ -2424,6 +2837,17 @@ class Simulation:
             raise SpiralError(message, variable)
 
     def invalidate_cache_entry(self, variable: str, period: Period) -> None:
+        """Delete the value of ``variable`` for ``period`` once the running
+        calculation ends (see :meth:`purge_cache_of_invalid_values`).
+
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`). Core's own handling of a spiral, which is
+        part of a calculation, still invalidates values there.
+        """
+        refuse_on_read_only(self, "invalidate_cache_entry")
+        self._invalidate_cache_entry(variable, period)
+
+    def _invalidate_cache_entry(self, variable: str, period: Period) -> None:
         invalidated_caches = getattr(self, "invalidated_caches", None)
         if invalidated_caches is None:
             self.invalidated_caches = {(variable, period)}
@@ -2437,7 +2861,7 @@ class Simulation:
         # for deletion from the cache once the calculation ends.
         count = 0
         for frame in reversed(self.tracer.stack):
-            self.invalidate_cache_entry(frame["name"], frame["period"])
+            self._invalidate_cache_entry(frame["name"], frame["period"])
             if frame["name"] == variable:
                 count += 1
                 if count > self.max_spiral_loops:
@@ -2507,7 +2931,11 @@ class Simulation:
         True
         >>> simulation.get_array('age', '2018-05') is None
         True
+
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`).
         """
+        refuse_on_read_only(self, "delete_arrays")
         holder = self.get_holder(variable)
         for branch_name in self._get_visible_branch_names():
             holder.delete_arrays(period, branch_name)
@@ -2538,9 +2966,13 @@ class Simulation:
         ``set_input`` on a branch drops what depends on the input by itself.
         Branches already created from this simulation keep their values.
 
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`).
+
         Returns:
             int: The number of arrays deleted.
         """
+        refuse_on_read_only(self, "drop_computed_arrays")
         # Recalculate rather than read macro-cache files written before.
         self.macro_cache_read = False
         for frame in _calculation_frames.get():
@@ -2629,7 +3061,11 @@ class Simulation:
         their values; and a value another simulation calculated from the
         branch and kept stays when the branch's input changes after that
         calculation ended.
+
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`); a branch of it takes inputs.
         """
+        refuse_on_read_only(self, "set_input")
         period = periods.period(period)
         if self.start_instant is None or self.start_instant > period.start:
             self.start_instant = period.start
@@ -2803,6 +3239,9 @@ class Simulation:
                 "tracer",
                 "branches",
                 "_fast_cache",
+                # A copy of a read-only simulation is not read-only.
+                "_read_only",
+                "_read_only_parameters",
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a
@@ -2966,6 +3405,12 @@ class Simulation:
         tax-benefit system or parameters are changed should call
         :meth:`drop_computed_arrays` before calculating.
 
+        On a read-only simulation (see :meth:`make_read_only`), a name it has
+        not registered gives a new branch every time, which is not kept in
+        ``branches``: nothing done through it stays in this simulation. The
+        branch is not read-only. A name registered before ``make_read_only``
+        gives that branch, as it is.
+
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".
             clone_system (bool, optional): Whether to clone the tax-benefit system. Use this if you're changing policy parameters. Defaults to False.
@@ -2990,7 +3435,8 @@ class Simulation:
         finally:
             request.pending = False
             _branch_clone.reset(token)
-        self.branches[name] = branch
+        if not self.read_only:
+            self.branches[name] = branch
         branch.branch_name = name
         branch.parent_branch = self
         branch._fixed_point_branch = True
@@ -3434,9 +3880,13 @@ class Simulation:
             seed (int, optional): The key used to seed the random number generator. Defaults to the dataset name.
             time_period (str, optional): Sample households based on their weight in this time period. Defaults to the default calculation period.
 
+        Raises ``ReadOnlySimulationError`` on a read-only simulation (see
+        :meth:`make_read_only`).
+
         Returns:
             Simulation: The quantized simulation.
         """
+        refuse_on_read_only(self, "subsample")
         default_calculation_period = self.default_calculation_period
         # Set default key if not provided
         if seed is None:
@@ -3645,6 +4095,8 @@ class Simulation:
             baseline.tracer = self.tracer
             baseline.tax_benefit_system = baseline_tax_benefit_system
             baseline._bind_to_tax_benefit_system()
+            # As in ``__init__``, the baseline keeps its own list.
+            baseline.input_variables = list(baseline.input_variables)
             baseline.baseline = None
             if getattr(self, "baseline", None) is not None:
                 self.baseline = baseline

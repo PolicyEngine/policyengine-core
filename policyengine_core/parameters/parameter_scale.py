@@ -53,6 +53,7 @@ class ParameterScale(AtInstantLike):
             bracket = parameters.ParameterScaleBracket(
                 name=bracket_name, data=bracket_data, file_path=file_path
             )
+            bracket.parent = self
             brackets.append(bracket)
         self.brackets: typing.List[parameters.ParameterScaleBracket] = brackets
         self.propagate_uprating()
@@ -116,13 +117,17 @@ class ParameterScale(AtInstantLike):
             self.parent.mark_as_modified()
 
     def clone(self) -> "ParameterScale":
+        """Copy this scale and its brackets, with no parent (see
+        ``ParameterNode.clone``)."""
         clone = commons.empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
+        clone.parent = None
 
         clone.brackets = [bracket.clone() for bracket in self.brackets]
         for bracket in clone.brackets:
             bracket.parent = clone
-        clone.metadata = copy.deepcopy(self.metadata)
+        # Own dict, shared values: see ParameterAtInstant.clone.
+        clone.metadata = copy.copy(self.metadata)
 
         return clone
 

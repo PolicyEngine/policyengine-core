@@ -16,6 +16,7 @@ from policyengine_core.errors import (
 )
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.simulations.simulation import Simulation
 from policyengine_core.simulations.helpers import (
     check_type,
@@ -173,6 +174,7 @@ class SimulationBuilder:
 
         This method uses :any:`build_from_entities` if entities are fully specified, or :any:`build_from_variables` if not.
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_dict")
 
         input_dict = self.explicit_singular_entities(tax_benefit_system, input_dict)
         if any(
@@ -186,10 +188,18 @@ class SimulationBuilder:
                 tax_benefit_system, input_dict, simulation
             )
 
+        # A subclass that replaces ``__init__`` has no record until an input is
+        # stored.
+        recorded_input_names = {
+            name
+            for name, _branch_name, _period in getattr(
+                simulation, "_user_input_keys", ()
+            )
+        }
         simulation.input_variables = [
-            variable.name
-            for variable in simulation.tax_benefit_system.variables.values()
-            if len(simulation.get_holder(variable.name).get_known_periods()) > 0
+            name
+            for name in simulation.tax_benefit_system.variables
+            if name in recorded_input_names
         ]
 
         return simulation
@@ -210,6 +220,7 @@ class SimulationBuilder:
             'households': {'household': {'parents': ['Javier']}}
             })
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
         input_dict = copy.deepcopy(input_dict)
 
         if simulation is None:
@@ -226,6 +237,14 @@ class SimulationBuilder:
             )
 
         check_type(input_dict, dict, ["error"])
+        input_dict = tax_benefit_system.preprocess_situation(
+            input_dict, self.default_period
+        )
+        if not isinstance(input_dict, dict):
+            raise TypeError(
+                f"{type(tax_benefit_system).__name__}.preprocess_situation must "
+                f"return a dict, not {type(input_dict).__name__}."
+            )
         axes = input_dict.pop("axes", None)
 
         unexpected_entities = [
@@ -307,6 +326,7 @@ class SimulationBuilder:
             {'salary': {'2016-10': 12000}}
             )
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_variables")
         count = _get_person_count(input_dict)
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
@@ -340,6 +360,7 @@ class SimulationBuilder:
             TypeError: if ``count`` is not an integer, as ``range(count)``
                 would.
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_default_simulation")
 
         # ``np.arange`` accepts 2.5 or 2.0, and the simulation then fails in
         # ``sum`` or ``calculate``; ``operator.index`` refuses what ``range``
@@ -693,6 +714,12 @@ class SimulationBuilder:
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
         # so that the months are set first and the years last.
+        # A read-only simulation's population is refused before anything in it
+        # changes (see ``Simulation.make_read_only``).
+        refuse_on_read_only(
+            getattr(population, "simulation", None),
+            "SimulationBuilder.finalize_variables_init",
+        )
         plural_key = population.entity.plural
         if plural_key in self.entity_counts:
             population.count = self.get_count(plural_key)

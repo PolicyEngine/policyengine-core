@@ -40,6 +40,7 @@ from policyengine_core.parameters import (
     ParameterNodeAtInstant,
     Parameter,
 )
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.parameters.operations.homogenize_parameters import (
     homogenize_parameter_structures,
 )
@@ -149,6 +150,28 @@ class TaxBenefitSystem:
     """A YAML filepath containing metadata describing the modelled policies."""
     _defined_for_checks_deferred: bool = False
     """Whether ``load_variable`` leaves ``defined_for`` checks to a later pass over every variable."""
+
+    def preprocess_situation(self, situation: dict, default_period=None) -> dict:
+        """Normalize entity-form input before the builder creates populations.
+
+        Country models can override this to fill missing entity definitions.
+        ``SimulationBuilder.build_from_entities`` passes a deep copy of the
+        caller's situation, with any ``axes`` still present, and its default
+        period as set (None, a string, an integer or a ``Period``). Through
+        ``build_from_dict`` and ``Simulation(situation=...)``, singular entity
+        aliases are already expanded; a direct ``build_from_entities`` call
+        passes the caller's keys as given. The hook runs before the builder
+        validates entities, so it may receive a situation with no persons.
+        Return a dict holding an entity-form situation for the builder's usual
+        validation. A ``Reform`` runs its country system's hook with the
+        reform as the system, so the hook sees reformed parameters and
+        variables. Only the country system's hook runs: a ``Reform`` subclass
+        that overrides this method is skipped when another reform wraps it,
+        and a hook set on the country system instance itself stays bound to
+        that instance, so it reads the baseline's values. Dataset and
+        variable-only inputs do not use this hook.
+        """
+        return situation
 
     def __init__(self, entities: Sequence[Entity] = None, reform=None) -> None:
         if entities is None:
@@ -813,7 +836,18 @@ class TaxBenefitSystem:
                         period=periods.period(time_period),
                     )
         else:
-            reform_parameters = modifier_function(self.parameters)
+            parameters = self.parameters
+            try:
+                reform_parameters = modifier_function(parameters)
+            finally:
+                # The modifier may have changed the tree in place without
+                # ``update`` (assigning ``values_list``, say), so count a
+                # change where ``mark_as_modified`` would (see
+                # ``ParameterNode._change_count``).
+                for counting_node in change_counting_nodes(parameters):
+                    counting_node._change_count = (
+                        getattr(counting_node, "_change_count", 0) + 1
+                    )
             if not isinstance(reform_parameters, ParameterNode):
                 return ValueError(
                     "modifier_function {} in module {} must return a ParameterNode".format(

@@ -19,6 +19,8 @@ class Parameter(AtInstantLike):
 
     Attributes:
         values_list: List of the values, in reverse chronological order.
+        interpolated: Whether :func:`interpolate_parameters` has filled in this
+            parameter's values.
 
 
     Args:
@@ -44,6 +46,10 @@ class Parameter(AtInstantLike):
             })
 
     """
+
+    # A class default rather than an ``__init__`` assignment, so a subclass that
+    # skips ``__init__`` and a tree pickled before this existed can read it.
+    interpolated: bool = False
 
     def __init__(self, name: str, data: dict, file_path: Optional[str] = None) -> None:
         self.name: str = name
@@ -121,10 +127,14 @@ class Parameter(AtInstantLike):
         return (self.name == other.name) and (self.values_list == other.values_list)
 
     def clone(self):
+        """Copy this parameter and its values, with no parent (see
+        ``ParameterNode.clone``)."""
         clone = empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
+        clone.parent = None
 
-        clone.metadata = copy.deepcopy(self.metadata)
+        # Own dict, shared values: see ParameterAtInstant.clone.
+        clone.metadata = copy.copy(self.metadata)
         clone.values_list = [
             parameter_at_instant.clone() for parameter_at_instant in self.values_list
         ]
@@ -207,7 +217,9 @@ class Parameter(AtInstantLike):
 
         self.values_list = new_values
 
-        self.parent.clear_parent_cache()
+        # A parameter cloned on its own has no parent (see ``clone``).
+        if getattr(self, "parent", None) is not None:
+            self.parent.clear_parent_cache()
 
         self.mark_as_modified()
 
@@ -215,7 +227,8 @@ class Parameter(AtInstantLike):
 
     def mark_as_modified(self):
         self.modified = True
-        self.parent.mark_as_modified()
+        if getattr(self, "parent", None) is not None:
+            self.parent.mark_as_modified()
 
     def get_descendants(self):
         return iter(())

@@ -3479,7 +3479,8 @@ class Simulation:
         branches holds it in ``branches`` only while the block runs: when the
         block ends, normally or by raising, the branch is removed, unless
         the block already removed it or put another branch under its name,
-        which then stays. A read-only simulation (see :meth:`make_read_only`)
+        which then stays. If making the branch fails, nothing is left under
+        its name. A read-only simulation (see :meth:`make_read_only`)
         never keeps it, so there is nothing to remove, and each block gets a
         new branch.
 
@@ -3508,8 +3509,8 @@ class Simulation:
             Simulation: The new branch.
 
         Raises:
-            ValueError: ``name`` is this simulation's branch name, or a
-                branch this simulation holds.
+            ValueError: ``name`` is this simulation's branch name, or the
+                name of a branch this simulation holds.
         """
         if name == self.branch_name:
             raise ValueError(
@@ -3523,7 +3524,14 @@ class Simulation:
                 "already holds a branch with that name, which the block would "
                 "change and remove."
             )
-        branch = self.get_branch(name, clone_system=clone_system)
+        try:
+            branch = self.get_branch(name, clone_system=clone_system)
+        except BaseException:
+            # The name was free before this call, so a branch now under it
+            # was registered by this call (by core, before an override of
+            # get_branch raised).
+            self.branches.pop(name, None)
+            raise
         try:
             yield branch
         finally:

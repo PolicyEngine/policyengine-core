@@ -20,6 +20,27 @@ the branch is created does not reach the branch, and what the branch stores
 does not reach the parent. A branch of a branch reads its own values first,
 then its parent's, then those of the simulation at the root.
 
+## Temporary branches
+
+A formula that needs a branch only while it calculates, and should leave
+nothing behind, uses `temporary_branch`:
+
+```python
+with simulation.temporary_branch("raised_earnings") as branch:
+    branch.set_input("employment_income", 2026, raised_earnings)
+    raised_net_income = branch.calculate("household_net_income", 2026)
+```
+
+The branch is made by `get_branch`, so it starts with everything described
+above. The simulation holds it in `branches` only while the block runs: when
+the block ends, normally or by raising, the branch is removed. A read-only
+simulation (see `make_read_only`) never keeps it, so each block gets a new
+branch and there is nothing to remove.
+
+The branch must be new: a name the simulation already holds, or its own
+branch name, raises `ValueError` before the block runs, because `get_branch`
+would return that branch or the simulation itself.
+
 ## Inputs set on a branch
 
 `set_input` on a branch stores the new value and drops every value the branch

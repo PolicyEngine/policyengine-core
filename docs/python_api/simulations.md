@@ -32,6 +32,8 @@ keeps values it does not hold yet.
   calculation raises `ReadOnlySimulationError` instead.
 - `get_branch` with a new name returns a branch that is not kept in `branches`
   and is not read-only itself.
+- `temporary_branch` gives a new branch for each `with` block and never keeps
+  it in `branches`.
 
 The method's docstring lists what is not detected.
 

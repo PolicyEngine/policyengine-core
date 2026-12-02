@@ -3468,7 +3468,7 @@ class Simulation:
         """Give a new branch for the length of a ``with`` block.
 
         For a formula that needs a changed copy of this simulation (raised
-        inputs, a neutralized variable) and should leave nothing behind::
+        inputs, for example) and should leave nothing behind::
 
             with simulation.temporary_branch("raised_earnings") as branch:
                 branch.set_input("earnings", period, raised_earnings)
@@ -3477,15 +3477,26 @@ class Simulation:
         The branch is made by :meth:`get_branch`, so it is part of this
         simulation as any other branch is. A simulation that keeps its
         branches holds it in ``branches`` only while the block runs: when the
-        block ends, normally or by raising, the branch is removed. A
-        read-only simulation (see :meth:`make_read_only`) never keeps it, so
-        there is nothing to remove, and each block gets a new branch.
+        block ends, normally or by raising, the branch is removed, unless
+        the block already removed it or put another branch under its name,
+        which then stays. A read-only simulation (see :meth:`make_read_only`)
+        never keeps it, so there is nothing to remove, and each block gets a
+        new branch.
 
-        The branch must be new. A name this simulation already holds in
-        ``branches``, or its own ``branch_name``, raises ``ValueError``
-        before anything changes: :meth:`get_branch` would return that
-        branch, or this simulation itself, which the block would then change
-        and remove.
+        Without ``clone_system`` the branch shares this simulation's
+        tax-benefit system, so a change to the system or its parameters made
+        through the branch (``neutralize_variable``, a parameter update)
+        changes this simulation too, and stays after the block. Pass
+        ``clone_system=True`` for such changes, and call
+        :meth:`drop_computed_arrays` on the branch before calculating, as
+        with :meth:`get_branch`.
+
+        A name this simulation already holds in ``branches``, or its own
+        ``branch_name``, raises ``ValueError`` before anything changes:
+        :meth:`get_branch` would return that branch, or this simulation
+        itself, which the block would then change and remove. Other names
+        are accepted, as by :meth:`get_branch`, including the branch name of
+        a simulation this one was branched from.
 
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".

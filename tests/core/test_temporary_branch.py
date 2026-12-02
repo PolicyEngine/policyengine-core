@@ -22,6 +22,9 @@ from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     Simulation,
 )
+from policyengine_core.country_template.entities import Person
+from policyengine_core.periods import MONTH
+from policyengine_core.variables import Variable
 
 PERIOD = "2022-01"
 SALARY = [4000.0, 2500.0]
@@ -172,3 +175,81 @@ def test_a_block_that_replaces_its_branch_keeps_the_replacement(simulation):
         replacement = simulation.get_branch("temporary")
         assert replacement is not branch
     assert simulation.branches["temporary"] is replacement
+
+
+SALARY_RISE = 1000.0
+
+
+class income_tax_after_a_salary_rise(Variable):
+    """Income tax if salary rose by SALARY_RISE, from a temporary branch."""
+
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+    label = "Income tax after a salary rise"
+
+    def formula(person, period, parameters):
+        simulation = person.simulation
+        raised_salary = person("salary", period) + SALARY_RISE
+        with simulation.temporary_branch("salary_rise") as branch:
+            branch.set_input("salary", period, raised_salary)
+            return branch.calculate("income_tax", period)
+
+
+@pytest.fixture(scope="module")
+def system_with_a_branching_formula():
+    """A system the tests in this module read but never change."""
+    system = CountryTaxBenefitSystem()
+    system.add_variable(income_tax_after_a_salary_rise)
+    return system
+
+
+@pytest.mark.parametrize("read_only", [False, True], ids=["plain", "read-only"])
+def test_a_formula_calculates_in_a_temporary_branch_and_keeps_its_result(
+    system_with_a_branching_formula, read_only
+):
+    raised_situation = {
+        "persons": {
+            name: {**person, "salary": {PERIOD: salary + SALARY_RISE}}
+            for (name, person), salary in zip(SITUATION["persons"].items(), SALARY)
+        },
+        "households": SITUATION["households"],
+    }
+    expected = Simulation(
+        tax_benefit_system=system_with_a_branching_formula,
+        situation=raised_situation,
+    ).calculate("income_tax", PERIOD)
+
+    simulation = Simulation(
+        tax_benefit_system=system_with_a_branching_formula, situation=SITUATION
+    )
+    if read_only:
+        simulation.make_read_only()
+    registered_before = dict(simulation.branches)
+    value = simulation.calculate("income_tax_after_a_salary_rise", PERIOD)
+
+    np.testing.assert_array_equal(value, expected)
+    assert simulation.branches == registered_before
+    held = simulation.get_holder("income_tax_after_a_salary_rise").get_array(PERIOD)
+    np.testing.assert_array_equal(held, expected)
+    np.testing.assert_array_equal(simulation.calculate("salary", PERIOD), SALARY)
+
+
+class SimulationWithABranchOverride(Simulation):
+    """Marks each branch its own ``get_branch`` returns, with the request."""
+
+    def get_branch(self, name="branch", clone_system=False):
+        branch = super().get_branch(name, clone_system)
+        branch.request_seen_by_the_override = (name, clone_system)
+        return branch
+
+
+def test_a_temporary_branch_is_made_by_the_simulations_own_get_branch(
+    shared_system,
+):
+    simulation = SimulationWithABranchOverride(
+        tax_benefit_system=shared_system, situation=SITUATION
+    )
+    with simulation.temporary_branch("temporary", clone_system=True) as branch:
+        assert branch.request_seen_by_the_override == ("temporary", True)
+    assert "temporary" not in simulation.branches

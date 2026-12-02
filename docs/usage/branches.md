@@ -33,13 +33,20 @@ with simulation.temporary_branch("raised_earnings") as branch:
 
 The branch is made by `get_branch`, so it starts with everything described
 above. The simulation holds it in `branches` only while the block runs: when
-the block ends, normally or by raising, the branch is removed. A read-only
+the block ends, normally or by raising, the branch is removed, unless the block
+already removed it or put another branch under its name. A read-only
 simulation (see `make_read_only`) never keeps it, so each block gets a new
 branch and there is nothing to remove.
 
-The branch must be new: a name the simulation already holds, or its own
-branch name, raises `ValueError` before the block runs, because `get_branch`
-would return that branch or the simulation itself.
+Without `clone_system=True` the branch shares the simulation's tax-benefit
+system, so a change to the system or its parameters made through the branch
+also changes the simulation, and stays after the block. Use
+`clone_system=True` for such changes, as described under "Dropping calculated
+values" below.
+
+A name the simulation already holds, or its own branch name, raises
+`ValueError` before the block runs, because `get_branch` would return that
+branch or the simulation itself.
 
 ## Inputs set on a branch
 

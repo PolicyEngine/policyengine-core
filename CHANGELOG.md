@@ -1,3 +1,10 @@
+## [3.40.0] - 2026-12-02
+
+### Added
+
+- Added `Simulation.temporary_branch`, a context manager that gives a new branch for one `with` block and removes it from `branches` when the block ends or raises; a read-only simulation never keeps it.
+
+
 ## [3.39.0] - 2026-12-01
 
 ### Added

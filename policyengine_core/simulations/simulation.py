@@ -1359,8 +1359,9 @@ class Simulation:
         ``Population.current_law`` (called without options) and
         :meth:`supplied_current_law_value` return a supplied value, not
         writable, without building the current-law copy, except where the
-        simulation holds an input for that variable and period (current law
-        then starts from that input, as a copy built from those inputs does).
+        simulation holds an input for that variable and period when the
+        values are supplied (current law then starts from that input, as a
+        copy built from those inputs does).
         A copy core builds
         starts from the supplied values as calculated values, so its branches
         do too; a simulation assigned to ``baseline`` is kept as it was given.
@@ -1404,9 +1405,19 @@ class Simulation:
                 "current-law copy is built, and this simulation has built it."
             )
         check_population(self, values)
-        self.__dict__["_supplied_current_law"] = prepare_supplied_values(
-            values, self._current_law_system()
-        )
+        system = self._current_law_system()
+        supplied = prepare_supplied_values(values, system)
+        # Where this simulation holds an input, current law starts from it, as
+        # a copy built from these inputs does: such a value is not used.
+        # Decided here, once, so every read in the run agrees, as they do
+        # without supplied values, whatever inputs are set later.
+        for variable_name, key in list(supplied.arrays):
+            variable = system.variables.get(variable_name)
+            if variable is not None and self._holds_input_for(
+                variable, key.to_period()
+            ):
+                del supplied.arrays[(variable_name, key)]
+        self.__dict__["_supplied_current_law"] = supplied
 
     def supplied_current_law_value(
         self, variable_name: str, period: Union[Period, str, None] = None
@@ -1417,8 +1428,9 @@ class Simulation:
         current law: it never builds the current-law copy. ``None`` when the
         simulation does not compare with current law, when no values were
         supplied (see :meth:`supply_current_law_values`), when they hold
-        nothing for that period, or when the simulation holds an input for
-        the variable and period. The array is not writable. The variable must
+        nothing for that period, or when the simulation held an input for the
+        variable and period when they were supplied. The array is not
+        writable. The variable must
         declare ``current_law_read = True``, as for ``Population.current_law``.
         A declared call, reported to the simulation's tracer.
         """
@@ -1438,11 +1450,7 @@ class Simulation:
     def _supplied_current_law_array(
         self, variable: Variable, period: Union[Period, str, None]
     ) -> Optional[ArrayLike]:
-        """The supplied value for a declared read, or ``None`` to calculate it.
-
-        ``None`` also where this simulation holds an input for the variable
-        and period: current law starts from that input, as the copy does.
-        """
+        """The supplied value for a declared read, or ``None`` to calculate it."""
         supplied = self._supplied_current_law
         if supplied is None:
             return None
@@ -1455,8 +1463,6 @@ class Simulation:
             self._drop_supplied_current_law(
                 "the simulation's population no longer matches them"
             )
-            return None
-        if self._holds_input_for(variable, period):
             return None
         return array
 

@@ -23,7 +23,7 @@ import dataclasses
 import json
 import logging
 import os
-import tempfile
+import uuid
 from importlib import metadata
 from pathlib import Path
 from types import MappingProxyType
@@ -201,7 +201,9 @@ class CurrentLawValues:
     def get(self, variable: str, period: Union[Period, str]) -> Optional[np.ndarray]:
         """The stored array for ``variable`` and ``period``, or ``None``.
 
-        An Enum value is given as positions (see ``enum_members``).
+        An Enum value is given as positions (see ``enum_members``). An eternal
+        variable's value is stored under the eternity period, so ask for it
+        with ``"eternity"``.
         """
         return self._arrays.get((variable, PeriodKey.from_period(period)))
 
@@ -225,12 +227,11 @@ class CurrentLawValues:
         """
         path = Path(path)
         # A file of its own beside ``path``, so writers to one path do not
-        # collide, and the move into place stays on one file system.
-        descriptor, temporary_name = tempfile.mkstemp(
-            dir=path.parent, prefix=f"{path.name}.", suffix=".partial"
-        )
-        os.close(descriptor)
-        temporary_path = Path(temporary_name)
+        # collide, and the move into place stays on one file system. Created
+        # with mode 0o666, so the process umask gives it the mode any new file
+        # gets; HDF5 keeps that mode when it writes the file.
+        temporary_path = path.with_name(f"{path.name}.{uuid.uuid4().hex}.partial")
+        os.close(os.open(temporary_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
         try:
             with h5py.File(temporary_path, "w") as file:
                 entities = []
@@ -267,9 +268,6 @@ class CurrentLawValues:
                     "arrays": entries,
                 }
                 file.attrs[MANIFEST_ATTRIBUTE] = json.dumps(manifest, sort_keys=True)
-            # ``mkstemp`` makes the file readable by its owner only; give it
-            # the mode a newly created file gets.
-            os.chmod(temporary_path, 0o666 & ~_current_umask())
             os.replace(temporary_path, path)
         finally:
             if temporary_path.exists():
@@ -329,12 +327,6 @@ class CurrentLawValues:
             source_run_id=manifest.get("source_run_id"),
             enum_members=enum_members,
         )
-
-
-def _current_umask() -> int:
-    umask = os.umask(0)
-    os.umask(umask)
-    return umask
 
 
 def _write_array(file: h5py.File, dataset: str, array: np.ndarray, name: str) -> str:

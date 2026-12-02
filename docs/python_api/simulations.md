@@ -77,7 +77,8 @@ simulation over the same population would otherwise calculate again
 
 - `export_current_law_values(simulation, period, source_run_id=None)`
   calculates every variable that declares `current_law_read = True`: a yearly
-  variable for the calculation year `period`, a monthly variable for each of
+  variable for the calculation year `period` (by default the simulation's
+  `default_calculation_period`), a monthly variable for each of
   its twelve months, an eternal variable once. It returns a `CurrentLawValues`
   holding those arrays, keyed by variable and `PeriodKey` (unit, first day,
   size), each entity's ID array, and `source_run_id`. Numbers, booleans,
@@ -105,7 +106,8 @@ While the simulation compares with current law, `population.current_law(...)`
 without options returns a supplied value, not writable, without building the
 current-law copy, and `simulation.supplied_current_law_value(variable, period)`
 returns it or `None` (a declared call); neither uses a supplied value where the
-simulation holds an input for that variable and period. A copy core builds
+simulation held an input for that variable and period when the values were
+supplied. A copy core builds
 starts from the supplied values as calculated values; a simulation assigned to
 `baseline` is kept as given. Supplied values are never inputs, so no uprating or
 carry-over starts from them.

@@ -12,12 +12,14 @@ that is built starts from them as calculated values, never as inputs.
 
 from __future__ import annotations
 
+import copy
 import datetime
 import functools
 import importlib
 import inspect
 import json
 import logging
+import pickle
 
 import h5py
 import numpy as np
@@ -694,3 +696,40 @@ def test_a_subsampled_reform_simulation_drops_its_supplied_values_and_logs_it(
             supplied.persons.current_law(variable, variable_period),
             without.persons.current_law(variable, variable_period),
         )
+
+
+def _result_or_error(action):
+    try:
+        return action(), None
+    except Exception as error:  # reported by the assertion that follows
+        return None, error
+
+
+def test_pickled_values_stay_equal_and_read_only():
+    exported = _exported()
+
+    restored, error = _result_or_error(lambda: pickle.loads(pickle.dumps(exported)))
+
+    assert error is None, f"pickling CurrentLawValues raised {error!r}"
+    assert restored.source_run_id == exported.source_run_id
+    assert dict(restored.enum_members) == dict(exported.enum_members)
+    assert set(restored.arrays) == set(exported.arrays)
+    for key, array in exported.arrays.items():
+        np.testing.assert_array_equal(restored.arrays[key], array)
+        assert not restored.arrays[key].flags.writeable
+    for entity_key, ids in exported.entity_ids.items():
+        np.testing.assert_array_equal(restored.entity_ids[entity_key], ids)
+        assert not restored.entity_ids[entity_key].flags.writeable
+
+
+def test_a_deep_copied_simulation_keeps_its_supplied_values():
+    simulation = _simulation(current_law_values=_exported())
+    expected = _simulation().persons.current_law("stored_tax_band", MONTH_PERIOD)
+
+    restored, error = _result_or_error(lambda: copy.deepcopy(simulation))
+
+    assert error is None, f"deep-copying the simulation raised {error!r}"
+    bands = restored.persons.current_law("stored_tax_band", MONTH_PERIOD)
+    _assert_same_values(bands, expected)
+    assert not bands.flags.writeable
+    assert "baseline" not in restored.branches

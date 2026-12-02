@@ -2,6 +2,21 @@
 
 `policyengine_core.errors` contains error definitions specific to simulations.
 
+## CurrentLawValuesMismatchError
+
+Raised by `Simulation.supply_current_law_values`, and so by
+`Simulation(..., current_law_values=...)`, when supplied current-law values do
+not fit the simulation: an entity's ID array differs from the saved one
+(`entity` names it), or a saved Enum value names a member the variable's Enum
+class lacks (`variable` names it).
+
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.current_law_values_mismatch_error.CurrentLawValuesMismatchError
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
 ## NANCreationError
     
 ```{eval-rst}

@@ -6,6 +6,11 @@ from .helpers import (
     check_type,
     transform_to_strict_syntax,
 )
+from .current_law_values import (
+    CurrentLawValues,
+    PeriodKey,
+    export_current_law_values,
+)
 from .microsimulation import Microsimulation
 from .simulation import Simulation
 from .simulation_builder import SimulationBuilder

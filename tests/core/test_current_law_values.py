@@ -19,7 +19,9 @@ import importlib
 import inspect
 import json
 import logging
+import os
 import pickle
+import stat
 
 import h5py
 import numpy as np
@@ -919,3 +921,40 @@ def test_add_and_divide_reads_go_to_the_copy_which_starts_from_the_supplied_mont
         ),
     )
     assert "baseline" in simulation.branches
+
+
+def _current_umask():
+    umask = os.umask(0)
+    os.umask(umask)
+    return umask
+
+
+def test_the_saved_file_has_the_mode_a_new_file_gets(tmp_path):
+    path = tmp_path / "values.h5"
+
+    _exported().save(path)
+
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o666 & ~_current_umask()
+    assert [item.name for item in tmp_path.iterdir()] == ["values.h5"]
+
+
+def test_a_population_replaced_directly_drops_the_values_before_filling_a_copy(caplog):
+    simulation = _simulation(current_law_values=_exported())
+    one_person = _simulation(reform=None, situation=_situation(person_names=("a",)))
+    # Replace the population the way build_from_populations does, without it.
+    simulation.populations = one_person.populations
+    simulation.link_to_entities_instances()
+    simulation.create_shortcuts()
+    simulation.persons = simulation.populations["person"]
+
+    with caplog.at_level(logging.WARNING, logger=VALUES_LOGGER):
+        copy, error = _result_or_error(simulation.current_law_simulation)
+
+    assert error is None, repr(error)
+    assert copy.persons.count == 1
+    assert (
+        simulation.supplied_current_law_value("stored_monthly_tax", MONTH_PERIOD)
+        is None
+    )
+    records = [record for record in caplog.records if record.name == VALUES_LOGGER]
+    assert len(records) == 1

@@ -253,3 +253,40 @@ def test_a_temporary_branch_is_made_by_the_simulations_own_get_branch(
     with simulation.temporary_branch("temporary", clone_system=True) as branch:
         assert branch.request_seen_by_the_override == ("temporary", True)
     assert "temporary" not in simulation.branches
+
+
+class FailureAfterTheBranchIsRegistered(Exception):
+    """Raised by a ``get_branch`` override after core registered the branch."""
+
+
+class SimulationWhoseBranchOverrideFails(Simulation):
+    """Its ``get_branch`` registers a branch through core, then raises."""
+
+    def get_branch(self, name="branch", clone_system=False):
+        super().get_branch(name, clone_system)
+        raise FailureAfterTheBranchIsRegistered()
+
+
+def test_a_branch_whose_creation_fails_after_registering_is_removed(shared_system):
+    simulation = SimulationWhoseBranchOverrideFails(
+        tax_benefit_system=shared_system, situation=SITUATION
+    )
+    registered_before = dict(simulation.branches)
+    block_ran = False
+    with pytest.raises(FailureAfterTheBranchIsRegistered):
+        with simulation.temporary_branch("temporary"):
+            block_ran = True
+    assert not block_ran
+    assert simulation.branches == registered_before
+
+
+def test_a_read_only_simulation_keeps_nothing_when_a_block_raises(simulation):
+    simulation.make_read_only()
+    registered_before = dict(simulation.branches)
+    with pytest.raises(FailureInsideTheBlock):
+        with simulation.temporary_branch("temporary") as branch:
+            branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
+            raise FailureInsideTheBlock()
+    assert simulation.branches == registered_before
+    with simulation.temporary_branch("temporary") as branch:
+        np.testing.assert_array_equal(branch.calculate("salary", PERIOD), SALARY)

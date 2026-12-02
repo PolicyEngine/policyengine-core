@@ -325,7 +325,7 @@ def test_export_save_load_and_supply_give_the_copys_values_for_every_registered_
     supplied = _simulation(current_law_values=loaded)
     calculated = _simulation()
     reads = _registered_reads()
-    assert len(reads) == 12 * 3 + 5  # three monthly, four yearly, one eternal
+    assert len(reads) == 12 * 3 + 6  # three monthly, five yearly, one eternal
 
     for entity_key, variable, variable_period in reads:
         expected = calculated.populations[entity_key].current_law(

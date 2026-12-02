@@ -23,6 +23,7 @@ import dataclasses
 import json
 import logging
 import os
+import tempfile
 from importlib import metadata
 from pathlib import Path
 from types import MappingProxyType
@@ -37,6 +38,8 @@ from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
     from policyengine_core.simulations.simulation import Simulation
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.variables import Variable
 
 LOGGER = logging.getLogger(__name__)
 """Logs what happens to supplied values, such as a subsample dropping them."""
@@ -98,6 +101,11 @@ ValueKey = Tuple[str, PeriodKey]
 """A stored value's key: the variable's name and its period."""
 
 
+def _enum_member_names(enum_class) -> Tuple[str, ...]:
+    """An Enum class's member names, in position order."""
+    return tuple(item.name for item in enum_class)
+
+
 def _read_only(array: np.ndarray) -> np.ndarray:
     array.flags.writeable = False
     return array
@@ -147,7 +155,7 @@ class CurrentLawValues:
                         f'The Enum value of "{variable}" has no Enum class, so its '
                         "member names are unknown; give them in enum_members."
                     )
-                members[variable] = tuple(item.name for item in array.possible_values)
+                members[variable] = _enum_member_names(array.possible_values)
             if variable in members:
                 array = np.asarray(array).astype(ENUM_ARRAY_DTYPE, copy=True)
             else:
@@ -216,7 +224,13 @@ class CurrentLawValues:
         never sees a part-written file.
         """
         path = Path(path)
-        temporary_path = path.with_name(f"{path.name}.partial")
+        # A file of its own beside ``path``, so writers to one path do not
+        # collide, and the move into place stays on one file system.
+        descriptor, temporary_name = tempfile.mkstemp(
+            dir=path.parent, prefix=f"{path.name}.", suffix=".partial"
+        )
+        os.close(descriptor)
+        temporary_path = Path(temporary_name)
         try:
             with h5py.File(temporary_path, "w") as file:
                 entities = []
@@ -429,7 +443,7 @@ def export_current_law_values(
                 values = variable.possible_values.encode(np.asarray(values))
             arrays[(name, PeriodKey.from_period(variable_period))] = values
         if is_enum:
-            enum_members[name] = tuple(item.name for item in variable.possible_values)
+            enum_members[name] = _enum_member_names(variable.possible_values)
     entity_ids = {
         key: np.asarray(population.ids)
         for key, population in simulation.populations.items()
@@ -463,13 +477,34 @@ class SuppliedCurrentLawValues:
         for array in self.arrays.values():
             _read_only(array)
 
-    def get(self, variable, period: Union[Period, str, None]) -> Optional[np.ndarray]:
-        """The supplied array for ``variable`` (a ``Variable``) and ``period``."""
+    def get(
+        self, variable: "Variable", period: Union[Period, str, None]
+    ) -> Optional[np.ndarray]:
+        """The supplied array for ``variable`` and ``period``, or ``None``."""
         if variable.definition_period == periods.ETERNITY:
             key = PeriodKey.from_period(periods.ETERNITY)
         else:
             key = PeriodKey.from_period(period)
         return self.arrays.get((variable.name, key))
+
+
+def _comparable_ids(ids: np.ndarray) -> np.ndarray:
+    """``ids`` with byte strings decoded, so they compare with text.
+
+    A saved file holds string IDs as UTF-8 text, and loads them as ``str``;
+    a population may hold them as bytes (as h5py reads fixed-length strings).
+    """
+    if ids.dtype.kind == "S":
+        return np.char.decode(ids, "utf-8")
+    if ids.dtype.kind == "O" and any(isinstance(value, bytes) for value in ids):
+        return np.array(
+            [
+                value.decode("utf-8") if isinstance(value, bytes) else value
+                for value in ids
+            ],
+            dtype=object,
+        )
+    return ids
 
 
 def _arrays_equal(first: np.ndarray, second: np.ndarray) -> bool:
@@ -506,8 +541,8 @@ def check_population(simulation: "Simulation", values: CurrentLawValues) -> None
                 f'"{entity_key}", which this simulation does not have.',
                 entity=entity_key,
             )
-        ids = np.asarray(populations[entity_key].ids)
-        expected = supplied_ids[entity_key]
+        ids = _comparable_ids(np.asarray(populations[entity_key].ids))
+        expected = _comparable_ids(supplied_ids[entity_key])
         if ids.shape == expected.shape and _arrays_equal(ids, expected):
             continue
         if ids.shape == expected.shape:
@@ -528,16 +563,19 @@ def check_population(simulation: "Simulation", values: CurrentLawValues) -> None
 
 
 def prepare_supplied_values(
-    values: CurrentLawValues, system
+    values: CurrentLawValues, system: "TaxBenefitSystem"
 ) -> SuppliedCurrentLawValues:
     """Ready ``values`` for a simulation whose current-law system is ``system``.
 
     Each Enum value becomes an ``EnumArray`` of the variable's Enum class in
     ``system``, mapped by member name, not writable. Raises
-    ``CurrentLawValuesMismatchError`` naming the variable when a saved member
-    name is not in that class, or when the variable is an Enum in one and not
-    the other. A variable ``system`` does not have is kept as it is: no
-    declared read can reach it.
+    ``CurrentLawValuesMismatchError`` naming the variable when an array's
+    length differs from its variable's entity's ID array (the variable moved
+    to another entity, for instance), when a saved member name is not in the
+    Enum class or a saved position is outside the saved names, or when the
+    variable is an Enum in one and not the other. A variable ``system`` does
+    not have is kept as it is: no declared read can reach it. Call it after
+    :func:`check_population`.
     """
     from policyengine_core.errors import CurrentLawValuesMismatchError
 
@@ -549,6 +587,16 @@ def prepare_supplied_values(
         if variable is None:
             arrays[(variable_name, key)] = array
             continue
+        entity_ids = values.entity_ids.get(variable.entity.key)
+        if entity_ids is None or len(array) != len(entity_ids):
+            raise CurrentLawValuesMismatchError(
+                f'The supplied value of "{variable_name}" for {key.unit} '
+                f"{key.start} has {len(array)} elements, but its entity "
+                f'"{variable.entity.key}" has '
+                f"{'no ID array' if entity_ids is None else f'{len(entity_ids)} IDs'} "
+                "in the values.",
+                variable=variable_name,
+            )
         is_enum = variable.value_type == Enum
         if is_enum != (saved_members is not None):
             raise CurrentLawValuesMismatchError(
@@ -574,6 +622,13 @@ def prepare_supplied_values(
                 )
                 lookups[variable_name] = (lookup, enum_class)
             lookup, enum_class = lookups[variable_name]
+            if array.size and (array.min() < 0 or array.max() >= len(lookup)):
+                raise CurrentLawValuesMismatchError(
+                    f'The supplied values of "{variable_name}" hold Enum positions '
+                    f"from {int(array.min())} to {int(array.max())}, outside the "
+                    f"{len(lookup)} member names saved with them.",
+                    variable=variable_name,
+                )
             array = _read_only(EnumArray(lookup[array], enum_class))
         arrays[(variable_name, key)] = array
     return SuppliedCurrentLawValues(values, arrays)

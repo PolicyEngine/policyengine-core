@@ -1347,30 +1347,52 @@ class Simulation:
 
         Core checks one thing: each entity's ID array must equal the one saved
         with the values, element by element, with the same entities on both
-        sides. It also maps each Enum value to the variable's Enum class in
-        the current-law system by member name. Either failing raises
-        ``CurrentLawValuesMismatchError``, naming the entity or the variable,
-        and leaves the simulation as it was. Every other check on where the
-        values came from (current law, dataset, year, model version and
-        settings) belongs to the caller.
+        sides. To build arrays it can read, it also maps each Enum value to
+        the variable's Enum class in the current-law system by member name,
+        and checks each array's length against its variable's entity. Any of
+        these failing raises ``CurrentLawValuesMismatchError``, naming the
+        entity or the variable, and leaves the simulation as it was. Every
+        other check on where the values came from (current law, dataset,
+        year, model version and settings) belongs to the caller.
 
         While the simulation compares with current law,
         ``Population.current_law`` (called without options) and
         :meth:`supplied_current_law_value` return a supplied value, not
-        writable, without building the current-law copy. A copy core builds
+        writable, without building the current-law copy, except where the
+        simulation holds an input for that variable and period (current law
+        then starts from the input, which the copy reads). A copy core builds
         starts from the supplied values as calculated values, so its branches
         do too; a simulation assigned to ``baseline`` is kept as it was given.
         A period or option not supplied is calculated by the copy. Supplied
         values are never inputs, so no uprating or carry-over starts from
-        them. Clones and branches keep them; :meth:`subsample` drops them and
-        logs that it did.
+        them.
 
-        Supplying values again replaces them. Raises ``ValueError`` once the
-        copy core builds exists, since it has calculated without them, and
+        They describe current law for the inputs the simulation holds when
+        they are supplied. Branches made with ``get_branch`` read them, as
+        they read the simulation's copy. A clone made before the copy is built
+        does not keep them: it builds its own copy from its own inputs, as a
+        clone does without them. A clone made once the copy exists keeps a
+        copy of that copy and the values. An input set afterwards on the
+        simulation (other than for a supplied variable and period), or on its
+        copy through the deprecated ``baseline`` alias, is not reflected in
+        them. :meth:`subsample` and :meth:`build_from_populations` drop them
+        and log a warning on the
+        ``policyengine_core.simulations.current_law_values`` logger.
+
+        Supplying values again replaces them for this simulation and the
+        branches made afterwards. Raises ``ValueError`` on a branch (supply
+        them to the simulation it was made from) and once the copy core
+        builds exists, since it has calculated without them, and
         ``ReadOnlySimulationError`` on a read-only simulation.
         """
         refuse_on_read_only(self, "supply_current_law_values")
         current_law = self._current_law_source()
+        if current_law.owner is not self:
+            raise ValueError(
+                "Current-law values are supplied to the simulation a branch was "
+                "made from, whose current-law copy the branch reads; this "
+                "simulation is a branch."
+            )
         if current_law.simulation is not None and not current_law.assigned:
             raise ValueError(
                 "Current-law values must be supplied before the simulation's "
@@ -1382,15 +1404,16 @@ class Simulation:
         )
 
     def supplied_current_law_value(
-        self, variable_name: str, period: Period = None
+        self, variable_name: str, period: Union[Period, str, None] = None
     ) -> Optional[ArrayLike]:
         """The supplied current-law value of ``variable_name``, or ``None``.
 
         For helpers that have a cheaper way to proceed than calculating
         current law: it never builds the current-law copy. ``None`` when the
         simulation does not compare with current law, when no values were
-        supplied (see :meth:`supply_current_law_values`), or when they hold
-        nothing for that period. The array is not writable. The variable must
+        supplied (see :meth:`supply_current_law_values`), when they hold
+        nothing for that period, or when the simulation holds an input for
+        the variable and period. The array is not writable. The variable must
         declare ``current_law_read = True``, as for ``Population.current_law``.
         A declared call, reported to the simulation's tracer.
         """
@@ -1408,12 +1431,56 @@ class Simulation:
         return self._supplied_current_law_array(variable, period)
 
     def _supplied_current_law_array(
-        self, variable: Variable, period: Period
+        self, variable: Variable, period: Union[Period, str, None]
     ) -> Optional[ArrayLike]:
+        """The supplied value for a declared read, or ``None`` to calculate it.
+
+        ``None`` also where this simulation holds an input for the variable
+        and period: current law starts from that input, as the copy does.
+        """
         supplied = self._supplied_current_law
         if supplied is None:
             return None
-        return supplied.get(variable, period)
+        array = supplied.get(variable, period)
+        if array is None:
+            return None
+        population = self.populations.get(variable.entity.key)
+        if population is None or population.count != len(array):
+            # The population changed some way that did not drop them.
+            self._drop_supplied_current_law(
+                "the simulation's population no longer matches them"
+            )
+            return None
+        if self._holds_input_for(variable, period):
+            return None
+        return array
+
+    def _holds_input_for(
+        self, variable: Variable, period: Union[Period, str, None]
+    ) -> bool:
+        if variable.name not in self.tax_benefit_system.variables:
+            return False
+        if variable.definition_period == ETERNITY:
+            period = periods.period(ETERNITY)
+        else:
+            period = periods.period(period)
+        holder = self.get_holder(variable.name)
+        return period in holder.get_input_periods(self.branch_name)
+
+    def _drop_supplied_current_law(self, reason: str) -> None:
+        """Stop using supplied current-law values, and log why."""
+        supplied = self._supplied_current_law
+        if supplied is None:
+            return
+        self.__dict__["_supplied_current_law"] = None
+        source_run_id = supplied.values.source_run_id
+        current_law_values_logger.warning(
+            "Dropped the current-law values supplied from simulation run %s, "
+            "because %s; the current-law copy calculates them when a read needs "
+            "them.",
+            "(no id given)" if source_run_id is None else source_run_id,
+            reason,
+        )
 
     def _declared_current_law_variable(self, variable_name: str, call: str) -> Variable:
         """``variable_name`` in the current-law system, if it declares reads.
@@ -1446,8 +1513,10 @@ class Simulation:
         for (variable_name, key), array in supplied.arrays.items():
             if variable_name not in variables:
                 continue
+            # A copy of the array: the copy is writable until a declared call
+            # makes it read-only (see ``baseline``), and its values with it.
             copy.get_holder(variable_name).put_in_cache(
-                array, key.to_period(), copy.branch_name, derived=True
+                array.copy(), key.to_period(), copy.branch_name, derived=True
             )
 
     @property
@@ -1721,6 +1790,9 @@ class Simulation:
             populations (Dict[str, Population]): A dictionary of populations, indexed by entity key.
         """
         refuse_on_read_only(self, "build_from_populations")
+        # Values supplied for the population being replaced do not describe
+        # the new one.
+        self._drop_supplied_current_law("the simulation's population was rebuilt")
         self.populations = populations
         self.link_to_entities_instances()
         self.create_shortcuts()
@@ -3811,6 +3883,13 @@ class Simulation:
             new.__dict__["_current_law"] = current_law.for_clone(
                 self, new, debug, trace
             )
+        new_current_law = new.__dict__["_current_law"]
+        if new_current_law is not current_law and new_current_law.simulation is None:
+            # The clone builds its own copy from its own inputs when it needs
+            # one, so an input set on the clone reaches it; values supplied for
+            # this simulation's inputs would not. ``get_branch`` gives a branch
+            # this simulation's values back.
+            new.__dict__["_supplied_current_law"] = None
 
         return new
 
@@ -3898,8 +3977,10 @@ class Simulation:
         finally:
             request.pending = False
             _branch_clone.reset(token)
-        # The branch reads this simulation's current-law copy (see ``clone``).
+        # The branch reads this simulation's current-law copy (see ``clone``),
+        # and the values supplied for it.
         branch.__dict__["_current_law"] = self._current_law_source()
+        branch.__dict__["_supplied_current_law"] = self._supplied_current_law
         if not self.read_only:
             self.branches[name] = branch
         branch.branch_name = name
@@ -4362,17 +4443,6 @@ class Simulation:
             Simulation: The quantized simulation.
         """
         refuse_on_read_only(self, "subsample")
-        supplied = self._supplied_current_law
-        if supplied is not None:
-            # Saved for the whole population, they no longer match its IDs.
-            self.__dict__["_supplied_current_law"] = None
-            source_run_id = supplied.values.source_run_id
-            current_law_values_logger.warning(
-                "Subsampling dropped the current-law values supplied from "
-                "simulation run %s; the current-law copy calculates them on the "
-                "subsample when a read needs them.",
-                "(no id given)" if source_run_id is None else source_run_id,
-            )
         default_calculation_period = self.default_calculation_period
         # Set default key if not provided
         if seed is None:
@@ -4538,6 +4608,9 @@ class Simulation:
 
         df = subset_df
 
+        # Supplied current-law values were saved for the whole population and
+        # no longer match its IDs.
+        self._drop_supplied_current_law("the simulation was subsampled")
         # Rebuilding replaces storage, its input record, and store history.
         self.dataset = Dataset.from_dataframe(df, self.dataset.time_period)
         self._store_history = StoreHistory()

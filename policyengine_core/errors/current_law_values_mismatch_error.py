@@ -7,11 +7,12 @@ class CurrentLawValuesMismatchError(ValueError):
     Raised by ``Simulation.supply_current_law_values`` (and so by
     ``Simulation(..., current_law_values=...)``) when an entity's ID array
     differs from the one saved with the values, element by element, or an
-    entity is in one and not the other (``entity`` names it); or when a saved
-    Enum value names a member the variable's Enum class in the current-law
-    system does not have, or the variable is an Enum in one and not the other
-    (``variable`` names it). Callers that pair simulation runs catch it and
-    run without the values.
+    entity is in one and not the other (``entity`` names it); or when an
+    array's length differs from its variable's entity's ID array, a saved
+    Enum value names a member, or holds a position, the variable's Enum class
+    in the current-law system does not have, or the variable is an Enum in
+    one and not the other (``variable`` names it). Callers that pair
+    simulation runs catch it and run without the values.
     """
 
     def __init__(

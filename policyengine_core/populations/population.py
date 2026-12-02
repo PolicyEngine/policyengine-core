@@ -204,7 +204,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         A value supplied to the simulation (see
         ``Simulation.supply_current_law_values``) for that variable and period
         is returned, not writable, without building the copy, when no
-        ``options`` are given.
+        ``options`` are given and the simulation holds no input for that
+        variable and period.
 
         Example, for a variable ``income_tax`` declaring
         ``current_law_read = True``:

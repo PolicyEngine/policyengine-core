@@ -267,6 +267,9 @@ class CurrentLawValues:
                     "arrays": entries,
                 }
                 file.attrs[MANIFEST_ATTRIBUTE] = json.dumps(manifest, sort_keys=True)
+            # ``mkstemp`` makes the file readable by its owner only; give it
+            # the mode a newly created file gets.
+            os.chmod(temporary_path, 0o666 & ~_current_umask())
             os.replace(temporary_path, path)
         finally:
             if temporary_path.exists():
@@ -326,6 +329,12 @@ class CurrentLawValues:
             source_run_id=manifest.get("source_run_id"),
             enum_members=enum_members,
         )
+
+
+def _current_umask() -> int:
+    umask = os.umask(0)
+    os.umask(umask)
+    return umask
 
 
 def _write_array(file: h5py.File, dataset: str, array: np.ndarray, name: str) -> str:

@@ -876,7 +876,7 @@ def test_supplying_values_to_a_branch_is_refused():
     exported = _exported()
     branch = _simulation().get_branch("scratch")
 
-    with pytest.raises(ValueError, match="branch"):
+    with pytest.raises(ValueError, match="branched from"):
         branch.supply_current_law_values(exported)
 
 

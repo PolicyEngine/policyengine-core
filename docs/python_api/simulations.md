@@ -113,11 +113,14 @@ carry-over starts from them.
 The values describe current law for the inputs the simulation holds when they
 are supplied. Branches made with `get_branch` read them. A clone made before the
 copy is built does not keep them and builds its own copy from its own inputs; a
-clone made once the copy exists keeps a copy of it and the values. Inputs set
-later on the simulation, or on its copy through `baseline`, are not reflected in
-them. `subsample` and `build_from_populations` drop them and log a warning on
-the `policyengine_core.simulations.current_law_values` logger. Supplying values
-to a branch, or once the copy core builds exists, raises `ValueError`.
+clone made once the copy exists keeps a copy of it and the values; a deep copy
+or pickle keeps them with its inputs. Inputs set later on the simulation, or on
+its copy through `baseline`, are not reflected in them. `subsample` and
+`build_from_populations` drop them and log a warning on the
+`policyengine_core.simulations.current_law_values` logger, as does a read or a
+copy built after the population changed some other way. Supplying values to a
+branch (or a clone of one), or once the copy core builds exists, raises
+`ValueError`.
 
 ## Microsimulation
 

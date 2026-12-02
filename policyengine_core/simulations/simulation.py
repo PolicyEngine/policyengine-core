@@ -1360,7 +1360,8 @@ class Simulation:
         :meth:`supplied_current_law_value` return a supplied value, not
         writable, without building the current-law copy, except where the
         simulation holds an input for that variable and period (current law
-        then starts from the input, which the copy reads). A copy core builds
+        then starts from that input, as a copy built from those inputs does).
+        A copy core builds
         starts from the supplied values as calculated values, so its branches
         do too; a simulation assigned to ``baseline`` is kept as it was given.
         A period or option not supplied is calculated by the copy. Supplied
@@ -1375,13 +1376,17 @@ class Simulation:
         copy of that copy and the values. An input set afterwards on the
         simulation (other than for a supplied variable and period), or on its
         copy through the deprecated ``baseline`` alias, is not reflected in
-        them. :meth:`subsample` and :meth:`build_from_populations` drop them
+        them. A deep copy or pickle of the simulation keeps them, with its
+        inputs. :meth:`subsample` and :meth:`build_from_populations` drop them
         and log a warning on the
-        ``policyengine_core.simulations.current_law_values`` logger.
+        ``policyengine_core.simulations.current_law_values`` logger, as does a
+        read or a copy built after the population changed some other way.
 
         Supplying values again replaces them for this simulation and the
-        branches made afterwards. Raises ``ValueError`` on a branch (supply
-        them to the simulation it was made from) and once the copy core
+        branches made afterwards. Raises ``ValueError`` on a simulation that
+        reads another simulation's current-law copy (a branch, or a clone of
+        one: supply them to the simulation the branch was made from) and once
+        the copy core
         builds exists, since it has calculated without them, and
         ``ReadOnlySimulationError`` on a read-only simulation.
         """
@@ -1389,9 +1394,9 @@ class Simulation:
         current_law = self._current_law_source()
         if current_law.owner is not self:
             raise ValueError(
-                "Current-law values are supplied to the simulation a branch was "
-                "made from, whose current-law copy the branch reads; this "
-                "simulation is a branch."
+                "This simulation reads the current-law copy of the simulation "
+                "it was branched from (it is a branch, or a clone of one); "
+                "supply current-law values to that simulation."
             )
         if current_law.simulation is not None and not current_law.assigned:
             raise ValueError(
@@ -1510,9 +1515,22 @@ class Simulation:
         if supplied is None:
             return
         variables = copy.tax_benefit_system.variables
-        for (variable_name, key), array in supplied.arrays.items():
-            if variable_name not in variables:
-                continue
+        seeds = [
+            (variables[variable_name], key, array)
+            for (variable_name, key), array in supplied.arrays.items()
+            if variable_name in variables
+        ]
+        if any(
+            len(array) != copy.populations[variable.entity.key].count
+            for variable, key, array in seeds
+        ):
+            # The population changed some way that did not drop them.
+            self._drop_supplied_current_law(
+                "the simulation's population no longer matches them"
+            )
+            return
+        for variable, key, array in seeds:
+            variable_name = variable.name
             # A copy of the array: the copy is writable until a declared call
             # makes it read-only (see ``baseline``), and its values with it.
             copy.get_holder(variable_name).put_in_cache(

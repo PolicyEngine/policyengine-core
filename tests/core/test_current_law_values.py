@@ -568,19 +568,22 @@ def test_an_enum_member_the_current_class_lacks_is_refused_naming_the_variable()
     assert "MEDIUM" in str(raised.value)
 
 
-def test_clones_and_branches_keep_the_supplied_values():
+def test_branches_and_clones_made_with_the_copy_keep_the_supplied_values():
     simulation = _simulation(current_law_values=_exported())
     expected = _simulation().persons.current_law("stored_monthly_tax", MONTH_PERIOD)
 
-    clone = simulation.clone()
     branch = simulation.get_branch("scratch")
-
-    for reader in (clone, branch):
-        np.testing.assert_array_equal(
-            reader.persons.current_law("stored_monthly_tax", MONTH_PERIOD), expected
-        )
+    np.testing.assert_array_equal(
+        branch.persons.current_law("stored_monthly_tax", MONTH_PERIOD), expected
+    )
     assert "baseline" not in simulation.branches
-    assert "baseline" not in clone.branches
+    # A clone made once the copy exists keeps a copy of that copy, and the
+    # values it started from.
+    simulation.current_law_simulation()
+    clone = simulation.clone()
+    np.testing.assert_array_equal(
+        clone.supplied_current_law_value("stored_monthly_tax", MONTH_PERIOD), expected
+    )
 
 
 def test_supplying_is_refused_once_the_copy_is_built():
@@ -733,3 +736,186 @@ def test_a_deep_copied_simulation_keeps_its_supplied_values():
     _assert_same_values(bands, expected)
     assert not bands.flags.writeable
     assert "baseline" not in restored.branches
+
+
+NEW_SALARIES = [100000.0, 10000.0]
+
+
+def test_a_clone_made_before_the_copy_is_built_reads_current_law_of_its_own_inputs():
+    simulation = _simulation(current_law_values=_exported())
+
+    clone = simulation.clone()
+    clone.delete_arrays("salary")
+    clone.set_input("salary", YEAR_PERIOD, NEW_SALARIES)
+
+    without_values = _simulation()
+    without_values.delete_arrays("salary")
+    without_values.set_input("salary", YEAR_PERIOD, NEW_SALARIES)
+    expected = without_values.persons.current_law("stored_tax_thousands", YEAR_PERIOD)
+    np.testing.assert_array_equal(expected, [15, 1])
+    np.testing.assert_array_equal(
+        clone.persons.current_law("stored_tax_thousands", YEAR_PERIOD), expected
+    )
+    assert clone.supplied_current_law_value("stored_tax_thousands", YEAR_PERIOD) is None
+    # The simulation cloned keeps its values.
+    np.testing.assert_array_equal(
+        simulation.persons.current_law("stored_tax_thousands", YEAR_PERIOD), [7, 4]
+    )
+    assert "baseline" not in simulation.branches
+
+
+def test_a_declared_read_of_a_variable_holding_an_input_reads_the_input():
+    simulation = _simulation(current_law_values=_exported())
+
+    simulation.set_input("stored_tax_thousands", YEAR_PERIOD, [99, 98])
+
+    np.testing.assert_array_equal(
+        simulation.persons.current_law("stored_tax_thousands", YEAR_PERIOD), [99, 98]
+    )
+    assert (
+        simulation.supplied_current_law_value("stored_tax_thousands", YEAR_PERIOD)
+        is None
+    )
+    # Other supplied values still answer without building the copy.
+    copies_before = "baseline" in simulation.branches
+    simulation.persons.current_law("stored_monthly_tax", MONTH_PERIOD)
+    assert ("baseline" in simulation.branches) == copies_before
+
+
+def test_a_rebuilt_population_drops_the_supplied_values_and_logs_it(caplog):
+    simulation = _simulation(current_law_values=_exported())
+    one_person = _simulation(reform=None, situation=_situation(person_names=("a",)))
+
+    with caplog.at_level(logging.WARNING, logger=VALUES_LOGGER):
+        simulation.build_from_populations(one_person.populations)
+
+    assert simulation.persons.count == 1
+    assert (
+        simulation.supplied_current_law_value("stored_monthly_tax", MONTH_PERIOD)
+        is None
+    )
+    records = [record for record in caplog.records if record.name == VALUES_LOGGER]
+    assert len(records) == 1
+    assert SOURCE_RUN_ID in records[0].getMessage()
+
+
+@pytest.mark.parametrize("positions", [[0, 5], [0, -1]], ids=["too-high", "negative"])
+def test_an_enum_position_outside_the_saved_members_is_refused(positions):
+    module = _values_module()
+    exported = _exported()
+    band_key = ("stored_tax_band", module.PeriodKey.from_period(period(MONTH_PERIOD)))
+    arrays = dict(exported.arrays)
+    arrays[band_key] = np.array(positions, dtype=np.int16)
+    damaged = module.CurrentLawValues(
+        arrays=arrays,
+        entity_ids=exported.entity_ids,
+        source_run_id=exported.source_run_id,
+        enum_members=exported.enum_members,
+    )
+
+    _, error = _result_or_error(lambda: _simulation(current_law_values=damaged))
+
+    assert isinstance(error, errors.CurrentLawValuesMismatchError), repr(error)
+    assert error.variable == "stored_tax_band"
+
+
+def test_an_array_whose_length_differs_from_its_entity_is_refused():
+    module = _values_module()
+    exported = _exported()
+    month_key = (
+        "stored_monthly_tax",
+        module.PeriodKey.from_period(period(MONTH_PERIOD)),
+    )
+    arrays = dict(exported.arrays)
+    arrays[month_key] = np.array([1.0, 2.0, 3.0], dtype=np.float32)
+    damaged = module.CurrentLawValues(
+        arrays=arrays,
+        entity_ids=exported.entity_ids,
+        source_run_id=exported.source_run_id,
+        enum_members=exported.enum_members,
+    )
+
+    _, error = _result_or_error(lambda: _simulation(current_law_values=damaged))
+
+    assert isinstance(error, errors.CurrentLawValuesMismatchError), repr(error)
+    assert error.variable == "stored_monthly_tax"
+
+
+def _with_byte_string_ids(simulation):
+    for population in simulation.populations.values():
+        population.ids = np.char.encode(np.asarray(population.ids).astype(str), "utf-8")
+    return simulation
+
+
+def test_byte_string_ids_are_accepted_after_save_and_load(tmp_path):
+    module = _values_module()
+    path = tmp_path / "values.h5"
+    current_law = _with_byte_string_ids(_simulation(reform=None))
+    module.export_current_law_values(current_law, YEAR_PERIOD).save(path)
+    loaded = module.CurrentLawValues.load(path)
+    simulation = _with_byte_string_ids(_simulation())
+
+    _, error = _result_or_error(lambda: simulation.supply_current_law_values(loaded))
+
+    assert error is None, repr(error)
+
+
+def test_a_copy_built_through_the_baseline_alias_hands_out_writable_values():
+    simulation = _simulation(current_law_values=_exported())
+    expected = _simulation().persons.current_law("stored_monthly_tax", MONTH_PERIOD)
+
+    values = simulation.baseline.calculate("stored_monthly_tax", MONTH_PERIOD)
+
+    np.testing.assert_array_equal(values, expected)
+    assert values.flags.writeable
+
+
+def test_supplying_values_to_a_branch_is_refused():
+    exported = _exported()
+    branch = _simulation().get_branch("scratch")
+
+    with pytest.raises(ValueError, match="branch"):
+        branch.supply_current_law_values(exported)
+
+
+def test_a_failed_subsample_keeps_the_supplied_values(caplog):
+    simulation = _simulation(current_law_values=_exported())
+
+    with caplog.at_level(logging.WARNING, logger=VALUES_LOGGER):
+        # A simulation built from a situation has no dataset to subsample.
+        with pytest.raises(AttributeError):
+            simulation.subsample(n=1)
+
+    assert (
+        simulation.supplied_current_law_value("stored_monthly_tax", MONTH_PERIOD)
+        is not None
+    )
+    assert not [record for record in caplog.records if record.name == VALUES_LOGGER]
+
+
+def test_a_simulation_assigned_to_baseline_is_not_filled():
+    simulation = _simulation(current_law_values=_exported())
+    assigned = _simulation(reform=None)
+    simulation.baseline = assigned
+    expected = _simulation().persons.current_law("stored_monthly_tax", MONTH_PERIOD)
+
+    np.testing.assert_array_equal(
+        simulation.persons.current_law("stored_monthly_tax", MONTH_PERIOD), expected
+    )
+    holder = assigned.get_holder("stored_monthly_tax")
+    assert holder.get_array(period(MONTH_PERIOD)) is None
+
+
+def test_add_and_divide_reads_go_to_the_copy_which_starts_from_the_supplied_months():
+    simulation = _simulation(current_law_values=_exported())
+    calculated = _simulation()
+
+    np.testing.assert_array_equal(
+        simulation.persons.current_law(
+            "stored_monthly_tax", YEAR_PERIOD, options=["add"]
+        ),
+        calculated.persons.current_law(
+            "stored_monthly_tax", YEAR_PERIOD, options=["add"]
+        ),
+    )
+    assert "baseline" in simulation.branches

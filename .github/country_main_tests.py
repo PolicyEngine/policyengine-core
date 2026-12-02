@@ -20,9 +20,11 @@ JUnit report: first with the Core release on PyPI, then with this checkout.
   the release in a file this Core cannot collect. A break does not fail the
   job, since a Core change can need a policyengine-us fix after its release.
   The job fails only when the comparison cannot be trusted: a run wrote no
-  report or no tests, or a test that passed with the release did not run for
-  another reason. A test that fails with both Cores is a warning:
-  policyengine-us main or an earlier Core release broke it.
+  report, the release's run collected no tests, this Core's run recorded
+  none, or a test that passed with the release did not run for another
+  reason. A test that fails with both Cores is a warning: policyengine-us
+  main or an earlier Core release broke it. So is a test that passed with
+  the release and is skipped with this Core, since its coverage is lost.
 - `report RESULT` puts compare's result on the PR: a neutral check that
   lists the breaks, or a successful one when there are none, and one comment
   that lists them, updated on each run.
@@ -122,6 +124,19 @@ def outcomes(report):
     return results
 
 
+def is_collection_error(case):
+    return any(
+        child.tag == "error" and child.get("message") == "collection failure"
+        for child in case
+    )
+
+
+def collected_any(report):
+    """Whether a JUnit report has a test entry, not only collection errors."""
+    cases = ElementTree.parse(report).getroot().iter("testcase")
+    return any(not is_collection_error(case) for case in cases)
+
+
 def collection_errors(report):
     """The modules a JUnit report could not collect, as dotted paths.
 
@@ -130,10 +145,7 @@ def collection_errors(report):
     """
     modules = set()
     for case in ElementTree.parse(report).getroot().iter("testcase"):
-        if any(
-            child.tag == "error" and child.get("message") == "collection failure"
-            for child in case
-        ):
+        if is_collection_error(case):
             parts = (case.get("classname", ""), case.get("name", ""))
             modules.add(".".join(part for part in parts if part))
     return modules
@@ -156,6 +168,7 @@ def compare(released, candidate, uncollected=(), lost=()):
     - uncollected: passed with the release; this Core cannot collect its file.
     - missing: passed with the release but did not run with this Core, for
       no reason the reports show.
+    - skipped: passed with the release and is skipped with this Core.
     - unsure: fails with this Core in a module the release could not
       collect, so the release has no result to compare.
     - both: fails with both Cores.
@@ -164,6 +177,7 @@ def compare(released, candidate, uncollected=(), lost=()):
         "broken": [],
         "uncollected": [],
         "missing": [],
+        "skipped": [],
         "unsure": [],
         "both": [],
     }
@@ -177,9 +191,13 @@ def compare(released, candidate, uncollected=(), lost=()):
         else:
             result["broken"].append(test)
     for test, outcome in sorted(released.items()):
-        if outcome == "passed" and test not in candidate:
+        if outcome != "passed":
+            continue
+        if test not in candidate:
             key = "uncollected" if in_modules(test, lost) else "missing"
             result[key].append(test)
+        elif candidate[test] == "skipped":
+            result["skipped"].append(test)
     return result
 
 
@@ -203,6 +221,7 @@ def summary(released, candidate, result):
         "broken": "**This Core breaks {}:**",
         "uncollected": "**Passed with the Core release; this Core cannot collect their file: {}**",
         "missing": "**Passed with the Core release but did not run with this Core: {}**",
+        "skipped": "Passed with the Core release; skipped with this Core: {}",
         "unsure": "Failing with this Core in files the Core release could not collect: {}",
         "both": "Failing with both Cores: {}",
     }
@@ -226,6 +245,12 @@ def run_compare(released_report, candidate_report, summary_path=None, json_path=
         if not Path(report).exists():
             print(f"::error::{name}'s run wrote no JUnit report.")
             return 1
+    if not collected_any(released_report):
+        print(
+            "::error::The Core release's run collected no tests, so there is "
+            "nothing to compare this Core with."
+        )
+        return 1
     released = outcomes(released_report)
     candidate = outcomes(candidate_report)
     if not candidate:
@@ -246,6 +271,10 @@ def run_compare(released_report, candidate_report, summary_path=None, json_path=
         )
     for test in result["broken"] + result["uncollected"]:
         print(f"::warning::This Core breaks {test}")
+    for test in result["skipped"]:
+        print(
+            f"::warning::Passed with the Core release; skipped with this Core: {test}"
+        )
     for test in result["missing"]:
         print(f"::error::Passed with the Core release but did not run: {test}")
     text = summary(released, candidate, result)

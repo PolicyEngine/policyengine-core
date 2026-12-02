@@ -180,9 +180,10 @@ jobs:
         run: python ../core/.github/country_main_tests.py run ../selected.txt ../candidate.xml
       # A test this Core breaks is a warning here and a neutral check on the
       # PR, since the change may be intended; a comparison that cannot be
-      # trusted fails the job.
+      # trusted fails the job. The job summary keeps the full result, which
+      # PRs from forks cannot post.
       - name: Compare the two runs
-        run: python core/.github/country_main_tests.py compare released.xml candidate.xml --json result.json
+        run: python core/.github/country_main_tests.py compare released.xml candidate.xml --summary "$GITHUB_STEP_SUMMARY" --json result.json
       - name: Report the result on the PR
         env:
           GITHUB_TOKEN: ${{ github.token }}

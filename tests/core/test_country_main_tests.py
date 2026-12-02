@@ -65,6 +65,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
         "t::c": "skipped",
         "t::gone": "passed",
         "t::skipped_gone": "skipped",
+        "t::f": "passed",
         "::m.test_x": "failed",  # m/test_x.py did not collect
         "n.test_z::test_w": "passed",
     }
@@ -74,6 +75,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
         "t::c": "failed",  # skipped before, fails now
         "t::d": "failed",  # absent before, such as a new collection error
         "t::e": "passed",
+        "t::f": "skipped",  # passed before, skipped now
         "m.test_x::test_y": "failed",  # no release result to compare
         "::n.test_z": "failed",  # this Core cannot collect n/test_z.py
     }
@@ -81,6 +83,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
         "broken": ["::n.test_z", "t::a", "t::c", "t::d"],
         "uncollected": ["n.test_z::test_w"],
         "missing": ["t::gone"],
+        "skipped": ["t::f"],
         "unsure": ["m.test_x::test_y"],
         "both": ["t::b"],
     }
@@ -112,7 +115,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
             [("t", "a", "passed"), ("t", "b", "passed")],
             [("t", "a", "passed"), ("t", "b", "skipped")],
             0,
-            "With this Core: 1 passed, 0 failed, 1 skipped",
+            "Passed with the Core release; skipped with this Core: 1\n- `t::b`",
         ),
         (
             [("t", "a", "passed"), ("t", "b", "passed")],
@@ -150,19 +153,26 @@ def test_compare_sorts_this_cores_failures_and_absences():
             0,
             "::warning::Fails with both Cores: ::t.test_b",
         ),
+        (
+            [("", "t.test_b", "uncollected")],
+            [("", "t.test_b", "uncollected")],
+            1,
+            "::error::The Core release's run collected no tests",
+        ),
     ],
     ids=[
         "broken",
         "this-core-could-not-collect",
         "fails-with-both",
         "passes",
-        "skipped",
+        "newly-skipped",
         "missing",
         "no-tests",
         "no-release-report",
         "no-report",
         "release-could-not-collect",
         "neither-could-collect",
+        "release-collected-nothing",
     ],
 )
 def test_compare_fails_only_when_the_comparison_cannot_be_trusted(
@@ -407,8 +417,11 @@ def test_the_job_runs_the_release_then_this_core_and_compares_them():
     assert "--reinstall-package policyengine-core ../core" in install
     assert "assert url.startswith('file://')" in install
     assert "uv pip check --python .venv/bin/python" in install
+    # The job summary has the full result, as the PR comment and the warning
+    # without write access say.
     assert steps["Compare the two runs"]["run"].endswith(
-        "compare released.xml candidate.xml --json result.json"
+        'compare released.xml candidate.xml --summary "$GITHUB_STEP_SUMMARY" '
+        "--json result.json"
     )
     # The result goes on the PR's head commit as a check, and as a comment.
     report = steps["Report the result on the PR"]

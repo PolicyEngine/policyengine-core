@@ -257,6 +257,30 @@ the branch is created does not reach the branch, and what the branch stores
 does not reach the parent. A branch of a branch reads its own values first,
 then its parent’s, then those of the simulation at the root.</p>
 </section>
+<section id="temporary-branches">
+<h2>Temporary branches<a class="headerlink" href="#temporary-branches" title="Permalink to this heading">#</a></h2>
+<p>A formula that needs a branch only while it calculates, and should leave
+nothing behind, uses <code class="docutils literal notranslate"><span class="pre">temporary_branch</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">"raised_earnings"</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
+    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">"employment_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
+    <span class="n">raised_net_income</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The branch is made by <code class="docutils literal notranslate"><span class="pre">get_branch</span></code>, so it starts with everything described
+above. The simulation holds it in <code class="docutils literal notranslate"><span class="pre">branches</span></code> only while the block runs: when
+the block ends, normally or by raising, the branch is removed, unless the block
+already removed it or put another branch under its name. A read-only
+simulation (see <code class="docutils literal notranslate"><span class="pre">make_read_only</span></code>) never keeps it, so each block gets a new
+branch and there is nothing to remove.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">clone_system=True</span></code> the branch shares the simulation’s tax-benefit
+system, so a change to the system or its parameters made through the branch
+also changes the simulation, and stays after the block. Use
+<code class="docutils literal notranslate"><span class="pre">clone_system=True</span></code> for such changes, as described under “Dropping calculated
+values” below.</p>
+<p>A name the simulation already holds, or its own branch name, raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before the block runs, because <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> would return that
+branch or the simulation itself.</p>
+</section>
 <section id="inputs-set-on-a-branch">
 <h2>Inputs set on a branch<a class="headerlink" href="#inputs-set-on-a-branch" title="Permalink to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">set_input</span></code> on a branch stores the new value and drops every value the branch
@@ -618,6 +642,7 @@ branch after changing its policy:</p>
             <ul>
 <li><a class="reference internal" href="#">Branches</a><ul>
 <li><a class="reference internal" href="#what-a-branch-starts-with">What a branch starts with</a></li>
+<li><a class="reference internal" href="#temporary-branches">Temporary branches</a></li>
 <li><a class="reference internal" href="#inputs-set-on-a-branch">Inputs set on a branch</a><ul>
 <li><a class="reference internal" href="#why-this-is-sound">Why this is sound</a></li>
 </ul>

@@ -952,6 +952,58 @@ of the instance. Assigning it on a read-only simulation raises
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.temporary_branch">
+<span class="sig-name descname"><span class="pre">temporary_branch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'branch'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clone_system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.temporary_branch" title="Permalink to this definition">#</a></dt>
+<dd><p>Give a new branch for the length of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block.</p>
+<p>For a formula that needs a changed copy of this simulation (raised
+inputs, for example) and should leave nothing behind:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">"raised_earnings"</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
+    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">"earnings"</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
+    <span class="n">raised</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"net_income"</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The branch is made by <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, so it is part of this
+simulation as any other branch is. A simulation that keeps its
+branches holds it in <code class="docutils literal notranslate"><span class="pre">branches</span></code> only while the block runs: when the
+block ends, normally or by raising, the branch is removed, unless
+the block already removed it or put another branch under its name,
+which then stays. If making the branch fails, nothing is left under
+its name. A read-only simulation (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>)
+never keeps it, so there is nothing to remove, and each block gets a
+new branch.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">clone_system</span></code> the branch shares this simulation’s
+tax-benefit system, so a change to the system or its parameters made
+through the branch (<code class="docutils literal notranslate"><span class="pre">neutralize_variable</span></code>, a parameter update)
+changes this simulation too, and stays after the block. Pass
+<code class="docutils literal notranslate"><span class="pre">clone_system=True</span></code> for such changes, and call
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.drop_computed_arrays" title="policyengine_core.simulations.simulation.Simulation.drop_computed_arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">drop_computed_arrays()</span></code></a> on the branch before calculating, as
+with <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>.</p>
+<p>A name this simulation already holds in <code class="docutils literal notranslate"><span class="pre">branches</span></code>, or its own
+<code class="docutils literal notranslate"><span class="pre">branch_name</span></code>, raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before anything changes:
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> would return that branch, or this simulation
+itself, which the block would then change and remove. Other names
+are accepted, as by <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, including the branch name of
+a simulation this one was branched from.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em><em>, </em><em>optional</em>) – Name of the branch. Defaults to “branch”.</p></li>
+<li><p><strong>clone_system</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether the branch gets its own
+copy of the tax-benefit system, as in <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>.
+Defaults to False.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Yields<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>Simulation</em> – The new branch.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">name</span></code> is this simulation’s branch name, or the
+    name of a branch this simulation holds.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.to_input_dataframe">
 <span class="sig-name descname"><span class="pre">to_input_dataframe</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">include_computed_variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DataFrame</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.to_input_dataframe" title="Permalink to this definition">#</a></dt>
 <dd><p>Exports a DataFrame that can be loaded back into a new Simulation.</p>
@@ -1028,6 +1080,10 @@ simulations may share the parameter tree; the read-only simulation’s next
 calculation raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> instead.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">get_branch</span></code> with a new name returns a branch that is not kept in <code class="docutils literal notranslate"><span class="pre">branches</span></code>
 and is not read-only itself.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">temporary_branch</span></code> gives a new branch for each <code class="docutils literal notranslate"><span class="pre">with</span></code> block and never keeps
+it in <code class="docutils literal notranslate"><span class="pre">branches</span></code>. As on any simulation, it refuses the simulation’s own branch
+name and the name of a branch it holds (one registered before
+<code class="docutils literal notranslate"><span class="pre">make_read_only</span></code>).</p></li>
 </ul>
 <p>The method’s docstring lists what is not detected.</p>
 </section>
@@ -1739,6 +1795,58 @@ This also supports structural variables whose IDs have formulas.</p>
 property takes precedence over, so <code class="docutils literal notranslate"><span class="pre">clone</span></code> copies it with the rest
 of the instance. Assigning it on a read-only simulation raises
 <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.temporary_branch">
+<span class="sig-name descname"><span class="pre">temporary_branch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'branch'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clone_system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.temporary_branch" title="Permalink to this definition">#</a></dt>
+<dd><p>Give a new branch for the length of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block.</p>
+<p>For a formula that needs a changed copy of this simulation (raised
+inputs, for example) and should leave nothing behind:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">"raised_earnings"</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
+    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">"earnings"</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
+    <span class="n">raised</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"net_income"</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The branch is made by <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, so it is part of this
+simulation as any other branch is. A simulation that keeps its
+branches holds it in <code class="docutils literal notranslate"><span class="pre">branches</span></code> only while the block runs: when the
+block ends, normally or by raising, the branch is removed, unless
+the block already removed it or put another branch under its name,
+which then stays. If making the branch fails, nothing is left under
+its name. A read-only simulation (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>)
+never keeps it, so there is nothing to remove, and each block gets a
+new branch.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">clone_system</span></code> the branch shares this simulation’s
+tax-benefit system, so a change to the system or its parameters made
+through the branch (<code class="docutils literal notranslate"><span class="pre">neutralize_variable</span></code>, a parameter update)
+changes this simulation too, and stays after the block. Pass
+<code class="docutils literal notranslate"><span class="pre">clone_system=True</span></code> for such changes, and call
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.drop_computed_arrays" title="policyengine_core.simulations.microsimulation.Microsimulation.drop_computed_arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">drop_computed_arrays()</span></code></a> on the branch before calculating, as
+with <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>.</p>
+<p>A name this simulation already holds in <code class="docutils literal notranslate"><span class="pre">branches</span></code>, or its own
+<code class="docutils literal notranslate"><span class="pre">branch_name</span></code>, raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before anything changes:
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> would return that branch, or this simulation
+itself, which the block would then change and remove. Other names
+are accepted, as by <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, including the branch name of
+a simulation this one was branched from.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> (<em>str</em><em>, </em><em>optional</em>) – Name of the branch. Defaults to “branch”.</p></li>
+<li><p><strong>clone_system</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether the branch gets its own
+copy of the tax-benefit system, as in <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>.
+Defaults to False.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Yields<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>Simulation</em> – The new branch.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">name</span></code> is this simulation’s branch name, or the
+    name of a branch this simulation holds.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">

@@ -31,9 +31,6 @@ if TYPE_CHECKING:
 
 from policyengine_core.variables import Variable
 
-# TEST ONLY (do not merge): a new module-level name, as Core 3.33.13 added.
-_ID_OFFSET = 0
-
 
 def group_positions(
     group_ids: ArrayLike, persons_group_ids: ArrayLike, entity_key: str = "group"
@@ -368,7 +365,7 @@ class SimulationBuilder:
         # ``np.arange`` accepts 2.5 or 2.0, and the simulation then fails in
         # ``sum`` or ``calculate``; ``operator.index`` refuses what ``range``
         # refuses.
-        id_count = operator.index(count) + _ID_OFFSET
+        id_count = operator.index(count)
         if simulation is None:
             simulation = Simulation(
                 tax_benefit_system=tax_benefit_system,

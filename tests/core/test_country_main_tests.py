@@ -33,6 +33,7 @@ def junit(path, cases):
             "error": '<error message="teardown"/>',
             "skipped": '<skipped message="skip"/>',
             "uncollected": '<error message="collection failure"/>',
+            "module-skipped": '<skipped message="collection skipped"/>',
         }[outcome]
         body += f'<testcase classname="{classname}" name="{name}">{child}</testcase>'
     path.write_text(f"<testsuites><testsuite>{body}</testsuite></testsuites>")
@@ -118,6 +119,12 @@ def test_compare_sorts_this_cores_failures_and_absences():
             "Passed with the Core release; skipped with this Core: 1\n- `t::b`",
         ),
         (
+            [("t.test_b", "test_y", "passed"), ("t.test_a", "test_x", "passed")],
+            [("", "t.test_b", "module-skipped"), ("t.test_a", "test_x", "passed")],
+            0,
+            "skipped with this Core: 1\n- `t.test_b::test_y`",
+        ),
+        (
             [("t", "a", "passed"), ("t", "b", "passed")],
             [("t", "a", "passed")],
             1,
@@ -154,8 +161,8 @@ def test_compare_sorts_this_cores_failures_and_absences():
             "::warning::Fails with both Cores: ::t.test_b",
         ),
         (
-            [("", "t.test_b", "uncollected")],
-            [("", "t.test_b", "uncollected")],
+            [("", "t.test_b", "uncollected"), ("", "t.test_c", "module-skipped")],
+            [("", "t.test_b", "uncollected"), ("", "t.test_c", "module-skipped")],
             1,
             "::error::The Core release's run collected no tests",
         ),
@@ -166,6 +173,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
         "fails-with-both",
         "passes",
         "newly-skipped",
+        "this-core-skipped-the-file",
         "missing",
         "no-tests",
         "no-release-report",
@@ -346,7 +354,9 @@ def test_run_fails_unless_pytest_ran_every_test(
     # pytest writes its report even when it stops early.
     assert (tmp_path / "report.xml").exists()
     if "test_broken.py" in files:
-        assert country.collection_errors("report.xml") == {"test_broken"}
+        assert country.collection_entries("report.xml", country.COLLECTION_FAILURE) == {
+            "test_broken"
+        }
         assert country.outcomes("report.xml")["test_ok::test_ok"] == "passed"
 
 

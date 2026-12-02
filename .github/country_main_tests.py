@@ -124,28 +124,31 @@ def outcomes(report):
     return results
 
 
-def is_collection_error(case):
-    return any(
-        child.tag == "error" and child.get("message") == "collection failure"
-        for child in case
-    )
+# pytest's JUnit report records a module it could not collect, or one that
+# skipped itself while being collected, as one entry whose name is the module
+# and whose class name is empty. Neither entry is a test.
+COLLECTION_FAILURE = ("error", "collection failure")
+COLLECTION_SKIP = ("skipped", "collection skipped")
+
+
+def records(case, kind):
+    tag, message = kind
+    return any(child.tag == tag and child.get("message") == message for child in case)
 
 
 def collected_any(report):
-    """Whether a JUnit report has a test entry, not only collection errors."""
-    cases = ElementTree.parse(report).getroot().iter("testcase")
-    return any(not is_collection_error(case) for case in cases)
+    """Whether a JUnit report records a test, not only collection entries."""
+    return any(
+        not records(case, COLLECTION_FAILURE) and not records(case, COLLECTION_SKIP)
+        for case in ElementTree.parse(report).getroot().iter("testcase")
+    )
 
 
-def collection_errors(report):
-    """The modules a JUnit report could not collect, as dotted paths.
-
-    pytest records a module's collection error as one entry whose name is
-    the module and whose class name is empty.
-    """
+def collection_entries(report, kind):
+    """The modules a JUnit report records as a collection failure or skip."""
     modules = set()
     for case in ElementTree.parse(report).getroot().iter("testcase"):
-        if is_collection_error(case):
+        if records(case, kind):
             parts = (case.get("classname", ""), case.get("name", ""))
             modules.add(".".join(part for part in parts if part))
     return modules
@@ -158,11 +161,11 @@ def in_modules(test, modules):
     )
 
 
-def compare(released, candidate, uncollected=(), lost=()):
+def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
     """Sort this Core's failures and absences against the release's results.
 
     `uncollected` and `lost` are the modules the release and this Core could
-    not collect.
+    not collect; `skipped_modules`, those this Core skipped while collecting.
 
     - broken: fails with this Core but did not fail with the release.
     - uncollected: passed with the release; this Core cannot collect its file.
@@ -193,11 +196,15 @@ def compare(released, candidate, uncollected=(), lost=()):
     for test, outcome in sorted(released.items()):
         if outcome != "passed":
             continue
-        if test not in candidate:
-            key = "uncollected" if in_modules(test, lost) else "missing"
-            result[key].append(test)
-        elif candidate[test] == "skipped":
+        if test in candidate:
+            if candidate[test] == "skipped":
+                result["skipped"].append(test)
+        elif in_modules(test, lost):
+            result["uncollected"].append(test)
+        elif in_modules(test, skipped_modules):
             result["skipped"].append(test)
+        else:
+            result["missing"].append(test)
     return result
 
 
@@ -259,8 +266,9 @@ def run_compare(released_report, candidate_report, summary_path=None, json_path=
     result = compare(
         released,
         candidate,
-        collection_errors(released_report),
-        collection_errors(candidate_report),
+        collection_entries(released_report, COLLECTION_FAILURE),
+        collection_entries(candidate_report, COLLECTION_FAILURE),
+        collection_entries(candidate_report, COLLECTION_SKIP),
     )
     for test in result["both"]:
         print(f"::warning::Fails with both Cores: {test}")

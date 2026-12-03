@@ -240,6 +240,33 @@
           <section class="tex2jax_ignore mathjax_ignore" id="errors">
 <h1>Errors<a class="headerlink" href="#errors" title="Permalink to this heading">#</a></h1>
 <p><code class="docutils literal notranslate"><span class="pre">policyengine_core.errors</span></code> contains error definitions specific to simulations.</p>
+<section id="currentlawvaluesmismatcherror">
+<h2>CurrentLawValuesMismatchError<a class="headerlink" href="#currentlawvaluesmismatcherror" title="Permalink to this heading">#</a></h2>
+<p>Raised by <code class="docutils literal notranslate"><span class="pre">Simulation.supply_current_law_values</span></code>, and so by
+<code class="docutils literal notranslate"><span class="pre">Simulation(...,</span> <span class="pre">current_law_values=...)</span></code>, when supplied current-law values do
+not fit the simulation. <code class="docutils literal notranslate"><span class="pre">entity</span></code> names the entity whose ID array differs from
+the saved one, or that is in one and not the other. <code class="docutils literal notranslate"><span class="pre">variable</span></code> names the
+variable whose array length differs from its entity’s ID array, whose saved
+Enum value names a member, or holds a position, the variable’s Enum class in
+the current-law system does not have, or that is an Enum in one and not the
+other.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.errors.current_law_values_mismatch_error.CurrentLawValuesMismatchError">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.errors.current_law_values_mismatch_error.</span></span><span class="sig-name descname"><span class="pre">CurrentLawValuesMismatchError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">message</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/errors/current_law_values_mismatch_error.html#CurrentLawValuesMismatchError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.errors.current_law_values_mismatch_error.CurrentLawValuesMismatchError" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></p>
+<p>Supplied current-law values do not fit the simulation given them.</p>
+<p>Raised by <code class="docutils literal notranslate"><span class="pre">Simulation.supply_current_law_values</span></code> (and so by
+<code class="docutils literal notranslate"><span class="pre">Simulation(...,</span> <span class="pre">current_law_values=...)</span></code>) when an entity’s ID array
+differs from the one saved with the values, element by element, or an
+entity is in one and not the other (<code class="docutils literal notranslate"><span class="pre">entity</span></code> names it); or when an
+array’s length differs from its variable’s entity’s ID array, a saved
+Enum value names a member, or holds a position, the variable’s Enum class
+in the current-law system does not have, or the variable is an Enum in
+one and not the other (<code class="docutils literal notranslate"><span class="pre">variable</span></code> names it). Callers that pair
+simulation runs catch it and run without the values.</p>
+</dd></dl>
+
+</section>
 <section id="nancreationerror">
 <h2>NANCreationError<a class="headerlink" href="#nancreationerror" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
@@ -430,6 +457,7 @@ values a simulation may need.</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Errors</a><ul>
+<li><a class="reference internal" href="#currentlawvaluesmismatcherror">CurrentLawValuesMismatchError</a></li>
 <li><a class="reference internal" href="#nancreationerror">NANCreationError</a></li>
 <li><a class="reference internal" href="#parameternotfounderror">ParameterNotFoundError</a></li>
 <li><a class="reference internal" href="#parameterparsingerror">ParameterParsingError</a></li>

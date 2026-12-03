@@ -73,6 +73,61 @@ simulation to it makes that simulation the copy, kept as it is given;
 assigning `None` stops the comparison. Assigning it on a read-only simulation
 raises `ReadOnlySimulationError`.
 
+### Stored current-law values
+
+A simulation without a reform can save the current-law values a reform
+simulation over the same population would otherwise calculate again
+(`policyengine_core.simulations.current_law_values`):
+
+- `export_current_law_values(simulation, period, source_run_id=None)`
+  calculates every variable that declares `current_law_read = True`: a yearly
+  variable for the calculation year `period` (by default the simulation's
+  `default_calculation_period`), a monthly variable for each of
+  its twelve months, an eternal variable once. It returns a `CurrentLawValues`
+  holding those arrays, keyed by variable and `PeriodKey` (unit, first day,
+  size), each entity's ID array, and `source_run_id`. Numbers, booleans,
+  dates, strings and Enum values are kept; an Enum value as positions with its
+  member names. It refuses a simulation that compares with current law.
+- `values.save(path)` writes one HDF5 file. Its root attribute `manifest` is a
+  JSON manifest naming the format (`FORMAT_NAME`) and its version
+  (`FORMAT_VERSION`), the core version that wrote it, `source_run_id`, and
+  each dataset with its variable, period and dtype. `CurrentLawValues.load(path)`
+  reads it back, refusing another format or a newer version, and ignoring
+  groups the manifest does not list.
+
+A simulation takes them with `Simulation(..., current_law_values=values)`, or
+with `simulation.supply_current_law_values(values)` once its population is in
+place (for a caller that builds the population after construction, or a
+simulation that does not run core's constructor). Core checks only that each
+entity's ID array equals the saved one, element by element. To build arrays it
+can read, it also maps each Enum value to the variable's Enum class in the
+current-law system by member name and checks each array's length against its
+variable's entity. Any of these failing raises `CurrentLawValuesMismatchError`,
+naming the entity or the variable. Every other check on where the values came
+from belongs to the caller.
+
+While the simulation compares with current law, `population.current_law(...)`
+without options returns a supplied value, not writable, without building the
+current-law copy, and `simulation.supplied_current_law_value(variable, period)`
+returns it or `None` (a declared call); neither uses a supplied value where the
+simulation held an input for that variable and period when the values were
+supplied. A copy core builds
+starts from the supplied values as calculated values; a simulation assigned to
+`baseline` is kept as given. Supplied values are never inputs, so no uprating or
+carry-over starts from them.
+
+The values describe current law for the inputs the simulation holds when they
+are supplied. Branches made with `get_branch` read them. A clone made before the
+copy is built does not keep them and builds its own copy from its own inputs; a
+clone made once the copy exists keeps a copy of it and the values; a deep copy
+or pickle keeps them with its inputs. Inputs set later on the simulation, or on
+its copy through `baseline`, are not reflected in them. `subsample` and
+`build_from_populations` drop them and log a warning on the
+`policyengine_core.simulations.current_law_values` logger, as does a read or a
+copy built after the population changed some other way. Supplying values to a
+branch (or a clone of one), or once the copy core builds exists, raises
+`ValueError`.
+
 ## Microsimulation
 
 ```{eval-rst}

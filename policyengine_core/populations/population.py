@@ -201,6 +201,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         ``UndeclaredCurrentLawReadError``. Each call is reported to the
         simulation's tracer, with the variable and period.
 
+        A value supplied to the simulation (see
+        ``Simulation.supply_current_law_values``) for that variable and period
+        is returned, not writable, without building the copy, when no
+        ``options`` are given and the simulation held no input for that
+        variable and period when the values were supplied.
+
         Example, for a variable ``income_tax`` declaring
         ``current_law_read = True``:
 
@@ -213,25 +219,21 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         a read-only simulation stores: a formula that writes into what it
         read must copy it first.
         """
-        from policyengine_core.errors import UndeclaredCurrentLawReadError
-
         # Before anything is built, so a missing period names the caller.
         self.check_period_validity(variable_name, period)
         simulation = self.simulation
-        variable = simulation._current_law_system().get_variable(
-            variable_name, check_existence=True
+        variable = simulation._declared_current_law_variable(
+            variable_name, "current_law"
         )
-        if not variable.current_law_read:
-            raise UndeclaredCurrentLawReadError(
-                f'The variable "{variable_name}" does not declare '
-                "current_law_read = True, so formulas may not read its "
-                "current-law value with current_law(). Declare it on the "
-                "variable."
-            )
         simulation._report_current_law_call("current_law", variable_name, period)
         source = simulation._current_law_source()
         if not source.compares:
             return self(variable_name, period, options)
+        if not options and variable.entity.key == self.entity.key:
+            # A supplied value, without building the copy.
+            supplied = simulation._supplied_current_law_array(variable, period)
+            if supplied is not None:
+                return supplied
         current_law_simulation = source.get(make_read_only=True)
         return current_law_simulation.populations[self.entity.key](
             variable_name, period, options

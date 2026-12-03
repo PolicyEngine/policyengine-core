@@ -497,9 +497,9 @@ def test_test_jobs_report_every_test_for_compare_to_judge():
         # run left out.
         assert step["continue-on-error"] is True
         assert "--continue-on-collection-errors" in step["env"]["PYTEST_ADDOPTS"]
-    assert steps_of("PolicyEngineUSRest")[tests["PolicyEngineUSRest"]]["run"].endswith(
-        "rest_python_shards.py run --report-dir ../candidate"
-    )
+    # The step's block scalar ends with a newline.
+    rest = steps_of("PolicyEngineUSRest")[tests["PolicyEngineUSRest"]]["run"]
+    assert rest.rstrip().endswith("rest_python_shards.py run --report-dir ../candidate")
     assert (
         steps_of("PolicyEngineUSMicrosimulation")["Run the microsimulation tests"][
             "run"

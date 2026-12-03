@@ -1,3 +1,14 @@
+## [3.41.0] - 2026-12-03
+
+### Added
+
+- Added declared current-law reads: `Population.current_law` for variables that set `current_law_read = True`, `Simulation.compares_with_current_law`, `Simulation.current_law_system` and `Simulation.current_law_simulation()`, each reported to the tracer through `record_current_law_call`.
+
+### Changed
+
+- A reform simulation no longer branches its current-law copy while it is constructed: the copy is built from the inputs held when first needed, without calculated values, and the first declared current-law call makes it read-only; `Simulation.baseline` is deprecated and assigning it replaces the copy.
+
+
 ## [3.40.1] - 2026-12-02
 
 ### Changed

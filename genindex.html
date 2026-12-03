@@ -321,10 +321,10 @@
   <h2>B</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
-        <li><a href="python_api/simulations.html#policyengine_core.simulations.microsimulation.Microsimulation.baseline">baseline (policyengine_core.simulations.microsimulation.Microsimulation attribute)</a>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.microsimulation.Microsimulation.baseline">baseline (policyengine_core.simulations.microsimulation.Microsimulation property)</a>
 
         <ul>
-          <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation.Simulation.baseline">(policyengine_core.simulations.simulation.Simulation attribute)</a>
+          <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation.Simulation.baseline">(policyengine_core.simulations.simulation.Simulation property)</a>
 </li>
         </ul></li>
         <li><a href="python_api/taxscales.html#policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale.bracket_indices">bracket_indices() (policyengine_core.taxscales.abstract_rate_tax_scale.AbstractRateTaxScale method)</a>
@@ -435,8 +435,6 @@
 </li>
         <li><a href="python_api/variables.html#policyengine_core.variables.variable.Variable.check_uprating_value_type">check_uprating_value_type() (policyengine_core.variables.variable.Variable method)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python_api/entities.html#policyengine_core.entities.entity.Entity.check_variable_defined_for_entity">check_variable_defined_for_entity() (policyengine_core.entities.entity.Entity method)</a>
 </li>
         <li><a href="python_api/parameters.html#policyengine_core.parameters.parameter_node.ParameterNode.clear_parent_cache">clear_parent_cache() (policyengine_core.parameters.parameter_node.ParameterNode method)</a>
@@ -445,6 +443,8 @@
           <li><a href="python_api/parameters.html#policyengine_core.parameters.parameter_scale.ParameterScale.clear_parent_cache">(policyengine_core.parameters.parameter_scale.ParameterScale method)</a>
 </li>
         </ul></li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python_api/data_storage.html#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.clone">clone() (policyengine_core.data_storage.in_memory_storage.InMemoryStorage method)</a>
 
         <ul>
@@ -471,6 +471,12 @@
           <li><a href="python_api/variables.html#policyengine_core.variables.variable.Variable.clone">(policyengine_core.variables.variable.Variable method)</a>
 </li>
         </ul></li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.microsimulation.Microsimulation.compares_with_current_law">compares_with_current_law (policyengine_core.simulations.microsimulation.Microsimulation property)</a>
+
+        <ul>
+          <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation.Simulation.compares_with_current_law">(policyengine_core.simulations.simulation.Simulation property)</a>
+</li>
+        </ul></li>
         <li><a href="python_api/tracers.html#policyengine_core.tracers.computation_log.ComputationLog">ComputationLog (class in policyengine_core.tracers.computation_log)</a>
 </li>
         <li><a href="python_api/commons.html#policyengine_core.commons.formulas.concat">concat() (in module policyengine_core.commons.formulas)</a>
@@ -489,6 +495,20 @@
 
         <ul>
           <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation.Simulation.create_shortcuts">(policyengine_core.simulations.simulation.Simulation method)</a>
+</li>
+        </ul></li>
+        <li><a href="python_api/populations.html#policyengine_core.populations.population.Population.current_law">current_law() (policyengine_core.populations.population.Population method)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation">current_law_simulation() (policyengine_core.simulations.microsimulation.Microsimulation method)</a>
+
+        <ul>
+          <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation.Simulation.current_law_simulation">(policyengine_core.simulations.simulation.Simulation method)</a>
+</li>
+        </ul></li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.microsimulation.Microsimulation.current_law_system">current_law_system (policyengine_core.simulations.microsimulation.Microsimulation property)</a>
+
+        <ul>
+          <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation.Simulation.current_law_system">(policyengine_core.simulations.simulation.Simulation property)</a>
 </li>
         </ul></li>
     </ul></td>
@@ -1289,12 +1309,14 @@
         </ul></li>
         <li><a href="python_api/errors.html#policyengine_core.errors.read_only_simulation_error.ReadOnlySimulationError">ReadOnlySimulationError (class in policyengine_core.errors.read_only_simulation_error)</a>
 </li>
-        <li><a href="python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.reduce">reduce() (policyengine_core.populations.group_population.GroupPopulation method)</a>
+        <li><a href="python_api/tracers.html#policyengine_core.tracers.full_tracer.FullTracer.record_current_law_call">record_current_law_call() (policyengine_core.tracers.full_tracer.FullTracer method)</a>
 </li>
-        <li><a href="usage/parameters.html#policyengine_core.data_structures.Reference">Reference (class in policyengine_core.data_structures)</a>
+        <li><a href="python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.reduce">reduce() (policyengine_core.populations.group_population.GroupPopulation method)</a>
 </li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="usage/parameters.html#policyengine_core.data_structures.Reference">Reference (class in policyengine_core.data_structures)</a>
+</li>
         <li><a href="python_api/reforms.html#policyengine_core.reforms.Reform">Reform (class in policyengine_core.reforms)</a>
 </li>
         <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.register_variable">register_variable() (policyengine_core.simulations.simulation_builder.SimulationBuilder method)</a>
@@ -1489,6 +1511,8 @@
   <h2>U</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python_api/errors.html#policyengine_core.errors.undeclared_current_law_read_error.UndeclaredCurrentLawReadError">UndeclaredCurrentLawReadError (class in policyengine_core.errors.undeclared_current_law_read_error)</a>
+</li>
         <li><a href="python_api/projectors.html#policyengine_core.projectors.UniqueRoleToEntityProjector">UniqueRoleToEntityProjector (class in policyengine_core.projectors)</a>
 </li>
         <li><a href="usage/parameters.html#policyengine_core.data_structures.Unit">Unit (class in policyengine_core.data_structures)</a>
@@ -1499,10 +1523,10 @@
 </li>
         <li><a href="python_api/taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.update_variable">update_variable() (policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem method)</a>
 </li>
-        <li><a href="python_api/data.html#policyengine_core.data.Dataset.upload">upload() (policyengine_core.data.Dataset method)</a>
-</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python_api/data.html#policyengine_core.data.Dataset.upload">upload() (policyengine_core.data.Dataset method)</a>
+</li>
         <li><a href="python_api/data.html#policyengine_core.data.Dataset.upload_to_huggingface">upload_to_huggingface() (policyengine_core.data.Dataset method)</a>
 </li>
         <li><a href="usage/parameters.html#policyengine_core.data_structures.parameter_metadata.UpratingBase">UpratingBase (class in policyengine_core.data_structures.parameter_metadata)</a>

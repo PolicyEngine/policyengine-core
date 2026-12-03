@@ -252,10 +252,29 @@
 <span class="sig-name descname"><span class="pre">apply_reform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reform</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="reforms.html#policyengine_core.reforms.Reform" title="policyengine_core.reforms.reform.Reform"><span class="pre">Reform</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.apply_reform" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
-<dl class="py attribute">
+<dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.baseline">
-<span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.baseline" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.baseline" title="Permalink to this definition">#</a></dt>
+<dd><p>use the declared current-law calls instead.</p>
+<p>The current-law copy for a simulation that compares with current law
+(see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.current_law_simulation" title="policyengine_core.simulations.simulation.Simulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>), otherwise <code class="docutils literal notranslate"><span class="pre">None</span></code>. Reading it
+builds the copy if there is none, and does not make it read-only, so
+code that sets inputs on the baseline keeps working; the first
+declared call makes it read-only. Assigning a simulation makes it the
+copy, kept as it is given, and the simulation then compares with
+current law; assigning <code class="docutils literal notranslate"><span class="pre">None</span></code> stops the comparison. Assigning it on
+a read-only simulation raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code>. Each read is
+reported to the tracer as a <code class="docutils literal notranslate"><span class="pre">baseline</span></code> call. Formulas should use
+<code class="docutils literal notranslate"><span class="pre">Population.current_law</span></code>, <code class="docutils literal notranslate"><span class="pre">compares_with_current_law</span></code>,
+<code class="docutils literal notranslate"><span class="pre">current_law_system</span></code> and <code class="docutils literal notranslate"><span class="pre">current_law_simulation</span></code>; the alias is
+due to be removed once country packages read current law only through
+them.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Deprecated alias</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.build_from_dataset">
@@ -352,14 +371,18 @@ Explicit dataset role columns do not validate role capacity.
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">debug</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clone_tax_benefit_system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.clone" title="Permalink to this definition">#</a></dt>
 <dd><p>Copy the simulation just enough to be able to run the copy without modifying the original simulation.</p>
 <p>The copy records its own cache invalidations (<code class="docutils literal notranslate"><span class="pre">invalidated_caches</span></code>,
-starting from this simulation’s pending ones). If <code class="docutils literal notranslate"><span class="pre">baseline</span></code> is a
-branch of this simulation, as a reform simulation’s is, the copy gets
-a copy of that branch as its own: a branch of the copy, under the same
-name, with this baseline’s tax-benefit system, traced in the copy if
-this baseline is traced in this simulation. Any other <code class="docutils literal notranslate"><span class="pre">baseline</span></code> is
-shared: a branch’s is its parent’s, and a country package that builds
-a separate baseline simulation copies it, if it needs to, in its own
-<code class="docutils literal notranslate"><span class="pre">clone</span></code>.</p>
+starting from this simulation’s pending ones). A simulation that
+compares with current law gives the copy its own current-law copy
+only if it has built one (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.current_law_simulation" title="policyengine_core.simulations.simulation.Simulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>): if
+that is a branch of this simulation, the copy gets a copy of that
+branch as its own, a branch of the copy under the same name, with the
+same tax-benefit system, traced in the copy if it is traced in this
+simulation, and not read-only until a declared call reaches it. A
+copy not built yet is built by the copy from its own inputs when it
+needs one, so an input set on the copy reaches it. Any other
+current-law simulation is shared: a branch’s is its parent’s, and a
+simulation a country package built and assigned to <code class="docutils literal notranslate"><span class="pre">baseline</span></code> is
+shared unless the package copies it in its own <code class="docutils literal notranslate"><span class="pre">clone</span></code>.</p>
 <p>Every cached array is copied, except in the first <code class="docutils literal notranslate"><span class="pre">clone</span></code> of this
 simulation made while <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> is creating a branch of it: that
 copy shares the arrays until it reads them (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>).
@@ -376,10 +399,47 @@ through them. Without it, the copy shares this simulation’s system,
 which still names this simulation.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.compares_with_current_law">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">compares_with_current_law</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.compares_with_current_law" title="Permalink to this definition">#</a></dt>
+<dd><p>Whether this simulation compares with current law.</p>
+<p>True for a simulation built with a reform, and for its branches;
+False without a reform, and for the current-law copy itself.
+Assigning <code class="docutils literal notranslate"><span class="pre">baseline</span></code> changes it: a simulation makes it true, and
+<code class="docutils literal notranslate"><span class="pre">None</span></code> false. A declared call: it is reported to the simulation’s
+tracer, and it never builds the current-law copy.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.create_shortcuts">
 <span class="sig-name descname"><span class="pre">create_shortcuts</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.create_shortcuts" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.current_law_simulation">
+<span class="sig-name descname"><span class="pre">current_law_simulation</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.current_law_simulation" title="Permalink to this definition">#</a></dt>
+<dd><p>The simulation that calculates this simulation’s current-law values.</p>
+<p>For a simulation that compares with current law, the current-law
+copy, built on the first call (by <code class="xref py py-meth docutils literal notranslate"><span class="pre">_build_current_law_simulation()</span></code>)
+from the inputs the simulation holds then, and registered in
+<code class="docutils literal notranslate"><span class="pre">branches</span></code> as <code class="docutils literal notranslate"><span class="pre">baseline</span></code>, on a read-only simulation too (unlike
+its other branches). A branch gets its parent’s. A copy core built is
+made read-only (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>); a simulation assigned to
+<code class="docutils literal notranslate"><span class="pre">baseline</span></code> is returned as it was given.
+Without a comparison, this simulation itself. A declared call,
+reported to the simulation’s tracer.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.current_law_system">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">current_law_system</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem"><span class="pre">TaxBenefitSystem</span></a></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.current_law_system" title="Permalink to this definition">#</a></dt>
+<dd><p>The tax-benefit system of current law, without building a copy.</p>
+<p>For a simulation that compares with current law, the system its
+current-law copy calculates with: the copy’s, once built or assigned,
+and before that the <code class="docutils literal notranslate"><span class="pre">default_tax_benefit_system_instance</span></code> of the
+simulation it will be built from. Otherwise this simulation’s own
+system. A declared call, reported to the simulation’s tracer.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.data_storage_dir">
@@ -491,11 +551,17 @@ and <code class="docutils literal notranslate"><span class="pre">to_input_datafr
 <li><p><strong>delta</strong> (<em>float</em>) – The infinitesimal to use for the derivative.</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The derivative.</p>
+</dl>
+<p>A simulation that compares with current law compares the changed
+copy with the current law of its own inputs: the current-law copy is
+built first if there is none, so the copy of this simulation gets a
+copy of it, without the change.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The derivative.</p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>ArrayLike</p>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>ArrayLike</p>
 </dd>
 </dl>
 </dd></dl>
@@ -588,6 +654,13 @@ not registered gives a new branch every time, which is not kept in
 <code class="docutils literal notranslate"><span class="pre">branches</span></code>: nothing done through it stays in this simulation. The
 branch is not read-only. A name registered before <code class="docutils literal notranslate"><span class="pre">make_read_only</span></code>
 gives that branch, as it is.</p>
+<p>On a simulation built with a reform (not on its branches, which get a
+new branch under the name), <code class="docutils literal notranslate"><span class="pre">&quot;baseline&quot;</span></code> gives its current-law copy
+while that copy is not built yet, building it (see
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.current_law_simulation" title="policyengine_core.simulations.simulation.Simulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>). A built copy is registered under the
+name, on a read-only simulation too, so the name gives it as any
+registered branch; code that removed it from <code class="docutils literal notranslate"><span class="pre">branches</span></code> gets a new
+branch.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -749,9 +822,13 @@ was set on the first.</p></li>
 </ul>
 <p>Calling it again changes nothing, and keeps the first record of the
 parameters. Nothing else is made read-only: not a clone, and not a
-branch registered before this call (a reform simulation’s
-<code class="docutils literal notranslate"><span class="pre">baseline</span></code>, or one a formula made in an earlier calculation), which
-<code class="docutils literal notranslate"><span class="pre">get_branch</span></code> still returns as it is. A pickled or deep-copied
+branch registered before this call (a reform simulation’s current-law
+copy built before it, or one a formula made in an earlier
+calculation), which <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> still returns as it is. A
+current-law copy built after this call is registered as
+<code class="docutils literal notranslate"><span class="pre">baseline</span></code>, unlike the other branches it makes (see
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.current_law_simulation" title="policyengine_core.simulations.simulation.Simulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>). Assigning <code class="docutils literal notranslate"><span class="pre">baseline</span></code> raises
+<code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code>. A pickled or deep-copied
 read-only simulation stays read-only, but a value it keeps only in its
 fast cache (a variable its memory configuration does not store)
 comes back writable.</p>
@@ -1087,6 +1164,39 @@ name and the name of a branch it holds (one registered before
 </ul>
 <p>The method’s docstring lists what is not detected.</p>
 </section>
+<section id="current-law-reads">
+<h3>Current-law reads<a class="headerlink" href="#current-law-reads" title="Permalink to this heading">#</a></h3>
+<p>A simulation built with a reform compares with current law. Formulas read
+current law through declared calls, each reported to the simulation’s tracer
+(<code class="docutils literal notranslate"><span class="pre">record_current_law_call</span></code>, kept as <code class="docutils literal notranslate"><span class="pre">TraceNode.current_law_calls</span></code> by the full
+tracer):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">population.current_law(variable,</span> <span class="pre">period)</span></code> returns the variable’s value under
+current law, for a variable that declares <code class="docutils literal notranslate"><span class="pre">current_law_read</span> <span class="pre">=</span> <span class="pre">True</span></code> in the
+current-law tax-benefit system; any other variable raises
+<code class="docutils literal notranslate"><span class="pre">UndeclaredCurrentLawReadError</span></code>. Without a reform it returns the
+simulation’s own value.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code> says whether the simulation compares
+with current law.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code> is the current-law tax-benefit system.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> is the simulation that calculates
+current-law values: the simulation itself without a reform.</p></li>
+</ul>
+<p>Construction no longer branches a copy under current law. The copy is built the
+first time something needs it, by the overridable
+<code class="docutils literal notranslate"><span class="pre">_build_current_law_simulation()</span></code>: a branch named <code class="docutils literal notranslate"><span class="pre">baseline</span></code>, under
+<code class="docutils literal notranslate"><span class="pre">default_tax_benefit_system_instance</span></code>, holding the inputs the simulation holds
+then and none of its calculated values. <code class="docutils literal notranslate"><span class="pre">compares_with_current_law</span></code> and
+<code class="docutils literal notranslate"><span class="pre">current_law_system</span></code> never build it. The first declared call that reaches it
+makes it read-only (see above). A read-only simulation registers the copy it
+builds in <code class="docutils literal notranslate"><span class="pre">branches</span></code>, unlike its other branches. Branches read their parent’s
+copy; <code class="docutils literal notranslate"><span class="pre">clone()</span></code> and <code class="docutils literal notranslate"><span class="pre">subsample()</span></code> keep a copy only if one was built.</p>
+<p><code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code> is deprecated. It returns the copy (built if needed, and
+left writable) or <code class="docutils literal notranslate"><span class="pre">None</span></code>, and each read is reported to the tracer. Assigning a
+simulation to it makes that simulation the copy, kept as it is given;
+assigning <code class="docutils literal notranslate"><span class="pre">None</span></code> stops the comparison. Assigning it on a read-only simulation
+raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code>.</p>
+</section>
 </section>
 <section id="microsimulation">
 <h2>Microsimulation<a class="headerlink" href="#microsimulation" title="Permalink to this heading">#</a></h2>
@@ -1108,10 +1218,29 @@ the same frame wherever it is called from.</p>
 <span class="sig-name descname"><span class="pre">apply_reform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reform</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="reforms.html#policyengine_core.reforms.Reform" title="policyengine_core.reforms.reform.Reform"><span class="pre">Reform</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.apply_reform" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
-<dl class="py attribute">
+<dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.baseline">
-<span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.baseline" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.baseline" title="Permalink to this definition">#</a></dt>
+<dd><p>use the declared current-law calls instead.</p>
+<p>The current-law copy for a simulation that compares with current law
+(see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation" title="policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>), otherwise <code class="docutils literal notranslate"><span class="pre">None</span></code>. Reading it
+builds the copy if there is none, and does not make it read-only, so
+code that sets inputs on the baseline keeps working; the first
+declared call makes it read-only. Assigning a simulation makes it the
+copy, kept as it is given, and the simulation then compares with
+current law; assigning <code class="docutils literal notranslate"><span class="pre">None</span></code> stops the comparison. Assigning it on
+a read-only simulation raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code>. Each read is
+reported to the tracer as a <code class="docutils literal notranslate"><span class="pre">baseline</span></code> call. Formulas should use
+<code class="docutils literal notranslate"><span class="pre">Population.current_law</span></code>, <code class="docutils literal notranslate"><span class="pre">compares_with_current_law</span></code>,
+<code class="docutils literal notranslate"><span class="pre">current_law_system</span></code> and <code class="docutils literal notranslate"><span class="pre">current_law_simulation</span></code>; the alias is
+due to be removed once country packages read current law only through
+them.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Deprecated alias</p>
+</dd>
+</dl>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.build_from_dataset">
@@ -1192,14 +1321,18 @@ calculation and to <code class="docutils literal notranslate"><span class="pre">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">debug</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clone_tax_benefit_system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.clone" title="Permalink to this definition">#</a></dt>
 <dd><p>Copy the simulation just enough to be able to run the copy without modifying the original simulation.</p>
 <p>The copy records its own cache invalidations (<code class="docutils literal notranslate"><span class="pre">invalidated_caches</span></code>,
-starting from this simulation’s pending ones). If <code class="docutils literal notranslate"><span class="pre">baseline</span></code> is a
-branch of this simulation, as a reform simulation’s is, the copy gets
-a copy of that branch as its own: a branch of the copy, under the same
-name, with this baseline’s tax-benefit system, traced in the copy if
-this baseline is traced in this simulation. Any other <code class="docutils literal notranslate"><span class="pre">baseline</span></code> is
-shared: a branch’s is its parent’s, and a country package that builds
-a separate baseline simulation copies it, if it needs to, in its own
-<code class="docutils literal notranslate"><span class="pre">clone</span></code>.</p>
+starting from this simulation’s pending ones). A simulation that
+compares with current law gives the copy its own current-law copy
+only if it has built one (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation" title="policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>): if
+that is a branch of this simulation, the copy gets a copy of that
+branch as its own, a branch of the copy under the same name, with the
+same tax-benefit system, traced in the copy if it is traced in this
+simulation, and not read-only until a declared call reaches it. A
+copy not built yet is built by the copy from its own inputs when it
+needs one, so an input set on the copy reaches it. Any other
+current-law simulation is shared: a branch’s is its parent’s, and a
+simulation a country package built and assigned to <code class="docutils literal notranslate"><span class="pre">baseline</span></code> is
+shared unless the package copies it in its own <code class="docutils literal notranslate"><span class="pre">clone</span></code>.</p>
 <p>Every cached array is copied, except in the first <code class="docutils literal notranslate"><span class="pre">clone</span></code> of this
 simulation made while <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> is creating a branch of it: that
 copy shares the arrays until it reads them (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>).
@@ -1216,10 +1349,47 @@ through them. Without it, the copy shares this simulation’s system,
 which still names this simulation.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.compares_with_current_law">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">compares_with_current_law</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.compares_with_current_law" title="Permalink to this definition">#</a></dt>
+<dd><p>Whether this simulation compares with current law.</p>
+<p>True for a simulation built with a reform, and for its branches;
+False without a reform, and for the current-law copy itself.
+Assigning <code class="docutils literal notranslate"><span class="pre">baseline</span></code> changes it: a simulation makes it true, and
+<code class="docutils literal notranslate"><span class="pre">None</span></code> false. A declared call: it is reported to the simulation’s
+tracer, and it never builds the current-law copy.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.create_shortcuts">
 <span class="sig-name descname"><span class="pre">create_shortcuts</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.create_shortcuts" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation">
+<span class="sig-name descname"><span class="pre">current_law_simulation</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation" title="Permalink to this definition">#</a></dt>
+<dd><p>The simulation that calculates this simulation’s current-law values.</p>
+<p>For a simulation that compares with current law, the current-law
+copy, built on the first call (by <code class="xref py py-meth docutils literal notranslate"><span class="pre">_build_current_law_simulation()</span></code>)
+from the inputs the simulation holds then, and registered in
+<code class="docutils literal notranslate"><span class="pre">branches</span></code> as <code class="docutils literal notranslate"><span class="pre">baseline</span></code>, on a read-only simulation too (unlike
+its other branches). A branch gets its parent’s. A copy core built is
+made read-only (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>); a simulation assigned to
+<code class="docutils literal notranslate"><span class="pre">baseline</span></code> is returned as it was given.
+Without a comparison, this simulation itself. A declared call,
+reported to the simulation’s tracer.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.current_law_system">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">current_law_system</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem"><span class="pre">TaxBenefitSystem</span></a></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.current_law_system" title="Permalink to this definition">#</a></dt>
+<dd><p>The tax-benefit system of current law, without building a copy.</p>
+<p>For a simulation that compares with current law, the system its
+current-law copy calculates with: the copy’s, once built or assigned,
+and before that the <code class="docutils literal notranslate"><span class="pre">default_tax_benefit_system_instance</span></code> of the
+simulation it will be built from. Otherwise this simulation’s own
+system. A declared call, reported to the simulation’s tracer.</p>
+</dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.data_storage_dir">
@@ -1331,11 +1501,17 @@ and <code class="docutils literal notranslate"><span class="pre">to_input_datafr
 <li><p><strong>delta</strong> (<em>float</em>) – The infinitesimal to use for the derivative.</p></li>
 </ul>
 </dd>
-<dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>The derivative.</p>
+</dl>
+<p>A simulation that compares with current law compares the changed
+copy with the current law of its own inputs: the current-law copy is
+built first if there is none, so the copy of this simulation gets a
+copy of it, without the change.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The derivative.</p>
 </dd>
-<dt class="field-odd">Return type<span class="colon">:</span></dt>
-<dd class="field-odd"><p>ArrayLike</p>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>ArrayLike</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1428,6 +1604,13 @@ not registered gives a new branch every time, which is not kept in
 <code class="docutils literal notranslate"><span class="pre">branches</span></code>: nothing done through it stays in this simulation. The
 branch is not read-only. A name registered before <code class="docutils literal notranslate"><span class="pre">make_read_only</span></code>
 gives that branch, as it is.</p>
+<p>On a simulation built with a reform (not on its branches, which get a
+new branch under the name), <code class="docutils literal notranslate"><span class="pre">&quot;baseline&quot;</span></code> gives its current-law copy
+while that copy is not built yet, building it (see
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation" title="policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>). A built copy is registered under the
+name, on a read-only simulation too, so the name gives it as any
+registered branch; code that removed it from <code class="docutils literal notranslate"><span class="pre">branches</span></code> gets a new
+branch.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1595,9 +1778,13 @@ was set on the first.</p></li>
 </ul>
 <p>Calling it again changes nothing, and keeps the first record of the
 parameters. Nothing else is made read-only: not a clone, and not a
-branch registered before this call (a reform simulation’s
-<code class="docutils literal notranslate"><span class="pre">baseline</span></code>, or one a formula made in an earlier calculation), which
-<code class="docutils literal notranslate"><span class="pre">get_branch</span></code> still returns as it is. A pickled or deep-copied
+branch registered before this call (a reform simulation’s current-law
+copy built before it, or one a formula made in an earlier
+calculation), which <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> still returns as it is. A
+current-law copy built after this call is registered as
+<code class="docutils literal notranslate"><span class="pre">baseline</span></code>, unlike the other branches it makes (see
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation" title="policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>). Assigning <code class="docutils literal notranslate"><span class="pre">baseline</span></code> raises
+<code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code>. A pickled or deep-copied
 read-only simulation stays read-only, but a value it keeps only in its
 fast cache (a variable its memory configuration does not store)
 comes back writable.</p>
@@ -2220,6 +2407,7 @@ role capacity.</p>
 <li><a class="reference internal" href="#">Simulations</a><ul>
 <li><a class="reference internal" href="#simulation">Simulation</a><ul>
 <li><a class="reference internal" href="#read-only-simulations">Read-only simulations</a></li>
+<li><a class="reference internal" href="#current-law-reads">Current-law reads</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#microsimulation">Microsimulation</a></li>

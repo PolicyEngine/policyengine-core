@@ -417,6 +417,64 @@
 
     <span class="c1"># Helpers</span>
 
+<div class="viewcode-block" id="Population.current_law"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.population.Population.current_law">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">current_law</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">variable_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">period</span><span class="p">:</span> <span class="n">Period</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">options</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Container</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Calculate ``variable_name`` under current law, for this entity.</span>
+
+<span class="sd">        In a simulation that compares with current law (one built with a</span>
+<span class="sd">        reform, or one of its branches), the value its current-law copy</span>
+<span class="sd">        calculates (see ``Simulation.current_law_simulation``), which this</span>
+<span class="sd">        builds if there is none yet and makes read-only (unless it is a</span>
+<span class="sd">        simulation assigned to ``baseline``, which is kept as it was given). Otherwise the</span>
+<span class="sd">        simulation is current law itself, and this is the same as calling</span>
+<span class="sd">        the population. ``period`` and ``options`` are as for a call.</span>
+
+<span class="sd">        The variable must declare ``current_law_read = True`` in the</span>
+<span class="sd">        current-law tax-benefit system; otherwise this raises</span>
+<span class="sd">        ``UndeclaredCurrentLawReadError``. Each call is reported to the</span>
+<span class="sd">        simulation's tracer, with the variable and period.</span>
+
+<span class="sd">        Example, for a variable ``income_tax`` declaring</span>
+<span class="sd">        ``current_law_read = True``:</span>
+
+<span class="sd">        &gt;&gt;&gt; person.current_law('income_tax', '2017-04')</span>
+<span class="sd">        &gt;&gt;&gt; array([45.])</span>
+
+<span class="sd">        Called through a projection (``person.household.current_law(...)``),</span>
+<span class="sd">        the result is projected as a call's would be. Once the copy is</span>
+<span class="sd">        read-only, the array returned from it is non-writable, as every array</span>
+<span class="sd">        a read-only simulation stores: a formula that writes into what it</span>
+<span class="sd">        read must copy it first.</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.errors</span><span class="w"> </span><span class="kn">import</span> <span class="n">UndeclaredCurrentLawReadError</span>
+
+        <span class="c1"># Before anything is built, so a missing period names the caller.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">check_period_validity</span><span class="p">(</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
+        <span class="n">simulation</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">simulation</span>
+        <span class="n">variable</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">_current_law_system</span><span class="p">()</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span>
+            <span class="n">variable_name</span><span class="p">,</span> <span class="n">check_existence</span><span class="o">=</span><span class="kc">True</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">variable</span><span class="o">.</span><span class="n">current_law_read</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">UndeclaredCurrentLawReadError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s1">'The variable "</span><span class="si">{</span><span class="n">variable_name</span><span class="si">}</span><span class="s1">" does not declare '</span>
+                <span class="s2">"current_law_read = True, so formulas may not read its "</span>
+                <span class="s2">"current-law value with current_law(). Declare it on the "</span>
+                <span class="s2">"variable."</span>
+            <span class="p">)</span>
+        <span class="n">simulation</span><span class="o">.</span><span class="n">_report_current_law_call</span><span class="p">(</span><span class="s2">"current_law"</span><span class="p">,</span> <span class="n">variable_name</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
+        <span class="n">source</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">_current_law_source</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">source</span><span class="o">.</span><span class="n">compares</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="p">(</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">options</span><span class="p">)</span>
+        <span class="n">current_law_simulation</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">make_read_only</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">current_law_simulation</span><span class="o">.</span><span class="n">populations</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">key</span><span class="p">](</span>
+            <span class="n">variable_name</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">options</span>
+        <span class="p">)</span></div>
+
 <div class="viewcode-block" id="Population.get_holder"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.population.Population.get_holder">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_holder</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">variable_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Holder</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">check_variable_defined_for_entity</span><span class="p">(</span><span class="n">variable_name</span><span class="p">)</span>
         <span class="n">variable</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="n">variable_name</span><span class="p">)</span>

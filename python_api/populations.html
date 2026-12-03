@@ -262,6 +262,34 @@
 <dd></dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.populations.population.Population.current_law">
+<span class="sig-name descname"><span class="pre">current_law</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">options</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">Container</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/policyengine_core/populations/population.html#Population.current_law"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.population.Population.current_law" title="Permalink to this definition">#</a></dt>
+<dd><p>Calculate <code class="docutils literal notranslate"><span class="pre">variable_name</span></code> under current law, for this entity.</p>
+<p>In a simulation that compares with current law (one built with a
+reform, or one of its branches), the value its current-law copy
+calculates (see <code class="docutils literal notranslate"><span class="pre">Simulation.current_law_simulation</span></code>), which this
+builds if there is none yet and makes read-only (unless it is a
+simulation assigned to <code class="docutils literal notranslate"><span class="pre">baseline</span></code>, which is kept as it was given). Otherwise the
+simulation is current law itself, and this is the same as calling
+the population. <code class="docutils literal notranslate"><span class="pre">period</span></code> and <code class="docutils literal notranslate"><span class="pre">options</span></code> are as for a call.</p>
+<p>The variable must declare <code class="docutils literal notranslate"><span class="pre">current_law_read</span> <span class="pre">=</span> <span class="pre">True</span></code> in the
+current-law tax-benefit system; otherwise this raises
+<code class="docutils literal notranslate"><span class="pre">UndeclaredCurrentLawReadError</span></code>. Each call is reported to the
+simulation’s tracer, with the variable and period.</p>
+<p>Example, for a variable <code class="docutils literal notranslate"><span class="pre">income_tax</span></code> declaring
+<code class="docutils literal notranslate"><span class="pre">current_law_read</span> <span class="pre">=</span> <span class="pre">True</span></code>:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">person</span><span class="o">.</span><span class="n">current_law</span><span class="p">(</span><span class="s1">'income_tax'</span><span class="p">,</span> <span class="s1">'2017-04'</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">array</span><span class="p">([</span><span class="mf">45.</span><span class="p">])</span>
+</pre></div>
+</div>
+<p>Called through a projection (<code class="docutils literal notranslate"><span class="pre">person.household.current_law(...)</span></code>),
+the result is projected as a call’s would be. Once the copy is
+read-only, the array returned from it is non-writable, as every array
+a read-only simulation stores: a formula that writes into what it
+read must copy it first.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.empty_array">
 <span class="sig-name descname"><span class="pre">empty_array</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ndarray</span></span></span><a class="reference internal" href="../_modules/policyengine_core/populations/population.html#Population.empty_array"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.populations.population.Population.empty_array" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>

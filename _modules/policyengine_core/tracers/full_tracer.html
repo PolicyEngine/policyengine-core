@@ -314,6 +314,26 @@
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_current_node</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_current_node</span><span class="o">.</span><span class="n">formula_ran</span> <span class="o">=</span> <span class="kc">True</span>
 
+<div class="viewcode-block" id="FullTracer.record_current_law_call"><a class="viewcode-back" href="../../../python_api/tracers.html#policyengine_core.tracers.full_tracer.FullTracer.record_current_law_call">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">record_current_law_call</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">call</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">variable</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+        <span class="n">period</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Period</span><span class="p">],</span>
+        <span class="n">branch_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Note on the calculation running now a declared current-law call</span>
+<span class="sd">        its formula made (see ``tracers.CurrentLawCall``). A call made outside</span>
+<span class="sd">        any calculation is not recorded."""</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_current_node</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_current_node</span><span class="o">.</span><span class="n">current_law_calls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">tracers</span><span class="o">.</span><span class="n">CurrentLawCall</span><span class="p">(</span>
+                    <span class="n">call</span><span class="o">=</span><span class="n">call</span><span class="p">,</span>
+                    <span class="n">variable</span><span class="o">=</span><span class="n">variable</span><span class="p">,</span>
+                    <span class="n">period</span><span class="o">=</span><span class="n">period</span><span class="p">,</span>
+                    <span class="n">branch_name</span><span class="o">=</span><span class="n">branch_name</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span></div>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_record_start_time</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">time_in_s</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>

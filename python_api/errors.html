@@ -317,6 +317,22 @@ and by its next calculation once its parameters have changed (see
 </dd></dl>
 
 </section>
+<section id="undeclaredcurrentlawreaderror">
+<h2>UndeclaredCurrentLawReadError<a class="headerlink" href="#undeclaredcurrentlawreaderror" title="Permalink to this heading">#</a></h2>
+<p>Raised by <code class="docutils literal notranslate"><span class="pre">Population.current_law</span></code> for a variable that does not declare
+<code class="docutils literal notranslate"><span class="pre">current_law_read</span> <span class="pre">=</span> <span class="pre">True</span></code> in the current-law tax-benefit system.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.errors.undeclared_current_law_read_error.UndeclaredCurrentLawReadError">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.errors.undeclared_current_law_read_error.</span></span><span class="sig-name descname"><span class="pre">UndeclaredCurrentLawReadError</span></span><a class="reference internal" href="../_modules/policyengine_core/errors/undeclared_current_law_read_error.html#UndeclaredCurrentLawReadError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.errors.undeclared_current_law_read_error.UndeclaredCurrentLawReadError" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></p>
+<p>A formula read the current-law value of a variable not declared for it.</p>
+<p>Raised by <code class="docutils literal notranslate"><span class="pre">Population.current_law</span></code> when the variable’s
+<code class="docutils literal notranslate"><span class="pre">current_law_read</span></code> attribute, in the current-law tax-benefit system, is
+not true. Declaring the reads lets core know in advance which current-law
+values a simulation may need.</p>
+</dd></dl>
+
+</section>
 <section id="variablenameconflicterror">
 <h2>VariableNameConflictError<a class="headerlink" href="#variablenameconflicterror" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
@@ -421,6 +437,7 @@ and by its next calculation once its parameters have changed (see
 <li><a class="reference internal" href="#readonlysimulationerror">ReadOnlySimulationError</a></li>
 <li><a class="reference internal" href="#situationparsingerror">SituationParsingError</a></li>
 <li><a class="reference internal" href="#spiralerror">SpiralError</a></li>
+<li><a class="reference internal" href="#undeclaredcurrentlawreaderror">UndeclaredCurrentLawReadError</a></li>
 <li><a class="reference internal" href="#variablenameconflicterror">VariableNameConflictError</a></li>
 <li><a class="reference internal" href="#variablenotfounderror">VariableNotFoundError</a></li>
 </ul>

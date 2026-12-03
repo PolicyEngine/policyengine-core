@@ -69,6 +69,18 @@ have changed.
     :show-inheritance:
 ```
 
+## UndeclaredCurrentLawReadError
+
+Raised by `Population.current_law` for a variable that does not declare
+`current_law_read = True` in the current-law tax-benefit system.
+
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.undeclared_current_law_read_error.UndeclaredCurrentLawReadError
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
 ## VariableNameConflictError
     
 ```{eval-rst}

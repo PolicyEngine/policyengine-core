@@ -143,6 +143,9 @@ class Variable:
     hidden_input: bool = False
     """Whether the variable is hidden from the input screen entirely on PolicyEngine."""
 
+    current_law_read: bool = False
+    """Whether formulas may read the variable's current-law value with ``Population.current_law``. In a simulation with a reform, that call returns the value calculated under current law; without a reform, the simulation's own value. Reading the current-law value of a variable that does not declare this raises ``UndeclaredCurrentLawReadError``. A reform's ``update_variable`` keeps it unless the new class sets it."""
+
     requires_computation_after: str = None
     """Name of a variable that must be computed before this variable."""
 
@@ -308,6 +311,9 @@ class Variable:
         self.uprating = self.set(attr, "uprating", allowed_type=str)
         self.hidden_input = self.set(
             attr, "hidden_input", allowed_type=bool, default=False
+        )
+        self.current_law_read = self.set(
+            attr, "current_law_read", allowed_type=bool, default=False
         )
 
         self.requires_computation_after = self.set(

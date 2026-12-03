@@ -1,7 +1,9 @@
 """A reform simulation's baseline branch uses the baseline system throughout.
 
-``Simulation.__init__`` builds the baseline branch with ``get_branch``, under
-the reform's system, and then gives it the baseline's. The branch's
+The baseline branch (the current-law copy, which ``Simulation.__init__``
+built and ``_build_current_law_simulation`` now builds when it is first
+needed) is made with ``get_branch``, under the reform's system, and then given
+the baseline's. The branch's
 populations kept the reform system's entities, so they looked variables up in
 the reform's system, and its holders kept the reform's ``Variable`` objects:
 a variable the reform neutralized read as its default in the baseline too,
@@ -193,14 +195,11 @@ def test_the_baseline_drops_a_holder_built_for_another_entity():
         "households": {"h": {"parents": ["a", "b"]}},
     }
     reform = Simulation(situation=situation, reform=move_salary_to_households)
-    # Create the reform's household holder before cloning the baseline branch so
-    # ``_bind_to_tax_benefit_system`` must drop the cross-entity holder.
+    # Create the reform's household holder before the baseline branch is
+    # built, so ``_bind_to_tax_benefit_system`` must drop the cross-entity
+    # holder. Reading ``baseline`` builds the branch.
     reform.calculate("salary", PERIOD)
-    del reform.branches["baseline"]
-    baseline = reform.get_branch("baseline")
-    baseline.tax_benefit_system = reform.default_tax_benefit_system_instance
-    baseline._bind_to_tax_benefit_system()
-    baseline.input_variables = list(baseline.input_variables)
+    baseline = reform.baseline
 
     assert "salary" in reform.household._holders
     assert "salary" not in baseline.household._holders

@@ -8,5 +8,6 @@ from .period_mismatch_error import PeriodMismatchError
 from .read_only_simulation_error import ReadOnlySimulationError
 from .situation_parsing_error import SituationParsingError
 from .spiral_error import SpiralError
+from .undeclared_current_law_read_error import UndeclaredCurrentLawReadError
 from .variable_name_conflict_error import VariableNameConflictError
 from .variable_not_found_error import VariableNotFoundError

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import typing
-from typing import Dict, List, Union
+from typing import Dict, List, Optional, Union
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
@@ -32,6 +32,15 @@ class SimpleTracer:
 
     def record_formula_run(self) -> None:
         pass
+
+    def record_current_law_call(
+        self,
+        call: str,
+        variable: Optional[str],
+        period: Optional[Period],
+        branch_name: str,
+    ) -> None:
+        pass  # ignore declared current-law calls
 
     def record_calculation_end(self) -> None:
         self.stack.pop()

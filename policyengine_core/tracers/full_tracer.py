@@ -76,6 +76,26 @@ class FullTracer:
         if self._current_node is not None:
             self._current_node.formula_ran = True
 
+    def record_current_law_call(
+        self,
+        call: str,
+        variable: Optional[str],
+        period: Optional[Period],
+        branch_name: str,
+    ) -> None:
+        """Note on the calculation running now a declared current-law call
+        its formula made (see ``tracers.CurrentLawCall``). A call made outside
+        any calculation is not recorded."""
+        if self._current_node is not None:
+            self._current_node.current_law_calls.append(
+                tracers.CurrentLawCall(
+                    call=call,
+                    variable=variable,
+                    period=period,
+                    branch_name=branch_name,
+                )
+            )
+
     def _record_start_time(
         self,
         time_in_s: Optional[float] = None,

@@ -24,12 +24,10 @@ Over the domain generated here:
    only after the last of them, at the index's periods.
 6. The values base mode adds depend on the explicit values only through the
    base amount and the last explicit instant.
-7. Every chained-mode parameter gets exactly the values, or the error, that
-   the implementation before base mode gives it
-   (``tests/fixtures/chained_uprating_reference.py``, a frozen copy of the
-   module at 7c84d941b), including at rounding boundaries, where a change to
-   the arithmetic before rounding shows. Three such boundaries are also
-   pinned as literals.
+7. Chained-mode values and errors match the reference in
+   ``tests/fixtures/chained_uprating_reference.py``. It uses the original
+   chained logic for external indexes and compounds default annual self
+   growth separately. Rounding boundaries also have literal expectations.
 8. ``base.floor: true`` changes nothing where the index is at or above its
    base-period level, to the last bit, and gives exactly the base where the
    index is below it, so a positive base never projects below itself.
@@ -802,6 +800,18 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
     assert uprating_outcome(case.data, uprate_parameters) == uprating_outcome(
         case.data, reference_uprate_parameters
     )
+
+
+def test_chained_reference_projects_zero_ending_value():
+    data = {
+        "amount": {
+            "values": {"2020-01-01": 2, "2021-01-01": 0},
+            "metadata": {"uprating": {"parameter": "self", "number": 1}},
+        }
+    }
+    amount = reference_uprate_parameters(ParameterNode(data=data)).amount
+    assert amount.values_list[0].instant_str == "2022-01-01"
+    assert amount.values_list[0].value == 0
 
 
 @pytest.mark.parametrize(

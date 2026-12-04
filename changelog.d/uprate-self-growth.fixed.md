@@ -1,0 +1,1 @@
+Self uprating compounds growth per whole calendar interval, handles growth to zero, extreme ratios and sign changes over odd spans, and adds the requested number of future values on regular and cadence schedules.

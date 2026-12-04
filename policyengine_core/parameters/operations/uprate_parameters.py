@@ -322,6 +322,9 @@ def uprate_parameter(
 
     Chained mode, the default, grows the parameter's last explicit value by the
     index's change since that value's instant and rounds the uprated amount.
+    Self uprating applies the parameter's own per-interval growth to the last
+    explicit value and adds ``number`` future values, including on a cadence.
+    Self-uprating cadence windows must start on or after the last explicit date.
     Base mode, chosen by an ``uprating.base`` block, computes each projected
     value from a fixed base amount and rounds the increase over it; see
     :func:`uprate_parameter_from_base`.
@@ -342,12 +345,21 @@ def uprate_parameter(
         uprate_parameter_from_base(parameter, root, meta, parameter_paths)
         return
 
-    # If param is "self", construct the uprating table
+    cadence_meta = meta.get("at_defined_interval")
+    self_growth = None
+    number = None
     if meta["parameter"] == "self":
-        uprating_parameter = construct_uprater_self(
-            parameter,
-            meta,
-        )
+        self_growth = get_self_uprating_growth(parameter, meta)
+        number = meta.get("number", 10)
+        if isinstance(number, bool) or not isinstance(number, int) or number < 0:
+            raise ValueError(
+                f"Failed to self-uprate {parameter.name}: number must be a non-negative integer"
+            )
+        if not cadence_meta:
+            uprate_parameter_from_self(parameter, meta, self_growth, number)
+            return
+        uprating_parameter = None
+        uprating_name = "self"
     # Otherwise, pull uprating table from YAML
     else:
         uprating_parameter = get_uprating_parameter(
@@ -356,10 +368,10 @@ def uprate_parameter(
             meta["parameter"],
             parameter_paths,
         )
+        uprating_name = uprating_parameter.name
 
     # If uprating with a set candence, ensure that all
     # required values are present
-    cadence_meta = meta.get("at_defined_interval")
     cadence_options = {}
     if cadence_meta:
         cadence_options_test = [
@@ -380,11 +392,11 @@ def uprate_parameter(
         # Ensure that end comes after start and enactment comes after end
         if cadence_options["end"] <= cadence_options["start"]:
             raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: end must come after start"
+                f"Failed to uprate {parameter.name} using {uprating_name}: end must come after start"
             )
         if cadence_options["enactment"] <= cadence_options["end"]:
             raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: enactment must come after end"
+                f"Failed to uprate {parameter.name} using {uprating_name}: enactment must come after end"
             )
 
         # Determine the first date from which to start uprating -
@@ -392,8 +404,10 @@ def uprate_parameter(
         # following the last defined param value (not including the
         # final value)
         uprating_first_date: datetime = find_cadence_first(parameter, cadence_options)
-        uprating_last_date: datetime = find_cadence_last(
-            uprating_parameter, cadence_options
+        uprating_last_date = (
+            find_cadence_last(uprating_parameter, cadence_options)
+            if uprating_parameter is not None
+            else None
         )
 
         # Uprate data
@@ -404,6 +418,8 @@ def uprate_parameter(
             uprating_first_date,
             uprating_last_date,
             meta,
+            self_growth=self_growth,
+            number=number,
         )
 
         # Append uprated data to parameter values list
@@ -986,24 +1002,31 @@ def find_cadence_last(uprater: Parameter, cadence_options: dict) -> datetime:
 
 def uprate_by_cadence(
     parameter: Parameter,
-    uprating_parameter: Parameter,
+    uprating_parameter: Optional[Parameter],
     cadence_options: dict,
     first_date: datetime,
-    last_date: datetime,
+    last_date: Optional[datetime],
     meta: dict,
+    *,
+    self_growth: Optional[float] = None,
+    number: Optional[int] = None,
 ) -> list[ParameterAtInstant]:
-    # Determine the frequency module to utilize within rrule
-    interval = ""
-    rrule_interval = ""
-    if cadence_options.get("interval"):
-        interval = cadence_options["interval"]
-        rrule_interval = getattr(rrule, ((interval + "LY").upper()))
+    interval = cadence_options.get("interval", "year")
+    if self_growth is not None and interval == "day":
+        rrule_interval = rrule.DAILY
     else:
-        interval = "year"
-        rrule_interval = rrule.YEARLY
+        rrule_interval = getattr(rrule, (interval + "LY").upper())
 
-    # Generate a list of iterations
     iterations = rrule.rrule(freq=rrule_interval, dtstart=first_date, until=last_date)
+    if self_growth is not None:
+        anchor = instant(parameter.values_list[0].instant_str)
+        iterations = iterations.xafter(
+            datetime.combine(anchor.date, dt.time()), count=number
+        )
+        reference_value = parameter(anchor)
+        growth_interval = meta.get("interval", "year")
+    else:
+        reference_value = parameter.get_at_instant(instant(first_date.date()))
 
     # Determine the offset between the first enactment
     # date and the first start and end date
@@ -1015,32 +1038,35 @@ def uprate_by_cadence(
         cadence_options["enactment"], cadence_options["end"]
     )
 
-    # Set a starting reference value to calculate against
-    reference_value = parameter.get_at_instant(instant(first_date.date()))
-
     # For each entry (corresponding to an enactment date) in the iteration list...
     for enactment_date in iterations:
         # Calculate the start and end calculation dates
         start_calc_date: datetime = enactment_date - enactment_start_offset
         end_calc_date: datetime = enactment_date - enactment_end_offset
 
-        # Find uprater value at cadence start
-        start_val = uprating_parameter.get_at_instant(instant(start_calc_date.date()))
-
-        # Find uprater value at cadence end
-        end_val = uprating_parameter.get_at_instant(instant(end_calc_date.date()))
-
-        # Ensure that earliest date exists within uprater
-        if not start_val:
-            raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: uprater missing values at date {start_calc_date.date()}"
+        if self_growth is not None:
+            start = instant(start_calc_date.date())
+            end = instant(end_calc_date.date())
+            if start < anchor:
+                raise ValueError(
+                    f"Failed to uprate {parameter.name} using self: uprater missing values at date {start}"
+                )
+            start_step = self_uprating_step(anchor, start, growth_interval)
+            end_step = self_uprating_step(anchor, end, growth_interval)
+            uprated_value = reference_value
+            for _ in range(end_step - start_step):
+                uprated_value *= self_growth
+        else:
+            assert uprating_parameter is not None
+            start_val = uprating_parameter.get_at_instant(
+                instant(start_calc_date.date())
             )
-
-        # Find difference of these values
-        difference = end_val / start_val
-
-        # Uprate value
-        uprated_value = difference * reference_value
+            end_val = uprating_parameter.get_at_instant(instant(end_calc_date.date()))
+            if not start_val:
+                raise ValueError(
+                    f"Failed to uprate {parameter.name} using {uprating_parameter.name}: uprater missing values at date {start_calc_date.date()}"
+                )
+            uprated_value = (end_val / start_val) * reference_value
         if "rounding" in meta:
             uprated_value = round_uprated_value(meta, uprated_value)
 
@@ -1106,26 +1132,102 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
     return cadence_options
 
 
-def construct_uprater_self(parameter: Parameter, meta: dict) -> Parameter:
+def calendar_interval_count(start: Instant, end: Instant, interval: str) -> int:
+    """Count calendar years, months, or days between the dates' fields."""
+    if interval == "day":
+        return (end.date - start.date).days
+    years = end.year - start.year
+    if interval == "month":
+        return 12 * years + end.month - start.month
+    return years
+
+
+def self_uprating_step(anchor: Instant, date: Instant, interval: str) -> int:
+    """Find the last growth step reached by a date on the anchor's schedule."""
+    steps = calendar_interval_count(anchor, date, interval)
+    if interval != "day" and anchor.offset(steps, interval) > date:
+        steps -= 1
+    return steps
+
+
+def get_self_uprating_growth(parameter: Parameter, meta: dict) -> float:
+    """Measure floating-point growth across whole intervals with calendar clipping.
+
+    Opposite signs require an odd interval count for a real growth factor.
+    """
+    interval = meta.get("interval", "year")
     last_instant = instant(parameter.values_list[0].instant_str)
-    start_instant = instant(
-        meta.get(
-            "from",
-            last_instant.offset(-1, meta.get("interval", "year")),
-        )
-    )
-    start = parameter(start_instant)
     end_instant = instant(meta.get("to", last_instant))
-    end = parameter(end_instant)
-    increase = end / start
-    if "from" in meta:
-        # This won't work for non-year periods, which are more complicated
-        increase / (end_instant.year - start_instant.year)
-    data = {}
-    value = parameter.values_list[0].value
-    for i in range(meta.get("number", 10)):
-        data[str(last_instant.offset(i, meta.get("interval", "year")))] = (
-            value * increase
+    start_instant = (
+        instant(meta["from"]) if "from" in meta else last_instant.offset(-1, interval)
+    )
+
+    if end_instant <= start_instant:
+        raise ValueError(
+            f"Failed to self-uprate {parameter.name}: to must be after from"
         )
+    periods = calendar_interval_count(start_instant, end_instant, interval)
+    if (
+        interval != "day"
+        and start_instant.offset(periods, interval) != end_instant
+        and end_instant.offset(-periods, interval) != start_instant
+    ):
+        raise ValueError(
+            f"Failed to self-uprate {parameter.name}: from {start_instant} "
+            f"to {end_instant} must span whole {interval} intervals"
+        )
+
+    start = parameter(start_instant)
+    if start == 0:
+        raise ValueError(
+            f"Failed to self-uprate {parameter.name}: starting value at {start_instant} is zero"
+        )
+    end = parameter(end_instant)
+    if periods == 1 or end == 0:
+        return end / start
+
+    negative = (start < 0) != (end < 0)
+    if negative and periods % 2 == 0:
+        raise ValueError(
+            f"Failed to self-uprate {parameter.name}: negative growth factor "
+            f"over {periods} {interval} intervals"
+        )
+
+    start_magnitude = abs(start)
+    end_magnitude = abs(end)
+    root = 1 / periods
+    # Take roots first if the ratio could overflow or lose precision below the
+    # smallest normal float.
+    if (
+        start_magnitude <= sys.float_info.max
+        and end_magnitude <= start_magnitude * sys.float_info.min
+    ) or (
+        start_magnitude < 1 and end_magnitude >= start_magnitude * sys.float_info.max
+    ):
+        growth = end_magnitude**root / start_magnitude**root
+    else:
+        growth = (end_magnitude / start_magnitude) ** root
+    return -growth if negative else growth
+
+
+def uprate_parameter_from_self(
+    parameter: Parameter, meta: dict, increase: float, number: int
+) -> None:
+    """Project the amount directly and keep rounding out of the growth steps."""
+    interval = meta.get("interval", "year")
+    last = parameter.values_list[0]
+    anchor = instant(last.instant_str)
+    start = instant(meta.get("start_instant", anchor))
+    if start < anchor:
+        raise ValueError(
+            f"Failed to uprate using self at {start} for {parameter.name} because the uprating parameter is not defined at {start}."
+        )
+    start_step = self_uprating_step(anchor, start, interval)
+    value = last.value
+    projections = []
+    for step in range(start_step + 1, start_step + number + 1):
         value *= increase
-    return Parameter("self", data=data)
+        rounded = round_uprated_value(meta, value) if "rounding" in meta else value
+        date = anchor.offset(step, interval)
+        projections.append(ParameterAtInstant(parameter.name, str(date), data=rounded))
+    parameter.values_list[:0] = reversed(projections)

@@ -372,9 +372,11 @@ def break_comment(breaks, where, baseline=RELEASE_RUN):
 
 
 def report(result_path, env=os.environ, api=None):
-    """Put compare's result on the PR as a check and, for breaks, a comment.
+    """Put compare's result on the PR as a check and one comment.
 
-    A break is a neutral check, not a failure: the change may be intended.
+    The comment is posted with or without breaks, and edited on each push, so
+    whoever waits for it learns whether the PR affects policyengine-us. A
+    break is a neutral check, not a failure: the change may be intended.
     Without write access, as on a PR from a fork, it warns and leaves the
     result in the job summary.
     """
@@ -406,15 +408,15 @@ def report(result_path, env=os.environ, api=None):
             },
         )
         comment = find_comment(api, repo, number)
+        baseline = result.get("baseline", RELEASE_RUN)
         if breaks:
-            body = break_comment(breaks, where, result.get("baseline", RELEASE_RUN))
-        elif comment:
-            body = (
-                f"{MARKER}\n{HEADING}\n\nNo policyengine-us test breaks with this "
-                f"Core any more, as of {where}.\n"
-            )
+            body = break_comment(breaks, where, baseline)
         else:
-            return 0
+            body = (
+                f"{MARKER}\n{HEADING}\n\nNo policyengine-us test breaks: every "
+                f"policyengine-us Python test that passed in {baseline} still "
+                f"passes with this Core.\n\nChecked at {where}.\n"
+            )
         if comment:
             api(
                 "PATCH",

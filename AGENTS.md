@@ -31,3 +31,8 @@ Before creating or sharing any PR, all developers and agents must:
 
 If you cannot push to the canonical repository, stop and ask for access. Do not
 open a fork PR as a fallback unless the user explicitly asks for one.
+
+After opening a PR, wait for the bot comment that says whether the PR breaks
+any policyengine-us tests, and include its result when you report the PR. See
+the policyengine-us compatibility section of
+`docs/engineering/skills/github-prs.md`.

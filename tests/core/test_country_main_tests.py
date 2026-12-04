@@ -296,7 +296,7 @@ def compared(tmp_path, candidate_outcome):
     [
         ("failed", [], "neutral", "POST"),
         ("failed", [BOT_COMMENT], "neutral", "PATCH"),
-        ("passed", [], "success", None),
+        ("passed", [], "success", "POST"),
         ("passed", [BOT_COMMENT], "success", "PATCH"),
         (
             "failed",
@@ -308,7 +308,7 @@ def compared(tmp_path, candidate_outcome):
     ids=[
         "break-new-comment",
         "break-updates-comment",
-        "no-break-no-comment",
+        "no-break-new-comment",
         "fixed-updates-comment",
         "ignores-other-authors",
     ],
@@ -324,9 +324,7 @@ def test_report_shows_breaks_as_a_neutral_check_and_one_comment(
     assert check[2]["name"] == "policyengine-us compatibility"
     assert check[2]["head_sha"] == ENV["HEAD_SHA"]
     assert check[2]["conclusion"] == conclusion
-    if comment_call is None:
-        assert comment == []
-        return
+    # One comment either way, so whoever waits for it gets an answer.
     ((method, path, payload),) = comment
     assert method == comment_call
     assert path == (
@@ -343,7 +341,8 @@ def test_report_shows_breaks_as_a_neutral_check_and_one_comment(
         assert "- `t::a`" in payload["body"]
     else:
         assert (
-            "No policyengine-us test breaks with this Core any more" in payload["body"]
+            "No policyengine-us test breaks: every policyengine-us Python test that "
+            f"passed in {BASELINE} still passes with this Core." in payload["body"]
         )
     assert "`abcdef1`" in payload["body"]
 

@@ -798,10 +798,52 @@ def uprating_outcome(data: dict, uprate) -> object:
 @example(CHAINED_JUST_ABOVE_A_MULTIPLE)
 @example(CHAINED_EXACT_TIE)
 @example(CHAINED_NEAREST_UP)
-def test_chained_mode_matches_the_implementation_before_base_mode(case):
-    assert uprating_outcome(case.data, uprate_parameters) == uprating_outcome(
-        case.data, reference_uprate_parameters
+# An explicit value replaces a projection (docs/usage/parameters.md:72).
+@example(
+    ChainedModeCase(
+        data={
+            "amount": {
+                "values": {"2002-01-01": 0.01, "2003-01-01": 0.01},
+                "metadata": {
+                    "uprating": {"parameter": "index", "start_instant": "2002-01-01"},
+                },
+            },
+            "index": {"values": {"2002-01-01": 1.0, "2003-01-01": 1.0}},
+            "derived": {
+                "values": {"2002-01-01": 0.01},
+                "metadata": {"uprating": "amount"},
+            },
+        }
     )
+)
+@example(
+    ChainedModeCase(
+        data={
+            "amount": {
+                "values": {"2024-01-01": 100, "2025-01-01": 125},
+                "metadata": {
+                    "uprating": {"parameter": "index", "start_instant": "2024-01-01"},
+                },
+            },
+            "index": {
+                "values": {"2024-01-01": 100, "2025-01-01": None, "2026-01-01": 150}
+            },
+            "derived": {
+                "values": {"2024-01-01": 50},
+                "metadata": {"uprating": "amount"},
+            },
+        }
+    )
+)
+def test_chained_mode_matches_the_implementation_before_base_mode(case):
+    actual = uprating_outcome(case.data, uprate_parameters)
+    expected = uprating_outcome(case.data, reference_uprate_parameters)
+    assert actual == expected
+    if isinstance(expected, dict):
+        for name, spec in case.data.items():
+            for date, value in spec["values"].items():
+                explicit = (date, type(value), repr(value))
+                assert explicit in actual[name] and explicit in expected[name]
 
 
 @pytest.mark.parametrize(

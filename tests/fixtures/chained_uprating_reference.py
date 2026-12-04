@@ -3,9 +3,9 @@
 Between this docstring and the alias at the end, this file is
 ``policyengine_core/parameters/operations/uprate_parameters.py`` at
 PolicyEngine/policyengine-core@7c84d941b, the last commit before base mode,
-copied verbatim (``git show 7c84d941b:<path>``). It imports nothing from the
-live uprating module, so a change to a live helper, such as chained mode's
-rounding, shows up as a difference rather than reaching both sides.
+with explicit-date precedence applied before projecting on index dates.
+It imports nothing from the live uprating module, so changes to live helpers
+such as chained rounding show up in the comparison.
 
 ``test_base_uprating_property.py`` checks that ``uprate_parameters`` gives
 every chained-mode parameter exactly what ``reference_uprate_parameters``
@@ -370,9 +370,12 @@ def uprate_parameter(
             )
 
         has_rounding = "rounding" in meta
+        explicit_dates = {value.instant_str for value in parameter.values_list}
 
         # For each defined instant in the uprating parameter
         for entry in uprating_parameter.values_list[::-1]:
+            if entry.instant_str in explicit_dates:
+                continue
             entry_instant = instant(entry.instant_str)
             # If the uprater instant is defined after the last parameter instant
             if entry_instant > last_instant:

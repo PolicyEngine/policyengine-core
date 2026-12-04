@@ -69,3 +69,25 @@ Keep the description concrete:
 - Summarize the user-visible behavior change.
 - List the tests or checks run.
 - Call out any commands that were not run and why.
+
+## policyengine-us compatibility
+
+policyengine-us CI installs each new Core release, so a Core change can break
+policyengine-us right after it is released. On every push to a PR marked ready
+(not a draft), CI runs policyengine-us main's Python tests (not its YAML tests)
+against the PR's Core and compares them with policyengine-us's latest
+successful release run. It takes about 30 minutes. Mark a draft ready to start
+it.
+
+Before reporting a PR as ready for review or merge, wait for the bot comment
+headed **policyengine-us main against this Core**. The bot keeps one comment
+and edits it on each push, so check that its commit is the PR's head commit.
+
+- **No policyengine-us test breaks**: the PR does not affect policyengine-us's
+  Python tests.
+- **This Core breaks N policyengine-us tests**: list those tests in your
+  report. The check is neutral, not a failure, because the change may be
+  intended. If it is, policyengine-us needs a fix right after this Core is
+  released.
+- **No comment for the head commit**: a policyengine-us job failed before
+  the comparison. Report the failed job; do not treat it as no effect.

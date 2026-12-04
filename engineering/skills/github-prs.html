@@ -302,6 +302,28 @@ titles. Use a plain descriptive title.</p>
 <li><p>Call out any commands that were not run and why.</p></li>
 </ul>
 </section>
+<section id="policyengine-us-compatibility">
+<h2>policyengine-us compatibility<a class="headerlink" href="#policyengine-us-compatibility" title="Permalink to this heading">#</a></h2>
+<p>policyengine-us CI installs each new Core release, so a Core change can break
+policyengine-us right after it is released. On every push to a PR marked ready
+(not a draft), CI runs policyengine-us main’s Python tests (not its YAML tests)
+against the PR’s Core and compares them with policyengine-us’s latest
+successful release run. It takes about 30 minutes. Mark a draft ready to start
+it.</p>
+<p>Before reporting a PR as ready for review or merge, wait for the bot comment
+headed <strong>policyengine-us main against this Core</strong>. The bot keeps one comment
+and edits it on each push, so check that its commit is the PR’s head commit.</p>
+<ul class="simple">
+<li><p><strong>No policyengine-us test breaks</strong>: the PR does not affect policyengine-us’s
+Python tests.</p></li>
+<li><p><strong>This Core breaks N policyengine-us tests</strong>: list those tests in your
+report. The check is neutral, not a failure, because the change may be
+intended. If it is, policyengine-us needs a fix right after this Core is
+released.</p></li>
+<li><p><strong>No comment for the head commit</strong>: a policyengine-us job failed before
+the comparison. Report the failed job; do not treat it as no effect.</p></li>
+</ul>
+</section>
 </section>
 
     <script type="text/x-thebe-config">
@@ -365,6 +387,7 @@ titles. Use a plain descriptive title.</p>
 <li><a class="reference internal" href="#changelog-fragment">Changelog fragment</a></li>
 <li><a class="reference internal" href="#pr-title">PR title</a></li>
 <li><a class="reference internal" href="#pr-body">PR body</a></li>
+<li><a class="reference internal" href="#policyengine-us-compatibility">policyengine-us compatibility</a></li>
 </ul>
 </li>
 </ul>

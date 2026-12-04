@@ -648,6 +648,48 @@ def test_cadence_rounding_refreshes_tree_lookup_after_index_extension():
     assert root("2028-07-01").rate == 4.53
 
 
+@pytest.mark.parametrize("carry_unrounded", [False, True])
+def test_cadence_uprate_parameter_handles_detached_parameter(carry_unrounded):
+    from policyengine_core.parameters import Parameter, ParameterNode
+    from policyengine_core.parameters.operations.uprate_parameters import (
+        uprate_parameter,
+    )
+
+    root = ParameterNode(
+        data={
+            "index": {
+                "values": {"2026-05-01": 335.123, "2027-05-01": 340.3},
+            },
+        }
+    )
+    rate = Parameter(
+        name="rate",
+        data={
+            "values": {"2026-07-01": 4.36},
+            "metadata": {
+                "uprating": {
+                    "parameter": "index",
+                    "at_defined_interval": {
+                        "start": "0001-05-01",
+                        "end": "0002-05-01",
+                        "enactment": "0002-07-01",
+                    },
+                    "rounding": {
+                        "interval": 0.01,
+                        "type": "downwards",
+                        "carry_unrounded": carry_unrounded,
+                    },
+                },
+            },
+        },
+    )
+    assert not hasattr(rate, "parent")
+
+    uprate_parameter(rate, root)
+
+    assert rate("2027-07-01") == pytest.approx(4.42)
+
+
 def test_cadence_rounding_carries_zero_amount():
     rate = _project_july_rates([100, 101, 102], True, values={"2026-07-01": 0})
 

@@ -444,7 +444,9 @@ def uprate_parameter(
     # Whether using cadence or not, sort the parameter values_list
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
     if cadence_meta and uprated_data:
-        parameter.parent.clear_parent_cache()
+        parent = getattr(parameter, "parent", None)
+        if parent is not None:
+            parent.clear_parent_cache()
 
 
 def uprate_parameter_from_base(
@@ -993,13 +995,13 @@ def uprate_by_cadence(
     With unrounded carry, finite inputs use exact decimal arithmetic.
     Each projection stores its unrounded value for future index extensions.
     An explicit amount sets both the historical value and the carry seed.
-    A removal pauses projections and their index checks until reinstatement.
+    A removal pauses projections and their index pair checks until reinstatement.
     """
     rounding = meta.get("rounding")
     carry_unrounded = (
         isinstance(rounding, dict) and rounding.get("carry_unrounded") is True
     )
-    # With unrounded carry, check the index only for dates that project a value.
+    # With unrounded carry, validate index pairs only for dates that project a value.
     last_date = find_cadence_last(
         uprating_parameter, cadence_options, validate_pair=not carry_unrounded
     )

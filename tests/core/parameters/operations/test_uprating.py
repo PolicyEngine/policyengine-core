@@ -477,6 +477,238 @@ def test_parameter_uprating_with_cadence():
     assert uprated.to_be_uprated("2019-04-01") == 3
 
 
+def _july_rate_tree(
+    index_levels, carry_unrounded, values=None, effective=None, *, index_start_year=2026
+):
+    from policyengine_core.parameters import ParameterNode
+
+    rounding = {"interval": 0.01, "type": "downwards"}
+    if carry_unrounded is not None:
+        rounding["carry_unrounded"] = carry_unrounded
+    cadence = {
+        "start": "0001-05-01",
+        "end": "0002-05-01",
+        "enactment": "0002-07-01",
+    }
+    if effective is not None:
+        cadence["effective"] = effective
+
+    return ParameterNode(
+        data={
+            "rate": {
+                "values": values if values is not None else {"2026-07-01": 4.36},
+                "metadata": {
+                    "uprating": {
+                        "parameter": "index",
+                        "at_defined_interval": cadence,
+                        "rounding": rounding,
+                    },
+                },
+            },
+            "index": {
+                "values": {
+                    f"{year}-05-01": level
+                    for year, level in enumerate(index_levels, start=index_start_year)
+                },
+            },
+        }
+    )
+
+
+def _project_july_rates(index_levels, carry_unrounded, values=None, effective=None):
+    from policyengine_core.parameters import uprate_parameters
+
+    root = _july_rate_tree(index_levels, carry_unrounded, values, effective)
+    return uprate_parameters(root).rate
+
+
+@pytest.mark.parametrize(
+    "carry_unrounded, expected_2028", [(None, 4.52), (False, 4.52), (True, 4.53)]
+)
+def test_cadence_rounding_school_meal_rates(carry_unrounded, expected_2028):
+    rate = _project_july_rates([335.123, 340.3, 348.3], carry_unrounded)
+
+    assert rate("2027-07-01") == pytest.approx(4.42)
+    assert rate("2028-07-01") == pytest.approx(expected_2028)
+
+
+@pytest.mark.parametrize("seed, projection", [(4.36, 4.42), (4.3695, 4.43)])
+def test_cadence_rounding_seeds_carry_from_explicit_rate(seed, projection):
+    rate = _project_july_rates([335.123, 340.3], True, values={"2026-07-01": seed})
+
+    assert rate("2026-07-01") == seed
+    assert rate("2027-07-01") == projection
+
+
+def test_cadence_rounding_gap_grows_over_ten_steps():
+    index_levels = [100 * 1.01**step for step in range(11)]
+    rounded = _project_july_rates(index_levels, False)
+    unrounded = _project_july_rates(index_levels, True)
+    dates = [f"{year}-07-01" for year in range(2027, 2037)]
+
+    assert [rounded(date) for date in dates] == pytest.approx(
+        [4.40, 4.44, 4.48, 4.52, 4.56, 4.60, 4.64, 4.68, 4.72, 4.76]
+    )
+    assert [unrounded(date) for date in dates] == pytest.approx(
+        [4.40, 4.44, 4.49, 4.53, 4.58, 4.62, 4.67, 4.72, 4.76, 4.81]
+    )
+
+
+@pytest.mark.parametrize("carry_unrounded", [False, True])
+def test_cadence_rounding_with_flat_index(carry_unrounded):
+    rate = _project_july_rates([100] * 11, carry_unrounded)
+
+    assert [entry.value for entry in rate.values_list] == pytest.approx([4.36] * 11)
+
+
+@pytest.mark.parametrize(
+    "explicit_date, expected_2028, expected_2029, expected_2030",
+    [("2028-06-01", 5.11, 5.23, 5.35), ("2028-07-01", 5.00, 5.11, 5.22)],
+)
+def test_cadence_rounding_resets_unrounded_carry(
+    explicit_date, expected_2028, expected_2029, expected_2030
+):
+    rate = _project_july_rates(
+        [335.123, 340.3, 348.3, 356.3, 364.3],
+        True,
+        values={"2026-07-01": 4.36, explicit_date: 5.00},
+        effective="2027-07-01",
+    )
+
+    assert rate("2027-07-01") == pytest.approx(4.42)
+    assert rate(explicit_date) == 5.00
+    assert rate("2028-07-01") == pytest.approx(expected_2028)
+    assert rate("2029-07-01") == pytest.approx(expected_2029)
+    assert rate("2030-07-01") == pytest.approx(expected_2030)
+    assert sum(entry.instant_str == explicit_date for entry in rate.values_list) == 1
+
+
+def test_cadence_rounding_keeps_exact_cent():
+    rate = _project_july_rates([100, 103, 125], True)
+
+    assert rate("2027-07-01") == pytest.approx(4.49)
+    assert rate("2028-07-01") == pytest.approx(5.45)
+
+
+def test_cadence_rounding_pauses_until_reinstatement():
+    rate = _project_july_rates(
+        [100, 101, 102, 103, 104],
+        True,
+        values={"2026-07-01": 4.36, "2027-12-01": None, "2029-07-01": 5.00},
+        effective="2027-07-01",
+    )
+
+    assert rate("2027-07-01") == pytest.approx(4.40)
+    assert rate("2028-07-01") is None
+    assert rate("2029-07-01") == 5.00
+    assert rate("2030-07-01") == pytest.approx(5.04)
+
+
+def test_cadence_rounding_pauses_without_usable_index_pair():
+    from policyengine_core.parameters import uprate_parameters
+
+    root = _july_rate_tree(
+        [348.3],
+        True,
+        values={"2026-07-01": 4.36, "2027-07-01": None},
+        index_start_year=2028,
+    )
+    uprate_parameters(root)
+
+    assert root.rate("2028-07-01") is None
+    assert len(root.rate.values_list) == 2
+
+
+def test_cadence_rounding_continues_unrounded_carry_after_index_extension():
+    from policyengine_core.parameters import uprate_parameters
+
+    root = _july_rate_tree([335.123, 340.3], True)
+    uprate_parameters(root)
+    assert root.rate("2027-07-01") == pytest.approx(4.42)
+
+    root.index.update(start="2028-05-01", value=348.3)
+    uprate_parameters(root)
+    fresh = _project_july_rates([335.123, 340.3, 348.3], True)
+
+    assert fresh("2028-07-01") == pytest.approx(4.53)
+    assert root.rate("2028-07-01") == fresh("2028-07-01")
+    assert root.rate("2027-07-01") == pytest.approx(4.42)
+
+
+def test_cadence_rounding_refreshes_tree_lookup_after_index_extension():
+    from policyengine_core.parameters import uprate_parameters
+
+    root = _july_rate_tree([335.123, 340.3], True)
+    uprate_parameters(root)
+    root.index.update(start="2028-05-01", value=348.3)
+    assert root("2028-07-01").rate == 4.42
+
+    uprate_parameters(root)
+
+    assert root("2028-07-01").rate == 4.53
+
+
+@pytest.mark.parametrize("carry_unrounded", [False, True])
+def test_cadence_uprate_parameter_handles_detached_parameter(carry_unrounded):
+    from policyengine_core.parameters import Parameter, ParameterNode
+    from policyengine_core.parameters.operations.uprate_parameters import (
+        uprate_parameter,
+    )
+
+    root = ParameterNode(
+        data={
+            "index": {
+                "values": {"2026-05-01": 335.123, "2027-05-01": 340.3},
+            },
+        }
+    )
+    rate = Parameter(
+        name="rate",
+        data={
+            "values": {"2026-07-01": 4.36},
+            "metadata": {
+                "uprating": {
+                    "parameter": "index",
+                    "at_defined_interval": {
+                        "start": "0001-05-01",
+                        "end": "0002-05-01",
+                        "enactment": "0002-07-01",
+                    },
+                    "rounding": {
+                        "interval": 0.01,
+                        "type": "downwards",
+                        "carry_unrounded": carry_unrounded,
+                    },
+                },
+            },
+        },
+    )
+    assert not hasattr(rate, "parent")
+
+    uprate_parameter(rate, root)
+
+    assert rate("2027-07-01") == pytest.approx(4.42)
+
+
+def test_cadence_rounding_carries_zero_amount():
+    rate = _project_july_rates([100, 101, 102], True, values={"2026-07-01": 0})
+
+    assert rate("2027-07-01") == 0
+    assert rate("2028-07-01") == 0
+
+
+def test_cadence_rounding_rounds_negative_amount_down():
+    rate = _project_july_rates([100, 101, 102], True, values={"2026-07-01": -4.36})
+
+    assert rate("2027-07-01") == pytest.approx(-4.41)
+    assert rate("2028-07-01") == pytest.approx(-4.45)
+
+
+def test_cadence_rounding_rejects_zero_starting_index():
+    with pytest.raises(ValueError, match="uprater missing values at date 2026-05-01"):
+        _project_july_rates([0, 100], True)
+
+
 def test_parameter_uprating_two_year_cadence():
     """
     Test that cadence-based uprating can handle two-year

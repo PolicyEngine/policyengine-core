@@ -1,0 +1,1 @@
+Find the latest leap day for annual uprating and use the configured month-end dates. Use exact decimal arithmetic to apply index growth and round cadence amounts to fractional intervals. Show valid rounding formats when an interval is written as a bare integer.

@@ -1,30 +1,30 @@
 #!/usr/bin/env python
-"""Run policyengine-us main's Core-facing tests against the Core under test.
+"""Compare policyengine-us main's Python tests under this Core with its release run.
 
 The country smoke job installs a pinned policyengine-us release and checks
 that its system loads, so it cannot see a policyengine-us test that a Core
-change breaks. On 2026-10-27, 3.33.13 broke policyengine-us main's
-test_social_security_input_state_machine.py within minutes of its release.
+change breaks. From 2026-10-01 to 12-03, four Core releases broke
+policyengine-us main's Python tests within minutes of release: 3.32.15-16,
+3.33.13, 3.39.0 and 3.41.0.
 
-The PolicyEngineUSMain job checks out policyengine-us main and runs the files
-in .github/requirements/policyengine-us-main-tests.txt twice, each with a
-JUnit report: first with the Core release on PyPI, then with this checkout.
+On PRs marked ready, the policyengine-us jobs in pr.yaml check out the commit
+of policyengine-us's latest successful release run, install this Core, and run
+its Python tests as that run did: the Rest shards, Microsimulation, SPM and
+the contrib Python tests. A successful release run passed every test it ran,
+and kept a JUnit report of each group except the contrib tests.
 
-- `select LIST REPO` prints the pytest arguments for the listed files that
-  exist in REPO, one per line, and warns about the rest, which
-  policyengine-us renamed or removed.
-- `run SELECTED REPORT` runs them with a JUnit report. It fails unless pytest
-  ran them to the end, passing or failing.
+- `run SELECTED REPORT` runs the test files listed in SELECTED with a JUnit
+  report. It fails unless pytest ran them to the end, passing or failing.
 - `compare RELEASED CANDIDATE` lists the tests this Core breaks: those that
-  fail with it but did not fail with the release, and those that passed with
-  the release in a file this Core cannot collect. A break does not fail the
-  job, since a Core change can need a policyengine-us fix after its release.
-  The job fails only when the comparison cannot be trusted: a run wrote no
-  report, the release's run collected no tests, this Core's run recorded
-  none, or a test that passed with the release did not run for another
-  reason. A test that fails with both Cores is a warning: policyengine-us
-  main or an earlier Core release broke it. So is a test that passed with
-  the release and is skipped with this Core, since its coverage is lost.
+  fail with it but did not fail in the release run, and those that passed
+  in the release run in a file this Core cannot collect. RELEASED and
+  CANDIDATE are JUnit reports or directories of them. A break does not fail
+  the job, since a Core change can need a policyengine-us fix after its
+  release. The job fails only when the comparison cannot be trusted: no
+  report from the release run or this Core, a release run with no tests,
+  or a test that passed in the release run and did not run with this Core
+  for another reason. A test that passed in the release run and is skipped
+  with this Core is a warning, since its coverage is lost.
 - `report RESULT` puts compare's result on the PR: a neutral check that
   lists the breaks, or a successful one when there are none, and one comment
   that lists them, updated on each run.
@@ -40,8 +40,9 @@ import urllib.request
 from pathlib import Path
 from xml.etree import ElementTree
 
-# Hypothesis draws the same examples in both runs, so a difference between
-# them comes from Core. A file that fails to import must not stop the others.
+# `run`'s command, for the contrib Python tests. A file that fails to import
+# must not stop the others, and a fixed Hypothesis seed makes a rerun draw the
+# same examples.
 PYTEST = [
     "uv",
     "run",
@@ -61,34 +62,14 @@ STOPPED = {
     4: "usage error",
     5: "no tests collected",
 }
-DESELECT = "deselect "
-
-
-def listed_entries(list_path):
-    """The list's test files, and the tests to deselect from them."""
-    files, deselected = [], []
-    for line in Path(list_path).read_text().splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line.startswith(DESELECT):
-            deselected.append(line.removeprefix(DESELECT).strip())
-        elif line:
-            files.append(line)
-    return files, deselected
-
-
-def select(list_path, repo):
-    """pytest arguments for the files the checkout has, and the files it lacks."""
-    files, deselected = listed_entries(list_path)
-    present = [path for path in files if (Path(repo) / path).is_file()]
-    missing = [path for path in files if path not in present]
-    deselect = [
-        f"--deselect={test}" for test in deselected if test.split("::")[0] in present
-    ]
-    return present + deselect, missing
+MARKER = "<!-- policyengine-us-main-tests -->"
+HEADING = "### policyengine-us main against this Core"
+# compare's --baseline when the workflow names no run.
+RELEASE_RUN = "policyengine-us's latest successful release run"
 
 
 def run_tests(selected_path, report, pytest=PYTEST):
-    """Run the selected tests with a JUnit report; fail unless they all ran.
+    """Run the listed test files with a JUnit report; fail unless they all ran.
 
     pytest exits 1 when a test fails or a file cannot be collected, and
     compare sorts those out. Any other failing status means the run stopped
@@ -103,14 +84,28 @@ def run_tests(selected_path, report, pytest=PYTEST):
     return status
 
 
-def outcomes(report):
-    """Each test's outcome in a JUnit report: passed, failed or skipped.
+def reports(path):
+    """The JUnit reports at a path: the file itself, or a directory's."""
+    path = Path(path)
+    if path.is_dir():
+        return sorted(path.rglob("*.xml"))
+    return [path] if path.exists() else []
+
+
+def cases(paths):
+    """Every testcase entry in one JUnit report or a list of them."""
+    for report in [paths] if isinstance(paths, (str, Path)) else paths:
+        yield from ElementTree.parse(report).getroot().iter("testcase")
+
+
+def outcomes(paths):
+    """Each test's outcome in JUnit reports: passed, failed or skipped.
 
     A test can appear twice, as when its teardown errors after it passed;
     a failure in either entry counts.
     """
     results = {}
-    for case in ElementTree.parse(report).getroot().iter("testcase"):
+    for case in cases(paths):
         test = f"{case.get('classname', '')}::{case.get('name', '')}"
         tags = {child.tag for child in case}
         if tags & {"failure", "error"}:
@@ -136,18 +131,18 @@ def records(case, kind):
     return any(child.tag == tag and child.get("message") == message for child in case)
 
 
-def collected_any(report):
-    """Whether a JUnit report records a test, not only collection entries."""
+def collected_any(paths):
+    """Whether JUnit reports record a test, not only collection entries."""
     return any(
         not records(case, COLLECTION_FAILURE) and not records(case, COLLECTION_SKIP)
-        for case in ElementTree.parse(report).getroot().iter("testcase")
+        for case in cases(paths)
     )
 
 
-def collection_entries(report, kind):
-    """The modules a JUnit report records as a collection failure or skip."""
+def collection_entries(paths, kind):
+    """The modules JUnit reports record as a collection failure or skip."""
     modules = set()
-    for case in ElementTree.parse(report).getroot().iter("testcase"):
+    for case in cases(paths):
         if records(case, kind):
             parts = (case.get("classname", ""), case.get("name", ""))
             modules.add(".".join(part for part in parts if part))
@@ -162,19 +157,22 @@ def in_modules(test, modules):
 
 
 def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
-    """Sort this Core's failures and absences against the release's results.
+    """Sort this Core's failures and absences against the release run's results.
 
-    `uncollected` and `lost` are the modules the release and this Core could
-    not collect; `skipped_modules`, those this Core skipped while collecting.
+    `uncollected` and `lost` are the modules the release run and this Core
+    could not collect; `skipped_modules`, those this Core skipped while
+    collecting.
 
-    - broken: fails with this Core but did not fail with the release.
-    - uncollected: passed with the release; this Core cannot collect its file.
-    - missing: passed with the release but did not run with this Core, for
+    - broken: fails with this Core but did not fail in the release run,
+      including a test the release run has no result for.
+    - uncollected: passed in the release run; this Core cannot collect its
+      file.
+    - missing: passed in the release run but did not run with this Core, for
       no reason the reports show.
-    - skipped: passed with the release and is skipped with this Core.
-    - unsure: fails with this Core in a module the release could not
-      collect, so the release has no result to compare.
-    - both: fails with both Cores.
+    - skipped: passed in the release run and is skipped with this Core.
+    - unsure: fails with this Core in a module the release run could not
+      collect, so it has no result to compare.
+    - both: fails in both runs.
     """
     result = {
         "broken": [],
@@ -208,6 +206,11 @@ def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
     return result
 
 
+# Tests listed per kind in the summary, which GitHub caps at 1 MiB a step: a
+# lost shard can leave thousands missing. The log lists them all.
+SUMMARY_LISTED = 200
+
+
 def tally(results):
     counts = [
         f"{sum(outcome == kind for outcome in results.values())} {kind}"
@@ -216,87 +219,97 @@ def tally(results):
     return ", ".join(counts)
 
 
-def summary(released, candidate, result):
+def summary(released, candidate, result, baseline=RELEASE_RUN):
     lines = [
-        "### policyengine-us main against this Core",
+        HEADING,
         "",
-        f"- With the Core release: {tally(released)}",
+        f"Compared with {baseline}.",
+        "",
+        f"- In the release run: {tally(released)}",
         f"- With this Core: {tally(candidate)}",
         "",
     ]
     titles = {
         "broken": "**This Core breaks {}:**",
-        "uncollected": "**Passed with the Core release; this Core cannot collect their file: {}**",
-        "missing": "**Passed with the Core release but did not run with this Core: {}**",
-        "skipped": "Passed with the Core release; skipped with this Core: {}",
-        "unsure": "Failing with this Core in files the Core release could not collect: {}",
-        "both": "Failing with both Cores: {}",
+        "uncollected": "**Passed in the release run; this Core cannot collect their file: {}**",
+        "missing": "**Passed in the release run but did not run with this Core: {}**",
+        "skipped": "Passed in the release run; skipped with this Core: {}",
+        "unsure": "Failing with this Core in files the release run could not collect: {}",
+        "both": "Failing in both runs: {}",
     }
     for key, title in titles.items():
         if result[key]:
             lines.append(title.format(len(result[key])))
-            lines += [f"- `{test}`" for test in result[key]]
+            lines += [f"- `{test}`" for test in result[key][:SUMMARY_LISTED]]
+            if len(result[key]) > SUMMARY_LISTED:
+                more = len(result[key]) - SUMMARY_LISTED
+                lines.append(f"- ...and {more} more in the compare step's log.")
             lines.append("")
     if not any(result.values()):
         lines.append(
-            "No test fails with this Core, and every test that ran before ran."
+            "No test fails with this Core, and every test from the release run ran."
         )
     return "\n".join(lines) + "\n"
 
 
-def run_compare(released_report, candidate_report, summary_path=None, json_path=None):
-    for name, report in (
-        ("This Core", candidate_report),
-        ("The Core release", released_report),
-    ):
-        if not Path(report).exists():
-            print(f"::error::{name}'s run wrote no JUnit report.")
-            return 1
-    if not collected_any(released_report):
+def run_compare(
+    released_path,
+    candidate_path,
+    summary_path=None,
+    json_path=None,
+    baseline=RELEASE_RUN,
+):
+    released_reports = reports(released_path)
+    candidate_reports = reports(candidate_path)
+    if not released_reports:
+        print("::error::There is no JUnit report from the release run.")
+        return 1
+    if not candidate_reports:
+        print("::error::This Core's runs wrote no JUnit report.")
+        return 1
+    if not collected_any(released_reports):
         print(
-            "::error::The Core release's run collected no tests, so there is "
+            "::error::The release run's reports record no tests, so there is "
             "nothing to compare this Core with."
         )
         return 1
-    released = outcomes(released_report)
-    candidate = outcomes(candidate_report)
+    released = outcomes(released_reports)
+    candidate = outcomes(candidate_reports)
     if not candidate:
-        print("::error::This Core's run recorded no tests.")
+        print("::error::This Core's runs recorded no tests.")
         return 1
     result = compare(
         released,
         candidate,
-        collection_entries(released_report, COLLECTION_FAILURE),
-        collection_entries(candidate_report, COLLECTION_FAILURE),
-        collection_entries(candidate_report, COLLECTION_SKIP),
+        collection_entries(released_reports, COLLECTION_FAILURE),
+        collection_entries(candidate_reports, COLLECTION_FAILURE),
+        collection_entries(candidate_reports, COLLECTION_SKIP),
     )
     for test in result["both"]:
-        print(f"::warning::Fails with both Cores: {test}")
+        print(f"::warning::Fails in both runs: {test}")
     for test in result["unsure"]:
         print(
-            "::warning::Fails with this Core; the Core release could not collect "
+            "::warning::Fails with this Core; the release run could not collect "
             f"its file: {test}"
         )
     for test in result["broken"] + result["uncollected"]:
         print(f"::warning::This Core breaks {test}")
     for test in result["skipped"]:
-        print(
-            f"::warning::Passed with the Core release; skipped with this Core: {test}"
-        )
+        print(f"::warning::Passed in the release run; skipped with this Core: {test}")
     for test in result["missing"]:
-        print(f"::error::Passed with the Core release but did not run: {test}")
-    text = summary(released, candidate, result)
+        print(f"::error::Passed in the release run but did not run: {test}")
+    text = summary(released, candidate, result, baseline)
     print(text)
     if summary_path:
         with open(summary_path, "a") as output:
             output.write(text)
     if json_path:
-        Path(json_path).write_text(json.dumps({**result, "summary": text}, indent=2))
+        Path(json_path).write_text(
+            json.dumps({**result, "summary": text, "baseline": baseline}, indent=2)
+        )
     return 1 if result["missing"] else 0
 
 
-MARKER = "<!-- policyengine-us-main-tests -->"
-HEADING = "### policyengine-us main against this Core"
 CHECK = "policyengine-us compatibility"
 BOT = "github-actions[bot]"
 LISTED = 50
@@ -334,14 +347,14 @@ def find_comment(api, repo, number):
         page = page + 1
 
 
-def break_comment(breaks, where):
-    noun, verb = ("test", "passes") if len(breaks) == 1 else ("tests", "pass")
+def break_comment(breaks, where, baseline=RELEASE_RUN):
+    noun = "test" if len(breaks) == 1 else "tests"
     lines = [
         MARKER,
         HEADING,
         "",
-        f"This Core breaks {len(breaks)} policyengine-us {noun} that {verb} with "
-        "the Core release:",
+        f"This Core breaks {len(breaks)} policyengine-us {noun} that passed in "
+        f"{baseline}:",
         "",
         *(f"- `{test}`" for test in breaks[:LISTED]),
     ]
@@ -359,9 +372,11 @@ def break_comment(breaks, where):
 
 
 def report(result_path, env=os.environ, api=None):
-    """Put compare's result on the PR as a check and, for breaks, a comment.
+    """Put compare's result on the PR as a check and one comment.
 
-    A break is a neutral check, not a failure: the change may be intended.
+    The comment is posted with or without breaks, and edited on each push, so
+    whoever waits for it learns whether the PR affects policyengine-us. A
+    break is a neutral check, not a failure: the change may be intended.
     Without write access, as on a PR from a fork, it warns and leaves the
     result in the job summary.
     """
@@ -393,15 +408,15 @@ def report(result_path, env=os.environ, api=None):
             },
         )
         comment = find_comment(api, repo, number)
+        baseline = result.get("baseline", RELEASE_RUN)
         if breaks:
-            body = break_comment(breaks, where)
-        elif comment:
-            body = (
-                f"{MARKER}\n{HEADING}\n\nNo policyengine-us test breaks with this "
-                f"Core any more, as of {where}.\n"
-            )
+            body = break_comment(breaks, where, baseline)
         else:
-            return 0
+            body = (
+                f"{MARKER}\n{HEADING}\n\nNo policyengine-us test breaks: every "
+                f"policyengine-us Python test that passed in {baseline} still "
+                f"passes with this Core.\n\nChecked at {where}.\n"
+            )
         if comment:
             api(
                 "PATCH",
@@ -421,15 +436,19 @@ def report(result_path, env=os.environ, api=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    chooser = commands.add_parser("select", help="list the pytest arguments")
-    chooser.add_argument("list")
-    chooser.add_argument("repo")
-    runner = commands.add_parser("run", help="run the selected tests")
+    runner = commands.add_parser("run", help="run the listed test files")
     runner.add_argument("selected")
     runner.add_argument("report")
-    checker = commands.add_parser("compare", help="compare the two runs")
-    checker.add_argument("released")
-    checker.add_argument("candidate")
+    checker = commands.add_parser(
+        "compare", help="compare this Core's runs with the release run"
+    )
+    checker.add_argument("released", help="a JUnit report or a directory of them")
+    checker.add_argument("candidate", help="a JUnit report or a directory of them")
+    checker.add_argument(
+        "--baseline",
+        default=RELEASE_RUN,
+        help="the release run, in Markdown, for the summary and the comment",
+    )
     checker.add_argument(
         "--summary",
         default=os.environ.get("GITHUB_STEP_SUMMARY"),
@@ -439,24 +458,13 @@ def main(argv=None):
     reporter = commands.add_parser("report", help="put the result on the PR")
     reporter.add_argument("result")
     args = parser.parse_args(argv)
-    if args.command == "select":
-        arguments, missing = select(args.list, args.repo)
-        for path in missing:
-            print(
-                f"::warning::policyengine-us main has no {path}; update "
-                ".github/requirements/policyengine-us-main-tests.txt.",
-                file=sys.stderr,
-            )
-        if not any(not argument.startswith("--") for argument in arguments):
-            print("::error::None of the listed files exist.", file=sys.stderr)
-            return 1
-        print("\n".join(arguments))
-        return 0
     if args.command == "run":
         return run_tests(args.selected, args.report)
     if args.command == "report":
         return report(args.result)
-    return run_compare(args.released, args.candidate, args.summary, args.json)
+    return run_compare(
+        args.released, args.candidate, args.summary, args.json, args.baseline
+    )
 
 
 if __name__ == "__main__":

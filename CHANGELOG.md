@@ -1,3 +1,10 @@
+## [3.42.1] - 2026-12-04
+
+### Changed
+
+- Run all of policyengine-us main's Python tests, not a list of 13 files, against the Core under test on PRs marked ready, compare them with policyengine-us's latest successful release run, post the result as one bot comment whether or not anything breaks, and tell agents to wait for that comment.
+
+
 ## [3.42.0] - 2026-12-03
 
 ### Added

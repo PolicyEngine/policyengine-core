@@ -1,3 +1,10 @@
+## [3.43.0] - 2026-12-04
+
+### Added
+
+- Add a cadence rounding option that publishes rounded amounts and carries unrounded amounts forward.
+
+
 ## [3.42.1] - 2026-12-04
 
 ### Changed

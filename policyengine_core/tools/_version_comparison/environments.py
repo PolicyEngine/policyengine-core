@@ -44,8 +44,13 @@ def resolve_python(
     and the given requirement specifiers are installed into it.
     """
     if python:
-        if Path(python).exists():
+        if Path(python).is_file():
             return str(python)
+        if Path(python).is_dir():
+            raise SideError(
+                f"{side}: {python} is a folder; pass the Python interpreter "
+                "inside it, such as <environment>/bin/python"
+            )
         found = which(python)
         if found:
             return found

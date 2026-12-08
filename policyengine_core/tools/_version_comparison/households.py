@@ -58,7 +58,10 @@ def _variable_list(contents: dict, key: str, path) -> list:
 def read_households(path) -> dict:
     """Read and check a households file, returning JSON-ready contents."""
     path = Path(path)
-    contents = yaml.safe_load(path.read_text())
+    try:
+        contents = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as error:
+        raise HouseholdsFileError(f"{path}: not valid YAML: {error}") from error
     if not isinstance(contents, dict):
         raise HouseholdsFileError(f"{path}: expected a mapping at the top level")
     household_variables = _variable_list(contents, "household_variables", path)

@@ -2,7 +2,9 @@
 
 ``array_difference`` is the equality rule for arrays, and the category lists
 below decide which differences count toward the command's result. Both are
-kept here so the rule can change in one place.
+kept here so the rule can change in one place. What raised an error of the
+same type on both sides was not compared at all; it is listed under
+``FAILED_ON_BOTH_SIDES`` rather than dropped.
 """
 
 from __future__ import annotations
@@ -35,11 +37,17 @@ INFORMATIONAL_CATEGORIES = (
     "parameter metadata",
     "variable descriptions",
     "formula source",
-    "error messages",
 )
+# A household, variable, reformed system, test case or parameter that raised
+# an error of the same type on both sides: its values could not be compared.
+# It does not count, since the two sides agree, but the report lists it beside
+# its summary so a mistake in an input file does not read as a pass.
+FAILED_ON_BOTH_SIDES = "failed on both sides"
 _CATEGORY_ORDER = {
     category: position
-    for position, category in enumerate(COUNTED_CATEGORIES + INFORMATIONAL_CATEGORIES)
+    for position, category in enumerate(
+        COUNTED_CATEGORIES + (FAILED_ON_BOTH_SIDES,) + INFORMATIONAL_CATEGORIES
+    )
 }
 
 
@@ -88,8 +96,20 @@ class Comparison:
         return [difference for difference in self.differences if difference.counted]
 
     @property
+    def failed_on_both_sides(self) -> list:
+        return [
+            difference
+            for difference in self.differences
+            if difference.category == FAILED_ON_BOTH_SIDES
+        ]
+
+    @property
     def informational(self) -> list:
-        return [difference for difference in self.differences if not difference.counted]
+        return [
+            difference
+            for difference in self.differences
+            if difference.category in INFORMATIONAL_CATEGORIES
+        ]
 
     @property
     def changed_variables(self) -> set:
@@ -132,18 +152,38 @@ def array_difference(baseline: Optional[dict], candidate: Optional[dict]):
     return "values"
 
 
-def _error_difference(baseline: Optional[dict], candidate: Optional[dict]):
-    """``(category, reason)`` for two recorded errors, or ``None`` if equal."""
+def _add_error_comparison(
+    comparison: Comparison,
+    part: str,
+    key: str,
+    baseline: Optional[dict],
+    candidate: Optional[dict],
+    counted_category: str = "calculation errors",
+    variable: Optional[str] = None,
+) -> None:
+    """Add what two recorded errors (either may be ``None``) show.
+
+    An error on one side only, or errors of different types, count under
+    ``counted_category``. Errors of the same type on both sides are listed as
+    failed on both sides, whether or not their messages match.
+    """
     if baseline is None and candidate is None:
-        return None
+        return
     if baseline is None or candidate is None:
         side = "baseline" if candidate is None else "candidate"
-        return "calculation errors", f"raised on the {side} only"
-    if baseline.get("type") != candidate.get("type"):
-        return "calculation errors", "different error"
-    if baseline.get("message") != candidate.get("message"):
-        return "error messages", "different message"
-    return None
+        category, reason = counted_category, f"raised on the {side} only"
+    elif baseline.get("type") != candidate.get("type"):
+        category, reason = counted_category, "different error"
+    else:
+        category = FAILED_ON_BOTH_SIDES
+        reason = (
+            "same error"
+            if baseline.get("message") == candidate.get("message")
+            else "different message"
+        )
+    comparison.add(
+        Difference(category, part, key, reason, baseline, candidate, variable)
+    )
 
 
 # What a report shows for a difference
@@ -212,14 +252,20 @@ def _add_error_differences(
     comparison: Comparison, part: str, baseline_errors: dict, candidate_errors: dict
 ) -> None:
     for key in sorted(set(baseline_errors) | set(candidate_errors)):
-        left, right = baseline_errors.get(key), candidate_errors.get(key)
-        found = _error_difference(left, right)
-        if found is None:
-            continue
-        category, reason = found
-        comparison.add(
-            Difference(category, part, key, reason, left, right, key.split("|")[0])
+        _add_error_comparison(
+            comparison,
+            part,
+            key,
+            baseline_errors.get(key),
+            candidate_errors.get(key),
+            variable=key.split("|")[0],
         )
+
+
+def _unreadable(parameter: Optional[dict]) -> Optional[dict]:
+    if parameter is None:
+        return None
+    return (parameter.get("metadata") or {}).get("unreadable")
 
 
 # Parameters and variable definitions
@@ -240,6 +286,15 @@ def _compare_parameters(
                     None if left is None else left["values"],
                     None if right is None else right["values"],
                 )
+            )
+        elif _unreadable(left) or _unreadable(right):
+            _add_error_comparison(
+                comparison,
+                part,
+                name,
+                _unreadable(left),
+                _unreadable(right),
+                counted_category="parameter values",
             )
         elif canonical_text(left["values"]) != canonical_text(right["values"]):
             comparison.add(
@@ -339,14 +394,9 @@ def _compare_reformed_systems(
                 Difference("missing records", part, name, "recorded on one side only")
             )
             continue
-        found = _error_difference(left.get("error"), right.get("error"))
-        if found is not None:
-            category, reason = found
-            comparison.add(
-                Difference(
-                    category, part, name, reason, left.get("error"), right.get("error")
-                )
-            )
+        _add_error_comparison(
+            comparison, part, name, left.get("error"), right.get("error")
+        )
         if left.get("error") or right.get("error"):
             continue
         for section, compare_section in (
@@ -407,6 +457,14 @@ def _compare_households(
     comparison: Comparison, baseline: dict, candidate: dict
 ) -> None:
     reform = _reform_label(baseline)
+    # A record-level error: the job could not build its reform.
+    _add_error_comparison(
+        comparison,
+        f"households: {reform}",
+        "reform",
+        baseline.get("error"),
+        candidate.get("error"),
+    )
     for household in sorted(set(baseline["runs"]) | set(candidate["runs"])):
         part = f"households: {household}, {reform}"
         left, right = baseline["runs"].get(household), candidate["runs"].get(household)
@@ -415,14 +473,9 @@ def _compare_households(
                 Difference("missing records", part, household, "run on one side only")
             )
             continue
-        found = _error_difference(left["error"], right["error"])
-        if found is not None:
-            category, reason = found
-            comparison.add(
-                Difference(
-                    category, part, "household", reason, left["error"], right["error"]
-                )
-            )
+        _add_error_comparison(
+            comparison, part, "household", left["error"], right["error"]
+        )
         _add_error_differences(comparison, part, left["errors"], right["errors"])
         _add_array_differences(comparison, part, left["arrays"], right["arrays"])
 
@@ -452,24 +505,9 @@ def _compare_population(
                 )
             )
         return
-    found = _error_difference(baseline["error"], candidate["error"])
-    if found is not None:
-        category, reason = found
-        comparison.add(
-            Difference(
-                category,
-                part,
-                "population",
-                reason,
-                baseline["error"],
-                candidate["error"],
-            )
-        )
-    if baseline["error"] and candidate["error"]:
-        comparison.notes.append(
-            f"{part}: failed on both sides: {baseline['error']['type']}: "
-            f"{baseline['error']['message']}"
-        )
+    _add_error_comparison(
+        comparison, part, "population", baseline["error"], candidate["error"]
+    )
     if canonical_text(baseline["households_selected"]) != canonical_text(
         candidate["households_selected"]
     ):
@@ -535,19 +573,14 @@ def _compare_test_cases(
                 Difference("missing records", part, case_id, "run on one side only")
             )
             continue
-        found = _error_difference(left["error"], right["error"])
-        if found is not None:
-            category, reason = found
-            comparison.add(
-                Difference(
-                    "test cases" if category == "calculation errors" else category,
-                    part,
-                    "case",
-                    reason,
-                    left["error"],
-                    right["error"],
-                )
-            )
+        _add_error_comparison(
+            comparison,
+            part,
+            "case",
+            left["error"],
+            right["error"],
+            counted_category="test cases",
+        )
         for key in sorted(set(left["outputs"]) | set(right["outputs"])):
             left_output, right_output = (
                 left["outputs"].get(key),
@@ -556,22 +589,15 @@ def _compare_test_cases(
             left_error = (left_output or {}).get("error")
             right_error = (right_output or {}).get("error")
             if left_error or right_error:
-                found = _error_difference(left_error, right_error)
-                if found is not None:
-                    category, reason = found
-                    comparison.add(
-                        Difference(
-                            "test cases"
-                            if category == "calculation errors"
-                            else category,
-                            part,
-                            key,
-                            reason,
-                            left_error,
-                            right_error,
-                            key.split("|")[0],
-                        )
-                    )
+                _add_error_comparison(
+                    comparison,
+                    part,
+                    key,
+                    left_error,
+                    right_error,
+                    counted_category="test cases",
+                    variable=key.split("|")[0],
+                )
                 continue
             reason = array_difference(left_output, right_output)
             if reason is not None:
@@ -631,5 +657,13 @@ def compare_records(baseline_directory, candidate_directory) -> Comparison:
             _compare_population(comparison, baseline, candidate)
         elif kind == "test_cases":
             _compare_test_cases(comparison, baseline, candidate)
+    # Each households job of a reform records the same reform error.
+    unique = {}
+    for difference in comparison.differences:
+        unique.setdefault(
+            (difference.category, difference.part, difference.key, difference.reason),
+            difference,
+        )
+    comparison.differences = list(unique.values())
     comparison.sort()
     return comparison

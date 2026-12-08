@@ -1047,7 +1047,7 @@ def test_enum_export_columns_are_described_by_member_name():
         {"housing_occupancy_status__2022-01": codes, "salary__2022-01": [1.0, 2.0]}
     )
     descriptions = recorder.describe_export(frame, system)
-    assert descriptions["housing_occupancy_status__2022-01"] == describe(
+    assert descriptions["housing_occupancy_status__2022-01"] == recorder.describe_array(
         EnumArray(codes, occupancy)
     )
     assert descriptions["salary__2022-01"] == describe([1.0, 2.0])

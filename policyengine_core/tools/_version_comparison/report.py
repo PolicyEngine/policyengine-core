@@ -7,6 +7,7 @@ from pathlib import Path
 
 from policyengine_core.tools._version_comparison.compare import (
     COUNTED_CATEGORIES,
+    FAILED_ON_BOTH_SIDES,
     INFORMATIONAL_CATEGORIES,
 )
 
@@ -92,23 +93,35 @@ def _markdown(report: dict, comparison) -> str:
         "",
         f"Parts compared: {', '.join(report['parts'])}. "
         f"Years: {', '.join(str(year) for year in report['years'])}.",
-        f"Households: {len(report['households'])}"
-        + (f" from {report['households_file']}" if report["households_file"] else "")
-        + ". Population sample: "
-        + f"{report['population']['size']} households"
-        + (
-            f" from {report['population']['dataset']}."
-            if report["population"].get("dataset")
-            else " from the default dataset."
-        ),
     ]
+    if "households" in report["parts"]:
+        lines.append(
+            f"Households: {len(report['households'])}"
+            + (
+                f" from {report['households_file']}."
+                if report["households_file"]
+                else "."
+            )
+        )
+    if "population" in report["parts"]:
+        lines.append(
+            f"Population sample: {report['population']['size']} households"
+            + (
+                f" from {report['population']['dataset']}."
+                if report["population"].get("dataset")
+                else " from the default dataset."
+            )
+        )
     if report["reforms"]:
         lines.append(f"Reforms: {', '.join(report['reforms'])}.")
     if report["switch_on"]:
         lines.append(f"Switched on under: {', '.join(report['switch_on'])}.")
     lines.append("")
-    if report["counted_differences"] == 0:
+    failed = comparison.failed_on_both_sides
+    if report["counted_differences"] == 0 and not failed:
         lines.append("**No differences** in the compared values.")
+    elif report["counted_differences"] == 0:
+        lines.append("No counted differences in the compared values.")
     else:
         lines += [
             f"**{report['counted_differences']} differences** in the compared values.",
@@ -122,6 +135,18 @@ def _markdown(report: dict, comparison) -> str:
                 lines.append(f"| {category} | {count} |")
         lines += ["", "## Differences"]
         lines += _category_sections(comparison.counted, COUNTED_CATEGORIES)
+    if failed:
+        lines += [
+            "",
+            f"**{len(failed)} failed on both sides** and could not be compared.",
+            "",
+            "## Failed on both sides",
+            "",
+            "Each raised an error of the same type under both versions, so its "
+            "values were not compared. An error in a households or reform file "
+            "shows up here.",
+        ]
+        lines += _category_sections(failed, (FAILED_ON_BOTH_SIDES,))
     tests = report.get("test_cases")
     if tests and tests.get("run"):
         changed = [case for case in tests["cases"] if case["changed"]]
@@ -147,7 +172,7 @@ def _markdown(report: dict, comparison) -> str:
             "",
             "## Listed but not counted",
             "",
-            "Descriptions, metadata, formula source code and error messages.",
+            "Descriptions, metadata and formula source code.",
         ]
         lines += _category_sections(comparison.informational, INFORMATIONAL_CATEGORIES)
     if report["notes"]:
@@ -179,6 +204,9 @@ def write_report(comparison, context: dict, output) -> dict:
         "counted_differences": len(comparison.counted),
         "counts_by_category": comparison.counts_by_category(),
         "differences": [difference.to_dict() for difference in comparison.counted],
+        "failed_on_both_sides": [
+            difference.to_dict() for difference in comparison.failed_on_both_sides
+        ],
         "informational": [
             difference.to_dict() for difference in comparison.informational
         ],

@@ -23,9 +23,12 @@ policyengine-core compare-versions \
 ```
 
 The command writes `report.md` and `report.json` into `--output`
-(`version-comparison` by default), with each side's records and logs. It exits
-with 0 when no counted value differs, 1 when one does, 2 when its arguments
-cannot be used and 3 when a side could not be set up or failed.
+(`version-comparison` by default), with each side's records and logs, and
+removes an earlier run's records and reports from that folder first. It
+refuses a folder holding a `baseline` or `candidate` folder that it did not
+write. It exits with 0 when no counted value differs, 1 when one does, 2 when
+its arguments cannot be used, 3 when a side could not be set up or failed and
+4 when the command itself failed.
 
 ## What it compares
 
@@ -64,7 +67,13 @@ Arrays are equal when they have the same data type, shape and bytes. Enum
 arrays are compared by member name and text arrays element by element. A
 change of data type alone is reported on its own line but still counts.
 Changes to labels, documentation, references, parameter metadata other than
-uprating, formula source code and error messages are listed but not counted.
+uprating and formula source code are listed but not counted.
+
+A household, variable, reformed system, test case or parameter that raises
+an error of the same type on both sides cannot be compared. It does not count,
+but the report lists it under "Failed on both sides" beside its summary, so a
+mistake in a households or reform file does not read as "No differences". An
+error on one side only, or errors of different types, count.
 
 ## Households files
 
@@ -113,3 +122,8 @@ Each side runs its jobs one after another in `--workers` processes. The
 population part loads the country package's full dataset once in each
 process, so it is the slowest part and uses the most memory; leave it out
 with `--parts` for a quick check.
+
+In the `systems` part, each reform and each true/false parameter that a
+`--switch-on` path reaches builds one more tax-benefit system, one at a time:
+about 12 to 14 seconds each for policyengine-uk. A `--switch-on` path high in
+the tree, such as `gov`, can reach over a hundred parameters.

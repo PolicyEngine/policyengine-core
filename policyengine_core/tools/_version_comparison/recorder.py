@@ -21,6 +21,7 @@ so the equality rule lives in that function and in
 from __future__ import annotations
 
 import argparse
+import gc
 import gzip
 import hashlib
 import importlib
@@ -68,6 +69,9 @@ def canonical(value):
         return [canonical(item) for item in value]
     if isinstance(value, np.ndarray):
         return [canonical(item) for item in value.tolist()]
+    if isinstance(value, (set, frozenset)):
+        # A set's order depends on the process's string hashing.
+        return sorted((canonical(item) for item in value), key=canonical_text)
     return {"repr": _MEMORY_ADDRESS.sub("", repr(value))}
 
 
@@ -331,6 +335,28 @@ def _changes_from(baseline: dict, other: dict) -> dict:
     }
 
 
+def _system_changes(parameters: dict, variables: dict, system) -> dict:
+    return {
+        "error": None,
+        "parameters": _changes_from(parameters, record_parameters(system)),
+        "variables": _changes_from(variables, record_variables(system)),
+    }
+
+
+def _record_built_system(parameters: dict, variables: dict, build) -> dict:
+    """What the system ``build()`` returns changes from the baseline's
+    records, or the error building it raised. The system is dropped before
+    this returns, so a job holds one reformed system at a time."""
+    try:
+        recorded = _system_changes(parameters, variables, build())
+    except Exception as error:
+        recorded = {"error": describe_error(error)}
+    # A country package's system can hold the simulation that built it in a
+    # reference cycle; collect it now rather than letting systems pile up.
+    gc.collect()
+    return recorded
+
+
 def record_systems(baseline_system, reform_systems=None, switch_systems=None) -> dict:
     """The baseline system's parameters and variables in full, and for each
     reformed system what it changes from the baseline. A value in
@@ -345,11 +371,7 @@ def record_systems(baseline_system, reform_systems=None, switch_systems=None) ->
             if isinstance(system, BaseException):
                 recorded[name] = {"error": describe_error(system)}
                 continue
-            recorded[name] = {
-                "error": None,
-                "parameters": _changes_from(parameters, record_parameters(system)),
-                "variables": _changes_from(variables, record_variables(system)),
-            }
+            recorded[name] = _system_changes(parameters, variables, system)
         return recorded
 
     return {
@@ -398,7 +420,30 @@ class _CloneLog:
         self.simulation_class.clone = self.original
 
 
-def _record_holders(simulation, label: str, arrays: dict, keep_values: bool) -> None:
+def _same_array(left, right) -> bool:
+    """Whether two arrays held in this process are equal by the equality rule
+    of ``describe_array``, comparing bytes where it can instead of hashing."""
+    if left is right:
+        return True
+    if type(left) is not type(right) or getattr(
+        left, "possible_values", None
+    ) is not getattr(right, "possible_values", None):
+        return False
+    left_array, right_array = np.asarray(left), np.asarray(right)
+    if left_array.dtype != right_array.dtype or left_array.shape != right_array.shape:
+        return False
+    if left_array.dtype.kind in "biufcSU":
+        return left_array.tobytes() == right_array.tobytes()
+    return describe_array(left)["digest"] == describe_array(right)["digest"]
+
+
+def _record_holders(
+    simulation, label: str, arrays: dict, keep_values: bool, first_seen: dict
+) -> None:
+    """Record ``simulation``'s stored arrays under ``label``. ``first_seen``
+    holds the array each earlier simulation stored for a variable, branch and
+    period; an equal array is not recorded again (see
+    ``record_simulation_arrays``)."""
     for population in simulation.populations.values():
         for variable_name, holder in list(population._holders.items()):
             storage = getattr(holder, "_memory_storage", None)
@@ -406,9 +451,12 @@ def _record_holders(simulation, label: str, arrays: dict, keep_values: bool) -> 
                 (getattr(storage, "_arrays", None) or {}).items()
             ):
                 branch_name, _, period = str(storage_key).partition(":")
-                arrays[f"{label}|{variable_name}|{branch_name}|{period}"] = (
-                    describe_array(values, keep_values)
-                )
+                key = f"{variable_name}|{branch_name}|{period}"
+                earlier = first_seen.get(key)
+                if earlier is not None and _same_array(earlier, values):
+                    continue
+                first_seen.setdefault(key, values)
+                arrays[f"{label}|{key}"] = describe_array(values, keep_values)
     # The fast cache keeps a second reference to most calculated arrays. An
     # entry is recorded only when it differs from the array stored for the
     # same variable and period, so one change is not reported twice.
@@ -428,15 +476,23 @@ def record_simulation_arrays(root, clones=(), keep_values: bool = False) -> dict
     each clone that neither reaches, keyed ``simulation|variable|branch|period``.
 
     Branches are named by their path from the root; a clone nothing reaches
-    by its branch name and the order it was made in."""
+    by its branch name and the order it was made in.
+
+    A branch or clone starts as a copy of the simulation it was made from, so
+    most of its arrays equal ones already recorded. An array equal to the one
+    the first simulation visited (the root, as a rule) stored for the same
+    variable, branch and period is not recorded again. A difference between
+    two versions still shows: as a changed array, or as an array recorded on
+    one side only, where the other side's equals the root's."""
     arrays: dict = {}
     seen: set = set()
+    first_seen: dict = {}
 
     def visit(simulation, label: str) -> None:
         if id(simulation) in seen:
             return
         seen.add(id(simulation))
-        _record_holders(simulation, label, arrays, keep_values)
+        _record_holders(simulation, label, arrays, keep_values, first_seen)
         branches = getattr(simulation, "branches", None) or {}
         for name in sorted(branches):
             visit(branches[name], f"{label}/{name}")
@@ -531,15 +587,26 @@ def situation_for_years(situation: dict, system, years) -> dict:
     return merged
 
 
+def _child(node, name: str):
+    """A node's child, looked up among its children: a child named like a
+    node attribute, such as ``parent``, is not reachable as an attribute."""
+    children = getattr(node, "children", None)
+    if isinstance(children, dict):
+        if name not in children:
+            raise LookupError(f"{getattr(node, 'name', '')!r} has no child {name!r}")
+        return children[name]
+    return getattr(node, name)
+
+
 def _parameter_at_path(root, path: str):
     """The parameter at ``a.b[0].c``."""
     node = root
     for part in path.split("."):
         match = re.fullmatch(r"(?P<name>[^\[\]]+)\[(?P<index>\d+)\]", part)
         if match:
-            node = getattr(node, match["name"]).brackets[int(match["index"])]
+            node = _child(node, match["name"]).brackets[int(match["index"])]
         else:
-            node = getattr(node, part)
+            node = _child(node, part)
     return node
 
 
@@ -588,9 +655,14 @@ def _run_households(plan: dict, package, reform_name, names=None) -> dict:
     Building a country package's simulation can take longer than its
     calculations, so one simulation serves all the years."""
     system = _default_system(package)
-    reform = _reform_for(plan, reform_name, system)
+    record = {"kind": "households", "reform": reform_name, "runs": {}, "error": None}
+    try:
+        reform = _reform_for(plan, reform_name, system)
+    except Exception as error:
+        record["error"] = describe_error(error)
+        return record
     variables = _household_variables(plan, "household")
-    runs: dict = {}
+    runs = record["runs"]
     with _CloneLog() as log:
         for household in (plan.get("households") or {}).get("households", []):
             if names is not None and household["name"] not in names:
@@ -619,7 +691,7 @@ def _run_households(plan: dict, package, reform_name, names=None) -> dict:
             except Exception as error:
                 run["error"] = describe_error(error)
             runs[household["name"]] = run
-    return {"kind": "households", "reform": reform_name, "runs": runs}
+    return record
 
 
 # The population sample
@@ -636,8 +708,20 @@ def household_id_column(frame) -> str:
     )
 
 
+def _household_id_text(household_id) -> str:
+    """The same text for 7, 7.0 and numpy's 7, so a change of the ID column's
+    data type does not change which households are chosen."""
+    if isinstance(household_id, np.generic):
+        household_id = household_id.item()
+    if isinstance(household_id, float) and household_id.is_integer():
+        household_id = int(household_id)
+    return str(household_id)
+
+
 def _household_order_key(seed: str, household_id) -> str:
-    return hashlib.sha256(f"{seed}|{household_id}".encode()).hexdigest()
+    return hashlib.sha256(
+        f"{seed}|{_household_id_text(household_id)}".encode()
+    ).hexdigest()
 
 
 def select_households(frame, size: int, seed: str):
@@ -698,6 +782,36 @@ def _population_sample(plan: dict, package):
     return _population_samples[key]
 
 
+def describe_export(frame, system) -> dict:
+    """Describe each column of an input frame. A column of an enum variable
+    holds member indices; it is described by member name, as stored arrays
+    are, so reordering an enum's members does not read as changed inputs."""
+    descriptions = {}
+    for column in frame.columns:
+        values = frame[column].to_numpy()
+        variable = system.variables.get(str(column).split("__")[0])
+        possible_values = getattr(variable, "possible_values", None)
+        if possible_values is not None and values.dtype.kind in "iu":
+            from policyengine_core.enums import EnumArray
+
+            values = EnumArray(values, possible_values)
+        descriptions[str(column)] = describe_array(values)
+    return descriptions
+
+
+def weighted_total(values, weights):
+    """The weighted sum of a numeric array, or ``None`` for an enum, text or
+    other array, which has none."""
+    if getattr(values, "possible_values", None) is not None:
+        return None
+    array = np.asarray(values)
+    if array.dtype.kind not in "biuf":
+        return None
+    return float(
+        np.sum(array.astype(np.float64) * np.asarray(weights, dtype=np.float64))
+    )
+
+
 def _weight_variable(system, entity_key: str):
     name = f"{entity_key}_weight"
     return name if system.variables.get(name) is not None else None
@@ -730,11 +844,8 @@ def _run_population(plan: dict, package, reform_name) -> dict:
     try:
         sample, selected = _population_sample(plan, package)
         record["households_selected"] = canonical(selected)
-        record["export"] = {
-            str(column): describe_array(sample[column].to_numpy())
-            for column in sample.columns
-        }
         system = _default_system(package)
+        record["export"] = describe_export(sample, system)
         reform = _reform_for(plan, reform_name, system)
         with _CloneLog() as log:
             arguments = {"dataset": sample}
@@ -762,18 +873,13 @@ def _run_population(plan: dict, package, reform_name) -> dict:
                 for variable_name in variables:
                     key = f"{variable_name}|{year}"
                     try:
-                        values = np.asarray(_calculate(simulation, variable_name, year))
+                        values = _calculate(simulation, variable_name, year)
                         entity_key = system.get_variable(variable_name).entity.key
-                        if values.dtype.kind in "biuf" and entity_key in weights:
-                            record["totals"][key] = canonical(
-                                float(
-                                    np.sum(
-                                        values.astype(np.float64) * weights[entity_key]
-                                    )
-                                )
-                            )
-                        else:
-                            record["totals"][key] = None
+                        record["totals"][key] = (
+                            canonical(weighted_total(values, weights[entity_key]))
+                            if entity_key in weights
+                            else None
+                        )
                     except Exception as error:
                         record["errors"][key] = describe_error(error)
             arrays = record_simulation_arrays(simulation, log.clones)
@@ -828,28 +934,34 @@ def _system_under(package, plan: dict, changes: dict):
 
 def _run_systems(plan: dict, package) -> dict:
     baseline_system = package.CountryTaxBenefitSystem()
-    reform_systems = {}
+    record = record_systems(baseline_system)
+    parameters = record["baseline"]["parameters"]
+    variables = record["baseline"]["variables"]
     for name, reform in (plan.get("reforms") or {}).items():
-        try:
-            changes = reform_changes(reform, baseline_system.parameters, plan["years"])
-            reform_systems[name] = _system_under(package, plan, changes)
-        except Exception as error:
-            reform_systems[name] = error
-    switch_systems = {}
+        record["reforms"][name] = _record_built_system(
+            parameters,
+            variables,
+            lambda reform=reform: _system_under(
+                package,
+                plan,
+                reform_changes(reform, baseline_system.parameters, plan["years"]),
+            ),
+        )
     for path in plan.get("switch_on") or []:
         try:
             leaves = _boolean_leaves(baseline_system, path)
         except Exception as error:
-            switch_systems[path] = error
+            record["switches"][path] = {"error": describe_error(error)}
             continue
         for leaf_path in leaves:
-            try:
-                switch_systems[leaf_path] = _system_under(
+            record["switches"][leaf_path] = _record_built_system(
+                parameters,
+                variables,
+                lambda leaf_path=leaf_path: _system_under(
                     package, plan, {leaf_path: True}
-                )
-            except Exception as error:
-                switch_systems[leaf_path] = error
-    return record_systems(baseline_system, reform_systems, switch_systems)
+                ),
+            )
+    return record
 
 
 # YAML test cases

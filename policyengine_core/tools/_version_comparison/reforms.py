@@ -45,7 +45,10 @@ def _mapping(value, path, where: str) -> dict:
 
 
 def _reforms_in(path: Path) -> list:
-    contents = yaml.safe_load(path.read_text())
+    try:
+        contents = yaml.safe_load(path.read_text())
+    except yaml.YAMLError as error:
+        raise ReformFileError(f"{path}: not valid YAML: {error}") from error
     if not isinstance(contents, dict):
         raise ReformFileError(f"{path}: expected a mapping at the top level")
     if "reforms" not in contents:

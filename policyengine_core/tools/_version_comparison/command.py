@@ -17,7 +17,7 @@ run:
    test files, calculated on both sides.
 
 Exit codes: 0 no counted difference, 1 at least one, 2 a usage error, 3 a
-side could not be set up or failed.
+side could not be set up or failed, 4 the command itself failed.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
 from policyengine_core.tools._version_comparison import (
@@ -45,6 +46,8 @@ SIDES = ("baseline", "candidate")
 DEFAULT_YEARS = [2025, 2026, 2030, 2035]
 RECORDER_SCRIPT = Path(recorder.__file__).resolve()
 TEST_CASES_PER_JOB = 50
+# Marks an output folder as this command's, so a later run may clear it.
+OUTPUT_MARKER = ".compare-versions"
 
 
 class UsageError(ValueError):
@@ -497,6 +500,30 @@ def _run_tests_part(
     return summary
 
 
+def _prepare_output(output: Path) -> None:
+    """Remove an earlier run's records, plans and reports from ``output``.
+
+    A folder without this command's marker is cleared only if it holds no
+    ``baseline`` or ``candidate`` folder, so another program's files are not
+    deleted."""
+    marker = output / OUTPUT_MARKER
+    if not marker.exists():
+        for side in SIDES:
+            if (output / side).exists():
+                raise UsageError(
+                    f"--output {output} holds a {side} folder that "
+                    "compare-versions did not write; choose another folder"
+                )
+    output.mkdir(parents=True, exist_ok=True)
+    marker.write_text("Written by policyengine-core compare-versions.\n")
+    for side in SIDES:
+        shutil.rmtree(output / side, ignore_errors=True)
+    stale = [*output.glob("plan-*.json"), output / "report.json", output / "report.md"]
+    for path in stale:
+        if path.exists():
+            path.unlink()
+
+
 def run_comparison(arguments, run_side=None) -> int:
     run_side = run_side or run_side_processes
     output = Path(arguments.output)
@@ -504,14 +531,10 @@ def run_comparison(arguments, run_side=None) -> int:
         households_path, household_contents, reform_definitions = _read_inputs(
             arguments
         )
+        _prepare_output(output)
     except UsageError as error:
         print(f"compare-versions: {error}", file=sys.stderr)
         return 2
-    output.mkdir(parents=True, exist_ok=True)
-    for side in SIDES:
-        shutil.rmtree(output / side, ignore_errors=True)
-    for stale in output.glob("plan-*.json"):
-        stale.unlink()
     base = _plan_base(arguments, household_contents, reform_definitions)
     timings: dict = {}
     context = {
@@ -579,13 +602,24 @@ def run_comparison(arguments, run_side=None) -> int:
             if "tests" in arguments.parts
             else None
         )
+        write_report(comparison, context, output)
     except environments.SideError as error:
         print(f"compare-versions: {error}", file=sys.stderr)
         return 3
-    write_report(comparison, context, output)
+    except Exception:
+        traceback.print_exc()
+        print(
+            "compare-versions: stopped on the error above, a fault in "
+            "compare-versions itself rather than a difference between the "
+            "versions",
+            file=sys.stderr,
+        )
+        return 4
     counted = len(comparison.counted)
+    failed = len(comparison.failed_on_both_sides)
     _say(
-        f"{counted} counted difference{'s' if counted != 1 else ''}; "
-        f"report in {output / 'report.md'}"
+        f"{counted} counted difference{'s' if counted != 1 else ''}"
+        + (f", {failed} failed on both sides" if failed else "")
+        + f"; report in {output / 'report.md'}"
     )
     return 1 if counted else 0

@@ -499,3 +499,79 @@ def test_the_working_tree_label_says_whether_it_has_uncommitted_changes(tmp_path
     assert working_tree_label(repository) == head
     (repository / "file.txt").write_text("not committed")
     assert working_tree_label(repository) == f"{head} with uncommitted changes"
+
+
+def test_a_base_that_refuses_the_pins_is_installed_with_its_own_versions(tmp_path):
+    template_values = load_template_values_script()
+    install_base = getattr(template_values, "install_base", None)
+    assert install_base is not None, "install_base is missing"
+    attempts = []
+
+    def install(source, environment, constraints):
+        attempts.append(constraints)
+        environment.mkdir()
+        if constraints is not None:
+            raise template_values.CommandError("pytest==9.2.0 conflicts with pytest<9")
+        return environment / "bin" / "python"
+
+    constraints = tmp_path / "constraints.txt"
+    python, pinned = install_base(
+        install, tmp_path / "source", tmp_path / "environment", constraints
+    )
+
+    assert attempts == [constraints, None]
+    assert pinned is False
+    assert python == tmp_path / "environment" / "bin" / "python"
+
+
+def test_a_base_that_accepts_the_pins_is_installed_once(tmp_path):
+    template_values = load_template_values_script()
+    install_base = getattr(template_values, "install_base", None)
+    assert install_base is not None, "install_base is missing"
+    attempts = []
+
+    def install(source, environment, constraints):
+        attempts.append(constraints)
+        return environment / "bin" / "python"
+
+    constraints = tmp_path / "constraints.txt"
+    _, pinned = install_base(
+        install, tmp_path / "source", tmp_path / "environment", constraints
+    )
+
+    assert attempts == [constraints]
+    assert pinned is True
+
+
+def test_the_report_lists_packages_whose_versions_differ():
+    template_values = load_template_values_script()
+    package_version_differences = getattr(
+        template_values, "package_version_differences", None
+    )
+    assert package_version_differences is not None, (
+        "package_version_differences is missing"
+    )
+    base_freeze = "numpy==2.4.0\npandas==2.3.0\npytest==8.4.2\n"
+    working_tree_freeze = (
+        "numpy==2.5.5\npandas==2.3.0\npytest==9.2.0\nnew-package==1.0\n"
+    )
+
+    assert package_version_differences(base_freeze, working_tree_freeze) == [
+        "new-package: (none) -> 1.0",
+        "numpy: 2.4.0 -> 2.5.5",
+        "pytest: 8.4.2 -> 9.2.0",
+    ]
+
+
+def test_a_failure_to_import_core_exits_with_2(monkeypatch, capsys):
+    template_values = load_template_values_script()
+
+    def calculate_without_core():
+        raise ImportError("No module named 'policyengine_core'")
+
+    monkeypatch.setattr(
+        template_values, "calculate_template_values", calculate_without_core
+    )
+
+    assert template_values.main(["write", "values.json"]) == 2
+    assert "policyengine_core" in capsys.readouterr().err

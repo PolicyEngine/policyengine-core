@@ -27,7 +27,7 @@ def main(parser: ArgumentParser):
     country_package = args.country_package
 
     if country_package is None:
-        country_package = detect_country_package()
+        country_package = detect_country_package("DATASETS")
 
     datasets: List[Dataset] = importlib.import_module(country_package).DATASETS
 

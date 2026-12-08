@@ -511,7 +511,12 @@ def main(parser: argparse.ArgumentParser) -> int:
 
     from policyengine_core.scripts import detect_country_package
 
-    country_package_name = args.country_package or detect_country_package()
+    required_attributes = (
+        ("Microsimulation",) if args.population in ("microdata", "both") else ()
+    )
+    country_package_name = args.country_package or detect_country_package(
+        *required_attributes
+    )
     payload = build_dependency_map(
         country_package_name,
         population=args.population,

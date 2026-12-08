@@ -335,8 +335,9 @@ def test_calculated_enum_results_are_written_as_names():
 def test_branch_scenarios_read_their_own_salary_input():
     values = calculated_document()["values"]
 
-    assert values["couple_branch/salary/2017-01"] == float32_entry(5000, 2500)
-    assert values["couple_after_branch/salary/2017-01"] == float32_entry(4000, 2500)
+    # Only the values: how core stores them may change.
+    assert values["couple_branch/salary/2017-01"]["values"] == [5000, 2500]
+    assert values["couple_after_branch/salary/2017-01"]["values"] == [4000, 2500]
 
 
 def test_two_runs_write_the_same_values():
@@ -451,3 +452,50 @@ def test_a_failure_exits_with_2_so_it_is_not_read_as_a_difference(tmp_path, caps
     assert "missing.json" in capsys.readouterr().err
     assert template_values.main(["compare", str(other_format), str(other_format)]) == 2
     assert "format 99" in capsys.readouterr().err
+
+
+def test_an_output_folder_that_cannot_be_made_fails_before_any_install(tmp_path):
+    template_values = load_template_values_script()
+    prepare_output_directory = getattr(
+        template_values, "prepare_output_directory", None
+    )
+    assert prepare_output_directory is not None, "prepare_output_directory is missing"
+    existing_file = tmp_path / "report"
+    existing_file.write_text("not a folder")
+
+    assert hasattr(template_values, "CommandError"), "CommandError is missing"
+    with pytest.raises(template_values.CommandError, match="report"):
+        prepare_output_directory(existing_file)
+
+
+def test_every_failure_of_run_exits_with_2(monkeypatch, capsys):
+    template_values = load_template_values_script()
+
+    def run_that_fails_in_git(base, output_directory):
+        raise subprocess.CalledProcessError(128, ["git", "archive"], stderr=b"broken")
+
+    def run_that_fails_on_disk(base, output_directory):
+        raise PermissionError("no access to the output folder")
+
+    monkeypatch.setattr(template_values, "run", run_that_fails_in_git)
+    assert template_values.main(["run"]) == 2
+    assert "git" in capsys.readouterr().err
+    monkeypatch.setattr(template_values, "run", run_that_fails_on_disk)
+    assert template_values.main(["run"]) == 2
+    assert "no access" in capsys.readouterr().err
+
+
+def test_the_working_tree_label_says_whether_it_has_uncommitted_changes(tmp_path):
+    template_values = load_template_values_script()
+    working_tree_label = getattr(template_values, "working_tree_label", None)
+    assert working_tree_label is not None, "working_tree_label is missing"
+    repository = tmp_path / "repository"
+    git = git_repository(repository)
+    (repository / "file.txt").write_text("committed")
+    git("add", ".")
+    git("commit", "--quiet", "-m", "first")
+    head = git("rev-parse", "HEAD")
+
+    assert working_tree_label(repository) == head
+    (repository / "file.txt").write_text("not committed")
+    assert working_tree_label(repository) == f"{head} with uncommitted changes"

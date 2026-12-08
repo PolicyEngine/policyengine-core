@@ -1,12 +1,15 @@
 """Tests for ``policyengine-core compare-versions`` on core's country template."""
 
 import argparse
+import gc
 import gzip
 import importlib
 import json
 import subprocess
 import sys
+import weakref
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -14,7 +17,7 @@ import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.enums import Enum, EnumArray
-from policyengine_core.parameters import Parameter, ParameterScale
+from policyengine_core.parameters import Parameter, ParameterNode, ParameterScale
 from policyengine_core.scripts.policyengine_command import get_parser
 from policyengine_core.tools._version_comparison import (
     command,
@@ -778,3 +781,296 @@ def test_compare_versions_exits_with_1_and_names_a_changed_parameter(
         (difference["category"], difference["key"])
         for difference in report["differences"]
     ] == [("parameter values", "taxes.income_tax_rate")]
+
+
+# Found in review round 1
+
+
+def comparison_arguments(tmp_path, *extra):
+    parser, _ = compare_versions_parser()
+    return parser.parse_args(
+        [
+            "compare-versions",
+            "--country-package",
+            TEMPLATE,
+            "--baseline-python",
+            sys.executable,
+            "--candidate-python",
+            sys.executable,
+            "--households",
+            str(TEMPLATE_HOUSEHOLDS),
+            "--years",
+            "2022",
+            "--output",
+            str(tmp_path / "comparison"),
+            *extra,
+        ]
+    )
+
+
+def run_side_in_this_process(
+    side, python, plan_path, record_directory, workers, log_directory
+):
+    plan = json.loads(Path(plan_path).read_text())
+    recorder.run_jobs(plan, [job["id"] for job in plan["jobs"]], record_directory)
+
+
+def households_record(run):
+    return {"kind": "households", "reform": None, "runs": {"home": run}}
+
+
+def test_a_failure_on_both_sides_is_listed_as_not_compared(tmp_path):
+    error = {"type": "SituationParsingError", "message": "unknown variable"}
+    variable_error = {"type": "LookupError", "message": "no variable"}
+    for side in ("baseline", "candidate"):
+        recorder.write_record(
+            tmp_path / side,
+            "households-0",
+            households_record(
+                {"arrays": {}, "errors": {"rent|2022": variable_error}, "error": error}
+            ),
+        )
+    comparison = compare.compare_records(tmp_path / "baseline", tmp_path / "candidate")
+    assert comparison.counted == []
+    assert [
+        (difference.category, difference.key, difference.reason)
+        for difference in comparison.failed_on_both_sides
+    ] == [
+        ("failed on both sides", "household", "same error"),
+        ("failed on both sides", "rent|2022", "same error"),
+    ]
+
+
+def test_an_error_on_one_side_only_still_counts(tmp_path):
+    error = {"type": "LookupError", "message": "no variable"}
+    for side, errors in (("baseline", {"rent|2022": error}), ("candidate", {})):
+        recorder.write_record(
+            tmp_path / side,
+            "households-0",
+            households_record({"arrays": {}, "errors": errors, "error": None}),
+        )
+    comparison = compare.compare_records(tmp_path / "baseline", tmp_path / "candidate")
+    assert [
+        (difference.category, difference.reason) for difference in comparison.counted
+    ] == [("calculation errors", "raised on the baseline only")]
+
+
+def test_a_parameter_unreadable_on_one_or_both_sides_is_reported():
+    unreadable = {
+        "values": None,
+        "uprating": None,
+        "metadata": {"unreadable": {"type": "ValueError", "message": "removed"}},
+    }
+    readable = {"values": [["2020-01-01", 1]], "uprating": None, "metadata": {}}
+    comparison = compare.Comparison()
+    compare._compare_parameters(
+        comparison,
+        "systems: baseline",
+        {"removed": unreadable, "changed": unreadable},
+        {"removed": unreadable, "changed": readable},
+    )
+    assert sorted(
+        (difference.key, difference.category, difference.reason)
+        for difference in comparison.differences
+    ) == [
+        ("changed", "parameter values", "raised on the baseline only"),
+        ("removed", "failed on both sides", "same error"),
+    ]
+
+
+def test_a_reform_with_a_misspelled_path_is_reported_as_failed_on_both_sides(
+    tmp_path,
+):
+    reform_file = tmp_path / "misspelled.yaml"
+    reform_file.write_text("parameters:\n  taxes.no_such_rate: 0.5\n")
+    arguments = comparison_arguments(
+        tmp_path,
+        "--parts",
+        "systems",
+        "households",
+        "--reform",
+        str(reform_file),
+    )
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 0
+    output = tmp_path / "comparison"
+    report = json.loads((output / "report.json").read_text())
+    assert report["counted_differences"] == 0
+    parts = {entry["part"] for entry in report["failed_on_both_sides"]}
+    assert "systems: reform misspelled" in parts
+    assert any(part.endswith(", misspelled") for part in parts)
+    markdown = (output / "report.md").read_text()
+    assert "failed on both sides" in markdown
+    assert "**No differences**" not in markdown
+
+
+def test_reformed_systems_are_recorded_one_at_a_time(monkeypatch):
+    built = []
+    alive_while_building = []
+
+    def build_system(package, plan, changes):
+        gc.collect()
+        alive_while_building.append(sum(reference() is not None for reference in built))
+        system = CountryTaxBenefitSystem()
+        built.append(weakref.ref(system))
+        return system
+
+    monkeypatch.setattr(recorder, "_system_under", build_system)
+    plan = template_plan(
+        [],
+        reforms_by_name={
+            name: {"parameters": {"taxes.income_tax_rate": 0.2}, "scale": {}}
+            for name in ("first", "second", "third")
+        },
+    )
+    record = recorder._run_systems(plan, importlib.import_module(TEMPLATE))
+    assert sorted(record["reforms"]) == ["first", "second", "third"]
+    assert all(entry["error"] is None for entry in record["reforms"].values())
+    assert alive_while_building == [0, 0, 0]
+
+
+def node_with_a_child_named_parent():
+    return ParameterNode(
+        "gov",
+        data={
+            "medicaid": {
+                "parent": {
+                    "in_effect": {"values": {"2020-01-01": True}},
+                    "income_limit": {"values": {"2020-01-01": 100}},
+                }
+            },
+            "tax": {
+                "brackets": [
+                    {
+                        "threshold": {"values": {"2020-01-01": 0}},
+                        "rate": {"values": {"2020-01-01": 0.1}},
+                    }
+                ]
+            },
+        },
+    )
+
+
+def test_parameter_paths_are_looked_up_among_a_nodes_children():
+    root = node_with_a_child_named_parent()
+    in_effect = recorder._parameter_at_path(root, "medicaid.parent.in_effect")
+    assert (
+        in_effect is root.children["medicaid"].children["parent"].children["in_effect"]
+    )
+    assert recorder._parameter_at_path(root, "tax[0].rate")("2021-01-01") == 0.1
+    assert recorder._boolean_leaves(
+        SimpleNamespace(parameters=root), "medicaid.parent"
+    ) == ["medicaid.parent.in_effect"]
+    assert recorder.reform_changes(
+        {"scale": {"medicaid.parent.income_limit": 2}}, root, [2025]
+    ) == {"medicaid.parent.income_limit": {"2025": 200.0}}
+
+
+def test_a_households_job_records_a_reform_it_cannot_build(tmp_path):
+    job_id = "households--bad-scale"
+    plan = template_plan(
+        [{"id": job_id, "kind": "households", "reform": "bad_scale"}],
+        reforms_by_name={
+            "bad_scale": {"parameters": {}, "scale": {"taxes.no_such_rate": 2}}
+        },
+    )
+    recorder.run_jobs(plan, [job_id], tmp_path)
+    record = read_gzip_json(tmp_path / f"{job_id}.json.gz")
+    assert record["runs"] == {}
+    assert record["error"]["type"]
+
+
+def test_malformed_yaml_inputs_are_usage_errors(tmp_path):
+    malformed = tmp_path / "malformed.yaml"
+    malformed.write_text("parameters: [unclosed\n")
+    reform_arguments = comparison_arguments(tmp_path, "--reform", str(malformed))
+    assert command.run_comparison(reform_arguments) == 2
+    households_arguments = comparison_arguments(tmp_path)
+    households_arguments.households = str(malformed)
+    assert command.run_comparison(households_arguments) == 2
+
+
+def test_a_folder_given_as_the_interpreter_exits_with_3(tmp_path):
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    arguments.baseline_python = str(tmp_path)
+    assert command.run_comparison(arguments) == 3
+
+
+def test_an_unexpected_error_exits_with_4(tmp_path, monkeypatch):
+    def fail(*arguments):
+        raise RuntimeError("a fault in the comparison")
+
+    monkeypatch.setattr(compare, "compare_records", fail)
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 4
+
+
+def test_a_failed_run_removes_the_earlier_report(tmp_path):
+    output = tmp_path / "comparison"
+    output.mkdir()
+    (output / "report.md").write_text("**No differences** in the compared values.")
+    (output / "report.json").write_text("{}")
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    arguments.candidate_python = str(tmp_path / "no-such-python")
+    assert command.run_comparison(arguments) == 3
+    assert not (output / "report.md").exists()
+    assert not (output / "report.json").exists()
+
+
+def test_an_output_folder_the_command_did_not_write_is_left_alone(tmp_path):
+    output = tmp_path / "comparison"
+    (output / "baseline").mkdir(parents=True)
+    (output / "baseline" / "notes.txt").write_text("someone else's file")
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 2
+    assert (output / "baseline" / "notes.txt").exists()
+
+
+def test_the_command_runs_again_into_its_own_output_folder(tmp_path):
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 0
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 0
+
+
+def test_the_report_describes_only_the_parts_that_ran(tmp_path):
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 0
+    markdown = (tmp_path / "comparison" / "report.md").read_text()
+    assert "Population sample" not in markdown
+    assert "Households:" not in markdown
+
+
+def test_enum_export_columns_are_described_by_member_name():
+    system = CountryTaxBenefitSystem()
+    occupancy = system.variables["housing_occupancy_status"].possible_values
+    codes = np.array([0, 2], dtype=np.int16)
+    frame = pd.DataFrame(
+        {"housing_occupancy_status__2022-01": codes, "salary__2022-01": [1.0, 2.0]}
+    )
+    descriptions = recorder.describe_export(frame, system)
+    assert descriptions["housing_occupancy_status__2022-01"] == describe(
+        EnumArray(codes, occupancy)
+    )
+    assert descriptions["salary__2022-01"] == describe([1.0, 2.0])
+
+
+def test_an_enum_variable_has_no_weighted_total():
+    occupancy = (
+        CountryTaxBenefitSystem().variables["housing_occupancy_status"].possible_values
+    )
+    weights = np.array([1.0, 2.0])
+    assert (
+        recorder.weighted_total(EnumArray(np.array([0, 2]), occupancy), weights) is None
+    )
+    assert recorder.weighted_total(np.array([1.0, 3.0]), weights) == 7.0
+
+
+def test_a_set_is_recorded_in_sorted_order():
+    assert recorder.canonical({"beta", "alpha"}) == ["alpha", "beta"]
+
+
+def test_household_ids_are_ordered_by_value_not_by_type():
+    integer_key = recorder._household_order_key("seed", 7)
+    assert recorder._household_order_key("seed", 7.0) == integer_key
+    assert recorder._household_order_key("seed", np.int32(7)) == integer_key
+    assert recorder._household_order_key("seed", np.float32(7.0)) == integer_key
+    assert recorder._household_order_key("seed", 7.5) != integer_key

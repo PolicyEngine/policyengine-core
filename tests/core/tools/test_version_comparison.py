@@ -372,6 +372,36 @@ def test_population_sample_keeps_households_chosen_by_id(tmp_path):
     assert "income_tax|2022" in record["totals"]
 
 
+def test_population_sample_loads_when_the_export_has_no_person_ids(
+    tmp_path, monkeypatch
+):
+    # policyengine-us exports no person_id column, because core sets person
+    # IDs while building a simulation rather than as an input.
+    from policyengine_core.country_template import Microsimulation
+
+    export_with_person_ids = Microsimulation.to_input_dataframe
+
+    def export_without_person_ids(simulation, *arguments, **keyword_arguments):
+        frame = export_with_person_ids(simulation, *arguments, **keyword_arguments)
+        return frame.drop(
+            columns=[name for name in frame.columns if name.startswith("person_id__")]
+        )
+
+    monkeypatch.setattr(
+        Microsimulation, "to_input_dataframe", export_without_person_ids
+    )
+    monkeypatch.setattr(recorder, "_population_samples", {})
+    job_id = "population--current-law"
+    plan = template_plan(
+        [{"id": job_id, "kind": "population", "reform": None}], population_size=1
+    )
+    recorder.run_jobs(plan, [job_id], tmp_path)
+    record = read_gzip_json(tmp_path / f"{job_id}.json.gz")
+    assert record["error"] is None
+    assert len(record["households_selected"]) == 1
+    assert "income_tax|2022" in record["totals"]
+
+
 def test_household_selection_does_not_depend_on_row_order():
     frame = pd.DataFrame(
         {

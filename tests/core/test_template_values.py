@@ -64,6 +64,15 @@ def test_float_values_are_written_exactly():
     }
 
 
+def test_text_stored_as_bytes_is_written_as_text():
+    template_values = load_template_values_script()
+    array = np.array([b"75001", b""], dtype="S5")
+
+    entry = template_values.encode_values(array)
+
+    assert entry == {"dtype": "|S5", "values": ["75001", ""]}
+
+
 def test_identical_values_show_no_difference():
     template_values = load_template_values_script()
     values = {"couple/salary/2017-01": float32_entry(4000, 2500)}

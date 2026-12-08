@@ -13,10 +13,16 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
+from policyengine_core.country_template.variables.housing import (
+    HousingOccupancyStatus,
+)
+from policyengine_core.enums import Enum, EnumArray
 
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "template_values.py"
 
@@ -28,7 +34,13 @@ VARIABLES_ADDED_BY_REFORM = {
     "flat_social_security_contribution": set(),
     "modify_social_security_taxation": set(),
     "removal_basic_income": set(),
+    "parameter_reform": set(),
 }
+
+
+class Colour(Enum):
+    red = "Red"
+    blue = "Blue"
 
 
 def load_template_values_script():
@@ -51,6 +63,40 @@ def document_with(values):
 
 def float32_entry(*numbers):
     return {"dtype": "float32", "values": [float(np.float32(n)) for n in numbers]}
+
+
+def git_repository(directory):
+    """Make a git repository in ``directory`` and return a function running git in it."""
+    directory.mkdir()
+
+    def git(*arguments):
+        return subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ]
+            + list(arguments),
+            cwd=directory,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    git("init", "--quiet")
+    return git
+
+
+def files_in(directory):
+    return sorted(
+        str(path.relative_to(directory))
+        for path in directory.rglob("*")
+        if path.is_file()
+    )
 
 
 def test_float_values_are_written_exactly():
@@ -146,6 +192,35 @@ def test_an_unchanged_nan_is_not_a_difference():
     assert differences == []
 
 
+def test_negative_zero_differs_from_zero():
+    template_values = load_template_values_script()
+
+    differences = template_values.compare_documents(
+        document_with(
+            {"couple/salary/2017-01": {"dtype": "float32", "values": [-0.0]}}
+        ),
+        document_with({"couple/salary/2017-01": {"dtype": "float32", "values": [0.0]}}),
+    )
+
+    assert [difference.key for difference in differences] == ["couple/salary/2017-01"]
+
+
+def test_a_result_that_cannot_be_written_stops_the_run_naming_its_entry():
+    template_values = load_template_values_script()
+
+    class SimulationWithUnwritableResult:
+        tax_benefit_system = SimpleNamespace(variables={"salary": None})
+
+        def calculate(self, *args, **kwargs):
+            return object()
+
+    assert hasattr(template_values, "CommandError"), "CommandError is missing"
+    with pytest.raises(template_values.CommandError, match="couple/salary/2017-01"):
+        template_values.record_scenario(
+            {}, "couple", SimulationWithUnwritableResult, ["2017-01"]
+        )
+
+
 def test_a_failed_calculation_is_recorded_by_its_error_type():
     template_values = load_template_values_script()
 
@@ -215,10 +290,46 @@ def test_a_simulation_that_cannot_be_built_is_recorded_by_its_error_type():
     assert values == {"couple/(construction)": {"error": "KeyError"}}
 
 
-def test_enum_values_are_written_as_names():
+def test_enum_values_are_written_as_names_with_their_storage_type():
+    template_values = load_template_values_script()
+    array = EnumArray(np.array([1, 0], dtype=np.int16), Colour)
+
+    entry = template_values.encode_values(array)
+
+    assert entry == {"dtype": "enum int16", "values": ["blue", "red"]}
+
+
+def test_a_change_of_enum_storage_type_is_reported():
+    template_values = load_template_values_script()
+    before = template_values.encode_values(
+        EnumArray(np.array([1], dtype=np.int16), Colour)
+    )
+    after = template_values.encode_values(
+        EnumArray(np.array([1], dtype=np.int64), Colour)
+    )
+
+    differences = template_values.compare_documents(
+        document_with({"couple/colour/2017-01": before}),
+        document_with({"couple/colour/2017-01": after}),
+    )
+
+    assert [difference.key for difference in differences] == ["couple/colour/2017-01"]
+
+
+def test_enum_codes_that_name_no_item_are_written_as_codes():
+    template_values = load_template_values_script()
+    array = EnumArray(np.array([12, 24, 0], dtype=np.int16), Colour)
+
+    entry = template_values.encode_values(array)
+
+    assert entry["values"] == ["(code 12)", "(code 24)", "red"]
+
+
+def test_calculated_enum_results_are_written_as_names():
     entry = calculated_document()["values"]["housing/housing_occupancy_status/2017-01"]
 
-    assert entry == {"dtype": "enum", "values": ["tenant"]}
+    assert entry["dtype"].startswith("enum ")
+    assert set(entry["values"]) <= {item.name for item in HousingOccupancyStatus}
 
 
 def test_branch_scenarios_read_their_own_salary_input():
@@ -260,21 +371,8 @@ def test_the_working_tree_is_copied_as_it_is_on_disk(tmp_path):
     # Installing from a fresh copy keeps uv from reusing a build of an earlier
     # state of the same folder.
     template_values = load_template_values_script()
-    export_working_tree = getattr(template_values, "export_working_tree", None)
-    assert export_working_tree is not None, "export_working_tree is missing"
     repository = tmp_path / "repository"
-    repository.mkdir()
-
-    def git(*arguments):
-        subprocess.run(
-            ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
-            + list(arguments),
-            cwd=repository,
-            check=True,
-            capture_output=True,
-        )
-
-    git("init", "--quiet")
+    git = git_repository(repository)
     (repository / ".gitignore").write_text("ignored.txt\n")
     (repository / "changed.txt").write_text("committed")
     (repository / "deleted.txt").write_text("committed")
@@ -286,12 +384,70 @@ def test_the_working_tree_is_copied_as_it_is_on_disk(tmp_path):
     (repository / "ignored.txt").write_text("ignored")
     destination = tmp_path / "copy"
 
-    export_working_tree(repository, destination)
+    template_values.export_working_tree(repository, destination)
 
-    copied = sorted(
-        str(path.relative_to(destination))
-        for path in destination.rglob("*")
-        if path.is_file()
-    )
-    assert copied == [".gitignore", "changed.txt", "new.txt"]
+    assert files_in(destination) == [".gitignore", "changed.txt", "new.txt"]
     assert (destination / "changed.txt").read_text() == "not committed"
+
+
+def test_a_base_commit_is_exported_as_committed(tmp_path):
+    template_values = load_template_values_script()
+    export_commit = getattr(template_values, "export_commit", None)
+    assert export_commit is not None, "export_commit is missing"
+    repository = tmp_path / "repository"
+    git = git_repository(repository)
+    (repository / "changed.txt").write_text("committed")
+    git("add", ".")
+    git("commit", "--quiet", "-m", "first")
+    (repository / "changed.txt").write_text("not committed")
+    (repository / "new.txt").write_text("untracked")
+    destination = tmp_path / "copy"
+
+    commit = export_commit(repository, "HEAD", destination)
+
+    assert commit == git("rev-parse", "HEAD")
+    assert files_in(destination) == ["changed.txt"]
+    assert (destination / "changed.txt").read_text() == "committed"
+
+
+def test_an_unknown_base_is_reported_with_its_name(tmp_path):
+    template_values = load_template_values_script()
+    export_commit = getattr(template_values, "export_commit", None)
+    assert export_commit is not None, "export_commit is missing"
+    repository = tmp_path / "repository"
+    git = git_repository(repository)
+    (repository / "file.txt").write_text("committed")
+    git("add", ".")
+    git("commit", "--quiet", "-m", "first")
+
+    assert hasattr(template_values, "CommandError"), "CommandError is missing"
+    with pytest.raises(template_values.CommandError, match="no-such-ref"):
+        export_commit(repository, "no-such-ref", tmp_path / "copy")
+
+
+def test_the_base_is_pinned_to_every_package_except_core():
+    template_values = load_template_values_script()
+    constraints_from_freeze = getattr(template_values, "constraints_from_freeze", None)
+    assert constraints_from_freeze is not None, "constraints_from_freeze is missing"
+    freeze = (
+        "numpy==2.5.5\n"
+        "policyengine-core @ file:///tmp/working-tree-source\n"
+        "policyengine_core==3.43.0\n"
+        "-e file:///tmp/other\n"
+        "pandas==2.3.0\n"
+        "\n"
+    )
+
+    assert constraints_from_freeze(freeze) == "numpy==2.5.5\npandas==2.3.0\n"
+
+
+def test_a_failure_exits_with_2_so_it_is_not_read_as_a_difference(tmp_path, capsys):
+    template_values = load_template_values_script()
+    missing = tmp_path / "missing.json"
+    other_format = tmp_path / "other-format.json"
+    other_format.write_text(json.dumps({"format": 99, "values": {}}))
+
+    assert template_values.main(["compare", str(missing), str(missing)]) == 2
+    assert "missing.json" in capsys.readouterr().err
+    assert template_values.main(["compare", str(other_format), str(other_format)]) == 2
+    assert "format 99" in capsys.readouterr().err

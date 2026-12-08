@@ -1,11 +1,635 @@
-"""Compare two records (not yet implemented)."""
+"""Compare the records the two sides of a version comparison wrote.
 
-from types import SimpleNamespace
+``array_difference`` is the equality rule for arrays, and the category lists
+below decide which differences count toward the command's result. Both are
+kept here so the rule can change in one place.
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Optional
+
+from policyengine_core.tools._version_comparison.recorder import (
+    CURRENT_LAW,
+    canonical_text,
+)
+
+# Differences in these categories count: any one makes the command exit 1.
+COUNTED_CATEGORIES = (
+    "missing records",
+    "parameter values",
+    "variable definitions",
+    "input records",
+    "weights and totals",
+    "stored arrays",
+    "calculation errors",
+    "test cases",
+)
+# These are listed in the report but do not count: they describe the model
+# or its code, not the values it calculates.
+INFORMATIONAL_CATEGORIES = (
+    "parameter metadata",
+    "variable descriptions",
+    "formula source",
+    "error messages",
+)
+_CATEGORY_ORDER = {
+    category: position
+    for position, category in enumerate(COUNTED_CATEGORIES + INFORMATIONAL_CATEGORIES)
+}
 
 
-def array_difference(baseline, candidate):
-    return "not implemented"
+@dataclass
+class Difference:
+    category: str
+    part: str
+    key: str
+    reason: str
+    baseline: object = None
+    candidate: object = None
+    variable: Optional[str] = None
+
+    @property
+    def counted(self) -> bool:
+        return self.category in COUNTED_CATEGORIES
+
+    def to_dict(self) -> dict:
+        return {**asdict(self), "counted": self.counted}
 
 
-def compare_records(baseline_directory, candidate_directory):
-    return SimpleNamespace(counted=[], informational=[], changed_variables=set())
+@dataclass
+class Comparison:
+    differences: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
+
+    def add(self, difference: Difference) -> None:
+        self.differences.append(difference)
+
+    def extend(self, other: "Comparison") -> None:
+        self.differences.extend(other.differences)
+        self.notes.extend(other.notes)
+        self.sort()
+
+    def sort(self) -> None:
+        self.differences.sort(
+            key=lambda difference: (
+                _CATEGORY_ORDER.get(difference.category, len(_CATEGORY_ORDER)),
+                difference.part,
+                difference.key,
+            )
+        )
+
+    @property
+    def counted(self) -> list:
+        return [difference for difference in self.differences if difference.counted]
+
+    @property
+    def informational(self) -> list:
+        return [difference for difference in self.differences if not difference.counted]
+
+    @property
+    def changed_variables(self) -> set:
+        """Variables whose values differ in a household or population run."""
+        return {
+            difference.variable
+            for difference in self.counted
+            if difference.variable is not None and difference.category != "test cases"
+        }
+
+    def counts_by_category(self) -> dict:
+        counts: dict = {}
+        for difference in self.differences:
+            counts[difference.category] = counts.get(difference.category, 0) + 1
+        return counts
+
+
+# The equality rule
+
+
+def array_difference(baseline: Optional[dict], candidate: Optional[dict]):
+    """Why two array descriptions differ, or ``None`` if they are equal.
+
+    Equal means the same ``digest``: the same data type, shape and bytes, with
+    enum arrays compared by member name and text arrays by element (see
+    ``recorder.describe_array``). A data-type change whose values are equal is
+    reported as ``"data type only"``; it still counts.
+    """
+    if baseline is None or candidate is None:
+        return None if baseline is candidate else "only on one side"
+    if baseline["digest"] == candidate["digest"]:
+        return None
+    if baseline["shape"] != candidate["shape"]:
+        return "shape"
+    if (
+        baseline["dtype"] != candidate["dtype"]
+        and baseline["value_digest"] == candidate["value_digest"]
+    ):
+        return "data type only"
+    return "values"
+
+
+def _error_difference(baseline: Optional[dict], candidate: Optional[dict]):
+    """``(category, reason)`` for two recorded errors, or ``None`` if equal."""
+    if baseline is None and candidate is None:
+        return None
+    if baseline is None or candidate is None:
+        side = "baseline" if candidate is None else "candidate"
+        return "calculation errors", f"raised on the {side} only"
+    if baseline.get("type") != candidate.get("type"):
+        return "calculation errors", "different error"
+    if baseline.get("message") != candidate.get("message"):
+        return "error messages", "different message"
+    return None
+
+
+# What a report shows for a difference
+
+
+def _array_detail(description: Optional[dict]):
+    if description is None:
+        return None
+    detail = {"dtype": description.get("dtype"), "shape": description.get("shape")}
+    if "values" in description:
+        values = description["values"]
+        detail["values"] = values if len(values) <= 20 else values[:20] + ["…"]
+    else:
+        detail["summary"] = description.get("summary")
+    return detail
+
+
+def _differing_elements(baseline: dict, candidate: dict, limit: int = 10):
+    """The first elements that differ, when both sides kept their values."""
+    if "values" not in baseline or "values" not in candidate:
+        return None
+    left, right = baseline["values"], candidate["values"]
+    if len(left) != len(right):
+        return None
+    differing = [
+        {"index": index, "baseline": left_value, "candidate": right_value}
+        for index, (left_value, right_value) in enumerate(zip(left, right))
+        if canonical_text(left_value) != canonical_text(right_value)
+    ]
+    return {"count": len(differing), "first": differing[:limit]}
+
+
+def _add_array_differences(
+    comparison: Comparison,
+    part: str,
+    baseline_arrays: dict,
+    candidate_arrays: dict,
+    category_for=None,
+) -> None:
+    for key in sorted(set(baseline_arrays) | set(candidate_arrays)):
+        left, right = baseline_arrays.get(key), candidate_arrays.get(key)
+        reason = array_difference(left, right)
+        if reason is None:
+            continue
+        variable = key.split("|")[1] if key.count("|") >= 3 else None
+        baseline_detail, candidate_detail = _array_detail(left), _array_detail(right)
+        if left is not None and right is not None:
+            elements = _differing_elements(left, right)
+            if elements is not None:
+                baseline_detail["differing_elements"] = elements
+        category = category_for(variable) if category_for else "stored arrays"
+        comparison.add(
+            Difference(
+                category,
+                part,
+                key,
+                reason,
+                baseline_detail,
+                candidate_detail,
+                variable,
+            )
+        )
+
+
+def _add_error_differences(
+    comparison: Comparison, part: str, baseline_errors: dict, candidate_errors: dict
+) -> None:
+    for key in sorted(set(baseline_errors) | set(candidate_errors)):
+        left, right = baseline_errors.get(key), candidate_errors.get(key)
+        found = _error_difference(left, right)
+        if found is None:
+            continue
+        category, reason = found
+        comparison.add(
+            Difference(category, part, key, reason, left, right, key.split("|")[0])
+        )
+
+
+# Parameters and variable definitions
+
+
+def _compare_parameters(
+    comparison: Comparison, part: str, baseline: dict, candidate: dict
+) -> None:
+    for name in sorted(set(baseline) | set(candidate)):
+        left, right = baseline.get(name), candidate.get(name)
+        if left is None or right is None:
+            comparison.add(
+                Difference(
+                    "parameter values",
+                    part,
+                    name,
+                    "only on one side",
+                    None if left is None else left["values"],
+                    None if right is None else right["values"],
+                )
+            )
+        elif canonical_text(left["values"]) != canonical_text(right["values"]):
+            comparison.add(
+                Difference(
+                    "parameter values",
+                    part,
+                    name,
+                    "values",
+                    left["values"],
+                    right["values"],
+                )
+            )
+        elif canonical_text(left["uprating"]) != canonical_text(right["uprating"]):
+            comparison.add(
+                Difference(
+                    "parameter values",
+                    part,
+                    name,
+                    "uprating",
+                    left["uprating"],
+                    right["uprating"],
+                )
+            )
+        elif canonical_text(left["metadata"]) != canonical_text(right["metadata"]):
+            comparison.add(
+                Difference(
+                    "parameter metadata",
+                    part,
+                    name,
+                    "metadata",
+                    left["metadata"],
+                    right["metadata"],
+                )
+            )
+
+
+def _changed_fields(left: dict, right: dict) -> tuple:
+    names = sorted(
+        name
+        for name in set(left) | set(right)
+        if canonical_text(left.get(name)) != canonical_text(right.get(name))
+    )
+    return (
+        names,
+        {name: left.get(name) for name in names},
+        {name: right.get(name) for name in names},
+    )
+
+
+def _compare_variables(
+    comparison: Comparison, part: str, baseline: dict, candidate: dict
+) -> None:
+    for name in sorted(set(baseline) | set(candidate)):
+        left, right = baseline.get(name), candidate.get(name)
+        if left is None or right is None:
+            comparison.add(
+                Difference(
+                    "variable definitions",
+                    part,
+                    name,
+                    "only on one side",
+                    None if left is None else left["definition"],
+                    None if right is None else right["definition"],
+                )
+            )
+            continue
+        for section, category in (
+            ("definition", "variable definitions"),
+            ("description", "variable descriptions"),
+            ("formula_source", "formula source"),
+        ):
+            fields, left_values, right_values = _changed_fields(
+                left[section], right[section]
+            )
+            if fields:
+                comparison.add(
+                    Difference(
+                        category,
+                        part,
+                        name,
+                        ", ".join(fields),
+                        left_values,
+                        right_values,
+                    )
+                )
+
+
+def _compare_reformed_systems(
+    comparison: Comparison, label: str, baseline: dict, candidate: dict
+) -> None:
+    """Compare what each reform changes from its own side's baseline."""
+    for name in sorted(set(baseline) | set(candidate)):
+        part = f"{label} {name}"
+        left, right = baseline.get(name), candidate.get(name)
+        if left is None or right is None:
+            comparison.add(
+                Difference("missing records", part, name, "recorded on one side only")
+            )
+            continue
+        found = _error_difference(left.get("error"), right.get("error"))
+        if found is not None:
+            category, reason = found
+            comparison.add(
+                Difference(
+                    category, part, name, reason, left.get("error"), right.get("error")
+                )
+            )
+        if left.get("error") or right.get("error"):
+            continue
+        for section, compare_section in (
+            ("parameters", _compare_parameters),
+            ("variables", _compare_variables),
+        ):
+            compare_section(
+                comparison,
+                part,
+                left[section]["changed"],
+                right[section]["changed"],
+            )
+            removed = set(left[section]["removed"]) ^ set(right[section]["removed"])
+            for key in sorted(removed):
+                comparison.add(
+                    Difference(
+                        "parameter values"
+                        if section == "parameters"
+                        else "variable definitions",
+                        part,
+                        key,
+                        "removed on one side only",
+                        key in left[section]["removed"],
+                        key in right[section]["removed"],
+                    )
+                )
+
+
+def _compare_systems(comparison: Comparison, baseline: dict, candidate: dict) -> None:
+    _compare_parameters(
+        comparison,
+        "systems: baseline",
+        baseline["baseline"]["parameters"],
+        candidate["baseline"]["parameters"],
+    )
+    _compare_variables(
+        comparison,
+        "systems: baseline",
+        baseline["baseline"]["variables"],
+        candidate["baseline"]["variables"],
+    )
+    _compare_reformed_systems(
+        comparison, "systems: reform", baseline["reforms"], candidate["reforms"]
+    )
+    _compare_reformed_systems(
+        comparison, "systems: switched on", baseline["switches"], candidate["switches"]
+    )
+
+
+# Households, the population sample and test cases
+
+
+def _reform_label(record: dict) -> str:
+    return record.get("reform") or CURRENT_LAW
+
+
+def _compare_households(
+    comparison: Comparison, baseline: dict, candidate: dict
+) -> None:
+    reform = _reform_label(baseline)
+    for household in sorted(set(baseline["runs"]) | set(candidate["runs"])):
+        part = f"households: {household}, {reform}"
+        left, right = baseline["runs"].get(household), candidate["runs"].get(household)
+        if left is None or right is None:
+            comparison.add(
+                Difference("missing records", part, household, "run on one side only")
+            )
+            continue
+        found = _error_difference(left["error"], right["error"])
+        if found is not None:
+            category, reason = found
+            comparison.add(
+                Difference(
+                    category, part, "household", reason, left["error"], right["error"]
+                )
+            )
+        _add_error_differences(comparison, part, left["errors"], right["errors"])
+        _add_array_differences(comparison, part, left["arrays"], right["arrays"])
+
+
+def _weights_or_arrays(variable: Optional[str]) -> str:
+    if variable is not None and variable.endswith("_weight"):
+        return "weights and totals"
+    return "stored arrays"
+
+
+def _compare_population(
+    comparison: Comparison, baseline: dict, candidate: dict
+) -> None:
+    part = f"population: {_reform_label(baseline)}"
+    if baseline.get("skipped") or candidate.get("skipped"):
+        if baseline.get("skipped") and candidate.get("skipped"):
+            comparison.notes.append(f"{part}: skipped, {baseline['skipped']}")
+        else:
+            comparison.add(
+                Difference(
+                    "missing records",
+                    part,
+                    "population",
+                    "skipped on one side only",
+                    baseline.get("skipped"),
+                    candidate.get("skipped"),
+                )
+            )
+        return
+    found = _error_difference(baseline["error"], candidate["error"])
+    if found is not None:
+        category, reason = found
+        comparison.add(
+            Difference(
+                category,
+                part,
+                "population",
+                reason,
+                baseline["error"],
+                candidate["error"],
+            )
+        )
+    if baseline["error"] and candidate["error"]:
+        comparison.notes.append(
+            f"{part}: failed on both sides: {baseline['error']['type']}: "
+            f"{baseline['error']['message']}"
+        )
+    if canonical_text(baseline["households_selected"]) != canonical_text(
+        candidate["households_selected"]
+    ):
+        comparison.add(
+            Difference(
+                "input records",
+                part,
+                "households selected",
+                "different households",
+                len(baseline["households_selected"]),
+                len(candidate["households_selected"]),
+            )
+        )
+    _add_array_differences(
+        comparison,
+        part,
+        {f"export|{column}": value for column, value in baseline["export"].items()},
+        {f"export|{column}": value for column, value in candidate["export"].items()},
+        category_for=lambda variable: "input records",
+    )
+    _add_array_differences(
+        comparison,
+        part,
+        baseline["inputs"],
+        candidate["inputs"],
+        category_for=lambda variable: "input records",
+    )
+    _add_array_differences(
+        comparison,
+        part,
+        baseline["arrays"],
+        candidate["arrays"],
+        category_for=_weights_or_arrays,
+    )
+    for key in sorted(set(baseline["totals"]) | set(candidate["totals"])):
+        left, right = baseline["totals"].get(key), candidate["totals"].get(key)
+        if canonical_text(left) != canonical_text(right):
+            comparison.add(
+                Difference(
+                    "weights and totals",
+                    part,
+                    f"weighted total|{key}",
+                    "values",
+                    left,
+                    right,
+                    key.split("|")[0],
+                )
+            )
+    _add_error_differences(comparison, part, baseline["errors"], candidate["errors"])
+
+
+def _compare_test_cases(
+    comparison: Comparison, baseline: dict, candidate: dict
+) -> None:
+    for case_id in sorted(set(baseline["results"]) | set(candidate["results"])):
+        part = f"test case: {case_id}"
+        left, right = (
+            baseline["results"].get(case_id),
+            candidate["results"].get(case_id),
+        )
+        if left is None or right is None:
+            comparison.add(
+                Difference("missing records", part, case_id, "run on one side only")
+            )
+            continue
+        found = _error_difference(left["error"], right["error"])
+        if found is not None:
+            category, reason = found
+            comparison.add(
+                Difference(
+                    "test cases" if category == "calculation errors" else category,
+                    part,
+                    "case",
+                    reason,
+                    left["error"],
+                    right["error"],
+                )
+            )
+        for key in sorted(set(left["outputs"]) | set(right["outputs"])):
+            left_output, right_output = (
+                left["outputs"].get(key),
+                right["outputs"].get(key),
+            )
+            left_error = (left_output or {}).get("error")
+            right_error = (right_output or {}).get("error")
+            if left_error or right_error:
+                found = _error_difference(left_error, right_error)
+                if found is not None:
+                    category, reason = found
+                    comparison.add(
+                        Difference(
+                            "test cases"
+                            if category == "calculation errors"
+                            else category,
+                            part,
+                            key,
+                            reason,
+                            left_error,
+                            right_error,
+                            key.split("|")[0],
+                        )
+                    )
+                continue
+            reason = array_difference(left_output, right_output)
+            if reason is not None:
+                left_detail, right_detail = (
+                    _array_detail(left_output),
+                    _array_detail(right_output),
+                )
+                if left_output is not None and right_output is not None:
+                    elements = _differing_elements(left_output, right_output)
+                    if elements is not None:
+                        left_detail["differing_elements"] = elements
+                comparison.add(
+                    Difference(
+                        "test cases",
+                        part,
+                        key,
+                        reason,
+                        left_detail,
+                        right_detail,
+                        key.split("|")[0],
+                    )
+                )
+
+
+def read_record(path) -> dict:
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _record_names(directory: Path) -> set:
+    return {path.name[: -len(".json.gz")] for path in directory.glob("*.json.gz")}
+
+
+def compare_records(baseline_directory, candidate_directory) -> Comparison:
+    """Compare every record the two sides wrote into these directories."""
+    baseline_directory, candidate_directory = (
+        Path(baseline_directory),
+        Path(candidate_directory),
+    )
+    comparison = Comparison()
+    baseline_names = _record_names(baseline_directory)
+    candidate_names = _record_names(candidate_directory)
+    for name in sorted(baseline_names | candidate_names):
+        if name not in baseline_names or name not in candidate_names:
+            comparison.add(
+                Difference("missing records", name, name, "recorded on one side only")
+            )
+            continue
+        baseline = read_record(baseline_directory / f"{name}.json.gz")
+        candidate = read_record(candidate_directory / f"{name}.json.gz")
+        kind = baseline.get("kind")
+        if kind == "systems":
+            _compare_systems(comparison, baseline, candidate)
+        elif kind == "households":
+            _compare_households(comparison, baseline, candidate)
+        elif kind == "population":
+            _compare_population(comparison, baseline, candidate)
+        elif kind == "test_cases":
+            _compare_test_cases(comparison, baseline, candidate)
+    comparison.sort()
+    return comparison

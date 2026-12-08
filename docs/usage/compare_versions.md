@@ -1,0 +1,115 @@
+# Comparing two versions
+
+`policyengine-core compare-versions` runs one country package in two Python
+environments, a *baseline* and a *candidate*, and reports every difference in
+what the package defines and calculates. Use it to check that a change to core
+or to a country package changes no value it should not, or to list exactly
+which values it changes.
+
+It runs on your own machine. Each side runs in its own Python process, so the
+two sides can hold different versions of core and of the country package.
+
+## Running it
+
+Give the country package and, for each side, either an existing environment
+or the packages to install into a new one (built with
+[uv](https://docs.astral.sh/uv/), which must be installed):
+
+```bash
+policyengine-core compare-versions \
+  --country-package policyengine_uk \
+  --baseline-install policyengine-core==3.43.0 policyengine-uk==2.182.0 \
+  --candidate-python ../policyengine-uk/.venv/bin/python
+```
+
+The command writes `report.md` and `report.json` into `--output`
+(`version-comparison` by default), with each side's records and logs. It exits
+with 0 when no counted value differs, 1 when one does, 2 when its arguments
+cannot be used and 3 when a side could not be set up or failed.
+
+## What it compares
+
+Choose the parts with `--parts` (all four by default):
+
+`systems`
+: Every parameter's dated values and uprating, and every variable's
+  definition (entity, period, value type, default, possible values, unit,
+  how inputs are split over periods and the like). For each `--reform`, and
+  for each true/false parameter at or under a `--switch-on` path, the
+  parameters and variable definitions the reformed system changes.
+
+`households`
+: The fixed households in a households file, in each of `--years` (2025,
+  2026, 2030 and 2035 by default), under current law and each `--reform`.
+  Each household is one simulation holding its values for every compared
+  year. Every array stored in the simulation and its branches is compared,
+  with its values kept in the record.
+
+`population`
+: A sample of `--population-size` households (1,000 by default) from the
+  country package's default dataset, chosen by a hash of `--population-seed`
+  and each household ID so both sides choose the same households. The
+  exported input records, every stored array and the weighted total of each
+  population variable are compared. `--dataset` names the dataset, as the
+  package's `Microsimulation(dataset=...)` reads it (policyengine-uk needs
+  one); without it, a package with no default dataset skips this part.
+
+`tests`
+: The baseline's YAML test cases whose outputs check a variable whose values
+  differ in the households or population parts (at most `--max-test-cases`),
+  run on both sides from the baseline's test files. The report lists them
+  and which calculate a different value; expected values are not checked.
+
+Arrays are equal when they have the same data type, shape and bytes. Enum
+arrays are compared by member name and text arrays element by element. A
+change of data type alone is reported on its own line but still counts.
+Changes to labels, documentation, references, parameter metadata other than
+uprating, formula source code and error messages are listed but not counted.
+
+## Households files
+
+Core ships a households file for policyengine-us, policyengine-uk,
+policyengine-canada, policyengine-il and policyengine-ng. Pass `--households`
+to use another:
+
+```yaml
+household_variables: [household_net_income, income_tax]
+population_variables: [household_net_income]
+households:
+  - name: single_earner
+    situation:
+      people:
+        adult: {age: 40, employment_income: 30000}
+      households:
+        household: {members: [adult]}
+```
+
+A value without a period is set for each compared year. `--variables` adds
+variables to both lists.
+
+## Reform files
+
+A reform file is YAML or JSON. It is either a mapping of parameter paths to
+values, as `Simulation(reform=...)` reads, named after the file, or a list
+of named reforms, each with `parameters` and `scale` (factors that multiply
+each compared year's current-law value):
+
+```yaml
+reforms:
+  - id: basic_rate_plus_1pp
+    parameters:
+      gov.hmrc.income_tax.rates.uk[0].rate: 0.21
+  - id: state_pension_plus_10pc
+    scale:
+      gov.dwp.state_pension.new_state_pension.amount: 1.1
+```
+
+Other keys are ignored, so policyengine-uk's
+`policyengine_uk/utils/aggregate_impact/standard_reforms.yaml` reads as it is.
+
+## Run time
+
+Each side runs its jobs one after another in `--workers` processes. The
+population part loads the country package's full dataset once in each
+process, so it is the slowest part and uses the most memory; leave it out
+with `--parts` for a quick check.

@@ -1,0 +1,101 @@
+# Households for `policyengine-core compare-versions` on policyengine-ng.
+# Values without a period are set for each compared year. Amounts are naira
+# a year.
+household_variables:
+  - household_net_income
+  - household_market_income
+  - household_tax
+  - tax
+  - taxable_income
+  - consolidated_relief_allowance
+  - minimum_tax
+  - is_tax_exempt
+  - marginal_tax_rate
+population_variables:
+  - household_net_income
+  - household_tax
+households:
+  - name: single_no_income
+    situation:
+      people:
+        adult: {age: 28, gender: MALE}
+      households:
+        household: {members: [adult]}
+  - name: single_minimum_wage
+    situation:
+      people:
+        adult: {age: 23, gender: FEMALE, employment_income: 840000}
+      households:
+        household: {members: [adult]}
+  - name: single_below_minimum_wage
+    situation:
+      people:
+        adult: {age: 19, gender: MALE, employment_income: 360000}
+      households:
+        household: {members: [adult]}
+  - name: single_median_earner
+    situation:
+      people:
+        adult: {age: 34, gender: FEMALE, employment_income: 2400000}
+      households:
+        household: {members: [adult]}
+  - name: single_professional
+    situation:
+      people:
+        adult: {age: 39, gender: MALE, employment_income: 7200000}
+      households:
+        household: {members: [adult]}
+  - name: single_high_earner
+    situation:
+      people:
+        adult: {age: 47, gender: FEMALE, employment_income: 36000000}
+      households:
+        household: {members: [adult]}
+  - name: single_very_high_earner
+    situation:
+      people:
+        adult: {age: 55, gender: MALE, employment_income: 120000000}
+      households:
+        household: {members: [adult]}
+  - name: couple_two_earners_two_children
+    situation:
+      people:
+        first_adult: {age: 41, gender: MALE, employment_income: 4800000}
+        second_adult: {age: 37, gender: FEMALE, employment_income: 1800000}
+        older_child: {age: 10, gender: FEMALE}
+        younger_child: {age: 6, gender: MALE}
+      households:
+        household: {members: [first_adult, second_adult, older_child, younger_child]}
+  - name: couple_one_earner_four_children
+    situation:
+      people:
+        first_adult: {age: 44, gender: MALE, employment_income: 3000000}
+        second_adult: {age: 40, gender: FEMALE}
+        first_child: {age: 15, gender: MALE}
+        second_child: {age: 12, gender: FEMALE}
+        third_child: {age: 8, gender: FEMALE}
+        fourth_child: {age: 3, gender: MALE}
+      households:
+        household:
+          members: [first_adult, second_adult, first_child, second_child, third_child, fourth_child]
+  - name: household_with_transfers
+    situation:
+      people:
+        adult: {age: 50, gender: FEMALE, employment_income: 600000}
+        child: {age: 14, gender: MALE}
+      households:
+        household: {members: [adult, child], household_benefits: 120000}
+  - name: older_worker
+    situation:
+      people:
+        adult: {age: 63, gender: MALE, employment_income: 1500000}
+      households:
+        household: {members: [adult]}
+  - name: three_earner_household
+    situation:
+      people:
+        first_adult: {age: 52, gender: MALE, employment_income: 9600000}
+        second_adult: {age: 49, gender: FEMALE, employment_income: 4200000}
+        adult_child: {age: 24, gender: FEMALE, employment_income: 1200000}
+      households:
+        household: {members: [first_adult, second_adult, adult_child]}

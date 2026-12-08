@@ -1,0 +1,180 @@
+# Households for `policyengine-core compare-versions` on policyengine-canada.
+# Values without a period are set for each compared year. Amounts are
+# Canadian dollars a year.
+household_variables:
+  - household_net_income
+  - household_market_income
+  - household_benefits
+  - income_tax
+  - child_benefit
+  - gst_credit
+  - canada_workers_benefit
+  - oas_net
+  - on_child_benefit
+  - on_trillium_benefit
+  - bc_family_benefit
+  - alberta_child_and_family_benefit
+population_variables:
+  - household_net_income
+  - household_benefits
+  - income_tax
+households:
+  - name: single_no_income_ontario
+    situation:
+      people:
+        adult: {age: 30, is_head: true, rent: 12000}
+      households:
+        household: {members: [adult], province: ONTARIO}
+  - name: single_low_wage_ontario
+    situation:
+      people:
+        adult: {age: 24, is_head: true, employment_income: 24000, rent: 14400}
+      households:
+        household: {members: [adult], province: ONTARIO}
+  - name: single_median_earner_british_columbia
+    situation:
+      people:
+        adult: {age: 38, is_head: true, employment_income: 62000, rent: 21600}
+      households:
+        household: {members: [adult], province: BRITISH_COLUMBIA}
+  - name: single_high_earner_alberta
+    situation:
+      people:
+        adult: {age: 45, is_head: true, employment_income: 210000, investment_income: 15000}
+      households:
+        household: {members: [adult], province: ALBERTA}
+  - name: single_parent_two_children_ontario
+    situation:
+      people:
+        parent: {age: 31, is_head: true, employment_income: 34000, rent: 16800}
+        older_child: {age: 9}
+        younger_child: {age: 4}
+      households:
+        household:
+          members: [parent, older_child, younger_child]
+          province: ONTARIO
+          count_children: 2
+  - name: single_parent_one_child_quebec
+    situation:
+      people:
+        parent: {age: 27, is_head: true, employment_income: 29000, rent: 10800}
+        child: {age: 2}
+      households:
+        household: {members: [parent, child], province: QUEBEC, count_children: 1}
+  - name: couple_two_earners_two_children_british_columbia
+    situation:
+      people:
+        head: {age: 40, is_head: true, employment_income: 78000}
+        spouse: {age: 38, is_spouse: true, employment_income: 52000}
+        older_child: {age: 12}
+        younger_child: {age: 7}
+      households:
+        household:
+          members: [head, spouse, older_child, younger_child]
+          province: BRITISH_COLUMBIA
+          count_children: 2
+  - name: couple_one_earner_three_children_alberta
+    situation:
+      people:
+        head: {age: 36, is_head: true, employment_income: 58000}
+        spouse: {age: 34, is_spouse: true}
+        first_child: {age: 10}
+        second_child: {age: 6}
+        third_child: {age: 1}
+      households:
+        household:
+          members: [head, spouse, first_child, second_child, third_child]
+          province: ALBERTA
+          count_children: 3
+  - name: couple_no_children_manitoba
+    situation:
+      people:
+        head: {age: 50, is_head: true, employment_income: 68000}
+        spouse: {age: 49, is_spouse: true, employment_income: 41000}
+      households:
+        household: {members: [head, spouse], province: MANITOBA}
+  - name: self_employed_single_nova_scotia
+    situation:
+      people:
+        adult: {age: 42, is_head: true, self_employment_income: 47000, rent: 13200}
+      households:
+        household: {members: [adult], province: NOVA_SCOTIA}
+  - name: senior_couple_ontario
+    situation:
+      people:
+        head: {age: 72, is_head: true, pension_and_savings_plan_income: 26000}
+        spouse: {age: 70, is_spouse: true, pension_and_savings_plan_income: 9000}
+      households:
+        household: {members: [head, spouse], province: ONTARIO}
+  - name: low_income_senior_new_brunswick
+    situation:
+      people:
+        adult: {age: 81, is_head: true, pension_and_savings_plan_income: 4000, rent: 7800}
+      households:
+        household: {members: [adult], province: NEW_BRUNSWICK}
+  - name: high_income_senior_british_columbia
+    situation:
+      people:
+        adult: {age: 68, is_head: true, pension_and_savings_plan_income: 95000, investment_income: 60000}
+      households:
+        household: {members: [adult], province: BRITISH_COLUMBIA}
+  - name: disabled_adult_saskatchewan
+    situation:
+      people:
+        adult: {age: 47, is_head: true, is_disabled: true, dtc_eligible: true, employment_income: 12000, rent: 9600}
+      households:
+        household: {members: [adult], province: SASKATCHEWAN}
+  - name: student_part_time_newfoundland
+    situation:
+      people:
+        adult: {age: 20, is_head: true, is_full_time_student: true, employment_income: 9000, tuition_expenses: 6500, rent: 6000}
+      households:
+        household: {members: [adult], province: NEWFOUNDLAND_AND_LABRADOR}
+  - name: couple_with_baby_prince_edward_island
+    situation:
+      people:
+        head: {age: 29, is_head: true, employment_income: 44000, maternity_and_parental_benefit: 0}
+        spouse: {age: 28, is_spouse: true, maternity_and_parental_benefit: 18000}
+        baby: {age: 0}
+      households:
+        household: {members: [head, spouse, baby], province: PRINCE_EDWARD_ISLAND, count_children: 1}
+  - name: high_income_family_quebec
+    situation:
+      people:
+        head: {age: 46, is_head: true, employment_income: 160000}
+        spouse: {age: 44, is_spouse: true, employment_income: 120000}
+        older_child: {age: 15}
+        younger_child: {age: 11}
+      households:
+        household:
+          members: [head, spouse, older_child, younger_child]
+          province: QUEBEC
+          count_children: 2
+  - name: northern_worker_yukon
+    situation:
+      people:
+        adult: {age: 35, is_head: true, employment_income: 71000}
+      households:
+        household: {members: [adult], province: YUKON}
+  - name: large_family_low_income_ontario
+    situation:
+      people:
+        head: {age: 39, is_head: true, employment_income: 31000}
+        spouse: {age: 37, is_spouse: true, employment_income: 8000}
+        first_child: {age: 14}
+        second_child: {age: 11}
+        third_child: {age: 8}
+        fourth_child: {age: 3}
+      households:
+        household:
+          members: [head, spouse, first_child, second_child, third_child, fourth_child]
+          province: ONTARIO
+          count_children: 4
+          childcare_costs: 7000
+  - name: mixed_age_couple_alberta
+    situation:
+      people:
+        head: {age: 66, is_head: true, pension_and_savings_plan_income: 18000}
+        spouse: {age: 58, is_spouse: true, employment_income: 49000}
+      households:
+        household: {members: [head, spouse], province: ALBERTA}

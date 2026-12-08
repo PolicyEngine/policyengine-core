@@ -1,0 +1,295 @@
+# Households for `policyengine-core compare-versions` on policyengine-uk.
+# Values without a period are set for each compared year. Amounts are pounds
+# a year.
+household_variables:
+  - household_net_income
+  - hbai_household_net_income
+  - household_market_income
+  - household_benefits
+  - household_tax
+  - income_tax
+  - national_insurance
+  - universal_credit
+  - child_benefit
+  - child_benefit_less_tax_charge
+  - pension_credit
+  - housing_benefit
+  - scottish_child_payment
+  - council_tax_less_benefit
+population_variables:
+  - household_net_income
+  - household_benefits
+  - household_tax
+  - income_tax
+  - national_insurance
+  - universal_credit
+  - child_benefit
+households:
+  - name: single_no_income_north_east
+    situation:
+      people:
+        adult: {age: 30}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: NORTH_EAST, tenure_type: RENT_PRIVATELY, rent: 6000, council_tax: 1400}
+  - name: single_low_wage_north_west
+    situation:
+      people:
+        adult: {age: 25, employment_income: 21000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: NORTH_WEST, tenure_type: RENT_PRIVATELY, rent: 7800, council_tax: 1500}
+  - name: single_median_earner_london
+    situation:
+      people:
+        adult: {age: 35, employment_income: 38000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: LONDON, tenure_type: RENT_PRIVATELY, rent: 18000, council_tax: 1600}
+  - name: single_higher_rate_south_east
+    situation:
+      people:
+        adult: {age: 45, employment_income: 75000, savings_interest_income: 1500}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: SOUTH_EAST, tenure_type: OWNED_WITH_MORTGAGE, mortgage_interest_repayment: 6000, council_tax: 2200}
+  - name: single_personal_allowance_taper_london
+    situation:
+      people:
+        adult: {age: 42, employment_income: 112000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: LONDON, tenure_type: OWNED_WITH_MORTGAGE, mortgage_interest_repayment: 9000, council_tax: 1900}
+  - name: single_additional_rate_london
+    situation:
+      people:
+        adult: {age: 50, employment_income: 200000, dividend_income: 30000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: LONDON, tenure_type: OWNED_OUTRIGHT, council_tax: 2800}
+  - name: lone_parent_one_child_yorkshire
+    situation:
+      people:
+        parent: {age: 28, employment_income: 15000, childcare_expenses: 3000}
+        child: {age: 3}
+      benunits:
+        benunit: {members: [parent, child]}
+      households:
+        household: {members: [parent, child], region: YORKSHIRE, tenure_type: RENT_PRIVATELY, rent: 7200, council_tax: 1400}
+  - name: lone_parent_three_children_wales
+    situation:
+      people:
+        parent: {age: 32}
+        first_child: {age: 9}
+        second_child: {age: 6}
+        third_child: {age: 2}
+      benunits:
+        benunit: {members: [parent, first_child, second_child, third_child]}
+      households:
+        household:
+          members: [parent, first_child, second_child, third_child]
+          region: WALES
+          tenure_type: RENT_FROM_COUNCIL
+          rent: 5500
+          council_tax: 1700
+  - name: couple_one_earner_two_children_west_midlands
+    situation:
+      people:
+        first_adult: {age: 34, employment_income: 32000}
+        second_adult: {age: 33}
+        older_child: {age: 7}
+        younger_child: {age: 4}
+      benunits:
+        benunit: {members: [first_adult, second_adult, older_child, younger_child]}
+      households:
+        household:
+          members: [first_adult, second_adult, older_child, younger_child]
+          region: WEST_MIDLANDS
+          tenure_type: RENT_FROM_HA
+          rent: 6500
+          council_tax: 1600
+  - name: couple_two_earners_two_children_east_of_england
+    situation:
+      people:
+        first_adult: {age: 41, employment_income: 45000}
+        second_adult: {age: 39, employment_income: 30000, childcare_expenses: 5000}
+        older_child: {age: 11}
+        younger_child: {age: 8}
+      benunits:
+        benunit: {members: [first_adult, second_adult, older_child, younger_child]}
+      households:
+        household:
+          members: [first_adult, second_adult, older_child, younger_child]
+          region: EAST_OF_ENGLAND
+          tenure_type: OWNED_WITH_MORTGAGE
+          mortgage_interest_repayment: 5000
+          council_tax: 2000
+  - name: couple_child_benefit_charge_south_east
+    situation:
+      people:
+        first_adult: {age: 44, employment_income: 70000}
+        second_adult: {age: 42, employment_income: 18000}
+        older_child: {age: 13}
+        younger_child: {age: 10}
+      benunits:
+        benunit: {members: [first_adult, second_adult, older_child, younger_child]}
+      households:
+        household:
+          members: [first_adult, second_adult, older_child, younger_child]
+          region: SOUTH_EAST
+          tenure_type: OWNED_WITH_MORTGAGE
+          mortgage_interest_repayment: 7000
+          council_tax: 2300
+  - name: couple_no_children_scotland
+    situation:
+      people:
+        first_adult: {age: 37, employment_income: 40000}
+        second_adult: {age: 36, employment_income: 28000}
+      benunits:
+        benunit: {members: [first_adult, second_adult]}
+      households:
+        household: {members: [first_adult, second_adult], region: SCOTLAND, tenure_type: RENT_PRIVATELY, rent: 10800, council_tax: 1500}
+  - name: single_higher_rate_scotland
+    situation:
+      people:
+        adult: {age: 40, employment_income: 55000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: SCOTLAND, tenure_type: OWNED_WITH_MORTGAGE, mortgage_interest_repayment: 4000, council_tax: 1700}
+  - name: lone_parent_two_children_scotland
+    situation:
+      people:
+        parent: {age: 30, employment_income: 12000}
+        older_child: {age: 13}
+        younger_child: {age: 5}
+      benunits:
+        benunit: {members: [parent, older_child, younger_child]}
+      households:
+        household:
+          members: [parent, older_child, younger_child]
+          region: SCOTLAND
+          tenure_type: RENT_FROM_HA
+          rent: 5200
+          council_tax: 1300
+  - name: pensioner_couple_south_west
+    situation:
+      people:
+        first_adult: {age: 75, state_pension: 11500, private_pension_income: 8000}
+        second_adult: {age: 72, state_pension: 9000}
+      benunits:
+        benunit: {members: [first_adult, second_adult]}
+      households:
+        household: {members: [first_adult, second_adult], region: SOUTH_WEST, tenure_type: OWNED_OUTRIGHT, council_tax: 2100}
+  - name: low_income_pensioner_north_east
+    situation:
+      people:
+        adult: {age: 80, state_pension: 9000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: NORTH_EAST, tenure_type: RENT_FROM_COUNCIL, rent: 5000, council_tax: 1300}
+  - name: pensioner_with_savings_east_midlands
+    situation:
+      people:
+        adult: {age: 68, state_pension: 11500, savings_interest_income: 6000, dividend_income: 4000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: EAST_MIDLANDS, tenure_type: OWNED_OUTRIGHT, council_tax: 1800}
+  - name: self_employed_single_london
+    situation:
+      people:
+        adult: {age: 33, self_employment_income: 32000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: LONDON, tenure_type: RENT_PRIVATELY, rent: 15000, council_tax: 1500}
+  - name: landlord_couple_south_east
+    situation:
+      people:
+        first_adult: {age: 55, employment_income: 60000, property_income: 15000}
+        second_adult: {age: 52, employment_income: 22000}
+      benunits:
+        benunit: {members: [first_adult, second_adult]}
+      households:
+        household: {members: [first_adult, second_adult], region: SOUTH_EAST, tenure_type: OWNED_OUTRIGHT, council_tax: 2500}
+  - name: disabled_adult_wales
+    situation:
+      people:
+        adult: {age: 45, is_disabled_for_benefits: true, pip_dl_category: ENHANCED}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: WALES, tenure_type: RENT_FROM_HA, rent: 6000, council_tax: 1500}
+  - name: student_part_time_yorkshire
+    situation:
+      people:
+        adult: {age: 20, employment_income: 8000}
+      benunits:
+        benunit: {members: [adult]}
+      households:
+        household: {members: [adult], region: YORKSHIRE, tenure_type: RENT_PRIVATELY, rent: 5000, council_tax: 0}
+  - name: couple_with_baby_north_west
+    situation:
+      people:
+        first_adult: {age: 29, employment_income: 29000}
+        second_adult: {age: 28}
+        baby: {age: 0}
+      benunits:
+        benunit: {members: [first_adult, second_adult, baby]}
+      households:
+        household: {members: [first_adult, second_adult, baby], region: NORTH_WEST, tenure_type: RENT_PRIVATELY, rent: 8400, council_tax: 1450}
+  - name: large_family_west_midlands
+    situation:
+      people:
+        first_adult: {age: 38, employment_income: 35000}
+        second_adult: {age: 36, employment_income: 12000}
+        first_child: {age: 14}
+        second_child: {age: 11}
+        third_child: {age: 8}
+        fourth_child: {age: 5}
+        fifth_child: {age: 1}
+      benunits:
+        benunit:
+          members: [first_adult, second_adult, first_child, second_child, third_child, fourth_child, fifth_child]
+      households:
+        household:
+          members: [first_adult, second_adult, first_child, second_child, third_child, fourth_child, fifth_child]
+          region: WEST_MIDLANDS
+          tenure_type: RENT_FROM_HA
+          rent: 7800
+          council_tax: 1700
+  - name: three_generations_london
+    situation:
+      people:
+        first_adult: {age: 40, employment_income: 50000}
+        second_adult: {age: 38, employment_income: 25000}
+        child: {age: 12}
+        grandparent: {age: 70, state_pension: 10000}
+      benunits:
+        family_benunit: {members: [first_adult, second_adult, child]}
+        grandparent_benunit: {members: [grandparent]}
+      households:
+        household:
+          members: [first_adult, second_adult, child, grandparent]
+          region: LONDON
+          tenure_type: RENT_PRIVATELY
+          rent: 24000
+          council_tax: 1800
+  - name: couple_northern_ireland
+    situation:
+      people:
+        first_adult: {age: 46, employment_income: 36000}
+        second_adult: {age: 45, employment_income: 14000}
+        child: {age: 15}
+      benunits:
+        benunit: {members: [first_adult, second_adult, child]}
+      households:
+        household: {members: [first_adult, second_adult, child], region: NORTHERN_IRELAND, tenure_type: OWNED_WITH_MORTGAGE, mortgage_interest_repayment: 3000, council_tax: 1100}

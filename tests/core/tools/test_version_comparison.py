@@ -14,6 +14,7 @@ import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.enums import Enum, EnumArray
+from policyengine_core.parameters import Parameter, ParameterScale
 from policyengine_core.scripts.policyengine_command import get_parser
 from policyengine_core.tools._version_comparison import (
     command,
@@ -28,6 +29,8 @@ TEMPLATE = "policyengine_core.country_template"
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "version_comparison"
 TEMPLATE_HOUSEHOLDS = FIXTURES / "country_template_households.yaml"
 SHIPPED_HOUSEHOLDS = Path(households.__file__).parent / "household_files"
+# The template calculates in float32, so 15% of 3,000 is 450.0000305...
+TAX_ON_3000 = float(np.float32(3000) * np.float32(0.15))
 
 
 def describe(values):
@@ -83,6 +86,65 @@ def test_parameter_record_includes_each_scale_bracket_value():
     first_rate = system.parameters.taxes.social_security_contribution.brackets[0].rate
     assert first_rate.name in record
     assert record[first_rate.name]["values"][0][1] == first_rate.values_list[0].value
+
+
+def test_a_node_with_a_child_named_brackets_is_recorded_as_a_node():
+    system = CountryTaxBenefitSystem()
+    system.parameters.taxes.add_child(
+        "brackets",
+        ParameterScale(
+            "taxes.brackets",
+            data={
+                "brackets": [
+                    {
+                        "threshold": {"2015-01-01": {"value": 0}},
+                        "rate": {"2015-01-01": {"value": 0.1}},
+                    }
+                ]
+            },
+            file_path=None,
+        ),
+    )
+    record = recorder.record_parameters(system)
+    assert record["taxes.brackets[0].rate"]["values"] == [["2015-01-01", 0.1]]
+
+
+def test_a_copy_of_a_node_is_recorded_under_its_own_path():
+    system = CountryTaxBenefitSystem()
+    taxes = system.parameters.taxes
+    copy = taxes.housing_tax.clone()
+    copy.children["rate"].update(period="year:2015:20", value=99)
+    taxes.add_child("housing_tax_copy", copy)
+    record = recorder.record_parameters(system)
+    assert record["taxes.housing_tax.rate"]["values"] == [["2010-01-01", 10]]
+    assert record["taxes.housing_tax_copy.rate"]["values"] == [
+        ["2035-01-01", 10],
+        ["2015-01-01", 99],
+        ["2010-01-01", 10],
+    ]
+
+
+def test_a_parameter_whose_values_cannot_be_read_is_recorded_with_its_error():
+    class RemovedParameter(Parameter):
+        @property
+        def values_list(self):
+            raise ValueError("this parameter has been removed")
+
+        @values_list.setter
+        def values_list(self, values):
+            pass
+
+    system = CountryTaxBenefitSystem()
+    system.parameters.taxes.add_child(
+        "removed_rate",
+        RemovedParameter("taxes.removed_rate", data={"2015-01-01": 0.1}),
+    )
+    record = recorder.record_parameters(system)["taxes.removed_rate"]
+    assert record["values"] is None
+    assert record["metadata"]["unreadable"] == {
+        "type": "ValueError",
+        "message": "this parameter has been removed",
+    }
 
 
 def test_variable_record_holds_each_definition_field():
@@ -216,14 +278,16 @@ def test_household_run_keeps_every_stored_array_in_full(tmp_path):
     recorder.run_jobs(plan, [job_id], tmp_path)
     run = read_gzip_json(tmp_path / f"{job_id}.json.gz")["runs"][
         "single_earner_renting"
-    ]["2022"]
+    ]
     assert run["error"] is None
     income_tax = {
         key: description
         for key, description in run["arrays"].items()
         if key.split("|")[1] == "income_tax" and key.endswith("|2022-01")
     }
-    assert [description["values"] for description in income_tax.values()] == [[450.0]]
+    assert [description["values"] for description in income_tax.values()] == [
+        [TAX_ON_3000]
+    ]
 
 
 def test_a_reform_in_the_plan_changes_household_results(tmp_path):
@@ -240,13 +304,43 @@ def test_a_reform_in_the_plan_changes_household_results(tmp_path):
     recorder.run_jobs(plan, [job_id], tmp_path)
     run = read_gzip_json(tmp_path / f"{job_id}.json.gz")["runs"][
         "single_earner_renting"
-    ]["2022"]
+    ]
     income_tax = [
         description["values"]
         for key, description in run["arrays"].items()
         if key.startswith("root|income_tax|") and key.endswith("|2022-01")
     ]
     assert income_tax == [[600.0]]
+
+
+def test_one_household_run_calculates_every_compared_year(tmp_path):
+    job_id = "households--current-law"
+    plan = template_plan([{"id": job_id, "kind": "households", "reform": None}])
+    plan["years"] = [2022, 2023]
+    recorder.run_jobs(plan, [job_id], tmp_path)
+    run = read_gzip_json(tmp_path / f"{job_id}.json.gz")["runs"][
+        "single_earner_renting"
+    ]
+    assert run["error"] is None and run["errors"] == {}
+    assert {
+        "root|income_tax|default|2022-01",
+        "root|income_tax|default|2023-01",
+    } <= set(run["arrays"])
+
+
+def test_situation_for_years_dates_each_value_in_every_year():
+    system = CountryTaxBenefitSystem()
+    situation = {
+        "persons": {"earner": {"salary": 3000, "birth": "1980-01-01"}},
+        "households": {"home": {"parents": ["earner"], "housing_tax": 10}},
+    }
+    dated = recorder.situation_for_years(situation, system, [2022, 2023])
+    assert dated["persons"]["earner"]["salary"] == {
+        f"{year}-{month:02d}": 3000 for year in (2022, 2023) for month in range(1, 13)
+    }
+    assert dated["persons"]["earner"]["birth"] == {"ETERNITY": "1980-01-01"}
+    assert dated["households"]["home"]["parents"] == ["earner"]
+    assert dated["households"]["home"]["housing_tax"] == {"2022": 10, "2023": 10}
 
 
 def test_situation_for_year_dates_each_value_by_its_variable_period():
@@ -415,7 +509,9 @@ def test_test_case_run_records_each_checked_output(tmp_path):
         [{"file": "tax.yaml", "index": 0}, {"file": "tax.yaml", "index": 1}],
     )
     assert set(results) == {"tax.yaml#0", "tax.yaml#1"}
-    assert results["tax.yaml#0"]["outputs"]["income_tax|2022-01"]["values"] == [450.0]
+    assert results["tax.yaml#0"]["outputs"]["income_tax|2022-01"]["values"] == [
+        TAX_ON_3000
+    ]
     assert results["tax.yaml#1"]["outputs"]["income_tax|2022-01"]["values"] == [600.0]
 
 
@@ -538,6 +634,39 @@ def test_compare_versions_is_a_policyengine_core_subcommand():
         "policyengine-us==2.178.0",
     ]
     assert arguments.years == [2025, 2026, 2030, 2035]
+
+
+def test_each_reforms_households_are_split_into_two_jobs_per_worker():
+    jobs = command._record_jobs(
+        ["households"], ["rate_up"], ["a", "b", "c", "d", "e"], workers=2
+    )
+    assert [(job["id"], job["reform"], job["households"]) for job in jobs] == [
+        ("households-0-0", None, ["a", "b"]),
+        ("households-0-1", None, ["c"]),
+        ("households-0-2", None, ["d"]),
+        ("households-0-3", None, ["e"]),
+        ("households-1-0", "rate_up", ["a", "b"]),
+        ("households-1-1", "rate_up", ["c"]),
+        ("households-1-2", "rate_up", ["d"]),
+        ("households-1-3", "rate_up", ["e"]),
+    ]
+
+
+def test_the_population_sample_gets_a_worker_of_its_own():
+    jobs = command._record_jobs(
+        ["systems", "households", "population"], [], ["a", "b", "c", "d"], workers=2
+    )
+    groups = command._job_groups(jobs, workers=2)
+    assert sorted(groups) == [
+        [
+            "households-0-0",
+            "households-0-1",
+            "households-0-2",
+            "households-0-3",
+            "systems",
+        ],
+        ["population-0"],
+    ]
 
 
 def test_compare_versions_finds_no_difference_between_an_environment_and_itself(

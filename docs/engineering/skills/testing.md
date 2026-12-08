@@ -36,3 +36,28 @@ broader behavioral change, run the relevant focused tests and formatting check.
 - Prefer small synthetic fixtures for regression tests.
 - When fixing a bug, add a regression test that fails without the fix and passes
   with it unless the change is documentation-only.
+
+## Comparing calculated values with a base version
+
+A change to how core calculates (simulations, holders, periods, parameters,
+reforms, datasets) must show which calculated values it changes, if any. Run:
+
+```bash
+make compare-template-values
+make compare-template-values BASE=<git ref> OUTPUT_DIR=<folder>
+```
+
+It installs the base version (by default, where the branch left
+`origin/master`; run `git fetch origin master` first) and the working tree,
+uncommitted changes included, into two temporary environments with `uv`. It
+calculates a fixed set of variables on the country template in each and lists
+every value that differs, exactly, to the last bit of a float. It exits with 0
+when nothing differs and 1 otherwise. `OUTPUT_DIR` keeps both value files and
+the report.
+
+Put its result in the PR description. A change meant to keep values should
+report no difference. A change meant to alter values lists the entries that
+change and why, and adds a `changed` changelog fragment. The command is
+`scripts/template_values.py` and is not part of the published package. It is
+not a test, and CI does not run it, because changes that are meant to alter
+values would fail it.

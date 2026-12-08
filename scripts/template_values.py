@@ -1,0 +1,607 @@
+"""Compare the country template's calculated values between two versions of core.
+
+A change to core's internals that is meant to keep every calculated value
+shows it with this command; a change that alters values shows which ones.
+It calculates a fixed set of variables on core's country template
+(``policyengine_core.country_template``): every variable, over the example
+households, the template dataset, the couple household under each of the
+template's reforms (applied to a copy of the system, and passed to
+``Simulation`` as the country packages do) and in a branch, for months and
+years either side of the template's formula and parameter dates. Values are written exactly (floats
+keep every bit, enums are written as their names), so the comparison reports
+any difference, however small.
+
+Run it from the repository root:
+
+    make compare-template-values                 # base: where this branch left origin/master
+    make compare-template-values BASE=<git ref>  # any other commit, branch or tag
+
+It installs the base version and this working tree (uncommitted changes
+included) into two temporary environments with ``uv``, calculates the values
+in each, and lists every value that differs. It exits with 0 when nothing
+differs and 1 otherwise. Its subcommands can also be run on their own:
+
+    python scripts/template_values.py write <values.json>
+    python scripts/template_values.py compare <before.json> <after.json>
+    python scripts/template_values.py run [--base <git ref>] [--output-dir <dir>]
+
+``write`` calculates with the core installed where it runs. This file is not
+part of the published package. Both sides of ``run`` execute this working
+tree's copy of the file, so it uses only interfaces that older versions of
+core also have.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import io
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import warnings
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+FORMAT_VERSION = 1
+
+# Months and years either side of the template's formula and parameter dates:
+# basic income starts on 2015-12 and changes on 2016-12, the housing allowance
+# ends on 2016-11-30, and the social security scale and income tax rate change
+# on 2015-01-01, 2016-01-01 and 2017-01-01. The example households give their
+# inputs for 2017-01. A year runs the month-to-year sums, and a month the
+# year-to-month divisions, for variables defined over the other.
+HOUSEHOLD_PERIODS = ["2015-11", "2015-12", "2016-12", "2017-01", "2016", "2017"]
+# The template dataset gives its inputs for 2022-01 and 2022.
+DATASET_PERIODS = ["2022-01", "2022"]
+
+REFORM_NAMES = [
+    "add_dynamic_variable",
+    "add_new_tax",
+    "flat_social_security_contribution",
+    "modify_social_security_taxation",
+    "removal_basic_income",
+]
+
+# The key a scenario's entry has when its simulation cannot be built.
+CONSTRUCTION_KEY = "(construction)"
+
+# The branch scenario raises the first person's salary in a branch of the
+# couple household.
+BRANCH_NAME = "salary_raise"
+BRANCH_SALARY_PERIOD = "2017-01"
+BRANCH_SALARIES = [5000, 2500]
+
+
+@dataclass
+class Difference:
+    """One entry whose values differ, or that one side does not have."""
+
+    key: str
+    before: Optional[Dict[str, Any]]
+    after: Optional[Dict[str, Any]]
+
+
+def encode_values(array: Any) -> Dict[str, Any]:
+    """Return a calculation result as JSON-ready data that keeps its exact value.
+
+    Floats are converted to Python floats, which hold every float32 and
+    float64 value exactly and are written by ``json`` so that they read back
+    unchanged. Enum results are written as the names of their items, dates as
+    ISO strings, and text as text.
+    """
+    import numpy
+
+    from policyengine_core.enums import EnumArray
+
+    if hasattr(array, "values") and not isinstance(array, numpy.ndarray):
+        # A weighted result (MicroSeries) or another pandas object.
+        array = array.values
+    if isinstance(array, EnumArray):
+        return {
+            "dtype": "enum",
+            "values": [str(name) for name in array.decode_to_str()],
+        }
+    array = numpy.asarray(array)
+    if array.dtype.kind == "M":
+        return {
+            "dtype": str(array.dtype),
+            "values": [str(day) for day in numpy.datetime_as_string(array)],
+        }
+    if array.dtype.kind in ("O", "U", "S"):
+        return {"dtype": str(array.dtype), "values": [_text(item) for item in array]}
+    return {"dtype": str(array.dtype), "values": array.tolist()}
+
+
+def _text(item: Any) -> str:
+    # Text with a maximum length is stored as bytes.
+    if isinstance(item, bytes):
+        return item.decode("utf-8", errors="backslashreplace")
+    return str(item)
+
+
+def calculate_entry(simulation: Any, variable_name: str, period: str) -> Dict[str, Any]:
+    """Calculate one variable for one period, or record which error it raised.
+
+    Only the error's type is recorded: its message can name objects by their
+    address in memory, which differs between runs.
+    """
+    try:
+        result = simulation.calculate(variable_name, period, decode_enums=False)
+    except Exception as error:
+        return {"error": type(error).__name__}
+    return encode_values(result)
+
+
+def _situation(file_name: str) -> Dict[str, Any]:
+    from policyengine_core.country_template import situation_examples
+
+    # Read each time, so that nothing another caller did to a parsed copy
+    # carries over.
+    return copy.deepcopy(situation_examples.parse(file_name))
+
+
+def _reform(name: str) -> Any:
+    import importlib
+
+    module = importlib.import_module(
+        f"policyengine_core.country_template.reforms.{name}"
+    )
+    return getattr(module, name)
+
+
+def record_scenario(
+    values: Dict[str, Dict[str, Any]],
+    scenario: str,
+    build: Callable[[], Any],
+    periods: List[str],
+    calculate: Callable[[Any, str, str], Dict[str, Any]] = calculate_entry,
+) -> None:
+    """Record every variable of one scenario's simulation for each period.
+
+    A simulation that cannot be built is recorded as one entry,
+    ``<scenario>/(construction)``, naming the error's type, so that a version
+    that builds it, or stops building it, shows as a difference.
+    """
+    try:
+        simulation = build()
+    except Exception as error:
+        values[f"{scenario}/{CONSTRUCTION_KEY}"] = {"error": type(error).__name__}
+        return
+    for variable_name in sorted(simulation.tax_benefit_system.variables):
+        for period in periods:
+            values[f"{scenario}/{variable_name}/{period}"] = calculate(
+                simulation, variable_name, period
+            )
+
+
+def _calculate_microsimulation_entry(
+    simulation: Any, variable_name: str, period: str
+) -> Dict[str, Any]:
+    try:
+        result = simulation.calculate(
+            variable_name, period, use_weights=False, decode_enums=False
+        )
+    except Exception as error:
+        return {"error": type(error).__name__}
+    return encode_values(result)
+
+
+def calculate_template_values() -> Dict[str, Any]:
+    """Calculate every scenario's values with the core installed here."""
+    import numpy
+
+    import policyengine_core
+    from policyengine_core.country_template import (
+        CountryTaxBenefitSystem,
+        Microsimulation,
+        Simulation,
+    )
+
+    # Each scenario builds its own tax-benefit system, so that nothing another
+    # caller added to the template's shared system is counted.
+    def household(file_name: str) -> Callable[[], Any]:
+        def build() -> Any:
+            return Simulation(
+                tax_benefit_system=CountryTaxBenefitSystem(),
+                situation=_situation(file_name),
+            )
+
+        return build
+
+    def couple_with_reformed_system(reform_name: str) -> Callable[[], Any]:
+        def build() -> Any:
+            reformed_system = _reform(reform_name)(CountryTaxBenefitSystem())
+            return Simulation(
+                tax_benefit_system=reformed_system,
+                situation=_situation("couple.json"),
+            )
+
+        return build
+
+    def couple_with_reform_passed_to_simulation(
+        reform_name: str,
+    ) -> Callable[[], Any]:
+        def build() -> Any:
+            return Simulation(
+                situation=_situation("couple.json"), reform=_reform(reform_name)
+            )
+
+        return build
+
+    branch_parents: List[Any] = []
+
+    def couple_branch() -> Any:
+        parent = household("couple.json")()
+        branch_parents.append(parent)
+        # Calculated before branching, so that the branch starts from values
+        # the parent holds.
+        parent.calculate("disposable_income", BRANCH_SALARY_PERIOD)
+        branch = parent.get_branch(BRANCH_NAME)
+        branch.set_input("salary", BRANCH_SALARY_PERIOD, BRANCH_SALARIES)
+        return branch
+
+    def couple_after_branch() -> Any:
+        if branch_parents:
+            return branch_parents[0]
+        return household("couple.json")()
+
+    def template_dataset() -> Any:
+        return Microsimulation(tax_benefit_system=CountryTaxBenefitSystem())
+
+    values: Dict[str, Dict[str, Any]] = {}
+    with warnings.catch_warnings():
+        # Deprecation and other warnings are not values; they would only
+        # clutter the report.
+        warnings.simplefilter("ignore")
+        for scenario, file_name in [
+            ("single", "single.json"),
+            ("couple", "couple.json"),
+            ("housing", "housing.json"),
+        ]:
+            record_scenario(values, scenario, household(file_name), HOUSEHOLD_PERIODS)
+        for reform_name in REFORM_NAMES:
+            # A reform applied to a copy of the system (``Reform(system)``),
+            # and the same reform passed to ``Simulation``, which is how the
+            # country packages apply one.
+            record_scenario(
+                values,
+                f"couple_{reform_name}",
+                couple_with_reformed_system(reform_name),
+                HOUSEHOLD_PERIODS,
+            )
+            record_scenario(
+                values,
+                f"couple_{reform_name}_passed_to_simulation",
+                couple_with_reform_passed_to_simulation(reform_name),
+                HOUSEHOLD_PERIODS,
+            )
+        record_scenario(values, "couple_branch", couple_branch, HOUSEHOLD_PERIODS)
+        record_scenario(
+            values, "couple_after_branch", couple_after_branch, HOUSEHOLD_PERIODS
+        )
+        record_scenario(
+            values,
+            "dataset",
+            template_dataset,
+            DATASET_PERIODS,
+            calculate=_calculate_microsimulation_entry,
+        )
+
+    return {
+        "format": FORMAT_VERSION,
+        "versions": {
+            "policyengine_core": getattr(policyengine_core, "__version__", None)
+            or _installed_version("policyengine-core"),
+            "core_path": str(Path(policyengine_core.__file__).parent),
+            "numpy": numpy.__version__,
+            "python": platform.python_version(),
+            "platform": platform.platform(),
+        },
+        "values": values,
+    }
+
+
+def _installed_version(distribution: str) -> Optional[str]:
+    from importlib import metadata
+
+    try:
+        return metadata.version(distribution)
+    except metadata.PackageNotFoundError:
+        return None
+
+
+def _canonical(entry: Optional[Dict[str, Any]]) -> str:
+    # JSON text compares NaN equal to NaN and tells -0.0 from 0.0, which
+    # comparing Python objects would not.
+    return json.dumps(entry, sort_keys=True)
+
+
+def compare_documents(
+    before: Dict[str, Any], after: Dict[str, Any]
+) -> List[Difference]:
+    """Return every entry whose values differ, in key order."""
+    before_values = before["values"]
+    after_values = after["values"]
+    differences = []
+    for key in sorted(set(before_values) | set(after_values)):
+        before_entry = before_values.get(key)
+        after_entry = after_values.get(key)
+        if _canonical(before_entry) != _canonical(after_entry):
+            differences.append(Difference(key, before_entry, after_entry))
+    return differences
+
+
+def format_report(
+    before: Dict[str, Any], after: Dict[str, Any], differences: List[Difference]
+) -> str:
+    lines = [
+        f"Before: {json.dumps(before.get('versions', {}), sort_keys=True)}",
+        f"After:  {json.dumps(after.get('versions', {}), sort_keys=True)}",
+        f"Entries compared: {len(set(before['values']) | set(after['values']))}",
+    ]
+    if not differences:
+        lines.append("No calculated value differs.")
+        return "\n".join(lines)
+    lines.append(f"Entries that differ: {len(differences)}")
+    for difference in differences:
+        lines.append(f"- {difference.key}")
+        lines.append(f"    before: {_describe(difference.before)}")
+        lines.append(f"    after:  {_describe(difference.after)}")
+    return "\n".join(lines)
+
+
+def _describe(entry: Optional[Dict[str, Any]]) -> str:
+    if entry is None:
+        return "(no entry)"
+    return json.dumps(entry, sort_keys=True)
+
+
+def write_document(document: Dict[str, Any], path: Path) -> None:
+    path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
+
+
+def read_document(path: Path) -> Dict[str, Any]:
+    document = json.loads(path.read_text())
+    if document.get("format") != FORMAT_VERSION:
+        raise SystemExit(
+            f"{path} has format {document.get('format')!r}; this command reads "
+            f"format {FORMAT_VERSION}."
+        )
+    return document
+
+
+def _repository_root() -> Path:
+    return Path(__file__).resolve().parents[1]
+
+
+def _git(*arguments: str) -> str:
+    return subprocess.run(
+        ["git", *arguments],
+        cwd=_repository_root(),
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def default_base() -> str:
+    """The commit where this branch left ``origin/master``."""
+    try:
+        return _git("merge-base", "HEAD", "origin/master")
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(
+            "Could not find where this branch left origin/master "
+            f"({error.stderr.strip()}). Run `git fetch origin master`, or pass "
+            "--base <git ref>."
+        ) from error
+
+
+def _environment_python(environment: Path) -> Path:
+    if os.name == "nt":
+        return environment / "Scripts" / "python.exe"
+    return environment / "bin" / "python"
+
+
+def _run_command(arguments: List[str], cwd: Optional[Path] = None) -> None:
+    result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SystemExit(
+            f"`{' '.join(arguments)}` failed with exit code {result.returncode}:\n"
+            f"{result.stdout}{result.stderr}"
+        )
+
+
+def _export_commit(reference: str, destination: Path) -> str:
+    commit = _git("rev-parse", "--verify", f"{reference}^{{commit}}")
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", commit],
+        cwd=_repository_root(),
+        check=True,
+        capture_output=True,
+    ).stdout
+    destination.mkdir(parents=True)
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(destination, filter="data")
+        else:
+            tar.extractall(destination)
+    return commit
+
+
+def export_working_tree(source_root: Path, destination: Path) -> None:
+    """Copy the files git tracks or would track, as they are on disk.
+
+    Uncommitted changes and new files are copied; ignored files and files
+    deleted from the working tree are not. ``run`` installs from this copy
+    because uv reuses its build of a local folder until the folder's
+    ``pyproject.toml`` changes, so installing the checkout itself could
+    install an earlier state of its code.
+    """
+    listing = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+        cwd=source_root,
+        check=True,
+        capture_output=True,
+    ).stdout
+    destination.mkdir(parents=True)
+    relative_paths = {name for name in listing.decode("utf-8").split("\0") if name}
+    for relative_path in sorted(relative_paths):
+        source = source_root / relative_path
+        # A file deleted from the working tree is still listed as tracked.
+        if not source.is_file():
+            continue
+        target = destination / relative_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+
+
+def _install(
+    source: Path, environment: Path, constraints: Optional[Path] = None
+) -> Path:
+    _run_command(
+        ["uv", "venv", "--quiet", "--python", sys.executable, str(environment)]
+    )
+    python = _environment_python(environment)
+    command = ["uv", "pip", "install", "--quiet", "--python", str(python), str(source)]
+    if constraints is not None:
+        command += ["--constraint", str(constraints)]
+    _run_command(command)
+    return python
+
+
+def _write_with(python: Path, output: Path, working_directory: Path) -> None:
+    # -I keeps this repository's directory off the import path, so that the
+    # environment's own installed core is the one imported.
+    _run_command(
+        [str(python), "-I", str(Path(__file__).resolve()), "write", str(output)],
+        cwd=working_directory,
+    )
+
+
+def run(base: Optional[str], output_directory: Optional[Path]) -> int:
+    """Install the base and this working tree, calculate in each, compare."""
+    if shutil.which("uv") is None:
+        raise SystemExit(
+            "This command installs core with uv; install it first "
+            "(https://docs.astral.sh/uv/)."
+        )
+    reference = base or default_base()
+    with tempfile.TemporaryDirectory(prefix="template-values-") as temporary:
+        workspace = Path(temporary)
+        base_commit = _export_commit(reference, workspace / "base-source")
+
+        export_working_tree(_repository_root(), workspace / "working-tree-source")
+
+        print("Installing this working tree...", file=sys.stderr)
+        working_python = _install(
+            workspace / "working-tree-source", workspace / "working-tree-env"
+        )
+        # The base gets the same versions of every other package, so that only
+        # core differs between the two sides.
+        frozen = subprocess.run(
+            ["uv", "pip", "freeze", "--python", str(working_python)],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        constraints = workspace / "constraints.txt"
+        constraints.write_text(
+            "\n".join(
+                requirement
+                for requirement in frozen.splitlines()
+                if requirement
+                and not requirement.lower().startswith(
+                    ("policyengine-core", "policyengine_core", "-e ")
+                )
+            )
+            + "\n"
+        )
+        print(
+            f"Installing the base, {reference} ({base_commit[:12]})...", file=sys.stderr
+        )
+        base_python = _install(
+            workspace / "base-source", workspace / "base-env", constraints
+        )
+
+        before_path = workspace / "base.json"
+        after_path = workspace / "working-tree.json"
+        print("Calculating with the base...", file=sys.stderr)
+        _write_with(base_python, before_path, workspace)
+        print("Calculating with this working tree...", file=sys.stderr)
+        _write_with(working_python, after_path, workspace)
+
+        before = read_document(before_path)
+        after = read_document(after_path)
+        before["versions"]["git_commit"] = base_commit
+        after["versions"]["git_commit"] = (
+            f"{_git('rev-parse', 'HEAD')} and uncommitted changes"
+        )
+        differences = compare_documents(before, after)
+        report = format_report(before, after, differences)
+        print(report)
+
+        if output_directory is not None:
+            output_directory.mkdir(parents=True, exist_ok=True)
+            write_document(before, output_directory / "base.json")
+            write_document(after, output_directory / "working-tree.json")
+            (output_directory / "report.txt").write_text(report + "\n")
+            print(f"Saved both value files and the report in {output_directory}.")
+    return 1 if differences else 0
+
+
+def main(arguments: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Compare the country template's calculated values between two "
+            "versions of policyengine-core."
+        )
+    )
+    subcommands = parser.add_subparsers(dest="subcommand", required=True)
+
+    write_parser = subcommands.add_parser(
+        "write", help="Calculate with the core installed here and write the values."
+    )
+    write_parser.add_argument("output", type=Path)
+
+    compare_parser = subcommands.add_parser(
+        "compare", help="List every value that differs between two value files."
+    )
+    compare_parser.add_argument("before", type=Path)
+    compare_parser.add_argument("after", type=Path)
+
+    run_parser = subcommands.add_parser(
+        "run",
+        help="Compare a base version with this working tree, each in its own environment.",
+    )
+    run_parser.add_argument(
+        "--base",
+        help="Git commit, branch or tag to compare with (default: where this branch left origin/master).",
+    )
+    run_parser.add_argument(
+        "--output-dir",
+        type=Path,
+        help="Folder to save both value files and the report in.",
+    )
+
+    options = parser.parse_args(arguments)
+    if options.subcommand == "write":
+        write_document(calculate_template_values(), options.output)
+        return 0
+    if options.subcommand == "compare":
+        before = read_document(options.before)
+        after = read_document(options.after)
+        differences = compare_documents(before, after)
+        print(format_report(before, after, differences))
+        return 1 if differences else 0
+    return run(options.base, options.output_dir)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

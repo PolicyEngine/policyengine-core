@@ -53,10 +53,19 @@ uncommitted changes included, into two temporary environments with `uv`. It
 calculates a fixed set of variables on the country template in each and lists
 every value that differs, exactly, to the last bit of a float. The script
 exits with 0 when nothing differs, 1 when a value differs and 2 when it fails;
-`make` reports both 1 and 2 as an error, so read the report's last lines, which
-say "No calculated value differs." or list each entry that differs.
-`OUTPUT_DIR` keeps both value files and the report. Each run builds two new
-environments and takes a few minutes.
+`make` reports both 1 and 2 as an error. The report it prints says either
+"No calculated value differs." or "Entries that differ: N" followed by each
+entry; an error message instead of a report means the command failed.
+`OUTPUT_DIR` keeps both value files and the report; give a folder outside the
+repository, because the command copies every file in the working tree that git
+does not ignore. Each run builds two new environments and takes a few minutes.
+
+The base is installed with the working tree's versions of every other package,
+so that only core differs between the two sides. A base whose own requirements
+exclude one of those versions (an older core that needs an older pytest or
+numpy, for example) is installed with the versions its requirements resolve to
+instead. The report then lists each package whose version differs, and a
+difference in values can come from those packages as well as from core.
 
 Put its result in the PR description. A change meant to keep values should
 report no difference. A change meant to alter values lists the entries that

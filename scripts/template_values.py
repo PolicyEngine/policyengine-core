@@ -32,6 +32,12 @@ own:
 part of the published package. Both sides of ``run`` execute this working
 tree's copy of the file, so it uses only interfaces that older versions of
 core also have.
+
+``run`` installs the base with the working tree's versions of every other
+package, so that only core differs between the two sides. A base whose own
+requirements exclude one of those versions (an older core that needs an older
+pytest or numpy, say) is installed with the versions its requirements resolve
+to instead, and the report lists every package whose version then differs.
 """
 
 from __future__ import annotations
@@ -50,17 +56,18 @@ import tempfile
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 FORMAT_VERSION = 1
 
 # Months and years either side of the template's formula and parameter dates:
-# basic income starts on 2015-12 and changes on 2016-12, the housing allowance
-# ends on 2016-11-30, and the social security scale changes on 2016-01-01 and
-# 2017-01-01. No period here comes before the scale's and the income tax rate's
-# 2015-01-01 changes; the income tax rate's 2016-01-01 entry has no value. The
-# example households give their inputs for 2017-01. A year runs
-# the month-to-year sums, and a month the year-to-month divisions, for
+# basic income and the parenting allowance start on 2015-12-01, basic income
+# changes on 2016-12-01, the housing allowance ends on 2016-11-30, the social
+# security scale changes on 2016-01-01 and 2017-01-01, and the age of
+# retirement on 2017-01-01. No period here comes before the scale's and the
+# income tax rate's 2015-01-01 changes; the income tax rate's 2016-01-01 entry
+# has no value. The example households give their inputs for 2017-01. A year
+# runs the month-to-year sums, and a month the year-to-month divisions, for
 # variables defined over the other.
 HOUSEHOLD_PERIODS = ["2015-11", "2015-12", "2016-12", "2017-01", "2016", "2017"]
 # The template dataset gives its inputs for 2022-01 and 2022.
@@ -373,13 +380,29 @@ def compare_documents(
 
 
 def format_report(
-    before: Dict[str, Any], after: Dict[str, Any], differences: List[Difference]
+    before: Dict[str, Any],
+    after: Dict[str, Any],
+    differences: List[Difference],
+    package_differences: Optional[List[str]] = None,
 ) -> str:
+    """Describe both sides and every difference.
+
+    ``package_differences``, when given, lists the other packages whose
+    versions differ between the two environments.
+    """
     lines = [
         f"Before: {json.dumps(before.get('versions', {}), sort_keys=True)}",
         f"After:  {json.dumps(after.get('versions', {}), sort_keys=True)}",
-        f"Entries compared: {len(set(before['values']) | set(after['values']))}",
     ]
+    if package_differences is not None:
+        if package_differences:
+            lines.append("Other packages whose versions differ (before -> after):")
+            lines.extend(f"- {package}" for package in package_differences)
+        else:
+            lines.append("Other packages: the same versions on both sides.")
+    lines.append(
+        f"Entries compared: {len(set(before['values']) | set(after['values']))}"
+    )
     if not differences:
         lines.append("No calculated value differs.")
         return "\n".join(lines)
@@ -507,17 +530,79 @@ def export_working_tree(source_root: Path, destination: Path) -> None:
         shutil.copy2(source, target)
 
 
-def constraints_from_freeze(frozen: str) -> str:
-    """Pin every package ``uv pip freeze`` lists, except core itself."""
-    pinned = [
-        requirement
+def _requirements_other_than_core(frozen: str) -> List[str]:
+    return [
+        requirement.strip()
         for requirement in frozen.splitlines()
         if requirement.strip()
         and not requirement.lower().startswith(
             ("policyengine-core", "policyengine_core", "-e ")
         )
     ]
-    return "".join(f"{requirement}\n" for requirement in pinned)
+
+
+def constraints_from_freeze(frozen: str) -> str:
+    """Pin every package ``uv pip freeze`` lists, except core itself."""
+    return "".join(
+        f"{requirement}\n" for requirement in _requirements_other_than_core(frozen)
+    )
+
+
+def _versions_by_package(frozen: str) -> Dict[str, str]:
+    versions = {}
+    for requirement in _requirements_other_than_core(frozen):
+        name, separator, version = requirement.partition("==")
+        # A package installed from a URL or a path is written as
+        # ``name @ location``; its location stands for its version.
+        if not separator:
+            name, _, version = requirement.partition(" @ ")
+        versions[name.strip().lower()] = version.strip()
+    return versions
+
+
+def package_version_differences(
+    base_freeze: str, working_tree_freeze: str
+) -> List[str]:
+    """List each package other than core whose version differs, by name.
+
+    Each is written as ``name: <base version> -> <working tree version>``,
+    with ``(none)`` for a side that does not have the package.
+    """
+    base_versions = _versions_by_package(base_freeze)
+    working_tree_versions = _versions_by_package(working_tree_freeze)
+    differences = []
+    for name in sorted(set(base_versions) | set(working_tree_versions)):
+        base_version = base_versions.get(name, "(none)")
+        working_tree_version = working_tree_versions.get(name, "(none)")
+        if base_version != working_tree_version:
+            differences.append(f"{name}: {base_version} -> {working_tree_version}")
+    return differences
+
+
+def install_base(
+    install: Callable[[Path, Path, Optional[Path]], Path],
+    source: Path,
+    environment: Path,
+    constraints: Path,
+) -> Tuple[Path, bool]:
+    """Install the base with the working tree's package versions if it accepts them.
+
+    An older base can require versions of other packages that the working
+    tree's versions fall outside, such as an older pytest or numpy. That base
+    is installed with the versions its own requirements resolve to instead.
+    Returns the environment's Python and whether the pins were used.
+    """
+    try:
+        return install(source, environment, constraints), True
+    except CommandError as error:
+        print(
+            "The base does not accept this working tree's versions of other "
+            "packages, so it is installed with its own:\n"
+            f"{error}",
+            file=sys.stderr,
+        )
+    shutil.rmtree(environment, ignore_errors=True)
+    return install(source, environment, None), False
 
 
 def _install(
@@ -534,11 +619,13 @@ def _install(
     return python
 
 
-def _write_with(python: Path, output: Path, working_directory: Path) -> None:
-    # -I keeps this repository's directory off the import path, so that the
+def _write_with(
+    python: Path, script: Path, output: Path, working_directory: Path
+) -> None:
+    # -I keeps the script's folder off the import path, so that the
     # environment's own installed core is the one imported.
     _run_command(
-        [str(python), "-I", str(Path(__file__).resolve()), "write", str(output)],
+        [str(python), "-I", str(script), "write", str(output)],
         cwd=working_directory,
     )
 
@@ -576,38 +663,51 @@ def run(base: Optional[str], output_directory: Optional[Path]) -> int:
         base_commit = export_commit(
             _repository_root(), reference, workspace / "base-source"
         )
-
-        export_working_tree(_repository_root(), workspace / "working-tree-source")
+        # Read before the copy, so that the label describes the files copied.
+        working_tree_commit = working_tree_label(_repository_root())
+        working_tree_source = workspace / "working-tree-source"
+        export_working_tree(_repository_root(), working_tree_source)
+        # Both sides run the copied script, so that an edit made to the
+        # checkout during the run reaches neither.
+        script = working_tree_source / "scripts" / "template_values.py"
 
         print("Installing this working tree...", file=sys.stderr)
-        working_python = _install(
-            workspace / "working-tree-source", workspace / "working-tree-env"
+        working_python = _install(working_tree_source, workspace / "working-tree-env")
+        working_tree_freeze = _run_command(
+            ["uv", "pip", "freeze", "--python", str(working_python)]
         )
-        # The base gets the same versions of every other package, so that only
-        # core differs between the two sides.
-        frozen = _run_command(["uv", "pip", "freeze", "--python", str(working_python)])
+        # The base gets the working tree's versions of every other package if
+        # it accepts them, so that only core differs between the two sides.
         constraints = workspace / "constraints.txt"
-        constraints.write_text(constraints_from_freeze(frozen))
+        constraints.write_text(constraints_from_freeze(working_tree_freeze))
         print(
             f"Installing the base, {reference} ({base_commit[:12]})...", file=sys.stderr
         )
-        base_python = _install(
-            workspace / "base-source", workspace / "base-env", constraints
+        base_python, _ = install_base(
+            _install, workspace / "base-source", workspace / "base-env", constraints
+        )
+        base_freeze = _run_command(
+            ["uv", "pip", "freeze", "--python", str(base_python)]
         )
 
         before_path = workspace / "base.json"
         after_path = workspace / "working-tree.json"
         print("Calculating with the base...", file=sys.stderr)
-        _write_with(base_python, before_path, workspace)
+        _write_with(base_python, script, before_path, workspace)
         print("Calculating with this working tree...", file=sys.stderr)
-        _write_with(working_python, after_path, workspace)
+        _write_with(working_python, script, after_path, workspace)
 
         before = read_document(before_path)
         after = read_document(after_path)
         before["versions"]["git_commit"] = base_commit
-        after["versions"]["git_commit"] = working_tree_label(_repository_root())
+        after["versions"]["git_commit"] = working_tree_commit
         differences = compare_documents(before, after)
-        report = format_report(before, after, differences)
+        report = format_report(
+            before,
+            after,
+            differences,
+            package_version_differences(base_freeze, working_tree_freeze),
+        )
         print(report)
 
         if output_directory is not None:
@@ -672,6 +772,15 @@ def main(arguments: Optional[List[str]] = None) -> int:
         # A file or folder the command could not read or write, or a missing
         # git executable.
         print(f"Error: {error}", file=sys.stderr)
+        return 2
+    except ImportError as error:
+        # ``write`` run where core, or a package it needs, is not installed.
+        print(f"Error: could not import a package: {error}", file=sys.stderr)
+        return 2
+    except (tarfile.TarError, UnicodeError) as error:
+        # A base commit's archive that cannot be unpacked, or a file name
+        # that is not UTF-8.
+        print(f"Error: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
 
 

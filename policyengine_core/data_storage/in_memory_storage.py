@@ -453,7 +453,9 @@ class InMemoryStorage:
         cloned from, the whole array a view was made from, and each distinct
         object an ``object`` array refers to (see ``_memory_usage``).
         ``nb_arrays`` is the number of values stored and ``cell_size`` the
-        size of one element of the first.
+        size of one element of the first. ``shared_nb_bytes`` is memory
+        another storage counted earlier in the same call, so it is zero here;
+        a population or simulation counts several storages in one call.
         """
         return self._memory_usage(_ByteCounter())
 

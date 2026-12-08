@@ -3461,13 +3461,16 @@ class Simulation:
         :meth:`Holder.get_memory_usage`). Values held only on disk are not
         counted.
 
-        Returns ``total_nb_bytes``, the memory this simulation and its
-        branches keep in use; ``by_variable``, each holder's figures; and
-        ``by_branch``, each branch's own result, by branch name. The
-        current-law copy core builds is the branch ``baseline``; a simulation
-        assigned to ``baseline`` is not a branch, and is not counted. A
-        simulation registered under several names is reported under the
-        first.
+        Returns ``total_nb_bytes``, the memory the values stored in this
+        simulation's and its branches' holders and fast caches keep in use;
+        ``by_variable``, each holder's figures; and ``by_branch``, each
+        branch's own result, by branch name. The current-law copy core builds
+        is the branch ``baseline``. A simulation assigned to ``baseline`` is
+        counted only if it is also registered in ``branches``. A simulation
+        registered under several names is reported under the first. Not
+        counted: values held only on disk, the populations' own arrays (IDs,
+        memberships and roles), current-law values supplied with
+        :meth:`supply_current_law_values`, and the arrays a tracer keeps.
 
         With ``variables``, only those holders are reported, here and in
         every branch, and ``total_nb_bytes`` is the sum of theirs. Each
@@ -3487,8 +3490,10 @@ class Simulation:
         by_variable = {}
         for population in self.populations.values():
             by_variable.update(population._memory_usage(counter))
-        # Fast-cache arrays of a variable with no holder here (no code path
-        # is known to leave any) are counted in the total alone.
+        # Fast-cache arrays of a variable with no holder here (left from
+        # before the populations were replaced through
+        # ``build_from_populations``, for example) are counted in the total
+        # alone.
         unheld_nb_bytes = 0
         for variable_name, arrays in _fast_cache_arrays(self).items():
             usage = by_variable.get(variable_name)

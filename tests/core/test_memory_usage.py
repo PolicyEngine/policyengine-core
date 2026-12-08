@@ -183,3 +183,71 @@ def test_an_array_only_the_fast_cache_holds_is_counted_for_its_variable(
         == stored_only
     )
     assert simulation_usage["total_nb_bytes"] == _sum_of_holders(simulation_usage)
+
+
+def test_a_masked_array_counts_its_data_and_its_mask():
+    data = numpy.zeros(10, dtype=numpy.float32)
+    values = numpy.ma.array(data, mask=numpy.zeros(10, dtype=bool))
+    storage = InMemoryStorage(is_eternal=False)
+    storage.put(values, "2017-01")
+
+    assert storage.get_memory_usage()["total_nb_bytes"] == data.nbytes + 10
+
+
+def test_an_array_over_a_bytes_buffer_counts_the_whole_buffer():
+    buffer = bytes(40)
+    storage = InMemoryStorage(is_eternal=False)
+    storage.put(numpy.frombuffer(buffer, dtype=numpy.float32)[:2], "2017-01")
+
+    assert storage.get_memory_usage()["total_nb_bytes"] == len(buffer)
+
+
+def test_the_fast_cache_adds_nothing_for_a_stored_object_array(tax_benefit_system):
+    simulation = _couple(tax_benefit_system)
+    # A text variable without ``max_length`` is stored as an ``object`` array.
+    # The role is built at run time, so that no other code refers to it.
+    role = "".join(["first ", "parent"])
+    simulation.set_input(
+        "person_household_role", "ETERNITY", numpy.array([role, role], dtype=object)
+    )
+    holder = simulation.person.get_holder("person_household_role")
+    stored = holder.get_array("ETERNITY")
+    # A formula variable's fast-cache entry is its stored array.
+    simulation._fast_cache[("person_household_role", periods.period("ETERNITY"))] = (
+        stored
+    )
+
+    expected = {
+        "total_nb_bytes": stored.nbytes + sys.getsizeof(role),
+        "fast_cache_nb_bytes": 0,
+    }
+    assert _figures(holder.get_memory_usage(), expected) == expected
+    by_variable = simulation.get_memory_usage()["by_variable"]
+    assert _figures(by_variable["person_household_role"], expected) == expected
+
+
+def test_branches_of_branches_are_nested_and_filtered(tax_benefit_system):
+    simulation = _couple(tax_benefit_system)
+    branch = simulation.get_branch("branch")
+    inner = branch.get_branch("inner")
+    # The inner branch copies the salaries it reads; the outer one shares them.
+    inner.calculate("salary", MONTH)
+
+    usage = simulation.get_memory_usage(variables=["salary"])
+
+    branch_usage = usage["by_branch"]["branch"]
+    inner_usage = branch_usage["by_branch"]["inner"]
+    assert list(branch_usage["by_variable"]) == ["salary"]
+    assert list(inner_usage["by_variable"]) == ["salary"]
+    assert branch_usage["by_variable"]["salary"]["total_nb_bytes"] == 0
+    assert inner_usage["by_variable"]["salary"]["total_nb_bytes"] == SALARY_NB_BYTES
+    assert branch_usage["total_nb_bytes"] == SALARY_NB_BYTES
+    assert usage["total_nb_bytes"] == 2 * SALARY_NB_BYTES
+
+
+def test_a_branch_registered_under_two_names_is_reported_once(tax_benefit_system):
+    simulation = _couple(tax_benefit_system)
+    branch = simulation.get_branch("branch")
+    simulation.branches["other_name"] = branch
+
+    assert list(simulation.get_memory_usage()["by_branch"]) == ["branch"]

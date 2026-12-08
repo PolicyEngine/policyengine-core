@@ -38,13 +38,23 @@ class _Figures:
     several times (one array stored for several periods, say) is added once.
     """
 
-    __slots__ = ("nb_bytes", "shared_nb_bytes", "_blocks")
+    __slots__ = ("nb_bytes", "shared_nb_bytes", "reports_shared", "_blocks")
 
-    def __init__(self) -> None:
+    def __init__(self, reports_shared: bool = True) -> None:
         self.nb_bytes = 0
         self.shared_nb_bytes = 0
+        # Whether ``shared_nb_bytes`` is wanted. Without it, the objects an
+        # ``object`` array counted before refers to need not be gone through
+        # again: they were all counted with it.
+        self.reports_shared = reports_shared
         # The ``id`` of each block already added to these figures.
         self._blocks: Set[int] = set()
+
+
+# What ``_ByteCounter._count_block`` returns: the block was counted for the
+# first time, or had been counted for other figures before.
+_NEW = "new"
+_SHARED = "shared"
 
 
 class _ByteCounter:
@@ -70,7 +80,7 @@ class _ByteCounter:
     def count_new(self, values: Iterable[Any]) -> int:
         """Count ``values``, and return the bytes no block counted before
         holds. Blocks counted before add nothing."""
-        figures = _Figures()
+        figures = _Figures(reports_shared=False)
         for value in values:
             self.count(value, figures)
         return figures.nb_bytes
@@ -89,25 +99,36 @@ class _ByteCounter:
                 # The object that owns the memory does not say how large it
                 # is: count what the array spans.
                 pass
-        if self._count_block(block, nb_bytes, figures) and owner.dtype.kind == "O":
-            # The block keeps every object it refers to in memory, including
-            # those outside the part ``array`` views.
-            for element in owner.ravel().tolist():
-                self._count_block(element, sys.getsizeof(element), figures)
+        counted = self._count_block(block, nb_bytes, figures)
+        if owner.dtype.kind != "O" or counted is None:
+            return
+        if counted == _SHARED and not figures.reports_shared:
+            # Every object the block refers to was counted with it.
+            return
+        # The block keeps every object it refers to in memory, including
+        # those outside the part ``array`` views.
+        for element in owner.ravel().tolist():
+            self._count_block(element, sys.getsizeof(element), figures)
 
-    def _count_block(self, block: Any, nb_bytes: int, figures: _Figures) -> bool:
-        """Add ``block`` to ``figures`` unless they have it already, and say
-        whether they did."""
+    def _count_block(
+        self, block: Any, nb_bytes: int, figures: _Figures
+    ) -> Optional[str]:
+        """Add ``block`` to ``figures`` unless they have it already.
+
+        Returns ``None`` if they had it, ``_NEW`` if it is counted for the
+        first time in this call, and ``_SHARED`` if it was counted for other
+        figures before.
+        """
         key = id(block)
         if key in figures._blocks:
-            return False
+            return None
         figures._blocks.add(key)
         if key in self._counted:
             figures.shared_nb_bytes += nb_bytes
-        else:
-            self._counted[key] = block
-            figures.nb_bytes += nb_bytes
-        return True
+            return _SHARED
+        self._counted[key] = block
+        figures.nb_bytes += nb_bytes
+        return _NEW
 
 
 def _fast_cache_arrays(

@@ -10,6 +10,7 @@ command, run against a base version, is what shows such a change.
 import functools
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -253,3 +254,44 @@ def test_write_and_compare_commands(tmp_path, capsys):
     assert "couple/salary/2017-01" in report
     assert "4000.0" in report
     assert "4001.0" in report
+
+
+def test_the_working_tree_is_copied_as_it_is_on_disk(tmp_path):
+    # Installing from a fresh copy keeps uv from reusing a build of an earlier
+    # state of the same folder.
+    template_values = load_template_values_script()
+    export_working_tree = getattr(template_values, "export_working_tree", None)
+    assert export_working_tree is not None, "export_working_tree is missing"
+    repository = tmp_path / "repository"
+    repository.mkdir()
+
+    def git(*arguments):
+        subprocess.run(
+            ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
+            + list(arguments),
+            cwd=repository,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init", "--quiet")
+    (repository / ".gitignore").write_text("ignored.txt\n")
+    (repository / "changed.txt").write_text("committed")
+    (repository / "deleted.txt").write_text("committed")
+    git("add", ".")
+    git("commit", "--quiet", "-m", "first")
+    (repository / "changed.txt").write_text("not committed")
+    (repository / "deleted.txt").unlink()
+    (repository / "new.txt").write_text("untracked")
+    (repository / "ignored.txt").write_text("ignored")
+    destination = tmp_path / "copy"
+
+    export_working_tree(repository, destination)
+
+    copied = sorted(
+        str(path.relative_to(destination))
+        for path in destination.rglob("*")
+        if path.is_file()
+    )
+    assert copied == [".gitignore", "changed.txt", "new.txt"]
+    assert (destination / "changed.txt").read_text() == "not committed"

@@ -5,9 +5,10 @@ shows it with this command; a change that alters values shows which ones.
 It calculates a fixed set of variables on core's country template
 (``policyengine_core.country_template``): every variable, over the example
 households, the template dataset, the couple household under each of the
-template's reforms (applied to a copy of the system, and passed to
-``Simulation`` as the country packages do) and in a branch, for months and
-years either side of the template's formula and parameter dates. Values are written exactly (floats
+template's reforms and a two-parameter reform written as a dictionary (each
+applied to a copy of the system, and passed to ``Simulation`` as the country
+packages do), and in a branch, for months and years either side of the
+template's formula and parameter dates. Values are written exactly (floats
 keep every bit, enums are written as their names), so the comparison reports
 any difference, however small.
 
@@ -19,7 +20,9 @@ Run it from the repository root:
 It installs the base version and this working tree (uncommitted changes
 included) into two temporary environments with ``uv``, calculates the values
 in each, and lists every value that differs. It exits with 0 when nothing
-differs and 1 otherwise. Its subcommands can also be run on their own:
+differs, 1 when a value differs and 2 when the command itself fails (make
+reports both 1 and 2 as an error). Its subcommands can also be run on their
+own:
 
     python scripts/template_values.py write <values.json>
     python scripts/template_values.py compare <before.json> <after.json>
@@ -54,9 +57,10 @@ FORMAT_VERSION = 1
 # Months and years either side of the template's formula and parameter dates:
 # basic income starts on 2015-12 and changes on 2016-12, the housing allowance
 # ends on 2016-11-30, and the social security scale and income tax rate change
-# on 2015-01-01, 2016-01-01 and 2017-01-01. The example households give their
-# inputs for 2017-01. A year runs the month-to-year sums, and a month the
-# year-to-month divisions, for variables defined over the other.
+# on 2016-01-01 and 2017-01-01 (no period here comes before their 2015-01-01
+# changes). The example households give their inputs for 2017-01. A year runs
+# the month-to-year sums, and a month the year-to-month divisions, for
+# variables defined over the other.
 HOUSEHOLD_PERIODS = ["2015-11", "2015-12", "2016-12", "2017-01", "2016", "2017"]
 # The template dataset gives its inputs for 2022-01 and 2022.
 DATASET_PERIODS = ["2022-01", "2022"]
@@ -69,6 +73,15 @@ REFORM_NAMES = [
     "removal_basic_income",
 ]
 
+# A reform written as a dictionary of parameter changes, as the app and the
+# APIs write one. It changes two parameters, so applying it to a copy of the
+# system also shows whether the second change keeps the first.
+PARAMETER_REFORM_NAME = "parameter_reform"
+PARAMETER_REFORM = {
+    "taxes.income_tax_rate": {"2015-01-01.2030-12-31": 0.2},
+    "benefits.basic_income": {"2015-12-01.2030-12-31": 700},
+}
+
 # The key a scenario's entry has when its simulation cannot be built.
 CONSTRUCTION_KEY = "(construction)"
 
@@ -77,6 +90,10 @@ CONSTRUCTION_KEY = "(construction)"
 BRANCH_NAME = "salary_raise"
 BRANCH_SALARY_PERIOD = "2017-01"
 BRANCH_SALARIES = [5000, 2500]
+
+
+class CommandError(Exception):
+    """A failure of the command itself; ``main`` reports it and exits with 2."""
 
 
 @dataclass
@@ -93,8 +110,9 @@ def encode_values(array: Any) -> Dict[str, Any]:
 
     Floats are converted to Python floats, which hold every float32 and
     float64 value exactly and are written by ``json`` so that they read back
-    unchanged. Enum results are written as the names of their items, dates as
-    ISO strings, and text as text.
+    unchanged. Enum results are written as the names of their items, with
+    the type of the stored codes, and a code that names no item as the code;
+    dates are written as ISO strings, and text as text.
     """
     import numpy
 
@@ -104,9 +122,12 @@ def encode_values(array: Any) -> Dict[str, Any]:
         # A weighted result (MicroSeries) or another pandas object.
         array = array.values
     if isinstance(array, EnumArray):
+        item_names = {item.index: item.name for item in array.possible_values or []}
         return {
-            "dtype": "enum",
-            "values": [str(name) for name in array.decode_to_str()],
+            "dtype": f"enum {array.dtype}",
+            "values": [
+                item_names.get(code, f"(code {code})") for code in array.tolist()
+            ],
         }
     array = numpy.asarray(array)
     if array.dtype.kind == "M":
@@ -150,6 +171,10 @@ def _situation(file_name: str) -> Dict[str, Any]:
 def _reform(name: str) -> Any:
     import importlib
 
+    if name == PARAMETER_REFORM_NAME:
+        from policyengine_core.reforms import Reform
+
+        return Reform.from_dict(copy.deepcopy(PARAMETER_REFORM))
     module = importlib.import_module(
         f"policyengine_core.country_template.reforms.{name}"
     )
@@ -176,9 +201,13 @@ def record_scenario(
         return
     for variable_name in sorted(simulation.tax_benefit_system.variables):
         for period in periods:
-            values[f"{scenario}/{variable_name}/{period}"] = calculate(
-                simulation, variable_name, period
-            )
+            key = f"{scenario}/{variable_name}/{period}"
+            try:
+                values[key] = calculate(simulation, variable_name, period)
+            except Exception as error:
+                # A calculation's own errors are recorded by calculate; this
+                # is a result the command cannot write, which it must not skip.
+                raise CommandError(f"Could not write {key}: {error!r}") from error
 
 
 def _calculate_microsimulation_entry(
@@ -266,7 +295,7 @@ def calculate_template_values() -> Dict[str, Any]:
             ("housing", "housing.json"),
         ]:
             record_scenario(values, scenario, household(file_name), HOUSEHOLD_PERIODS)
-        for reform_name in REFORM_NAMES:
+        for reform_name in REFORM_NAMES + [PARAMETER_REFORM_NAME]:
             # A reform applied to a copy of the system (``Reform(system)``),
             # and the same reform passed to ``Simulation``, which is how the
             # country packages apply one.
@@ -364,15 +393,21 @@ def _describe(entry: Optional[Dict[str, Any]]) -> str:
 
 
 def write_document(document: Dict[str, Any], path: Path) -> None:
-    path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
+    try:
+        path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
+    except OSError as error:
+        raise CommandError(f"Could not write {path}: {error}") from error
 
 
 def read_document(path: Path) -> Dict[str, Any]:
-    document = json.loads(path.read_text())
-    if document.get("format") != FORMAT_VERSION:
-        raise SystemExit(
-            f"{path} has format {document.get('format')!r}; this command reads "
-            f"format {FORMAT_VERSION}."
+    try:
+        document = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise CommandError(f"Could not read {path}: {error}") from error
+    if not isinstance(document, dict) or document.get("format") != FORMAT_VERSION:
+        found = document.get("format") if isinstance(document, dict) else None
+        raise CommandError(
+            f"{path} has format {found}; this command reads format {FORMAT_VERSION}."
         )
     return document
 
@@ -381,25 +416,25 @@ def _repository_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-def _git(*arguments: str) -> str:
-    return subprocess.run(
-        ["git", *arguments],
-        cwd=_repository_root(),
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
+def _git(repository: Path, *arguments: str) -> str:
+    result = subprocess.run(
+        ["git", *arguments], cwd=repository, capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        raise CommandError(
+            f"`git {' '.join(arguments)}` failed: {result.stderr.strip()}"
+        )
+    return result.stdout.strip()
 
 
 def default_base() -> str:
     """The commit where this branch left ``origin/master``."""
     try:
-        return _git("merge-base", "HEAD", "origin/master")
-    except subprocess.CalledProcessError as error:
-        raise SystemExit(
-            "Could not find where this branch left origin/master "
-            f"({error.stderr.strip()}). Run `git fetch origin master`, or pass "
-            "--base <git ref>."
+        return _git(_repository_root(), "merge-base", "HEAD", "origin/master")
+    except CommandError as error:
+        raise CommandError(
+            f"Could not find where this branch left origin/master ({error}). "
+            "Run `git fetch origin master`, or pass --base <git ref>."
         ) from error
 
 
@@ -409,20 +444,25 @@ def _environment_python(environment: Path) -> Path:
     return environment / "bin" / "python"
 
 
-def _run_command(arguments: List[str], cwd: Optional[Path] = None) -> None:
+def _run_command(arguments: List[str], cwd: Optional[Path] = None) -> str:
     result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True)
     if result.returncode != 0:
-        raise SystemExit(
+        raise CommandError(
             f"`{' '.join(arguments)}` failed with exit code {result.returncode}:\n"
             f"{result.stdout}{result.stderr}"
         )
+    return result.stdout
 
 
-def _export_commit(reference: str, destination: Path) -> str:
-    commit = _git("rev-parse", "--verify", f"{reference}^{{commit}}")
+def export_commit(source_root: Path, reference: str, destination: Path) -> str:
+    """Copy the files of one commit of ``source_root``; return the commit's hash."""
+    try:
+        commit = _git(source_root, "rev-parse", "--verify", f"{reference}^{{commit}}")
+    except CommandError as error:
+        raise CommandError(f"Unknown base {reference!r}: {error}") from error
     archive = subprocess.run(
         ["git", "archive", "--format=tar", commit],
-        cwd=_repository_root(),
+        cwd=source_root,
         check=True,
         capture_output=True,
     ).stdout
@@ -462,6 +502,19 @@ def export_working_tree(source_root: Path, destination: Path) -> None:
         shutil.copy2(source, target)
 
 
+def constraints_from_freeze(frozen: str) -> str:
+    """Pin every package ``uv pip freeze`` lists, except core itself."""
+    pinned = [
+        requirement
+        for requirement in frozen.splitlines()
+        if requirement.strip()
+        and not requirement.lower().startswith(
+            ("policyengine-core", "policyengine_core", "-e ")
+        )
+    ]
+    return "".join(f"{requirement}\n" for requirement in pinned)
+
+
 def _install(
     source: Path, environment: Path, constraints: Optional[Path] = None
 ) -> Path:
@@ -488,14 +541,16 @@ def _write_with(python: Path, output: Path, working_directory: Path) -> None:
 def run(base: Optional[str], output_directory: Optional[Path]) -> int:
     """Install the base and this working tree, calculate in each, compare."""
     if shutil.which("uv") is None:
-        raise SystemExit(
+        raise CommandError(
             "This command installs core with uv; install it first "
             "(https://docs.astral.sh/uv/)."
         )
     reference = base or default_base()
     with tempfile.TemporaryDirectory(prefix="template-values-") as temporary:
         workspace = Path(temporary)
-        base_commit = _export_commit(reference, workspace / "base-source")
+        base_commit = export_commit(
+            _repository_root(), reference, workspace / "base-source"
+        )
 
         export_working_tree(_repository_root(), workspace / "working-tree-source")
 
@@ -505,24 +560,9 @@ def run(base: Optional[str], output_directory: Optional[Path]) -> int:
         )
         # The base gets the same versions of every other package, so that only
         # core differs between the two sides.
-        frozen = subprocess.run(
-            ["uv", "pip", "freeze", "--python", str(working_python)],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
+        frozen = _run_command(["uv", "pip", "freeze", "--python", str(working_python)])
         constraints = workspace / "constraints.txt"
-        constraints.write_text(
-            "\n".join(
-                requirement
-                for requirement in frozen.splitlines()
-                if requirement
-                and not requirement.lower().startswith(
-                    ("policyengine-core", "policyengine_core", "-e ")
-                )
-            )
-            + "\n"
-        )
+        constraints.write_text(constraints_from_freeze(frozen))
         print(
             f"Installing the base, {reference} ({base_commit[:12]})...", file=sys.stderr
         )
@@ -540,9 +580,8 @@ def run(base: Optional[str], output_directory: Optional[Path]) -> int:
         before = read_document(before_path)
         after = read_document(after_path)
         before["versions"]["git_commit"] = base_commit
-        after["versions"]["git_commit"] = (
-            f"{_git('rev-parse', 'HEAD')} and uncommitted changes"
-        )
+        head = _git(_repository_root(), "rev-parse", "HEAD")
+        after["versions"]["git_commit"] = f"{head} and uncommitted changes"
         differences = compare_documents(before, after)
         report = format_report(before, after, differences)
         print(report)
@@ -591,6 +630,14 @@ def main(arguments: Optional[List[str]] = None) -> int:
     )
 
     options = parser.parse_args(arguments)
+    try:
+        return _run_subcommand(options)
+    except CommandError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+
+
+def _run_subcommand(options: argparse.Namespace) -> int:
     if options.subcommand == "write":
         write_document(calculate_template_values(), options.output)
         return 0

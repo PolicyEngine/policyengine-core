@@ -26,7 +26,7 @@ test: test-country-template
 # core (BASE, by default where this branch left origin/master) and this working
 # tree. Lists every value that differs; OUTPUT_DIR keeps both value files.
 compare-template-values:
-	python scripts/template_values.py run $(if $(BASE),--base $(BASE)) $(if $(OUTPUT_DIR),--output-dir $(OUTPUT_DIR))
+	python scripts/template_values.py run $(if $(BASE),--base "$(BASE)") $(if $(OUTPUT_DIR),--output-dir "$(OUTPUT_DIR)")
 
 build:
 	python -m build

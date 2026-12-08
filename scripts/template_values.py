@@ -56,9 +56,10 @@ FORMAT_VERSION = 1
 
 # Months and years either side of the template's formula and parameter dates:
 # basic income starts on 2015-12 and changes on 2016-12, the housing allowance
-# ends on 2016-11-30, and the social security scale and income tax rate change
-# on 2016-01-01 and 2017-01-01 (no period here comes before their 2015-01-01
-# changes). The example households give their inputs for 2017-01. A year runs
+# ends on 2016-11-30, and the social security scale changes on 2016-01-01 and
+# 2017-01-01. No period here comes before the scale's and the income tax rate's
+# 2015-01-01 changes; the income tax rate's 2016-01-01 entry has no value. The
+# example households give their inputs for 2017-01. A year runs
 # the month-to-year sums, and a month the year-to-month divisions, for
 # variables defined over the other.
 HOUSEHOLD_PERIODS = ["2015-11", "2015-12", "2016-12", "2017-01", "2016", "2017"]
@@ -153,8 +154,14 @@ def calculate_entry(simulation: Any, variable_name: str, period: str) -> Dict[st
     Only the error's type is recorded: its message can name objects by their
     address in memory, which differs between runs.
     """
+    return _encode_calculation(
+        lambda: simulation.calculate(variable_name, period, decode_enums=False)
+    )
+
+
+def _encode_calculation(calculate: Callable[[], Any]) -> Dict[str, Any]:
     try:
-        result = simulation.calculate(variable_name, period, decode_enums=False)
+        result = calculate()
     except Exception as error:
         return {"error": type(error).__name__}
     return encode_values(result)
@@ -213,13 +220,11 @@ def record_scenario(
 def _calculate_microsimulation_entry(
     simulation: Any, variable_name: str, period: str
 ) -> Dict[str, Any]:
-    try:
-        result = simulation.calculate(
+    return _encode_calculation(
+        lambda: simulation.calculate(
             variable_name, period, use_weights=False, decode_enums=False
         )
-    except Exception as error:
-        return {"error": type(error).__name__}
-    return encode_values(result)
+    )
 
 
 def calculate_template_values() -> Dict[str, Any]:
@@ -538,6 +543,24 @@ def _write_with(python: Path, output: Path, working_directory: Path) -> None:
     )
 
 
+def prepare_output_directory(output_directory: Path) -> None:
+    """Make the output folder, so that a bad path fails before anything is installed."""
+    try:
+        output_directory.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise CommandError(
+            f"Could not make the output folder {output_directory}: {error}"
+        ) from error
+
+
+def working_tree_label(repository: Path) -> str:
+    """The checkout's commit, and whether files differ from it."""
+    head = _git(repository, "rev-parse", "HEAD")
+    if _git(repository, "status", "--porcelain"):
+        return f"{head} with uncommitted changes"
+    return head
+
+
 def run(base: Optional[str], output_directory: Optional[Path]) -> int:
     """Install the base and this working tree, calculate in each, compare."""
     if shutil.which("uv") is None:
@@ -546,6 +569,8 @@ def run(base: Optional[str], output_directory: Optional[Path]) -> int:
             "(https://docs.astral.sh/uv/)."
         )
     reference = base or default_base()
+    if output_directory is not None:
+        prepare_output_directory(output_directory)
     with tempfile.TemporaryDirectory(prefix="template-values-") as temporary:
         workspace = Path(temporary)
         base_commit = export_commit(
@@ -580,14 +605,12 @@ def run(base: Optional[str], output_directory: Optional[Path]) -> int:
         before = read_document(before_path)
         after = read_document(after_path)
         before["versions"]["git_commit"] = base_commit
-        head = _git(_repository_root(), "rev-parse", "HEAD")
-        after["versions"]["git_commit"] = f"{head} and uncommitted changes"
+        after["versions"]["git_commit"] = working_tree_label(_repository_root())
         differences = compare_documents(before, after)
         report = format_report(before, after, differences)
         print(report)
 
         if output_directory is not None:
-            output_directory.mkdir(parents=True, exist_ok=True)
             write_document(before, output_directory / "base.json")
             write_document(after, output_directory / "working-tree.json")
             (output_directory / "report.txt").write_text(report + "\n")
@@ -633,6 +656,21 @@ def main(arguments: Optional[List[str]] = None) -> int:
     try:
         return _run_subcommand(options)
     except CommandError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+    except subprocess.CalledProcessError as error:
+        # git or uv failed in a step that does not raise CommandError itself.
+        stderr = error.stderr
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="backslashreplace")
+        print(
+            f"Error: `{' '.join(map(str, error.cmd))}` failed: {stderr}",
+            file=sys.stderr,
+        )
+        return 2
+    except OSError as error:
+        # A file or folder the command could not read or write, or a missing
+        # git executable.
         print(f"Error: {error}", file=sys.stderr)
         return 2
 

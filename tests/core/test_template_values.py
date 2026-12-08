@@ -152,31 +152,57 @@ def test_a_failed_calculation_is_recorded_by_its_error_type():
 
 def test_values_cover_every_variable_period_and_scenario():
     template_variables = set(CountryTaxBenefitSystem().variables)
-    expected_keys = set()
-    for scenario in ["single", "couple", "housing", "couple_branch"]:
-        expected_keys |= {
+
+    def keys(scenario, variables, periods):
+        return {
             f"{scenario}/{variable}/{period}"
-            for variable in template_variables
-            for period in HOUSEHOLD_PERIODS
-        }
-    expected_keys |= {
-        f"couple_after_branch/{variable}/{period}"
-        for variable in template_variables
-        for period in HOUSEHOLD_PERIODS
-    }
-    expected_keys |= {
-        f"dataset/{variable}/{period}"
-        for variable in template_variables
-        for period in DATASET_PERIODS
-    }
-    for reform, added_variables in VARIABLES_ADDED_BY_REFORM.items():
-        expected_keys |= {
-            f"couple_{reform}/{variable}/{period}"
-            for variable in template_variables | added_variables
-            for period in HOUSEHOLD_PERIODS
+            for variable in variables
+            for period in periods
         }
 
-    assert set(calculated_document()["values"]) == expected_keys
+    expected_keys = set()
+    for scenario in [
+        "single",
+        "couple",
+        "housing",
+        "couple_branch",
+        "couple_after_branch",
+    ]:
+        expected_keys |= keys(scenario, template_variables, HOUSEHOLD_PERIODS)
+    expected_keys |= keys("dataset", template_variables, DATASET_PERIODS)
+    for reform, added_variables in VARIABLES_ADDED_BY_REFORM.items():
+        expected_keys |= keys(
+            f"couple_{reform}", template_variables | added_variables, HOUSEHOLD_PERIODS
+        )
+    written_keys = set(calculated_document()["values"])
+
+    assert expected_keys <= written_keys
+    # A reform passed to Simulation is recorded either as every variable for
+    # every period or, when its simulation cannot be built, as one entry
+    # naming the error.
+    for reform, added_variables in VARIABLES_ADDED_BY_REFORM.items():
+        scenario = f"couple_{reform}_passed_to_simulation"
+        scenario_keys = {key for key in written_keys if key.startswith(f"{scenario}/")}
+        assert scenario_keys in (
+            keys(scenario, template_variables | added_variables, HOUSEHOLD_PERIODS),
+            {f"{scenario}/(construction)"},
+        )
+        written_keys -= scenario_keys
+    assert written_keys == expected_keys
+
+
+def test_a_simulation_that_cannot_be_built_is_recorded_by_its_error_type():
+    template_values = load_template_values_script()
+    values = {}
+
+    def build_simulation_that_fails():
+        raise KeyError("refused")
+
+    template_values.record_scenario(
+        values, "couple", build_simulation_that_fails, ["2017-01"]
+    )
+
+    assert values == {"couple/(construction)": {"error": "KeyError"}}
 
 
 def test_enum_values_are_written_as_names():

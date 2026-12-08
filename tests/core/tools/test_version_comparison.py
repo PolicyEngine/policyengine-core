@@ -1074,3 +1074,27 @@ def test_household_ids_are_ordered_by_value_not_by_type():
     assert recorder._household_order_key("seed", np.int32(7)) == integer_key
     assert recorder._household_order_key("seed", np.float32(7.0)) == integer_key
     assert recorder._household_order_key("seed", 7.5) != integer_key
+
+
+def test_a_clone_records_only_arrays_that_differ_from_the_first_simulation():
+    from policyengine_core.simulations import Simulation
+
+    simulation = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(),
+        situation={
+            "persons": {"earner": {"salary": {"2022-01": 3000}}},
+            "households": {"home": {"parents": ["earner"], "rent": {"2022-01": 500}}},
+        },
+    )
+    simulation.calculate("income_tax", "2022-01")
+    clone = simulation.clone()
+    clone.set_input("salary", "2022-01", np.array([3000.0], dtype=np.float32))
+    clone.set_input("rent", "2022-01", np.array([700.0], dtype=np.float32))
+    clone.calculate("basic_income", "2022-01")
+    arrays = recorder.record_simulation_arrays(simulation, [clone])
+    in_clone = {key.split("|", 1)[1] for key in arrays if key.startswith("clone:")}
+    assert "rent|default|2022-01" in in_clone
+    assert "basic_income|default|2022-01" in in_clone
+    assert "salary|default|2022-01" not in in_clone
+    assert "income_tax|default|2022-01" not in in_clone
+    assert "root|income_tax|default|2022-01" in arrays

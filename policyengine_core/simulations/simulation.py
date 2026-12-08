@@ -12,6 +12,7 @@ from typing import (
     Iterator,
     List,
     Optional,
+    Set,
     Tuple,
     Type,
     Union,
@@ -25,6 +26,11 @@ from pathlib import Path
 
 from policyengine_core import commons, periods
 from policyengine_core.data.dataset import Dataset
+from policyengine_core.data_storage._memory_usage import (
+    _add_fast_cache_bytes,
+    _ByteCounter,
+    _fast_cache_arrays,
+)
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import (
     StoreHistory,
@@ -3440,14 +3446,79 @@ class Simulation:
 
     def get_memory_usage(self, variables: List[str] = None) -> dict:
         """
-        Get data about the virtual memory usage of the simulation
+        Get data about the memory the simulation and its branches keep in use.
+
+        Each block of memory is counted once, in the ``total_nb_bytes`` of the
+        first holder whose values refer to it, in this order: this
+        simulation's holders (population by population, each in the order its
+        holders were made), then its fast cache, then each branch in
+        ``branches``, the same way, branches of a branch after it. Each later
+        holder reports the block in ``shared_nb_bytes``. So an array a branch
+        shares with this simulation is counted here, and a branch's
+        ``total_nb_bytes`` is the memory it adds. Memory that only the fast
+        cache holds for a variable is added to that holder's
+        ``total_nb_bytes`` and ``fast_cache_nb_bytes`` (see
+        :meth:`Holder.get_memory_usage`). Values held only on disk are not
+        counted.
+
+        Returns ``total_nb_bytes``, the memory this simulation and its
+        branches keep in use; ``by_variable``, each holder's figures; and
+        ``by_branch``, each branch's own result, by branch name. The
+        current-law copy core builds is the branch ``baseline``; a simulation
+        assigned to ``baseline`` is not a branch, and is not counted. A
+        simulation registered under several names is reported under the
+        first.
+
+        With ``variables``, only those holders are reported, here and in
+        every branch, and ``total_nb_bytes`` is the sum of theirs. Each
+        holder's figures are the ones reported without ``variables``.
         """
-        result = dict(total_nb_bytes=0, by_variable={})
-        for entity in self.populations.values():
-            entity_memory_usage = entity.get_memory_usage(variables=variables)
-            result["total_nb_bytes"] += entity_memory_usage["total_nb_bytes"]
-            result["by_variable"].update(entity_memory_usage["by_variable"])
-        return result
+        return self._memory_usage(_ByteCounter(), variables, set())
+
+    def _memory_usage(
+        self,
+        counter: _ByteCounter,
+        variables: Optional[List[str]],
+        reported: Set[int],
+    ) -> dict:
+        """:meth:`get_memory_usage`, counting with ``counter``. ``reported``
+        holds the ``id`` of each simulation reported so far in the call."""
+        reported.add(id(self))
+        by_variable = {}
+        for population in self.populations.values():
+            by_variable.update(population._memory_usage(counter))
+        # Fast-cache arrays of a variable with no holder here (no code path
+        # is known to leave any) are counted in the total alone.
+        unheld_nb_bytes = 0
+        for variable_name, arrays in _fast_cache_arrays(self).items():
+            usage = by_variable.get(variable_name)
+            if usage is None:
+                unheld_nb_bytes += counter.count_new(arrays)
+            else:
+                _add_fast_cache_bytes(usage, counter, arrays)
+        by_branch = {}
+        for branch_name, branch in self.branches.items():
+            if id(branch) not in reported:
+                by_branch[branch_name] = branch._memory_usage(
+                    counter, variables, reported
+                )
+        if variables is not None:
+            by_variable = {
+                variable_name: usage
+                for variable_name, usage in by_variable.items()
+                if variable_name in variables
+            }
+            unheld_nb_bytes = 0
+        total_nb_bytes = (
+            sum(usage["total_nb_bytes"] for usage in by_variable.values())
+            + sum(usage["total_nb_bytes"] for usage in by_branch.values())
+            + unheld_nb_bytes
+        )
+        return dict(
+            total_nb_bytes=total_nb_bytes,
+            by_variable=by_variable,
+            by_branch=by_branch,
+        )
 
     # ----- Misc ----- #
 

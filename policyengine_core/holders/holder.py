@@ -9,6 +9,11 @@ from numpy.typing import ArrayLike
 
 from policyengine_core import commons, periods, tools
 from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
+from policyengine_core.data_storage._memory_usage import (
+    _add_fast_cache_bytes,
+    _ByteCounter,
+    _fast_cache_arrays,
+)
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError
@@ -539,11 +544,21 @@ class Holder:
 
     def get_memory_usage(self) -> dict:
         """
-        Get data about the virtual memory usage of the holder.
+        Get data about the memory the holder's values keep in use.
 
-        An array a branch still shares with the simulation it was created
-        from (see :meth:`Simulation.get_branch`) is counted for both, though
-        it is held in memory once.
+        ``total_nb_bytes`` counts each block of memory once: an array stored
+        for several periods, the whole array a view was made from, and each
+        distinct object an ``object`` array refers to (see
+        :meth:`InMemoryStorage.get_memory_usage`). It includes
+        ``fast_cache_nb_bytes``, the memory that only the simulation's fast
+        cache holds for this variable. Values held only on disk are not
+        counted.
+
+        Called on its own, the holder counts all the memory its values refer
+        to. :meth:`Simulation.get_memory_usage` and
+        :meth:`Population.get_memory_usage` count memory that several holders
+        refer to in the first holder's ``total_nb_bytes`` only, and in the
+        ``shared_nb_bytes`` of each later one.
 
         :returns: Memory usage data
         :rtype: dict
@@ -556,18 +571,36 @@ class Holder:
         >>>    'nb_cells_by_array': 100, # There are 100 entities (e.g. persons) in our simulation
         >>>    'cell_size': 8,  # Each value takes 8B of memory
         >>>    'dtype': dtype('float64')  # Each value is a float 64
-        >>>    'total_nb_bytes': 10400  # The holder uses 10.4kB of virtual memory
+        >>>    'total_nb_bytes': 9600  # 12 distinct arrays of 800B; an array stored for several periods counts once
+        >>>    'shared_nb_bytes': 0  # No memory it refers to was counted for another holder
+        >>>    'fast_cache_nb_bytes': 0  # The fast cache holds nothing beyond the stored arrays
         >>>    'nb_requests': 24  # The variable has been computed 24 times
         >>>    'nb_requests_by_array': 2  # Each array stored has been on average requested twice
         >>>    }
         """
+        counter = _ByteCounter()
+        usage = self._memory_usage(counter)
+        name = self.variable.name
+        _add_fast_cache_bytes(
+            usage,
+            counter,
+            _fast_cache_arrays(self.simulation, (name,)).get(name, ()),
+        )
+        return usage
 
+    def _memory_usage(self, counter: _ByteCounter) -> dict:
+        """:meth:`get_memory_usage` for the stored values alone, counting
+        with ``counter``: memory it counted before is reported in
+        ``shared_nb_bytes`` (see :meth:`InMemoryStorage._memory_usage`).
+        ``fast_cache_nb_bytes`` starts at zero; the caller adds the fast
+        cache's arrays."""
         usage = dict(
             nb_cells_by_array=self.population.count,
             dtype=self.variable.dtype,
         )
 
-        usage.update(self._memory_storage.get_memory_usage())
+        usage.update(self._memory_storage._memory_usage(counter))
+        usage["fast_cache_nb_bytes"] = 0
 
         if self.simulation.trace:
             nb_requests = self.simulation.tracer.get_nb_requests(self.variable.name)

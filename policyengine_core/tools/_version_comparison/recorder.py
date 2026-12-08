@@ -653,6 +653,19 @@ def select_households(frame, size: int, seed: str):
     return frame[frame[column].isin(chosen)]
 
 
+def with_person_ids(frame, person_key: str):
+    """The frame with a person ID column, numbering its rows, if it has none.
+
+    Core sets person IDs while building a simulation rather than as inputs,
+    so some country packages export no person ID column, and core cannot
+    build a simulation from a frame without one."""
+    id_column = f"{person_key}_id"
+    if any(str(column).split("__")[0] == id_column for column in frame.columns):
+        return frame
+    period = str(household_id_column(frame)).split("__", 1)[1]
+    return frame.assign(**{f"{id_column}__{period}": np.arange(len(frame))})
+
+
 _population_samples: dict = {}
 
 
@@ -676,7 +689,11 @@ def _population_sample(plan: dict, package):
             frame, int(population["size"]), str(population["seed"])
         )
         selected = sorted(set(sample[household_id_column(sample)].tolist()))
-        _population_samples[key] = (sample.reset_index(drop=True), selected)
+        sample = with_person_ids(
+            sample.reset_index(drop=True),
+            full.tax_benefit_system.person_entity.key,
+        )
+        _population_samples[key] = (sample, selected)
         del full
     return _population_samples[key]
 

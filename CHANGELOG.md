@@ -1,3 +1,10 @@
+## [3.44.2] - 2026-12-09
+
+### Fixed
+
+- The aggregated performance table adds up each variable's calculations in each branch again, counting time spent inside another calculation of the same variable and branch once, and tracer timings use a monotonic clock.
+
+
 ## [3.44.1] - 2026-12-09
 
 ### Changed

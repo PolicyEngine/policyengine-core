@@ -4,7 +4,7 @@
 records how long each step below takes, wherever it is called from, so the
 steps a country package's own constructor calls are recorded too:
 
-- the steps of ``TaxBenefitSystem.__init__``: loading variables from a
+- ``TaxBenefitSystem.__init__`` and its steps: loading variables from a
   directory, checking ``defined_for``, loading parameters, applying a reform,
   the parameter operations, adding abolition parameters and reading
   modelled-policy metadata;
@@ -23,7 +23,9 @@ steps a country package's own constructor calls are recorded too:
 
 A step that produces a parameter tree also records the tree's size after the
 step. Counting walks the whole tree, so it runs after the step's clocks stop,
-and its time is left out of every step and block it ran inside.
+and its time is left out of every step and block it ran inside. Steps run
+while a tree is counted, such as a copy made when a country package's
+``parameters`` attribute is read, are not recorded.
 
 Outside a block, each timed step costs one context-variable read. A block
 records the steps run in the thread that opened it, while it is open: steps
@@ -306,11 +308,15 @@ def _run_step(
     cpu_end = time.process_time()
     counts = None
     if counted_tree is not None:
+        # Record nothing run while counting, so the time left out is exact.
+        counting_token = _active_recorders.set(())
         try:
             counts = _count_parameter_tree(counted_tree(arguments, result))
         except Exception:
             # The step itself completed; only its size is unknown.
             counts = None
+        finally:
+            _active_recorders.reset(counting_token)
     counting_wall = time.perf_counter() - wall_end
     counting_cpu = time.process_time() - cpu_end
     for recorder, step in reversed(opened):
@@ -362,8 +368,9 @@ def _call_step(
     """Call ``function`` with no arguments, timed as a step named ``name``.
 
     For a call that is a step only where core makes it: a reform's own
-    ``apply``, which a country package defines, and the deep copy in
-    ``Reform.modify_parameters``.
+    ``apply``, which a country package defines, the deep copy in
+    ``Reform.modify_parameters``, and the system a ``Simulation`` builds when
+    it is given none.
     """
     return _run_step(name, function, (), {}, counted_tree)
 

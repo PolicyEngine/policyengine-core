@@ -8,7 +8,9 @@ produces a parameter tree also records the tree's size after the step.
 
 from __future__ import annotations
 
+import contextvars
 import json
+import threading
 import time
 
 import pytest
@@ -20,8 +22,15 @@ from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     Simulation,
 )
-from policyengine_core.parameters import Parameter, ParameterNode
+from policyengine_core.country_template.entities import Person
+from policyengine_core.parameters import (
+    Parameter,
+    ParameterNode,
+    uprate_parameters,
+)
+from policyengine_core.periods import YEAR
 from policyengine_core.reforms import Reform
+from policyengine_core.variables import Variable
 
 # The steps core's own constructor runs for a system with variable and
 # parameter directories, in the order they run.
@@ -112,6 +121,22 @@ class modified_income_tax_rate(Reform):
 class failing_reform(Reform):
     def apply(self):
         raise ValueError("the reform could not be applied")
+
+
+class pet_count(Variable):
+    value_type = int
+    entity = Person
+    definition_period = YEAR
+    label = "Number of pets"
+
+
+class PackageTaxBenefitSystem(CountryTaxBenefitSystem):
+    """A country package whose constructor runs core steps after core's own."""
+
+    def __init__(self):
+        super().__init__()
+        self.parameters = uprate_parameters(self.parameters.clone())
+        self.add_variables(pet_count)
 
 
 @pytest.fixture(scope="module")
@@ -330,3 +355,126 @@ def test_time_spent_counting_trees_is_left_out_of_steps_and_the_block(monkeypatc
     assert timings.wall_seconds <= elapsed_seconds - counting_delay
     constructor_step = only_step(timings, "TaxBenefitSystem.__init__")
     assert constructor_step.wall_seconds <= timings.wall_seconds
+
+
+def test_a_parameter_copy_made_anywhere_records_the_size_of_the_copy():
+    tree = ParameterNode(
+        "root",
+        data={
+            "rate": {"values": {"2020-01-01": 0.1, "2021-01-01": 0.2}},
+            "thresholds": {"lower": {"values": {"2020-01-01": 100}}},
+        },
+    )
+
+    with record_step_timings() as timings:
+        tree.clone()
+
+    assert names_with_parent_names(timings) == [("ParameterNode.clone", None)]
+    assert timings.steps[0].counts == {
+        "parameter_nodes": 2,
+        "parameters": 2,
+        "values": 3,
+    }
+
+
+def test_core_steps_a_package_constructor_runs_itself_are_recorded():
+    with record_step_timings() as timings:
+        PackageTaxBenefitSystem()
+
+    assert step_names(timings)[: len(SYSTEM_BUILD_STEPS)] == SYSTEM_BUILD_STEPS
+    assert names_with_parent_names(timings)[len(SYSTEM_BUILD_STEPS) :] == [
+        ("ParameterNode.clone", None),
+        ("uprate_parameters", None),
+        ("TaxBenefitSystem.add_variables", None),
+    ]
+
+
+def test_steps_run_in_another_thread_during_the_block_are_not_recorded(system):
+    with record_step_timings() as timings:
+        thread = threading.Thread(
+            target=contextvars.copy_context().run, args=(system.clone,)
+        )
+        thread.start()
+        thread.join()
+
+    assert timings.steps == ()
+
+
+def test_steps_run_after_the_block_in_a_context_copied_inside_it_are_not_recorded(
+    system,
+):
+    with record_step_timings() as timings:
+        copied_context = contextvars.copy_context()
+
+    copied_context.run(system.clone)
+
+    assert timings.steps == ()
+    assert timings.untimed_wall_seconds == timings.wall_seconds
+
+
+def test_counting_inside_a_block_opened_within_a_step_is_left_out_of_that_step(
+    system, monkeypatch
+):
+    counting_delay_seconds = 0.2
+    count_parameter_tree = _step_timings._count_parameter_tree
+
+    def slow_count_parameter_tree(root):
+        time.sleep(counting_delay_seconds)
+        return count_parameter_tree(root)
+
+    inner_records = []
+
+    class reform_timed_in_its_own_block(Reform):
+        # apply_reform_set calls a reform class's apply with the system.
+        def apply(reformed_system):
+            with record_step_timings() as inner_timings:
+                reformed_system.apply_reform_set(REFORM)
+            inner_records.append(inner_timings)
+
+    cloned_system = system.clone()
+    monkeypatch.setattr(
+        _step_timings, "_count_parameter_tree", slow_count_parameter_tree
+    )
+    with record_step_timings() as outer_timings:
+        cloned_system.apply_reform_set(reform_timed_in_its_own_block)
+
+    (inner_timings,) = inner_records
+    # The outer block takes the inner call for a call of the step it has open.
+    assert step_names(inner_timings) == ["TaxBenefitSystem.apply_reform_set"]
+    assert names_with_parent_names(outer_timings) == [
+        ("TaxBenefitSystem.apply_reform_set", None)
+    ]
+    outer_reform_step = only_step(outer_timings, "TaxBenefitSystem.apply_reform_set")
+    assert outer_reform_step.wall_seconds < counting_delay_seconds
+    # The outer block's count of its own step, and the inner block's count.
+    assert outer_timings.counting_wall_seconds >= 2 * counting_delay_seconds
+
+
+def test_a_tree_that_cannot_be_counted_leaves_the_step_completed(system, monkeypatch):
+    def failing_count_parameter_tree(root):
+        raise RecursionError("the tree could not be counted")
+
+    monkeypatch.setattr(
+        _step_timings, "_count_parameter_tree", failing_count_parameter_tree
+    )
+    with record_step_timings() as timings:
+        cloned_system = system.clone()
+
+    assert isinstance(cloned_system.parameters, ParameterNode)
+    assert names_with_parent_names(timings) == [
+        ("TaxBenefitSystem.clone", None),
+        ("ParameterNode.clone", "TaxBenefitSystem.clone"),
+    ]
+    for step in timings.steps:
+        assert step.completed
+        assert step.counts is None
+
+
+def test_a_block_that_ends_in_another_context_still_records_its_totals():
+    block = record_step_timings()
+    timings = contextvars.copy_context().run(block.__enter__)
+
+    contextvars.copy_context().run(block.__exit__, None, None, None)
+
+    assert timings.wall_seconds is not None
+    assert timings.cpu_seconds is not None

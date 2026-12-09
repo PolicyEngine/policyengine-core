@@ -420,9 +420,19 @@ class _CloneLog:
         self.simulation_class.clone = self.original
 
 
+# The key under which a simulation records which of its stored arrays were
+# left out for equalling the first simulation's (see ``_record_holders``).
+EQUAL_TO_FIRST = "arrays equal to the first simulation's"
+
+
 def _same_array(left, right) -> bool:
     """Whether two arrays held in this process are equal by the equality rule
-    of ``describe_array``, comparing bytes where it can instead of hashing."""
+    of ``describe_array``, comparing bytes where it can instead of hashing.
+
+    For fixed-size data types, equal type, shape and bytes is exactly what
+    equal digests mean; enum arrays of one enum class have equal member names
+    exactly when their indices are equal. Anything else falls back to the
+    digests, so this can only be stricter than ``describe_array``."""
     if left is right:
         return True
     if type(left) is not type(right) or getattr(
@@ -443,7 +453,11 @@ def _record_holders(
     """Record ``simulation``'s stored arrays under ``label``. ``first_seen``
     holds the array each earlier simulation stored for a variable, branch and
     period; an equal array is not recorded again (see
-    ``record_simulation_arrays``)."""
+    ``record_simulation_arrays``), but its key is listed under
+    ``EQUAL_TO_FIRST``, so which arrays a simulation stores is still
+    compared."""
+    stored_here: dict = {}
+    equal_to_first: list = []
     for population in simulation.populations.values():
         for variable_name, holder in list(population._holders.items()):
             storage = getattr(holder, "_memory_storage", None)
@@ -452,23 +466,38 @@ def _record_holders(
             ):
                 branch_name, _, period = str(storage_key).partition(":")
                 key = f"{variable_name}|{branch_name}|{period}"
+                stored_here[key] = values
                 earlier = first_seen.get(key)
                 if earlier is not None and _same_array(earlier, values):
+                    equal_to_first.append(key)
                     continue
                 first_seen.setdefault(key, values)
                 arrays[f"{label}|{key}"] = describe_array(values, keep_values)
+    if equal_to_first:
+        listing = "\n".join(sorted(equal_to_first))
+        arrays[f"{label}|{EQUAL_TO_FIRST}"] = {
+            "kind": "keys",
+            "dtype": "keys",
+            "shape": [len(equal_to_first)],
+            "digest": _digest("keys", listing),
+            "value_digest": _digest("keys", listing),
+            "summary": {"count": len(equal_to_first)},
+        }
     # The fast cache keeps a second reference to most calculated arrays. An
-    # entry is recorded only when it differs from the array stored for the
-    # same variable and period, so one change is not reported twice.
+    # entry is recorded only when it differs from the array this simulation
+    # stores for the same variable and period, so one change is not reported
+    # twice.
     branch_name = getattr(simulation, "branch_name", "default")
     for cache_key, values in list(
         (getattr(simulation, "_fast_cache", None) or {}).items()
     ):
         variable_name, period = cache_key
-        description = describe_array(values, keep_values)
-        stored = arrays.get(f"{label}|{variable_name}|{branch_name}|{period}")
-        if stored is None or stored["digest"] != description["digest"]:
-            arrays[f"{label}|{variable_name}|fast cache|{period}"] = description
+        stored = stored_here.get(f"{variable_name}|{branch_name}|{period}")
+        if stored is not None and _same_array(stored, values):
+            continue
+        arrays[f"{label}|{variable_name}|fast cache|{period}"] = describe_array(
+            values, keep_values
+        )
 
 
 def record_simulation_arrays(root, clones=(), keep_values: bool = False) -> dict:

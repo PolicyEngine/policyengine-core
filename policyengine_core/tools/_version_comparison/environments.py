@@ -45,7 +45,10 @@ def resolve_python(
     """
     if python:
         if Path(python).is_file():
-            return str(python)
+            if not os.access(python, os.X_OK):
+                raise SideError(f"{side}: {python} is not executable")
+            # A bare name would be looked up on PATH when the side is run.
+            return os.path.abspath(python)
         if Path(python).is_dir():
             raise SideError(
                 f"{side}: {python} is a folder; pass the Python interpreter "

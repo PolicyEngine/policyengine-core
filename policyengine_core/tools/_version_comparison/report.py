@@ -103,7 +103,10 @@ def _markdown(report: dict, comparison) -> str:
                 else "."
             )
         )
-    if "population" in report["parts"]:
+    skipped = report["skipped"]
+    if any(entry["part"].startswith("population") for entry in skipped):
+        lines.append("Population sample: skipped on both sides (see below).")
+    elif "population" in report["parts"]:
         lines.append(
             f"Population sample: {report['population']['size']} households"
             + (
@@ -118,7 +121,7 @@ def _markdown(report: dict, comparison) -> str:
         lines.append(f"Switched on under: {', '.join(report['switch_on'])}.")
     lines.append("")
     failed = comparison.failed_on_both_sides
-    if report["counted_differences"] == 0 and not failed:
+    if report["counted_differences"] == 0 and not failed and not skipped:
         lines.append("**No differences** in the compared values.")
     elif report["counted_differences"] == 0:
         lines.append("No counted differences in the compared values.")
@@ -135,6 +138,9 @@ def _markdown(report: dict, comparison) -> str:
                 lines.append(f"| {category} | {count} |")
         lines += ["", "## Differences"]
         lines += _category_sections(comparison.counted, COUNTED_CATEGORIES)
+    if skipped:
+        lines += ["", "**Skipped on both sides**, so not compared:", ""]
+        lines += [f"- {entry['part']}: {entry['reason']}" for entry in skipped]
     if failed:
         lines += [
             "",
@@ -207,6 +213,7 @@ def write_report(comparison, context: dict, output) -> dict:
         "failed_on_both_sides": [
             difference.to_dict() for difference in comparison.failed_on_both_sides
         ],
+        "skipped": list(comparison.skipped),
         "informational": [
             difference.to_dict() for difference in comparison.informational
         ],

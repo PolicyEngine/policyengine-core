@@ -39,7 +39,11 @@ Choose the parts with `--parts` (all four by default):
   definition (entity, period, value type, default, possible values, unit,
   how inputs are split over periods and the like). For each `--reform`, and
   for each true/false parameter at or under a `--switch-on` path, the
-  parameters and variable definitions the reformed system changes.
+  reformed system's parameters and variable definitions wherever either
+  side's reform changes them. Reformed systems are built the way the
+  country package's `Simulation(reform=...)` builds them, so a package whose
+  system takes no reform (policyengine-canada) lists every reform as failed
+  on both sides.
 
 `households`
 : The fixed households in a households file, in each of `--years` (2025,
@@ -55,13 +59,15 @@ Choose the parts with `--parts` (all four by default):
   exported input records, every stored array and the weighted total of each
   population variable are compared. `--dataset` names the dataset, as the
   package's `Microsimulation(dataset=...)` reads it (policyengine-uk needs
-  one); without it, a package with no default dataset skips this part.
+  one); without it, a package with no default dataset skips this part, and
+  the report names it as skipped.
 
 `tests`
 : The baseline's YAML test cases whose outputs check a variable whose values
   differ in the households or population parts (at most `--max-test-cases`),
   run on both sides from the baseline's test files. The report lists them
   and which calculate a different value; expected values are not checked.
+  It needs the households or population part too.
 
 Arrays are equal when they have the same data type, shape and bytes. Enum
 arrays are compared by member name and text arrays element by element. A

@@ -73,6 +73,8 @@ class Difference:
 class Comparison:
     differences: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+    # Parts skipped on both sides, so not compared: {"part", "reason"}.
+    skipped: list = field(default_factory=list)
 
     def add(self, difference: Difference) -> None:
         self.differences.append(difference)
@@ -80,6 +82,7 @@ class Comparison:
     def extend(self, other: "Comparison") -> None:
         self.differences.extend(other.differences)
         self.notes.extend(other.notes)
+        self.skipped.extend(other.skipped)
         self.sort()
 
     def sort(self) -> None:
@@ -382,10 +385,28 @@ def _compare_variables(
                 )
 
 
+def _reformed_entries(changes: dict, current_law: dict, keys) -> dict:
+    """The reformed system's entries for ``keys``, from what the reform
+    changes and, for the rest, that side's current law."""
+    removed = set(changes["removed"])
+    return {
+        key: changes["changed"].get(key, current_law.get(key))
+        for key in keys
+        if key not in removed and (key in changes["changed"] or key in current_law)
+    }
+
+
 def _compare_reformed_systems(
-    comparison: Comparison, label: str, baseline: dict, candidate: dict
+    comparison: Comparison,
+    label: str,
+    baseline: dict,
+    candidate: dict,
+    baseline_current_law: dict,
+    candidate_current_law: dict,
 ) -> None:
-    """Compare what each reform changes from its own side's baseline."""
+    """Compare each reformed system's entries wherever either side's reform
+    changes or removes one. Other entries equal each side's current law,
+    whose differences are reported once, under ``systems: baseline``."""
     for name in sorted(set(baseline) | set(candidate)):
         part = f"{label} {name}"
         left, right = baseline.get(name), candidate.get(name)
@@ -403,26 +424,18 @@ def _compare_reformed_systems(
             ("parameters", _compare_parameters),
             ("variables", _compare_variables),
         ):
+            keys = (
+                set(left[section]["changed"])
+                | set(right[section]["changed"])
+                | set(left[section]["removed"])
+                | set(right[section]["removed"])
+            )
             compare_section(
                 comparison,
                 part,
-                left[section]["changed"],
-                right[section]["changed"],
+                _reformed_entries(left[section], baseline_current_law[section], keys),
+                _reformed_entries(right[section], candidate_current_law[section], keys),
             )
-            removed = set(left[section]["removed"]) ^ set(right[section]["removed"])
-            for key in sorted(removed):
-                comparison.add(
-                    Difference(
-                        "parameter values"
-                        if section == "parameters"
-                        else "variable definitions",
-                        part,
-                        key,
-                        "removed on one side only",
-                        key in left[section]["removed"],
-                        key in right[section]["removed"],
-                    )
-                )
 
 
 def _compare_systems(comparison: Comparison, baseline: dict, candidate: dict) -> None:
@@ -438,12 +451,18 @@ def _compare_systems(comparison: Comparison, baseline: dict, candidate: dict) ->
         baseline["baseline"]["variables"],
         candidate["baseline"]["variables"],
     )
-    _compare_reformed_systems(
-        comparison, "systems: reform", baseline["reforms"], candidate["reforms"]
-    )
-    _compare_reformed_systems(
-        comparison, "systems: switched on", baseline["switches"], candidate["switches"]
-    )
+    for label, key in (
+        ("systems: reform", "reforms"),
+        ("systems: switched on", "switches"),
+    ):
+        _compare_reformed_systems(
+            comparison,
+            label,
+            baseline[key],
+            candidate[key],
+            baseline["baseline"],
+            candidate["baseline"],
+        )
 
 
 # Households, the population sample and test cases
@@ -492,7 +511,7 @@ def _compare_population(
     part = f"population: {_reform_label(baseline)}"
     if baseline.get("skipped") or candidate.get("skipped"):
         if baseline.get("skipped") and candidate.get("skipped"):
-            comparison.notes.append(f"{part}: skipped, {baseline['skipped']}")
+            comparison.skipped.append({"part": part, "reason": baseline["skipped"]})
         else:
             comparison.add(
                 Difference(

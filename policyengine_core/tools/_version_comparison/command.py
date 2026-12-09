@@ -48,6 +48,8 @@ RECORDER_SCRIPT = Path(recorder.__file__).resolve()
 TEST_CASES_PER_JOB = 50
 # Marks an output folder as this command's, so a later run may clear it.
 OUTPUT_MARKER = ".compare-versions"
+# What the command writes into its output folder, besides plan-*.json files.
+_OUTPUT_NAMES = ("baseline", "candidate", "environments", "report.json", "report.md")
 
 
 class UsageError(ValueError):
@@ -332,6 +334,11 @@ def _record_jobs(parts, reform_names, household_names, workers) -> list:
 def _read_inputs(arguments) -> tuple:
     """The households file's contents and the reforms, or a UsageError."""
     parts = set(arguments.parts)
+    if "tests" in parts and not parts & {"households", "population"}:
+        raise UsageError(
+            "--parts tests needs households or population too: it lists the "
+            "test cases that check a variable whose values differ there"
+        )
     if arguments.population_size < 1:
         raise UsageError("--population-size must be at least 1")
     if arguments.workers < 1:
@@ -408,12 +415,6 @@ def _run_tests_part(
     summary = {"variables": [], "tests_root": None, "listed": 0, "run": 0, "cases": []}
     changed = sorted(comparison.changed_variables)
     summary["variables"] = changed
-    if not {"households", "population"} & set(arguments.parts):
-        comparison.notes.append(
-            "tests: skipped, since it lists test cases by the variables whose "
-            "values differ in the households or population parts, and neither ran"
-        )
-        return summary
     if not changed:
         comparison.notes.append(
             "tests: no variable's values differ, so no test case was listed"
@@ -503,35 +504,49 @@ def _run_tests_part(
 def _prepare_output(output: Path) -> None:
     """Remove an earlier run's records, plans and reports from ``output``.
 
-    A folder without this command's marker is cleared only if it holds no
-    ``baseline`` or ``candidate`` folder, so another program's files are not
-    deleted."""
+    A folder without this command's marker is used only if it holds nothing
+    with a name the command writes, so another program's files are never
+    deleted. An output path that cannot be used is a UsageError."""
     marker = output / OUTPUT_MARKER
-    if not marker.exists():
-        for side in SIDES:
-            if (output / side).exists():
+    try:
+        if output.exists() and not marker.exists():
+            theirs = sorted(
+                path.name
+                for path in output.iterdir()
+                if path.name in _OUTPUT_NAMES
+                or (path.name.startswith("plan-") and path.suffix == ".json")
+            )
+            if theirs:
                 raise UsageError(
-                    f"--output {output} holds a {side} folder that "
+                    f"--output {output} holds {', '.join(theirs)}, which "
                     "compare-versions did not write; choose another folder"
                 )
-    output.mkdir(parents=True, exist_ok=True)
-    marker.write_text("Written by policyengine-core compare-versions.\n")
-    for side in SIDES:
-        shutil.rmtree(output / side, ignore_errors=True)
-    stale = [*output.glob("plan-*.json"), output / "report.json", output / "report.md"]
-    for path in stale:
-        if path.exists():
-            path.unlink()
+        output.mkdir(parents=True, exist_ok=True)
+        marker.write_text("Written by policyengine-core compare-versions.\n")
+        for side in SIDES:
+            shutil.rmtree(output / side, ignore_errors=True)
+        stale = [
+            *output.glob("plan-*.json"),
+            output / "report.json",
+            output / "report.md",
+        ]
+        for path in stale:
+            if path.exists():
+                path.unlink()
+    except OSError as error:
+        raise UsageError(f"--output {output} cannot be used: {error}")
 
 
 def run_comparison(arguments, run_side=None) -> int:
     run_side = run_side or run_side_processes
     output = Path(arguments.output)
     try:
+        # The folder is cleared first, so a usage error leaves no earlier
+        # report behind.
+        _prepare_output(output)
         households_path, household_contents, reform_definitions = _read_inputs(
             arguments
         )
-        _prepare_output(output)
     except UsageError as error:
         print(f"compare-versions: {error}", file=sys.stderr)
         return 2

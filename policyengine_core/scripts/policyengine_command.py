@@ -142,6 +142,16 @@ def get_parser():
     )
     parser_dependency_map = build_dependency_map_parser(parser_dependency_map)
 
+    from policyengine_core.tools._version_comparison.command import (
+        add_arguments as add_compare_versions_arguments,
+    )
+
+    parser_compare_versions = subparsers.add_parser(
+        "compare-versions",
+        help="Compare a country package's parameters, variables and calculated values under two environments",
+    )
+    add_compare_versions_arguments(parser_compare_versions)
+
     return parser
 
 
@@ -162,6 +172,11 @@ def main():
 
     if args.command == "dependency-map":
         from policyengine_core.tools.dependency_map import main
+
+        return sys.exit(main(parser))
+
+    if args.command == "compare-versions":
+        from policyengine_core.tools._version_comparison.command import main
 
         return sys.exit(main(parser))
 

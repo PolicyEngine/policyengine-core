@@ -15,7 +15,8 @@ Each job writes one gzip-compressed JSON file, ``<job id>.json.gz``, and each
 process writes ``meta.json`` with the versions it imported. Arrays are
 described by :func:`describe_array`; the comparison reads those descriptions,
 so the equality rule lives in that function and in
-``compare.array_difference``.
+``compare.array_difference``. :func:`_same_array` applies the same rule
+within one process, to leave out arrays a branch or clone repeats.
 """
 
 from __future__ import annotations
@@ -493,6 +494,10 @@ def _record_holders(
     ):
         variable_name, period = cache_key
         stored = stored_here.get(f"{variable_name}|{branch_name}|{period}")
+        if stored is None:
+            # An eternal variable is cached under the period asked for but
+            # stored for all time.
+            stored = stored_here.get(f"{variable_name}|{branch_name}|ETERNITY")
         if stored is not None and _same_array(stored, values):
             continue
         arrays[f"{label}|{variable_name}|fast cache|{period}"] = describe_array(
@@ -522,12 +527,15 @@ def record_simulation_arrays(root, clones=(), keep_values: bool = False) -> dict
             return
         seen.add(id(simulation))
         _record_holders(simulation, label, arrays, keep_values, first_seen)
-        branches = getattr(simulation, "branches", None) or {}
-        for name in sorted(branches):
-            visit(branches[name], f"{label}/{name}")
+        # The current-law copy first: a branch shares its parent's, and core
+        # keeps it in ``branches`` in some versions and not in others, so it
+        # is labelled ``<label>/baseline`` whichever branches there are.
         baseline = getattr(simulation, "baseline", None)
         if baseline is not None:
             visit(baseline, f"{label}/baseline")
+        branches = getattr(simulation, "branches", None) or {}
+        for name in sorted(branches):
+            visit(branches[name], f"{label}/{name}")
 
     visit(root, "root")
     made: dict = {}
@@ -979,6 +987,8 @@ def _run_systems(plan: dict, package) -> dict:
     for path in plan.get("switch_on") or []:
         try:
             leaves = _boolean_leaves(baseline_system, path)
+            if not leaves:
+                raise LookupError(f"{path} holds no true/false parameter")
         except Exception as error:
             record["switches"][path] = {"error": describe_error(error)}
             continue

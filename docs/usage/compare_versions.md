@@ -25,10 +25,13 @@ policyengine-core compare-versions \
 The command writes `report.md` and `report.json` into `--output`
 (`version-comparison` by default), with each side's records and logs, and
 removes an earlier run's records and reports from that folder first. It
-refuses a folder holding a `baseline` or `candidate` folder that it did not
-write. It exits with 0 when no counted value differs, 1 when one does, 2 when
-its arguments cannot be used, 3 when a side could not be set up or failed and
-4 when the command itself failed.
+marks the folder as its own with a `.compare-versions` file, and refuses a
+folder without that file that holds anything with a name it writes
+(`baseline`, `candidate`, `environments`, `plan-*.json`, `report.json` or
+`report.md`). It exits with 0 when no counted value differs, 1 when one does,
+2 when its arguments cannot be used, 3 when a side could not be set up or
+failed and 4 when the command itself failed. Arguments the parser rejects
+exit with 2 before the folder is touched.
 
 ## What it compares
 
@@ -40,17 +43,22 @@ Choose the parts with `--parts` (all four by default):
   how inputs are split over periods and the like). For each `--reform`, and
   for each true/false parameter at or under a `--switch-on` path, the
   reformed system's parameters and variable definitions wherever either
-  side's reform changes them. Reformed systems are built the way the
-  country package's `Simulation(reform=...)` builds them, so a package whose
-  system takes no reform (policyengine-canada) lists every reform as failed
-  on both sides.
+  side's reform changes them. A `--switch-on` path with no true/false
+  parameter at or under it is listed as failed on both sides. Reformed
+  systems are built the way the country package's `Simulation(reform=...)`
+  builds them, so a package whose system takes no reform
+  (policyengine-canada) lists every reform as failed on both sides.
 
 `households`
 : The fixed households in a households file, in each of `--years` (2025,
   2026, 2030 and 2035 by default), under current law and each `--reform`.
   Each household is one simulation holding its values for every compared
-  year. Every array stored in the simulation and its branches is compared,
-  with its values kept in the record.
+  year. Every array stored in the simulation, its branches, its current-law
+  copy and any clones is compared, with its values kept in the record. A
+  branch or clone starts as a copy of the simulation it was made from, so
+  its arrays equal to the first simulation's are not recorded again; their
+  names are, as one list per simulation, so a difference in which arrays it
+  stores is reported for that simulation, without naming the array.
 
 `population`
 : A sample of `--population-size` households (1,000 by default) from the

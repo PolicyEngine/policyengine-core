@@ -1,8 +1,11 @@
 """Compare the records the two sides of a version comparison wrote.
 
-``array_difference`` is the equality rule for arrays, and the category lists
-below decide which differences count toward the command's result. Both are
-kept here so the rule can change in one place. What raised an error of the
+``array_difference`` is the equality rule for arrays between the two sides,
+and the category lists below decide which differences count toward the
+command's result. Both are kept here so the rule can change in one place;
+within one side, ``recorder._same_array`` leaves out repeated arrays and must
+never call equal two arrays ``recorder.describe_array`` describes
+differently. What raised an error of the
 same type on both sides was not compared at all; it is listed under
 ``FAILED_ON_BOTH_SIDES`` rather than dropped.
 """

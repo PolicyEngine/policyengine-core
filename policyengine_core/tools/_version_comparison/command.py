@@ -230,23 +230,34 @@ def run_side_processes(
     for worker, group in enumerate(_job_groups(plan["jobs"], workers)):
         log_path = log_directory / f"worker-{worker}.log"
         log = log_path.open("w")
-        process = subprocess.Popen(
-            [
-                python,
-                "-I",
-                str(RECORDER_SCRIPT),
-                "--plan",
-                str(plan_path),
-                "--output",
-                str(record_directory),
-                "--worker",
-                str(worker),
-                "--jobs",
-                *group,
-            ],
-            stdout=log,
-            stderr=subprocess.STDOUT,
-        )
+        try:
+            process = subprocess.Popen(
+                [
+                    python,
+                    "-I",
+                    str(RECORDER_SCRIPT),
+                    "--plan",
+                    str(plan_path),
+                    "--output",
+                    str(record_directory),
+                    "--worker",
+                    str(worker),
+                    "--jobs",
+                    *group,
+                ],
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+        except OSError as error:
+            # Not a program this machine can run, for example.
+            log.close()
+            for started, started_log, _ in running:
+                started.kill()
+                started.wait()
+                started_log.close()
+            raise environments.SideError(
+                f"{side}: {python} could not be run: {error}"
+            ) from error
         running.append((process, log, log_path))
     failures = []
     for process, log, log_path in running:

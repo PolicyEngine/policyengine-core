@@ -277,6 +277,39 @@ unit tests unless the test is explicitly a smoke/integration check.</p></li>
 with it unless the change is documentation-only.</p></li>
 </ul>
 </section>
+<section id="comparing-calculated-values-with-a-base-version">
+<h2>Comparing calculated values with a base version<a class="headerlink" href="#comparing-calculated-values-with-a-base-version" title="Permalink to this heading">#</a></h2>
+<p>A change to how core calculates (simulations, holders, periods, parameters,
+reforms, datasets) must show which calculated values it changes, if any. Run:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>compare-template-values
+make<span class="w"> </span>compare-template-values<span class="w"> </span><span class="nv">BASE</span><span class="o">=</span>&lt;git<span class="w"> </span>ref&gt;<span class="w"> </span><span class="nv">OUTPUT_DIR</span><span class="o">=</span>&lt;folder&gt;
+</pre></div>
+</div>
+<p>It installs the base version (by default, where the branch left
+<code class="docutils literal notranslate"><span class="pre">origin/master</span></code>; run <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">fetch</span> <span class="pre">origin</span> <span class="pre">master</span></code> first) and the working tree,
+uncommitted changes included, into two temporary environments with <code class="docutils literal notranslate"><span class="pre">uv</span></code>. It
+calculates a fixed set of variables on the country template in each and lists
+every value that differs, exactly, to the last bit of a float. The script
+exits with 0 when nothing differs, 1 when a value differs and 2 when it fails;
+<code class="docutils literal notranslate"><span class="pre">make</span></code> reports both 1 and 2 as an error. The report it prints says either
+“No calculated value differs.” or “Entries that differ: N” followed by each
+entry; an error message instead of a report means the command failed.
+<code class="docutils literal notranslate"><span class="pre">OUTPUT_DIR</span></code> keeps both value files and the report; give a folder outside the
+repository, because the command copies every file in the working tree that git
+does not ignore. Each run builds two new environments and takes a few minutes.</p>
+<p>The base is installed with the working tree’s versions of every other package,
+so that only core differs between the two sides. A base whose own requirements
+exclude one of those versions (an older core that needs an older pytest or
+numpy, for example) is installed with the versions its requirements resolve to
+instead. The report then lists each package whose version differs, and a
+difference in values can come from those packages as well as from core.</p>
+<p>Put its result in the PR description. A change meant to keep values should
+report no difference. A change meant to alter values lists the entries that
+change and why, and adds a <code class="docutils literal notranslate"><span class="pre">changed</span></code> changelog fragment. The command is
+<code class="docutils literal notranslate"><span class="pre">scripts/template_values.py</span></code> and is not part of the published package. It is
+not a test, and CI does not run it, because changes that are meant to alter
+values would fail it.</p>
+</section>
 </section>
 
     <script type="text/x-thebe-config">
@@ -339,6 +372,7 @@ with it unless the change is documentation-only.</p></li>
 <li><a class="reference internal" href="#commands">Commands</a></li>
 <li><a class="reference internal" href="#placement">Placement</a></li>
 <li><a class="reference internal" href="#fixture-and-dependency-boundaries">Fixture and dependency boundaries</a></li>
+<li><a class="reference internal" href="#comparing-calculated-values-with-a-base-version">Comparing calculated values with a base version</a></li>
 </ul>
 </li>
 </ul>

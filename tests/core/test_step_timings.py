@@ -515,3 +515,45 @@ def test_steps_run_while_counting_a_tree_are_not_recorded(system, monkeypatch):
     assert timings.steps[0].wall_seconds >= 0
     assert timings.steps[0].cpu_seconds >= 0
     assert timings.wall_seconds >= 0
+
+
+class CountingInterrupted(BaseException):
+    """Stands for an interrupt, such as KeyboardInterrupt, during counting."""
+
+
+def test_an_interrupt_while_counting_still_ends_the_counted_step(system, monkeypatch):
+    count_parameter_tree = _step_timings._count_parameter_tree
+    counted_roots = []
+
+    def count_parameter_tree_interrupted_once(root):
+        counted_roots.append(root)
+        if len(counted_roots) == 1:
+            raise CountingInterrupted()
+        return count_parameter_tree(root)
+
+    monkeypatch.setattr(
+        _step_timings, "_count_parameter_tree", count_parameter_tree_interrupted_once
+    )
+    with record_step_timings() as timings:
+        with pytest.raises(CountingInterrupted):
+            system.clone()
+        system.clone()
+
+    assert step_names(timings) == [
+        "TaxBenefitSystem.clone",
+        "ParameterNode.clone",
+        "TaxBenefitSystem.clone",
+        "ParameterNode.clone",
+    ]
+    assert names_with_parent_names(timings) == [
+        ("TaxBenefitSystem.clone", None),
+        ("ParameterNode.clone", "TaxBenefitSystem.clone"),
+        ("TaxBenefitSystem.clone", None),
+        ("ParameterNode.clone", "TaxBenefitSystem.clone"),
+    ]
+    interrupted_system_copy, interrupted_tree_copy = timings.steps[:2]
+    assert not interrupted_system_copy.completed
+    # The copy itself returned; only its count was interrupted.
+    assert interrupted_tree_copy.completed
+    assert interrupted_tree_copy.counts is None
+    assert timings.steps[3].counts is not None

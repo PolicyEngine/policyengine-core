@@ -1,1 +1,0 @@
-Added the `policyengine-core compare-versions` command, which runs a country package in two Python environments (such as two versions of core or of the package) and reports every difference in its parameter values, variable definitions, calculated values for fixed households and a population sample, and the YAML test cases that check a changed variable.

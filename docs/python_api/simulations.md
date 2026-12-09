@@ -156,7 +156,9 @@ report = counts.to_dict()
   it runs.
 
 Branches made during the block are counted; copies made with `clone`, pickled
-or deep-copied simulations and a simulation assigned to `baseline` are not. A second block on a
+or deep-copied simulations and a simulation assigned to `baseline` are not. A
+block opened on a branch does not count the current-law copy that branch
+reads, which belongs to the simulation the branch was made from. A second block on a
 simulation already counted raises `RuntimeError`. The method's docstring
 defines each figure.
 

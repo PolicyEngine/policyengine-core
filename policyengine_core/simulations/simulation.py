@@ -4100,10 +4100,13 @@ class Simulation:
         so that branches of one name made from different simulations are
         kept apart. A simulation assigned to ``baseline`` by a country
         package, a copy made with :meth:`clone`, and a pickled or deep-copied
-        simulation are not counted, nor is what a calculation still running
-        in another thread when the block ends does after that. Tracing need
-        not be on, and no array is kept. Outside a block each counted place
-        costs one check of an attribute.
+        simulation are not counted. A block opened on a branch does not count
+        the current-law copy the branch reads, which is a branch of the
+        simulation it was made from: open the block there to count it. A
+        calculation or formula run still running in another thread when the
+        block ends is not counted at all. Tracing need not be on, and no
+        array is kept. Outside a block each counted place costs one check of
+        an attribute.
 
         ``counts.to_dict()`` gives two lists of records, during the block or
         after it:
@@ -4120,7 +4123,8 @@ class Simulation:
           including the calculations they run and storing the result),
           ``formula_runs`` (runs of a formula, or of ``adds`` and
           ``subtracts``) and ``formula_seconds`` (the time inside those
-          runs, without the counted calculations they run). With
+          runs, without the counted calculations they run in the same
+          thread). With
           ``peak_memory``, also ``peak_bytes``: the highest memory
           allocated during a run above what was allocated when it started,
           including the calculations it runs, measured with ``tracemalloc``.
@@ -4143,8 +4147,10 @@ class Simulation:
         allocation while it is counted, starts ``tracemalloc`` if it is not
         running (and stops it at the end), and calls
         ``tracemalloc.reset_peak``, so it changes the peak another reader
-        of ``tracemalloc`` sees. It assumes formulas run in one thread at a
-        time.
+        of ``tracemalloc`` sees. Formula times and peak memory assume
+        formulas run in one thread at a time: a calculation another thread
+        runs meanwhile is not taken out of a formula's time, and its
+        allocations count in a formula's peak.
 
         Args:
             peak_memory (bool, optional): Whether to count the peak memory

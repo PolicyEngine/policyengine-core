@@ -181,6 +181,9 @@ class CalculationCounts:
     def __getstate__(self) -> Dict[str, Any]:
         state = self.__dict__.copy()
         del state["_lock"]
+        if state["_period_caches_at_end"] is None:
+            # Copied during the block: the period caches' figures so far.
+            state["_period_caches_at_end"] = _period_cache_figures()
         return state
 
     def __setstate__(self, state: Dict[str, Any]) -> None:

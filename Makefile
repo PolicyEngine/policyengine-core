@@ -22,6 +22,12 @@ test: test-country-template
 	coverage run -a --branch -m pytest tests --disable-pytest-warnings --reruns 2 --reruns-delay 5
 	coverage xml -i
 
+# Compare the country template's calculated values between a base version of
+# core (BASE, by default where this branch left origin/master) and this working
+# tree. Lists every value that differs; OUTPUT_DIR keeps both value files.
+compare-template-values:
+	python scripts/template_values.py run $(if $(BASE),--base "$(BASE)") $(if $(OUTPUT_DIR),--output-dir "$(OUTPUT_DIR)")
+
 build:
 	python -m build
 

@@ -190,9 +190,11 @@ def test_counts_the_parameter_caches_for_the_calculation_that_reads_them():
         simulation.calculate("cc_system_reader", "2017-03")
 
     # Each income_tax month: the check for abolished variables misses the
-    # parameter tree's values at that date, the formula and salary's check
-    # hit them. cc_system_reader's check misses, its salary's check hits.
-    assert _cache_figures(counts, "parameter_node_at_date") == (5, 3)
+    # top node's values at that date; salary's check and the formula hit
+    # them; the formula's ``.taxes`` misses that node's own values at the
+    # date. cc_system_reader: its check misses, its salary's check hits, and
+    # the system's first lookup, a miss, reads the top node's values (a hit).
+    assert _cache_figures(counts, "parameter_node_at_date") == (6, 5)
     assert _cache_figures(counts, "system_parameters_at_date") == (1, 1)
 
 

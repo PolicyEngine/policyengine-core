@@ -4,7 +4,7 @@ import os
 import typing
 from typing import Iterable, List, Type, Union
 
-from policyengine_core import commons, parameters, tools
+from policyengine_core import _calculation_counts, commons, parameters, tools
 from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
 from policyengine_core.tracers import TracingParameterNodeAtInstant
@@ -409,7 +409,15 @@ class ParameterNode(AtInstantLike):
     def _get_at_instant(self, instant: Instant) -> ParameterNodeAtInstant:
         cache = self._at_instant_cache
         if instant in cache:
+            if _calculation_counts.open_blocks:
+                _calculation_counts.count_parameter_cache(
+                    _calculation_counts.PARAMETER_NODE_AT_DATE, True
+                )
             return cache[instant]
+        if _calculation_counts.open_blocks:
+            _calculation_counts.count_parameter_cache(
+                _calculation_counts.PARAMETER_NODE_AT_DATE, False
+            )
         node_at_instant = ParameterNodeAtInstant(self.name, self, instant)
         if self.trace:
             at_instant = TracingParameterNodeAtInstant(

@@ -128,6 +128,36 @@ copy built after the population changed some other way. Supplying values to a
 branch (or a clone of one), or once the copy core builds exists, raises
 `ValueError`.
 
+### Counting calculations and cache lookups
+
+`Simulation.count_calculations()` counts, for the length of a `with` block,
+what the simulation and its branches calculate, without tracing and without
+keeping any array:
+
+```python
+with simulation.count_calculations() as counts:
+    simulation.calculate("income_tax", "2017-01")
+report = counts.to_dict()
+```
+
+- `report["formulas"]` has one record per variable, period and branch:
+  `calculations` and `calculation_seconds` (calls of `calculate` that the cache
+  of computed values did not answer, and their time including the calculations
+  they ran), and `formula_runs` and `formula_seconds` (the formula's own time,
+  without the calculations it ran).
+- `report["caches"]` gives `hits` and `misses` per branch for the cache of
+  computed values, stored values, results a calculation run again may reuse,
+  and the parameter values at a date, and for the whole process for the
+  period-parsing caches.
+- `count_calculations(peak_memory=True)` also gives each formula's
+  `peak_bytes`, measured with `tracemalloc`, which slows every allocation while
+  it runs.
+
+Branches made during the block are counted; copies made with `clone`, pickled
+copies and a simulation assigned to `baseline` are not. A second block on a
+simulation already counted raises `RuntimeError`. The method's docstring
+defines each figure.
+
 ## Microsimulation
 
 ```{eval-rst}

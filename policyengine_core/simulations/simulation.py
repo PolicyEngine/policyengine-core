@@ -24,7 +24,12 @@ import logging
 from pathlib import Path
 
 from policyengine_core import commons, periods
-from policyengine_core._calculation_counts import CalculationCounts
+from policyengine_core._calculation_counts import (
+    COMPUTED_VALUES,
+    RETRY_RESULTS,
+    STORED_VALUES,
+    CalculationCounts,
+)
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import (
@@ -505,6 +510,20 @@ class _Frame:
         return False
 
 
+def _simulation_and_branches(simulation: "Simulation") -> List["Simulation"]:
+    """``simulation`` and every branch it holds, at any depth (the
+    current-law copy is one), each once."""
+    found = {}
+    waiting = [simulation]
+    while waiting:
+        current = waiting.pop()
+        if id(current) in found:
+            continue
+        found[id(current)] = current
+        waiting.extend((current.__dict__.get("branches") or {}).values())
+    return list(found.values())
+
+
 def _frame_for(simulation: "Simulation", outermost: bool) -> Optional[_Frame]:
     """A new frame for a calculation in ``simulation``, or ``None`` to share
     the frame it runs in.
@@ -854,6 +873,8 @@ class Simulation:
     _requested_variables: Optional[set] = None
     _store_history: Optional[StoreHistory] = None  # see ``_get_store_history``
     _open_frames: Optional[set] = None  # the ``_Frame``s open here, any thread
+    # Set while ``count_calculations`` runs; see ``_calculation_counts.py``.
+    _calculation_counts: Optional[CalculationCounts] = None
 
     default_tax_benefit_system_instance: "TaxBenefitSystem" = None
     """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is initialised when importing a country package. This will slow down the import, but may speed up individual simulations."""
@@ -2239,6 +2260,7 @@ class Simulation:
         elif period is None and self.default_calculation_period is not None:
             period = periods.period(self.default_calculation_period)
 
+        counts = self._calculation_counts
         # Fast path: skip tracer, random seed and all _calculate() machinery for
         # already-computed values. map_to and decode_enums are NOT cached here —
         # they are post-processing steps that vary per call site.
@@ -2247,6 +2269,8 @@ class Simulation:
             _fast_cache = getattr(self, "_fast_cache", None)
             if _fast_cache is not None:
                 _cached = _fast_cache.get(_fast_key)
+                if counts is not None:
+                    counts._count_cache(self, COMPUTED_VALUES, _cached is not None)
                 if _cached is not None:
                     self._share_store_history_with_caller()
                     frames = _calculation_frames.get()
@@ -2274,6 +2298,7 @@ class Simulation:
         frame = _frame_for(self, outermost)
         if frame is not None:
             frame.__enter__()
+        counted = None if counts is None else counts._start_calculation(self)
         try:
             result = self._calculate(variable_name, period)
             previous_transition = None
@@ -2338,6 +2363,8 @@ class Simulation:
                 # on what it read, and a calling formula may catch the error.
                 self._share_store_history_with_caller()
             finally:
+                if counted is not None:
+                    counts._end_calculation(counted, variable_name, period)
                 self._calculations_in_flight -= 1
                 if frame is not None:
                     frame.__exit__(None, None, None)
@@ -2454,6 +2481,7 @@ class Simulation:
         """
         if variable_name not in self.tax_benefit_system.variables:
             raise ValueError(f"Variable {variable_name} does not exist.")
+        counts = self._calculation_counts
         input_state = self._calculation_start()
         frames = _calculation_frames.get()
         self._set_fallback_cache_status(variable_name, period, uncached=False)
@@ -2479,11 +2507,15 @@ class Simulation:
 
         # First look for a value already cached
         cached_array = holder.get_array(period, self.branch_name)
+        if counts is not None:
+            counts._count_cache(self, STORED_VALUES, cached_array is not None)
         if cached_array is not None:
             return cached_array
 
         if frames and frames[-1].simulation is self:
             cached_array = frames[-1].recall(variable_name, period)
+            if counts is not None:
+                counts._count_cache(self, RETRY_RESULTS, cached_array is not None)
             if cached_array is not None:
                 return cached_array
 
@@ -2612,9 +2644,14 @@ class Simulation:
         try:
             self._check_for_cycle(variable.name, period)
             token = _formula_simulation.set(self)
+            formula_run = None
             try:
+                if counts is not None:
+                    formula_run = counts._start_formula(self, variable, period)
                 array = self._run_formula(variable, population, period)
             finally:
+                if formula_run is not None:
+                    counts._end_formula(formula_run, variable_name, period)
                 _formula_simulation.reset(token)
 
             # If no result, carry/uprate an input or use the default value.
@@ -3804,6 +3841,10 @@ class Simulation:
                 # A copy of a read-only simulation is not read-only.
                 "_read_only",
                 "_read_only_parameters",
+                # A copy is not counted: it would add to this simulation's
+                # figures under the same branch name. ``get_branch`` passes
+                # them on to a branch, under the branch's name.
+                "_calculation_counts",
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a
@@ -4030,14 +4071,95 @@ class Simulation:
         if self.trace:
             branch.trace = True
             branch.tracer = self.tracer
+        if self._calculation_counts is not None:
+            branch.__dict__["_calculation_counts"] = self._calculation_counts
         return branch
 
     @contextmanager
     def count_calculations(
         self, peak_memory: bool = False
     ) -> Iterator[CalculationCounts]:
-        """Not built yet: yields an empty report."""
-        yield CalculationCounts(peak_memory)
+        """Count calculations, formula times and cache lookups for the length
+        of a ``with`` block::
+
+            with simulation.count_calculations() as counts:
+                simulation.calculate("household_net_income", 2026)
+            report = counts.to_dict()
+
+        Counted are this simulation, its branches (those it holds when the
+        block starts, and those :meth:`get_branch` makes during it, including
+        the current-law copy, a branch named ``baseline``), each under its
+        branch name. A simulation assigned to ``baseline`` by a country
+        package, a copy made with :meth:`clone`, and a pickled or deep-copied
+        simulation are not counted. Tracing need not be on, and no array is
+        kept. Outside a block each counted place costs one check of an
+        attribute.
+
+        ``counts.to_dict()`` gives two lists of records, during the block or
+        after it:
+
+        - ``formulas``, one per variable, period and branch:
+          ``calculations`` (calls of :meth:`calculate` not answered by the
+          cache of computed values, including a calculation run again),
+          ``calculation_seconds`` (their time from start to return,
+          including the calculations they run and storing the result),
+          ``formula_runs`` (runs of a formula, or of ``adds`` and
+          ``subtracts``) and ``formula_seconds`` (the time inside those
+          runs, without the counted calculations they run). With
+          ``peak_memory``, also ``peak_bytes``: the highest memory
+          allocated during a run above what was allocated when it started,
+          including the calculations it runs, measured with ``tracemalloc``.
+        - ``caches``, one per cache and branch, with ``hits`` and
+          ``misses``: ``computed_values`` (checked first by
+          :meth:`calculate`), ``stored_values`` (the values a holder
+          stores), ``retry_results`` (results a calculation that runs again
+          may reuse), ``parameter_node_at_date`` and
+          ``system_parameters_at_date`` (parameter values at a date, of a
+          parameter node and of the whole tax-benefit system, counted for
+          the innermost counted calculation running in the thread that reads
+          them), and the period-parsing caches ``instant_from_string``,
+          ``parse_simple_period`` and ``period_from_string``, which serve the
+          whole process (``branch`` is ``None``; their figures are the
+          change in ``functools.lru_cache``'s ``cache_info()`` during the
+          block, from every thread).
+
+        Times come from ``time.perf_counter_ns``. Peak memory slows every
+        allocation while it is counted, starts ``tracemalloc`` if it is not
+        running (and stops it at the end), and calls
+        ``tracemalloc.reset_peak``, so it changes the peak another reader
+        of ``tracemalloc`` sees. It assumes formulas run in one thread at a
+        time.
+
+        Args:
+            peak_memory (bool, optional): Whether to count the peak memory
+                of each formula run. Defaults to False.
+
+        Yields:
+            CalculationCounts: The figures, filled while the block runs.
+
+        Raises:
+            RuntimeError: This simulation, or one of its branches, is
+                already counted by an open block.
+        """
+        counted = _simulation_and_branches(self)
+        for simulation in counted:
+            open_counts = simulation.__dict__.get("_calculation_counts")
+            if open_counts is not None and not open_counts._finished:
+                raise RuntimeError(
+                    "This simulation, or one of its branches, is already "
+                    "counted by an open count_calculations block."
+                )
+        counts = CalculationCounts(peak_memory)
+        counts._start()
+        try:
+            for simulation in counted:
+                simulation.__dict__["_calculation_counts"] = counts
+            yield counts
+        finally:
+            counts._finish()
+            for simulation in _simulation_and_branches(self) + counted:
+                if simulation.__dict__.get("_calculation_counts") is counts:
+                    del simulation.__dict__["_calculation_counts"]
 
     @contextmanager
     def temporary_branch(

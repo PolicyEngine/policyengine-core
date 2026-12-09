@@ -4098,15 +4098,20 @@ class Simulation:
         the current-law copy, a branch named ``baseline``), each under its
         branch name and the names of the simulations it was branched from,
         so that branches of one name made from different simulations are
-        kept apart. A simulation assigned to ``baseline`` by a country
-        package, a copy made with :meth:`clone`, and a pickled or deep-copied
-        simulation are not counted. A block opened on a branch does not count
-        the current-law copy the branch reads, which is a branch of the
-        simulation it was made from: open the block there to count it. A
-        calculation or formula run still running in another thread when the
-        block ends is not counted at all. Tracing need not be on, and no
-        array is kept. Outside a block each counted place costs one check of
-        an attribute.
+        kept apart. A simulation a country package assigns to ``baseline``
+        is counted if it is also held in ``branches`` (as one made with
+        :meth:`get_branch` is) when the block starts, or made by
+        :meth:`get_branch` during the block. A copy made with :meth:`clone`
+        and a pickled or deep-copied simulation are not counted; a shallow
+        copy (``copy.copy``) shares the counter, as it shares the
+        simulation's other attributes. A block opened on a branch does not
+        count the current-law copy the branch reads, which is a branch of
+        the simulation it was made from: open the block there to count it.
+        A calculation or formula run still running in another thread when
+        the block ends adds nothing once it has ended (cache lookups it made
+        before then stay counted). Tracing need not be on, and no array is
+        kept. Outside a block each counted place costs one check of an
+        attribute.
 
         ``counts.to_dict()`` gives two lists of records, during the block or
         after it:
@@ -4127,10 +4132,11 @@ class Simulation:
           thread). With
           ``peak_memory``, also ``peak_bytes``: the highest memory
           allocated during a run above what was allocated when it started,
-          including the calculations it runs, measured with ``tracemalloc``.
+          including the calculations it runs, measured with ``tracemalloc``,
+          the highest over the record's runs.
         - ``caches``, one per cache and branch, with ``branch``,
-          ``parent_branches``, ``hits`` and ``misses``: ``computed_values`` (checked first by
-          :meth:`calculate`), ``stored_values`` (the values a holder
+          ``parent_branches``, ``hits`` and ``misses``: ``computed_values``
+          (checked first by :meth:`calculate`), ``stored_values`` (the values a holder
           stores), ``retry_results`` (results a calculation that runs again
           may reuse), ``parameter_node_at_date`` and
           ``system_parameters_at_date`` (parameter values at a date, of a

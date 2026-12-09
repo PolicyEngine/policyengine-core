@@ -1,7 +1,8 @@
 """Counters for caches and formulas, kept only while counting is on.
 
-``Simulation.count_calculations`` turns counting on for a simulation, its
-branches and its current-law copy, and yields a :class:`CalculationCounts`.
+``Simulation.count_calculations`` turns counting on for a simulation and its
+branches (the current-law copy among them, unless the block is opened on a
+branch), and yields a :class:`CalculationCounts`.
 While no block is open, each counted place in a calculation reads one
 attribute that is ``None`` (``Simulation._calculation_counts``) or one module
 attribute that is ``0`` (``open_blocks`` here) and does nothing else. No
@@ -159,6 +160,12 @@ class _Totals:
         self.formula_ns = 0
         self.peak_bytes: Optional[int] = None
 
+    def _copy(self) -> "_Totals":
+        copied = _Totals()
+        for name in self.__slots__:
+            setattr(copied, name, getattr(self, name))
+        return copied
+
 
 class CalculationCounts:
     """What a simulation calculated, and how its caches answered, while counted.
@@ -179,7 +186,17 @@ class CalculationCounts:
     # A pickled or copied report keeps its figures but counts nothing: the
     # copy of a simulation that held it is not the simulation being counted.
     def __getstate__(self) -> Dict[str, Any]:
-        state = self.__dict__.copy()
+        # The figures are copied under the lock, so a copy (``copy.copy``
+        # included) keeps the figures it had and shares nothing that the
+        # block goes on adding to.
+        with self._lock:
+            state = self.__dict__.copy()
+            state["_totals"] = {
+                key: totals._copy() for key, totals in self._totals.items()
+            }
+            state["_cache_lookups"] = {
+                key: list(figures) for key, figures in self._cache_lookups.items()
+            }
         del state["_lock"]
         if state["_period_caches_at_end"] is None:
             # Copied during the block: the period caches' figures so far.
@@ -203,8 +220,8 @@ class CalculationCounts:
         from, outermost first; empty for a simulation not branched from
         another), ``calculations``, ``calculation_seconds``,
         ``formula_runs``, ``formula_seconds`` and, when peak memory is
-        counted, ``peak_bytes`` (``None`` for a variable that ran no
-        formula). ``caches`` has one record per cache and branch:
+        counted, ``peak_bytes`` (the highest over the record's formula
+        runs; ``None`` for a variable that ran no formula). ``caches`` has one record per cache and branch:
         ``cache``, ``branch``, ``parent_branches`` (both ``None`` for the
         period-parsing caches, which serve the whole process), ``hits`` and
         ``misses``.

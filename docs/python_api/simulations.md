@@ -144,7 +144,7 @@ report = counts.to_dict()
   `calculations` and `calculation_seconds` (calls of `calculate` that the cache
   of computed values did not answer, and their time including the calculations
   they ran), and `formula_runs` and `formula_seconds` (the formula's own time,
-  without the calculations it ran). A branch is given by its name (`branch`)
+  without the counted calculations it ran in the same thread). A branch is given by its name (`branch`)
   and the names of the simulations it was branched from (`parent_branches`),
   so branches of one name made from different simulations are kept apart.
 - `report["caches"]` gives `hits` and `misses` per branch for the cache of
@@ -152,13 +152,14 @@ report = counts.to_dict()
   and the parameter values at a date, and for the whole process for the
   period-parsing caches.
 - `count_calculations(peak_memory=True)` also gives each formula's
-  `peak_bytes`, measured with `tracemalloc`, which slows every allocation while
-  it runs.
+  `peak_bytes` (the highest over the record's runs), measured with
+  `tracemalloc`, which slows every allocation while it runs.
 
-Branches made during the block are counted; copies made with `clone`, pickled
-or deep-copied simulations and a simulation assigned to `baseline` are not. A
-block opened on a branch does not count the current-law copy that branch
-reads, which belongs to the simulation the branch was made from. A second block on a
+Branches made during the block are counted, and so is a simulation a country
+package assigns to `baseline` if it is also held in `branches`. Copies made
+with `clone` and pickled or deep-copied simulations are not counted. A block
+opened on a branch does not count the current-law copy that branch reads,
+which belongs to the simulation the branch was made from. A second block on a
 simulation already counted raises `RuntimeError`. The method's docstring
 defines each figure.
 

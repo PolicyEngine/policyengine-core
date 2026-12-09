@@ -7,8 +7,10 @@ calculation reads. It keeps no arrays. Peak memory per formula is counted
 only when asked for.
 """
 
+import copy
 import json
 import pickle
+import threading
 import time
 import tracemalloc
 
@@ -50,13 +52,19 @@ def _one_person_simulation(tax_benefit_system):
     return SimulationBuilder().build_from_entities(tax_benefit_system, ONE_PERSON)
 
 
-def _formula_record(counts, variable, period, branch="default"):
+def _formula_record(counts, variable, period, branch="default", parent_branches=None):
+    """The one record for a variable, period and branch; ``parent_branches``
+    also picks the branches it was made from, outermost first."""
     matching = [
         record
         for record in counts.to_dict()["formulas"]
         if record["variable"] == variable
         and record["period"] == period
         and record["branch"] == branch
+        and (
+            parent_branches is None
+            or record.get("parent_branches") == list(parent_branches)
+        )
     ]
     assert len(matching) == 1, counts.to_dict()["formulas"]
     return matching[0]
@@ -312,6 +320,7 @@ def test_a_clone_or_a_restored_copy_does_not_count():
         simulation.calculate("income_tax", "2017-01")
         simulation.clone().calculate("income_tax", "2017-02")
         pickle.loads(pickle.dumps(simulation)).calculate("income_tax", "2017-03")
+        copy.deepcopy(simulation).calculate("income_tax", "2017-04")
 
     assert _formula_record(counts, "income_tax", "2017-01")["formula_runs"] == 1
     counted_periods = {
@@ -385,6 +394,7 @@ def test_the_report_is_plain_data_with_one_field_per_fact():
         "variable",
         "period",
         "branch",
+        "parent_branches",
         "calculations",
         "calculation_seconds",
         "formula_runs",
@@ -393,4 +403,120 @@ def test_the_report_is_plain_data_with_one_field_per_fact():
     }
     assert report["caches"]
     for entry in report["caches"]:
-        assert set(entry) == {"cache", "branch", "hits", "misses"}
+        assert set(entry) == {"cache", "branch", "parent_branches", "hits", "misses"}
+
+
+def test_branches_with_the_same_name_in_different_simulations_are_kept_apart():
+    simulation = _one_person_simulation(CountryTaxBenefitSystem())
+    first = simulation.get_branch("first")
+    second = simulation.get_branch("second")
+    with simulation.count_calculations() as counts:
+        # Two different branches named "raised", made from different
+        # branches (as a reform simulation and its current-law copy each make
+        # a branch of the same name).
+        first.get_branch("raised").calculate("income_tax", "2017-01")
+        second.get_branch("raised").calculate("income_tax", "2017-01")
+
+    for parent in ("first", "second"):
+        record = _formula_record(
+            counts, "income_tax", "2017-01", "raised", ["default", parent]
+        )
+        assert record["calculations"] == 1
+        assert record["formula_runs"] == 1
+    computed_values = [
+        (entry["parent_branches"], entry["misses"])
+        for entry in counts.to_dict()["caches"]
+        if entry["cache"] == "computed_values" and entry["branch"] == "raised"
+    ]
+    assert sorted(computed_values) == [
+        (["default", "first"], 2),
+        (["default", "second"], 2),
+    ]
+
+
+def test_a_calculation_still_running_when_the_block_ends_is_not_counted():
+    started = threading.Event()
+    release = threading.Event()
+
+    def waits(person, period):
+        started.set()
+        assert release.wait(10)
+        return person("salary", period)
+
+    simulation = _one_person_simulation(
+        _system_with(_person_variable("cc_waits", waits))
+    )
+    errors = []
+
+    def calculate_in_thread():
+        try:
+            simulation.calculate("cc_waits", "2017-01")
+        except BaseException as error:  # pragma: no cover - reported below
+            errors.append(error)
+
+    worker = threading.Thread(target=calculate_in_thread)
+    with simulation.count_calculations() as counts:
+        worker.start()
+        assert started.wait(10)
+    at_end_of_block = counts.to_dict()
+    release.set()
+    worker.join(10)
+
+    assert not worker.is_alive()
+    assert errors == []
+    assert counts.to_dict() == at_end_of_block
+
+
+def test_a_failing_counter_leaves_the_calculation_cleaned_up(monkeypatch):
+    from policyengine_core._calculation_counts import CalculationCounts
+
+    def fails(*arguments):
+        raise RuntimeError("counter failed")
+
+    simulation = _one_person_simulation(CountryTaxBenefitSystem())
+    monkeypatch.setattr(CalculationCounts, "_end_calculation", fails)
+    with simulation.count_calculations():
+        with pytest.raises(RuntimeError, match="counter failed"):
+            simulation.calculate("income_tax", "2017-01")
+    # The calculation is no longer in flight, and its frame is closed.
+    assert simulation._calculations_in_flight == 0
+    assert simulation_module._calculation_frames.get() == ()
+
+    monkeypatch.undo()
+    monkeypatch.setattr(CalculationCounts, "_end_formula", fails)
+    with simulation.count_calculations():
+        with pytest.raises(RuntimeError, match="counter failed"):
+            simulation.calculate("income_tax", "2017-02")
+    # The formula no longer runs in the simulation.
+    assert simulation_module._formula_simulation.get() is None
+    assert simulation._calculations_in_flight == 0
+
+
+def test_counting_changes_no_calculated_value():
+    def reads_parameters(person, period, parameters):
+        return person("salary", period) * parameters(period).taxes.income_tax_rate
+
+    system = _system_with(_person_variable("cc_taxed_salary", reads_parameters))
+    uncounted = _one_person_simulation(system)
+    counted = _one_person_simulation(system)
+    expected = {
+        variable: uncounted.calculate(variable, "2017-01")
+        for variable in ("income_tax", "cc_taxed_salary", "disposable_income")
+    }
+    with counted.count_calculations(peak_memory=True):
+        for variable, values in expected.items():
+            np.testing.assert_array_equal(
+                counted.calculate(variable, "2017-01"), values
+            )
+
+
+def test_peak_memory_leaves_tracemalloc_running_when_it_was_already():
+    simulation = _one_person_simulation(CountryTaxBenefitSystem())
+    tracemalloc.start()
+    try:
+        with simulation.count_calculations(peak_memory=True) as counts:
+            simulation.calculate("income_tax", "2017-01")
+        assert tracemalloc.is_tracing()
+        assert _formula_record(counts, "income_tax", "2017-01")["peak_bytes"] >= 0
+    finally:
+        tracemalloc.stop()

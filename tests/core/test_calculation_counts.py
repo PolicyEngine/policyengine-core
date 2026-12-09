@@ -600,3 +600,24 @@ def test_a_shallow_copy_of_the_report_keeps_the_figures_it_had():
     assert copied_periods == {"2017-01"}
     assert _cache_figures(copied, "computed_values") == (0, 2)
     assert _cache_figures(counts, "computed_values") == (0, 4)
+
+
+def test_the_calculation_body_runs_on_an_object_that_is_not_a_simulation():
+    # Country packages' test fixtures run Core's ``_calculate`` on stand-ins
+    # that forward to a simulation but do not inherit from ``Simulation``,
+    # so they lack its class attributes.
+    simulation = _one_person_simulation(CountryTaxBenefitSystem())
+
+    class StandIn:
+        def __init__(self, wrapped):
+            self.__dict__["wrapped"] = wrapped
+
+        def __getattr__(self, name):
+            if name == "_calculation_counts":
+                raise AttributeError(name)
+            return getattr(self.wrapped, name)
+
+        _calculate = simulation_module.Simulation._calculate
+
+    values = StandIn(simulation)._calculate("income_tax", periods.period("2017-01"))
+    np.testing.assert_allclose(values, [450.0], rtol=1e-6)

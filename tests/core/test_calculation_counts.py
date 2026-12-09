@@ -521,14 +521,17 @@ def test_counting_changes_no_calculated_value():
 
 def test_peak_memory_leaves_tracemalloc_running_when_it_was_already():
     simulation = _one_person_simulation(CountryTaxBenefitSystem())
-    tracemalloc.start()
+    tracing_before = tracemalloc.is_tracing()
+    if not tracing_before:
+        tracemalloc.start()
     try:
         with simulation.count_calculations(peak_memory=True) as counts:
             simulation.calculate("income_tax", "2017-01")
         assert tracemalloc.is_tracing()
         assert _formula_record(counts, "income_tax", "2017-01")["peak_bytes"] >= 0
     finally:
-        tracemalloc.stop()
+        if not tracing_before:
+            tracemalloc.stop()
 
 
 def test_a_report_copied_during_the_block_keeps_the_period_cache_figures():
@@ -580,3 +583,20 @@ def test_a_block_on_a_branch_gives_the_path_from_the_outermost_simulation():
     )
     branches = {record["branch"] for record in counts.to_dict()["formulas"]}
     assert branches == {"outer", "inner"}
+
+
+def test_a_shallow_copy_of_the_report_keeps_the_figures_it_had():
+    simulation = _one_person_simulation(CountryTaxBenefitSystem())
+    with simulation.count_calculations() as counts:
+        simulation.calculate("income_tax", "2017-01")
+        copied = copy.copy(counts)
+        simulation.calculate("income_tax", "2017-02")
+
+    copied_periods = {
+        record["period"]
+        for record in copied.to_dict()["formulas"]
+        if record["variable"] == "income_tax"
+    }
+    assert copied_periods == {"2017-01"}
+    assert _cache_figures(copied, "computed_values") == (0, 2)
+    assert _cache_figures(counts, "computed_values") == (0, 4)

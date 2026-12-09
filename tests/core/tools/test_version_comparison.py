@@ -1258,3 +1258,51 @@ def test_a_part_skipped_on_both_sides_is_named_instead_of_no_differences(
     assert "from the default dataset" not in markdown
     report = json.loads((output / "report.json").read_text())
     assert [entry["part"] for entry in report["skipped"]] == ["population: current law"]
+
+
+# Found in review round 3
+
+
+def test_a_switch_on_path_with_no_true_false_parameter_is_reported():
+    plan = template_plan([])
+    plan["switch_on"] = ["taxes.income_tax_rate"]
+    record = recorder._run_systems(plan, importlib.import_module(TEMPLATE))
+    assert record["switches"]["taxes.income_tax_rate"]["error"]["type"] == (
+        "LookupError"
+    )
+
+
+def test_a_fast_cache_entry_of_an_eternal_variable_is_not_recorded_twice():
+    simulation = template_simulation()
+    simulation.calculate("age", "2022-01")
+    arrays = recorder.record_simulation_arrays(simulation)
+    assert "root|birth|default|ETERNITY" in arrays
+    assert [key for key in arrays if "|fast cache|" in key] == []
+
+
+def test_an_interpreter_that_is_not_a_program_exits_with_3(tmp_path):
+    not_a_program = tmp_path / "python"
+    not_a_program.write_text("this is not a program\n")
+    not_a_program.chmod(0o755)
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    arguments.baseline_python = str(not_a_program)
+    assert command.run_comparison(arguments) == 3
+
+
+def test_the_current_law_copy_is_recorded_under_its_own_label():
+    from policyengine_core.country_template import Simulation
+
+    simulation = Simulation(
+        situation={
+            "persons": {"earner": {"salary": {"2022-01": 3000}}},
+            "households": {"home": {"parents": ["earner"]}},
+        },
+        reform={"taxes.income_tax_rate": {"2022-01-01.2022-12-31": 0.2}},
+    )
+    simulation.calculate("income_tax", "2022-01")
+    simulation.baseline.calculate("income_tax", "2022-01")
+    simulation.get_branch("adult_pay_rise")
+    arrays = recorder.record_simulation_arrays(simulation)
+    labels = {key.split("|")[0] for key in arrays}
+    assert "root/baseline" in labels
+    assert "root/adult_pay_rise/baseline" not in labels

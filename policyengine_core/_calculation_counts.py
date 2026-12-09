@@ -7,6 +7,11 @@ attribute that is ``None`` (``Simulation._calculation_counts``) or one module
 attribute that is ``0`` (``open_blocks`` here) and does nothing else. No
 array is kept: the counts hold numbers only.
 
+Figures are kept per branch path: the branch names from the outermost
+simulation down to the branch, so that branches of one name made from
+different simulations (a reform simulation and its current-law copy, say)
+are kept apart.
+
 Times come from ``time.perf_counter_ns``. Each thread keeps a list of the
 counted calculations and formula runs it is in, innermost last, so a
 formula's own time can leave out the calculations it runs, and a lookup in a
@@ -19,7 +24,16 @@ from __future__ import annotations
 import threading
 import time
 import tracemalloc
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from policyengine_core.periods import Period
+    from policyengine_core.simulations.simulation import Simulation
+    from policyengine_core.variables import Variable
+
+# A branch, as the branch names from the outermost simulation it was
+# branched from down to its own.
+BranchPath = Tuple[str, ...]
 
 COMPUTED_VALUES = "computed_values"
 STORED_VALUES = "stored_values"
@@ -59,6 +73,20 @@ def _period_cache_figures() -> Dict[str, Tuple[int, int]]:
         info = function.cache_info()
         figures[name] = (info.hits, info.misses)
     return figures
+
+
+def _branch_path(simulation: "Simulation") -> BranchPath:
+    """The branch names from the outermost simulation ``simulation`` was
+    branched from (through ``parent_branch``) down to its own."""
+    names = [simulation.branch_name]
+    seen = {id(simulation)}
+    parent = getattr(simulation, "parent_branch", None)
+    while parent is not None and id(parent) not in seen:
+        seen.add(id(parent))
+        names.append(parent.branch_name)
+        parent = getattr(parent, "parent_branch", None)
+    names.reverse()
+    return tuple(names)
 
 
 def _stack() -> List["_InProgress"]:
@@ -101,7 +129,7 @@ class _InProgress:
         "peak_seen",
     )
 
-    def __init__(self, counts: "CalculationCounts", branch: str):
+    def __init__(self, counts: "CalculationCounts", branch: BranchPath):
         self.counts = counts
         self.branch = branch
         # Time spent in counted calculations run from inside this one.
@@ -142,8 +170,8 @@ class CalculationCounts:
     def __init__(self, peak_memory: bool = False):
         self._peak_memory = peak_memory
         self._lock = threading.Lock()
-        self._totals: Dict[Tuple[str, Any, str], _Totals] = {}
-        self._cache_lookups: Dict[Tuple[str, Optional[str]], List[int]] = {}
+        self._totals: Dict[Tuple[str, Optional[Period], BranchPath], _Totals] = {}
+        self._cache_lookups: Dict[Tuple[str, BranchPath], List[int]] = {}
         self._period_caches_at_start: Dict[str, Tuple[int, int]] = {}
         self._period_caches_at_end: Optional[Dict[str, Tuple[int, int]]] = None
         self._finished = False
@@ -167,12 +195,16 @@ class CalculationCounts:
 
         ``formulas`` has one record per variable, period and branch that
         was calculated or ran a formula: ``variable``, ``period`` (as
-        written by ``str``), ``branch``, ``calculations``,
-        ``calculation_seconds``, ``formula_runs``, ``formula_seconds`` and,
-        when peak memory is counted, ``peak_bytes`` (``None`` for a
-        variable that ran no formula). ``caches`` has one record per cache
-        and branch: ``cache``, ``branch`` (``None`` for the period-parsing
-        caches, which serve the whole process), ``hits`` and ``misses``.
+        written by ``str``), ``branch`` (the branch's name),
+        ``parent_branches`` (the names of the simulations it was branched
+        from, outermost first; empty for a simulation not branched from
+        another), ``calculations``, ``calculation_seconds``,
+        ``formula_runs``, ``formula_seconds`` and, when peak memory is
+        counted, ``peak_bytes`` (``None`` for a variable that ran no
+        formula). ``caches`` has one record per cache and branch:
+        ``cache``, ``branch``, ``parent_branches`` (both ``None`` for the
+        period-parsing caches, which serve the whole process), ``hits`` and
+        ``misses``.
         """
         with self._lock:
             formulas = []
@@ -180,7 +212,8 @@ class CalculationCounts:
                 record = {
                     "variable": variable,
                     "period": None if period is None else str(period),
-                    "branch": branch,
+                    "branch": branch[-1],
+                    "parent_branches": list(branch[:-1]),
                     "calculations": totals.calculations,
                     "calculation_seconds": totals.calculation_ns / 1e9,
                     "formula_runs": totals.formula_runs,
@@ -190,7 +223,13 @@ class CalculationCounts:
                     record["peak_bytes"] = totals.peak_bytes
                 formulas.append(record)
             caches = [
-                {"cache": cache, "branch": branch, "hits": hits, "misses": misses}
+                {
+                    "cache": cache,
+                    "branch": branch[-1],
+                    "parent_branches": list(branch[:-1]),
+                    "hits": hits,
+                    "misses": misses,
+                }
                 for (cache, branch), (hits, misses) in self._cache_lookups.items()
             ]
         caches.extend(self._period_cache_records())
@@ -204,19 +243,30 @@ class CalculationCounts:
         records = []
         for name, (hits_at_start, misses_at_start) in at_start.items():
             hits, misses = at_end[name]
-            # A cache cleared during the block counts again from zero.
+            # A cache cleared during the block reports what it counted since
+            # it was cleared. One that, after clearing, passed its starting
+            # figures can't be told from one never cleared, and is reported
+            # as the difference, too low.
             if hits >= hits_at_start and misses >= misses_at_start:
                 hits -= hits_at_start
                 misses -= misses_at_start
             records.append(
-                {"cache": name, "branch": None, "hits": hits, "misses": misses}
+                {
+                    "cache": name,
+                    "branch": None,
+                    "parent_branches": None,
+                    "hits": hits,
+                    "misses": misses,
+                }
             )
         return records
 
     # ----- Start and end of the block ----- #
 
     def _start(self) -> None:
+        """Counts from now on. Raising, it leaves ``open_blocks`` as it was."""
         global open_blocks, _peak_memory_blocks, _started_tracemalloc
+        self._period_caches_at_start = _period_cache_figures()
         with _blocks_lock:
             if self._peak_memory:
                 if _peak_memory_blocks == 0 and not tracemalloc.is_tracing():
@@ -224,12 +274,14 @@ class CalculationCounts:
                     _started_tracemalloc = True
                 _peak_memory_blocks += 1
             open_blocks += 1
-        self._period_caches_at_start = _period_cache_figures()
 
     def _finish(self) -> None:
         global open_blocks, _peak_memory_blocks, _started_tracemalloc
         self._period_caches_at_end = _period_cache_figures()
-        self._finished = True
+        # Under the lock: a figure being added now is either in the report
+        # read after the block, or not added at all.
+        with self._lock:
+            self._finished = True
         with _blocks_lock:
             open_blocks -= 1
             if self._peak_memory:
@@ -240,30 +292,34 @@ class CalculationCounts:
 
     # ----- What the counted places in a calculation call ----- #
 
-    def _is_finished_for(self, simulation: Any) -> bool:
+    def _is_finished_for(self, simulation: "Simulation") -> bool:
         """Whether the block has ended. A simulation still holding the
         counts then (one not reached at the end of the block, such as a
         branch of a read-only simulation) lets go of them."""
         if self._finished:
             if simulation.__dict__.get("_calculation_counts") is self:
-                del simulation.__dict__["_calculation_counts"]
+                simulation.__dict__.pop("_calculation_counts", None)
             return True
         return False
 
-    def _count_cache(self, simulation: Any, cache: str, hit: bool) -> None:
+    def _count_cache(self, simulation: "Simulation", cache: str, hit: bool) -> None:
         if not self._is_finished_for(simulation):
-            self._add_cache_lookup(cache, simulation.branch_name, hit)
+            self._add_cache_lookup(cache, _branch_path(simulation), hit)
 
-    def _add_cache_lookup(self, cache: str, branch: Optional[str], hit: bool) -> None:
+    def _add_cache_lookup(self, cache: str, branch: BranchPath, hit: bool) -> None:
         if self._finished:
             return
         with self._lock:
+            if self._finished:
+                return
             figures = self._cache_lookups.get((cache, branch))
             if figures is None:
                 figures = self._cache_lookups[(cache, branch)] = [0, 0]
             figures[0 if hit else 1] += 1
 
-    def _totals_for(self, variable: str, period: Any, branch: str) -> _Totals:
+    def _totals_for(
+        self, variable: str, period: Optional[Period], branch: BranchPath
+    ) -> _Totals:
         """Called with ``_lock`` held."""
         key = (variable, period, branch)
         totals = self._totals.get(key)
@@ -271,25 +327,30 @@ class CalculationCounts:
             totals = self._totals[key] = _Totals()
         return totals
 
-    def _start_calculation(self, simulation: Any) -> Optional[_InProgress]:
+    def _start_calculation(self, simulation: "Simulation") -> Optional[_InProgress]:
         if self._is_finished_for(simulation):
             return None
-        entry = _InProgress(self, simulation.branch_name)
+        entry = _InProgress(self, _branch_path(simulation))
         _stack().append(entry)
         return entry
 
-    def _end_calculation(self, entry: _InProgress, variable: str, period: Any) -> None:
+    def _end_calculation(
+        self, entry: _InProgress, variable: str, period: Optional[Period]
+    ) -> None:
         elapsed = time.perf_counter_ns() - entry.started
         stack = _remove(entry)
         if stack:
             stack[-1].nested_ns += elapsed
         with self._lock:
+            # Still running in another thread when the block ended.
+            if self._finished:
+                return
             totals = self._totals_for(variable, period, entry.branch)
             totals.calculations += 1
             totals.calculation_ns += elapsed
 
     def _start_formula(
-        self, simulation: Any, variable: Any, period: Any
+        self, simulation: "Simulation", variable: "Variable", period: Period
     ) -> Optional[_InProgress]:
         """Begin timing a formula run, or ``None`` if nothing runs: the
         variable has no formula for the period, and nothing to add or
@@ -302,11 +363,12 @@ class CalculationCounts:
             and not variable.subtracts
         ):
             return None
-        entry = _InProgress(self, simulation.branch_name)
+        entry = _InProgress(self, _branch_path(simulation))
         if self._peak_memory and tracemalloc.is_tracing():
             memory_now, peak_so_far = tracemalloc.get_traced_memory()
             # ``reset_peak`` serves every formula run measured at once: the
-            # enclosing ones learn the peak reached before it from here.
+            # peak reached before it is passed to the enclosing ones when
+            # this run ends.
             entry.memory_at_start = memory_now
             entry.peak_before_start = peak_so_far
             tracemalloc.reset_peak()
@@ -314,7 +376,9 @@ class CalculationCounts:
         entry.started = time.perf_counter_ns()
         return entry
 
-    def _end_formula(self, entry: _InProgress, variable: str, period: Any) -> None:
+    def _end_formula(
+        self, entry: _InProgress, variable: str, period: Optional[Period]
+    ) -> None:
         elapsed = time.perf_counter_ns() - entry.started
         peak = None
         peak_bytes = None
@@ -335,6 +399,8 @@ class CalculationCounts:
                         )
                         break
         with self._lock:
+            if self._finished:
+                return
             totals = self._totals_for(variable, period, entry.branch)
             totals.formula_runs += 1
             totals.formula_ns += max(0, elapsed - entry.nested_ns)

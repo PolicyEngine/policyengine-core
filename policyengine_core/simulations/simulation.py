@@ -2298,8 +2298,10 @@ class Simulation:
         frame = _frame_for(self, outermost)
         if frame is not None:
             frame.__enter__()
-        counted = None if counts is None else counts._start_calculation(self)
+        counted = None
         try:
+            if counts is not None:
+                counted = counts._start_calculation(self)
             result = self._calculate(variable_name, period)
             previous_transition = None
             for _ in range(_RERUNS_AFTER_INPUT_CHANGE if outermost else 0):
@@ -2363,13 +2365,16 @@ class Simulation:
                 # on what it read, and a calling formula may catch the error.
                 self._share_store_history_with_caller()
             finally:
-                if counted is not None:
-                    counts._end_calculation(counted, variable_name, period)
-                self._calculations_in_flight -= 1
-                if frame is not None:
-                    frame.__exit__(None, None, None)
-                self.tracer.record_calculation_end()
-                self.purge_cache_of_invalid_values()
+                try:
+                    self._calculations_in_flight -= 1
+                    if frame is not None:
+                        frame.__exit__(None, None, None)
+                    self.tracer.record_calculation_end()
+                    self.purge_cache_of_invalid_values()
+                finally:
+                    # Last, so an error here skips none of the cleanup above.
+                    if counted is not None:
+                        counts._end_calculation(counted, variable_name, period)
 
     def map_result(
         self,
@@ -2650,9 +2655,11 @@ class Simulation:
                     formula_run = counts._start_formula(self, variable, period)
                 array = self._run_formula(variable, population, period)
             finally:
-                if formula_run is not None:
-                    counts._end_formula(formula_run, variable_name, period)
-                _formula_simulation.reset(token)
+                try:
+                    _formula_simulation.reset(token)
+                finally:
+                    if formula_run is not None:
+                        counts._end_formula(formula_run, variable_name, period)
 
             # If no result, carry/uprate an input or use the default value.
             if array is None:
@@ -4089,18 +4096,26 @@ class Simulation:
         Counted are this simulation, its branches (those it holds when the
         block starts, and those :meth:`get_branch` makes during it, including
         the current-law copy, a branch named ``baseline``), each under its
-        branch name. A simulation assigned to ``baseline`` by a country
+        branch name and the names of the simulations it was branched from,
+        so that branches of one name made from different simulations are
+        kept apart. A simulation assigned to ``baseline`` by a country
         package, a copy made with :meth:`clone`, and a pickled or deep-copied
-        simulation are not counted. Tracing need not be on, and no array is
-        kept. Outside a block each counted place costs one check of an
-        attribute.
+        simulation are not counted, nor is what a calculation still running
+        in another thread when the block ends does after that. Tracing need
+        not be on, and no array is kept. Outside a block each counted place
+        costs one check of an attribute.
 
         ``counts.to_dict()`` gives two lists of records, during the block or
         after it:
 
-        - ``formulas``, one per variable, period and branch:
+        - ``formulas``, one per variable, period and branch, with
+          ``variable``, ``period``, ``branch`` (its name) and
+          ``parent_branches`` (the names of the simulations it was branched
+          from, outermost first, ``[]`` for one not branched from another):
           ``calculations`` (calls of :meth:`calculate` not answered by the
-          cache of computed values, including a calculation run again),
+          cache of computed values; a calculation that :meth:`calculate`
+          runs again after an input change counts once here, and each run
+          of its formula counts in ``formula_runs``),
           ``calculation_seconds`` (their time from start to return,
           including the calculations they run and storing the result),
           ``formula_runs`` (runs of a formula, or of ``adds`` and
@@ -4109,8 +4124,8 @@ class Simulation:
           ``peak_memory``, also ``peak_bytes``: the highest memory
           allocated during a run above what was allocated when it started,
           including the calculations it runs, measured with ``tracemalloc``.
-        - ``caches``, one per cache and branch, with ``hits`` and
-          ``misses``: ``computed_values`` (checked first by
+        - ``caches``, one per cache and branch, with ``branch``,
+          ``parent_branches``, ``hits`` and ``misses``: ``computed_values`` (checked first by
           :meth:`calculate`), ``stored_values`` (the values a holder
           stores), ``retry_results`` (results a calculation that runs again
           may reuse), ``parameter_node_at_date`` and
@@ -4119,9 +4134,10 @@ class Simulation:
           the innermost counted calculation running in the thread that reads
           them), and the period-parsing caches ``instant_from_string``,
           ``parse_simple_period`` and ``period_from_string``, which serve the
-          whole process (``branch`` is ``None``; their figures are the
-          change in ``functools.lru_cache``'s ``cache_info()`` during the
-          block, from every thread).
+          whole process (``branch`` and ``parent_branches`` are ``None``;
+          their figures are the change in ``functools.lru_cache``'s
+          ``cache_info()`` during the block, from every thread, and can be
+          too low if a cache is cleared during the block).
 
         Times come from ``time.perf_counter_ns``. Peak memory slows every
         allocation while it is counted, starts ``tracemalloc`` if it is not
@@ -4159,7 +4175,7 @@ class Simulation:
             counts._finish()
             for simulation in _simulation_and_branches(self) + counted:
                 if simulation.__dict__.get("_calculation_counts") is counts:
-                    del simulation.__dict__["_calculation_counts"]
+                    simulation.__dict__.pop("_calculation_counts", None)
 
     @contextmanager
     def temporary_branch(

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import csv
 import importlib.resources
-import itertools
 import json
 import os
 import typing
@@ -11,8 +10,6 @@ from .. import tracers
 
 if typing.TYPE_CHECKING:
     Trace = typing.Dict[str, dict]
-    Calculation = typing.Tuple[str, dict]
-    SortedTrace = typing.List[Calculation]
 
 
 class PerformanceLog:
@@ -34,6 +31,15 @@ class PerformanceLog:
             f.write(perf_graph_html)
 
     def generate_performance_tables(self, dir_path: str) -> None:
+        """Write two CSV files of the traced calculations' times to
+        ``dir_path``.
+
+        ``performance_table.csv`` has one row per calculation of a variable
+        at a period in a branch, named ``variable<period, (branch)>``.
+        ``aggregated_performance_table.csv`` has one row per variable and
+        branch, in separate ``name`` and ``branch`` columns, with the counts
+        and totals ``aggregate_calculation_times`` describes.
+        """
         flat_trace = self._full_tracer.get_flat_trace()
 
         csv_rows = [
@@ -50,11 +56,10 @@ class PerformanceLog:
             csv_rows,
         )
 
+        aggregated_times = self.aggregate_calculation_times(flat_trace)
         aggregated_csv_rows = [
-            {"name": key, **aggregated_time}
-            for key, aggregated_time in self.aggregate_calculation_times(
-                flat_trace
-            ).items()
+            {"name": variable_name, "branch": branch_name, **totals}
+            for (variable_name, branch_name), totals in aggregated_times.items()
         ]
 
         self._write_csv(
@@ -65,17 +70,67 @@ class PerformanceLog:
     def aggregate_calculation_times(
         self,
         flat_trace: Trace,
-    ) -> typing.Dict[str, dict]:
-        def _aggregate_calculations(calculations: list) -> dict:
-            calculation_count = len(calculations)
+    ) -> typing.Dict[typing.Tuple[str, str], dict]:
+        """Add up the calculations of each variable in each branch.
 
-            calculation_time = sum(
-                calculation[1]["calculation_time"] for calculation in calculations
+        ``flat_trace`` is this log's tracer's flat trace
+        (``FullTracer.get_flat_trace()``), or part of it. The result has one
+        entry per ``(variable name, branch name)``, sorted by variable name
+        and then branch name, with:
+
+        - ``calculation_count``: how many of the variable's periods
+          ``flat_trace`` holds for that branch. The flat trace describes each
+          period's first request, which may also read an input or a value
+          stored before tracing started; a repeated request is not counted
+          again.
+        - ``formula_time``: the total ``formula_time`` of those calculations.
+        - ``calculation_time``: the total ``calculation_time`` of those
+          calculations that no other calculation of the same variable in the
+          same branch in ``flat_trace`` encloses. A calculation's time
+          includes the calculations it reads, so a variable that reads itself
+          for an earlier period, directly or through other variables, counts
+          that time once.
+        - ``avg_calculation_time`` and ``avg_formula_time``: those totals
+          divided by ``calculation_count``.
+
+        Raises ``ValueError`` if ``flat_trace`` holds a calculation this log's
+        tracer did not record.
+        """
+        flat_trace_reader = tracers.FlatTrace(self._full_tracer)
+        kept_nodes = flat_trace_reader._get_kept_nodes()
+
+        unknown_keys = [key for key in flat_trace if key not in kept_nodes]
+        if unknown_keys:
+            raise ValueError(
+                f"The flat trace holds {len(unknown_keys)} calculations this "
+                "performance log's tracer did not record, for example "
+                f"{', '.join(unknown_keys[:5])}."
             )
 
-            formula_time = sum(
-                calculation[1]["formula_time"] for calculation in calculations
-            )
+        def _is_enclosed(node: tracers.TraceNode) -> bool:
+            enclosing_node = node.parent
+
+            while enclosing_node is not None:
+                if (
+                    enclosing_node.name == node.name
+                    and enclosing_node.branch_name == node.branch_name
+                ):
+                    enclosing_key = flat_trace_reader.key(enclosing_node)
+
+                    if (
+                        enclosing_key in flat_trace
+                        and kept_nodes[enclosing_key] is enclosing_node
+                    ):
+                        return True
+
+                enclosing_node = enclosing_node.parent
+
+            return False
+
+        def _aggregate_calculations(group_totals: dict) -> dict:
+            calculation_count = group_totals["calculation_count"]
+            calculation_time = group_totals["calculation_time"]
+            formula_time = group_totals["formula_time"]
 
             return {
                 "calculation_count": calculation_count,
@@ -89,16 +144,23 @@ class PerformanceLog:
                 ),
             }
 
-        def _groupby(calculation: Calculation) -> str:
-            return calculation[0]
+        totals: typing.Dict[typing.Tuple[str, str], dict] = {}
 
-        all_calculations: SortedTrace = sorted(flat_trace.items())
+        for key, calculation in flat_trace.items():
+            node = kept_nodes[key]
+            group_totals = totals.setdefault(
+                (node.name, node.branch_name),
+                {"calculation_count": 0, "calculation_time": 0, "formula_time": 0},
+            )
+            group_totals["calculation_count"] += 1
+            group_totals["formula_time"] += calculation["formula_time"]
+
+            if not _is_enclosed(node):
+                group_totals["calculation_time"] += calculation["calculation_time"]
 
         return {
-            variable_name: _aggregate_calculations(list(calculations))
-            for variable_name, calculations in itertools.groupby(
-                all_calculations, _groupby
-            )
+            variable_and_branch: _aggregate_calculations(group_totals)
+            for variable_and_branch, group_totals in sorted(totals.items())
         }
 
     def _json(self) -> dict:

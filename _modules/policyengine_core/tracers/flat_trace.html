@@ -268,20 +268,24 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">get_trace</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="n">trace</span> <span class="o">=</span> <span class="p">{}</span>
 
+        <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_kept_nodes</span><span class="p">()</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+            <span class="n">trace</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_flat_trace</span><span class="p">(</span><span class="n">node</span><span class="p">))</span>
+
+        <span class="k">return</span> <span class="n">trace</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_kept_nodes</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">tracers</span><span class="o">.</span><span class="n">TraceNode</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""The trace node that ``get_trace`` describes for each key, in the</span>
+<span class="sd">        order ``browse_trace`` first reaches each key."""</span>
+        <span class="n">kept_nodes</span> <span class="o">=</span> <span class="p">{}</span>
+
         <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_full_tracer</span><span class="o">.</span><span class="n">browse_trace</span><span class="p">():</span>
             <span class="c1"># We don't want cache read to overwrite data about the initial</span>
             <span class="c1"># calculation.</span>
             <span class="c1">#</span>
-            <span class="c1"># We therefore use a non-overwriting update.</span>
-            <span class="n">trace</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
-                <span class="p">{</span>
-                    <span class="n">key</span><span class="p">:</span> <span class="n">node_trace</span>
-                    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">node_trace</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_flat_trace</span><span class="p">(</span><span class="n">node</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-                    <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">trace</span>
-                <span class="p">}</span>
-            <span class="p">)</span>
+            <span class="c1"># We therefore keep the first node for each key.</span>
+            <span class="n">kept_nodes</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">(</span><span class="n">node</span><span class="p">),</span> <span class="n">node</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">trace</span>
+        <span class="k">return</span> <span class="n">kept_nodes</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">get_serialized_trace</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
         <span class="k">return</span> <span class="p">{</span>

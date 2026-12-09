@@ -296,6 +296,46 @@ any calculation is not recorded.</p>
 <dt class="sig sig-object py" id="policyengine_core.tracers.performance_log.PerformanceLog">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.tracers.performance_log.</span></span><span class="sig-name descname"><span class="pre">PerformanceLog</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">full_tracer</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.tracers.full_tracer.FullTracer" title="policyengine_core.tracers.full_tracer.FullTracer"><span class="pre">FullTracer</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.tracers.performance_log.PerformanceLog" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.tracers.performance_log.PerformanceLog.aggregate_calculation_times">
+<span class="sig-name descname"><span class="pre">aggregate_calculation_times</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">flat_trace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Trace</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.tracers.performance_log.PerformanceLog.aggregate_calculation_times" title="Permalink to this definition">#</a></dt>
+<dd><p>Add up the calculations of each variable in each branch.</p>
+<p><code class="docutils literal notranslate"><span class="pre">flat_trace</span></code> is this log’s tracer’s flat trace
+(<code class="docutils literal notranslate"><span class="pre">FullTracer.get_flat_trace()</span></code>), or part of it. The result has one
+entry per <code class="docutils literal notranslate"><span class="pre">(variable</span> <span class="pre">name,</span> <span class="pre">branch</span> <span class="pre">name)</span></code>, sorted by variable name
+and then branch name, with:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">calculation_count</span></code>: how many of the variable’s periods
+<code class="docutils literal notranslate"><span class="pre">flat_trace</span></code> holds for that branch. The flat trace describes each
+period’s first request, which may also read an input or a value
+stored before tracing started; a repeated request is not counted
+again.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">formula_time</span></code>: the total <code class="docutils literal notranslate"><span class="pre">formula_time</span></code> of those calculations.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">calculation_time</span></code>: the total <code class="docutils literal notranslate"><span class="pre">calculation_time</span></code> of those
+calculations that no other calculation of the same variable in the
+same branch in <code class="docutils literal notranslate"><span class="pre">flat_trace</span></code> encloses. A calculation’s time
+includes the calculations it reads, so a variable that reads itself
+for an earlier period, directly or through other variables, counts
+that time once.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">avg_calculation_time</span></code> and <code class="docutils literal notranslate"><span class="pre">avg_formula_time</span></code>: those totals
+divided by <code class="docutils literal notranslate"><span class="pre">calculation_count</span></code>.</p></li>
+</ul>
+<p>Raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> if <code class="docutils literal notranslate"><span class="pre">flat_trace</span></code> holds a calculation this log’s
+tracer did not record.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.tracers.performance_log.PerformanceLog.generate_performance_tables">
+<span class="sig-name descname"><span class="pre">generate_performance_tables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dir_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.tracers.performance_log.PerformanceLog.generate_performance_tables" title="Permalink to this definition">#</a></dt>
+<dd><p>Write two CSV files of the traced calculations’ times to
+<code class="docutils literal notranslate"><span class="pre">dir_path</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">performance_table.csv</span></code> has one row per calculation of a variable
+at a period in a branch, named <code class="docutils literal notranslate"><span class="pre">variable&lt;period,</span> <span class="pre">(branch)&gt;</span></code>.
+<code class="docutils literal notranslate"><span class="pre">aggregated_performance_table.csv</span></code> has one row per variable and
+branch, in separate <code class="docutils literal notranslate"><span class="pre">name</span></code> and <code class="docutils literal notranslate"><span class="pre">branch</span></code> columns, with the counts
+and totals <code class="docutils literal notranslate"><span class="pre">aggregate_calculation_times</span></code> describes.</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>

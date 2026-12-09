@@ -1007,6 +1007,7 @@ def test_an_unexpected_error_exits_with_4(tmp_path, monkeypatch):
 def test_a_failed_run_removes_the_earlier_report(tmp_path):
     output = tmp_path / "comparison"
     output.mkdir()
+    (output / command.OUTPUT_MARKER).write_text("")
     (output / "report.md").write_text("**No differences** in the compared values.")
     (output / "report.json").write_text("{}")
     arguments = comparison_arguments(tmp_path, "--parts", "systems")
@@ -1098,3 +1099,162 @@ def test_a_clone_records_only_arrays_that_differ_from_the_first_simulation():
     assert "salary|default|2022-01" not in in_clone
     assert "income_tax|default|2022-01" not in in_clone
     assert "root|income_tax|default|2022-01" in arrays
+
+
+# Found in review round 2
+
+
+def test_an_output_path_that_is_a_file_is_a_usage_error(tmp_path):
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    (tmp_path / "comparison").write_text("not a folder")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 2
+
+
+def test_an_interpreter_that_cannot_be_run_exits_with_3(tmp_path):
+    not_executable = tmp_path / "python"
+    not_executable.write_text("")
+    not_executable.chmod(0o644)
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    arguments.baseline_python = str(not_executable)
+    assert command.run_comparison(arguments) == 3
+
+
+def test_an_interpreter_named_in_the_current_folder_is_given_by_its_full_path(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "python-here").symlink_to(sys.executable)
+    monkeypatch.chdir(tmp_path)
+    python = environments.resolve_python(
+        "baseline", "python-here", None, tmp_path, "3.13", which=lambda name: None
+    )
+    assert python == str(Path.cwd() / "python-here")
+
+
+def test_a_usage_error_removes_the_earlier_report(tmp_path):
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 0
+    malformed = tmp_path / "malformed.yaml"
+    malformed.write_text("parameters: [unclosed\n")
+    arguments.reform = [str(malformed)]
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 2
+    output = tmp_path / "comparison"
+    assert not (output / "report.md").exists()
+    assert not (output / "baseline").exists()
+
+
+def test_a_folder_the_command_did_not_write_keeps_its_plan_and_report_files(
+    tmp_path,
+):
+    output = tmp_path / "comparison"
+    output.mkdir()
+    (output / "plan-mine.json").write_text("{}")
+    (output / "report.md").write_text("someone else's report")
+    arguments = comparison_arguments(tmp_path, "--parts", "systems")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 2
+    assert (output / "plan-mine.json").exists()
+    assert (output / "report.md").read_text() == "someone else's report"
+
+
+def template_simulation():
+    from policyengine_core.simulations import Simulation
+
+    return Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(),
+        situation={
+            "persons": {"earner": {"salary": {"2022-01": 3000}}},
+            "households": {"home": {"parents": ["earner"]}},
+        },
+    )
+
+
+def test_a_clone_array_stored_on_one_side_only_is_reported():
+    recorded = {}
+    for side, set_in_clone in (("baseline", True), ("candidate", False)):
+        simulation = template_simulation()
+        clone = simulation.clone()
+        simulation.set_input("rent", "2022-01", np.array([500.0], dtype=np.float32))
+        if set_in_clone:
+            clone.set_input("rent", "2022-01", np.array([500.0], dtype=np.float32))
+        recorded[side] = recorder.record_simulation_arrays(simulation, [clone])
+    comparison = compare.Comparison()
+    compare._add_array_differences(
+        comparison, "households", recorded["baseline"], recorded["candidate"]
+    )
+    assert [difference.key for difference in comparison.counted] != []
+    assert all(difference.key.startswith("clone:") for difference in comparison.counted)
+
+
+def test_a_fast_cache_entry_equal_to_its_stored_array_is_not_recorded():
+    simulation = template_simulation()
+    clone = simulation.clone()
+    simulation.calculate("income_tax", "2022-01")
+    clone.calculate("income_tax", "2022-01")
+    arrays = recorder.record_simulation_arrays(simulation, [clone])
+    assert [key for key in arrays if "|fast cache|" in key] == []
+
+
+def test_a_branch_records_the_arrays_it_calculates():
+    simulation = template_simulation()
+    branch = simulation.get_branch("higher_salary")
+    branch.set_input("salary", "2022-01", np.array([4000.0], dtype=np.float32))
+    branch.calculate("income_tax", "2022-01")
+    arrays = recorder.record_simulation_arrays(simulation)
+    branch_keys = [key for key in arrays if key.startswith("root/higher_salary|")]
+    assert any("|income_tax|higher_salary|" in key for key in branch_keys)
+    assert any("|salary|higher_salary|" in key for key in branch_keys)
+
+
+def systems_record(current_law: dict, reform_changes: dict) -> dict:
+    return {
+        "baseline": {"parameters": current_law, "variables": {}},
+        "reforms": {
+            "rate_to_0_2": {
+                "error": None,
+                "parameters": {"changed": reform_changes, "removed": []},
+                "variables": {"changed": {}, "removed": []},
+            }
+        },
+        "switches": {},
+    }
+
+
+def test_reformed_systems_are_compared_by_their_values_not_by_what_they_change():
+    def rate(value):
+        return {
+            "taxes.income_tax_rate": {
+                "values": [["2015-01-01", value]],
+                "uprating": None,
+                "metadata": {},
+            }
+        }
+
+    comparison = compare.Comparison()
+    compare._compare_systems(
+        comparison,
+        systems_record(current_law=rate(0.15), reform_changes=rate(0.2)),
+        systems_record(current_law=rate(0.2), reform_changes={}),
+    )
+    assert [difference.part for difference in comparison.counted] == [
+        "systems: baseline"
+    ]
+
+
+def test_the_tests_part_on_its_own_is_a_usage_error(tmp_path):
+    arguments = comparison_arguments(tmp_path, "--parts", "tests")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 2
+
+
+def test_a_part_skipped_on_both_sides_is_named_instead_of_no_differences(
+    tmp_path, monkeypatch
+):
+    from policyengine_core.country_template import Microsimulation
+
+    monkeypatch.setattr(Microsimulation, "default_dataset", None)
+    arguments = comparison_arguments(tmp_path, "--parts", "systems", "population")
+    assert command.run_comparison(arguments, run_side=run_side_in_this_process) == 0
+    output = tmp_path / "comparison"
+    markdown = (output / "report.md").read_text()
+    assert "**No differences**" not in markdown
+    assert "from the default dataset" not in markdown
+    report = json.loads((output / "report.json").read_text())
+    assert [entry["part"] for entry in report["skipped"]] == ["population: current law"]

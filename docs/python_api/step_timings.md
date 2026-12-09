@@ -35,6 +35,12 @@ Each step records its name, the step it ran inside (`parent_index`), its elapsed
 
 Outside a block, each timed step costs one context-variable read. Blocks may be nested; each records the steps run inside it. A block records only the steps run in the thread that opened it, while it is open: steps run in another thread, or after the block ends in a context copied inside it (an asynchronous task started inside it, for example), are not recorded.
 
+## Limitations
+
+- To find the tree a method step produced, counting reads the system's `parameters` attribute. If a country package defines `parameters` as a property that does work when read, such as copying a tree it shares with another system, that work runs only while recording. Its time is left out of every step, as counting time.
+- A block identifies its thread by `threading.get_ident()`, which Python reuses once a thread ends. A block opened in a thread that ends without closing it can record the steps of a later thread given the same identifier.
+- `StepTiming.counts` is a dictionary, so a `StepTiming` with counts cannot be hashed.
+
 ## API
 
 ```{eval-rst}

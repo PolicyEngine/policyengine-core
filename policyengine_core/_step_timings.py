@@ -58,8 +58,11 @@ class StepTiming:
             in the order they started.
         name: The qualified name of the function or method timed, such as
             ``TaxBenefitSystem.load_parameters`` or ``uprate_parameters``.
-        parent_index: The index of the step this one ran inside, or None for a
-            step that ran directly inside the block.
+        parent_index: The ``index`` of the step this one ran inside, or None
+            for a step that ran directly inside the block. Match it against
+            other steps' ``index``: it is also the step's position in
+            ``StepTimings.steps`` only when no step was still running when
+            the block ended.
         wall_seconds: Elapsed seconds by the monotonic clock
             (``time.perf_counter``), less the time spent counting the
             parameter trees of steps inside this one.
@@ -71,7 +74,8 @@ class StepTiming:
             items, the top of the tree included: nodes, scales and scale
             brackets), ``parameters`` and ``values`` (the parameters' dated
             values). None for other steps, for a step that raised, and for a
-            tree that could not be counted.
+            tree that could not be counted. Because it is a dictionary, a
+            ``StepTiming`` with counts cannot be hashed.
     """
 
     index: int
@@ -307,31 +311,35 @@ def _run_step(
     wall_end = time.perf_counter()
     cpu_end = time.process_time()
     counts = None
-    if counted_tree is not None:
-        # Record nothing run while counting, so the time left out is exact.
-        counting_token = _active_recorders.set(())
-        try:
-            counts = _count_parameter_tree(counted_tree(arguments, result))
-        except Exception:
-            # The step itself completed; only its size is unknown.
-            counts = None
-        finally:
-            _active_recorders.reset(counting_token)
-    counting_wall = time.perf_counter() - wall_end
-    counting_cpu = time.process_time() - cpu_end
-    for recorder, step in reversed(opened):
-        recorder.end(
-            step,
-            wall_end,
-            cpu_end,
-            completed=True,
-            counts=None if counts is None else dict(counts),
-        )
-    if counted_tree is not None:
-        # Every active block ran the counting inside its open steps, including
-        # a block that took this call for a call of the step it has open.
-        for recorder in active_recorders:
-            recorder.exclude(counting_wall, counting_cpu)
+    try:
+        if counted_tree is not None:
+            # Record nothing run while counting, so the time left out is exact.
+            counting_token = _active_recorders.set(())
+            try:
+                counts = _count_parameter_tree(counted_tree(arguments, result))
+            except Exception:
+                # The step itself completed; only its size is unknown.
+                counts = None
+            finally:
+                _active_recorders.reset(counting_token)
+    finally:
+        # Also on an interrupt while counting: the step itself completed.
+        counting_wall = time.perf_counter() - wall_end
+        counting_cpu = time.process_time() - cpu_end
+        for recorder, step in reversed(opened):
+            recorder.end(
+                step,
+                wall_end,
+                cpu_end,
+                completed=True,
+                counts=None if counts is None else dict(counts),
+            )
+        if counted_tree is not None:
+            # Every active block ran the counting inside its open steps,
+            # including a block that took this call for a call of the step it
+            # has open.
+            for recorder in active_recorders:
+                recorder.exclude(counting_wall, counting_cpu)
     return result
 
 

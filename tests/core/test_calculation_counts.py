@@ -468,11 +468,16 @@ def test_a_calculation_still_running_when_the_block_ends_is_not_counted():
 
 
 def test_a_failing_counter_leaves_the_calculation_cleaned_up(monkeypatch):
+    from policyengine_core import _calculation_counts
     from policyengine_core._calculation_counts import CalculationCounts
 
     def fails(*arguments):
         raise RuntimeError("counter failed")
 
+    # The failing end calls leave their entries in this thread's list of
+    # counted calculations in progress; a list of its own keeps them out of
+    # later tests.
+    monkeypatch.setattr(_calculation_counts, "_in_progress", threading.local())
     simulation = _one_person_simulation(CountryTaxBenefitSystem())
     monkeypatch.setattr(CalculationCounts, "_end_calculation", fails)
     with simulation.count_calculations():
@@ -482,7 +487,11 @@ def test_a_failing_counter_leaves_the_calculation_cleaned_up(monkeypatch):
     assert simulation._calculations_in_flight == 0
     assert simulation_module._calculation_frames.get() == ()
 
-    monkeypatch.undo()
+    monkeypatch.setattr(
+        CalculationCounts,
+        "_end_calculation",
+        CalculationCounts.__dict__["_end_calculation"],
+    )
     monkeypatch.setattr(CalculationCounts, "_end_formula", fails)
     with simulation.count_calculations():
         with pytest.raises(RuntimeError, match="counter failed"):
@@ -520,3 +529,54 @@ def test_peak_memory_leaves_tracemalloc_running_when_it_was_already():
         assert _formula_record(counts, "income_tax", "2017-01")["peak_bytes"] >= 0
     finally:
         tracemalloc.stop()
+
+
+def test_a_report_copied_during_the_block_keeps_the_period_cache_figures():
+    simulation = _one_person_simulation(CountryTaxBenefitSystem())
+    with simulation.count_calculations() as counts:
+        for _ in range(3):
+            periods.period("2011-08")
+        copied = pickle.loads(pickle.dumps(counts))
+        periods.period("2011-08")
+
+    hits, misses = _cache_figures(copied, "period_from_string", branch=None)
+    assert hits + misses == 3
+    hits, misses = _cache_figures(counts, "period_from_string", branch=None)
+    assert hits + misses == 4
+
+
+def test_branch_paths_of_the_current_law_copy_and_of_temporary_and_unkept_branches():
+    reform = {"taxes.income_tax_rate": {"2017-01-01": 0.42}}
+    reformed = TemplateSimulation(situation=ONE_PERSON, reform=reform)
+    read_only = _one_person_simulation(CountryTaxBenefitSystem())
+    read_only.make_read_only()
+    with reformed.count_calculations() as counts:
+        reformed.current_law_simulation().calculate("income_tax", "2017-01")
+        with reformed.temporary_branch("raised") as raised:
+            raised.calculate("income_tax", "2017-02")
+    with read_only.count_calculations() as read_only_counts:
+        # A read-only simulation does not keep the branch in ``branches``.
+        read_only.get_branch("unkept").calculate("income_tax", "2017-01")
+
+    assert _formula_record(counts, "income_tax", "2017-01", "baseline", ["default"])
+    assert _formula_record(counts, "income_tax", "2017-02", "raised", ["default"])
+    assert _formula_record(
+        read_only_counts, "income_tax", "2017-01", "unkept", ["default"]
+    )
+
+
+def test_a_block_on_a_branch_gives_the_path_from_the_outermost_simulation():
+    simulation = _one_person_simulation(CountryTaxBenefitSystem())
+    outer = simulation.get_branch("outer")
+    with outer.count_calculations() as counts:
+        outer.calculate("income_tax", "2017-01")
+        outer.get_branch("inner").calculate("income_tax", "2017-01")
+        # The simulation the branch was made from is not counted.
+        simulation.calculate("income_tax", "2017-01")
+
+    assert _formula_record(counts, "income_tax", "2017-01", "outer", ["default"])
+    assert _formula_record(
+        counts, "income_tax", "2017-01", "inner", ["default", "outer"]
+    )
+    branches = {record["branch"] for record in counts.to_dict()["formulas"]}
+    assert branches == {"outer", "inner"}

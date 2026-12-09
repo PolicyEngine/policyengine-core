@@ -363,6 +363,18 @@ def test_a_parameter_copy_made_anywhere_records_the_size_of_the_copy():
         data={
             "rate": {"values": {"2020-01-01": 0.1, "2021-01-01": 0.2}},
             "thresholds": {"lower": {"values": {"2020-01-01": 100}}},
+            "tax_scale": {
+                "brackets": [
+                    {
+                        "threshold": {"values": {"2020-01-01": 0}},
+                        "rate": {"values": {"2020-01-01": 0.1}},
+                    },
+                    {
+                        "threshold": {"values": {"2020-01-01": 1000}},
+                        "rate": {"values": {"2020-01-01": 0.2, "2021-01-01": 0.25}},
+                    },
+                ]
+            },
         },
     )
 
@@ -370,10 +382,11 @@ def test_a_parameter_copy_made_anywhere_records_the_size_of_the_copy():
         tree.clone()
 
     assert names_with_parent_names(timings) == [("ParameterNode.clone", None)]
+    # Nodes: the root, "thresholds", the scale and its two brackets.
     assert timings.steps[0].counts == {
-        "parameter_nodes": 2,
-        "parameters": 2,
-        "values": 3,
+        "parameter_nodes": 5,
+        "parameters": 6,
+        "values": 8,
     }
 
 
@@ -478,3 +491,27 @@ def test_a_block_that_ends_in_another_context_still_records_its_totals():
 
     assert timings.wall_seconds is not None
     assert timings.cpu_seconds is not None
+
+
+def test_steps_run_while_counting_a_tree_are_not_recorded(system, monkeypatch):
+    count_parameter_tree = _step_timings._count_parameter_tree
+
+    def count_parameter_tree_after_copying_it(root):
+        # Like a country package's ``parameters`` property that copies the
+        # tree when it is read.
+        root.clone()
+        return count_parameter_tree(root)
+
+    cloned_system = system.clone()
+    monkeypatch.setattr(
+        _step_timings, "_count_parameter_tree", count_parameter_tree_after_copying_it
+    )
+    with record_step_timings() as timings:
+        cloned_system.apply_reform_set(REFORM)
+
+    assert names_with_parent_names(timings) == [
+        ("TaxBenefitSystem.apply_reform_set", None)
+    ]
+    assert timings.steps[0].wall_seconds >= 0
+    assert timings.steps[0].cpu_seconds >= 0
+    assert timings.wall_seconds >= 0

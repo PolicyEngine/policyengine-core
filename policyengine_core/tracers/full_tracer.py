@@ -154,7 +154,11 @@ class FullTracer:
         return tracers.FlatTrace(self)
 
     def _get_time_in_sec(self) -> float:
-        return time.time_ns() / (10**9)
+        # A monotonic clock, which nothing can set back or forward while a
+        # calculation runs, unlike the calendar clock (``time.time_ns``). It
+        # counts from an arbitrary point, so only differences between its
+        # readings mean anything.
+        return time.perf_counter_ns() / (10**9)
 
     def print_computation_log(self, aggregate=False, max_depth=None):
         self.computation_log.print_log(aggregate, max_depth)

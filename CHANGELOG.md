@@ -1,3 +1,14 @@
+## [3.45.0] - 2026-12-09
+
+### Added
+
+- Added to `get_memory_usage`: `shared_nb_bytes` (memory a holder refers to that an earlier holder's `total_nb_bytes` includes) and `fast_cache_nb_bytes` (memory only the fast cache holds) for each holder (and `shared_nb_bytes` for each in-memory storage), and `by_branch` on simulations, reporting each branch, the current-law copy included, with its memory in the simulation's `total_nb_bytes`.
+
+### Fixed
+
+- `get_memory_usage` on simulations, populations, holders and in-memory storages now reports in `total_nb_bytes` the memory the stored arrays occupy, counting each block of memory once: an array stored for several periods (a year's input divided into months was counted 12 times), the whole array a view keeps in memory, the distinct objects of `object` arrays, and arrays a branch shares with its parent, instead of the first array's size times the number of arrays.
+
+
 ## [3.44.2] - 2026-12-09
 
 ### Fixed

@@ -29,6 +29,12 @@ from typing import (
 import importlib
 
 from policyengine_core import commons, periods, variables
+from policyengine_core._step_timings import (
+    _call_step,
+    _returned_tree,
+    _system_tree,
+    _timed_step,
+)
 from policyengine_core.data_structures.reference import Reference
 from policyengine_core.entities import Entity
 from policyengine_core.errors import (
@@ -173,6 +179,7 @@ class TaxBenefitSystem:
         """
         return situation
 
+    @_timed_step()
     def __init__(self, entities: Sequence[Entity] = None, reform=None) -> None:
         if entities is None:
             entities = self.entities
@@ -212,7 +219,12 @@ class TaxBenefitSystem:
 
         if self.parameters_dir is not None:
             self.load_parameters(self.parameters_dir)
-            self.parameters.add_child("baseline", self.parameters.clone())
+            self.parameters.add_child(
+                "baseline",
+                _call_step(
+                    "ParameterNode.clone", self.parameters.clone, _returned_tree
+                ),
+            )
             if reform:
                 self.apply_reform_set(reform)
             self.parameters = homogenize_parameter_structures(
@@ -226,6 +238,7 @@ class TaxBenefitSystem:
 
         self.add_modelled_policy_metadata()
 
+    @_timed_step(counted_tree=_system_tree)
     def apply_reform_set(self, reform):
         if isinstance(reform, tuple):
             for subreform in reform:
@@ -237,6 +250,7 @@ class TaxBenefitSystem:
                 reform = Reform.from_dict(reform)
             reform.apply(self)
 
+    @_timed_step(counted_tree=_system_tree)
     def add_abolition_parameters(self):
         if self.parameters is None or "gov" not in self.parameters.children:
             return
@@ -332,6 +346,7 @@ class TaxBenefitSystem:
             if other.defined_for == variable.name and other.name != variable.name:
                 other.check_defined_for_variable(variable)
 
+    @_timed_step()
     def _check_defined_for_variables(self) -> None:
         """Check every registered variable's ``defined_for`` variable."""
         for variable in self.variables.values():
@@ -489,6 +504,7 @@ class TaxBenefitSystem:
             )
             raise
 
+    @_timed_step()
     def add_variables_from_directory(self, directory: str) -> None:
         """
         Recursively explores a directory, and adds all OpenFisca variables found there to the tax and benefit system.
@@ -631,6 +647,7 @@ class TaxBenefitSystem:
             self.get_variable(variable_name, period)
         )
 
+    @_timed_step(counted_tree=_system_tree)
     def load_parameters(
         self,
         path_to_yaml_dir: str,
@@ -766,6 +783,7 @@ class TaxBenefitSystem:
                 if variable.entity.key == entity.key
             }
 
+    @_timed_step()
     def clone(self) -> "TaxBenefitSystem":
         new = commons.empty_clone(self)
         new_dict = new.__dict__
@@ -781,7 +799,9 @@ class TaxBenefitSystem:
             ):
                 new_dict[key] = value
 
-        new_dict["parameters"] = self.parameters.clone()
+        new_dict["parameters"] = _call_step(
+            "ParameterNode.clone", self.parameters.clone, _returned_tree
+        )
         new_dict["_parameters_at_instant_cache"] = {}
         new_dict["variables"] = {
             variable_name: variable.clone()
@@ -817,6 +837,7 @@ class TaxBenefitSystem:
 
         run_tests(self, paths, options=dict(verbose=verbose))
 
+    @_timed_step(counted_tree=_system_tree)
     def modify_parameters(
         self, modifier_function: Callable[[ParameterNode], ParameterNode]
     ) -> None:
@@ -859,6 +880,7 @@ class TaxBenefitSystem:
         self._parameters_at_instant_cache = {}
         return self
 
+    @_timed_step()
     def add_modelled_policy_metadata(self):
         """
         Adds metadata to variables that are modelled by PolicyEngine.

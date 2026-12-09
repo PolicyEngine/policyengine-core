@@ -14,6 +14,7 @@ from dateutil.parser import parse
 from datetime import datetime
 from typing import Callable, Optional, Union
 
+from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.parameters.operations.get_parameter import get_parameter
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
@@ -66,6 +67,7 @@ INCREASE_ROUNDING_FUNCTIONS: dict[str, Callable[[Fraction], int]] = {
 }
 
 
+@_timed_step(counted_tree=_returned_tree)
 def uprate_parameters(root: ParameterNode) -> ParameterNode:
     """Uprates parameters according to their metadata.
 

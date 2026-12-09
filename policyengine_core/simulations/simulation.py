@@ -2260,7 +2260,9 @@ class Simulation:
         elif period is None and self.default_calculation_period is not None:
             period = periods.period(self.default_calculation_period)
 
-        counts = self._calculation_counts
+        # ``getattr``: country packages' tests run this body on stand-ins
+        # that do not inherit ``Simulation``'s class attributes.
+        counts = getattr(self, "_calculation_counts", None)
         # Fast path: skip tracer, random seed and all _calculate() machinery for
         # already-computed values. map_to and decode_enums are NOT cached here —
         # they are post-processing steps that vary per call site.
@@ -2486,7 +2488,7 @@ class Simulation:
         """
         if variable_name not in self.tax_benefit_system.variables:
             raise ValueError(f"Variable {variable_name} does not exist.")
-        counts = self._calculation_counts
+        counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
         input_state = self._calculation_start()
         frames = _calculation_frames.get()
         self._set_fallback_cache_status(variable_name, period, uncached=False)
@@ -4078,8 +4080,9 @@ class Simulation:
         if self.trace:
             branch.trace = True
             branch.tracer = self.tracer
-        if self._calculation_counts is not None:
-            branch.__dict__["_calculation_counts"] = self._calculation_counts
+        counts = getattr(self, "_calculation_counts", None)
+        if counts is not None:
+            branch.__dict__["_calculation_counts"] = counts
         return branch
 
     @contextmanager

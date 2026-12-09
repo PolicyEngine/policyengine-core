@@ -4,8 +4,10 @@
 branches (the current-law copy among them, unless the block is opened on a
 branch), and yields a :class:`CalculationCounts`.
 While no block is open, each counted place in a calculation reads one
-attribute that is ``None`` (``Simulation._calculation_counts``) or one module
-attribute that is ``0`` (``open_blocks`` here) and does nothing else. No
+attribute that is ``None`` (``Simulation._calculation_counts``, read with
+``getattr`` and a default, for stand-ins that do not inherit it) or one
+module attribute that is ``0`` (``open_blocks`` here) and does nothing
+else. No
 array is kept: the counts hold numbers only.
 
 Figures are kept per branch path: the branch names from the outermost

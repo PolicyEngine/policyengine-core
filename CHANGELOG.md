@@ -1,3 +1,10 @@
+## [3.44.1] - 2026-12-09
+
+### Changed
+
+- Added `make compare-template-values`, a local command that calculates a fixed set of variables on the country template under a base version of core and the working tree, and lists every value that differs.
+
+
 ## [3.44.0] - 2026-12-09
 
 ### Added

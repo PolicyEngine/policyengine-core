@@ -1,1 +1,0 @@
-Added `make compare-template-values`, a local command that calculates a fixed set of variables on the country template under a base version of core and the working tree, and lists every value that differs.

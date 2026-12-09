@@ -24,6 +24,7 @@ import logging
 from pathlib import Path
 
 from policyengine_core import commons, periods
+from policyengine_core._calculation_counts import CalculationCounts
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import (
@@ -4030,6 +4031,13 @@ class Simulation:
             branch.trace = True
             branch.tracer = self.tracer
         return branch
+
+    @contextmanager
+    def count_calculations(
+        self, peak_memory: bool = False
+    ) -> Iterator[CalculationCounts]:
+        """Not built yet: yields an empty report."""
+        yield CalculationCounts(peak_memory)
 
     @contextmanager
     def temporary_branch(

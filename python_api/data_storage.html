@@ -306,7 +306,16 @@ whatever their number.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get_memory_usage">
 <span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.get_memory_usage" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The memory this storage’s arrays keep in use.</p>
+<p><code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> counts each block of memory once: an array stored
+for several periods, an array shared with the storage this one was
+cloned from, the whole array a view was made from, and each distinct
+object an <code class="docutils literal notranslate"><span class="pre">object</span></code> array refers to (see <code class="docutils literal notranslate"><span class="pre">_memory_usage</span></code>).
+<code class="docutils literal notranslate"><span class="pre">nb_arrays</span></code> is the number of values stored and <code class="docutils literal notranslate"><span class="pre">cell_size</span></code> the
+size of one element of the first. <code class="docutils literal notranslate"><span class="pre">shared_nb_bytes</span></code> is memory
+another storage counted earlier in the same call, so it is zero here;
+a population or simulation counts several storages in one call.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.data_storage.in_memory_storage.InMemoryStorage.has">

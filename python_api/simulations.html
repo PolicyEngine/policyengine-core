@@ -732,7 +732,32 @@ through <code class="docutils literal notranslate"><span class="pre">set_input</
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.get_memory_usage">
 <span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.get_memory_usage" title="Permalink to this definition">#</a></dt>
-<dd><p>Get data about the virtual memory usage of the simulation</p>
+<dd><p>Get data about the memory the simulation and its branches keep in use.</p>
+<p>Each block of memory is counted once, in the <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> of the
+first holder whose values refer to it, in this order: this
+simulation’s holders (population by population, each in the order its
+holders were made), then its fast cache, then each branch in
+<code class="docutils literal notranslate"><span class="pre">branches</span></code>, the same way, branches of a branch after it. Each later
+holder reports the block in <code class="docutils literal notranslate"><span class="pre">shared_nb_bytes</span></code>. So an array a branch
+shares with this simulation is counted here, and a branch’s
+<code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> is the memory it adds. Memory that only the fast
+cache holds for a variable is added to that holder’s
+<code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> and <code class="docutils literal notranslate"><span class="pre">fast_cache_nb_bytes</span></code> (see
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">Holder.get_memory_usage()</span></code>). Values held only on disk are not
+counted.</p>
+<p>Returns <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code>, the memory the values stored in this
+simulation’s and its branches’ holders and fast caches keep in use;
+<code class="docutils literal notranslate"><span class="pre">by_variable</span></code>, each holder’s figures; and <code class="docutils literal notranslate"><span class="pre">by_branch</span></code>, each
+branch’s own result, by branch name. The current-law copy core builds
+is the branch <code class="docutils literal notranslate"><span class="pre">baseline</span></code>. A simulation assigned to <code class="docutils literal notranslate"><span class="pre">baseline</span></code> is
+counted only if it is also registered in <code class="docutils literal notranslate"><span class="pre">branches</span></code>. A simulation
+registered under several names is reported under the first. Not
+counted: values held only on disk, the populations’ own arrays (IDs,
+memberships and roles), current-law values supplied with
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.supply_current_law_values" title="policyengine_core.simulations.simulation.Simulation.supply_current_law_values"><code class="xref py py-meth docutils literal notranslate"><span class="pre">supply_current_law_values()</span></code></a>, and the arrays a tracer keeps.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">variables</span></code>, only those holders are reported, here and in
+every branch, and <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> is the sum of theirs. Each
+holder’s figures are the ones reported without <code class="docutils literal notranslate"><span class="pre">variables</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1805,7 +1830,32 @@ through <code class="docutils literal notranslate"><span class="pre">set_input</
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.get_memory_usage">
 <span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_memory_usage" title="Permalink to this definition">#</a></dt>
-<dd><p>Get data about the virtual memory usage of the simulation</p>
+<dd><p>Get data about the memory the simulation and its branches keep in use.</p>
+<p>Each block of memory is counted once, in the <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> of the
+first holder whose values refer to it, in this order: this
+simulation’s holders (population by population, each in the order its
+holders were made), then its fast cache, then each branch in
+<code class="docutils literal notranslate"><span class="pre">branches</span></code>, the same way, branches of a branch after it. Each later
+holder reports the block in <code class="docutils literal notranslate"><span class="pre">shared_nb_bytes</span></code>. So an array a branch
+shares with this simulation is counted here, and a branch’s
+<code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> is the memory it adds. Memory that only the fast
+cache holds for a variable is added to that holder’s
+<code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> and <code class="docutils literal notranslate"><span class="pre">fast_cache_nb_bytes</span></code> (see
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">Holder.get_memory_usage()</span></code>). Values held only on disk are not
+counted.</p>
+<p>Returns <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code>, the memory the values stored in this
+simulation’s and its branches’ holders and fast caches keep in use;
+<code class="docutils literal notranslate"><span class="pre">by_variable</span></code>, each holder’s figures; and <code class="docutils literal notranslate"><span class="pre">by_branch</span></code>, each
+branch’s own result, by branch name. The current-law copy core builds
+is the branch <code class="docutils literal notranslate"><span class="pre">baseline</span></code>. A simulation assigned to <code class="docutils literal notranslate"><span class="pre">baseline</span></code> is
+counted only if it is also registered in <code class="docutils literal notranslate"><span class="pre">branches</span></code>. A simulation
+registered under several names is reported under the first. Not
+counted: values held only on disk, the populations’ own arrays (IDs,
+memberships and roles), current-law values supplied with
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.supply_current_law_values" title="policyengine_core.simulations.microsimulation.Microsimulation.supply_current_law_values"><code class="xref py py-meth docutils literal notranslate"><span class="pre">supply_current_law_values()</span></code></a>, and the arrays a tracer keeps.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">variables</span></code>, only those holders are reported, here and in
+every branch, and <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> is the sum of theirs. Each
+holder’s figures are the ones reported without <code class="docutils literal notranslate"><span class="pre">variables</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">

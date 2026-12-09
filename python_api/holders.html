@@ -321,10 +321,19 @@ stored, under any branch; that branch may not read some of them.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.get_memory_usage">
 <span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_memory_usage" title="Permalink to this definition">#</a></dt>
-<dd><p>Get data about the virtual memory usage of the holder.</p>
-<p>An array a branch still shares with the simulation it was created
-from (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">Simulation.get_branch()</span></code>) is counted for both, though
-it is held in memory once.</p>
+<dd><p>Get data about the memory the holder’s values keep in use.</p>
+<p><code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> counts each block of memory once: an array stored
+for several periods, the whole array a view was made from, and each
+distinct object an <code class="docutils literal notranslate"><span class="pre">object</span></code> array refers to (see
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">InMemoryStorage.get_memory_usage()</span></code>). It includes
+<code class="docutils literal notranslate"><span class="pre">fast_cache_nb_bytes</span></code>, the memory that only the simulation’s fast
+cache holds for this variable. Values held only on disk are not
+counted.</p>
+<p>Called on its own, the holder counts all the memory its values refer
+to. <code class="xref py py-meth docutils literal notranslate"><span class="pre">Simulation.get_memory_usage()</span></code> and
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">Population.get_memory_usage()</span></code> count memory that several holders
+refer to in the first holder’s <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> only, and in the
+<code class="docutils literal notranslate"><span class="pre">shared_nb_bytes</span></code> of each later one.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Memory usage data</p>
@@ -340,7 +349,9 @@ it is held in memory once.</p>
 <span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'nb_cells_by_array'</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span> <span class="c1"># There are 100 entities (e.g. persons) in our simulation</span>
 <span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'cell_size'</span><span class="p">:</span> <span class="mi">8</span><span class="p">,</span>  <span class="c1"># Each value takes 8B of memory</span>
 <span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'dtype'</span><span class="p">:</span> <span class="n">dtype</span><span class="p">(</span><span class="s1">'float64'</span><span class="p">)</span>  <span class="c1"># Each value is a float 64</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'total_nb_bytes'</span><span class="p">:</span> <span class="mi">10400</span>  <span class="c1"># The holder uses 10.4kB of virtual memory</span>
+<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'total_nb_bytes'</span><span class="p">:</span> <span class="mi">9600</span>  <span class="c1"># 12 distinct arrays of 800B; an array stored for several periods counts once</span>
+<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'shared_nb_bytes'</span><span class="p">:</span> <span class="mi">0</span>  <span class="c1"># No memory it refers to was counted for another holder</span>
+<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'fast_cache_nb_bytes'</span><span class="p">:</span> <span class="mi">0</span>  <span class="c1"># The fast cache holds nothing beyond the stored arrays</span>
 <span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'nb_requests'</span><span class="p">:</span> <span class="mi">24</span>  <span class="c1"># The variable has been computed 24 times</span>
 <span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'nb_requests_by_array'</span><span class="p">:</span> <span class="mi">2</span>  <span class="c1"># Each array stored has been on average requested twice</span>
 <span class="gp">&gt;&gt;&gt; </span>   <span class="p">}</span>

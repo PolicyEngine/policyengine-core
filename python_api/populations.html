@@ -318,7 +318,17 @@ read must copy it first.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.get_memory_usage">
 <span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.populations.population.Population.get_memory_usage" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<dd><p>The memory the population’s holders keep in use, by variable.</p>
+<p>Each block of memory is counted once, in the <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> of
+the first holder (in the order the holders were made) whose values
+refer to it; each later one reports it in <code class="docutils literal notranslate"><span class="pre">shared_nb_bytes</span></code>. Then
+the simulation’s fast cache: memory that only it holds for a
+variable is added to that holder’s <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> and
+<code class="docutils literal notranslate"><span class="pre">fast_cache_nb_bytes</span></code> (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">Holder.get_memory_usage()</span></code>).</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">variables</span></code>, only those holders are reported, and
+<code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> is the sum of theirs. Each holder’s figures are the
+ones reported without <code class="docutils literal notranslate"><span class="pre">variables</span></code>.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.get_rank">

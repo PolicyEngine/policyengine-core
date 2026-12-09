@@ -1,1 +1,1 @@
-The aggregated performance table adds up each variable's calculations in each branch again, in separate `name` and `branch` columns, counting a calculation enclosed by another calculation of the same variable once in `calculation_time`, and tracer timings use a monotonic clock (`time.perf_counter_ns`) instead of the calendar clock.
+The aggregated performance table adds up each variable's calculations in each branch again, counting time spent inside another calculation of the same variable and branch once, and tracer timings use a monotonic clock.

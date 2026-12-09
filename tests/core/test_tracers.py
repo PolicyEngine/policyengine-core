@@ -277,12 +277,12 @@ def test_calculation_time():
 
 
 def test_calculation_time_ignores_the_calendar_clock_being_set_back(monkeypatch):
-    # Each read of the calendar clock returns a time one hour earlier than the
-    # read before, as if the system clock were set back during the calculation.
-    calendar_clock_readings = itertools.count(
-        start=2_000_000_000 * 10**9, step=-3600 * 10**9
-    )
-    monkeypatch.setattr(time, "time_ns", lambda: next(calendar_clock_readings))
+    # Each read of the calendar clock, in seconds or in nanoseconds, returns a
+    # time one hour earlier than the read before, as if the system clock were
+    # set back during the calculation.
+    calendar_clock_seconds = itertools.count(start=2_000_000_000, step=-3600)
+    monkeypatch.setattr(time, "time", lambda: float(next(calendar_clock_seconds)))
+    monkeypatch.setattr(time, "time_ns", lambda: next(calendar_clock_seconds) * 10**9)
 
     tracer = FullTracer()
     tracer.record_calculation_start("a", 2019)
@@ -430,6 +430,7 @@ def test_aggregate_calculation_times_keeps_branches_apart():
     # a<2019> in the higher_earnings branch runs inside a<2019> in the default
     # branch, but it is another branch's calculation, so its row counts its
     # time too.
+    assert list(aggregated_times) == [("a", "default"), ("a", "higher_earnings")]
     assert aggregated_times == {
         ("a", "default"): {
             "calculation_count": 1,
@@ -505,6 +506,28 @@ def test_aggregate_calculation_times_counts_enclosed_calculations_once(
         "avg_calculation_time": 30,
         "avg_formula_time": 20,
     }
+
+
+def test_aggregate_calculation_times_counts_a_calculation_inside_a_dropped_repeat():
+    tracer = FullTracer()
+    # a<2020> is calculated without reading a<2019>. After its stored value is
+    # deleted, it is calculated again, and this second calculation reads
+    # a<2019> for the first time. The flat trace keeps the first a<2020>, so
+    # a<2019> is not inside a calculation the flat trace keeps.
+    _record_calculation(tracer, "a", 2020, 0, 10, "default")
+    tracer._enter_calculation("a", 2020)
+    tracer._record_start_time(100)
+    _record_calculation(tracer, "a", 2019, 110, 140, "default")
+    tracer._record_end_time(150)
+    tracer._exit_calculation()
+
+    aggregated_times = tracer.performance_log.aggregate_calculation_times(
+        tracer.get_flat_trace()
+    )
+
+    assert list(aggregated_times) == [("a", "default")]
+    assert aggregated_times[("a", "default")]["calculation_count"] == 2
+    assert aggregated_times[("a", "default")]["calculation_time"] == 10 + 30
 
 
 def test_aggregate_calculation_times_of_part_of_the_flat_trace(

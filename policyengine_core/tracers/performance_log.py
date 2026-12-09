@@ -78,9 +78,11 @@ class PerformanceLog:
         entry per ``(variable name, branch name)``, sorted by variable name
         and then branch name, with:
 
-        - ``calculation_count``: how many of the variable's periods were
-          calculated in that branch. A request answered from the cache is not
-          a calculation of its own.
+        - ``calculation_count``: how many of the variable's periods
+          ``flat_trace`` holds for that branch. The flat trace describes each
+          period's first request, which may also read an input or a value
+          stored before tracing started; a repeated request is not counted
+          again.
         - ``formula_time``: the total ``formula_time`` of those calculations.
         - ``calculation_time``: the total ``calculation_time`` of those
           calculations that no other calculation of the same variable in the

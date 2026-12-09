@@ -39,6 +39,8 @@ class TraceNode:
     children: typing.List[TraceNode] = dataclasses.field(default_factory=list)
     parameters: typing.List[TraceNode] = dataclasses.field(default_factory=list)
     value: typing.Optional[Array] = None
+    # Readings of the tracer's monotonic clock, in seconds from an arbitrary
+    # starting point: only differences between them mean anything.
     start: float = 0
     end: float = 0
     # Whether this calculation ran the variable's formula, or its ``adds`` and

@@ -6,6 +6,11 @@ import pandas as pd
 from numpy.typing import ArrayLike
 
 from policyengine_core import projectors
+from policyengine_core.data_storage._memory_usage import (
+    _add_fast_cache_bytes,
+    _ByteCounter,
+    _fast_cache_arrays,
+)
 from policyengine_core.entities import Entity, Role
 from policyengine_core.holders import Holder
 from policyengine_core.periods.period_ import Period
@@ -254,18 +259,45 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         return holder
 
     def get_memory_usage(self, variables: List[str] = None):
-        holders_memory_usage = {
-            variable_name: holder.get_memory_usage()
-            for variable_name, holder in self._holders.items()
-            if variables is None or variable_name in variables
-        }
+        """The memory the population's holders keep in use, by variable.
 
-        total_memory_usage = sum(
-            holder_memory_usage["total_nb_bytes"]
-            for holder_memory_usage in holders_memory_usage.values()
+        Each block of memory is counted once, in the ``total_nb_bytes`` of
+        the first holder (in the order the holders were made) whose values
+        refer to it; each later one reports it in ``shared_nb_bytes``. Then
+        the simulation's fast cache: memory that only it holds for a
+        variable is added to that holder's ``total_nb_bytes`` and
+        ``fast_cache_nb_bytes`` (see :meth:`Holder.get_memory_usage`).
+
+        With ``variables``, only those holders are reported, and
+        ``total_nb_bytes`` is the sum of theirs. Each holder's figures are the
+        ones reported without ``variables``.
+        """
+        counter = _ByteCounter()
+        by_variable = self._memory_usage(counter)
+        for variable_name, arrays in _fast_cache_arrays(
+            self.simulation, by_variable
+        ).items():
+            _add_fast_cache_bytes(by_variable[variable_name], counter, arrays)
+        if variables is not None:
+            by_variable = {
+                variable_name: usage
+                for variable_name, usage in by_variable.items()
+                if variable_name in variables
+            }
+        return dict(
+            total_nb_bytes=sum(
+                usage["total_nb_bytes"] for usage in by_variable.values()
+            ),
+            by_variable=by_variable,
         )
 
-        return dict(total_nb_bytes=total_memory_usage, by_variable=holders_memory_usage)
+    def _memory_usage(self, counter: _ByteCounter) -> dict:
+        """Each holder's stored values' memory usage, by variable, counted
+        with ``counter`` (see :meth:`Holder._memory_usage`)."""
+        return {
+            variable_name: holder._memory_usage(counter)
+            for variable_name, holder in self._holders.items()
+        }
 
     @projectors.projectable
     def has_role(self, role: Role) -> ArrayLike:

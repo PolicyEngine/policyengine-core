@@ -29,12 +29,7 @@ from typing import (
 import importlib
 
 from policyengine_core import commons, periods, variables
-from policyengine_core._step_timings import (
-    _call_step,
-    _returned_tree,
-    _system_tree,
-    _timed_step,
-)
+from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
 from policyengine_core.entities import Entity
 from policyengine_core.errors import (
@@ -219,12 +214,7 @@ class TaxBenefitSystem:
 
         if self.parameters_dir is not None:
             self.load_parameters(self.parameters_dir)
-            self.parameters.add_child(
-                "baseline",
-                _call_step(
-                    "ParameterNode.clone", self.parameters.clone, _returned_tree
-                ),
-            )
+            self.parameters.add_child("baseline", self.parameters.clone())
             if reform:
                 self.apply_reform_set(reform)
             self.parameters = homogenize_parameter_structures(
@@ -524,6 +514,7 @@ class TaxBenefitSystem:
         for subdirectory in subdirectories:
             self.add_variables_from_directory(subdirectory)
 
+    @_timed_step()
     def add_variables(self, *variables: Type[Variable]) -> None:
         """
         Adds OpenFisca Variable classes to the `TaxBenefitSystem`.
@@ -799,9 +790,7 @@ class TaxBenefitSystem:
             ):
                 new_dict[key] = value
 
-        new_dict["parameters"] = _call_step(
-            "ParameterNode.clone", self.parameters.clone, _returned_tree
-        )
+        new_dict["parameters"] = self.parameters.clone()
         new_dict["_parameters_at_instant_cache"] = {}
         new_dict["variables"] = {
             variable_name: variable.clone()

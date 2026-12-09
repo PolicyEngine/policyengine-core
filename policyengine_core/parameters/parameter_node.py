@@ -5,6 +5,7 @@ import typing
 from typing import Iterable, List, Type, Union
 
 from policyengine_core import commons, parameters, tools
+from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
 from policyengine_core.tracers import TracingParameterNodeAtInstant
@@ -383,6 +384,7 @@ class ParameterNode(AtInstantLike):
             yield child
             yield from child.get_descendants()
 
+    @_timed_step(counted_tree=_returned_tree)
     def clone(self) -> "ParameterNode":
         """Copy this node and everything below it.
 

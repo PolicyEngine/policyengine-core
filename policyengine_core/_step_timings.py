@@ -5,27 +5,30 @@ records how long each step below takes, wherever it is called from, so the
 steps a country package's own constructor calls are recorded too:
 
 - the steps of ``TaxBenefitSystem.__init__``: loading variables from a
-  directory, checking ``defined_for``, loading parameters, copying them for
-  the baseline, applying a reform, the parameter operations, adding abolition
-  parameters and reading modelled-policy metadata;
-- the parameter operations, wherever they run:
-  ``homogenize_parameter_structures``, ``propagate_parameter_metadata``,
-  ``interpolate_parameters`` and ``uprate_parameters``;
-- reform derivation: ``Reform.__init__`` (its copy of the parameters and its
-  ``apply``), the deep copy in ``Reform.modify_parameters``,
+  directory, checking ``defined_for``, loading parameters, applying a reform,
+  the parameter operations, adding abolition parameters and reading
+  modelled-policy metadata;
+- ``TaxBenefitSystem.add_variables``;
+- each copy of a parameter tree (``ParameterNode.clone``), such as the
+  baseline copy a system keeps;
+- the parameter operations ``homogenize_parameter_structures``,
+  ``propagate_parameter_metadata``, ``interpolate_parameters`` and
+  ``uprate_parameters``;
+- reform derivation: ``Reform.__init__`` and the reform's ``apply`` it calls,
+  ``Reform.modify_parameters`` and its deep copy of the baseline parameters,
   ``TaxBenefitSystem.modify_parameters``, ``TaxBenefitSystem.apply_reform_set``
   and ``TaxBenefitSystem.clone``;
-- the system a ``Simulation`` builds for a reform, and the current-law copy a
-  reform simulation builds when it first needs one.
+- the system a ``Simulation`` builds when it is given no system, and the
+  current-law copy a reform simulation builds when it first needs one.
 
 A step that produces a parameter tree also records the tree's size after the
 step. Counting walks the whole tree, so it runs after the step's clocks stop,
-and its time is left out of the steps that enclose it and of the block's
-total.
+and its time is left out of every step and block it ran inside.
 
-Outside a block, each timed step costs one context-variable read. Steps are
-recorded in the thread (and asynchronous task context) that opened the block;
-a block's record is not safe to share between threads.
+Outside a block, each timed step costs one context-variable read. A block
+records the steps run in the thread that opened it, while it is open: steps
+run in other threads, or after the block ends in a context copied inside it,
+are not recorded.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import functools
+import threading
 import time
 from dataclasses import asdict, dataclass
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, TypeVar
@@ -64,7 +68,8 @@ class StepTiming:
             after the step: ``parameter_nodes`` (every item that holds other
             items, the top of the tree included: nodes, scales and scale
             brackets), ``parameters`` and ``values`` (the parameters' dated
-            values). None for other steps, and for a step that raised.
+            values). None for other steps, for a step that raised, and for a
+            tree that could not be counted.
     """
 
     index: int
@@ -157,6 +162,11 @@ class _Recorder:
 
     def __init__(self, timings: StepTimings) -> None:
         self.timings = timings
+        # The block records only the steps of the thread that opened it, and
+        # none after it closes, though contexts copied inside it still hold
+        # this recorder.
+        self.thread_id = threading.get_ident()
+        self.closed = False
         self.open_steps: List[_OpenStep] = []
         self.excluded_wall = 0.0
         self.excluded_cpu = 0.0
@@ -186,8 +196,8 @@ class _Recorder:
         completed: bool,
         counts: Optional[Dict[str, int]],
     ) -> None:
-        # Steps end in the reverse order they began, unless the block's
-        # record is shared with another thread.
+        # One thread's steps end in the reverse order they began; remove()
+        # keeps the record whole should one not.
         if self.open_steps and self.open_steps[-1] is step:
             self.open_steps.pop()
         else:
@@ -212,6 +222,7 @@ class _Recorder:
         self.timings.counting_wall_seconds += wall_seconds
 
     def finish(self) -> None:
+        self.closed = True
         self.timings.wall_seconds = (
             time.perf_counter() - self.wall_start - self.excluded_wall
         )
@@ -265,8 +276,14 @@ def _run_step(
     recorders = _active_recorders.get()
     if not recorders:
         return function(*arguments, **keyword_arguments)
+    thread_id = threading.get_ident()
+    active_recorders = [
+        recorder
+        for recorder in recorders
+        if recorder.thread_id == thread_id and not recorder.closed
+    ]
     opened = []
-    for recorder in recorders:
+    for recorder in active_recorders:
         step = recorder.begin(name)
         if step is not None:
             opened.append((recorder, step))
@@ -289,7 +306,11 @@ def _run_step(
     cpu_end = time.process_time()
     counts = None
     if counted_tree is not None:
-        counts = _count_parameter_tree(counted_tree(arguments, result))
+        try:
+            counts = _count_parameter_tree(counted_tree(arguments, result))
+        except Exception:
+            # The step itself completed; only its size is unknown.
+            counts = None
     counting_wall = time.perf_counter() - wall_end
     counting_cpu = time.process_time() - cpu_end
     for recorder, step in reversed(opened):
@@ -300,7 +321,10 @@ def _run_step(
             completed=True,
             counts=None if counts is None else dict(counts),
         )
-        if counted_tree is not None:
+    if counted_tree is not None:
+        # Every active block ran the counting inside its open steps, including
+        # a block that took this call for a call of the step it has open.
+        for recorder in active_recorders:
             recorder.exclude(counting_wall, counting_cpu)
     return result
 
@@ -337,10 +361,9 @@ def _call_step(
 ) -> Any:
     """Call ``function`` with no arguments, timed as a step named ``name``.
 
-    For a call that is a step where it is made, such as a copy of the
-    parameter tree, when timing every call of the function would record steps
-    that are not wanted (``ParameterNode.clone`` calls itself for each
-    child).
+    For a call that is a step only where core makes it: a reform's own
+    ``apply``, which a country package defines, and the deep copy in
+    ``Reform.modify_parameters``.
     """
     return _run_step(name, function, (), {}, counted_tree)
 
@@ -356,7 +379,8 @@ def record_step_timings() -> Iterator[StepTimings]:
             system = CountryTaxBenefitSystem()
         print(timings.to_dict())
 
-    Blocks may be nested: each records the steps run inside it.
+    Blocks may be nested: each records the steps run inside it, in the
+    thread that opened it.
     """
     timings = StepTimings()
     recorder = _Recorder(timings)
@@ -364,5 +388,16 @@ def record_step_timings() -> Iterator[StepTimings]:
     try:
         yield timings
     finally:
-        _active_recorders.reset(token)
         recorder.finish()
+        try:
+            _active_recorders.reset(token)
+        except ValueError:
+            # The block ended in a context other than the one that opened it,
+            # such as an asynchronous generator closed by the event loop.
+            _active_recorders.set(
+                tuple(
+                    active_recorder
+                    for active_recorder in _active_recorders.get()
+                    if active_recorder is not recorder
+                )
+            )

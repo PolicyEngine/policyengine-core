@@ -136,9 +136,7 @@ class Reform(TaxBenefitSystem):
         # deep-copying, but plenty of reforms mutate ``self.parameters``
         # directly (bug C4).
         if baseline.parameters is not None:
-            self.parameters = _call_step(
-                "ParameterNode.clone", baseline.parameters.clone, _returned_tree
-            )
+            self.parameters = baseline.parameters.clone()
         else:
             self.parameters = None
         # Use a fresh at-instant cache so reform mutations aren't shadowed

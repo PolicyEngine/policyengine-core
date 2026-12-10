@@ -103,9 +103,9 @@ invocation = "ruff format --check"
 [[rule]]
 id = "core.quality.tests-pass"
 category = "quality"
-statement = "The country template's YAML tests and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, since the job installs no country package."
+statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
 rationale = "docs/engineering/skills/testing.md#commands"
-scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml"]
+scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml", "policyengine_core/country_template/tests/*.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
@@ -196,7 +196,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.process.changelog-fragment"
 category = "process"
-statement = "Every pull request adds a changelog fragment to changelog.d/, a file named after its branch and its type, such as my-branch.fixed.md, with a type of breaking, added, changed, fixed or removed; the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep."
+statement = "Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep."
 rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
 scope = ["changelog.d/.gitkeep"]
 tier = "mechanical"

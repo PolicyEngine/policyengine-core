@@ -66,7 +66,8 @@ read, so the tool assumes no repository's layout. Every key is required.
 | `packages` | Globs of the package directories, each holding a `pyproject.toml`; `.` is the repository root. The Pyright coverage check requires a Pyright rule for each. |
 | `file_exception_directories` | Directory names under which a Ruff per-file ignore may switch rules off (see [File-level exceptions](#file-level-exceptions)). |
 
-The registry check itself checks that `pr_workflow` exists, that every
+The registry check itself checks that every rule id starts with
+`rule_prefix` and a dot, that `pr_workflow` exists, that every
 `script_directories` entry is a directory and that every `packages` pattern
 matches a package, and reads `file_exception_directories` for each Ruff
 `per-file-ignore` rule. The other checks that read these settings run only

@@ -57,7 +57,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 - `core.quality.ruff-format`: All Python is formatted with ruff format. (blocking: ruff format)
 - `core.quality.ruff-lint`: All Python passes ruff check with Ruff's E and F rules selected, except the codes that pyproject.toml's [tool.ruff.lint] ignore lists. (blocking: ruff check (E, F))
 - `core.quality.rules-tool-tests-pass`: The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library. (blocking: CI job `rules`)
-- `core.quality.tests-pass`: The country template's YAML tests and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, since the job installs no country package. (blocking: CI job `Test`)
+- `core.quality.tests-pass`: The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1. (blocking: CI job `Test`)
 
 ### CI workflows and scripts
 
@@ -66,7 +66,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 ### Process and repository hygiene
 
 - `core.agents.adapters-point-to-agents-md`: CLAUDE.md only points to AGENTS.md; guidance and rules are written in AGENTS.md alone. (blocking: quality guard `rules-registry`)
-- `core.process.changelog-fragment`: Every pull request adds a changelog fragment to changelog.d/, a file named after its branch and its type, such as my-branch.fixed.md, with a type of breaking, added, changed, fixed or removed; the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep. (blocking: CI job `check-changelog`)
+- `core.process.changelog-fragment`: Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep. (blocking: CI job `check-changelog`)
 - `core.process.rules-registry`: Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current. (blocking: quality guard `rules-registry`)
 
 ### Distributions and releases

@@ -510,6 +510,9 @@ class Holder:
         """
         if self.variable.is_neutralized:
             return self.default_array()
+        recorder = getattr(self.simulation, "_dependency_recorder", None)
+        if recorder is not None:
+            recorder._note_stored_read(self, period, branch_name)
         value = self._get_array_from_storage(period, branch_name)
         if value is not None:
             return value
@@ -627,6 +630,9 @@ class Holder:
         ``_readable_branches``). Without it, list the period of every value
         stored, under any branch; that branch may not read some of them.
         """
+        recorder = getattr(self.simulation, "_dependency_recorder", None)
+        if recorder is not None:
+            recorder._note_known_periods_read(self)
         if branch_name is not None:
             readable = set(self._readable_branches(branch_name))
             return list(
@@ -845,6 +851,8 @@ class Holder:
                     "A period must be specified to set values, except for variables with periods.ETERNITY as as period_definition."
                 )
 
+        recorder = getattr(simulation, "_dependency_recorder", None)
+        previous = None if recorder is None else self._stored_value(period, branch_name)
         should_store_on_disk = (
             self._on_disk_storable
             and self._memory_storage.get(period, branch_name) is None
@@ -906,6 +914,18 @@ class Holder:
             simulation._user_input_keys.add(
                 (self.variable.name, branch_name, stored_period)
             )
+        if recorder is not None:
+            recorder._note_value_stored(
+                self, period, branch_name, value, previous, is_input
+            )
+
+    def _stored_value(self, period: Period, branch_name: str) -> Optional[ArrayLike]:
+        """The value stored for ``period`` under ``branch_name`` itself, in
+        memory or on disk, or ``None``."""
+        value = self._memory_storage.get(period, branch_name)
+        if value is None and self._disk_storage is not None:
+            value = self._disk_storage.get(period, branch_name)
+        return value
 
     def put_in_cache(
         self,
@@ -957,6 +977,9 @@ class Holder:
         simulation._get_store_history().record_store(
             variable.name, period, sequence_number
         )
+        recorder = getattr(simulation, "_dependency_recorder", None)
+        if recorder is not None:
+            recorder._note_store(self, period)
 
     def default_array(self) -> ArrayLike:
         """
@@ -1021,6 +1044,9 @@ class Holder:
         One pass over the stored keys: for each period, the key ``get_array``
         reads first (the branch before its ancestors, memory before disk).
         """
+        recorder = getattr(self.simulation, "_dependency_recorder", None)
+        if recorder is not None:
+            recorder._note_known_periods_read(self)
         rank = {
             name: index
             for index, name in enumerate(self._readable_branches(branch_name))

@@ -163,6 +163,48 @@ which belongs to the simulation the branch was made from. A second block on a
 simulation already counted raises `RuntimeError`. The method's docstring
 defines each figure.
 
+### Recording what each stored value was calculated from
+
+`Simulation.record_dependencies()` records, for the length of a `with` block,
+what each value the simulation and its branches store was calculated from,
+without keeping any array:
+
+```python
+with simulation.record_dependencies() as recorder:
+    simulation.calculate("income_tax", "2017-01")
+record = recorder.record()
+record.save("dependencies.json.gz")
+```
+
+`record.keys` maps each value stored during the block to a `KeyRecord`. A key
+(`DependencyKey`) is the branch path of the simulation that stored the value
+(the names from the outermost simulation down, such as `("default",)` or
+`("default", "baseline", "itemizing")`), the variable and the period storage
+keys the value under. Each `KeyRecord` lists the keys the value read (the
+calculations its formula asked for, stored values read directly, values read
+from the simulations its own was branched from, and inputs), the parameter
+paths read, the variables whose known periods it listed, the inputs its
+formula set on branches, the declared current-law calls its formula made
+(`flagged`), the store-history records written while it was calculated
+(`store_marks`), and whether it is an input, was stored twice with different
+arrays, or had a formula that built or calculated a simulation not recorded
+with it. `record.branch_creations` counts how many times each branch path was
+made, and `record.system_changes` lists the branch paths whose tax-benefit
+system a formula replaced. `record.dependents()` gives, for each key, the
+recorded keys that read it. `DependencyRecord.load` reads a saved record
+back; it refuses a record of another format version.
+
+A read inside `order_only_check()` (from `policyengine_core.simulations`) is
+recorded as deciding only the order of calculations, not as something the
+value depends on: use it for checks such as whether a value has been
+calculated yet.
+
+The recorder is the tracer of each recorded simulation during the block, so
+each simulation is traced then, and assigning `trace` keeps the recorder.
+Afterwards each simulation has the `trace` and tracer it had before. A second
+block on a simulation already recorded raises `RuntimeError`. The recorder
+assumes calculations run in one thread at a time.
+
 ## Microsimulation
 
 ```{eval-rst}

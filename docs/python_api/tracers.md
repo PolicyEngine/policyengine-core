@@ -11,6 +11,14 @@ The `policyengine_core.tracers` module contains classes used to represent tracer
     :show-inheritance:
 ```
 
+## DependencyRecorder
+
+```{eval-rst}
+.. autoclass:: policyengine_core.tracers.dependency_recorder.DependencyRecorder
+    :members: record
+    :show-inheritance:
+```
+
 ## FlatTrace
 
 ```{eval-rst}

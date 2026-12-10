@@ -548,6 +548,9 @@ def test_store_history_marks_recorded(monkeypatch):
     )
     simulation = _simulation(system)
     simulation.set_input("uprated_rent", "2021", np.array([100.0, 200.0]))
+    # Setting inputs marks the system's data modified, which turns
+    # macro-cache reads off.
+    simulation.tax_benefit_system.data_modified = False
 
     class CachedIncomeTax:
         def __init__(self, tax_benefit_system):

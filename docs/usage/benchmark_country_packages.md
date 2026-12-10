@@ -123,8 +123,9 @@ failure), and 4 when the command itself failed.
 
 ## Run time
 
-Each measurement imports the country package again: about 20 to 40 seconds
-for policyengine-us. With five stages, two sides and five repeats, that is 60
-processes, so a full run takes about half an hour; choose fewer `--stages` or
-`--repeats` for a quicker look. The population sample loads the full dataset
-once per side, which needs several gigabytes of memory for policyengine-us.
+Each measurement imports the country package again: about 15 seconds for
+policyengine-us on a recent laptop. With five stages, two sides and five
+repeats, plus one counted run per stage and side, that is 60 processes, so a
+run with the defaults takes about 20 minutes for policyengine-us; choose fewer
+`--stages` or `--repeats` for a quicker look. Choosing the population sample
+loads the package's full dataset once per side.

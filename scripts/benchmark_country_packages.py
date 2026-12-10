@@ -592,7 +592,13 @@ def describe_environment(country_package: str) -> dict:
 
     top_level = country_package.split(".")[0]
     distributions = ["policyengine-core"]
-    for name in metadata.packages_distributions().get(top_level, []):
+    # An editable install lists no files, so its module maps to no
+    # distribution; its distribution is then usually the module's name with
+    # hyphens (policyengine_us is policyengine-us).
+    names = metadata.packages_distributions().get(top_level) or [
+        top_level.replace("_", "-")
+    ]
+    for name in names:
         if name not in distributions:
             distributions.append(name)
     distributions += ["numpy", "pandas"]
@@ -859,6 +865,10 @@ def _format_count(value) -> str:
     return f"{value:,}"
 
 
+def _times(count) -> str:
+    return "once" if count == 1 else f"{count} times"
+
+
 def render_report(report: dict) -> str:
     """The Markdown report."""
     package = report["country_package"]
@@ -866,7 +876,7 @@ def render_report(report: dict) -> str:
     lines = [
         f"# Benchmark of {package}: baseline and candidate",
         "",
-        f"Each stage ran {report.get('repeats')} times on each side, each time "
+        f"Each stage ran {_times(report.get('repeats'))} on each side, each time "
         "in a new process, alternating which side went first. Figures are the "
         "median, with the minimum in brackets. Peak memory is the process's "
         "highest resident memory since it started, so for every stage after "

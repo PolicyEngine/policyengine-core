@@ -283,6 +283,22 @@ def test_a_dataset_named_by_a_relative_file_path_is_found_from_any_folder(
     assert benchmark.build_plan(TEMPLATE, dataset=remote)["dataset"] == remote
 
 
+def test_a_symbolic_link_to_a_dataset_keeps_its_own_name(
+    benchmark, tmp_path, monkeypatch
+):
+    # Hugging Face's cache holds each file as a link named like the file,
+    # pointing at a blob without a suffix; country packages choose how to
+    # read a dataset file by its suffix.
+    blob = tmp_path / "blobs" / "9b65fcc2"
+    blob.parent.mkdir()
+    blob.write_bytes(b"")
+    (tmp_path / "data.h5").symlink_to(blob)
+    monkeypatch.chdir(tmp_path)
+    plan = benchmark.build_plan(TEMPLATE, dataset="data.h5")
+    assert Path(plan["dataset"]).is_absolute()
+    assert Path(plan["dataset"]).name == "data.h5"
+
+
 # Measuring one stage
 
 

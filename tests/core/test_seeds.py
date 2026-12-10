@@ -14,10 +14,14 @@ Results are identical to a full reform run.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import functools
+import gc
 import importlib
 import json
+import warnings
+import weakref
 
 import h5py
 import numpy as np
@@ -113,6 +117,17 @@ class seed_contribution_label(Variable):
     def formula(person, period, parameters):
         hundreds = person("seed_contribution_hundreds", period)
         return np.array([f"hundreds-{number}" for number in hundreds], dtype=object)
+
+
+class seed_contribution_code(Variable):
+    label = "A code for the year's contribution, holding a NUL character"
+    value_type = str
+    entity = Person
+    definition_period = YEAR
+
+    def formula(person, period, parameters):
+        hundreds = person("seed_contribution_hundreds", period)
+        return np.array([f"code\x00{number}" for number in hundreds], dtype=object)
 
 
 class seed_contribution_due(Variable):
@@ -321,6 +336,7 @@ SEED_VARIABLES = (
     seed_yearly_contribution,
     seed_contribution_hundreds,
     seed_contribution_label,
+    seed_contribution_code,
     seed_contribution_due,
     seed_has_contribution,
     seed_contribution_band,
@@ -447,6 +463,24 @@ def _assert_identical(actual, expected, label=""):
         assert actual.tobytes() == expected.tobytes(), label
 
 
+def _with_key_record(recorded, key, **changes):
+    """``recorded`` with ``changes`` made to the record of ``key`` (records are
+    frozen, so a new record and new seeds)."""
+    seeds_module = _seeds_module()
+    record = recorded.record
+    keys = dict(record.keys)
+    keys[key] = dataclasses.replace(keys[key], **changes)
+    return seeds_module.Seeds(
+        recorded.arrays,
+        dataclasses.replace(record, keys=keys),
+        entity_ids=recorded.entity_ids,
+        memberships=recorded.memberships,
+        parameter_tree_digest=recorded.parameter_tree_digest,
+        enum_members=recorded.enum_members,
+        input_keys=recorded.input_keys,
+    )
+
+
 def _stored_values(simulation):
     """Every value the simulation and its registered branches store under their own name."""
     values = {}
@@ -492,9 +526,10 @@ def _synthetic_seeds():
             ["2022-01-31", "2023-02-28", "1999-12-31"], dtype="datetime64[D]"
         ),
     }
-    key_record = record_module.KeyRecord()
-    key_record.reads.add(_key("bool_values", MONTH_PERIOD))
-    key_record.parameter_paths.add("taxes.income_tax_rate")
+    key_record = record_module.KeyRecord(
+        reads=(_key("bool_values", MONTH_PERIOD),),
+        parameter_paths=("taxes.income_tax_rate",),
+    )
     record = record_module.DependencyRecord(
         {_key("float32_values", MONTH_PERIOD): key_record}
     )
@@ -837,7 +872,6 @@ def test_flagged_changed_recalculates_readers():
 
 
 def test_comparison_in_progress_calculates_by_formula():
-    seeds_module = _seeds_module()
     recorded, _ = _recorded(
         outputs=(("seed_reads_flagged_reads_doubled", MONTH_PERIOD),)
     )
@@ -847,15 +881,10 @@ def test_comparison_in_progress_calculates_by_formula():
     # value that reads it. Looking up the flagged value's reader starts the
     # flagged value's comparison, whose formula looks the doubled
     # contribution up while that comparison runs.
-    recorded.record.keys[doubled_key].reads.add(flagged_key)
-    seeds = seeds_module.Seeds(
-        recorded.arrays,
-        recorded.record,
-        entity_ids=recorded.entity_ids,
-        memberships=recorded.memberships,
-        parameter_tree_digest=recorded.parameter_tree_digest,
-        enum_members=recorded.enum_members,
-        input_keys=recorded.input_keys,
+    seeds = _with_key_record(
+        recorded,
+        doubled_key,
+        reads=recorded.record.keys[doubled_key].reads + (flagged_key,),
     )
     simulation, _ = _seeded(seeds)
     with simulation.count_calculations() as counts:
@@ -909,3 +938,142 @@ def test_an_eternal_value_is_seeded_whatever_period_is_asked():
         value = simulation.calculate("seed_person_position", MONTH_PERIOD)
     assert _formula_runs(counts, "seed_person_position") == 0
     np.testing.assert_array_equal(value, [0, 1, 2])
+
+
+# Found in review round 1.
+
+
+def test_core_methods_run_without_the_seeding_attributes(monkeypatch):
+    """policyengine-us's tests run core's method bodies on a simulation class
+    of their own, which has none of the attributes seeds add."""
+    _seeds_module()
+    from policyengine_core.simulations import simulation as simulation_module
+
+    for name in ("_seed_source", "_non_writable_stores", "_drop_seeds"):
+        monkeypatch.delattr(simulation_module.Simulation, name, raising=False)
+    simulation = _simulation()
+    simulation.set_input("salary", MONTH_PERIOD, [4000.0, 2500.0, 500.0])
+    simulation.calculate("seed_prerequisite_output", MONTH_PERIOD)
+    branch = simulation.get_branch("seed_other")
+    branch.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    simulation.clone()
+    simulation.delete_arrays("salary", MONTH_PERIOD)
+    simulation.apply_reform(NeutralizeBasicIncome)
+
+
+@pytest.mark.parametrize("rebuilt", [False, True])
+def test_attach_after_the_current_law_copy_was_made(rebuilt):
+    """policyengine-us's constructors read ``baseline``, which makes the
+    current-law copy, and then make it again with ``get_branch``."""
+    seeds, _ = _recorded()
+    simulation = _simulation()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        copy = simulation.baseline
+    if rebuilt:
+        simulation.branches.pop("baseline")
+        simulation.baseline = None
+        copy_again = simulation.get_branch("baseline")
+        copy_again.tax_benefit_system = copy.tax_benefit_system
+        simulation.baseline = copy_again
+        copy = copy_again
+    assert list(simulation.branches) == ["baseline"]
+    outcome = simulation.attach_seeds(seeds)
+    assert outcome.used
+    with simulation.count_calculations() as counts:
+        value = simulation.calculate("seed_contribution_doubled", MONTH_PERIOD)
+        copy.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    assert _formula_runs(counts, "seed_contribution_doubled") == 0
+    # The current-law copy takes no seeds.
+    assert _formula_runs(counts, "seed_contribution_doubled", "baseline") == 1
+    _assert_identical(
+        value, _simulation().calculate("seed_contribution_doubled", MONTH_PERIOD)
+    )
+
+
+def test_a_branch_input_drops_only_seeds_whose_records_name_it():
+    """A derived-value mark writes a derived-value record for its variable, a
+    no-value mark writes nothing, and a known-periods read writes a
+    derived-value record for the variable whose periods were listed."""
+    record_module = _record_module()
+    recorded, _ = _recorded(outputs=(("seed_contribution_doubled", MONTH_PERIOD),))
+    doubled_key = _key("seed_contribution_doubled", MONTH_PERIOD)
+    seeds = _with_key_record(
+        recorded,
+        doubled_key,
+        store_marks=(
+            record_module.StoreMark(record_module.DERIVED, "salary"),
+            record_module.StoreMark(record_module.NO_VALUE),
+        ),
+        known_periods_reads=(record_module.KnownPeriodsRead(("default",), "rent"),),
+    )
+    simulation, _ = _seeded(seeds)
+    seeded_value = simulation.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    unrelated = simulation.get_branch("seed_unrelated_input")
+    unrelated.set_input("basic_income", MONTH_PERIOD, [1.0, 1.0, 1.0])
+    listed = simulation.get_branch("seed_listed_input")
+    listed.set_input("rent", MONTH_PERIOD, [1.0, 1.0])
+    with simulation.count_calculations() as counts:
+        unrelated_value = unrelated.calculate("seed_contribution_doubled", MONTH_PERIOD)
+        listed.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    assert (
+        _formula_runs(counts, "seed_contribution_doubled", "seed_unrelated_input") == 0
+    )
+    _assert_identical(unrelated_value, seeded_value)
+    assert _formula_runs(counts, "seed_contribution_doubled", "seed_listed_input") == 1
+
+
+def test_holder_input_change_stops_seeding(caplog):
+    seeds, _ = _recorded()
+    simulation, _ = _seeded(seeds)
+    with caplog.at_level("WARNING", logger=SEEDS_LOGGER):
+        simulation.get_holder("salary").set_input(MONTH_PERIOD, [0.0, 0.0, 0.0])
+    assert "salary" in caplog.text
+    np.testing.assert_array_equal(
+        simulation.calculate("seed_contribution_doubled", MONTH_PERIOD), [0.0, 0.0, 0.0]
+    )
+
+
+def _raise_contribution_rates(simulation):
+    scale = simulation.tax_benefit_system.parameters.taxes.social_security_contribution
+    for bracket in scale.brackets:
+        bracket.rate.update(period=f"year:{YEAR_PERIOD}:1", value=0.5)
+
+
+def test_parameter_update_stops_seeding():
+    seeds, _ = _recorded()
+    simulation, _ = _seeded(seeds)
+    branch = simulation.get_branch("seed_other")
+    _raise_contribution_rates(simulation)
+    full = _simulation()
+    _raise_contribution_rates(full)
+    expected = full.calculate("seed_contribution_tripled", MONTH_PERIOD)
+    _assert_identical(
+        simulation.calculate("seed_contribution_doubled", MONTH_PERIOD),
+        full.calculate("seed_contribution_doubled", MONTH_PERIOD),
+    )
+    # Branches made before the update stop too.
+    _assert_identical(
+        branch.calculate("seed_contribution_tripled", MONTH_PERIOD), expected
+    )
+
+
+def test_recording_for_seeds_keeps_no_removed_branch_alive():
+    seeds_module = _seeds_module()
+    baseline = _simulation(reform=None)
+    with seeds_module.record_for_seeds(baseline):
+        branch = baseline.get_branch("seed_temporary")
+        branch.calculate("seed_contribution_doubled", MONTH_PERIOD)
+        branch_reference = weakref.ref(branch)
+        del baseline.branches["seed_temporary"]
+        del branch
+        gc.collect()
+        assert branch_reference() is None
+
+
+def test_export_leaves_out_strings_holding_nul(tmp_path, caplog):
+    with caplog.at_level("WARNING", logger=SEEDS_LOGGER):
+        seeds, _ = _recorded(outputs=(("seed_contribution_code", YEAR_PERIOD),))
+    assert _key("seed_contribution_code", YEAR_PERIOD) not in seeds.arrays
+    assert "seed_contribution_code" in caplog.text
+    seeds.save(tmp_path / "seeds.h5")

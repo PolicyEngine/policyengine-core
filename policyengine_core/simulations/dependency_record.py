@@ -49,8 +49,13 @@ then on may have been calculated from anything, as a macro-cache read does
 
 NO_VALUE = "no_value"
 """A :class:`StoreMark` kind: a store-history record was written for the key
-but no value was kept for it (a result not kept, a macro-cache value, or a
-record a country package writes)."""
+but no value was kept for it (a result not kept, or a macro-cache value)."""
+
+STORE_RECORD = "store_record"
+"""A :class:`StoreMark` kind: the calculation wrote a store-history record
+for ``key`` without storing a value there (a country package may, so that a
+value is calculated again when an input appears there later;
+``StoreHistory.record_store``)."""
 
 
 def _period_key(period: Union[Period, PeriodKey, str]) -> PeriodKey:
@@ -122,18 +127,28 @@ class KnownPeriodsRead:
 class StoreMark:
     """A store-history record a calculation wrote besides storing values:
     ``kind`` is :data:`DERIVED` (with the ``variable`` derived),
-    :data:`UNKNOWN_SOURCES` or :data:`NO_VALUE`."""
+    :data:`UNKNOWN_SOURCES`, :data:`NO_VALUE` or :data:`STORE_RECORD` (with
+    the ``key`` the record was written for)."""
 
     kind: str
     variable: Optional[str] = None
+    key: Optional[DependencyKey] = None
 
     def to_json(self) -> dict:
-        return {"kind": self.kind, "variable": self.variable}
+        data = {"kind": self.kind, "variable": self.variable}
+        if self.key is not None:
+            data["key"] = self.key.to_json()
+        return data
 
     @classmethod
     def from_json(cls, data: Mapping) -> "StoreMark":
         variable = data.get("variable")
-        return cls(str(data["kind"]), None if variable is None else str(variable))
+        key = data.get("key")
+        return cls(
+            str(data["kind"]),
+            None if variable is None else str(variable),
+            None if key is None else DependencyKey.from_json(key),
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -183,8 +198,9 @@ class KeyRecord:
       (branches).
     - ``current_law_calls``: the declared current-law calls its formula made.
     - ``store_marks``: the store-history records written while it was
-      calculated besides its stores, and :data:`NO_VALUE` if no value was
-      ever kept for it.
+      calculated besides its stores (including :data:`STORE_RECORD` for each
+      record written for another key with no value there), and
+      :data:`NO_VALUE` if no value was ever kept for it.
     - ``is_input``: the value last stored is an input (set with
       ``set_input``, by a formula or by the caller).
     - ``stored_twice``: stored again while recording with a different array,
@@ -256,7 +272,10 @@ class DependencyRecord:
         a branch path is an edge from every recorded key of that variable on
         that path or a path it was branched from (its prefixes). Order-only
         reads are not edges. Only direct dependents are listed: follow them
-        to find everything a key reaches.
+        to find everything a key reaches, with a set of keys already seen,
+        since edges can form cycles (an input a formula sets on a branch
+        reads the formula's key, and the formula reads what the branch
+        calculated from it).
         """
         by_variable: Dict[Tuple[BranchPath, str], List[DependencyKey]] = {}
         for key in self.keys:

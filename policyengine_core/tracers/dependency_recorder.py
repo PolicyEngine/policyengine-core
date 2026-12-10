@@ -1,25 +1,36 @@
 """The dependency recorder: a tracer that records what each stored value
 was calculated from (see :meth:`Simulation.record_dependencies`).
 
-While a simulation records, the recorder is its tracer and the tracer of
-each of its branches, so formulas' parameter reads and declared current-law
-calls reach it as they reach any tracer. Core also calls it, through one
-attribute check (``_dependency_recorder``) that finds nothing on a
-simulation that is not recording, where a calculation begins and ends
-(``calculate``, ``_calculate``, ``calculate_add`` and ``calculate_divide``),
-where a holder stores a value or a store-history record, where a holder's
-stored values or known periods are read, and where a branch is made.
+While a simulation records, its tracer is a :class:`RecordingTracer` that
+passes formulas' parameter reads and declared current-law calls to the
+recorder. Each keeps a tracer stack for core's cycle, spiral and
+``requires_computation_after`` checks, shared by the simulations an
+unrecorded run would give one tracer, so those checks see what they see in
+an unrecorded run. Core also calls the recorder, through one attribute check
+(``_dependency_recorder``) that finds nothing on a simulation that is not
+recording, where a calculation begins and ends (``calculate``,
+``_calculate``, ``calculate_add`` and ``calculate_divide``), where a holder
+stores a value or a store-history record, where a holder's stored values or
+known periods are read, and where a branch is made.
 
-The recorder keeps a stack of open calculations of its own, apart from the
-tracer stack ``SimpleTracer`` keeps for cycle and spiral checks. What a
-calculation reads goes to the innermost one open. A value stored for the
-variable and period of an open calculation in the same simulation is that
-calculation's key: when the calculation ends, its reads are filed under the
-key and the calculation that called it reads the key. A calculation that
-stores nothing for itself (a stock read at another period, say) hands what
-it read to its caller. A value stored for anything else (an input a formula
-sets on a branch, or a value a country package's code stores) reads what
-the innermost calculation had read so far, and that calculation's key.
+The recorder keeps a stack of open calculations of its own, across every
+simulation it records. What a calculation reads goes to the innermost one
+open. A value stored for the variable and period of an open calculation in
+the same simulation, under its own branch name, is that calculation's key:
+when the calculation ends, its reads are filed under the key and the
+calculation that called it reads the key. A calculation that stores nothing
+for itself (a stock read at another period, say) hands what it read to its
+caller. A value stored for anything else (an input a formula sets on a
+branch, a value stored under another branch name, or a value a country
+package's code stores) reads what the innermost calculation had read so
+far, and that calculation's key. A store-history record with no value
+stored is the key of a calculation whose own result was returned but not
+kept; one written for anything else is a mark on the calculation running
+(``store_record``), and one core writes again for an input after a drop
+is neither.
+
+The recorder keeps no simulation alive: it refers to the simulations it
+records weakly, and to none once its block has ended.
 
 The recorder assumes calculations run in one thread at a time, as
 ``SimpleTracer`` does.
@@ -28,6 +39,7 @@ The recorder assumes calculations run in one thread at a time, as
 from __future__ import annotations
 
 import itertools
+import weakref
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Tuple
@@ -41,6 +53,7 @@ from policyengine_core.simulations.current_law_values import PeriodKey
 from policyengine_core.simulations.dependency_record import (
     DERIVED,
     NO_VALUE,
+    STORE_RECORD,
     UNKNOWN_SOURCES,
     BranchPath,
     CurrentLawCallRecord,
@@ -57,10 +70,12 @@ if TYPE_CHECKING:
     from policyengine_core.holders import Holder
     from policyengine_core.simulations import Simulation
 
-__all__ = ["DependencyRecorder", "order_only_check"]
+__all__ = ["DependencyRecorder", "RecordingTracer", "order_only_check"]
 
-_order_only: ContextVar[bool] = ContextVar(
-    "dependency_recorder_order_only", default=False
+# The calculation running when the innermost ``order_only_check`` block began:
+# the reads it makes itself in the block are order-only.
+_order_only: ContextVar[Optional["_Frame"]] = ContextVar(
+    "dependency_recorder_order_only", default=None
 )
 
 
@@ -71,13 +86,15 @@ def order_only_check() -> Iterator[None]:
 
     A stored value read (``Holder.get_array``) or a list of known or input
     periods (``Holder.get_known_periods``, ``Holder.get_input_periods``)
-    made inside the block is recorded in ``order_only_reads`` or
-    ``order_only_known_periods``, not as something the value calculated
-    depends on. Calculations made inside the block are recorded as usual.
-    Use it for checks such as "has this been calculated yet?" whose answer
-    changes when a calculation runs, not what it calculates.
+    that the calculation running when the block begins makes inside it is
+    recorded in ``order_only_reads`` or ``order_only_known_periods``, not as
+    something the value calculated depends on. A calculation started inside
+    the block is recorded as usual: its own reads are not order-only, and
+    the calculation that started it reads its result as usual. Use it for
+    checks such as "has this been calculated yet?" whose answer changes when
+    a calculation runs, not what it calculates.
     """
-    token = _order_only.set(True)
+    token = _order_only.set(_innermost_frame())
     try:
         yield
     finally:
@@ -91,16 +108,22 @@ _frame_numbers = itertools.count()
 _open_recorders: List["DependencyRecorder"] = []
 
 
-def _note_store_mark(kind: str, variable: Optional[str]) -> None:
-    """File a store-history mark on the calculation running now: that of the
-    open recorder whose innermost calculation began last."""
-    active = None
+def _innermost_frame() -> Optional["_Frame"]:
+    """The calculation running now, in any open recorder: the innermost
+    open calculation that began last."""
+    innermost = None
     for recorder in _open_recorders:
         frames = recorder._frames
-        if frames and (active is None or frames[-1].number > active._frames[-1].number):
-            active = recorder
-    if active is not None:
-        active._frames[-1].data.store_marks[StoreMark(kind, variable)] = None
+        if frames and (innermost is None or frames[-1].number > innermost.number):
+            innermost = frames[-1]
+    return innermost
+
+
+def _note_store_mark(kind: str, variable: Optional[str]) -> None:
+    """File a store-history mark on the calculation running now."""
+    frame = _innermost_frame()
+    if frame is not None:
+        frame.data.store_marks[StoreMark(kind, variable)] = None
 
 
 def _start_recording(recorder: "DependencyRecorder") -> None:
@@ -129,8 +152,10 @@ def _storing_path(simulation: "Simulation", branch_name: str) -> BranchPath:
         current = getattr(current, "parent_branch", None)
     if branch_name == "default":
         return ("default",)
-    # A name that is neither the simulation's nor an ancestor's: keep it
-    # apart from the simulation's own values.
+    # A name that is neither the simulation's nor an ancestor's (such as a
+    # name a country package stores a value's sources under): a sibling of
+    # the simulation, so its values are kept apart from the simulation's own
+    # and no prefix of the simulation's path reaches them.
     return _branch_path(simulation)[:-1] + (branch_name,)
 
 
@@ -268,35 +293,84 @@ class _SystemChangeState:
         self.data = _Data()
 
 
-class DependencyRecorder(SimpleTracer):
+class RecordingTracer(SimpleTracer):
+    """The tracer of a simulation while :meth:`Simulation.record_dependencies`
+    records it. It passes formulas' parameter reads and declared current-law
+    calls to its recorder, and keeps a tracer stack for core's cycle, spiral
+    and ``requires_computation_after`` checks. Simulations that would share a
+    tracer in an unrecorded run (a simulation and its current-law copy, say)
+    share one; a branch ``get_branch`` makes of an untraced simulation gets
+    its own, as it would get its own ``SimpleTracer``.
+
+    It is not a ``FullTracer``: it keeps no trees of calculations, so tools
+    that read them (computation logs, ``tools.dependency_map``) do not work
+    on a simulation while it is recorded.
+    """
+
+    def __init__(self, recorder: "DependencyRecorder") -> None:
+        super().__init__()
+        self.recorder = recorder
+        self._requests: Dict[str, int] = {}
+
+    def record_calculation_start(
+        self, variable: str, period: Any, branch_name: str = "default"
+    ) -> None:
+        super().record_calculation_start(variable, period, branch_name)
+        self._requests[variable] = self._requests.get(variable, 0) + 1
+
+    def get_nb_requests(self, variable: str) -> int:
+        """How many calculations of ``variable`` began here while recorded
+        (``Holder.get_memory_usage`` reads it of any traced simulation)."""
+        return self._requests.get(variable, 0)
+
+    def record_parameter_access(
+        self, parameter: str, period: Any = None, branch_name: str = None, value=None
+    ) -> None:
+        self.recorder.record_parameter_access(parameter, period, branch_name, value)
+
+    def record_current_law_call(
+        self,
+        call: str,
+        variable: Optional[str],
+        period: Optional[periods.Period],
+        branch_name: str = "default",
+    ) -> None:
+        self.recorder.record_current_law_call(call, variable, period, branch_name)
+
+
+class DependencyRecorder:
     """Records, for each value stored while it is installed, what the value
     was calculated from. Install it with :meth:`Simulation.record_dependencies`;
     :meth:`record` gives what it has recorded so far as a
     :class:`~policyengine_core.simulations.dependency_record.DependencyRecord`.
 
-    It is a ``SimpleTracer``: its ``stack`` is the tracer stack core's cycle,
-    spiral and ``requires_computation_after`` checks read. It keeps no
-    arrays, values or times.
+    Each recorded simulation's tracer is a :class:`RecordingTracer` that
+    reports to it. It keeps no arrays, values or times, and no simulation
+    alive.
     """
 
     def __init__(self) -> None:
-        super().__init__()
         self._frames: List[_Frame] = []
         self._keys: Dict[DependencyKey, _KeyState] = {}
         self._branch_creations: Dict[BranchPath, int] = {}
         self._system_changes: Dict[BranchPath, _SystemChangeState] = {}
-        # The key the latest store-history record was filed under, and the
-        # calculation it was bound to, for the ``_set`` that wrote it.
-        self._last_store: Optional[Tuple[Any, DependencyKey, Optional[_Frame]]] = None
+        # The holder whose ``_set`` is storing a value: its store-history
+        # record is filed when the value is (``_note_value_stored``).
+        self._setting: Optional["Holder"] = None
+        # Set while a holder records its inputs again (``_record_inputs``).
+        self._replaying = 0
         # Branches core made for its current-law copy, whose system
         # assignment that follows is not a formula's change.
-        self._current_law_copies: Dict[int, Any] = {}
-        # Each recorded simulation, with its ``trace`` and tracer before the
-        # block, in the order recording reached it (see
-        # ``Simulation.record_dependencies``).
-        self._before: Dict[int, Tuple["Simulation", bool, Any]] = {}
+        self._current_law_copies: Dict[int, weakref.ref] = {}
+        # Each recorded simulation, with whether it was traced and its tracer
+        # before the block (none for a branch made during it), in the order
+        # recording reached it (see ``Simulation.record_dependencies``).
+        self._recorded: Dict[int, Tuple[weakref.ref, bool, Any]] = {}
+        # The recording tracer that stands in for each tracer a recorded
+        # simulation had, so simulations sharing one share a stack.
+        self._stand_ins: Dict[int, Tuple[Any, RecordingTracer]] = {}
 
-    # ----- The tracer interface ----- #
+    # ----- What recorded simulations' tracers pass on ----- #
 
     def record_parameter_access(
         self, parameter: str, period: Any = None, branch_name: str = None, value=None
@@ -440,33 +514,54 @@ class DependencyRecorder(SimpleTracer):
 
     # ----- Stores (called by ``Holder``) ----- #
 
-    def _note_store(self, holder: "Holder", period: Any) -> None:
-        """A store-history record for ``holder``'s variable at ``period``,
-        with or without a value (``Holder._record_store``)."""
+    def _calculation_storing(
+        self, holder: "Holder", stored_period: periods.Period
+    ) -> Optional[_Frame]:
+        """The innermost open calculation of ``holder``'s variable, in its
+        simulation, whose value is stored at ``stored_period``."""
         simulation = holder.simulation
         variable = holder.variable.name
-        stored_period = holder._storage_period(period)
-        key = DependencyKey(
-            _branch_path(simulation), variable, PeriodKey.from_period(stored_period)
-        )
-        state = self._state(key)
-        bound = None
         for frame in reversed(self._frames):
             if (
                 frame.simulation is simulation
                 and frame.variable == variable
                 and frame.storage_period(holder) == stored_period
             ):
-                bound = frame
-                break
-        if bound is not None:
-            if bound.key is None:
-                bound.key = key
+                return frame
+        return None
+
+    def _note_store(self, holder: "Holder", period: Any) -> None:
+        """A store-history record for ``holder``'s variable at ``period``
+        (``Holder._record_store``).
+
+        The record ``Holder._set`` makes for the value it stores is filed
+        with that value (``_note_value_stored``), and the records core makes
+        again for inputs after dropping what a simulation calculated
+        (``Holder._record_inputs``) are not a calculation's. Any other
+        stores no value: a calculation's own result returned but not kept,
+        which is that calculation's key, with no value; or a record for
+        anything else (a country package's record for another variable, so
+        that a value is calculated again when an input appears there), a
+        ``store_record`` mark on the calculation running."""
+        if self._setting is holder:
+            self._setting = None
+            return
+        if self._replaying:
+            return
+        stored_period = holder._storage_period(period)
+        key = DependencyKey(
+            _branch_path(holder.simulation),
+            holder.variable.name,
+            PeriodKey.from_period(stored_period),
+        )
+        frame = self._calculation_storing(holder, stored_period)
+        if frame is not None:
+            if frame.key is None:
+                frame.key = key
+                self._state(key)
         elif self._frames:
-            storer = self._frames[-1]
-            state.data.take_reads_so_far(storer.data, key)
-            storer.stores_made.append(key)
-        self._last_store = (holder, key, bound)
+            mark = StoreMark(STORE_RECORD, key=key)
+            self._frames[-1].data.store_marks[mark] = None
 
     def _note_value_stored(
         self,
@@ -477,24 +572,29 @@ class DependencyRecorder(SimpleTracer):
         previous: Any,
         is_input: bool,
     ) -> None:
-        """``Holder._set`` kept ``value`` (``previous`` is what was stored
-        under the same key before, if anything)."""
-        last, self._last_store = self._last_store, None
+        """``Holder._set`` kept ``value`` under ``branch_name``
+        (``previous`` is what was stored under the same key before, if
+        anything)."""
+        self._setting = None
         simulation = holder.simulation
-        if (
-            last is not None
-            and last[0] is holder
-            and (branch_name == simulation.branch_name)
-        ):
-            _holder, key, bound = last
-        else:
-            key = DependencyKey(
-                _storing_path(simulation, branch_name),
-                holder.variable.name,
-                PeriodKey.from_period(holder._storage_period(period)),
-            )
-            bound = None
+        stored_period = holder._storage_period(period)
+        key = DependencyKey(
+            _storing_path(simulation, branch_name),
+            holder.variable.name,
+            PeriodKey.from_period(stored_period),
+        )
         state = self._state(key)
+        frame = None
+        if branch_name == simulation.branch_name:
+            frame = self._calculation_storing(holder, stored_period)
+        if frame is not None:
+            if frame.key is None:
+                frame.key = key
+        elif self._frames:
+            # Stored by the calculation running, for something else.
+            storer = self._frames[-1]
+            state.data.take_reads_so_far(storer.data, key)
+            storer.stores_made.append(key)
         if (state.stores or previous is not None) and (
             previous is None or not _same_array(previous, value)
         ):
@@ -504,7 +604,7 @@ class DependencyRecorder(SimpleTracer):
         state.is_input = bool(is_input)
         if (
             is_input
-            and bound is None
+            and frame is None
             and self._frames
             and self._frames[-1].simulation is not simulation
         ):
@@ -531,11 +631,11 @@ class DependencyRecorder(SimpleTracer):
             )
         except Exception:
             return
-        data = self._frames[-1].data
-        if _order_only.get():
-            data.order_only_reads[key] = None
+        frame = self._frames[-1]
+        if _order_only.get() is frame:
+            frame.data.order_only_reads[key] = None
         else:
-            data.reads[key] = None
+            frame.data.reads[key] = None
 
     def _note_known_periods_read(self, holder: "Holder") -> None:
         """A list of the periods for which ``holder``'s variable holds a value
@@ -543,11 +643,11 @@ class DependencyRecorder(SimpleTracer):
         if not self._frames:
             return
         read = KnownPeriodsRead(_branch_path(holder.simulation), holder.variable.name)
-        data = self._frames[-1].data
-        if _order_only.get():
-            data.order_only_known_periods[read] = None
+        frame = self._frames[-1]
+        if _order_only.get() is frame:
+            frame.data.order_only_known_periods[read] = None
         else:
-            data.known_periods_reads[read] = None
+            frame.data.known_periods_reads[read] = None
 
     # ----- Simulations (called by ``Simulation``) ----- #
 
@@ -560,20 +660,23 @@ class DependencyRecorder(SimpleTracer):
     ) -> None:
         path = _branch_path(branch)
         self._branch_creations[path] = self._branch_creations.get(path, 0) + 1
-        before = self._before.get(id(parent))
-        self._before[id(branch)] = (
-            branch,
-            False if before is None else before[1],
-            None,
-        )
+        traced = self._traced_before(parent)
+        self._note_recorded(branch, traced, None)
+        if not traced:
+            # An untraced simulation's branch has a tracer, and a tracer
+            # stack, of its own (``get_branch`` gave it the parent's because
+            # the parent is traced while recorded). Core's current-law copy
+            # then shares its parent's, as it does untraced.
+            branch.tracer = RecordingTracer(self)
         if current_law_copy:
-            self._current_law_copies[id(branch)] = branch
+            self._current_law_copies[id(branch)] = weakref.ref(branch)
         if clone_system:
             self._system_changed(path)
 
     def _system_assigned(self, simulation: "Simulation") -> None:
         """``tax_benefit_system`` was assigned on a recorded simulation."""
-        if self._current_law_copies.pop(id(simulation), None) is simulation:
+        copy = self._current_law_copies.pop(id(simulation), None)
+        if copy is not None and copy() is simulation:
             return
         self._system_changed(_branch_path(simulation))
 
@@ -587,6 +690,57 @@ class DependencyRecorder(SimpleTracer):
             change = self._system_changes[path] = _SystemChangeState()
         change.data.take_reads_so_far(frame.data, None)
         frame.system_changes.append(path)
+
+    def _note_recorded(
+        self, simulation: "Simulation", traced: bool, tracer: Any
+    ) -> None:
+        """Remember, weakly, that ``simulation`` is recorded, whether it was
+        traced before, and the tracer it had (``None`` for a branch made
+        while recording)."""
+        # Last in order (a simulation freed earlier may have had its id).
+        self._recorded.pop(id(simulation), None)
+        self._recorded[id(simulation)] = (weakref.ref(simulation), traced, tracer)
+
+    def _traced_before(self, simulation: "Simulation") -> bool:
+        entry = self._recorded.get(id(simulation))
+        return entry is not None and entry[0]() is simulation and entry[1]
+
+    def _recorded_simulations(self) -> Iterator[Tuple["Simulation", bool, Any]]:
+        """The recorded simulations still alive, in the order recording
+        reached them, each with whether it was traced and its tracer before
+        the block."""
+        for reference, traced, tracer in list(self._recorded.values()):
+            simulation = reference()
+            if simulation is not None:
+                yield simulation, traced, tracer
+
+    def _tracer_for(self, simulation: "Simulation") -> RecordingTracer:
+        """The tracer ``simulation`` has while recorded: the one it has
+        already, or, for a simulation recorded from the block's start, the
+        one standing in for the tracer it had then, shared with the other
+        simulations that had that tracer. A branch made during the block
+        gets its tracer from ``get_branch`` and ``_branch_created``."""
+        current = simulation.__dict__.get("tracer")
+        if isinstance(current, RecordingTracer) and current.recorder is self:
+            return current
+        entry = self._recorded.get(id(simulation))
+        tracer = None
+        if entry is not None and entry[0]() is simulation:
+            tracer = entry[2]
+        if tracer is None:
+            return RecordingTracer(self)
+        entry = self._stand_ins.get(id(tracer))
+        if entry is None or entry[0] is not tracer:
+            entry = self._stand_ins[id(tracer)] = (tracer, RecordingTracer(self))
+        return entry[1]
+
+    def _forget_simulations(self) -> None:
+        """Drop every reference to a simulation or its tracers: the block
+        has ended."""
+        self._recorded.clear()
+        self._stand_ins.clear()
+        self._current_law_copies.clear()
+        self._setting = None
 
     def _note_outside_simulation(self) -> None:
         """A formula built or calculated a simulation this recorder does not

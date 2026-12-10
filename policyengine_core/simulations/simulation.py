@@ -528,7 +528,7 @@ _open_dependency_recordings = 0
 def _note_unrecorded_simulation(simulation: "Simulation") -> None:
     """Tell the recorder of the formula running now, if it records, that the
     formula built ``simulation`` or calculated in it, and ``simulation`` is
-    not recorded with it."""
+    not recorded by that recorder (it is recorded by none, or by another)."""
     caller = _formula_simulation.get()
     if caller is None or caller is simulation:
         return
@@ -552,7 +552,7 @@ def _opens_recording_frame(own_key: bool, abolition_switch: bool = False):
         if own_key:
 
             @functools.wraps(method)
-            def calculate(self, variable_name, period=None):
+            def with_recording_frame(self, variable_name, period=None):
                 # ``getattr``: country packages' tests run these bodies on
                 # stand-ins that do not inherit ``Simulation``'s attributes.
                 recorder = getattr(self, "_dependency_recorder", None)
@@ -569,7 +569,9 @@ def _opens_recording_frame(own_key: bool, abolition_switch: bool = False):
         else:
 
             @functools.wraps(method)
-            def calculate(self, variable_name, period=None, decode_enums=False):
+            def with_recording_frame(
+                self, variable_name, period=None, decode_enums=False
+            ):
                 recorder = getattr(self, "_dependency_recorder", None)
                 if recorder is None:
                     return method(self, variable_name, period, decode_enums)
@@ -581,7 +583,7 @@ def _opens_recording_frame(own_key: bool, abolition_switch: bool = False):
                 finally:
                     recorder._close(frame)
 
-        return calculate
+        return with_recording_frame
 
     return decorate
 
@@ -2169,9 +2171,10 @@ class Simulation:
         recorder = self.__dict__.get("_dependency_recorder")
         if recorder is not None:
             # Recording needs tracing: while ``record_dependencies`` runs, the
-            # recorder stays the tracer whatever is assigned (see there).
+            # simulation keeps its recording tracer whatever is assigned (see
+            # there).
             self._trace = True
-            self.tracer = recorder
+            self.tracer = recorder._tracer_for(self)
             return
         self._trace = trace
         if trace:
@@ -2381,7 +2384,7 @@ class Simulation:
 
         # A recorded simulation is always traced (see ``record_dependencies``).
         recorder = getattr(self, "_dependency_recorder", None) if traced else None
-        if recorder is None and _open_dependency_recordings:
+        if _open_dependency_recordings:
             _note_unrecorded_simulation(self)
 
         self.tracer.record_calculation_start(variable_name, period, self.branch_name)
@@ -4417,14 +4420,26 @@ class Simulation:
         No array is kept. A read inside :func:`order_only_check` is recorded
         as deciding only the order of calculations.
 
-        The recorder is the tracer of each recorded simulation for the length
-        of the block, so each is traced: ``trace`` is true, and parameter
-        reads reach the recorder. Assigning ``trace`` during the block keeps
-        the recorder. Afterwards each simulation has the ``trace`` and tracer
-        it had when the block started; a branch made during the block gets
-        those of the simulation it was branched from, traced in the same
-        tracer if that one is. A ``FullTracer`` a simulation had is not told
-        of the calculations made during the block.
+        For the length of the block each recorded simulation is traced
+        (``trace`` is true), and its tracer is a
+        :class:`~policyengine_core.tracers.dependency_recorder.RecordingTracer`
+        that passes parameter reads to the recorder. Simulations that share a
+        tracer outside the block share one inside it, and a branch made
+        during the block shares one with the simulation it was branched from
+        exactly when it would outside the block, so cycle and spiral checks
+        see what they see in an unrecorded run. A recording tracer keeps no
+        trees of calculations: computation logs and the tools that read them
+        do not work on a recorded simulation. Assigning ``trace`` during the
+        block keeps the recording tracer. Afterwards each simulation has the
+        ``trace`` and tracer it had when the block started; a branch made
+        during the block has those of the simulation it was branched from,
+        sharing its tracer where it shared during the block. A ``FullTracer``
+        a simulation had is not told of the calculations made during the
+        block. The recorder keeps no simulation alive.
+
+        A branch whose name is also that of an ancestor it reads values from
+        (``("default", "a", "b", "a")``) stores them under the same name, so
+        its reads of the ancestor's values are filed under its own path.
 
         Calculations are assumed to run in one thread at a time, as for any
         tracer.
@@ -4452,31 +4467,34 @@ class Simulation:
         _open_dependency_recordings += 1
         try:
             for simulation in recorded:
-                recorder._before[id(simulation)] = (
-                    simulation,
-                    bool(simulation.trace),
-                    simulation.tracer,
+                recorder._note_recorded(
+                    simulation, bool(simulation.trace), simulation.tracer
                 )
                 simulation.__dict__["_dependency_recorder"] = recorder
+                # The setter gives it the recording tracer standing in for
+                # the tracer it had.
                 simulation.trace = True
             yield recorder
         finally:
             _open_dependency_recordings -= 1
             _stop_recording(recorder)
-            tracers_after = {}
+            # The tracer each recording tracer is replaced by: the first
+            # simulation that had it decides, and the others share it.
+            replaced_by = {}
             # In the order recording reached them: a branch made during the
             # block comes after the simulation it was branched from.
-            for simulation, trace, tracer in list(recorder._before.values()):
+            for simulation, trace, tracer in recorder._recorded_simulations():
                 if simulation.__dict__.get("_dependency_recorder") is not recorder:
                     continue
+                during = simulation.__dict__.get("tracer")
                 del simulation.__dict__["_dependency_recorder"]
                 simulation.trace = trace
-                if tracer is None:
-                    parent = getattr(simulation, "parent_branch", None)
-                    tracer = tracers_after.get(id(parent))
-                if trace and tracer is not None:
+                if tracer is not None:
                     simulation.tracer = tracer
-                tracers_after[id(simulation)] = simulation.tracer
+                elif id(during) in replaced_by:
+                    simulation.tracer = replaced_by[id(during)][1]
+                replaced_by.setdefault(id(during), (during, simulation.tracer))
+            recorder._forget_simulations()
 
     @contextmanager
     def temporary_branch(

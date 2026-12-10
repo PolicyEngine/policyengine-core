@@ -417,10 +417,20 @@ class Holder:
 
     def _record_inputs(self, since: Optional[int] = None) -> None:
         """Record in the simulation's history each input stored at ``since`` or later."""
-        for storage in (self._memory_storage, self._disk_storage):
-            if storage is not None:
-                for period, sequence_number in storage.inputs_since(since):
-                    self._record_store(period, sequence_number)
+        recorder = getattr(
+            getattr(self, "simulation", None), "_dependency_recorder", None
+        )
+        if recorder is not None:
+            # Records of inputs already stored: no calculation's store.
+            recorder._replaying += 1
+        try:
+            for storage in (self._memory_storage, self._disk_storage):
+                if storage is not None:
+                    for period, sequence_number in storage.inputs_since(since):
+                        self._record_store(period, sequence_number)
+        finally:
+            if recorder is not None:
+                recorder._replaying -= 1
 
     def _is_input(self, period: Period, branch_name: str = "default") -> bool:
         """Whether a value is stored for ``period`` under ``branch_name``
@@ -882,6 +892,9 @@ class Holder:
             derived=derived,
             sequence_number=sequence_number,
         )
+        if recorder is not None:
+            # The recorder files this record with the value (below).
+            recorder._setting = self
         self._record_store(period, sequence_number)
         self._evict_fast_cache(period, branch_name)
         if stored_period is not None:

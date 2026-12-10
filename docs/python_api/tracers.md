@@ -16,6 +16,13 @@ The `policyengine_core.tracers` module contains classes used to represent tracer
 ```{eval-rst}
 .. autoclass:: policyengine_core.tracers.dependency_recorder.DependencyRecorder
     :members: record
+```
+
+## RecordingTracer
+
+```{eval-rst}
+.. autoclass:: policyengine_core.tracers.dependency_recorder.RecordingTracer
+    :members: get_nb_requests
     :show-inheritance:
 ```
 

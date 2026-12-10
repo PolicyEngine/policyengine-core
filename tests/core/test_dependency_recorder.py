@@ -147,7 +147,7 @@ def test_trace_set_true_inside_the_block_keeps_the_recorder():
     simulation = _simulation()
     with _recording(simulation) as recorder:
         simulation.trace = True
-        assert simulation.tracer is recorder
+        assert simulation.tracer.recorder is recorder
         simulation.calculate("income_tax", JANUARY)
     assert _key(ROOT, "income_tax", JANUARY) in recorder.record().keys
 
@@ -359,6 +359,8 @@ def test_inputs_recorded_again_after_a_branch_drop_get_no_keys():
     ]
     assert branch_salaries == [str(_key(("default", "raised"), "salary", JANUARY))]
     assert [str(key) for key, item in record.keys.items() if not item.stored] == []
+    # Nor are they the formula's records.
+    assert record.keys[_key(ROOT, "branching", JANUARY)].store_marks == ()
 
 
 def test_store_history_record_for_another_variable_gets_no_key():
@@ -381,6 +383,14 @@ def test_store_history_record_for_another_variable_gets_no_key():
     assert [
         str(key) for key in record.keys if key.variable == "disposable_income"
     ] == []
+    # Noted on the formula, so a seeded run can write the record again.
+    record_module = _record_module()
+    assert (
+        record_module.StoreMark(
+            record_module.STORE_RECORD, key=_key(ROOT, "disposable_income", JANUARY)
+        )
+        in record.keys[_key(ROOT, "notes_presence", JANUARY)].store_marks
+    )
 
 
 def test_value_stored_under_another_branch_name_gets_one_key_with_the_formula_reads():
@@ -768,10 +778,17 @@ def test_store_history_marks_recorded(monkeypatch):
         _key(ROOT, "income_tax", JANUARY)
         in _record_of(recorder, ROOT, "disposable_income", JANUARY).reads
     )
-    # A record written by another variable's formula is that formula's work.
-    no_value = _record_of(recorder, ROOT, "rent_record", JANUARY)
-    assert record_module.StoreMark(record_module.NO_VALUE) in no_value.store_marks
-    assert _key(ROOT, "writes_record", JANUARY) in no_value.reads
+    # A record another variable's formula writes, with no value, is a mark
+    # on that formula's key, naming the key it was written for; no key.
+    writer = _record_of(recorder, ROOT, "writes_record", JANUARY)
+    assert (
+        record_module.StoreMark(
+            record_module.STORE_RECORD, key=_key(ROOT, "rent_record", JANUARY)
+        )
+        in writer.store_marks
+    )
+    assert writer.stored
+    assert _key(ROOT, "rent_record", JANUARY) not in recorder.record().keys
 
 
 # ----- Declared current-law calls ----- #
@@ -819,13 +836,13 @@ def test_tracer_stack_kept():
         later,
     )
     simulation = _simulation(system)
-    with _recording(simulation) as recorder:
+    with _recording(simulation):
         with pytest.raises(CycleError):
             simulation.calculate("first", JANUARY)
-        assert recorder.stack == []
+        assert simulation.tracer.stack == []
         with pytest.raises(ValueError, match="requires never_requested"):
             simulation.calculate("later", JANUARY)
-        assert recorder.stack == []
+        assert simulation.tracer.stack == []
         simulation.calculate("never_requested", JANUARY)
         simulation.calculate("later", JANUARY)
 
@@ -900,7 +917,7 @@ def test_repeated_runs_after_input_change():
     assert source_record.stored_twice
     assert _key(("default", "b"), "result", YEAR) in source_record.reads
     assert _key(("default", "b"), "source", YEAR) not in source_record.reads
-    assert recorder.stack == []
+    assert branch.tracer.stack == []
 
 
 # ----- Country packages that replace core's methods ----- #
@@ -915,6 +932,8 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
         "cache_result": Simulation._cache_result,
         "get_array": Holder.get_array,
         "set": Holder._set,
+        "record_store": Holder._record_store,
+        "get_branch": Simulation.get_branch,
     }
 
     def wrapped_calculate(simulation, variable_name, period=None):
@@ -953,15 +972,35 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
             holder, *arguments, **keywords
         ),
     )
+    monkeypatch.setattr(
+        Holder,
+        "_record_store",
+        lambda holder, period, sequence_number: physical["record_store"](
+            holder, period, sequence_number
+        ),
+    )
+    monkeypatch.setattr(
+        Simulation,
+        "get_branch",
+        lambda simulation, name="branch", clone_system=False: physical["get_branch"](
+            simulation, name, clone_system
+        ),
+    )
 
     def reads_multi_year(person, period, parameters):
         return person("multi_year_total", periods.period("year:2021:2"))
+
+    def on_branch(person, period, parameters):
+        branch = person.simulation.get_branch("override")
+        branch.set_input("salary", period, person("salary", period) + 100)
+        return branch.calculate("income_tax", period)
 
     system = _system_with(
         _person_variable("multi_year_total", definition_period=periods.YEAR),
         _person_variable(
             "reads_multi_year", reads_multi_year, definition_period=periods.YEAR
         ),
+        _person_variable("on_branch", on_branch),
     )
     situation = {
         "persons": {
@@ -974,6 +1013,7 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
     with _recording(simulation) as recorder:
         simulation.calculate("reads_multi_year", YEAR)
         simulation.calculate("income_tax", JANUARY)
+        simulation.calculate("on_branch", JANUARY)
 
     total = _record_of(recorder, ROOT, "multi_year_total", "year:2021:2")
     assert total.stored
@@ -988,12 +1028,27 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
         "taxes.income_tax_rate"
         in _record_of(recorder, ROOT, "income_tax", JANUARY).parameter_paths
     )
+    override = ("default", "override")
+    assert recorder.record().branch_creations[override] == 1
+    branch_salary = _record_of(recorder, override, "salary", JANUARY)
+    assert branch_salary.is_input
+    assert _key(ROOT, "on_branch", JANUARY) in branch_salary.reads
+    assert (
+        _key(override, "income_tax", JANUARY)
+        in _record_of(recorder, ROOT, "on_branch", JANUARY).reads
+    )
+    assert [
+        str(key)
+        for key in recorder.record().keys
+        if key.branch_path == override and key.variable == "salary"
+    ] == [str(_key(override, "salary", JANUARY))]
 
 
 def test_parameter_reads_through_a_traced_root_reach_the_recorder():
     """A country package may trace reads made on its parameter tree's root,
     giving the root the tracer its ``trace`` setter sees (policyengine-us's
-    per-simulation root tracing): the recorder must be that tracer."""
+    per-simulation root tracing, which leaves the root as it is when
+    ``trace`` is set false): the root's tracer must pass them on."""
 
     class RootTracingSimulation(TemplateSimulation):
         @property
@@ -1003,11 +1058,13 @@ def test_parameter_reads_through_a_traced_root_reach_the_recorder():
         @trace.setter
         def trace(self, trace):
             Simulation.trace.fset(self, trace)
+            if not trace:
+                return
             system = self.__dict__.get("tax_benefit_system")
             if system is not None:
                 root = system.parameters
-                root.trace = bool(trace)
-                root.tracer = self.tracer if trace else None
+                root.trace = True
+                root.tracer = self.tracer
                 root.branch_name = self.branch_name
                 root._at_instant_cache = {}
 
@@ -1018,11 +1075,16 @@ def test_parameter_reads_through_a_traced_root_reach_the_recorder():
     system = _system_with(_person_variable("reads_root", reads_root))
     simulation = RootTracingSimulation(tax_benefit_system=system, situation=SITUATION)
     with _recording(simulation) as recorder:
-        assert system.parameters.tracer is recorder
-        simulation.calculate("reads_root", JANUARY)
+        assert system.parameters.tracer is simulation.tracer
+        assert simulation.tracer.recorder is recorder
+        value = simulation.calculate("reads_root", JANUARY)
     reader = _record_of(recorder, ROOT, "reads_root", JANUARY)
     assert "general.age_of_majority" in reader.parameter_paths
-    assert system.parameters.trace is False
+    # The root still passes its reads to the recorder after the block, which
+    # files nothing: no calculation of its is open.
+    keys = recorder.record().keys
+    assert np.array_equal(simulation.calculate("reads_root", "2022-02"), value)
+    assert recorder.record().keys == keys
 
 
 # ----- The record ----- #

@@ -191,19 +191,27 @@ arrays, or had a formula that built or calculated a simulation not recorded
 with it. `record.branch_creations` counts how many times each branch path was
 made, and `record.system_changes` lists the branch paths whose tax-benefit
 system a formula replaced. `record.dependents()` gives, for each key, the
-recorded keys that read it. `DependencyRecord.load` reads a saved record
-back; it refuses a record of another format version.
+recorded keys that read it. The reads can form cycles (an input a formula
+sets on a branch reads the formula's key, and the formula reads what the
+branch calculated from it), so follow them with a set of keys already seen.
+`DependencyRecord.load` reads a saved record back; it refuses a record of
+another format version.
 
-A read inside `order_only_check()` (from `policyengine_core.simulations`) is
-recorded as deciding only the order of calculations, not as something the
-value depends on: use it for checks such as whether a value has been
-calculated yet.
+A read the running calculation makes inside `order_only_check()` (from
+`policyengine_core.simulations`) is recorded as deciding only the order of
+calculations, not as something the value depends on: use it for checks such
+as whether a value has been calculated yet. A calculation started inside the
+block is recorded as usual.
 
-The recorder is the tracer of each recorded simulation during the block, so
-each simulation is traced then, and assigning `trace` keeps the recorder.
-Afterwards each simulation has the `trace` and tracer it had before. A second
-block on a simulation already recorded raises `RuntimeError`. The recorder
-assumes calculations run in one thread at a time.
+During the block each recorded simulation is traced, with a `RecordingTracer`
+that passes parameter reads to the recorder; assigning `trace` keeps it.
+Simulations that share a tracer outside the block share one inside it, so
+cycle and spiral checks behave as in an unrecorded run. A recording tracer
+keeps no trees of calculations, so computation logs do not work during the
+block. Afterwards each simulation has the `trace` and tracer it had before,
+and the recorder keeps no simulation alive. A second block on a simulation
+already recorded raises `RuntimeError`. The recorder assumes calculations run
+in one thread at a time.
 
 ## Microsimulation
 

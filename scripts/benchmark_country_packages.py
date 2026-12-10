@@ -187,9 +187,12 @@ PACKAGE_DEFAULTS = {
 def _dataset_argument(dataset):
     """The dataset as each side's processes read it. They run in the side's
     own output folder, so a relative path to a local file is made absolute;
-    anything else (a ``hf://`` or ``gs://`` address) is passed on as given."""
+    anything else (a ``hf://`` or ``gs://`` address) is passed on as given.
+    A symbolic link is not followed: Hugging Face's cache names each file by
+    a link to a blob without a suffix, and country packages choose how to
+    read a file by its suffix."""
     if dataset and Path(dataset).exists():
-        return str(Path(dataset).resolve())
+        return os.path.abspath(dataset)
     return dataset
 
 

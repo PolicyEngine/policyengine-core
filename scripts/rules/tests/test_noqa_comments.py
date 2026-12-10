@@ -429,8 +429,9 @@ class TestTypeCheckerComments(unittest.TestCase):
 
     Pyright 1.1.414 reads type: ignore and pyright: ignore at the start of a
     comment or after another hash sign in it, in lowercase, with no space
-    before the colon, and with ignore followed by the end of the comment, a
-    space, a tab or bracketed rule names.
+    before the colon, and with ignore followed by the end of the comment, by
+    spaces or tabs that no bracket follows, or by bracketed rule names it can
+    read.
     """
 
     def test_a_type_ignore_with_codes_is_an_entry(self) -> None:

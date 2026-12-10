@@ -1,4 +1,4 @@
-"""Tests for the suppressions guard: every noqa and type: ignore is explained."""
+"""Tests for the suppressions guard: every inline suppression is explained."""
 
 from __future__ import annotations
 
@@ -313,7 +313,8 @@ class TestCommentProblems(unittest.TestCase):
     def test_text_that_is_not_pyrights_ignore_is_not_a_suppression(self) -> None:
         # Pyright reads its ignore comment in lowercase only, with no space
         # before the colon, and with "ignore" followed by the end of the
-        # comment, a space, a tab or a bracket.
+        # comment, by spaces or tabs that no unreadable bracket follows, or by
+        # a bracket it can read.
         for comment in (
             "# Pyright: ignore",
             "# pyright : ignore",
@@ -332,6 +333,17 @@ class TestCommentProblems(unittest.TestCase):
             "# ruff: ignore[E501]  # a generated URL": (),
             "# ruff: ignore": NEITHER,
             "# noqa: E501  # ruff: ignore[E501]": NO_REASON,
+        }
+        for comment, missing in cases.items():
+            with self.subTest(comment=comment):
+                self.assertEqual(comment_problems(comment), missing)
+
+    def test_ruffs_file_ignore_needs_a_code_and_a_reason(self) -> None:
+        cases = {
+            "# ruff: file-ignore[T201]": NO_REASON,
+            "# ruff: file-ignore[T201]  # a script that prints its report": (),
+            "# ruff: file-ignore[]  # a script that prints its report": NO_CODE,
+            "# noqa: E501  # ruff: file-ignore[T201]": NO_REASON,
         }
         for comment, missing in cases.items():
             with self.subTest(comment=comment):
@@ -526,8 +538,9 @@ TYPE_CHECKER_LABELS = (
 class TestTheTwoGuardsAgree(unittest.TestCase):
     """Each type checker comment the noqa-comments guard counts is a suppression.
 
-    None of these comments gives a reason, so each suppression lacks one, and
-    it lacks a code exactly when the counter's entry is a blanket one.
+    None of these comments gives a reason, so each suppression lacks one. After
+    a reason, each lacks a code exactly when the counter's entry is a blanket
+    one, and lacks nothing otherwise.
     """
 
     COMMENTS = (
@@ -557,12 +570,13 @@ class TestTheTwoGuardsAgree(unittest.TestCase):
                     for entry in comment_entries("pkg/module.py", source)
                     if entry.endswith(TYPE_CHECKER_LABELS)
                 ]
-                problems = comment_problems(comment)
+                blanket = any("(all)" in entry for entry in counted)
 
                 self.assertTrue(counted)
-                self.assertIn(REASON, problems)
+                self.assertIn(REASON, comment_problems(comment))
                 self.assertEqual(
-                    CODE in problems, any("(all)" in entry for entry in counted)
+                    comment_problems(f"# a reason first  {comment}"),
+                    NO_CODE if blanket else (),
                 )
 
 

@@ -1,0 +1,911 @@
+"""Seeded reform runs: a baseline run's saved values seed a paired reform run.
+
+A simulation without a reform records what each stored value read while it
+calculates (``record_for_seeds``), and ``export_seeds`` collects every value it
+calculated, with that record, each entity's ID and membership arrays and the
+digest of its parameter tree, into a ``Seeds``, which saves to one HDF5 file
+and loads back. A reform simulation over the same population takes them with
+``attach_seeds``: from then on, ``_calculate`` stores the saved array of every
+key the reform cannot change instead of running its formula, recalculating
+first each flagged key (one whose formula made a declared current-law call)
+that the key depends on, and keeping the seed only when that key is unchanged.
+Results are identical to a full reform run.
+"""
+
+from __future__ import annotations
+
+import datetime
+import functools
+import importlib
+import json
+
+import h5py
+import numpy as np
+import pytest
+
+from policyengine_core import errors
+from policyengine_core.country_template import CountryTaxBenefitSystem, Simulation
+from policyengine_core.country_template.entities import Person
+from policyengine_core.enums import Enum, EnumArray
+from policyengine_core.periods import ETERNITY, MONTH, YEAR
+from policyengine_core.reforms import Reform
+from policyengine_core.variables import Variable
+
+YEAR_PERIOD = "2022"
+MONTH_PERIOD = "2022-01"
+REFORM = {"taxes.income_tax_rate": {"2022-01-01": 0.42}}
+SOURCE_RUN_ID = "baseline-run-1"
+SEEDS_LOGGER = "policyengine_core.simulations.seeds"
+
+
+def _situation(salaries=None, roles=None):
+    salaries = salaries or {"a": 48000.0, "b": 30000.0, "c": 6000.0}
+    roles = roles or {
+        "h1": {"parents": ["a"], "children": ["b"]},
+        "h2": {"parents": ["c"]},
+    }
+    return {
+        "persons": {
+            name: {"salary": {YEAR_PERIOD: salary}} for name, salary in salaries.items()
+        },
+        "households": roles,
+    }
+
+
+SITUATION = _situation()
+
+
+class ContributionBand(Enum):
+    LOW = "Low"
+    HIGH = "High"
+
+
+# Variables the reform cannot change: they read the social security
+# contribution, which reads the salary and its own scale.
+
+
+class seed_contribution_doubled(Variable):
+    label = "Twice the month's social security contribution"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("social_security_contribution", period) * 2
+
+
+class seed_contribution_tripled(Variable):
+    label = "Three times the month's social security contribution"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("social_security_contribution", period) * 3
+
+
+class seed_yearly_contribution(Variable):
+    label = "Twice the year's social security contribution"
+    value_type = float
+    entity = Person
+    definition_period = YEAR
+
+    def formula(person, period, parameters):
+        return person("seed_contribution_doubled", period, options=["add"])
+
+
+class seed_contribution_hundreds(Variable):
+    label = "Whole hundreds of the year's social security contribution"
+    value_type = int
+    entity = Person
+    definition_period = YEAR
+
+    def formula(person, period, parameters):
+        return person("social_security_contribution", period, options=["add"]) // 100
+
+
+class seed_contribution_label(Variable):
+    label = "A label naming the year's contribution in hundreds"
+    value_type = str
+    entity = Person
+    definition_period = YEAR
+
+    def formula(person, period, parameters):
+        hundreds = person("seed_contribution_hundreds", period)
+        return np.array([f"hundreds-{number}" for number in hundreds], dtype=object)
+
+
+class seed_contribution_due(Variable):
+    label = "The day the year's contribution is due"
+    value_type = datetime.date
+    entity = Person
+    definition_period = YEAR
+
+    def formula(person, period, parameters):
+        hundreds = person("seed_contribution_hundreds", period)
+        return np.datetime64("2023-01-31") + hundreds.astype("timedelta64[D]")
+
+
+class seed_has_contribution(Variable):
+    label = "Whether the month's contribution is positive"
+    value_type = bool
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("social_security_contribution", period) > 0
+
+
+class seed_contribution_band(Variable):
+    label = "Band of the month's contribution"
+    value_type = Enum
+    possible_values = ContributionBand
+    default_value = ContributionBand.LOW
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        contribution = person("social_security_contribution", period)
+        return np.where(contribution >= 40, ContributionBand.HIGH, ContributionBand.LOW)
+
+
+# Variables the reform changes: they read the income tax.
+
+
+class seed_tax_and_contribution(Variable):
+    label = "The month's income tax plus twice its contribution"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("income_tax", period) + person(
+            "seed_contribution_doubled", period
+        )
+
+
+class seed_branch_contribution(Variable):
+    label = "Contribution and income tax in January with the salary doubled"
+    value_type = float
+    entity = Person
+    definition_period = YEAR
+
+    def formula(person, period, parameters):
+        month = period.first_month
+        branch = person.simulation.get_branch("seed_raise")
+        branch.set_input("salary", month, person("salary", month) * 2)
+        return branch.calculate(
+            "social_security_contribution", month
+        ) + branch.calculate("income_tax", month)
+
+
+# Declared current-law calls: the formulas are flagged.
+
+
+class seed_flagged_unchanged(Variable):
+    label = "The month's contribution, asking whether the run has a reform"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        person.simulation.compares_with_current_law
+        return person("social_security_contribution", period)
+
+
+class seed_reads_flagged_unchanged(Variable):
+    label = "One more than the flagged contribution"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("seed_flagged_unchanged", period) + 1
+
+
+class seed_flagged_changed(Variable):
+    label = "One when the run has a reform, zero otherwise"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        if person.simulation.compares_with_current_law:
+            return person.filled_array(1.0)
+        return person.filled_array(0.0)
+
+
+class seed_reads_flagged_changed(Variable):
+    label = "One more than the flagged reform indicator"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("seed_flagged_changed", period) + 1
+
+
+class seed_flagged_reads_doubled(Variable):
+    label = "Twice the contribution, asking whether the run has a reform"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        person.simulation.compares_with_current_law
+        return person("seed_contribution_doubled", period)
+
+
+class seed_reads_flagged_reads_doubled(Variable):
+    label = "One more than the flagged doubled contribution"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("seed_flagged_reads_doubled", period) + 1
+
+
+# ``requires_computation_after``: the prerequisite is read inside a value the
+# reform cannot change, so a seeded run never calculates it.
+
+
+class seed_prerequisite(Variable):
+    label = "A constant three"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person.filled_array(3.0)
+
+
+class seed_reads_prerequisite(Variable):
+    label = "Twice the constant"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("seed_prerequisite", period) * 2
+
+
+class seed_requires_prerequisite(Variable):
+    label = "One more than the income tax, once the constant is requested"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+    requires_computation_after = "seed_prerequisite"
+
+    def formula(person, period, parameters):
+        return person("income_tax", period) + 1
+
+
+class seed_prerequisite_output(Variable):
+    label = "The constant's double plus the income tax"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("seed_reads_prerequisite", period) + person(
+            "seed_requires_prerequisite", period
+        )
+
+
+class seed_person_position(Variable):
+    label = "Each person's position, for all time"
+    value_type = int
+    entity = Person
+    definition_period = ETERNITY
+
+    def formula(person, period, parameters):
+        return np.arange(person.count)
+
+
+class seed_writes_in_place(Variable):
+    label = "Twice the contribution, written into the array it read"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        values = person("seed_contribution_doubled", period)
+        values[0] = -1.0
+        return values * 1
+
+
+SEED_VARIABLES = (
+    seed_contribution_doubled,
+    seed_contribution_tripled,
+    seed_yearly_contribution,
+    seed_contribution_hundreds,
+    seed_contribution_label,
+    seed_contribution_due,
+    seed_has_contribution,
+    seed_contribution_band,
+    seed_tax_and_contribution,
+    seed_branch_contribution,
+    seed_flagged_unchanged,
+    seed_reads_flagged_unchanged,
+    seed_flagged_changed,
+    seed_reads_flagged_changed,
+    seed_flagged_reads_doubled,
+    seed_reads_flagged_reads_doubled,
+    seed_prerequisite,
+    seed_reads_prerequisite,
+    seed_requires_prerequisite,
+    seed_prerequisite_output,
+    seed_person_position,
+    seed_writes_in_place,
+)
+
+OUTPUTS = (
+    ("seed_tax_and_contribution", MONTH_PERIOD),
+    ("seed_yearly_contribution", YEAR_PERIOD),
+    ("seed_branch_contribution", YEAR_PERIOD),
+    ("seed_contribution_label", YEAR_PERIOD),
+    ("seed_contribution_due", YEAR_PERIOD),
+    ("seed_has_contribution", MONTH_PERIOD),
+    ("seed_contribution_band", MONTH_PERIOD),
+    ("seed_reads_flagged_unchanged", MONTH_PERIOD),
+    ("seed_reads_flagged_changed", MONTH_PERIOD),
+    ("seed_prerequisite_output", MONTH_PERIOD),
+    ("disposable_income", MONTH_PERIOD),
+    ("housing_tax", YEAR_PERIOD),
+)
+
+
+class SeedsSystem(CountryTaxBenefitSystem):
+    def __init__(self, reform=None):
+        super().__init__(reform=reform)
+        for variable in SEED_VARIABLES:
+            self.add_variable(variable)
+
+
+@functools.lru_cache(maxsize=None)
+def _simulation_class():
+    current_law_system = SeedsSystem()
+
+    class SeedsSimulation(Simulation):
+        default_tax_benefit_system = SeedsSystem
+        default_tax_benefit_system_instance = current_law_system
+
+    return SeedsSimulation
+
+
+def _simulation(reform=REFORM, situation=SITUATION):
+    return _simulation_class()(situation=situation, reform=reform)
+
+
+def _seeds_module():
+    """The new module; fail on an assertion, not an error, while it is missing."""
+    try:
+        module = importlib.import_module("policyengine_core.simulations.seeds")
+    except ModuleNotFoundError:
+        module = None
+    assert module is not None, "policyengine_core.simulations.seeds"
+    assert hasattr(errors, "SeedsMismatchError")
+    assert hasattr(Simulation, "attach_seeds")
+    return module
+
+
+def _record_module():
+    return importlib.import_module("policyengine_core.simulations.dependency_record")
+
+
+def _recorded(outputs=OUTPUTS, situation=SITUATION, also=None):
+    """A baseline run's seeds: record while calculating ``outputs``, then export."""
+    seeds_module = _seeds_module()
+    baseline = _simulation(reform=None, situation=situation)
+    with seeds_module.record_for_seeds(baseline) as recorder:
+        for variable, period in outputs:
+            baseline.calculate(variable, period)
+        if also is not None:
+            also(baseline)
+    seeds = seeds_module.export_seeds(
+        baseline, recorder.record(), source_run_id=SOURCE_RUN_ID
+    )
+    return seeds, baseline
+
+
+def _seeded(seeds, reform=REFORM, situation=SITUATION):
+    simulation = _simulation(reform=reform, situation=situation)
+    outcome = simulation.attach_seeds(seeds)
+    return simulation, outcome
+
+
+def _key(variable, period, branch_path=("default",)):
+    from policyengine_core.simulations.current_law_values import PeriodKey
+
+    return _record_module().DependencyKey(
+        tuple(branch_path), variable, PeriodKey.from_period(period)
+    )
+
+
+def _formula_runs(counts, variable, branch="default"):
+    return sum(
+        record["formula_runs"]
+        for record in counts.to_dict()["formulas"]
+        if record["variable"] == variable and record["branch"] == branch
+    )
+
+
+def _total_formula_runs(counts):
+    return sum(record["formula_runs"] for record in counts.to_dict()["formulas"])
+
+
+def _assert_identical(actual, expected, label=""):
+    assert type(actual) is type(expected), label
+    assert actual.dtype == expected.dtype, label
+    assert actual.shape == expected.shape, label
+    if isinstance(expected, EnumArray):
+        assert actual.possible_values is expected.possible_values, label
+    if expected.dtype.kind == "O":
+        assert list(actual) == list(expected), label
+    else:
+        assert actual.tobytes() == expected.tobytes(), label
+
+
+def _stored_values(simulation):
+    """Every value the simulation and its registered branches store under their own name."""
+    values = {}
+    stack = [(simulation, (simulation.branch_name,))]
+    while stack:
+        current, path = stack.pop()
+        for population in current.populations.values():
+            for holder in population._holders.values():
+                for stored_branch, period in holder.get_known_branch_periods():
+                    if stored_branch != current.branch_name:
+                        continue
+                    values[(path, holder.variable.name, str(period))] = (
+                        holder._get_array_from_storage(period, stored_branch)
+                    )
+        for name, branch in current.branches.items():
+            if name != "baseline":
+                stack.append((branch, path + (name,)))
+    return values
+
+
+# The seeds file.
+
+
+def _synthetic_seeds():
+    seeds_module = _seeds_module()
+    record_module = _record_module()
+    arrays = {
+        _key("float32_values", MONTH_PERIOD): np.array(
+            [1.5, -0.0, np.nan], dtype=np.float32
+        ),
+        _key("float64_values", YEAR_PERIOD): np.array([np.inf, 2.25, -7.0]),
+        _key("int32_values", YEAR_PERIOD, ("default", "branch")): np.array(
+            [1, -2, 3], dtype=np.int32
+        ),
+        _key("int64_values", "eternity"): np.array([10**12, 0, -1], dtype=np.int64),
+        _key("bool_values", MONTH_PERIOD): np.array([True, False, True]),
+        _key("enum_values", MONTH_PERIOD): EnumArray(
+            np.array([1, 0, 1], dtype=np.int16), ContributionBand
+        ),
+        _key("object_strings", YEAR_PERIOD): np.array(["a", "bé", ""], dtype=object),
+        _key("unicode_strings", YEAR_PERIOD): np.array(["x", "yy", "zzz"]),
+        _key("dates", YEAR_PERIOD): np.array(
+            ["2022-01-31", "2023-02-28", "1999-12-31"], dtype="datetime64[D]"
+        ),
+    }
+    key_record = record_module.KeyRecord()
+    key_record.reads.add(_key("bool_values", MONTH_PERIOD))
+    key_record.parameter_paths.add("taxes.income_tax_rate")
+    record = record_module.DependencyRecord(
+        {_key("float32_values", MONTH_PERIOD): key_record}
+    )
+    membership = seeds_module.Membership(
+        group_index=np.array([0, 0, 1]),
+        roles=np.array(["parent", "child", "parent"], dtype=object),
+    )
+    return seeds_module.Seeds(
+        arrays,
+        record,
+        entity_ids={
+            "person": np.array(["a", "b", "c"], dtype=object),
+            "household": np.array([7, 8]),
+        },
+        memberships={"household": membership},
+        parameter_tree_digest="digest-1",
+        input_keys={_key("int32_values", YEAR_PERIOD, ("default", "branch"))},
+        source_run_id=SOURCE_RUN_ID,
+    )
+
+
+def test_seeds_round_trip_keeps_types(tmp_path):
+    seeds_module = _seeds_module()
+    seeds = _synthetic_seeds()
+    path = tmp_path / "seeds.h5"
+    seeds.save(path)
+    loaded = seeds_module.Seeds.load(path)
+
+    assert set(loaded.arrays) == set(seeds.arrays)
+    for key, array in seeds.arrays.items():
+        loaded_array = loaded.arrays[key]
+        assert loaded_array.dtype == array.dtype, key
+        assert not loaded_array.flags.writeable, key
+        if array.dtype.kind == "O":
+            assert list(loaded_array) == list(array), key
+        else:
+            assert loaded_array.tobytes() == array.tobytes(), key
+    # Enum values are positions, with the member names saved for the variable.
+    assert loaded.enum_members == {"enum_values": ("LOW", "HIGH")}
+    assert loaded.input_keys == seeds.input_keys
+    assert loaded.record.to_json() == seeds.record.to_json()
+    assert list(loaded.entity_ids["person"]) == ["a", "b", "c"]
+    np.testing.assert_array_equal(loaded.entity_ids["household"], [7, 8])
+    np.testing.assert_array_equal(
+        loaded.memberships["household"].group_index, [0, 0, 1]
+    )
+    assert list(loaded.memberships["household"].roles) == ["parent", "child", "parent"]
+    assert loaded.parameter_tree_digest == "digest-1"
+    assert loaded.source_run_id == SOURCE_RUN_ID
+
+
+def test_seeds_file_packs_one_dataset_per_dtype(tmp_path):
+    seeds_module = _seeds_module()
+    seeds = _synthetic_seeds()
+    path = tmp_path / "seeds.h5"
+    seeds.save(path)
+    with h5py.File(path, "r") as file:
+        manifest = json.loads(file.attrs["manifest"])
+        packed_datasets = list(file["packed"])
+    assert manifest["format"] == seeds_module.FORMAT_NAME
+    assert manifest["format_version"] == seeds_module.FORMAT_VERSION
+    stored_dtypes = {np.asarray(array).dtype.str for array in seeds.arrays.values()}
+    assert len(packed_datasets) == len(stored_dtypes)
+    assert len(manifest["arrays"]) == len(seeds.arrays)
+
+
+def test_load_refuses_another_format_or_a_newer_version(tmp_path):
+    seeds_module = _seeds_module()
+    path = tmp_path / "seeds.h5"
+    _synthetic_seeds().save(path)
+    with h5py.File(path, "r+") as file:
+        manifest = json.loads(file.attrs["manifest"])
+        manifest["format_version"] = seeds_module.FORMAT_VERSION + 1
+        file.attrs["manifest"] = json.dumps(manifest)
+    with pytest.raises(ValueError, match="format version"):
+        seeds_module.Seeds.load(path)
+    with h5py.File(path, "r+") as file:
+        manifest["format"] = "something else"
+        file.attrs["manifest"] = json.dumps(manifest)
+    with pytest.raises(ValueError, match="something else"):
+        seeds_module.Seeds.load(path)
+
+
+# Export and recording.
+
+
+def test_export_leaves_out_root_inputs_and_keeps_branch_inputs():
+    seeds, _ = _recorded(outputs=(("seed_branch_contribution", YEAR_PERIOD),))
+    assert _key("salary", MONTH_PERIOD) not in seeds.arrays
+    branch_input = _key("salary", MONTH_PERIOD, ("default", "seed_raise"))
+    assert branch_input in seeds.arrays
+    assert branch_input in seeds.input_keys
+    assert _key("seed_branch_contribution", YEAR_PERIOD) in seeds.arrays
+    assert _key("seed_branch_contribution", YEAR_PERIOD) not in seeds.input_keys
+    branch_value = _key(
+        "social_security_contribution", MONTH_PERIOD, ("default", "seed_raise")
+    )
+    assert branch_value in seeds.arrays
+    assert seeds.source_run_id == SOURCE_RUN_ID
+
+
+def test_export_refuses_a_simulation_that_compares_with_current_law():
+    seeds_module = _seeds_module()
+    reform_simulation = _simulation()
+    with seeds_module.record_for_seeds(reform_simulation) as recorder:
+        reform_simulation.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    with pytest.raises(ValueError, match="current law"):
+        seeds_module.export_seeds(reform_simulation, recorder.record())
+
+
+def test_recording_for_seeds_stores_non_writable():
+    seeds_module = _seeds_module()
+    # Without recording, the formula writes into the stored array it read.
+    plain = _simulation(reform=None)
+    plain.calculate("seed_writes_in_place", MONTH_PERIOD)
+    baseline = _simulation(reform=None)
+    with seeds_module.record_for_seeds(baseline):
+        with pytest.raises(ValueError, match="read-only"):
+            baseline.calculate("seed_writes_in_place", MONTH_PERIOD)
+    stored = baseline.get_holder("seed_contribution_doubled").get_array(MONTH_PERIOD)
+    assert not stored.flags.writeable
+    assert (stored != -1.0).all()
+
+
+# Attaching.
+
+
+def test_attach_after_calculation_refused():
+    seeds, _ = _recorded()
+    simulation = _simulation()
+    simulation.calculate("income_tax", MONTH_PERIOD)
+    with pytest.raises(ValueError, match="before"):
+        simulation.attach_seeds(seeds)
+
+
+def test_attach_refused_on_a_branch_or_a_read_only_simulation():
+    seeds, _ = _recorded()
+    simulation = _simulation()
+    branch = simulation.get_branch("seed_other")
+    with pytest.raises(ValueError, match="branch"):
+        branch.attach_seeds(seeds)
+    read_only = _simulation()
+    read_only.make_read_only()
+    with pytest.raises(errors.ReadOnlySimulationError):
+        read_only.attach_seeds(seeds)
+
+
+def test_attach_id_mismatch_raises():
+    seeds, _ = _recorded()
+    other_people = _situation(
+        salaries={"a": 48000.0, "b": 30000.0, "d": 6000.0},
+        roles={"h1": {"parents": ["a"], "children": ["b"]}, "h2": {"parents": ["d"]}},
+    )
+    simulation = _simulation(situation=other_people)
+    with pytest.raises(errors.SeedsMismatchError) as raised:
+        simulation.attach_seeds(seeds)
+    assert raised.value.entity == "person"
+    assert simulation._seed_source is None
+
+
+def test_attach_membership_mismatch_raises():
+    seeds, _ = _recorded()
+    swapped_roles = _situation(
+        roles={"h1": {"parents": ["b"], "children": ["a"]}, "h2": {"parents": ["c"]}}
+    )
+    simulation = _simulation(situation=swapped_roles)
+    with pytest.raises(errors.SeedsMismatchError) as raised:
+        simulation.attach_seeds(seeds)
+    assert raised.value.entity == "household"
+    assert simulation._seed_source is None
+
+
+def test_attach_parameter_digest_mismatch_raises():
+    seeds_module = _seeds_module()
+    seeds, _ = _recorded()
+    other_digest = seeds_module.Seeds(
+        seeds.arrays,
+        seeds.record,
+        entity_ids=seeds.entity_ids,
+        memberships=seeds.memberships,
+        parameter_tree_digest="not the digest of current law",
+        enum_members=seeds.enum_members,
+        input_keys=seeds.input_keys,
+    )
+    simulation = _simulation()
+    with pytest.raises(errors.SeedsMismatchError, match="parameter"):
+        simulation.attach_seeds(other_digest)
+    assert simulation._seed_source is None
+
+
+class NeutralizeBasicIncome(Reform):
+    def apply(self):
+        self.neutralize_variable("basic_income")
+
+
+def test_attach_refused_reform_returns_reason(caplog):
+    seeds, _ = _recorded()
+    simulation = _simulation(reform=NeutralizeBasicIncome)
+    with caplog.at_level("INFO", logger=SEEDS_LOGGER):
+        outcome = simulation.attach_seeds(seeds)
+    assert outcome.used is False
+    assert outcome.reason
+    assert outcome.reason in caplog.text
+    assert simulation._seed_source is None
+    with simulation.count_calculations() as counts:
+        simulation.calculate("seed_yearly_contribution", YEAR_PERIOD)
+    assert _formula_runs(counts, "seed_yearly_contribution") == 1
+
+
+# Seeded runs.
+
+
+def test_seeded_run_equals_full_run(tmp_path):
+    seeds_module = _seeds_module()
+    recorded, _ = _recorded()
+    path = tmp_path / "seeds.h5"
+    recorded.save(path)
+    seeds = seeds_module.Seeds.load(path)
+
+    seeded, outcome = _seeded(seeds)
+    assert outcome.used is True
+    assert outcome.reason is None
+    assert outcome.reusable > 0
+    assert outcome.recomputed > 0
+    assert outcome.flagged >= 2
+    full = _simulation()
+
+    with seeded.count_calculations() as seeded_counts:
+        seeded_outputs = [
+            seeded.calculate(variable, period) for variable, period in OUTPUTS
+        ]
+    with full.count_calculations() as full_counts:
+        full_outputs = [
+            full.calculate(variable, period) for variable, period in OUTPUTS
+        ]
+
+    for (variable, period), actual, expected in zip(
+        OUTPUTS, seeded_outputs, full_outputs
+    ):
+        _assert_identical(actual, expected, f"{variable} {period}")
+    seeded_values = _stored_values(seeded)
+    full_values = _stored_values(full)
+    assert set(seeded_values) <= set(full_values)
+    for key, array in seeded_values.items():
+        _assert_identical(array, full_values[key], str(key))
+    assert _total_formula_runs(seeded_counts) < _total_formula_runs(full_counts)
+    assert _formula_runs(seeded_counts, "seed_yearly_contribution") == 0
+    assert _formula_runs(seeded_counts, "seed_contribution_doubled") == 0
+    assert _formula_runs(seeded_counts, "seed_tax_and_contribution") == 1
+    # The branch the recomputed formula makes takes its own seeds.
+    assert (
+        _formula_runs(seeded_counts, "social_security_contribution", "seed_raise") == 0
+    )
+    assert _formula_runs(seeded_counts, "income_tax", "seed_raise") == 1
+
+
+def test_seed_stored_as_calculated_not_input():
+    seeds, _ = _recorded()
+    simulation, _ = _seeded(seeds)
+    value = simulation.calculate("seed_yearly_contribution", YEAR_PERIOD)
+    holder = simulation.get_holder("seed_yearly_contribution")
+    assert holder.is_derived(YEAR_PERIOD)
+    assert YEAR_PERIOD not in [str(period) for period in holder.get_input_periods()]
+    assert not any(
+        variable == "seed_yearly_contribution"
+        for variable, _, _ in getattr(simulation, "_user_input_keys", set())
+    )
+    assert not value.flags.writeable
+    assert not holder.get_array(YEAR_PERIOD).flags.writeable
+
+
+def _also_on_other_branches(baseline):
+    # Values the root never calculated, so each branch stores its own (a
+    # value a branch reads from its parent has no array under its path).
+    baseline.get_branch("seed_other").calculate(
+        "seed_contribution_tripled", MONTH_PERIOD
+    )
+    baseline.get_branch("baseline").calculate("seed_contribution_tripled", MONTH_PERIOD)
+
+
+def test_branch_looks_up_seeds_clone_does_not():
+    seeds, _ = _recorded(also=_also_on_other_branches)
+    assert (
+        _key("seed_contribution_tripled", MONTH_PERIOD, ("default", "baseline"))
+        in seeds.arrays
+    )
+    simulation, _ = _seeded(seeds)
+    with simulation.count_calculations() as counts:
+        simulation.get_branch("seed_other").calculate(
+            "seed_contribution_tripled", MONTH_PERIOD
+        )
+        copy = simulation.current_law_simulation()
+        copy.calculate("seed_contribution_tripled", MONTH_PERIOD)
+    assert _formula_runs(counts, "seed_contribution_tripled", "seed_other") == 0
+    # The current-law copy is the branch named baseline, and takes no seeds.
+    assert _formula_runs(counts, "seed_contribution_tripled", "baseline") == 1
+    # A direct clone keeps the branch name but takes no seeds: its own inputs count.
+    clone = simulation.clone()
+    clone.set_input("salary", MONTH_PERIOD, [0.0, 0.0, 0.0])
+    np.testing.assert_array_equal(
+        clone.calculate("seed_contribution_doubled", MONTH_PERIOD), [0.0, 0.0, 0.0]
+    )
+
+
+def test_branch_created_twice_not_seeded():
+    seeds, _ = _recorded(also=_also_on_other_branches)
+    simulation, _ = _seeded(seeds)
+    with simulation.count_calculations() as counts:
+        simulation.get_branch("seed_other").calculate(
+            "seed_contribution_tripled", MONTH_PERIOD
+        )
+        del simulation.branches["seed_other"]
+        simulation.get_branch("seed_other").calculate(
+            "seed_contribution_tripled", MONTH_PERIOD
+        )
+    assert _formula_runs(counts, "seed_contribution_tripled", "seed_other") == 1
+
+
+def test_flagged_unchanged_keeps_reader_seeds():
+    seeds, _ = _recorded()
+    simulation, _ = _seeded(seeds)
+    with simulation.count_calculations() as counts:
+        value = simulation.calculate("seed_reads_flagged_unchanged", MONTH_PERIOD)
+    # The flagged formula is recalculated and compared; its reader keeps its seed.
+    assert _formula_runs(counts, "seed_flagged_unchanged") == 1
+    assert _formula_runs(counts, "seed_reads_flagged_unchanged") == 0
+    _assert_identical(
+        value, _simulation().calculate("seed_reads_flagged_unchanged", MONTH_PERIOD)
+    )
+
+
+def test_flagged_changed_recalculates_readers():
+    seeds, _ = _recorded()
+    simulation, _ = _seeded(seeds)
+    with simulation.count_calculations() as counts:
+        value = simulation.calculate("seed_reads_flagged_changed", MONTH_PERIOD)
+    assert _formula_runs(counts, "seed_flagged_changed") == 1
+    assert _formula_runs(counts, "seed_reads_flagged_changed") == 1
+    np.testing.assert_array_equal(value, [2.0, 2.0, 2.0])
+
+
+def test_comparison_in_progress_calculates_by_formula():
+    seeds_module = _seeds_module()
+    recorded, _ = _recorded(
+        outputs=(("seed_reads_flagged_reads_doubled", MONTH_PERIOD),)
+    )
+    flagged_key = _key("seed_flagged_reads_doubled", MONTH_PERIOD)
+    doubled_key = _key("seed_contribution_doubled", MONTH_PERIOD)
+    # A record in which the doubled contribution also depends on the flagged
+    # value that reads it. Looking up the flagged value's reader starts the
+    # flagged value's comparison, whose formula looks the doubled
+    # contribution up while that comparison runs.
+    recorded.record.keys[doubled_key].reads.add(flagged_key)
+    seeds = seeds_module.Seeds(
+        recorded.arrays,
+        recorded.record,
+        entity_ids=recorded.entity_ids,
+        memberships=recorded.memberships,
+        parameter_tree_digest=recorded.parameter_tree_digest,
+        enum_members=recorded.enum_members,
+        input_keys=recorded.input_keys,
+    )
+    simulation, _ = _seeded(seeds)
+    with simulation.count_calculations() as counts:
+        value = simulation.calculate("seed_reads_flagged_reads_doubled", MONTH_PERIOD)
+    assert _formula_runs(counts, "seed_flagged_reads_doubled") == 1
+    assert _formula_runs(counts, "seed_contribution_doubled") == 1
+    assert _formula_runs(counts, "seed_reads_flagged_reads_doubled") == 0
+    _assert_identical(
+        value, _simulation().calculate("seed_reads_flagged_reads_doubled", MONTH_PERIOD)
+    )
+
+
+def test_branch_input_after_seed_drops_dependent_seed():
+    seeds, _ = _recorded()
+    simulation, _ = _seeded(seeds)
+    simulation.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    branch = simulation.get_branch("seed_override")
+    # The contribution itself was never calculated in the seeded run: only the
+    # seed's recorded dependencies say the doubled value read it.
+    branch.set_input("social_security_contribution", MONTH_PERIOD, [5.0, 6.0, 7.0])
+    np.testing.assert_array_equal(
+        branch.calculate("seed_contribution_doubled", MONTH_PERIOD), [10.0, 12.0, 14.0]
+    )
+
+
+def test_requires_computation_after_with_seed():
+    seeds, _ = _recorded()
+    simulation, _ = _seeded(seeds)
+    value = simulation.calculate("seed_prerequisite_output", MONTH_PERIOD)
+    _assert_identical(
+        value, _simulation().calculate("seed_prerequisite_output", MONTH_PERIOD)
+    )
+
+
+def test_input_set_after_attaching_stops_seeding(caplog):
+    seeds, _ = _recorded()
+    simulation, _ = _seeded(seeds)
+    with caplog.at_level("WARNING", logger=SEEDS_LOGGER):
+        simulation.set_input("salary", MONTH_PERIOD, [0.0, 0.0, 0.0])
+    assert "input" in caplog.text
+    np.testing.assert_array_equal(
+        simulation.calculate("seed_contribution_doubled", MONTH_PERIOD), [0.0, 0.0, 0.0]
+    )
+
+
+def test_an_eternal_value_is_seeded_whatever_period_is_asked():
+    seeds, _ = _recorded(outputs=(("seed_person_position", YEAR_PERIOD),))
+    assert _key("seed_person_position", ETERNITY) in seeds.arrays
+    simulation, _ = _seeded(seeds)
+    with simulation.count_calculations() as counts:
+        value = simulation.calculate("seed_person_position", MONTH_PERIOD)
+    assert _formula_runs(counts, "seed_person_position") == 0
+    np.testing.assert_array_equal(value, [0, 1, 2])

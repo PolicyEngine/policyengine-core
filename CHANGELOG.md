@@ -1,3 +1,10 @@
+## [3.47.0] - 2026-12-10
+
+### Added
+
+- Add `record_step_timings`, a `with` block that records how long each step of building a tax-benefit system, deriving a reform system and loading and processing parameters takes, with the size of the parameter tree after each step that produces one.
+
+
 ## [3.46.0] - 2026-12-10
 
 ### Added

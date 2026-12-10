@@ -808,3 +808,24 @@ def test_a_side_cannot_be_the_environment_the_other_side_rebuilds(tmp_path):
     )
     assert completed.returncode == 2
     assert "environments" in completed.stderr
+
+
+def test_a_core_without_get_memory_usage_is_recorded_as_lacking_it(
+    benchmark, template_plan, monkeypatch
+):
+    monkeypatch.delattr(CoreSimulation, "get_memory_usage")
+    calculated = benchmark.measure_stage(template_plan, "household", counted=True)
+    assert calculated["error"] is None
+    assert calculated["memory_usage"] is None
+    assert "get_memory_usage" in calculated["unavailable"]["memory_usage"]
+
+
+def test_a_failed_measurement_is_reported_and_exits_with_3(tmp_path):
+    output = tmp_path / "results"
+    completed = run_on_the_template(
+        output, "--stages", "household", "--variable", "no_such_variable"
+    )
+    assert completed.returncode == 3
+    report = (output / "report.md").read_text()
+    assert "## Failures" in report
+    assert "household, baseline, repeat 1" in report

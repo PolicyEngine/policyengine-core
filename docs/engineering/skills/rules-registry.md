@@ -66,8 +66,11 @@ read, so the tool assumes no repository's layout. Every key is required.
 | `packages` | Globs of the package directories, each holding a `pyproject.toml`; `.` is the repository root. The Pyright coverage check requires a Pyright rule for each. |
 | `file_exception_directories` | Directory names under which a Ruff per-file ignore may switch rules off (see [File-level exceptions](#file-level-exceptions)). |
 
-The checks that read a setting run only once a rule registers them; the
-registry check reads `rule_prefix` and `pr_workflow` today.
+The registry check itself checks that `pr_workflow` exists, that every
+`script_directories` entry is a directory and that every `packages` pattern
+matches a package, and reads `file_exception_directories` for each Ruff
+`per-file-ignore` rule. The other checks that read these settings run only
+once a rule registers them.
 
 ## Fields
 
@@ -83,14 +86,16 @@ registry check reads `rule_prefix` and `pr_workflow` today.
 | `autofix` | Whether the enforcer can fix violations itself (e.g. ruff format). |
 | `review_by` | Optional date; the guard fails once it passes. |
 | `[rule.enforcer]` | What checks the rule; `kind` plus kind-specific fields. |
-| `[[rule.ci]]` | `workflow`, `job`, and an `invocation` string that must appear in that job's `run:` text (or its reusable-workflow `uses:`). |
+| `[[rule.ci]]` | `workflow`, `job`, and an `invocation` string that must appear in that job's `run:` text, its reusable-workflow `uses:`, or a step's `uses:` (as `rhysd/actionlint` does for `lint-workflows`). |
 | `[rule.proof]` | Optional; see "Proof". |
 | `[rule.baseline]` | Only for `ratcheted` rules: `file` listing tolerated violations, and their `count`. |
 | `[[rule.exception]]` | Temporary carve-out: `path`, `reason`, `expires`. |
 | `[rule.downgrade]` | `reason`, and `issue`: the number of an open issue in the registry's `issue_repository` that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch. |
 
-`blocking` is derived, never declared: a rule blocks merges when its status is
-`enforced` or `ratcheted` and its tier is not `judgment`. An `advisory` rule
+`blocking` is derived, never declared: a rule is blocking when its status is
+`enforced` or `ratcheted` and its tier is not `judgment`, and a blocking rule's
+violation fails its CI job. `master` requires no status check yet, so a failed
+job doesn't by itself stop a merge. An `advisory` rule
 names the CI jobs that run its check, but a finding does not fail the run;
 `core.compatibility.policyengine-us-main-python-tests` is one.
 
@@ -123,8 +128,10 @@ mechanical rule.
 ## Proof
 
 A proof shows the checker actually rejects what the rule forbids. Put fixtures
-under `rules/fixtures/<rule-id>/` and add a test named `test_rule_proof_<name>`
-that runs the rule's checker on them.
+under `rules/fixtures/<rule-id>/`, or, for a check that is part of the rules
+tool, beside its tests in `scripts/rules/tests/fixtures/` (as
+`core.agents.adapters-point-to-agents-md` does), and add a test named
+`test_rule_proof_<name>` that runs the rule's checker on them.
 
 | Tier | Proof fields |
 | --- | --- |
@@ -233,8 +240,9 @@ with a reason.
 
 `scripts/rules/` is a copy of the tool in PolicyEngine/microcosm-emitter at
 `bde3ff03360d7844b1471b3795f9847500c3b9d8`; `scripts/rules/__init__.py` names
-that commit and the one place the copy differs. That copy started from the
-simulation API's, which started from API v1's. Everything the tool assumes
+that commit and the one place the copy differs. That copy started from the one in
+PolicyEngine/policyengine-sim-api, which started from the one in
+PolicyEngine/policyengine-api (API v1). Everything the tool assumes
 about a repository is read from `[repository]`, so another repository can copy
 it and change only its registry. policyengine.py, policyengine-us and
 policyengine-uk copy core's copy. Change the tool in the emitter first, then

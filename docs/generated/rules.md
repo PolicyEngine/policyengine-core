@@ -22,7 +22,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Advisory (checked but not blocking)
 
-- `core.compatibility.policyengine-us-main-python-tests`: On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment.
+- `core.compatibility.policyengine-us-main-python-tests`: On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.
 
 ### Unproven (no proof that the checker rejects a bad example)
 
@@ -41,9 +41,9 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core.quality.ruff-format` | All Python is formatted with ruff format. | mechanical | enforced | yes | ruff format | `pr.yaml:Lint` | — |
-| `core.quality.ruff-lint` | All Python passes ruff check with Ruff's E and F rules selected, except the 15 codes that pyproject.toml's [tool.ruff.lint] ignore lists. | mechanical | enforced | yes | ruff check (E, F) | `pr.yaml:Lint` | — |
+| `core.quality.ruff-lint` | All Python passes ruff check with Ruff's E and F rules selected, except the codes that pyproject.toml's [tool.ruff.lint] ignore lists. | mechanical | enforced | yes | ruff check (E, F) | `pr.yaml:Lint` | — |
 | `core.quality.rules-tool-tests-pass` | The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library. | mechanical | enforced | yes | CI job `rules` | `pr.yaml:rules` | — |
-| `core.quality.tests-pass` | The country template's YAML tests and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
+| `core.quality.tests-pass` | The country template's YAML tests and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, since the job installs no country package. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
 
 ```mermaid
 flowchart LR
@@ -72,7 +72,7 @@ flowchart LR
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `core.ci.workflows-pass-actionlint` | Every workflow passes actionlint 1.7.12, which also runs shellcheck and pyflakes on each run: step. | mechanical | enforced | yes | CI job `lint-workflows` | `pr.yaml:lint-workflows` | — |
+| `core.ci.workflows-pass-actionlint` | Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step. | mechanical | enforced | yes | CI job `lint-workflows` | `pr.yaml:lint-workflows` | — |
 
 ```mermaid
 flowchart LR
@@ -88,7 +88,7 @@ flowchart LR
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core.agents.adapters-point-to-agents-md` | CLAUDE.md only points to AGENTS.md; guidance and rules are written in AGENTS.md alone. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yaml:rules` | yes |
-| `core.process.changelog-fragment` | Every pull request adds a changelog fragment, changelog.d/<name>.<type>.md with a type of breaking, added, changed, fixed or removed; the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep. | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
+| `core.process.changelog-fragment` | Every pull request adds a changelog fragment to changelog.d/, a file named after its branch and its type, such as my-branch.fixed.md, with a type of breaking, added, changed, fixed or removed; the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep. | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
 | `core.process.rules-registry` | Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yaml:rules` | **unproven** |
 
 ```mermaid
@@ -142,7 +142,7 @@ flowchart LR
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core.compatibility.country-smoke-tests` | Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped. | mechanical | enforced | yes | CI job `SmokeTestForMultipleVersions` | `pr.yaml:SmokeTestForMultipleVersions` | — |
-| `core.compatibility.policyengine-us-main-python-tests` | On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment. | mechanical | advisory | no | CI job `PolicyEngineUSPlan`, `PolicyEngineUSRest`, `PolicyEngineUSMicrosimulation`, `PolicyEngineUSSPM`, `PolicyEngineUSContrib`, `PolicyEngineUSCompare` | `pr.yaml:PolicyEngineUSPlan`, `pr.yaml:PolicyEngineUSRest`, `pr.yaml:PolicyEngineUSMicrosimulation`, `pr.yaml:PolicyEngineUSSPM`, `pr.yaml:PolicyEngineUSContrib`, `pr.yaml:PolicyEngineUSCompare` | — |
+| `core.compatibility.policyengine-us-main-python-tests` | On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork. | mechanical | advisory | no | CI job `PolicyEngineUSPlan`, `PolicyEngineUSRest`, `PolicyEngineUSMicrosimulation`, `PolicyEngineUSSPM`, `PolicyEngineUSContrib`, `PolicyEngineUSCompare` | `pr.yaml:PolicyEngineUSPlan`, `pr.yaml:PolicyEngineUSRest`, `pr.yaml:PolicyEngineUSMicrosimulation`, `pr.yaml:PolicyEngineUSSPM`, `pr.yaml:PolicyEngineUSContrib`, `pr.yaml:PolicyEngineUSCompare` | — |
 
 ```mermaid
 flowchart LR

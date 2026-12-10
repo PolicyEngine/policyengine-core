@@ -829,3 +829,82 @@ def test_a_failed_measurement_is_reported_and_exits_with_3(tmp_path):
     report = (output / "report.md").read_text()
     assert "## Failures" in report
     assert "household, baseline, repeat 1" in report
+
+
+# Found in review round 3
+
+
+def test_a_side_reached_through_a_link_cannot_be_the_environment_being_rebuilt(
+    benchmark, tmp_path
+):
+    import argparse
+
+    real = tmp_path / "real"
+    real.mkdir()
+    linked = tmp_path / "linked"
+    linked.symlink_to(real)
+    arguments = argparse.Namespace(
+        baseline_python=str(linked / "environments" / "candidate" / "bin" / "python"),
+        baseline_install=None,
+        candidate_python=None,
+        candidate_install=["policyengine-core"],
+    )
+    try:
+        # As run passes it: the output folder resolved.
+        benchmark._refuse_an_environment_being_rebuilt(arguments, linked.resolve())
+        refused = False
+    except benchmark.PlanError:
+        refused = True
+    assert refused
+
+
+def test_a_value_that_is_not_a_number_does_not_hide_a_difference(
+    benchmark, template_plan
+):
+    import numpy as np
+
+    class CalculatedValues:
+        def __init__(self, values):
+            self.values = np.array(values)
+
+        def calculate(self, variable, period):
+            return self.values
+
+    def record_for(side, values):
+        calculated = {"parts": {}, "unavailable": {}}
+        benchmark._calculate(CalculatedValues(values), template_plan, calculated, False)
+        return {
+            **measurement("population", side, 1, 1.0),
+            "result_sum": calculated["result_sum"],
+            "result_nan_count": calculated.get("result_nan_count"),
+        }
+
+    different = benchmark.summarise(
+        [
+            record_for("baseline", [float("nan"), 1.0, 2.0]),
+            record_for("candidate", [float("nan"), 1.0, 500.0]),
+        ]
+    )
+    same = benchmark.summarise(
+        [
+            record_for("baseline", [float("nan"), 1.0, 2.0]),
+            record_for("candidate", [float("nan"), 1.0, 2.0]),
+        ]
+    )
+    assert different["population"]["difference"]["results_equal"] is False
+    assert same["population"]["difference"]["results_equal"] is True
+
+
+def test_a_file_that_cannot_be_decoded_is_an_unusable_argument(benchmark, tmp_path):
+    reform_file = tmp_path / "reform.yaml"
+    reform_file.write_bytes(
+        "# £ in Latin-1\ntaxes.income_tax_rate: 0.2\n".encode("latin-1")
+    )
+    try:
+        benchmark._read_mapping_file(str(reform_file), "--reform")
+        outcome = "read"
+    except benchmark.PlanError:
+        outcome = "refused as an argument"
+    except Exception as error:
+        outcome = f"failed with {type(error).__name__}"
+    assert outcome == "refused as an argument"

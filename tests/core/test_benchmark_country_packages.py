@@ -270,6 +270,19 @@ def test_the_population_sample_is_written_and_read_back(
     assert frame["household_id__ETERNITY"].nunique() == 1
 
 
+def test_a_dataset_named_by_a_relative_file_path_is_found_from_any_folder(
+    benchmark, tmp_path, monkeypatch
+):
+    # The sample is made in a process that runs in the side's own folder.
+    dataset_file = tmp_path / "data.h5"
+    dataset_file.write_bytes(b"")
+    monkeypatch.chdir(tmp_path)
+    plan = benchmark.build_plan(TEMPLATE, dataset="data.h5")
+    assert plan["dataset"] == str(dataset_file.resolve())
+    remote = "hf://policyengine/example/data.h5@1.0"
+    assert benchmark.build_plan(TEMPLATE, dataset=remote)["dataset"] == remote
+
+
 # Measuring one stage
 
 

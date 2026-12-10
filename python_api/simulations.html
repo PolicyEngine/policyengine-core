@@ -412,6 +412,94 @@ tracer, and it never builds the current-law copy.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.count_calculations">
+<span class="sig-name descname"><span class="pre">count_calculations</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">peak_memory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><span class="pre">CalculationCounts</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.count_calculations" title="Permalink to this definition">#</a></dt>
+<dd><p>Count calculations, formula times and cache lookups for the length
+of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">count_calculations</span><span class="p">()</span> <span class="k">as</span> <span class="n">counts</span><span class="p">:</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+<span class="n">report</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>Counted are this simulation, its branches (those it holds when the
+block starts, and those <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> makes during it, including
+the current-law copy, a branch named <code class="docutils literal notranslate"><span class="pre">baseline</span></code>), each under its
+branch name and the names of the simulations it was branched from,
+so that branches of one name made from different simulations are
+kept apart. A simulation a country package assigns to <code class="docutils literal notranslate"><span class="pre">baseline</span></code>
+is counted if it is also held in <code class="docutils literal notranslate"><span class="pre">branches</span></code> (as one made with
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> is) when the block starts, or made by
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> during the block. A copy made with <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.clone" title="policyengine_core.simulations.simulation.Simulation.clone"><code class="xref py py-meth docutils literal notranslate"><span class="pre">clone()</span></code></a>
+and a pickled or deep-copied simulation are not counted; a shallow
+copy (<code class="docutils literal notranslate"><span class="pre">copy.copy</span></code>) shares the counter, as it shares the
+simulation’s other attributes. A block opened on a branch does not
+count the current-law copy the branch reads, which is a branch of
+the simulation it was made from: open the block there to count it.
+A calculation or formula run still running in another thread when
+the block ends adds nothing once it has ended (cache lookups it made
+before then stay counted). Tracing need not be on, and no array is
+kept. Outside a block each counted place costs one check of an
+attribute.</p>
+<p><code class="docutils literal notranslate"><span class="pre">counts.to_dict()</span></code> gives two lists of records, during the block or
+after it:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">formulas</span></code>, one per variable, period and branch, with
+<code class="docutils literal notranslate"><span class="pre">variable</span></code>, <code class="docutils literal notranslate"><span class="pre">period</span></code>, <code class="docutils literal notranslate"><span class="pre">branch</span></code> (its name) and
+<code class="docutils literal notranslate"><span class="pre">parent_branches</span></code> (the names of the simulations it was branched
+from, outermost first, <code class="docutils literal notranslate"><span class="pre">[]</span></code> for one not branched from another):
+<code class="docutils literal notranslate"><span class="pre">calculations</span></code> (calls of <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.calculate" title="policyengine_core.simulations.simulation.Simulation.calculate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">calculate()</span></code></a> not answered by the
+cache of computed values; a calculation that <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.calculate" title="policyengine_core.simulations.simulation.Simulation.calculate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">calculate()</span></code></a>
+runs again after an input change counts once here, and each run
+of its formula counts in <code class="docutils literal notranslate"><span class="pre">formula_runs</span></code>),
+<code class="docutils literal notranslate"><span class="pre">calculation_seconds</span></code> (their time from start to return,
+including the calculations they run and storing the result),
+<code class="docutils literal notranslate"><span class="pre">formula_runs</span></code> (runs of a formula, or of <code class="docutils literal notranslate"><span class="pre">adds</span></code> and
+<code class="docutils literal notranslate"><span class="pre">subtracts</span></code>) and <code class="docutils literal notranslate"><span class="pre">formula_seconds</span></code> (the time inside those
+runs, without the counted calculations they run in the same
+thread). With
+<code class="docutils literal notranslate"><span class="pre">peak_memory</span></code>, also <code class="docutils literal notranslate"><span class="pre">peak_bytes</span></code>: the highest memory
+allocated during a run above what was allocated when it started,
+including the calculations it runs, measured with <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>,
+the highest over the record’s runs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">caches</span></code>, one per cache and branch, with <code class="docutils literal notranslate"><span class="pre">branch</span></code>,
+<code class="docutils literal notranslate"><span class="pre">parent_branches</span></code>, <code class="docutils literal notranslate"><span class="pre">hits</span></code> and <code class="docutils literal notranslate"><span class="pre">misses</span></code>: <code class="docutils literal notranslate"><span class="pre">computed_values</span></code>
+(checked first by <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.calculate" title="policyengine_core.simulations.simulation.Simulation.calculate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">calculate()</span></code></a>), <code class="docutils literal notranslate"><span class="pre">stored_values</span></code> (the values a holder
+stores), <code class="docutils literal notranslate"><span class="pre">retry_results</span></code> (results a calculation that runs again
+may reuse), <code class="docutils literal notranslate"><span class="pre">parameter_node_at_date</span></code> and
+<code class="docutils literal notranslate"><span class="pre">system_parameters_at_date</span></code> (parameter values at a date, of a
+parameter node and of the whole tax-benefit system, counted for
+the innermost counted calculation running in the thread that reads
+them), and the period-parsing caches <code class="docutils literal notranslate"><span class="pre">instant_from_string</span></code>,
+<code class="docutils literal notranslate"><span class="pre">parse_simple_period</span></code> and <code class="docutils literal notranslate"><span class="pre">period_from_string</span></code>, which serve the
+whole process (<code class="docutils literal notranslate"><span class="pre">branch</span></code> and <code class="docutils literal notranslate"><span class="pre">parent_branches</span></code> are <code class="docutils literal notranslate"><span class="pre">None</span></code>;
+their figures are the change in <code class="docutils literal notranslate"><span class="pre">functools.lru_cache</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">cache_info()</span></code> during the block, from every thread, and can be
+too low if a cache is cleared during the block).</p></li>
+</ul>
+<p>Times come from <code class="docutils literal notranslate"><span class="pre">time.perf_counter_ns</span></code>. Peak memory slows every
+allocation while it is counted, starts <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> if it is not
+running (and stops it at the end), and calls
+<code class="docutils literal notranslate"><span class="pre">tracemalloc.reset_peak</span></code>, so it changes the peak another reader
+of <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> sees. Formula times and peak memory assume
+formulas run in one thread at a time: a calculation another thread
+runs meanwhile is not taken out of a formula’s time, and its
+allocations count in a formula’s peak.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>peak_memory</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether to count the peak memory
+of each formula run. Defaults to False.</p>
+</dd>
+<dt class="field-even">Yields<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>CalculationCounts</em> – The figures, filled while the block runs.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>RuntimeError</strong> – This simulation, or one of its branches, is
+    already counted by an open block.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.create_shortcuts">
 <span class="sig-name descname"><span class="pre">create_shortcuts</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.create_shortcuts" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
@@ -1346,6 +1434,40 @@ copy built after the population changed some other way. Supplying values to a
 branch (or a clone of one), or once the copy core builds exists, raises
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 </section>
+<section id="counting-calculations-and-cache-lookups">
+<h3>Counting calculations and cache lookups<a class="headerlink" href="#counting-calculations-and-cache-lookups" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">Simulation.count_calculations()</span></code> counts, for the length of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block,
+what the simulation and its branches calculate, without tracing and without
+keeping any array:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">count_calculations</span><span class="p">()</span> <span class="k">as</span> <span class="n">counts</span><span class="p">:</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"income_tax"</span><span class="p">,</span> <span class="s2">"2017-01"</span><span class="p">)</span>
+<span class="n">report</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">report[&quot;formulas&quot;]</span></code> has one record per variable, period and branch:
+<code class="docutils literal notranslate"><span class="pre">calculations</span></code> and <code class="docutils literal notranslate"><span class="pre">calculation_seconds</span></code> (calls of <code class="docutils literal notranslate"><span class="pre">calculate</span></code> that the cache
+of computed values did not answer, and their time including the calculations
+they ran), and <code class="docutils literal notranslate"><span class="pre">formula_runs</span></code> and <code class="docutils literal notranslate"><span class="pre">formula_seconds</span></code> (the formula’s own time,
+without the counted calculations it ran in the same thread). A branch is given by its name (<code class="docutils literal notranslate"><span class="pre">branch</span></code>)
+and the names of the simulations it was branched from (<code class="docutils literal notranslate"><span class="pre">parent_branches</span></code>),
+so branches of one name made from different simulations are kept apart.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">report[&quot;caches&quot;]</span></code> gives <code class="docutils literal notranslate"><span class="pre">hits</span></code> and <code class="docutils literal notranslate"><span class="pre">misses</span></code> per branch for the cache of
+computed values, stored values, results a calculation run again may reuse,
+and the parameter values at a date, and for the whole process for the
+period-parsing caches.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">count_calculations(peak_memory=True)</span></code> also gives each formula’s
+<code class="docutils literal notranslate"><span class="pre">peak_bytes</span></code> (the highest over the record’s runs), measured with
+<code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>, which slows every allocation while it runs.</p></li>
+</ul>
+<p>Branches made during the block are counted, and so is a simulation a country
+package assigns to <code class="docutils literal notranslate"><span class="pre">baseline</span></code> if it is also held in <code class="docutils literal notranslate"><span class="pre">branches</span></code>. Copies made
+with <code class="docutils literal notranslate"><span class="pre">clone</span></code> and pickled or deep-copied simulations are not counted. A block
+opened on a branch does not count the current-law copy that branch reads,
+which belongs to the simulation the branch was made from. A second block on a
+simulation already counted raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. The method’s docstring
+defines each figure.</p>
+</section>
 </section>
 <section id="microsimulation">
 <h2>Microsimulation<a class="headerlink" href="#microsimulation" title="Permalink to this heading">#</a></h2>
@@ -1507,6 +1629,94 @@ False without a reform, and for the current-law copy itself.
 Assigning <code class="docutils literal notranslate"><span class="pre">baseline</span></code> changes it: a simulation makes it true, and
 <code class="docutils literal notranslate"><span class="pre">None</span></code> false. A declared call: it is reported to the simulation’s
 tracer, and it never builds the current-law copy.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.count_calculations">
+<span class="sig-name descname"><span class="pre">count_calculations</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">peak_memory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><span class="pre">CalculationCounts</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.count_calculations" title="Permalink to this definition">#</a></dt>
+<dd><p>Count calculations, formula times and cache lookups for the length
+of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">count_calculations</span><span class="p">()</span> <span class="k">as</span> <span class="n">counts</span><span class="p">:</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+<span class="n">report</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>Counted are this simulation, its branches (those it holds when the
+block starts, and those <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> makes during it, including
+the current-law copy, a branch named <code class="docutils literal notranslate"><span class="pre">baseline</span></code>), each under its
+branch name and the names of the simulations it was branched from,
+so that branches of one name made from different simulations are
+kept apart. A simulation a country package assigns to <code class="docutils literal notranslate"><span class="pre">baseline</span></code>
+is counted if it is also held in <code class="docutils literal notranslate"><span class="pre">branches</span></code> (as one made with
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> is) when the block starts, or made by
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> during the block. A copy made with <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.clone" title="policyengine_core.simulations.microsimulation.Microsimulation.clone"><code class="xref py py-meth docutils literal notranslate"><span class="pre">clone()</span></code></a>
+and a pickled or deep-copied simulation are not counted; a shallow
+copy (<code class="docutils literal notranslate"><span class="pre">copy.copy</span></code>) shares the counter, as it shares the
+simulation’s other attributes. A block opened on a branch does not
+count the current-law copy the branch reads, which is a branch of
+the simulation it was made from: open the block there to count it.
+A calculation or formula run still running in another thread when
+the block ends adds nothing once it has ended (cache lookups it made
+before then stay counted). Tracing need not be on, and no array is
+kept. Outside a block each counted place costs one check of an
+attribute.</p>
+<p><code class="docutils literal notranslate"><span class="pre">counts.to_dict()</span></code> gives two lists of records, during the block or
+after it:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">formulas</span></code>, one per variable, period and branch, with
+<code class="docutils literal notranslate"><span class="pre">variable</span></code>, <code class="docutils literal notranslate"><span class="pre">period</span></code>, <code class="docutils literal notranslate"><span class="pre">branch</span></code> (its name) and
+<code class="docutils literal notranslate"><span class="pre">parent_branches</span></code> (the names of the simulations it was branched
+from, outermost first, <code class="docutils literal notranslate"><span class="pre">[]</span></code> for one not branched from another):
+<code class="docutils literal notranslate"><span class="pre">calculations</span></code> (calls of <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.calculate" title="policyengine_core.simulations.microsimulation.Microsimulation.calculate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">calculate()</span></code></a> not answered by the
+cache of computed values; a calculation that <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.calculate" title="policyengine_core.simulations.microsimulation.Microsimulation.calculate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">calculate()</span></code></a>
+runs again after an input change counts once here, and each run
+of its formula counts in <code class="docutils literal notranslate"><span class="pre">formula_runs</span></code>),
+<code class="docutils literal notranslate"><span class="pre">calculation_seconds</span></code> (their time from start to return,
+including the calculations they run and storing the result),
+<code class="docutils literal notranslate"><span class="pre">formula_runs</span></code> (runs of a formula, or of <code class="docutils literal notranslate"><span class="pre">adds</span></code> and
+<code class="docutils literal notranslate"><span class="pre">subtracts</span></code>) and <code class="docutils literal notranslate"><span class="pre">formula_seconds</span></code> (the time inside those
+runs, without the counted calculations they run in the same
+thread). With
+<code class="docutils literal notranslate"><span class="pre">peak_memory</span></code>, also <code class="docutils literal notranslate"><span class="pre">peak_bytes</span></code>: the highest memory
+allocated during a run above what was allocated when it started,
+including the calculations it runs, measured with <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>,
+the highest over the record’s runs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">caches</span></code>, one per cache and branch, with <code class="docutils literal notranslate"><span class="pre">branch</span></code>,
+<code class="docutils literal notranslate"><span class="pre">parent_branches</span></code>, <code class="docutils literal notranslate"><span class="pre">hits</span></code> and <code class="docutils literal notranslate"><span class="pre">misses</span></code>: <code class="docutils literal notranslate"><span class="pre">computed_values</span></code>
+(checked first by <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.calculate" title="policyengine_core.simulations.microsimulation.Microsimulation.calculate"><code class="xref py py-meth docutils literal notranslate"><span class="pre">calculate()</span></code></a>), <code class="docutils literal notranslate"><span class="pre">stored_values</span></code> (the values a holder
+stores), <code class="docutils literal notranslate"><span class="pre">retry_results</span></code> (results a calculation that runs again
+may reuse), <code class="docutils literal notranslate"><span class="pre">parameter_node_at_date</span></code> and
+<code class="docutils literal notranslate"><span class="pre">system_parameters_at_date</span></code> (parameter values at a date, of a
+parameter node and of the whole tax-benefit system, counted for
+the innermost counted calculation running in the thread that reads
+them), and the period-parsing caches <code class="docutils literal notranslate"><span class="pre">instant_from_string</span></code>,
+<code class="docutils literal notranslate"><span class="pre">parse_simple_period</span></code> and <code class="docutils literal notranslate"><span class="pre">period_from_string</span></code>, which serve the
+whole process (<code class="docutils literal notranslate"><span class="pre">branch</span></code> and <code class="docutils literal notranslate"><span class="pre">parent_branches</span></code> are <code class="docutils literal notranslate"><span class="pre">None</span></code>;
+their figures are the change in <code class="docutils literal notranslate"><span class="pre">functools.lru_cache</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">cache_info()</span></code> during the block, from every thread, and can be
+too low if a cache is cleared during the block).</p></li>
+</ul>
+<p>Times come from <code class="docutils literal notranslate"><span class="pre">time.perf_counter_ns</span></code>. Peak memory slows every
+allocation while it is counted, starts <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> if it is not
+running (and stops it at the end), and calls
+<code class="docutils literal notranslate"><span class="pre">tracemalloc.reset_peak</span></code>, so it changes the peak another reader
+of <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> sees. Formula times and peak memory assume
+formulas run in one thread at a time: a calculation another thread
+runs meanwhile is not taken out of a formula’s time, and its
+allocations count in a formula’s peak.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>peak_memory</strong> (<em>bool</em><em>, </em><em>optional</em>) – Whether to count the peak memory
+of each formula run. Defaults to False.</p>
+</dd>
+<dt class="field-even">Yields<span class="colon">:</span></dt>
+<dd class="field-even"><p><em>CalculationCounts</em> – The figures, filled while the block runs.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>RuntimeError</strong> – This simulation, or one of its branches, is
+    already counted by an open block.</p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -2653,6 +2863,7 @@ role capacity.</p>
 <li><a class="reference internal" href="#read-only-simulations">Read-only simulations</a></li>
 <li><a class="reference internal" href="#current-law-reads">Current-law reads</a></li>
 <li><a class="reference internal" href="#stored-current-law-values">Stored current-law values</a></li>
+<li><a class="reference internal" href="#counting-calculations-and-cache-lookups">Counting calculations and cache lookups</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#microsimulation">Microsimulation</a></li>

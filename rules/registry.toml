@@ -17,8 +17,9 @@ issue_repository = "PolicyEngine/policyengine-core"
 [repository]
 rule_prefix = "core"
 pr_workflow = ".github/workflows/pr.yaml"
-# The scripts the workflows run: .github/bump_version.py,
-# .github/country_main_tests.py and the .github/*.sh scripts.
+# Where the scripts the workflows call live: .github/bump_version.py,
+# .github/country_main_tests.py and the .github/*.sh scripts. The rules tool's
+# runner, scripts/run_quality_guards.py, is left out, as in the emitter.
 script_directories = [".github"]
 test_directories = ["tests"]
 packages = ["."]
@@ -68,9 +69,9 @@ adapters = ["CLAUDE.md"]
 [[rule]]
 id = "core.quality.ruff-lint"
 category = "quality"
-statement = "All Python passes ruff check with Ruff's E and F rules selected, except the codes that pyproject.toml's [tool.ruff.lint] ignore lists."
+statement = "All Python files and Jupyter notebooks pass ruff check with Ruff's E and F rules selected, except the codes that pyproject.toml's [tool.ruff.lint] ignore lists."
 rationale = "README.md#development"
-scope = ["**/*.py"]
+scope = ["**/*.py", "**/*.ipynb"]
 tier = "mechanical"
 status = "enforced"
 autofix = true
@@ -86,9 +87,9 @@ invocation = "ruff check"
 [[rule]]
 id = "core.quality.ruff-format"
 category = "quality"
-statement = "All Python is formatted with ruff format."
+statement = "All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format."
 rationale = "README.md#development"
-scope = ["**/*.py"]
+scope = ["**/*.py", "**/*.ipynb", "**/*.md"]
 tier = "mechanical"
 status = "enforced"
 autofix = true
@@ -172,7 +173,7 @@ invocation = "run_quality_guards.py"
 [[rule]]
 id = "core.agents.adapters-point-to-agents-md"
 category = "process"
-statement = "CLAUDE.md only points to AGENTS.md; guidance and rules are written in AGENTS.md alone."
+statement = "CLAUDE.md only points to AGENTS.md: it names no other document, holds no generated rules block and has at most 20 non-empty lines. Guidance goes in AGENTS.md and the skills it points to, and rules in rules/registry.toml."
 rationale = "AGENTS.md"
 scope = ["CLAUDE.md"]
 tier = "mechanical"
@@ -215,7 +216,7 @@ invocation = "find changelog.d"
 id = "core.distributions.package-builds"
 category = "distributions"
 statement = "The wheel and the source archive build with python -m build (make build) in every run of pr.yaml's Test job."
-rationale = "README.md#development"
+rationale = "pyproject.toml"
 scope = ["pyproject.toml"]
 tier = "mechanical"
 status = "enforced"

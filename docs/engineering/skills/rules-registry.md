@@ -17,13 +17,15 @@ registry, the checkers and the rendered views disagree.
 uv run --no-project python -m scripts.rules validate     # schema and file checks only
 uv run --no-project python -m scripts.rules render       # rewrite rules.md and the AGENTS.md block
 uv run --no-project python -m scripts.rules guard --base-ref origin/master   # everything CI checks
-uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
+GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
 uv run --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
 ```
 
 All commands use only the standard library (Python 3.11 or later), so they run
 without installing the project; any `python3` works in place of
-`uv run --no-project python`. When a rule has a `[rule.downgrade]` section,
+`uv run --no-project python`. Without `GITHUB_BASE_REF` or `--base-ref`, the
+registry check skips the comparison with the base branch, which refuses a
+weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see
 [Baselines](#baselines). CI runs the tool's tests and
 `scripts/run_quality_guards.py` in the "Rules registry" job (`rules`) of
@@ -150,8 +152,11 @@ CI job collects the proof test:
   `proof.workflow`, `proof.job` and `proof.invocation` (all three or none).
 
 Where possible, make the bad fixture a real past mistake from git history.
-Blocking rules without proof are listed as "unproven" in `rules.md`; they don't
-fail the guard yet.
+Blocking rules without proof whose enforcer is one of the tool's own checks
+(`pytest`, `quality-guard`, `docs-guard`, `import-linter`, `llm-review`) are
+listed as "unproven" in `rules.md`; they don't fail the guard yet. Rules that a
+third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
+`workflow-job`) need no proof.
 
 ## Baselines
 
@@ -244,7 +249,9 @@ with a reason.
 that commit and the one place the copy differs. That copy started from the one in
 PolicyEngine/policyengine-sim-api, which started from the one in
 PolicyEngine/policyengine-api (API v1). Everything the tool assumes
-about a repository is read from `[repository]`, so another repository can copy
-it and change only its registry. policyengine.py, policyengine-us and
-policyengine-uk copy core's copy. Change the tool in the emitter first, then
+about a repository is read from the registry (`repo`, `issue_repository`,
+`[repository]`, `[discovery]`, `[agents]` and, once a rule needs it,
+`[ci_scripts]`), so another repository can copy it and change only its
+registry. policyengine.py, policyengine-us and policyengine-uk are to copy
+core's copy. Change the tool in the emitter first, then
 copy the new commit here and record it.

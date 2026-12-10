@@ -729,3 +729,82 @@ def test_the_report_lists_failures_and_what_a_side_lacked(benchmark):
     text = benchmark.render_report(report)
     assert "household, candidate, repeat 1: ValueError: boom" in text
     assert "unavailable: this core has none" in text
+
+
+# Found in review round 2
+
+
+def test_the_counted_step_timings_leave_out_the_scripts_garbage_collection(
+    benchmark, template_plan, monkeypatch
+):
+    # Core's "outside every timed step" figure would otherwise include a
+    # collection the stage itself does not do.
+    import contextlib
+
+    recording = {"open": False}
+    open_at_each_collection = []
+
+    class RecordedTimings:
+        def to_dict(self):
+            return {"wall_seconds": 0.0, "untimed_wall_seconds": 0.0, "steps": []}
+
+    @contextlib.contextmanager
+    def record_step_timings():
+        recording["open"] = True
+        try:
+            yield RecordedTimings()
+        finally:
+            recording["open"] = False
+
+    def collect(*arguments):
+        open_at_each_collection.append(recording["open"])
+        return 0
+
+    monkeypatch.setattr(
+        policyengine_core, "record_step_timings", record_step_timings, raising=False
+    )
+    monkeypatch.setattr(benchmark.gc, "collect", collect)
+    for stage in ("import", "system_build", "reform"):
+        record = benchmark.measure_stage(template_plan, stage, counted=True)
+        assert record["error"] is None
+    assert open_at_each_collection
+    assert True not in open_at_each_collection
+
+
+def test_results_that_are_not_numbers_on_both_sides_are_the_same(benchmark):
+    records = [
+        measurement("household", side, 1, 1.0, result_sum=float("nan"))
+        for side in ("baseline", "candidate")
+    ]
+    summary = benchmark.summarise(records)
+    assert summary["household"]["difference"]["results_equal"] is True
+
+
+def test_a_json_file_indented_with_tabs_is_read(benchmark, tmp_path):
+    # YAML forbids tabs where JSON allows them.
+    reform_file = tmp_path / "reform.json"
+    reform_file.write_text(json.dumps({"taxes.income_tax_rate": 0.2}, indent="\t"))
+    try:
+        contents = benchmark._read_mapping_file(str(reform_file), "--reform")
+    except benchmark.PlanError as error:
+        contents = str(error)
+    assert contents == {"taxes.income_tax_rate": 0.2}
+
+
+def test_a_side_cannot_be_the_environment_the_other_side_rebuilds(tmp_path):
+    # Installing the candidate makes its environment again, in place.
+    output = tmp_path / "results"
+    kept_candidate = output / "environments" / "candidate" / "bin" / "python"
+    completed = run_script(
+        "run",
+        "--country-package",
+        TEMPLATE,
+        "--baseline-python",
+        str(kept_candidate),
+        "--candidate-install",
+        "policyengine-core",
+        "--output",
+        str(output),
+    )
+    assert completed.returncode == 2
+    assert "environments" in completed.stderr

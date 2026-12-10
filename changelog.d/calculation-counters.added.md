@@ -1,0 +1,1 @@
+Added `Simulation.count_calculations()`, which counts calculations, formula runs and their times per variable, period and branch, and hits and misses of the calculation, parameter and period caches, without tracing and without keeping arrays; peak memory per formula is optional.

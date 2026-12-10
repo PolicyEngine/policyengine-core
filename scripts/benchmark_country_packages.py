@@ -184,6 +184,15 @@ PACKAGE_DEFAULTS = {
 }
 
 
+def _dataset_argument(dataset):
+    """The dataset as each side's processes read it. They run in the side's
+    own output folder, so a relative path to a local file is made absolute;
+    anything else (a ``hf://`` or ``gs://`` address) is passed on as given."""
+    if dataset and Path(dataset).exists():
+        return str(Path(dataset).resolve())
+    return dataset
+
+
 def build_plan(
     country_package: str,
     variable=None,
@@ -205,7 +214,7 @@ def build_plan(
         "period": str(period) if period is not None else defaults.get("period"),
         "situation": situation if situation is not None else defaults.get("situation"),
         "reform": reform if reform is not None else defaults.get("reform"),
-        "dataset": dataset,
+        "dataset": _dataset_argument(dataset),
         "population_size": int(population_size),
         "population_seed": str(population_seed),
     }

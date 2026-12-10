@@ -108,3 +108,12 @@ showcontent = true
 [tool.ruff.lint]
 select = ["E", "F"]
 ignore = ["E402", "E501", "E712", "E713", "E721", "E722", "E741", "F401", "F402", "F403", "F405", "F541", "F811", "F821", "F841"]
+
+[tool.pyright]
+# The pr.yaml pyright job checks these paths: python -m scripts.rules pyright.
+include = ["policyengine_core", "tests"]
+# Pyright's default level, written out so a Pyright upgrade can't change it.
+typeCheckingMode = "standard"
+# CI runs on Linux: check for Linux everywhere, so a run on macOS or Windows
+# reports the errors CI reports.
+pythonPlatform = "Linux"

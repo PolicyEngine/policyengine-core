@@ -43,7 +43,8 @@ running the command).
 `reform`
 : Building `Simulation(situation=..., reform=...)` for one household with a
   parameter reform, after the import. This is where the country package
-  derives or builds the reformed system.
+  derives or builds the reformed system. policyengine-uk also builds a
+  current-law simulation of the household here, as its baseline.
 
 `household`
 : Building `Simulation(situation=...)` for one household (`construct`), then
@@ -56,14 +57,17 @@ running the command).
 For each, it records the wall time and the CPU time of each timed part, the
 process's highest resident memory since it started (which, for every stage
 after `import`, includes the import), and the change in resident memory over
-the stage. For the household and population it also records the unweighted
+the stage, read while what the stage built is still held. For the household and population it also records the unweighted
 sum of the calculated values, so the report shows whether both sides
 calculated the same thing.
 
 ## How it measures
 
 Every measurement runs in a new process, so nothing an earlier measurement
-loaded, cached or allocated carries over. In each repeat (`--repeats`, 5 by
+loaded, cached or allocated carries over. Each side's processes run with
+`python -I`, so `PYTHONPATH` and user site-packages don't reach them, and
+before the timed runs each side imports the package once, untimed, which also
+writes its bytecode. In each repeat (`--repeats`, 5 by
 default) every stage runs on both sides back to back, and the side that goes
 first alternates between repeats, so a machine that grows busier or quieter
 during the run affects both sides alike. Python's garbage collector runs
@@ -88,12 +92,13 @@ unavailable, and the rest of the run goes on.
 ## Households, reforms and data
 
 Core has a household, a reform, a variable and a period for policyengine-us,
-policyengine-uk and its own country template:
+policyengine-uk and its own country template (`policyengine_core.country_template`):
 
 | Package | Variable | Period | Household | Reform |
 |---|---|---|---|---|
 | policyengine_us | `household_net_income` | 2026 | a couple with one child in Los Angeles County, California | the Child Tax Credit's base amount set to $3,000 |
 | policyengine_uk | `household_net_income` | 2026 | a couple with one child renting privately in London | the basic rate of income tax set to 21% |
+| policyengine_core.country_template | `disposable_income` | 2022-01 | two earners in one household | the income tax rate set to 20% |
 
 For another package, or to change them, pass `--situation` (a YAML or JSON
 file holding a situation, as `Simulation(situation=...)` reads it),
@@ -103,10 +108,12 @@ file holding a situation, as `Simulation(situation=...)` reads it),
 The population sample is chosen on each side in a process that is not timed:
 `--population-size` households (1,000 by default) of the package's dataset,
 chosen by a hash of `--population-seed` and each household ID, as
-`policyengine-core compare-versions` chooses them. Both sides choose the same
-households from the same data, and the report says whether they did.
-`--dataset` names the dataset, as `Microsimulation(dataset=...)` reads it;
-without it, the package's default dataset is used. policyengine-uk has no
+`policyengine-core compare-versions` chooses them. `--dataset` names the
+dataset, as `Microsimulation(dataset=...)` reads it; without it, each side
+uses its own version's default dataset, which two versions of a package may
+not share. Both sides choose the same households when they read the same
+data, and the report says whether they did, by comparing a hash of the
+chosen household IDs. policyengine-uk has no
 default, so pass its dataset or leave the population stage out. A private
 Hugging Face dataset is read with the token in `HUGGING_FACE_TOKEN`, or the
 one `hf auth login` stored.
@@ -114,9 +121,11 @@ one `hf auth login` stored.
 ## Output
 
 The command writes `report.md` and `report.json` into `--output`
-(`benchmark-results` by default), with each measurement's record in a folder
-per side. It marks the folder as its own, clears an earlier run's files from
-it, and refuses a folder without its mark that is not empty. It exits with 0
+(`benchmark-results` by default, which git ignores), with each measurement's
+record and each side's population sample in a folder per side. It marks the
+folder as its own, clears an earlier run's reports, records and samples from
+it (environments made with `--baseline-install` or `--candidate-install` are
+rebuilt), and refuses a folder without its mark that is not empty. It exits with 0
 when every measurement completed, 2 when its arguments cannot be used, 3 when
 a side could not be set up or a measurement failed (the report lists each
 failure), and 4 when the command itself failed.
@@ -125,7 +134,8 @@ failure), and 4 when the command itself failed.
 
 Each measurement imports the country package again: about 15 seconds for
 policyengine-us on a recent laptop. With five stages, two sides and five
-repeats, plus one counted run per stage and side, that is 60 processes, so a
-run with the defaults takes about 20 minutes for policyengine-us; choose fewer
-`--stages` or `--repeats` for a quicker look. Choosing the population sample
-loads the package's full dataset once per side.
+repeats, plus one counted run per stage and side, that is 60 measurement
+processes, besides the one per side that imports the package before them and,
+for the population stage, the one per side that loads the package's full
+dataset to choose the sample. A run with the defaults takes about 20 minutes
+for policyengine-us; choose fewer `--stages` or `--repeats` for a quicker look.

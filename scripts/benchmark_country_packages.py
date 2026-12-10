@@ -68,6 +68,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import copy
+import datetime
 import gc
 import hashlib
 import importlib
@@ -90,6 +91,8 @@ OUTPUT_MARK = ".benchmark-country-packages"
 # run's folder before it starts.
 OUTPUT_NAMES = ["plan.json", "report.json", "report.md", *SIDES]
 TEMPLATE_PACKAGE = "policyengine_core.country_template"
+# Linux's account of this process, whose ``VmHWM`` is its peak resident memory.
+PROCESS_STATUS = Path("/proc/self/status")
 
 
 class PlanError(ValueError):
@@ -285,6 +288,14 @@ def _resident_bytes():
 
 def _peak_resident_bytes():
     """The process's highest resident memory since it started, or ``None``."""
+    # Linux keeps getrusage's peak across execve, so a process started from a
+    # larger one would report that one's peak; VmHWM starts again at execve.
+    try:
+        for entry in PROCESS_STATUS.read_text().splitlines():
+            if entry.startswith("VmHWM:"):
+                return int(entry.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
     try:
         import resource
     except ImportError:
@@ -365,7 +376,7 @@ def _memory_summary(usage: dict) -> dict:
     }
 
 
-def _calculate(simulation, plan: dict, record: dict, counted: bool):
+def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
     """Calculate the plan's variable as the stage's ``calculate`` part; in a
     counted run, with core's counters on, and read the memory kept after."""
     variable, period = plan["variable"], plan["period"]
@@ -393,16 +404,20 @@ def _calculate(simulation, plan: dict, record: dict, counted: bool):
             record["memory_usage"] = _memory_summary(memory_usage())
 
 
+# Each stage returns what it built, which ``measure_stage`` holds until it
+# has read the memory after the stage.
+
+
 def _run_import(plan, package, sample, record, counted):
     with _step_timings(record, counted):
         with _timed_part(record, "total"):
-            importlib.import_module(plan["country_package"])
+            return importlib.import_module(plan["country_package"])
 
 
 def _run_system_build(plan, package, sample, record, counted):
     with _step_timings(record, counted):
         with _timed_part(record, "total"):
-            package.CountryTaxBenefitSystem()
+            return package.CountryTaxBenefitSystem()
 
 
 def _run_reform(plan, package, sample, record, counted):
@@ -410,7 +425,7 @@ def _run_reform(plan, package, sample, record, counted):
     reform = copy.deepcopy(plan["reform"])
     with _step_timings(record, counted):
         with _timed_part(record, "total"):
-            package.Simulation(situation=situation, reform=reform)
+            return package.Simulation(situation=situation, reform=reform)
 
 
 def _run_household(plan, package, sample, record, counted):
@@ -418,12 +433,14 @@ def _run_household(plan, package, sample, record, counted):
     with _timed_part(record, "construct"):
         simulation = package.Simulation(situation=situation)
     _calculate(simulation, plan, record, counted)
+    return simulation
 
 
 def _run_population(plan, package, sample, record, counted):
     with _timed_part(record, "construct"):
         simulation = package.Microsimulation(dataset=sample)
     _calculate(simulation, plan, record, counted)
+    return simulation
 
 
 STAGE_RUNNERS = {
@@ -482,10 +499,12 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
             sample = pd.read_pickle(sample_path)
         gc.collect()
         record["rss_before_bytes"] = _resident_bytes()
-        STAGE_RUNNERS[stage](plan, package, sample, record, counted)
+        built = STAGE_RUNNERS[stage](plan, package, sample, record, counted)
     except Exception as error:
         record["error"] = _describe_error(error)
+    # Read while what the stage built is still held, so the growth counts it.
     record["rss_after_bytes"] = _resident_bytes()
+    built = None
     record["peak_rss_bytes"] = _peak_resident_bytes()
     if record["rss_before_bytes"] is not None and record["rss_after_bytes"] is not None:
         record["rss_growth_bytes"] = (
@@ -590,8 +609,12 @@ def write_population_sample(plan: dict, sample_path) -> dict:
 
 
 def describe_environment(country_package: str) -> dict:
-    """The Python and package versions of this environment."""
+    """The Python and package versions of this environment. Imports the
+    package first: that shows the side can import it, and writes its
+    bytecode, which the first timed import would otherwise pay for."""
     from importlib import metadata
+
+    importlib.import_module(country_package)
 
     top_level = country_package.split(".")[0]
     distributions = ["policyengine-core"]
@@ -884,7 +907,8 @@ def render_report(report: dict) -> str:
         "median, with the minimum in brackets. Peak memory is the process's "
         "highest resident memory since it started, so for every stage after "
         "`import` it includes the import. Memory growth is the change in "
-        "resident memory over the stage.",
+        "resident memory over the stage, read while what the stage built is "
+        "still held.",
         "",
         "## Versions",
         "",
@@ -1092,11 +1116,13 @@ def _tail(text: str, lines: int = 20) -> str:
 
 
 def _run_in_side(python: str, arguments: list, workdir: Path):
-    """Run one subcommand of this file with a side's Python. Its input is
+    """Run one subcommand of this file with a side's Python. ``-I`` keeps
+    ``PYTHONPATH``, user site-packages and this file's folder out of it, so
+    the side imports only its own environment's packages. Its input is
     empty, so nothing in it can wait for an answer at a prompt nobody sees
     (core asks for a Hugging Face token only when its input is a terminal)."""
     return subprocess.run(
-        [python, str(Path(__file__).resolve()), *arguments],
+        [python, "-I", str(Path(__file__).resolve()), *arguments],
         capture_output=True,
         text=True,
         cwd=workdir,
@@ -1136,6 +1162,20 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
         raise SideError(str(error)) from error
 
 
+def _with_text_dates(value):
+    """The value with every date YAML read (an unquoted ``2026-01-01``) as
+    ISO text, as ``Simulation`` reads a period; JSON cannot hold a date."""
+    if isinstance(value, dict):
+        return {
+            _with_text_dates(key): _with_text_dates(item) for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_with_text_dates(item) for item in value]
+    if isinstance(value, (datetime.date, datetime.datetime)):
+        return value.isoformat()
+    return value
+
+
 def _read_mapping_file(path: str, option: str) -> dict:
     import yaml  # type: ignore[import-untyped]
 
@@ -1145,6 +1185,13 @@ def _read_mapping_file(path: str, option: str) -> dict:
         raise PlanError(f"{option} {path}: {error}") from error
     if not isinstance(contents, dict):
         raise PlanError(f"{option} {path}: expected a mapping at the top level")
+    contents = _with_text_dates(contents)
+    try:
+        json.dumps(contents)
+    except (TypeError, ValueError) as error:
+        raise PlanError(
+            f"{option} {path}: holds a value that cannot be passed on: {error}"
+        ) from error
     return contents
 
 
@@ -1208,6 +1255,12 @@ def run(arguments) -> int:
                 f"{_tail(completed.stderr or completed.stdout)}"
             )
         descriptions[side] = json.loads(record_path.read_text())
+        if descriptions[side].get("error"):
+            error = descriptions[side]["error"]
+            raise SideError(
+                f"{side}: {pythons[side]} cannot import "
+                f"{plan['country_package']}: {error['type']}: {error['message']}"
+            )
     samples = {}
     if "population" in stages:
         for side in SIDES:
@@ -1395,9 +1448,11 @@ def main(argv=None) -> int:
             Path(arguments.record).write_text(json.dumps(record, indent=2))
             return 0
         if arguments.command == "describe":
-            Path(arguments.record).write_text(
-                json.dumps(describe_environment(arguments.country_package), indent=2)
-            )
+            try:
+                record = describe_environment(arguments.country_package)
+            except Exception as error:
+                record = {"error": _describe_error(error)}
+            Path(arguments.record).write_text(json.dumps(record, indent=2))
             return 0
     except PlanError as error:
         print(f"error: {error}", file=sys.stderr)

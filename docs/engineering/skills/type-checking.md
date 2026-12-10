@@ -51,6 +51,13 @@ The check:
   when a package a Pyright rule lists has no `include` or has a
   `pyrightconfig.json`, which Pyright would read instead.
 
+The list quotes Pyright's English messages, and Pyright prints its messages in
+the language the environment names (`LC_ALL` or `LANG` set to `de` or
+`de-DE`, for example, or `VSCODE_NLS_CONFIG`, which VS Code passes to the
+processes it starts). If the check's output isn't in English, every listed
+error reads as new: run it again with `LC_ALL=C.UTF-8` and without
+`VSCODE_NLS_CONFIG`.
+
 Pyright checks for the Python version of `.venv`, which `uv sync` takes from
 `.python-version` unless `UV_PYTHON`, or the `python-version` input of
 `astral-sh/setup-uv` in a CI job, names another. Another Python version can
@@ -60,11 +67,12 @@ Other settings can weaken the check without failing anything:
 
 - in `[tool.pyright]`: narrowing `include` (the errors in the paths it drops
   then read as fixed), `exclude`, `ignore`, a lower `typeCheckingMode` or a
-  rule set to `"none"`;
+  rule set to `"none"`, `"information"` or `"warning"` (the check counts only
+  errors);
 - in a Python file: a `# pyright: basic` comment or one that turns a rule off
-  (`# pyright: reportOptionalMemberAccess=false`), and a `# type: ignore`
-  comment before the file's first statement, which hides every error in the
-  file.
+  or below error (`# pyright: reportOptionalMemberAccess=false`), and a
+  `# type: ignore` comment before the file's first statement, which hides
+  every error in the file.
 
 Review a change to them as you would a rule change.
 
@@ -76,7 +84,10 @@ pinned version means a new Pyright release can't change the check's result.
 
 To upgrade Pyright, change `PYRIGHT_VERSION` in its own pull request (it is part
 of the rules tool, copied from PolicyEngine/microcosm-emitter, so change it
-there first), and fix the errors the new version reports.
+there first). The new version may report listed errors with different text,
+which a person rewrites the list for (see "When errors stay but their entries
+change" below), and may report errors that are new: fix them, or stop and
+report them.
 
 ## Baselines
 
@@ -114,9 +125,10 @@ compares the registry with the base branch. It fails when:
   or `ratcheted` to `advisory`) without a `[rule.downgrade]` section that
   gives a `reason` and the number of an open issue that tracks restoring the
   rule;
-- a package that a Pyright rule listed on the base branch is listed by none,
-  whether or not a `[rule.downgrade]` section is present. Only deleting the
-  package's `pyproject.toml` allows it;
+- a package that an enforced or ratcheted Pyright rule listed on the base
+  branch is listed by none, whether or not a `[rule.downgrade]` section is
+  present. Deleting the package's `pyproject.toml` allows it, and so does an
+  earlier pull request that made the rule `advisory`;
 - a `[rule.downgrade]` section's `issue` isn't an open issue in this
   repository. In CI the guard looks it up with the job's token; locally,
   without a token, it prints a note instead. To check it locally, run it with
@@ -179,7 +191,7 @@ upgrade, stop and report them: list the errors and say what you tried. Don't:
 - change the rule's `status`, or add or change a `[rule.downgrade]` section;
 - rename, replace or remove the rule;
 - remove the package from the rule's `enforcer.projects`;
-- weaken the `[tool.pyright]` settings (see above).
+- weaken the settings above, in `[tool.pyright]` or in a file's comments.
 
 Fixing errors and shrinking the baseline is fine.
 

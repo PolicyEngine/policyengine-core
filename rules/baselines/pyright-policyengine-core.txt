@@ -7,7 +7,8 @@
 # error, sorted. After fixing errors, remove the entries that no longer
 # occur with
 #   python -m scripts.rules pyright --sync --write-baseline
-# then set the rule's [rule.baseline] count in rules/registry.toml to match.
+# then set the rule's [rule.baseline] count in rules/registry.toml to match
+# and run python -m scripts.rules render.
 policyengine_core/charts/bar.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "(...) -> Unknown"
 policyengine_core/charts/bar.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "(...) -> Unknown"
 policyengine_core/charts/bar.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "dict[Unknown, Unknown]"

@@ -1,3 +1,4 @@
+from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (
     ParameterAtInstant,
@@ -6,6 +7,7 @@ from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods import instant
 
 
+@_timed_step(counted_tree=_returned_tree)
 def interpolate_parameters(root: ParameterNode) -> ParameterNode:
     """Interpolates parameters according to their metadata.
 

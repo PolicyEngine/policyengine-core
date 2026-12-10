@@ -3,6 +3,12 @@ from __future__ import annotations
 import copy
 from typing import Callable, Union, TYPE_CHECKING
 
+from policyengine_core._step_timings import (
+    _call_step,
+    _returned_tree,
+    _system_tree,
+    _timed_step,
+)
 from policyengine_core.parameters import ParameterNode, Parameter
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
@@ -117,6 +123,7 @@ class Reform(TaxBenefitSystem):
 
     simulation: "Simulation" = None
 
+    @_timed_step()
     def __init__(self, baseline: TaxBenefitSystem):
         """
         :param baseline: Baseline TaxBenefitSystem.
@@ -142,7 +149,11 @@ class Reform(TaxBenefitSystem):
             raise Exception(
                 "Reform {} must define an `apply` function".format(self.key)
             )
-        self.apply()
+        _call_step(
+            "Reform.apply",
+            self.apply,
+            lambda arguments, result: self.parameters,
+        )
 
     def __getattr__(self, attribute):
         return getattr(self.baseline, attribute)
@@ -174,6 +185,7 @@ class Reform(TaxBenefitSystem):
             key = ".".join([baseline_full_key, key])
         return key
 
+    @_timed_step(counted_tree=_system_tree)
     def modify_parameters(
         self, modifier_function: Callable[[ParameterNode], ParameterNode]
     ) -> None:
@@ -185,7 +197,11 @@ class Reform(TaxBenefitSystem):
             modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
         """
         baseline_parameters = self.baseline.parameters
-        baseline_parameters_copy = copy.deepcopy(baseline_parameters)
+        baseline_parameters_copy = _call_step(
+            "copy.deepcopy",
+            lambda: copy.deepcopy(baseline_parameters),
+            _returned_tree,
+        )
         reform_parameters = modifier_function(baseline_parameters_copy)
         if not isinstance(reform_parameters, ParameterNode):
             return ValueError(

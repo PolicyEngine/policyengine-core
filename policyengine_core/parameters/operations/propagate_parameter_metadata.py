@@ -1,7 +1,9 @@
+from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
 
 
+@_timed_step(counted_tree=_returned_tree)
 def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
     """Passes parameter metadata to descendents where this is specified.
 

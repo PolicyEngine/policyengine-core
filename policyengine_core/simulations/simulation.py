@@ -31,6 +31,7 @@ from policyengine_core._calculation_counts import (
     STORED_VALUES,
     CalculationCounts,
 )
+from policyengine_core._step_timings import _call_step, _timed_step
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
@@ -1017,7 +1018,10 @@ class Simulation:
             if self.default_tax_benefit_system_instance is not None and reform is None:
                 tax_benefit_system = self.default_tax_benefit_system_instance
             else:
-                tax_benefit_system = self.default_tax_benefit_system(reform=reform)
+                tax_benefit_system = _call_step(
+                    "Simulation.default_tax_benefit_system",
+                    lambda: self.default_tax_benefit_system(reform=reform),
+                )
             self.tax_benefit_system = tax_benefit_system
 
         self.reform = reform
@@ -1662,6 +1666,7 @@ class Simulation:
         branch.input_variables = list(branch.input_variables)
         return branch
 
+    @_timed_step()
     def _build_current_law_simulation(self) -> "Simulation":
         """Build the simulation that calculates this one's current-law values.
 

@@ -2,6 +2,7 @@ import ast
 import logging
 from typing import Any, Dict, List, Type
 
+from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.enums import Enum
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
@@ -10,6 +11,7 @@ from policyengine_core.variables import Variable
 MAX_DYNAMIC_BREAKDOWN_VALUES = 10_000
 
 
+@_timed_step(counted_tree=_returned_tree)
 def homogenize_parameter_structures(
     root: ParameterNode, variables: Dict[str, Variable], default_value: Any = 0
 ) -> ParameterNode:

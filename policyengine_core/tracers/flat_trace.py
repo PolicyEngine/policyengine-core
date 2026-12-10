@@ -29,20 +29,24 @@ class FlatTrace:
     def get_trace(self) -> dict:
         trace = {}
 
+        for node in self._get_kept_nodes().values():
+            trace.update(self._get_flat_trace(node))
+
+        return trace
+
+    def _get_kept_nodes(self) -> Dict[str, tracers.TraceNode]:
+        """The trace node that ``get_trace`` describes for each key, in the
+        order ``browse_trace`` first reaches each key."""
+        kept_nodes = {}
+
         for node in self._full_tracer.browse_trace():
             # We don't want cache read to overwrite data about the initial
             # calculation.
             #
-            # We therefore use a non-overwriting update.
-            trace.update(
-                {
-                    key: node_trace
-                    for key, node_trace in self._get_flat_trace(node).items()
-                    if key not in trace
-                }
-            )
+            # We therefore keep the first node for each key.
+            kept_nodes.setdefault(self.key(node), node)
 
-        return trace
+        return kept_nodes
 
     def get_serialized_trace(self) -> dict:
         return {

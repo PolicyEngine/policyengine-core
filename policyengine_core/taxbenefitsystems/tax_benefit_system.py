@@ -28,7 +28,7 @@ from typing import (
 )
 import importlib
 
-from policyengine_core import commons, periods, variables
+from policyengine_core import _calculation_counts, commons, periods, variables
 from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
 from policyengine_core.entities import Entity
@@ -691,6 +691,11 @@ class TaxBenefitSystem:
             )
 
         parameters_at_instant = self._parameters_at_instant_cache.get(instant)
+        if _calculation_counts.open_blocks:
+            _calculation_counts.count_parameter_cache(
+                _calculation_counts.SYSTEM_PARAMETERS_AT_DATE,
+                parameters_at_instant is not None,
+            )
         if parameters_at_instant is None and self.parameters is not None:
             parameters_at_instant = self.parameters.get_at_instant(str(instant))
             self._parameters_at_instant_cache[instant] = parameters_at_instant

@@ -4,6 +4,7 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage._memory_usage import _ByteCounter, _Figures
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.storage_keys import check_storable
 from policyengine_core.data_storage.store_history import (
@@ -445,17 +446,41 @@ class InMemoryStorage:
         ]
 
     def get_memory_usage(self) -> dict:
+        """The memory this storage's arrays keep in use.
+
+        ``total_nb_bytes`` counts each block of memory once: an array stored
+        for several periods, an array shared with the storage this one was
+        cloned from, the whole array a view was made from, and each distinct
+        object an ``object`` array refers to (see ``_memory_usage``).
+        ``nb_arrays`` is the number of values stored and ``cell_size`` the
+        size of one element of the first. ``shared_nb_bytes`` is memory
+        another storage counted earlier in the same call, so it is zero here;
+        a population or simulation counts several storages in one call.
+        """
+        return self._memory_usage(_ByteCounter())
+
+    def _memory_usage(self, counter: _ByteCounter) -> dict:
+        """``get_memory_usage``, counting with ``counter``.
+
+        Memory ``counter`` counted before is left out of ``total_nb_bytes``
+        and reported in ``shared_nb_bytes``. Reading the arrays here never
+        copies one shared by ``clone``.
+        """
         if not self._arrays:
             return dict(
                 nb_arrays=0,
                 total_nb_bytes=0,
+                shared_nb_bytes=0,
                 cell_size=numpy.nan,
             )
 
-        nb_arrays = len(self._arrays)
+        figures = _Figures()
+        for array in self._arrays.values():
+            counter.count(array, figures)
         array = next(iter(self._arrays.values()))
         return dict(
-            nb_arrays=nb_arrays,
-            total_nb_bytes=array.nbytes * nb_arrays,
+            nb_arrays=len(self._arrays),
+            total_nb_bytes=figures.nb_bytes,
+            shared_nb_bytes=figures.shared_nb_bytes,
             cell_size=array.itemsize,
         )

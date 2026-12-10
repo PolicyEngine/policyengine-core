@@ -113,7 +113,8 @@ def test_get_memory_usage(single):
     assert memory_usage["cell_size"] == 4  # float 32
     assert memory_usage["nb_cells_by_array"] == 1  # one person
     assert memory_usage["nb_arrays"] == 12  # 12 months
-    assert memory_usage["total_nb_bytes"] == 4 * 12 * 1
+    # The year's input is divided into one array, stored for each month.
+    assert memory_usage["total_nb_bytes"] == 4 * 1
 
 
 def test_get_memory_usage_with_trace(single):

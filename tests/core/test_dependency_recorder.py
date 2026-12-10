@@ -15,8 +15,10 @@ unchanged.
 
 from __future__ import annotations
 
+import gc
 import importlib
 import importlib.util
+import weakref
 
 import numpy as np
 import pytest
@@ -148,6 +150,52 @@ def test_trace_set_true_inside_the_block_keeps_the_recorder():
         assert simulation.tracer is recorder
         simulation.calculate("income_tax", JANUARY)
     assert _key(ROOT, "income_tax", JANUARY) in recorder.record().keys
+
+
+def test_recorder_keeps_no_simulation_alive():
+    """The recorder keeps keys and edges only: a branch dropped during the
+    block, and the simulation once the block has ended, can be freed while
+    the recorder is still held."""
+    simulation = _simulation()
+    with _recording(simulation) as recorder:
+        branch = simulation.get_branch("temporary")
+        branch.calculate("income_tax", JANUARY)
+        branch_reference = weakref.ref(branch)
+        del simulation.branches["temporary"]
+        del branch
+        gc.collect()
+        assert branch_reference() is None
+    simulation_reference = weakref.ref(simulation)
+    del simulation
+    gc.collect()
+    assert simulation_reference() is None
+    assert (
+        _key(("default", "temporary"), "income_tax", JANUARY) in recorder.record().keys
+    )
+
+
+def test_tracers_after_the_block_are_shared_as_in_an_unrecorded_run():
+    """An untraced simulation's current-law copy shares its tracer, and a
+    branch ``get_branch`` makes has its own: after the block too."""
+    reform = {"taxes.income_tax_rate": {"2022-01-01": 0.4}}
+
+    def sharing(simulation):
+        copy = simulation.branches["baseline"]
+        branch = simulation.branches["itemizing"]
+        return (
+            simulation.trace,
+            type(simulation.tracer),
+            copy.tracer is simulation.tracer,
+            branch.tracer is simulation.tracer,
+            type(branch.tracer),
+        )
+
+    unrecorded = ItemizingSimulation(situation=SITUATION, reform=reform)
+    unrecorded.calculate("change_from_current_law", JANUARY)
+    recorded = ItemizingSimulation(situation=SITUATION, reform=reform)
+    with _recording(recorded):
+        recorded.calculate("change_from_current_law", JANUARY)
+    assert sharing(recorded) == sharing(unrecorded)
 
 
 # ----- Keys for every stored value ----- #
@@ -286,6 +334,80 @@ def test_add_and_divide_results_keyed():
         _key(ROOT, "yearly_amount", JANUARY)
         in _record_of(recorder, ROOT, "monthly_share", JANUARY).reads
     )
+
+
+def test_inputs_recorded_again_after_a_branch_drop_get_no_keys():
+    """Setting an input on a branch drops what the branch calculated and
+    records again the inputs its storage holds, those of its parent
+    included (``Holder._record_inputs``). No value is stored: no key."""
+
+    def branching(person, period, parameters):
+        branch = person.simulation.get_branch("raised")
+        branch.set_input("salary", period, person("salary", period) * 2)
+        return branch.calculate("income_tax", period)
+
+    system = _system_with(_person_variable("branching", branching))
+    simulation = _simulation(system)
+    with _recording(simulation) as recorder:
+        simulation.calculate("branching", JANUARY)
+    record = recorder.record()
+
+    branch_salaries = [
+        str(key)
+        for key in record.keys
+        if key.branch_path == ("default", "raised") and key.variable == "salary"
+    ]
+    assert branch_salaries == [str(_key(("default", "raised"), "salary", JANUARY))]
+    assert [str(key) for key, item in record.keys.items() if not item.stored] == []
+
+
+def test_store_history_record_for_another_variable_gets_no_key():
+    """A formula may record a store for another variable without storing a
+    value (policyengine-us does, so that a monthly budget is calculated
+    again when an annual input appears). No value is stored: no key."""
+
+    def notes_presence(person, period, parameters):
+        holder = person.simulation.get_holder("disposable_income")
+        holder._record_store(period, next_sequence_number())
+        return person("salary", period)
+
+    system = _system_with(_person_variable("notes_presence", notes_presence))
+    simulation = _simulation(system)
+    with _recording(simulation) as recorder:
+        simulation.calculate("notes_presence", JANUARY)
+    record = recorder.record()
+
+    assert _key(ROOT, "notes_presence", JANUARY) in record.keys
+    assert [
+        str(key) for key in record.keys if key.variable == "disposable_income"
+    ] == []
+
+
+def test_value_stored_under_another_branch_name_gets_one_key_with_the_formula_reads():
+    """A value a formula stores under a name that is not its simulation's
+    (policyengine-us stores Social Security sources under such names) has
+    one key, under that name, reading what the formula had read."""
+
+    def stores_aside(person, period, parameters):
+        salary = person("salary", period)
+        holder = person.simulation.get_holder("aside")
+        holder._set(period, salary * 2, branch_name="aside_store")
+        return salary
+
+    system = _system_with(
+        _person_variable("aside"), _person_variable("stores_aside", stores_aside)
+    )
+    simulation = _simulation(system)
+    with _recording(simulation) as recorder:
+        simulation.calculate("stores_aside", JANUARY)
+    record = recorder.record()
+
+    aside_keys = [key for key in record.keys if key.variable == "aside"]
+    assert aside_keys == [_key(("aside_store",), "aside", JANUARY)]
+    aside = record.keys[aside_keys[0]]
+    assert aside.stored
+    assert _key(ROOT, "salary", JANUARY) in aside.reads
+    assert _key(ROOT, "stores_aside", JANUARY) in aside.reads
 
 
 # ----- Branches ----- #
@@ -459,6 +581,22 @@ def test_simulation_created_in_formula_flagged():
 # ----- Stored-value reads and the order-only marker ----- #
 
 
+def test_calculation_in_a_simulation_another_recorder_records_is_flagged():
+    """A formula that calculates in a simulation recorded by another
+    recorder used a simulation its own recorder does not record."""
+    other = _simulation()
+
+    def from_other(person, period, parameters):
+        return other.calculate("income_tax", period)
+
+    system = _system_with(_person_variable("from_other", from_other))
+    simulation = _simulation(system)
+    with _recording(other):
+        with _recording(simulation) as recorder:
+            simulation.calculate("from_other", JANUARY)
+    assert _record_of(recorder, ROOT, "from_other", JANUARY).created_simulation
+
+
 def test_stored_value_read_recorded_and_order_only_marker():
     def reads_stored(person, period, parameters):
         person("income_tax", period)
@@ -498,6 +636,38 @@ def test_stored_value_read_recorded_and_order_only_marker():
     assert _module("policyengine_core.simulations").order_only_check is (
         _recorder_module().order_only_check
     )
+
+
+def test_calculation_inside_order_only_check_records_its_own_reads():
+    """Only the reads the code inside ``order_only_check`` makes itself are
+    order-only: a calculation it starts is recorded as usual."""
+    order_only_check = _recorder_module().order_only_check
+
+    def checker(person, period, parameters):
+        with order_only_check():
+            person.simulation.get_holder("salary").get_known_periods()
+            doubled = person("doubled_salary", period)
+        return doubled
+
+    system = _system_with(
+        _person_variable(
+            "doubled_salary",
+            lambda person, period, parameters: person("salary", period) * 2,
+        ),
+        _person_variable("checker", checker),
+    )
+    simulation = _simulation(system)
+    with _recording(simulation) as recorder:
+        simulation.calculate("checker", JANUARY)
+
+    doubled = _record_of(recorder, ROOT, "doubled_salary", JANUARY)
+    assert _key(ROOT, "salary", JANUARY) in doubled.reads
+    assert doubled.order_only_reads == ()
+    checker_record = _record_of(recorder, ROOT, "checker", JANUARY)
+    assert _key(ROOT, "doubled_salary", JANUARY) in checker_record.reads
+    known = _record_module().KnownPeriodsRead(ROOT, "salary")
+    assert known in checker_record.order_only_known_periods
+    assert known not in checker_record.known_periods_reads
 
 
 def test_known_periods_read_recorded():
@@ -658,6 +828,43 @@ def test_tracer_stack_kept():
         assert recorder.stack == []
         simulation.calculate("never_requested", JANUARY)
         simulation.calculate("later", JANUARY)
+
+
+def test_memory_usage_while_recording():
+    """A traced simulation reports how often each variable was requested;
+    a recorded one too."""
+    simulation = _simulation()
+    with _recording(simulation):
+        simulation.calculate("income_tax", JANUARY)
+        usage = simulation.get_memory_usage()
+    assert usage["by_variable"]["income_tax"]["nb_requests"] >= 1
+
+
+def test_recorded_run_keeps_each_untraced_branch_stack_apart():
+    """Each branch ``get_branch`` makes of an untraced simulation has its own
+    tracer stack, so a branch named as one it was made under, calculating
+    the same variable, is no cycle. Recording must not change that."""
+
+    def outer(person, period, parameters):
+        return person.simulation.get_branch("b").calculate("inner", period)
+
+    def inner(person, period, parameters):
+        simulation = person.simulation
+        parent = getattr(simulation, "parent_branch", None)
+        if parent is not None and parent.branch_name == "default":
+            nested = simulation.get_branch("c").get_branch("b")
+            return nested.calculate("inner", period)
+        return person("salary", period)
+
+    system = _system_with(
+        _person_variable("outer", outer), _person_variable("inner", inner)
+    )
+    expected = _simulation(system).calculate("outer", JANUARY)
+    simulation = _simulation(system)
+    with _recording(simulation) as recorder:
+        value = simulation.calculate("outer", JANUARY)
+    assert np.array_equal(value, expected)
+    assert _key(("default", "b", "c", "b"), "inner", JANUARY) in recorder.record().keys
 
 
 def test_repeated_runs_after_input_change():

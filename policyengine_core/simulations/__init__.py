@@ -15,3 +15,9 @@ from .microsimulation import Microsimulation
 from .simulation import Simulation
 from .simulation_builder import SimulationBuilder
 from .individual_sim import IndividualSim
+from .seeds import (
+    SeedingOutcome,
+    Seeds,
+    export_seeds,
+    record_for_seeds,
+)

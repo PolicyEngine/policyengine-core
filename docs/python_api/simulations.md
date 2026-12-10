@@ -128,6 +128,65 @@ copy built after the population changed some other way. Supplying values to a
 branch (or a clone of one), or once the copy core builds exists, raises
 `ValueError`.
 
+### Seeded reform runs
+
+A reform simulation over the same population as a run without a reform can
+store the values the reform cannot change from that run instead of
+calculating them (`policyengine_core.simulations.seeds`):
+
+- `record_for_seeds(simulation)` is a context manager around
+  `simulation.record_dependencies()`, yielding its recorder. While it runs,
+  every array the simulation and its branches store is non-writable, inputs
+  included, so a formula that writes into an array it read raises numpy's
+  `ValueError` instead of changing a value another formula already read.
+  Arrays stored in the block stay non-writable after it.
+- `export_seeds(simulation, record, source_run_id=None)` returns `Seeds`:
+  every value the simulation and its registered branches store under their
+  own name, keyed by `DependencyKey` (branch path, variable, `PeriodKey`),
+  except the simulation's own inputs; inputs a formula set on a branch are
+  kept and listed in `input_keys`. With them: the dependency record, each
+  entity's ID array, each group entity's `Membership` (each person's group
+  position and role key), and the digest of the parameter tree. An Enum value
+  is kept as positions with its member names. It refuses a simulation that
+  compares with current law, and a branch.
+- `seeds.save(path)` writes one HDF5 file: the arrays of each dtype
+  concatenated into one dataset under `packed`, a JSON manifest in the root
+  attribute `manifest` (format, version, core version, `source_run_id`, digest,
+  each key's dataset, offset and length) and the record as gzip-compressed
+  JSON in the dataset `record`. `Seeds.load(path)` reads it back with every
+  array's dtype as it was, refusing another format or a newer version.
+
+`simulation.attach_seeds(seeds)` attaches them to a simulation that has not
+calculated anything or made a branch. It raises `SeedsMismatchError`,
+attaching nothing, when an entity's ID array, a group entity's members or
+their roles, or the digest of the simulation's current-law parameter tree
+differ. `classify_keys` then decides from the record and the two parameter
+trees which keys the reform cannot change; for a reform it cannot compare
+this way, nothing is attached, and the returned `SeedingOutcome` gives the
+reason (also logged). Otherwise the outcome counts the reusable, conditional,
+flagged and recomputed keys.
+
+Once attached, a calculation that needs a reusable key's value stores its
+saved array instead of running the formula, on the simulation and on each
+branch `get_branch` makes from it, matched by branch path; not on a clone,
+on the current-law copy, or on a branch path created a second time. A value
+that depends on flagged keys (keys whose formula made a declared current-law
+call) is stored only once each of those keys, calculated at its own branch
+path and period, equals its saved array exactly: same dtype, and NaN in the
+same places; otherwise it is calculated, as is a value looked up while such a
+comparison is still running. A stored seed is a calculated value, not an
+input, and not writable. Before storing it, everything it read, directly or
+not, is written into the simulation's store history, so an input a branch
+sets later for any of those drops it (see `set_input`). A value a branch read
+from its parent in the run without a reform has no array under the branch's
+path, and is calculated. A prerequisite named by `requires_computation_after`
+that seeds hold counts as requested.
+
+Setting or deleting an input of the simulation, applying a reform, assigning
+its tax-benefit system, rebuilding its population or subsampling it stops
+the seeding there and logs a warning on the
+`policyengine_core.simulations.seeds` logger; values already stored stay.
+
 ### Counting calculations and cache lookups
 
 `Simulation.count_calculations()` counts, for the length of a `with` block,

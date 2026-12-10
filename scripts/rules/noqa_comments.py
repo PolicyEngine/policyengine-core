@@ -1,7 +1,8 @@
 """The noqa-comments quality guard: the number of inline suppressions may not grow.
 
 Every suppression directive Ruff 0.16.10 applies in a tracked Python file
-(``.py`` or ``.pyi``) is one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
+(``.py`` or ``.pyi``), and every ignore comment Pyright 1.1.414 applies there,
+is one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
 ``<path>: (all)`` for a blanket one:
 
 - an inline ``noqa`` directive, with no label;
@@ -280,7 +281,7 @@ def _directive_entries(path: str, comment: str, *, own_line: bool) -> list[str]:
 
 
 def comment_entries(path: str, source: str) -> list[str]:
-    """Return one entry for each suppression directive Ruff applies in ``source``."""
+    """Return one entry for each suppression Ruff or Pyright applies in ``source``."""
     # Ruff and Pyright skip a byte-order mark; tokenize reads it as a name.
     source = source.removeprefix("\ufeff")
     entries = []

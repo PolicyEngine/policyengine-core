@@ -1,14 +1,14 @@
 """The suppressions quality guard: every inline suppression is explained.
 
-A ``noqa``, ``ruff: disable``, ``type: ignore`` or ``pyright: ignore`` comment
-switches ruff or a type checker off for a line, a range of lines or a whole
-file, so it must say what it switches off and why:
+A ``noqa``, ``ruff: disable``, ``ruff: file-ignore``, ``type: ignore`` or
+``pyright: ignore`` comment switches ruff or a type checker off for a line, a
+range of lines or a whole file, so it must say what it switches off and why:
 
 - a ``noqa`` comment, line-level or file-level (``# ruff: noqa``,
   ``# flake8: noqa``), lists its ruff codes;
-- a range suppression, ``# ruff: disable[CODE]``, and ruff's trailing
-  ``# ruff: ignore[CODE]`` (a preview feature in ruff 0.15) list their ruff
-  codes in brackets;
+- a range suppression, ``# ruff: disable[CODE]``, ruff's trailing
+  ``# ruff: ignore[CODE]`` (a preview feature in ruff 0.15) and its
+  file-level ``# ruff: file-ignore[CODE]`` list their ruff codes in brackets;
 - a ``type: ignore`` comment, at the start of a comment (as mypy reads it) or
   in any part of it (as Pyright reads it), lists its type checker's error
   codes in brackets;
@@ -58,6 +58,8 @@ with these changes for policyengine-core:
   directive of the same kind in one comment, which Pyright skips;
 - ``compare`` takes the rule's id as a fourth argument, required, since the
   module no longer has a fixed one;
+- Ruff's ``# ruff: file-ignore[CODE]``, which the noqa-comments guard counts,
+  is a suppression like ``ruff: disable``;
 - the tests read their proof fixtures from
   ``scripts/rules/tests/fixtures/suppressions/``.
 """
@@ -95,9 +97,10 @@ REASON = "a reason"
 # every error on the line.
 _NOQA = re.compile(r"(?:(?:ruff|flake8)\s*:\s*)?(?i:noqa)\b(?P<rest>.*)")
 _NOQA_CODES = re.compile(r"\s*:\s*[A-Z]+[0-9]+", re.IGNORECASE)
-# The range form, and ruff's trailing ignore[CODE] form (a preview feature in
+# The range form, the file-level file-ignore form, and ruff's trailing
+# ignore[CODE] form (a preview feature in
 # ruff 0.15), both list their codes in brackets.
-_RUFF_BRACKETED = re.compile(r"ruff\s*:\s*(?:disable|ignore)\b(?P<rest>.*)")
+_RUFF_BRACKETED = re.compile(r"ruff\s*:\s*(?:disable|file-ignore|ignore)\b(?P<rest>.*)")
 # CPython and mypy read these only at the start of a comment, with no space
 # before the colon. Any other text after the prefix is a type comment.
 _TYPE_IGNORE = re.compile(r"type:\s*ignore\b(?P<rest>.*)")

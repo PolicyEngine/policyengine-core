@@ -255,10 +255,11 @@ added to an existing comment passes once the baseline lists the result.
 comment that lacks either:
 
 - **codes**: `# noqa` and its file-level forms list Ruff codes
-  (`# noqa: E402`); `# ruff: disable[T201]` and `# ruff: ignore[E501]` list
-  them in brackets; `# type: ignore[return-value]` and
-  `# pyright: ignore[reportCallIssue]` list the type checker's rules in
-  brackets. Brackets that hold no name name none.
+  (`# noqa: E402`); `# ruff: disable[T201]`, `# ruff: ignore[E501]` and
+  `# ruff: file-ignore[T201]` list them in brackets;
+  `# type: ignore[return-value]` and `# pyright: ignore[reportCallIssue]`
+  list the type checker's rules in brackets. Brackets that hold no name name
+  none.
 - **a reason**: another `#` part of the same comment that is neither a
   suppression nor another tool's directive (`fmt: skip`, `pragma: no cover`,
   `nosec`, `mypy: ignore-errors` and the like), as in
@@ -273,8 +274,9 @@ brackets that follow `ignore` after nothing but spaces or tabs, so a
 `type: ignore` or `pyright: ignore` names its codes only when every reading
 that finds it finds them. The guard reads each `#` part on its own, so it is
 stricter than Pyright for a few unusual comments that Pyright doesn't apply,
-such as `# pyright: ignore#note` or a second `pyright: ignore` in one
-comment: give those codes and a reason too, or rewrite them.
+such as `# pyright: ignore#note`, and it also checks a second
+`pyright: ignore` in one comment, which Pyright skips: give those codes and a
+reason too, or rewrite them.
 
 `rules/baselines/suppressions.txt` lists the suppressions that lacked codes
 or a reason when the rule was added, one `<path> :: <source line>` per

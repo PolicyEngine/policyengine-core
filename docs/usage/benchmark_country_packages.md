@@ -72,15 +72,16 @@ default) every stage runs on both sides back to back, and the side that goes
 first alternates between repeats, so a machine that grows busier or quieter
 during the run affects both sides alike. Python's garbage collector runs
 before each timed part: otherwise where its full collections fall can change
-a timing by a quarter. The report gives the median and the minimum of the
-repeats, and `report.json` keeps every value.
+a timing by a quarter. The report gives the median of the repeats, with the
+minimum for times, and `report.json` keeps every value.
 
 After the timed runs, one more run per stage and side records core's own
 measurements, which take time themselves and so stay out of the timings:
 
 - the time of each step of building a system and deriving a reform
   ([step timings](../python_api/step_timings.md)), for the import, system
-  build and reform stages;
+  build and reform stages (core itself is imported before the recording
+  starts, so for the import they cover the country package's own import);
 - cache hits and misses, and each formula's time and number of runs
   (`Simulation.count_calculations`), for the household and population;
 - the memory the simulation keeps (`Simulation.get_memory_usage`), for the
@@ -124,8 +125,11 @@ The command writes `report.md` and `report.json` into `--output`
 (`benchmark-results` by default, which git ignores), with each measurement's
 record and each side's population sample in a folder per side. It marks the
 folder as its own, clears an earlier run's reports, records and samples from
-it (environments made with `--baseline-install` or `--candidate-install` are
-rebuilt), and refuses a folder without its mark that is not empty. It exits with 0
+it, and refuses a folder without its mark that is not empty. Environments
+made with `--baseline-install` or `--candidate-install` stay in it, and are
+made again when a later run installs that side again; the command refuses a
+`--baseline-python` or `--candidate-python` inside an environment it is about
+to make again. It exits with 0
 when every measurement completed, 2 when its arguments cannot be used, 3 when
 a side could not be set up or a measurement failed (the report lists each
 failure), and 4 when the command itself failed.

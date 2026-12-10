@@ -73,6 +73,7 @@ import gc
 import hashlib
 import importlib
 import json
+import math
 import os
 import platform
 import shutil
@@ -313,10 +314,12 @@ def _peak_resident_bytes():
 
 
 @contextlib.contextmanager
-def _timed_part(record: dict, part: str):
+def _timed_part(record: dict, part: str, collect: bool = True):
     """Time the block as one part of the stage. The garbage collector runs
-    first, outside the clocks. A part that raises is not recorded."""
-    gc.collect()
+    first, outside the clocks, unless ``collect`` is false because it has
+    just run. A part that raises is not recorded."""
+    if collect:
+        gc.collect()
     wall_start = time.perf_counter()
     cpu_start = time.process_time()
     yield
@@ -329,7 +332,10 @@ def _timed_part(record: dict, part: str):
 @contextlib.contextmanager
 def _step_timings(record: dict, counted: bool):
     """Record core's step timings for the block in a counted run, if this
-    core has them."""
+    core has them. The garbage collector runs first, before the recording
+    opens, so core's figure for the time outside its steps does not include
+    it; the timed part inside needs no collection of its own."""
+    gc.collect()
     if not counted:
         yield
         return
@@ -410,13 +416,13 @@ def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
 
 def _run_import(plan, package, sample, record, counted):
     with _step_timings(record, counted):
-        with _timed_part(record, "total"):
+        with _timed_part(record, "total", collect=False):
             return importlib.import_module(plan["country_package"])
 
 
 def _run_system_build(plan, package, sample, record, counted):
     with _step_timings(record, counted):
-        with _timed_part(record, "total"):
+        with _timed_part(record, "total", collect=False):
             return package.CountryTaxBenefitSystem()
 
 
@@ -424,7 +430,7 @@ def _run_reform(plan, package, sample, record, counted):
     situation = copy.deepcopy(plan["situation"])
     reform = copy.deepcopy(plan["reform"])
     with _step_timings(record, counted):
-        with _timed_part(record, "total"):
+        with _timed_part(record, "total", collect=False):
             return package.Simulation(situation=situation, reform=reform)
 
 
@@ -668,11 +674,19 @@ def _percent(candidate, baseline):
     return (candidate - baseline) / baseline * 100
 
 
+def _comparable_sum(value):
+    """The sum, or the text "NaN" for a sum that is not a number, which
+    never equals itself and so could not show that both sides agree."""
+    return "NaN" if isinstance(value, float) and math.isnan(value) else value
+
+
 def summarise(records) -> dict:
     """Each stage's figures on each side, from the timed runs (counted runs
     are left out), and the difference between the sides' medians."""
     summary = {}
-    stages = [stage for stage in STAGES if any(r["stage"] == stage for r in records)]
+    stages = [
+        stage for stage in STAGES if any(record["stage"] == stage for record in records)
+    ]
     for stage in stages:
         stage_summary: dict = {}
         for side in SIDES:
@@ -692,29 +706,40 @@ def summarise(records) -> dict:
             stage_summary[side] = {
                 "measurements": len(completed),
                 "failed": len(side_records) - len(completed),
-                "wall_seconds": _statistics(r["wall_seconds"] for r in completed),
-                "cpu_seconds": _statistics(r["cpu_seconds"] for r in completed),
+                "wall_seconds": _statistics(
+                    record["wall_seconds"] for record in completed
+                ),
+                "cpu_seconds": _statistics(
+                    record["cpu_seconds"] for record in completed
+                ),
                 "parts": {
                     part: {
                         "wall_seconds": _statistics(
-                            r["parts"][part]["wall_seconds"]
-                            for r in completed
-                            if part in r["parts"]
+                            record["parts"][part]["wall_seconds"]
+                            for record in completed
+                            if part in record["parts"]
                         ),
                         "cpu_seconds": _statistics(
-                            r["parts"][part]["cpu_seconds"]
-                            for r in completed
-                            if part in r["parts"]
+                            record["parts"][part]["cpu_seconds"]
+                            for record in completed
+                            if part in record["parts"]
                         ),
                     }
                     for part in part_names
                 },
-                "peak_rss_bytes": _statistics(r["peak_rss_bytes"] for r in completed),
+                "peak_rss_bytes": _statistics(
+                    record["peak_rss_bytes"] for record in completed
+                ),
                 "rss_growth_bytes": _statistics(
-                    r["rss_growth_bytes"] for r in completed
+                    record["rss_growth_bytes"] for record in completed
                 ),
                 "result_sums": sorted(
-                    {r["result_sum"] for r in completed if r["result_sum"] is not None}
+                    {
+                        _comparable_sum(record["result_sum"])
+                        for record in completed
+                        if record["result_sum"] is not None
+                    },
+                    key=str,
                 ),
             }
         baseline, candidate = stage_summary["baseline"], stage_summary["candidate"]
@@ -904,7 +929,7 @@ def render_report(report: dict) -> str:
         "",
         f"Each stage ran {_times(report.get('repeats'))} on each side, each time "
         "in a new process, alternating which side went first. Figures are the "
-        "median, with the minimum in brackets. Peak memory is the process's "
+        "median, with the minimum in brackets for times. Peak memory is the process's "
         "highest resident memory since it started, so for every stage after "
         "`import` it includes the import. Memory growth is the change in "
         "resident memory over the stage, read while what the stage built is "
@@ -1180,9 +1205,17 @@ def _read_mapping_file(path: str, option: str) -> dict:
     import yaml  # type: ignore[import-untyped]
 
     try:
-        contents = yaml.safe_load(Path(path).read_text())
-    except (OSError, yaml.YAMLError) as error:
+        file_text = Path(path).read_text()
+    except OSError as error:
         raise PlanError(f"{option} {path}: {error}") from error
+    try:
+        # JSON first: YAML forbids the tabs JSON allows as indentation.
+        contents = json.loads(file_text)
+    except ValueError:
+        try:
+            contents = yaml.safe_load(file_text)
+        except yaml.YAMLError as error:
+            raise PlanError(f"{option} {path}: {error}") from error
     if not isinstance(contents, dict):
         raise PlanError(f"{option} {path}: expected a mapping at the top level")
     contents = _with_text_dates(contents)
@@ -1193,6 +1226,25 @@ def _read_mapping_file(path: str, option: str) -> dict:
             f"{option} {path}: holds a value that cannot be passed on: {error}"
         ) from error
     return contents
+
+
+def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
+    """Refuse a side's ``--*-python`` inside the environment that the other
+    side's ``--*-install`` makes again, in place, in the output folder: both
+    sides would then run the new environment."""
+    for installed in SIDES:
+        if not getattr(arguments, f"{installed}_install"):
+            continue
+        environment = os.path.abspath(output / "environments" / installed)
+        for side in SIDES:
+            python = getattr(arguments, f"{side}_python")
+            # Not resolved: an environment's python is a link to another one.
+            if python and os.path.abspath(python).startswith(environment + os.sep):
+                raise PlanError(
+                    f"--{side}-python {python} is in {environment}, the "
+                    f"environment --{installed}-install makes again; copy it "
+                    "elsewhere or pass another --output"
+                )
 
 
 def run(arguments) -> int:
@@ -1219,6 +1271,7 @@ def run(arguments) -> int:
         stages=stages,
     )
     output = Path(arguments.output).resolve()
+    _refuse_an_environment_being_rebuilt(arguments, output)
     _prepare_output(output)
     plan_path = output / "plan.json"
     plan_path.write_text(json.dumps(plan, indent=2))

@@ -1,0 +1,181 @@
+# STAND-IN for 1.5 · 1's registry (local draft base only; never pushed as part of the 1.5 · 3 PR).
+# Rules registry for policyengine-core. How to add or change a rule:
+# docs/engineering/skills/rules-registry.md
+
+schema_version = 1
+repo = "policyengine-core"
+issue_repository = "PolicyEngine/policyengine-core"
+
+[repository]
+rule_prefix = "core"
+pr_workflow = ".github/workflows/pr.yaml"
+script_directories = [".github"]
+test_directories = ["tests"]
+packages = ["."]
+file_exception_directories = ["tests", ".github", "scripts"]
+
+[[category]]
+id = "quality"
+title = "Code quality"
+
+[[category]]
+id = "ci"
+title = "CI workflows and scripts"
+
+[[category]]
+id = "process"
+title = "Process and repository hygiene"
+
+[[category]]
+id = "compatibility"
+title = "Country package compatibility"
+
+[discovery]
+workflows = [".github/workflows/pr.yaml"]
+ignore_jobs = [
+  { job = "PolicyEngineUSPlan", reason = "stand-in: 1.5 · 1 registers it" },
+  { job = "PolicyEngineUSRest", reason = "stand-in: 1.5 · 1 registers it" },
+  { job = "PolicyEngineUSMicrosimulation", reason = "stand-in: 1.5 · 1 registers it" },
+  { job = "PolicyEngineUSSPM", reason = "stand-in: 1.5 · 1 registers it" },
+  { job = "PolicyEngineUSContrib", reason = "stand-in: 1.5 · 1 registers it" },
+  { job = "PolicyEngineUSCompare", reason = "stand-in: 1.5 · 1 registers it" },
+]
+guard_test_globs = []
+extra_guard_tests = []
+
+[agents]
+instructions = "AGENTS.md"
+adapters = ["CLAUDE.md"]
+
+[[rule]]
+id = "core.process.rules-registry"
+category = "process"
+statement = "Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current."
+rationale = "docs/engineering/skills/rules-registry.md"
+scope = ["rules/registry.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "rules-registry"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+[[rule]]
+id = "core.agents.adapters-point-to-agents-md"
+category = "process"
+statement = "CLAUDE.md only points to AGENTS.md."
+rationale = "AGENTS.md"
+scope = ["CLAUDE.md"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "rules-registry"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+[[rule]]
+id = "core.quality.ruff-format"
+category = "quality"
+statement = "All Python is formatted with ruff format."
+rationale = "AGENTS.md"
+scope = ["**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = true
+[rule.enforcer]
+kind = "ruff"
+mode = "format"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff format --check"
+
+[[rule]]
+id = "core.quality.ruff-lint"
+category = "quality"
+statement = "Python passes ruff check with pyproject.toml's selection."
+rationale = "AGENTS.md"
+scope = ["**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "lint"
+codes = ["E", "F"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff check"
+
+[[rule]]
+id = "core.ci.workflows-pass-actionlint"
+category = "ci"
+statement = "Workflows pass actionlint."
+rationale = "AGENTS.md"
+scope = [".github/workflows/*.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "lint-workflows"
+invocation = "actionlint"
+
+[[rule]]
+id = "core.process.changelog-fragment"
+category = "process"
+statement = "Every PR adds a changelog fragment in changelog.d/."
+rationale = "AGENTS.md"
+scope = ["changelog.d/*"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "check-changelog"
+invocation = "changelog.d"
+
+[[rule]]
+id = "core.quality.tests-pass"
+category = "quality"
+statement = "Tests pass."
+rationale = "AGENTS.md"
+scope = ["tests/**"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.compatibility.country-smoke-tests"
+category = "compatibility"
+statement = "Core with the legacy country packages passes the smoke tests."
+rationale = "AGENTS.md"
+scope = ["tests/smoke/**"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "SmokeTestForMultipleVersions"
+invocation = "pytest -m smoke"

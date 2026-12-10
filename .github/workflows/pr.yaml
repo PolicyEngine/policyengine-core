@@ -26,6 +26,8 @@ jobs:
         uses: astral-sh/setup-uv@v8.1.0
       - name: Check formatting
         run: uvx ruff format --check .
+      - name: Check lint
+        run: uvx ruff check .
   lint-workflows:
     name: Lint workflows
     runs-on: ubuntu-latest
@@ -57,6 +59,28 @@ jobs:
             echo "Types: added, changed, fixed, removed, breaking"
             exit 1
           fi
+  rules:
+    name: Rules registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v8.1.0
+        with:
+          python-version: "3.13"
+      - run: uv tool install shellcheck-py==0.11.0.1
+      - name: Test the rules tool
+        run: uv run --no-project python -m unittest discover -s scripts/rules/tests -t .
+      - name: Check the rules registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --no-project python scripts/run_quality_guards.py
   Test:
     strategy:
       matrix:

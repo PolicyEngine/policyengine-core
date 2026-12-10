@@ -36,3 +36,34 @@ After opening a PR, wait for the bot comment that says whether the PR breaks
 any policyengine-us tests, and include its result when you report the PR. See
 the policyengine-us compatibility section of
 `docs/engineering/skills/github-prs.md`.
+
+## Rules
+
+<!-- BEGIN GENERATED: rules (python -m scripts.rules render) -->
+
+Every rule for this repository lives in `rules/registry.toml` and is rendered,
+with its enforcement and gaps, in `docs/generated/rules.md`. Blocking rules
+fail CI. Doc-only rules are not checked automatically, so follow them yourself.
+To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
+
+### Code quality
+
+- `core.quality.ruff-format`: All Python is formatted with ruff format. (blocking: ruff format)
+- `core.quality.ruff-lint`: Python passes ruff check with pyproject.toml's selection. (blocking: ruff check (E, F))
+- `core.quality.tests-pass`: Tests pass. (blocking: CI job `Test`)
+
+### CI workflows and scripts
+
+- `core.ci.workflows-pass-actionlint`: Workflows pass actionlint. (blocking: CI job `lint-workflows`)
+
+### Process and repository hygiene
+
+- `core.agents.adapters-point-to-agents-md`: CLAUDE.md only points to AGENTS.md. (blocking: quality guard `rules-registry`)
+- `core.process.changelog-fragment`: Every PR adds a changelog fragment in changelog.d/. (blocking: CI job `check-changelog`)
+- `core.process.rules-registry`: Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current. (blocking: quality guard `rules-registry`)
+
+### Country package compatibility
+
+- `core.compatibility.country-smoke-tests`: Core with the legacy country packages passes the smoke tests. (blocking: CI job `SmokeTestForMultipleVersions`)
+
+<!-- END GENERATED: rules -->

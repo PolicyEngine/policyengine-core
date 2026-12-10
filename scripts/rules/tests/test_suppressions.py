@@ -8,7 +8,10 @@ import unittest
 from pathlib import Path
 
 from scripts.rules.load import load_text
+from scripts.rules.noqa_comments import comment_entries
 from scripts.rules.suppressions import (
+    CODE,
+    REASON,
     REPO_ROOT,
     Suppression,
     comment_problems,
@@ -407,9 +410,12 @@ class TestBaseline(unittest.TestCase):
             _suppression("pkg/a.py", 9, line),
         ]
         entry = f"pkg/a.py :: {line}"
-        self.assertEqual(compare(found, [entry, entry], BASELINE_FILE), [])
+        self.assertEqual(compare(found, [entry, entry], BASELINE_FILE, RULE_ID), [])
         self.assertEqual(
-            [violation.message for violation in compare(found, [entry], BASELINE_FILE)],
+            [
+                violation.message
+                for violation in compare(found, [entry], BASELINE_FILE, RULE_ID)
+            ],
             ["pkg/a.py:9: `# noqa: E402` gives no reason"],
         )
 
@@ -505,6 +511,56 @@ class TestRepository(unittest.TestCase):
 
     def test_repository_has_no_violations(self) -> None:
         self.assertEqual([str(violation) for violation in run_check(REPO_ROOT)], [])
+
+
+TYPE_CHECKER_LABELS = (
+    "(type: ignore)",
+    "(pyright: ignore)",
+    "(file-level type: ignore)",
+)
+
+
+class TestTheTwoGuardsAgree(unittest.TestCase):
+    """Each type checker comment the noqa-comments guard counts is a suppression.
+
+    None of these comments gives a reason, so each suppression lacks one, and
+    it lacks a code exactly when the counter's entry is a blanket one.
+    """
+
+    COMMENTS = (
+        "# type: ignore",
+        "# type:ignore[misc]",
+        "#\ttype: ignore[misc, arg-type]",
+        "# type: ignore[]",
+        "# type: ignore[misc:sub]",
+        "# type: ignore  [misc]",
+        "# type: ignore \u00a0[misc]",
+        "# noqa: E501  # type: ignore",
+        "# noqa: E501  # type: ignore[misc]",
+        "# pyright: ignore",
+        "# pyright: ignore[reportCallIssue]",
+        "# pyright:ignore [reportArgumentType, reportCallIssue]",
+        "# pyright: ignore \u00a0[reportCallIssue]",
+        "# type: ignore[not.a.name]  # pyright: ignore",
+        "# type: ignore[misc]  # pyright: ignore[reportCallIssue]",
+    )
+
+    def test_each_counted_comment_is_a_suppression(self) -> None:
+        for comment in self.COMMENTS:
+            with self.subTest(comment=comment):
+                source = f"value = run()  {comment}\n"
+                counted = [
+                    entry
+                    for entry in comment_entries("pkg/module.py", source)
+                    if entry.endswith(TYPE_CHECKER_LABELS)
+                ]
+                problems = comment_problems(comment)
+
+                self.assertTrue(counted)
+                self.assertIn(REASON, problems)
+                self.assertEqual(
+                    CODE in problems, any("(all)" in entry for entry in counted)
+                )
 
 
 if __name__ == "__main__":

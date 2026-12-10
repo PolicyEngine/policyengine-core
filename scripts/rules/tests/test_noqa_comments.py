@@ -508,6 +508,14 @@ class TestTypeCheckerComments(unittest.TestCase):
             ],
         )
 
+    def test_a_byte_order_mark_is_not_code(self) -> None:
+        source = "\ufeff# type: ignore[misc]  # generated\nimport os\n"
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            ["pkg/module.py: misc (file-level type: ignore)"],
+        )
+
     def test_a_type_ignore_after_a_docstring_applies_to_its_line(self) -> None:
         source = '"""A module."""\n# type: ignore\nimport os\n'
 

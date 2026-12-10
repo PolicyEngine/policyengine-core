@@ -1,0 +1,472 @@
+"""The country-package benchmark (``scripts/benchmark_country_packages.py``).
+
+The script measures the time and memory a country package takes to import,
+build its system, build a reformed simulation, calculate one household and
+calculate a small population, in two Python environments side by side. These
+tests run it on core's country template, which has the same shape as a
+country package and needs no download. None of them depends on how long
+anything takes.
+"""
+
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+import policyengine_core
+from policyengine_core.simulations import Simulation as CoreSimulation
+
+SCRIPT_PATH = (
+    Path(__file__).resolve().parents[2] / "scripts" / "benchmark_country_packages.py"
+)
+TEMPLATE = "policyengine_core.country_template"
+
+
+def load_benchmark_script():
+    assert SCRIPT_PATH.is_file(), f"{SCRIPT_PATH} does not exist"
+    spec = importlib.util.spec_from_file_location(
+        "benchmark_country_packages", SCRIPT_PATH
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def benchmark():
+    return load_benchmark_script()
+
+
+@pytest.fixture
+def template_plan(benchmark):
+    return benchmark.build_plan(country_package=TEMPLATE)
+
+
+def run_script(*arguments, timeout=600):
+    return subprocess.run(
+        [sys.executable, str(SCRIPT_PATH), *arguments],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def measurement(stage, side, repeat, wall_seconds, result_sum=10.0, error=None):
+    """A record as ``measure`` writes it, with the figures the summary reads.
+    A failed measurement (``error``) has no figures."""
+    if error is not None:
+        return {
+            "stage": stage,
+            "side": side,
+            "repeat": repeat,
+            "counted": False,
+            "error": error,
+            "wall_seconds": None,
+            "cpu_seconds": None,
+            "parts": {},
+            "peak_rss_bytes": None,
+            "rss_growth_bytes": None,
+            "result_sum": None,
+        }
+    return {
+        "stage": stage,
+        "side": side,
+        "repeat": repeat,
+        "counted": False,
+        "error": None,
+        "wall_seconds": wall_seconds,
+        "cpu_seconds": wall_seconds / 2,
+        "parts": {
+            "total": {
+                "wall_seconds": wall_seconds,
+                "cpu_seconds": wall_seconds / 2,
+            }
+        },
+        "peak_rss_bytes": int(wall_seconds * 1000),
+        "rss_growth_bytes": int(wall_seconds * 100),
+        "result_sum": result_sum,
+    }
+
+
+# The order of measurements
+
+
+def test_each_repeat_runs_each_stage_on_both_sides_and_alternates_which_goes_first(
+    benchmark,
+):
+    plan = benchmark.measurement_order(stages=["import", "household"], repeats=3)
+    timed = [
+        (entry["repeat"], entry["stage"], entry["side"])
+        for entry in plan
+        if not entry["counted"]
+    ]
+    assert timed == [
+        (1, "import", "baseline"),
+        (1, "import", "candidate"),
+        (1, "household", "baseline"),
+        (1, "household", "candidate"),
+        (2, "import", "candidate"),
+        (2, "import", "baseline"),
+        (2, "household", "candidate"),
+        (2, "household", "baseline"),
+        (3, "import", "baseline"),
+        (3, "import", "candidate"),
+        (3, "household", "baseline"),
+        (3, "household", "candidate"),
+    ]
+
+
+def test_each_stage_gets_one_counted_run_per_side_after_the_timed_runs(benchmark):
+    plan = benchmark.measurement_order(stages=["import", "household"], repeats=2)
+    counted = [(entry["stage"], entry["side"]) for entry in plan if entry["counted"]]
+    assert counted == [
+        ("import", "baseline"),
+        ("import", "candidate"),
+        ("household", "baseline"),
+        ("household", "candidate"),
+    ]
+    first_counted = next(
+        position for position, entry in enumerate(plan) if entry["counted"]
+    )
+    assert all(entry["counted"] for entry in plan[first_counted:])
+
+
+# The summary
+
+
+def test_the_summary_gives_each_sides_median_and_minimum_and_the_difference(
+    benchmark,
+):
+    records = [
+        measurement("import", "baseline", 1, 10.0),
+        measurement("import", "baseline", 2, 12.0),
+        measurement("import", "baseline", 3, 11.0),
+        measurement("import", "candidate", 1, 9.0),
+        measurement("import", "candidate", 2, 8.0),
+        measurement("import", "candidate", 3, 13.0),
+    ]
+    summary = benchmark.summarise(records)
+    baseline = summary["import"]["baseline"]
+    candidate = summary["import"]["candidate"]
+    assert baseline["measurements"] == 3
+    assert baseline["wall_seconds"]["median"] == 11.0
+    assert baseline["wall_seconds"]["minimum"] == 10.0
+    assert candidate["wall_seconds"]["median"] == 9.0
+    assert candidate["cpu_seconds"]["median"] == 4.5
+    assert baseline["peak_rss_bytes"]["median"] == 11000
+    assert candidate["rss_growth_bytes"]["median"] == 900
+    difference = summary["import"]["difference"]
+    assert difference["wall_seconds_median"] == pytest.approx(-2.0)
+    assert difference["wall_seconds_median_percent"] == pytest.approx(-2.0 / 11.0 * 100)
+    assert difference["results_equal"] is True
+
+
+def test_a_failed_measurement_is_counted_and_left_out_of_the_figures(benchmark):
+    records = [
+        measurement("household", "baseline", 1, 2.0),
+        measurement(
+            "household",
+            "baseline",
+            2,
+            None,
+            error={"type": "ValueError", "message": "no such variable"},
+        ),
+        measurement("household", "candidate", 1, 3.0),
+    ]
+    summary = benchmark.summarise(records)
+    assert summary["household"]["baseline"]["measurements"] == 1
+    assert summary["household"]["baseline"]["failed"] == 1
+    assert summary["household"]["baseline"]["wall_seconds"]["median"] == 2.0
+
+
+def test_different_results_on_the_two_sides_are_reported(benchmark):
+    records = [
+        measurement("household", "baseline", 1, 2.0, result_sum=100.0),
+        measurement("household", "candidate", 1, 2.0, result_sum=101.0),
+    ]
+    summary = benchmark.summarise(records)
+    assert summary["household"]["difference"]["results_equal"] is False
+
+
+def test_the_report_lists_each_stage_with_both_sides_and_the_difference(benchmark):
+    records = [
+        measurement("import", "baseline", 1, 10.0),
+        measurement("import", "candidate", 1, 8.0),
+        measurement("household", "baseline", 1, 2.0),
+        measurement("household", "candidate", 1, 3.0),
+    ]
+    report = {
+        "country_package": TEMPLATE,
+        "repeats": 1,
+        "sides": {
+            "baseline": {"versions": {"policyengine-core": "3.47.0"}},
+            "candidate": {"versions": {"policyengine-core": "3.48.0"}},
+        },
+        "machine": {"cpu": "test CPU", "cpu_count": 4, "memory_bytes": 2**34},
+        "summary": benchmark.summarise(records),
+        "counted": [],
+    }
+    text = benchmark.render_report(report)
+    import_rows = [row for row in text.splitlines() if row.startswith("| import")]
+    household_rows = [row for row in text.splitlines() if row.startswith("| household")]
+    assert import_rows and household_rows
+    assert any("10.00 s" in row and "8.00 s" in row for row in import_rows)
+    assert any("-2.00 s" in row and "-20.0%" in row for row in import_rows)
+    assert "3.47.0" in text and "3.48.0" in text
+    assert "test CPU" in text
+
+
+# The population sample
+
+
+def test_households_are_chosen_by_the_seed_whatever_the_row_order(benchmark):
+    frame = pd.DataFrame(
+        {
+            "household_id__2024": [1, 1, 2, 3, 3, 3, 4, 5],
+            "age__2024": [30, 31, 40, 50, 51, 9, 60, 70],
+        }
+    )
+    chosen = benchmark.select_households(frame, size=2, seed="0")
+    shuffled = frame.sample(frac=1.0, random_state=7)
+    chosen_from_shuffled = benchmark.select_households(shuffled, size=2, seed="0")
+    assert chosen["household_id__2024"].nunique() == 2
+    assert set(chosen["household_id__2024"]) == set(
+        chosen_from_shuffled["household_id__2024"]
+    )
+    # Every member of a chosen household comes with it.
+    for household_id in set(chosen["household_id__2024"]):
+        assert (chosen["household_id__2024"] == household_id).sum() == (
+            frame["household_id__2024"] == household_id
+        ).sum()
+
+
+def test_another_seed_can_choose_other_households(benchmark):
+    frame = pd.DataFrame({"household_id__2024": list(range(50))})
+    choices = {
+        frozenset(
+            benchmark.select_households(frame, size=3, seed=str(seed))[
+                "household_id__2024"
+            ]
+        )
+        for seed in range(5)
+    }
+    assert len(choices) > 1
+
+
+def test_the_population_sample_is_written_and_read_back(
+    benchmark, template_plan, tmp_path
+):
+    template_plan["population_size"] = 1
+    sample_path = tmp_path / "population.pkl"
+    information = benchmark.write_population_sample(template_plan, sample_path)
+    assert sample_path.is_file()
+    assert information["households"] == 1
+    frame = pd.read_pickle(sample_path)
+    assert frame["household_id__ETERNITY"].nunique() == 1
+
+
+# Measuring one stage
+
+
+def test_the_household_stage_times_construction_and_calculation(
+    benchmark, template_plan
+):
+    record = benchmark.measure_stage(template_plan, "household")
+    assert record["error"] is None
+    assert set(record["parts"]) == {"construct", "calculate"}
+    for part in record["parts"].values():
+        assert part["wall_seconds"] > 0
+        assert part["cpu_seconds"] >= 0
+    assert record["wall_seconds"] == pytest.approx(
+        sum(part["wall_seconds"] for part in record["parts"].values())
+    )
+    assert record["rss_before_bytes"] > 0
+    assert record["peak_rss_bytes"] >= record["rss_after_bytes"] > 0
+    defaults = benchmark.PACKAGE_DEFAULTS[TEMPLATE]
+    from policyengine_core.country_template import Simulation
+
+    expected = Simulation(situation=template_plan["situation"]).calculate(
+        defaults["variable"], defaults["period"]
+    )
+    assert record["result_sum"] == pytest.approx(float(expected.sum()))
+
+
+def test_the_reform_stage_applies_the_reform(benchmark, template_plan):
+    record = benchmark.measure_stage(template_plan, "reform")
+    assert record["error"] is None
+    assert record["wall_seconds"] > 0
+    template_plan["reform"] = {"taxes.no_such_rate": 0.2}
+    failed = benchmark.measure_stage(template_plan, "reform")
+    assert failed["error"] is not None
+    assert "no_such_rate" in failed["error"]["message"]
+
+
+def test_the_system_build_stage_builds_a_system(benchmark, template_plan):
+    record = benchmark.measure_stage(template_plan, "system_build")
+    assert record["error"] is None
+    assert record["wall_seconds"] > 0
+    assert set(record["parts"]) == {"total"}
+
+
+def test_the_population_stage_calculates_the_sample(benchmark, template_plan, tmp_path):
+    template_plan["population_size"] = 2
+    sample_path = tmp_path / "population.pkl"
+    benchmark.write_population_sample(template_plan, sample_path)
+    record = benchmark.measure_stage(
+        template_plan, "population", sample_path=sample_path
+    )
+    assert record["error"] is None
+    assert set(record["parts"]) == {"construct", "calculate"}
+    assert record["result_sum"] is not None
+
+
+def test_a_counted_system_build_records_step_timings(benchmark, template_plan):
+    record = benchmark.measure_stage(template_plan, "system_build", counted=True)
+    assert record["error"] is None
+    names = [step["name"] for step in record["step_timings"]["steps"]]
+    assert "TaxBenefitSystem.__init__" in names
+
+
+def test_a_counted_household_records_counters_and_retained_bytes(
+    benchmark, template_plan
+):
+    record = benchmark.measure_stage(template_plan, "household", counted=True)
+    assert record["error"] is None
+    counts = record["calculation_counts"]
+    assert counts["formulas"]
+    assert {cache["cache"] for cache in counts["caches"]} >= {
+        "computed_values",
+        "stored_values",
+    }
+    assert record["memory_usage"]["total_nb_bytes"] > 0
+
+
+def test_a_core_without_the_measuring_tools_is_recorded_as_lacking_them(
+    benchmark, template_plan, monkeypatch
+):
+    monkeypatch.delattr(policyengine_core, "record_step_timings")
+    monkeypatch.delattr(CoreSimulation, "count_calculations")
+    built = benchmark.measure_stage(template_plan, "system_build", counted=True)
+    calculated = benchmark.measure_stage(template_plan, "household", counted=True)
+    assert built["error"] is None and calculated["error"] is None
+    assert built["step_timings"] is None
+    assert "record_step_timings" in built["unavailable"]["step_timings"]
+    assert calculated["calculation_counts"] is None
+    assert "count_calculations" in calculated["unavailable"]["calculation_counts"]
+
+
+# The command
+
+
+def test_measure_runs_the_import_in_a_new_process(benchmark, template_plan, tmp_path):
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps(template_plan))
+    record_path = tmp_path / "import.json"
+    completed = run_script(
+        "measure",
+        "--plan",
+        str(plan_path),
+        "--stage",
+        "import",
+        "--counted",
+        "--record",
+        str(record_path),
+    )
+    assert completed.returncode == 0, completed.stderr
+    record = json.loads(record_path.read_text())
+    assert record["error"] is None
+    assert record["wall_seconds"] > 0
+    names = [step["name"] for step in record["step_timings"]["steps"]]
+    assert "TaxBenefitSystem.__init__" in names
+
+
+def test_run_measures_both_sides_and_writes_the_reports(tmp_path):
+    output = tmp_path / "results"
+    completed = run_script(
+        "run",
+        "--country-package",
+        TEMPLATE,
+        "--baseline-python",
+        sys.executable,
+        "--candidate-python",
+        sys.executable,
+        "--stages",
+        "household",
+        "--repeats",
+        "1",
+        "--output",
+        str(output),
+    )
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads((output / "report.json").read_text())
+    assert set(report["sides"]) == {"baseline", "candidate"}
+    household = report["summary"]["household"]
+    assert household["baseline"]["measurements"] == 1
+    assert household["candidate"]["measurements"] == 1
+    assert household["difference"]["results_equal"] is True
+    assert len(report["counted"]) == 2
+    markdown = (output / "report.md").read_text()
+    assert "| household" in markdown
+
+
+def test_a_package_without_defaults_needs_a_situation_reform_variable_and_period(
+    tmp_path,
+):
+    completed = run_script(
+        "run",
+        "--country-package",
+        "policyengine_canada",
+        "--baseline-python",
+        sys.executable,
+        "--candidate-python",
+        sys.executable,
+        "--output",
+        str(tmp_path / "results"),
+    )
+    assert completed.returncode == 2
+    assert "--situation" in completed.stderr
+    assert not (tmp_path / "results").exists()
+
+
+def test_a_side_that_cannot_be_set_up_exits_with_3(tmp_path):
+    completed = run_script(
+        "run",
+        "--country-package",
+        TEMPLATE,
+        "--baseline-python",
+        str(tmp_path / "no-such-python"),
+        "--candidate-python",
+        sys.executable,
+        "--stages",
+        "household",
+        "--repeats",
+        "1",
+        "--output",
+        str(tmp_path / "results"),
+    )
+    assert completed.returncode == 3
+    assert "baseline" in completed.stderr
+
+
+def test_run_refuses_a_folder_it_did_not_make(tmp_path):
+    output = tmp_path / "results"
+    output.mkdir()
+    (output / "notes.txt").write_text("someone else's file")
+    completed = run_script(
+        "run",
+        "--country-package",
+        TEMPLATE,
+        "--baseline-python",
+        sys.executable,
+        "--candidate-python",
+        sys.executable,
+        "--output",
+        str(output),
+    )
+    assert completed.returncode == 2
+    assert (output / "notes.txt").read_text() == "someone else's file"

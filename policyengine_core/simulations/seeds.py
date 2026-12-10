@@ -67,7 +67,10 @@ from policyengine_core.simulations.current_law_values import (
     _enum_member_names,
     check_population,
 )
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.simulations.dependency_record import (
+    DERIVED,
+    NO_VALUE,
     DependencyKey,
     DependencyRecord,
 )
@@ -78,6 +81,7 @@ from policyengine_core.simulations.reform_matching import (
 
 if TYPE_CHECKING:
     from policyengine_core.holders import Holder
+    from policyengine_core.simulations.reform_matching import KeyClassification
     from policyengine_core.simulations.simulation import Simulation
 
 LOGGER = logging.getLogger(__name__)
@@ -88,13 +92,6 @@ FORMAT_NAME = "policyengine-core seeds"
 
 FORMAT_VERSION = 1
 """The version of the format this core writes, and the newest it reads."""
-
-_ETERNITY_KEY = PeriodKey.from_period(periods.ETERNITY)
-
-DERIVED_MARK = "derived"
-"""The store mark of a key whose value came from another period (uprated or
-carried over): written to the store history as ``record_derived``. Any other
-mark is written as ``record_unknown_sources``, which drops more."""
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -154,6 +151,12 @@ def _check_storable(array, name: str) -> np.ndarray:
             raise TypeError(
                 f"The array for {name} holds objects that are not strings; seeds "
                 "hold numbers, booleans, dates, strings and Enum values."
+            )
+        # HDF5's variable-length strings end at a NUL character.
+        if any("\x00" in value for value in array):
+            raise TypeError(
+                f"The array for {name} holds strings with a NUL character, which "
+                "a seeds file cannot hold."
             )
     elif kind not in "biufMmUS":
         raise TypeError(
@@ -510,21 +513,27 @@ class _NonWritableStores:
     ``InMemoryStorage.make_read_only``) without copying the arrays a branch
     still shares with its parent: the parent's are non-writable too, so
     nothing can write into them in place. The flag is cleared at the end;
-    the arrays stored meanwhile stay non-writable.
+    the arrays held meanwhile stay non-writable. The simulations are held by
+    weak references, so a branch a formula removes is freed as it would be
+    without recording.
     """
 
     def __init__(self):
-        self.simulations: List["Simulation"] = []
+        self._simulations: List[weakref.ref] = []
 
     def add(self, simulation: "Simulation") -> None:
         simulation.__dict__["_non_writable_stores"] = self
-        self.simulations.append(simulation)
+        self._simulations.append(weakref.ref(simulation))
         for population in simulation.populations.values():
             for holder in population._holders.values():
                 _store_non_writable(holder)
 
     def release(self) -> None:
-        for simulation in self.simulations:
+        simulations = [reference() for reference in self._simulations]
+        self._simulations = []
+        for simulation in simulations:
+            if simulation is None:
+                continue
             simulation.__dict__.pop("_non_writable_stores", None)
             if simulation.read_only:
                 continue
@@ -577,8 +586,10 @@ def record_for_seeds(simulation: "Simulation"):
     While the block runs, every array the simulation and its branches (those
     it holds and those made meanwhile) store is non-writable, inputs
     included, so the value saved is the value every reader got: a formula
-    that writes into an array it read raises numpy's ``ValueError``. Arrays
-    stored in the block stay non-writable after it.
+    that writes into an array it read raises numpy's ``ValueError``. The
+    arrays they hold when the block starts, and those stored in it, stay
+    non-writable after it: an input array passed to ``set_input`` and stored
+    as it was given included.
     """
     with simulation.record_dependencies() as recorder:
         stores = _NonWritableStores()
@@ -769,6 +780,37 @@ def _identical(first: np.ndarray, second: np.ndarray) -> bool:
     return first.tobytes() == second.tobytes()
 
 
+def _log_stop(seeds: Seeds, reason: str, branch_name: Optional[str] = None) -> None:
+    LOGGER.warning(
+        "Stopped storing values from the seeds of simulation run %s%s, because "
+        "%s; values not stored yet are calculated.",
+        "(no id given)" if seeds.source_run_id is None else seeds.source_run_id,
+        "" if branch_name is None else f" on the branch {branch_name}",
+        reason,
+    )
+
+
+def _parameter_trees(simulation: "Simulation") -> tuple:
+    """For the parameter tree of ``simulation``'s system and of its
+    current-law system: the tree, its ``children`` mapping, and the change
+    count of each node that counts its changes (as
+    ``Simulation.make_read_only`` records them)."""
+    trees = []
+    for system in (simulation.tax_benefit_system, simulation._current_law_system()):
+        parameters = system.parameters
+        trees.append(
+            (
+                parameters,
+                getattr(parameters, "children", None),
+                tuple(
+                    (counting_node, getattr(counting_node, "_change_count", 0))
+                    for counting_node in change_counting_nodes(parameters)
+                ),
+            )
+        )
+    return tuple(trees)
+
+
 class SeedSource:
     """Attached seeds, shared by a seeded simulation and its branches.
 
@@ -776,11 +818,18 @@ class SeedSource:
     (``seedable``: reusable, with a saved array, not an input), the flagged
     keys each conditional key waits on, the outcome of each flagged key's
     comparison, how many times the seeded run created each branch path
-    (a path created more than once is not seeded), and, for each store
-    history, the keys whose dependencies it already records.
+    (a path created more than once is not seeded), the state of the
+    parameter trees when the seeds were attached, whether seeding stopped
+    for the whole run (``stopped``), and, for each store history, the keys
+    whose dependencies it already records.
     """
 
-    def __init__(self, simulation: "Simulation", seeds: Seeds, classification):
+    def __init__(
+        self,
+        simulation: "Simulation",
+        seeds: Seeds,
+        classification: "KeyClassification",
+    ):
         from policyengine_core.errors import SeedsMismatchError
 
         self.seeds = seeds
@@ -798,6 +847,11 @@ class SeedSource:
         self.variables: FrozenSet[str] = frozenset(
             key.variable for key in self.seedable
         )
+        self.path_variables: FrozenSet[Tuple[Tuple[str, ...], str]] = frozenset(
+            (key.branch_path, key.variable) for key in self.seedable
+        )
+        self.stopped = False
+        self._parameter_trees = _parameter_trees(simulation)
         self.flagged_outcomes: Dict[DependencyKey, bool] = {}
         self.comparing: Set[DependencyKey] = set()
         self.creations: Dict[Tuple[str, ...], int] = {}
@@ -860,8 +914,31 @@ class SeedSource:
         self.__dict__.update(state)
         self._recorded = weakref.WeakKeyDictionary()
 
-    def holds_variable(self, variable_name: str) -> bool:
-        return variable_name in self.variables
+    def stop(self, reason: str) -> None:
+        """Store no more seeds in the seeded run (the simulation they were
+        attached to and every branch of it), and log why."""
+        if not self.stopped:
+            self.stopped = True
+            _log_stop(self.seeds, reason)
+
+    def _parameters_changed(self) -> bool:
+        for parameters, children, change_counts in self._parameter_trees:
+            if getattr(parameters, "children", None) is not children:
+                return True
+            for counting_node, change_count in change_counts:
+                if getattr(counting_node, "_change_count", 0) != change_count:
+                    return True
+        return False
+
+    def holds_variable(self, simulation: "Simulation", variable_name: str) -> bool:
+        """Whether a value of ``variable_name`` may be stored from the seeds
+        in ``simulation`` (at some period)."""
+        branch_path = simulation.__dict__.get("_seed_branch_path")
+        return (
+            not self.stopped
+            and self.creations.get(branch_path, 1) <= 1
+            and (branch_path, variable_name) in self.path_variables
+        )
 
     def branch_created(
         self, parent: "Simulation", branch: "Simulation", name: str
@@ -885,16 +962,18 @@ class SeedSource:
     ):
         """Store and return the saved array for ``variable_name`` at
         ``period`` in ``simulation``, or return ``None`` to calculate it."""
-        if variable_name not in self.variables:
+        if self.stopped or variable_name not in self.variables:
+            return None
+        if self._parameters_changed():
+            self.stop("a parameter was updated after the seeds were attached")
             return None
         branch_path = simulation.__dict__.get("_seed_branch_path")
         if branch_path is None or self.creations.get(branch_path, 1) > 1:
             return None
-        if holder.variable.definition_period == periods.ETERNITY:
-            # Stored, and so saved, under eternity whatever period is asked.
-            period_key = _ETERNITY_KEY
-        else:
-            period_key = PeriodKey.from_period(period)
+        # Keyed as storage keys it, and so as it was saved: an eternal value
+        # under eternity, twelve months starting on a month's first day as a
+        # year.
+        period_key = PeriodKey.from_period(holder._storage_period(period))
         key = DependencyKey(branch_path, variable_name, period_key)
         if key not in self.seedable:
             return None
@@ -987,10 +1066,16 @@ class SeedSource:
             if key_record is None:
                 continue
             for mark in key_record.store_marks:
-                if mark == DERIVED_MARK:
-                    history.record_derived(current.variable, sequence_number)
-                else:
+                if mark.kind == DERIVED and mark.variable is not None:
+                    history.record_derived(mark.variable, sequence_number)
+                elif mark.kind != NO_VALUE:
+                    # Values stored from then on may come from anything.
                     history.record_unknown_sources(sequence_number)
+                # A no-value mark: the key's reads are written below.
+            for listed in key_record.known_periods_reads:
+                # Its value may change when the variable gains a value at any
+                # period, as a derived value's does.
+                history.record_derived(listed.variable, sequence_number)
             for read in key_record.reads:
                 history.record_store(
                     read.variable, read.period.to_period(), sequence_number

@@ -132,14 +132,18 @@ branch (or a clone of one), or once the copy core builds exists, raises
 
 A reform simulation over the same population as a run without a reform can
 store the values the reform cannot change from that run instead of
-calculating them (`policyengine_core.simulations.seeds`):
+calculating them (`policyengine_core.simulations.seeds`). Seeds are built
+for policyengine-us first; other country packages can use them once their
+systems report structural reforms (see `classify_keys`).
 
 - `record_for_seeds(simulation)` is a context manager around
   `simulation.record_dependencies()`, yielding its recorder. While it runs,
   every array the simulation and its branches store is non-writable, inputs
   included, so a formula that writes into an array it read raises numpy's
   `ValueError` instead of changing a value another formula already read.
-  Arrays stored in the block stay non-writable after it.
+  The arrays they hold when the block starts and those stored in it stay
+  non-writable after it, including an input array that `set_input` stored
+  as it was given.
 - `export_seeds(simulation, record, source_run_id=None)` returns `Seeds`:
   every value the simulation and its registered branches store under their
   own name, keyed by `DependencyKey` (branch path, variable, `PeriodKey`),
@@ -155,9 +159,13 @@ calculating them (`policyengine_core.simulations.seeds`):
   each key's dataset, offset and length) and the record as gzip-compressed
   JSON in the dataset `record`. `Seeds.load(path)` reads it back with every
   array's dtype as it was, refusing another format or a newer version.
+  Masked arrays, objects that are not strings and strings holding a NUL
+  character are left out of the seeds at export, with a warning.
 
 `simulation.attach_seeds(seeds)` attaches them to a simulation that has not
-calculated anything or made a branch. It raises `SeedsMismatchError`,
+calculated anything or made a branch other than its current-law copy (the
+branch named `baseline`, which a country package may make while building the
+simulation). It raises `SeedsMismatchError`,
 attaching nothing, when an entity's ID array, a group entity's members or
 their roles, or the digest of the simulation's current-law parameter tree
 differ. `classify_keys` then decides from the record and the two parameter
@@ -177,14 +185,18 @@ same places; otherwise it is calculated, as is a value looked up while such a
 comparison is still running. A stored seed is a calculated value, not an
 input, and not writable. Before storing it, everything it read, directly or
 not, is written into the simulation's store history, so an input a branch
-sets later for any of those drops it (see `set_input`). A value a branch read
+sets later for any of those drops it (see `set_input`); so is each variable
+whose stored periods a formula listed, and each variable whose value at one
+period was derived from another period. A value a branch read
 from its parent in the run without a reform has no array under the branch's
 path, and is calculated. A prerequisite named by `requires_computation_after`
 that seeds hold counts as requested.
 
-Setting or deleting an input of the simulation, applying a reform, assigning
-its tax-benefit system, rebuilding its population or subsampling it stops
-the seeding there and logs a warning on the
+Setting or deleting a value of the simulation other than by calculating it
+(an input, through the simulation or a holder), updating a parameter of its
+or its current-law parameter tree, applying a reform, assigning its
+tax-benefit system, rebuilding its population or subsampling it stops the
+seeding there and on its branches, and logs a warning on the
 `policyengine_core.simulations.seeds` logger; values already stored stay.
 
 ### Counting calculations and cache lookups

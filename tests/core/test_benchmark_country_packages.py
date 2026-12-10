@@ -398,6 +398,21 @@ def test_measure_runs_the_import_in_a_new_process(benchmark, template_plan, tmp_
     assert "TaxBenefitSystem.__init__" in names
 
 
+def test_the_country_packages_version_is_found_without_a_files_list(
+    benchmark, monkeypatch
+):
+    # An editable install (as `uv sync` makes of a country package's own
+    # checkout) lists no files, so importlib.metadata cannot map its module
+    # to its distribution.
+    import importlib.metadata
+
+    monkeypatch.setattr(importlib.metadata, "packages_distributions", lambda: {})
+    description = benchmark.describe_environment("pytest_rerunfailures")
+    assert description["versions"].get("pytest-rerunfailures") == (
+        importlib.metadata.version("pytest-rerunfailures")
+    )
+
+
 def test_run_measures_both_sides_and_writes_the_reports(tmp_path):
     output = tmp_path / "results"
     completed = run_script(

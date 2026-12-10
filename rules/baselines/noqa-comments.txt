@@ -10,7 +10,6 @@ policyengine_core/parameters/config.py: (all) (type: ignore)
 policyengine_core/tools/test_runner.py: (all)
 scripts/rules/model.py: ANN401
 scripts/run_quality_guards.py: E402
-scripts/run_quality_guards.py: E402
 tests/core/parameters/operations/test_base_uprating_property.py: BLE001
 tests/core/parameters/operations/test_base_uprating_property.py: E402
 tests/core/parameters/operations/test_base_uprating_property.py: E402

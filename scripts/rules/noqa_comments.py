@@ -1,7 +1,7 @@
 """The noqa-comments quality guard: the number of inline suppressions may not grow.
 
-Every suppression directive Ruff 0.16.10 applies in a tracked Python file is
-one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
+Every suppression directive Ruff 0.16.10 applies in a tracked Python file
+(``.py`` or ``.pyi``) is one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
 ``<path>: (all)`` for a blanket one:
 
 - an inline ``noqa`` directive, with no label;
@@ -20,7 +20,8 @@ one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
   the colon, then ``ignore`` followed by the end of the comment, a space, a tab
   or bracketed names (letters, digits, underscores, hyphens, commas and
   spaces, and colons for ``type: ignore``). Each comment has at most one of
-  each.
+  each. A ``type: ignore`` before any code, which Pyright applies to the whole
+  file, is labelled ``(file-level type: ignore)``.
 
 Codes are read as Ruff reads them: uppercase letters then digits, with or
 without commas or spaces between codes, a comma allowed before the first, and
@@ -42,8 +43,9 @@ once the baseline lists the result.
 
 policyengine-core's copy differs from PolicyEngine/microcosm-emitter's at
 bde3ff03360d7844b1471b3795f9847500c3b9d8 only in counting the type checker's
-``type: ignore`` and ``pyright: ignore`` comments (``TYPE_CHECKER_IGNORES``
-and ``_type_checker_entries``).
+``type: ignore`` and ``pyright: ignore`` comments (``TYPE_CHECKER_IGNORES``,
+``_type_checker_entries`` and ``comment_entries``) and in reading ``.pyi``
+files as well as ``.py`` files (``find_entries``).
 """
 
 from __future__ import annotations
@@ -215,10 +217,28 @@ def _import_lines(source: str) -> set[int]:
     }
 
 
-def _type_checker_entries(path: str, comment: str) -> list[str]:
-    """Return the entries for the type checker's ignore comments in ``comment``."""
+# Tokens that come before code without being code.
+_NOT_CODE = frozenset(
+    (
+        tokenize.ENCODING,
+        tokenize.COMMENT,
+        tokenize.NL,
+        tokenize.NEWLINE,
+        tokenize.INDENT,
+        tokenize.DEDENT,
+    )
+)
+
+
+def _type_checker_entries(path: str, comment: str, *, before_code: bool) -> list[str]:
+    """Return the entries for the type checker's ignore comments in ``comment``.
+
+    A type: ignore in a comment ``before_code`` applies to the whole file.
+    """
     entries = []
     for label, pattern in TYPE_CHECKER_IGNORES:
+        if before_code and label == "type: ignore":
+            label = "file-level type: ignore"
         directive = pattern.search(comment)
         if directive is None:
             continue
@@ -257,21 +277,26 @@ def comment_entries(path: str, source: str) -> list[str]:
     """Return one entry for each suppression directive Ruff applies in ``source``."""
     entries = []
     isort = _IsortReader(_import_lines(source))
+    before_code = True
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type not in _NOT_CODE:
+            before_code = False
         if token.type != tokenize.COMMENT:
             continue
         own_line = not token.line[: token.start[1]].strip()
         entries.extend(isort.entries(path, token.string, token.start[0]))
         entries.extend(_directive_entries(path, token.string, own_line=own_line))
-        entries.extend(_type_checker_entries(path, token.string))
+        entries.extend(
+            _type_checker_entries(path, token.string, before_code=before_code)
+        )
     return entries
 
 
 def find_entries(root: Path, paths: Iterable[str]) -> Counter[str]:
-    """Count the suppression entries in the Python files among ``paths``."""
+    """Count the suppression entries in the ``.py`` and ``.pyi`` files among ``paths``."""
     found: Counter[str] = Counter()
     for path in sorted(paths):
-        if path.endswith(".py"):
+        if path.endswith((".py", ".pyi")):
             source = (root / path).read_text(encoding="utf-8")
             found.update(comment_entries(path, source))
     return found

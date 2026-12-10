@@ -11,10 +11,10 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.rules import (  # noqa: E402  # the sys.path setup above must run first
+    guard as rules_guard,
     noqa_comments,
     suppressions,
 )
-from scripts.rules import guard as rules_guard  # noqa: E402  # the sys.path setup above must run first
 
 Guard = tuple[str, Callable[[], list[str]]]
 

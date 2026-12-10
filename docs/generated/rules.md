@@ -31,7 +31,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Ratcheted (existing violations still tolerated)
 
-- `core.quality.inline-suppressions-only-shrink`: 115 remaining in `rules/baselines/noqa-comments.txt`
+- `core.quality.inline-suppressions-only-shrink`: 114 remaining in `rules/baselines/noqa-comments.txt`
 - `core.quality.suppressions-explained`: 112 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates

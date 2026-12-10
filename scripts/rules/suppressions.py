@@ -1,4 +1,4 @@
-"""The suppressions quality guard: every noqa and type: ignore is explained.
+"""The suppressions quality guard: every inline suppression is explained.
 
 A ``noqa``, ``ruff: disable``, ``type: ignore`` or ``pyright: ignore`` comment
 switches ruff or a type checker off for a line, a range of lines or a whole
@@ -9,8 +9,11 @@ file, so it must say what it switches off and why:
 - a range suppression, ``# ruff: disable[CODE]``, and ruff's trailing
   ``# ruff: ignore[CODE]`` (a preview feature in ruff 0.15) list their ruff
   codes in brackets;
-- a ``type: ignore`` comment lists its type checker's error codes in brackets;
-- a ``pyright: ignore`` comment lists its Pyright rules in brackets;
+- a ``type: ignore`` comment, at the start of a comment (as mypy reads it) or
+  in any part of it (as Pyright reads it), lists its type checker's error
+  codes in brackets;
+- a ``pyright: ignore`` comment, in any part of a comment, lists its Pyright
+  rules in brackets;
 - the comment also holds a reason, a ``#`` part that is neither a suppression
   nor another tool's directive (``fmt: skip``, ``pragma: no cover``):
   ``# noqa: CODE  # reason`` or ``# type: ignore[code]  # reason``.
@@ -39,11 +42,15 @@ with these changes for policyengine-core:
   than by API v1's rule id, which core's rule prefix doesn't allow;
 - the fix message points to the guide's section instead of naming API v1's
   agent rule;
-- a ``pyright: ignore`` comment is a suppression that must name its rules and
-  give a reason, read as Pyright 1.1.414 reads it (lowercase, no space before
-  the colon, and ``ignore`` followed by the end of the part, a space, a tab or
-  a bracket), in any part of the comment; it is no longer another tool's
-  directive;
+- ``type: ignore`` and ``pyright: ignore`` are also read as Pyright 1.1.414
+  reads them, in any part of the comment: lowercase, no space before the
+  colon, and ``ignore`` followed by the end of the part, by spaces or tabs
+  that no bracket follows, or by bracketed names that hold only letters,
+  digits, underscores, hyphens, commas, spaces and tabs (and colons for
+  ``type: ignore``). A ``pyright: ignore`` is a suppression that must name its
+  rules and give a reason, no longer another tool's directive. A
+  ``type: ignore`` names its codes only when both readings that find it find
+  codes. A ``pyright: ignore`` form Pyright doesn't read is not a reason;
 - the tests read their proof fixtures from
   ``scripts/rules/tests/fixtures/suppressions/``.
 """
@@ -87,10 +94,22 @@ _RUFF_BRACKETED = re.compile(r"ruff\s*:\s*(?:disable|ignore)\b(?P<rest>.*)")
 # CPython and mypy read these only at the start of a comment, with no space
 # before the colon. Any other text after the prefix is a type comment.
 _TYPE_IGNORE = re.compile(r"type:\s*ignore\b(?P<rest>.*)")
-# Pyright reads its ignore comment in any part of a comment, in lowercase,
-# with no space before the colon and with ignore followed by the end of the
-# part, a space, a tab or a bracket.
-_PYRIGHT_IGNORE = re.compile(r"pyright:[ \t]*ignore(?=[ \t\[]|$)(?P<rest>.*)")
+# Pyright 1.1.414 reads type: ignore and pyright: ignore in any part of a
+# comment: in lowercase, with no space before the colon, spaces or tabs, then
+# ignore followed by the end of the part, by spaces or tabs that no bracket
+# follows, or by bracketed names that hold only letters, digits, underscores,
+# hyphens, commas, spaces and tabs (and colons for type: ignore). It doesn't
+# read the directive with anything else after ignore. noqa_comments counts the
+# same forms.
+_PYRIGHT_ENDING = r"ignore(?:[ \t]*\[(?P<names>{characters}*)\]|[ \t]+(?![ \t\[])|$)"
+_PYRIGHT_IGNORES = (
+    re.compile(
+        r"type:[ \t]*" + _PYRIGHT_ENDING.format(characters=r"[A-Za-z0-9_ \t,:-]")
+    ),
+    re.compile(
+        r"pyright:[ \t]*" + _PYRIGHT_ENDING.format(characters=r"[A-Za-z0-9_ \t,-]")
+    ),
+)
 _TYPE_COMMENT = re.compile(r"type:\s*\S")
 _BRACKETED_CODES = re.compile(r"\s*\[(?P<codes>[^\]]*)\]")
 # Other tools' directives, which aren't reasons when they share a comment with
@@ -111,6 +130,7 @@ _OTHER_DIRECTIVES = tuple(
         r"ruff\s*:\s*(?:enable\s*\[[^\]]*\]|isort\s*:\s*(?:skip_file|skip|off|on|split))"
         r"\s*$",
         r"type:\s*ignore\b",
+        r"pyright:\s*ignore\b",
         r"ty:\s*ignore(?:\[[^\]]*\])?\s*$",
         r"pyrefly:\s*ignore(?:\[[^\]]*\])?\s*$",
         r"pyre-(?:ignore|fixme)(?:\[[^\]]*\])?(?::.*)?$",
@@ -154,10 +174,16 @@ def _brackets_name_a_code(rest: str) -> bool:
     )
 
 
+def _names_a_name(names: str | None) -> bool:
+    return names is not None and any(name.strip() for name in names.split(","))
+
+
 def _suppression_has_code(part: str, *, first: bool) -> bool | None:
     """Return whether ``part`` names its codes, or None if it isn't a suppression.
 
-    A type: ignore counts only as the comment's ``first`` part, as mypy reads it.
+    mypy reads a type: ignore only as the comment's ``first`` part; Pyright
+    reads type: ignore and pyright: ignore in any part. A part names its codes
+    only when every reading that finds a suppression in it finds codes.
     """
     noqa = _NOQA.match(part)
     if noqa is not None:
@@ -165,13 +191,15 @@ def _suppression_has_code(part: str, *, first: bool) -> bool | None:
     ruff_bracketed = _RUFF_BRACKETED.match(part)
     if ruff_bracketed is not None:
         return _brackets_name_a_code(ruff_bracketed.group("rest"))
+    readings = []
     type_ignore = _TYPE_IGNORE.match(part) if first else None
     if type_ignore is not None:
-        return _brackets_name_a_code(type_ignore.group("rest"))
-    pyright_ignore = _PYRIGHT_IGNORE.match(part)
-    if pyright_ignore is not None:
-        return _brackets_name_a_code(pyright_ignore.group("rest"))
-    return None
+        readings.append(_brackets_name_a_code(type_ignore.group("rest")))
+    for pattern in _PYRIGHT_IGNORES:
+        pyright_reading = pattern.match(part)
+        if pyright_reading is not None:
+            readings.append(_names_a_name(pyright_reading.group("names")))
+    return all(readings) if readings else None
 
 
 def _is_reason(part: str, *, first: bool) -> bool:

@@ -200,7 +200,7 @@ job = "rules"
 invocation = "run_quality_guards.py"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 115
+count = 114
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699

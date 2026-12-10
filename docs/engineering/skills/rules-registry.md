@@ -216,8 +216,8 @@ fail the guard yet.
 ## Inline suppressions
 
 Two ratcheted rules keep inline suppressions in check. Both quality guards
-read every tracked Python file with `tokenize`, so only real comments count,
-never text in a string.
+read every tracked `.py` and `.pyi` file with `tokenize`, so only real
+comments count, never text in a string.
 
 ### The number of suppressions may not grow
 
@@ -236,7 +236,9 @@ never text in a string.
   `(type: ignore)` or `(pyright: ignore)`, with the rule names in its
   brackets as its codes, or `(all)` without them, read as Pyright 1.1.414
   reads it: at the start of the comment or after another `#` in it, in
-  lowercase, with no space before the colon.
+  lowercase, with no space before the colon. A `type: ignore` before any
+  code applies to the whole file and is labelled
+  `(file-level type: ignore)`, so moving one there changes its entry.
 
 The guard fails on a directive the baseline doesn't list, and on a listed
 entry with fewer directives left than it lists. The rule's baseline count may
@@ -261,8 +263,14 @@ comment that lacks either:
   `nosec`, `mypy: ignore-errors` and the like), as in
   `# noqa: E402  # hypothesis is imported only when it is installed`. Text
   after the codes in the same part (`# noqa: BLE001 - the error is the
-  outcome`) doesn't count. `type: ignore` counts only at the start of a
-  comment, so put its reason after it.
+  outcome`) doesn't count.
+
+The guard reads `type: ignore` where either type checker reads it: at the
+start of a comment, as mypy does, and in any `#` part, as Pyright does, so
+`# a reason  # type: ignore` needs codes too. Pyright reads names only from
+brackets that follow `ignore` after nothing but spaces or tabs, so a
+`type: ignore` or `pyright: ignore` names its codes only when every reading
+that finds it finds them.
 
 `rules/baselines/suppressions.txt` lists the suppressions that lacked codes
 or a reason when the rule was added, one `<path> :: <source line>` per

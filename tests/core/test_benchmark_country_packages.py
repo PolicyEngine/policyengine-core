@@ -652,3 +652,80 @@ def test_a_side_ignores_pythonpath(benchmark, tmp_path, monkeypatch):
     )
     record = json.loads(record_path.read_text())
     assert (record["error"] or {}).get("type") == "ModuleNotFoundError"
+
+
+def test_households_are_chosen_as_compare_versions_chooses_them(benchmark):
+    # The script keeps its own copy, since an older core on a side lacks
+    # compare-versions' module; the docs say both choose alike.
+    from policyengine_core.tools._version_comparison import recorder
+
+    frame = pd.DataFrame(
+        {
+            "household_id__2024": [
+                household for household in range(40) for _ in (0, 1)
+            ],
+            "income__2024": range(80),
+        }
+    )
+    for seed in ("0", "7"):
+        ours = benchmark.select_households(frame, size=5, seed=seed)
+        theirs = recorder.select_households(frame, 5, seed)
+        assert set(ours["household_id__2024"]) == set(theirs["household_id__2024"])
+
+
+def test_the_choice_of_households_does_not_depend_on_the_id_type(benchmark):
+    identifiers = [household for household in range(30) for _ in (0, 1)]
+    choices = [
+        set(
+            benchmark.select_households(
+                pd.DataFrame(
+                    {"household_id__2024": pd.Series(identifiers, dtype=dtype)}
+                ),
+                size=4,
+                seed="0",
+            )["household_id__2024"].astype(int)
+        )
+        for dtype in ("int64", "int32", "float64")
+    ]
+    assert choices[0] == choices[1] == choices[2]
+
+
+def test_the_sample_keeps_the_frames_attributes(benchmark):
+    # policyengine-uk reads how savings income is held from them.
+    frame = pd.DataFrame({"household_id__2024": [1, 1, 2], "income__2024": [1, 2, 3]})
+    frame.attrs["contract"] = {"version": 1}
+    assert benchmark.select_households(frame, size=1, seed="0").attrs == {
+        "contract": {"version": 1}
+    }
+
+
+def test_policyengine_uk_needs_a_dataset_only_for_the_population(benchmark):
+    with pytest.raises(benchmark.PlanError, match="--dataset"):
+        benchmark.build_plan("policyengine_uk")
+    plan = benchmark.build_plan("policyengine_uk", stages=["import", "household"])
+    assert plan["variable"] == "household_net_income"
+
+
+def test_the_report_lists_failures_and_what_a_side_lacked(benchmark):
+    failed = measurement("household", "candidate", 1, 0.0, error="boom")
+    failed["error"] = {"type": "ValueError", "message": "boom"}
+    counted = {
+        "stage": "household",
+        "side": "baseline",
+        "counted": True,
+        "error": None,
+        "unavailable": {"calculation_counts": "this core has none"},
+    }
+    records = [measurement("household", "baseline", 1, 2.0), failed]
+    report = {
+        "country_package": TEMPLATE,
+        "repeats": 1,
+        "sides": {side: {"versions": {}} for side in ("baseline", "candidate")},
+        "machine": {},
+        "summary": benchmark.summarise(records),
+        "measurements": records,
+        "counted": [counted],
+    }
+    text = benchmark.render_report(report)
+    assert "household, candidate, repeat 1: ValueError: boom" in text
+    assert "unavailable: this core has none" in text

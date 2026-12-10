@@ -239,12 +239,40 @@ class TestCommentProblems(unittest.TestCase):
             (),
         )
 
-    def test_only_a_type_ignore_mypy_honours_counts(self) -> None:
-        # mypy reads type: ignore only with no space before the colon, and only
-        # at the start of a comment.
-        self.assertEqual(comment_problems("# type : ignore"), ())
-        self.assertEqual(comment_problems("# a reason  # type: ignore"), ())
-        self.assertEqual(comment_problems("# type:ignore[misc]"), NO_REASON)
+    def test_a_type_ignore_counts_where_mypy_or_pyright_reads_it(self) -> None:
+        # mypy reads type: ignore only at the start of a comment, and Pyright
+        # also reads it after another hash sign. Neither reads it with a space
+        # before the colon.
+        cases = {
+            "# type : ignore": (),
+            "# a reason  # type: ignore": NO_CODE,
+            "# a reason  # type: ignore[misc]": (),
+            "# noqa: E501  # type: ignore[misc]": NO_REASON,
+            "# type:ignore[misc]": NO_REASON,
+        }
+        for comment, missing in cases.items():
+            with self.subTest(comment=comment):
+                self.assertEqual(comment_problems(comment), missing)
+
+    def test_a_bracket_pyright_does_not_read_names_no_code(self) -> None:
+        # After "ignore", Pyright skips only spaces and tabs before a bracket;
+        # with any other character there, it ignores every error on the line.
+        cases = {
+            "# pyright: ignore \u00a0[reportCallIssue]  # the stub is wrong": NO_CODE,
+            "# type: ignore \u00a0[misc]  # the stub is wrong": NO_CODE,
+            "# a reason  # type: ignore \u00a0[misc]": NO_CODE,
+        }
+        for comment, missing in cases.items():
+            with self.subTest(comment=comment):
+                self.assertEqual(comment_problems(comment), missing)
+
+    def test_an_ignore_comment_pyright_does_not_read_is_not_a_reason(self) -> None:
+        # Pyright doesn't read brackets that hold other characters, so this
+        # part suppresses nothing, but it doesn't explain the noqa either.
+        self.assertEqual(
+            comment_problems("# noqa: E501  # pyright: ignore[report.CallIssue]"),
+            NO_REASON,
+        )
 
     def test_a_pyright_ignore_without_a_rule_names_no_code(self) -> None:
         cases = {
@@ -289,6 +317,8 @@ class TestCommentProblems(unittest.TestCase):
             "# pyright: ignored on purpose",
             "# pyright: basic",
             "# the pyright: ignore form is not used here",
+            "# pyright: ignore[report.CallIssue]",
+            "# pyright: ignore[reportCallIssue:extra]",
         ):
             with self.subTest(comment=comment):
                 self.assertEqual(comment_problems(comment), ())

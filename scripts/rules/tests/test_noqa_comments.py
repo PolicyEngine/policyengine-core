@@ -487,12 +487,67 @@ class TestTypeCheckerComments(unittest.TestCase):
             ],
         )
 
-    def test_a_file_level_type_ignore_is_an_entry(self) -> None:
-        source = "# type: ignore\nimport os\n"
+    def test_a_type_ignore_before_any_code_is_a_file_level_entry(self) -> None:
+        # Pyright applies a type: ignore that comes before the first token to
+        # the whole file. A pyright: ignore has no file-level form.
+        source = (
+            "#!/usr/bin/env python\n"
+            "# type: ignore\n"
+            "\n"
+            "# type: ignore[misc]  # pyright: ignore[reportCallIssue]\n"
+            "import os  # type: ignore[attr-defined]\n"
+        )
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            [
+                "pkg/module.py: (all) (file-level type: ignore)",
+                "pkg/module.py: misc (file-level type: ignore)",
+                "pkg/module.py: reportCallIssue (pyright: ignore)",
+                "pkg/module.py: attr-defined (type: ignore)",
+            ],
+        )
+
+    def test_a_type_ignore_after_a_docstring_applies_to_its_line(self) -> None:
+        source = '"""A module."""\n# type: ignore\nimport os\n'
 
         self.assertEqual(
             comment_entries("pkg/module.py", source),
             ["pkg/module.py: (all) (type: ignore)"],
+        )
+
+    def test_names_count_only_in_brackets_pyright_reads(self) -> None:
+        source = (
+            "a = run()  # type: ignore[misc:sub]\n"
+            "b = run()  # pyright: ignore[report:CallIssue]\n"
+            "c = run()  # type: ignore  [not.a.name]\n"
+            "d = run()  #\ttype: ignore[misc]\n"
+            "e = run()  # type: ignore[not.a.name]  # type: ignore[arg-type]\n"
+        )
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            [
+                "pkg/module.py: misc:sub (type: ignore)",
+                "pkg/module.py: misc (type: ignore)",
+                "pkg/module.py: arg-type (type: ignore)",
+            ],
+        )
+
+    def test_suppressions_in_a_stub_file_are_counted(self) -> None:
+        files = {
+            "pkg/module.pyi": (
+                "from os import *  # noqa: F403\n"
+                "def run() -> int: ...  # type: ignore[misc]\n"
+            )
+        }
+
+        self.assertEqual(
+            violations_for(
+                files,
+                ["pkg/module.pyi: F403", "pkg/module.pyi: misc (type: ignore)"],
+            ),
+            [],
         )
 
     def test_text_that_only_mentions_type_ignore_is_not_a_suppression(self) -> None:

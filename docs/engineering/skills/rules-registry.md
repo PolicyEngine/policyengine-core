@@ -237,8 +237,9 @@ comments count, never text in a string.
   brackets as its codes, or `(all)` without them, read as Pyright 1.1.414
   reads it: at the start of the comment or after another `#` in it, in
   lowercase, with no space before the colon. A `type: ignore` before any
-  code applies to the whole file and is labelled
-  `(file-level type: ignore)`, so moving one there changes its entry.
+  code (a byte-order mark is not code) applies to the whole file and is
+  labelled `(file-level type: ignore)`, so moving one there changes its
+  entry.
 
 The guard fails on a directive the baseline doesn't list, and on a listed
 entry with fewer directives left than it lists. The rule's baseline count may
@@ -270,7 +271,10 @@ start of a comment, as mypy does, and in any `#` part, as Pyright does, so
 `# a reason  # type: ignore` needs codes too. Pyright reads names only from
 brackets that follow `ignore` after nothing but spaces or tabs, so a
 `type: ignore` or `pyright: ignore` names its codes only when every reading
-that finds it finds them.
+that finds it finds them. The guard reads each `#` part on its own, so it is
+stricter than Pyright for a few unusual comments that Pyright doesn't apply,
+such as `# pyright: ignore#note` or a second `pyright: ignore` in one
+comment: give those codes and a reason too, or rewrite them.
 
 `rules/baselines/suppressions.txt` lists the suppressions that lacked codes
 or a reason when the rule was added, one `<path> :: <source line>` per

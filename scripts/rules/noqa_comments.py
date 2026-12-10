@@ -17,11 +17,15 @@ Every suppression directive Ruff 0.16.10 applies in a tracked Python file
   ``(type: ignore)`` or ``(pyright: ignore)``, with the bracketed names as its
   codes, read as Pyright 1.1.414 reads it: the directive at the start of the
   comment or after another hash sign in it, in lowercase, with no space before
-  the colon, then ``ignore`` followed by the end of the comment, a space, a tab
-  or bracketed names (letters, digits, underscores, hyphens, commas and
-  spaces, and colons for ``type: ignore``). Each comment has at most one of
-  each. A ``type: ignore`` before any code, which Pyright applies to the whole
-  file, is labelled ``(file-level type: ignore)``.
+  the colon, then ``ignore`` followed by the end of the comment, by spaces or
+  tabs that no bracket follows, or by bracketed names (letters, digits,
+  underscores, hyphens, commas, spaces and tabs, and colons for
+  ``type: ignore``). Brackets holding any other character, after ``ignore``
+  or after spaces or tabs, mean Pyright doesn't read the directive there.
+  Each comment has at most one of each, the first Pyright reads. A
+  ``type: ignore`` before any code (a byte-order mark is not code), which
+  Pyright applies to the whole file, is labelled
+  ``(file-level type: ignore)``.
 
 Codes are read as Ruff reads them: uppercase letters then digits, with or
 without commas or spaces between codes, a comma allowed before the first, and
@@ -43,9 +47,11 @@ once the baseline lists the result.
 
 policyengine-core's copy differs from PolicyEngine/microcosm-emitter's at
 bde3ff03360d7844b1471b3795f9847500c3b9d8 only in counting the type checker's
-``type: ignore`` and ``pyright: ignore`` comments (``TYPE_CHECKER_IGNORES``,
-``_type_checker_entries`` and ``comment_entries``) and in reading ``.pyi``
-files as well as ``.py`` files (``find_entries``).
+``type: ignore`` and ``pyright: ignore`` comments (``_IGNORE_ENDING``,
+``TYPE_CHECKER_IGNORES``, ``_NOT_CODE``, ``_type_checker_entries`` and
+``comment_entries``), in dropping a byte-order mark at the start of a file
+before reading it (``comment_entries``), and in reading ``.pyi`` files as
+well as ``.py`` files (``find_entries``).
 """
 
 from __future__ import annotations
@@ -275,6 +281,8 @@ def _directive_entries(path: str, comment: str, *, own_line: bool) -> list[str]:
 
 def comment_entries(path: str, source: str) -> list[str]:
     """Return one entry for each suppression directive Ruff applies in ``source``."""
+    # Ruff and Pyright skip a byte-order mark; tokenize reads it as a name.
+    source = source.removeprefix("\ufeff")
     entries = []
     isort = _IsortReader(_import_lines(source))
     before_code = True

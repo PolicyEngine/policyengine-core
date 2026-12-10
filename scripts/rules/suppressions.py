@@ -50,7 +50,14 @@ with these changes for policyengine-core:
   ``type: ignore``). A ``pyright: ignore`` is a suppression that must name its
   rules and give a reason, no longer another tool's directive. A
   ``type: ignore`` names its codes only when both readings that find it find
-  codes. A ``pyright: ignore`` form Pyright doesn't read is not a reason;
+  codes. A ``pyright: ignore`` form Pyright doesn't read is not a reason.
+  Each part is read on its own with its surrounding whitespace removed, so a
+  few unusual forms that Pyright doesn't apply are still suppressions here:
+  ``ignore`` directly before another ``#`` or before whitespace other than
+  spaces and tabs, a directive after ``#`` and other whitespace, and a second
+  directive of the same kind in one comment, which Pyright skips;
+- ``compare`` takes the rule's id as a fourth argument, required, since the
+  module no longer has a fixed one;
 - the tests read their proof fixtures from
   ``scripts/rules/tests/fixtures/suppressions/``.
 """
@@ -94,13 +101,16 @@ _RUFF_BRACKETED = re.compile(r"ruff\s*:\s*(?:disable|ignore)\b(?P<rest>.*)")
 # CPython and mypy read these only at the start of a comment, with no space
 # before the colon. Any other text after the prefix is a type comment.
 _TYPE_IGNORE = re.compile(r"type:\s*ignore\b(?P<rest>.*)")
-# Pyright 1.1.414 reads type: ignore and pyright: ignore in any part of a
+# Pyright 1.1.414 reads type: ignore and pyright: ignore after any # in a
 # comment: in lowercase, with no space before the colon, spaces or tabs, then
-# ignore followed by the end of the part, by spaces or tabs that no bracket
+# ignore followed by the end of the comment, by spaces or tabs that no bracket
 # follows, or by bracketed names that hold only letters, digits, underscores,
 # hyphens, commas, spaces and tabs (and colons for type: ignore). It doesn't
-# read the directive with anything else after ignore. noqa_comments counts the
-# same forms.
+# read the directive with anything else after ignore. These patterns read
+# each part of the comment with its whitespace removed, so they treat the end
+# of the part as the end of the comment, which makes this check stricter than
+# Pyright for a few unusual forms (see the module docstring). noqa_comments
+# counts the forms Pyright reads.
 _PYRIGHT_ENDING = r"ignore(?:[ \t]*\[(?P<names>{characters}*)\]|[ \t]+(?![ \t\[])|$)"
 _PYRIGHT_IGNORES = (
     re.compile(
@@ -299,7 +309,7 @@ def compare(
     found: Iterable[Suppression],
     baseline: Iterable[str],
     baseline_file: str | None,
-    rule_id: str | None = None,
+    rule_id: str | None,
 ) -> list[Violation]:
     """Report suppressions the baseline doesn't list, and listed ones now gone.
 

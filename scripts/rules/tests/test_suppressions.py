@@ -397,7 +397,10 @@ class TestBaseline(unittest.TestCase):
 
     def test_a_suppression_with_neither_names_both(self) -> None:
         (violation,) = compare(
-            [_suppression("pkg/a.py", 1, "import os  # noqa")], [], BASELINE_FILE
+            [_suppression("pkg/a.py", 1, "import os  # noqa")],
+            [],
+            BASELINE_FILE,
+            RULE_ID,
         )
         self.assertEqual(
             violation.message, "pkg/a.py:1: `# noqa` names no code and gives no reason"

@@ -912,3 +912,27 @@ def test_a_file_that_cannot_be_decoded_is_an_unusable_argument(benchmark, tmp_pa
     except Exception as error:
         outcome = f"failed with {type(error).__name__}"
     assert outcome == "refused as an argument"
+
+
+def test_a_mapping_file_is_read_as_utf8_whatever_the_platform_encoding(
+    benchmark, tmp_path
+):
+    # Windows' default encoding (cp1252) reads these UTF-8 bytes without error,
+    # as other characters.
+    situation_file = tmp_path / "situation.yaml"
+    situation_file.write_bytes("people:\n  zoë: {age: 30}\n".encode("utf-8"))
+    assert benchmark._read_mapping_file(str(situation_file), "--situation") == {
+        "people": {"zoë": {"age": 30}}
+    }
+
+
+def test_the_report_is_written_as_utf8_whatever_the_platform_encoding(tmp_path):
+    # The failure rows quote each error, which names the variable; cp1252
+    # cannot encode "ż", "ł" or "ć".
+    output = tmp_path / "out"
+    completed = run_on_the_template(
+        output, "--stages", "household", "--variable", "zażółć"
+    )
+    assert completed.returncode == 3, completed.stderr
+    report_text = (output / "report.md").read_bytes().decode("utf-8")
+    assert "zażółć" in report_text

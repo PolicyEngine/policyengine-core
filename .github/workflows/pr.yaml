@@ -39,8 +39,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Run actionlint
-        # rhysd/actionlint 1.7.12. The image bundles shellcheck and pyflakes,
-        # which actionlint runs on `run:` scripts.
+        # rhysd/actionlint 1.7.12. The image bundles shellcheck, which
+        # actionlint runs on `run:` scripts, and pyflakes, which it runs only
+        # on steps with `shell: python` (this repository has none).
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
         with:
           args: -color

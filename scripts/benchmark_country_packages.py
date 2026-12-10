@@ -1155,7 +1155,7 @@ def _run_in_side(python: str, arguments: list, workdir: Path):
     ``PYTHONPATH``, user site-packages and this file's folder out of it, so
     the side imports only its own environment's packages. Its input is
     empty, so nothing in it can wait for an answer at a prompt nobody sees
-    (core asks for a Hugging Face token only when its input is a terminal)."""
+    (core asks for a Hugging Face token only when its input is interactive)."""
     return subprocess.run(
         [python, "-I", str(Path(__file__).resolve()), *arguments],
         capture_output=True,

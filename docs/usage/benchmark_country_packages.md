@@ -57,8 +57,9 @@ running the command).
 For each, it records the wall time and the CPU time of each timed part, the
 process's highest resident memory since it started (which, for every stage
 after `import`, includes the import), and the change in resident memory over
-the stage, read while what the stage built is still held. For the household and population it also records the unweighted
-sum of the calculated values, so the report shows whether both sides
+the stage, read while what the stage built is still held. For the household
+and population it also records the unweighted sum of the calculated values
+that are numbers, and how many are not, so the report shows whether both sides
 calculated the same thing.
 
 ## How it measures
@@ -93,7 +94,8 @@ unavailable, and the rest of the run goes on.
 ## Households, reforms and data
 
 Core has a household, a reform, a variable and a period for policyengine-us,
-policyengine-uk and its own country template (`policyengine_core.country_template`):
+policyengine-uk and its own country template
+(`policyengine_core.country_template`):
 
 | Package | Variable | Period | Household | Reform |
 |---|---|---|---|---|

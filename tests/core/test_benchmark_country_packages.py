@@ -772,8 +772,12 @@ def test_the_counted_step_timings_leave_out_the_scripts_garbage_collection(
 
 
 def test_results_that_are_not_numbers_on_both_sides_are_the_same(benchmark):
+    # The sum leaves out values that are not numbers and records how many.
     records = [
-        measurement("household", side, 1, 1.0, result_sum=float("nan"))
+        {
+            **measurement("household", side, 1, 1.0, result_sum=3.0),
+            "result_nan_count": 1,
+        }
         for side in ("baseline", "candidate")
     ]
     summary = benchmark.summarise(records)

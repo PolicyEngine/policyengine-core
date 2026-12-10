@@ -73,7 +73,6 @@ import gc
 import hashlib
 import importlib
 import json
-import math
 import os
 import platform
 import shutil
@@ -334,18 +333,19 @@ def _step_timings(record: dict, counted: bool):
     """Record core's step timings for the block in a counted run, if this
     core has them. The garbage collector runs first, before the recording
     opens, so core's figure for the time outside its steps does not include
-    it; the timed part inside needs no collection of its own."""
-    gc.collect()
-    if not counted:
-        yield
-        return
-    import policyengine_core
+    it; the timed part inside needs no collection of its own, and nothing
+    runs between the collection and its clocks."""
+    recorder = None
+    if counted:
+        import policyengine_core
 
-    recorder = getattr(policyengine_core, "record_step_timings", None)
+        recorder = getattr(policyengine_core, "record_step_timings", None)
+        if recorder is None:
+            record["unavailable"]["step_timings"] = (
+                "this core has no policyengine_core.record_step_timings"
+            )
+    gc.collect()
     if recorder is None:
-        record["unavailable"]["step_timings"] = (
-            "this core has no policyengine_core.record_step_timings"
-        )
         yield
         return
     with recorder() as timings:
@@ -353,15 +353,21 @@ def _step_timings(record: dict, counted: bool):
     record["step_timings"] = timings.to_dict()
 
 
-def _plain_sum(values):
-    """The unweighted sum of a numeric result, to show that both sides
-    calculated the same thing; ``None`` for any other result."""
+def _result_figures(values) -> dict:
+    """The unweighted sum of a numeric result's values that are numbers, and
+    how many are not, to show that both sides calculated the same thing (a
+    sum over a value that is not a number would hide every other
+    difference); ``None`` for both for any other result."""
     import numpy as np
 
     array = np.asarray(values)
     if array.dtype.kind not in "biuf":
-        return None
-    return float(array.astype(np.float64).sum())
+        return {"result_sum": None, "result_nan_count": None}
+    array = array.astype(np.float64)
+    return {
+        "result_sum": float(np.nansum(array)),
+        "result_nan_count": int(np.isnan(array).sum()),
+    }
 
 
 def _memory_summary(usage: dict) -> dict:
@@ -399,7 +405,7 @@ def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
     else:
         with _timed_part(record, "calculate"):
             values = simulation.calculate(variable, period)
-    record["result_sum"] = _plain_sum(values)
+    record.update(_result_figures(values))
     if counted:
         memory_usage = getattr(simulation, "get_memory_usage", None)
         if memory_usage is None:
@@ -483,6 +489,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         "rss_growth_bytes": None,
         "peak_rss_bytes": None,
         "result_sum": None,
+        "result_nan_count": None,
         "step_timings": None,
         "calculation_counts": None,
         "memory_usage": None,
@@ -674,12 +681,6 @@ def _percent(candidate, baseline):
     return (candidate - baseline) / baseline * 100
 
 
-def _comparable_sum(value):
-    """The sum, or the text "NaN" for a sum that is not a number, which
-    never equals itself and so could not show that both sides agree."""
-    return "NaN" if isinstance(value, float) and math.isnan(value) else value
-
-
 def summarise(records) -> dict:
     """Each stage's figures on each side, from the timed runs (counted runs
     are left out), and the difference between the sides' medians."""
@@ -735,11 +736,17 @@ def summarise(records) -> dict:
                 ),
                 "result_sums": sorted(
                     {
-                        _comparable_sum(record["result_sum"])
+                        record["result_sum"]
                         for record in completed
                         if record["result_sum"] is not None
-                    },
-                    key=str,
+                    }
+                ),
+                "result_nan_counts": sorted(
+                    {
+                        record.get("result_nan_count") or 0
+                        for record in completed
+                        if record["result_sum"] is not None
+                    }
                 ),
             }
         baseline, candidate = stage_summary["baseline"], stage_summary["candidate"]
@@ -758,6 +765,7 @@ def summarise(records) -> dict:
         if baseline["result_sums"] and candidate["result_sums"]:
             difference["results_equal"] = (
                 baseline["result_sums"] == candidate["result_sums"]
+                and baseline["result_nan_counts"] == candidate["result_nan_counts"]
             )
         else:
             difference["results_equal"] = None
@@ -981,9 +989,11 @@ def render_report(report: dict) -> str:
             + (
                 "both sides calculated the same values."
                 if equal
-                else "**the sides calculated different values**: baseline "
+                else "**the sides calculated different values**: sums baseline "
                 f"{figures['baseline']['result_sums']}, candidate "
-                f"{figures['candidate']['result_sums']}."
+                f"{figures['candidate']['result_sums']}; values that are not "
+                f"numbers baseline {figures['baseline']['result_nan_counts']}, "
+                f"candidate {figures['candidate']['result_nan_counts']}."
             )
         )
     samples = report.get("samples") or {}
@@ -1206,7 +1216,7 @@ def _read_mapping_file(path: str, option: str) -> dict:
 
     try:
         file_text = Path(path).read_text()
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         raise PlanError(f"{option} {path}: {error}") from error
     try:
         # JSON first: YAML forbids the tabs JSON allows as indentation.
@@ -1235,11 +1245,15 @@ def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
     for installed in SIDES:
         if not getattr(arguments, f"{installed}_install"):
             continue
-        environment = os.path.abspath(output / "environments" / installed)
+        environment = os.path.realpath(output / "environments" / installed)
         for side in SIDES:
             python = getattr(arguments, f"{side}_python")
-            # Not resolved: an environment's python is a link to another one.
-            if python and os.path.abspath(python).startswith(environment + os.sep):
+            if not python:
+                continue
+            # The interpreter's folder is resolved, not the interpreter: an
+            # environment's python is a link to another environment's.
+            folder = os.path.realpath(os.path.dirname(os.path.abspath(python)))
+            if folder == environment or folder.startswith(environment + os.sep):
                 raise PlanError(
                     f"--{side}-python {python} is in {environment}, the "
                     f"environment --{installed}-install makes again; copy it "

@@ -1,0 +1,63 @@
+# Rules registry for policyengine-core.
+#
+# Every rule that governs this repository is declared here: what it says, how
+# mechanically it is enforced, where it runs in CI, and whether a checker has
+# been proven to reject a bad example. `python -m scripts.rules guard` keeps this
+# file honest; `python -m scripts.rules render` regenerates
+# docs/generated/rules.md and the Rules section in AGENTS.md.
+#
+# How to add or change a rule: docs/engineering/skills/rules-registry.md
+
+schema_version = 1
+repo = "policyengine-core"
+# Each [rule.downgrade] names an open issue here that tracks restoring the rule.
+issue_repository = "PolicyEngine/policyengine-core"
+
+# Where this repository keeps what the checks read.
+[repository]
+rule_prefix = "core"
+pr_workflow = ".github/workflows/pr.yaml"
+# The scripts the workflows run: .github/bump_version.py,
+# .github/country_main_tests.py and the .github/*.sh scripts.
+script_directories = [".github"]
+test_directories = ["tests"]
+packages = ["."]
+file_exception_directories = ["tests", ".github", "scripts"]
+
+[[category]]
+id = "quality"
+title = "Code quality"
+
+[[category]]
+id = "ci"
+title = "CI workflows and scripts"
+
+[[category]]
+id = "process"
+title = "Process and repository hygiene"
+
+[[category]]
+id = "distributions"
+title = "Distributions and releases"
+
+[[category]]
+id = "docs"
+title = "Documentation"
+
+[[category]]
+id = "compatibility"
+title = "Country package compatibility"
+
+[discovery]
+# Every job of the pull-request workflow needs a rule. push.yaml stays out: its
+# jobs run after merging.
+workflows = [".github/workflows/pr.yaml"]
+# No structure tests are registered yet. The structure tests in tests/core
+# (test_release_tagging.py, test_docs_deployment.py and
+# test_country_main_tests.py) run under the tests rule.
+guard_test_globs = []
+extra_guard_tests = []
+
+[agents]
+instructions = "AGENTS.md"
+adapters = ["CLAUDE.md"]

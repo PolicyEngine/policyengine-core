@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -30,7 +31,13 @@ from scripts.rules.pr_description import (
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = Path(__file__).parent / "fixtures" / "pr_description"
 REPOSITORY = "example/repo"
-RULE = "emitter.process.pr-tracking-issue"
+RULE_NAME = "process.pr-tracking-issue"
+
+
+def rule_in_this_repository() -> str:
+    """Return the rule's id with the prefix this repository's registry sets."""
+    registry = tomllib.loads((REPO_ROOT / "rules" / "registry.toml").read_text())
+    return f"{registry['repository']['rule_prefix']}.{RULE_NAME}"
 
 
 def description_error(body: str | None) -> str:
@@ -210,7 +217,7 @@ class MainTest(unittest.TestCase):
                 '::error title=PR description::The first line is "Body.". '
             )
         )
-        self.assertIn(f"(rule {RULE})", output)
+        self.assertIn(f"(rule {rule_in_this_repository()})", output)
 
     def test_a_null_description_fails(self) -> None:
         status, output, _lookup = self.run_main(None)

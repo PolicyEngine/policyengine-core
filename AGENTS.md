@@ -48,8 +48,10 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### Code quality
 
+- `core.quality.inline-suppressions-only-shrink`: The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment. (blocking: quality guard `noqa-comments`)
 - `core.quality.ruff-format`: All Python is formatted with ruff format. (blocking: ruff format)
 - `core.quality.ruff-lint`: Python passes ruff check with pyproject.toml's selection. (blocking: ruff check (E, F))
+- `core.quality.suppressions-explained`: Every noqa, ruff: disable, ruff: ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable or ruff: ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists. (blocking: quality guard `suppressions`)
 - `core.quality.tests-pass`: Tests pass. (blocking: CI job `Test`)
 
 ### CI workflows and scripts

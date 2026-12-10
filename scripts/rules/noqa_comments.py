@@ -12,7 +12,15 @@ one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
   ``(ruff: noqa)`` or ``(flake8: noqa)``;
 - the isort comments that switch off import sorting, as code ``I001``: a
   whole ``skip_file`` or ``off`` comment, with or without ``ruff:``, and a
-  comment containing the skip marker after an import on the same line.
+  comment containing the skip marker after an import on the same line;
+- a type checker's ``type: ignore`` or ``pyright: ignore`` comment, labelled
+  ``(type: ignore)`` or ``(pyright: ignore)``, with the bracketed names as its
+  codes, read as Pyright 1.1.414 reads it: the directive at the start of the
+  comment or after another hash sign in it, in lowercase, with no space before
+  the colon, then ``ignore`` followed by the end of the comment, a space, a tab
+  or bracketed names (letters, digits, underscores, hyphens, commas and
+  spaces, and colons for ``type: ignore``). Each comment has at most one of
+  each.
 
 Codes are read as Ruff reads them: uppercase letters then digits, with or
 without commas or spaces between codes, a comma allowed before the first, and
@@ -31,6 +39,11 @@ ratcheted rule: a pull request may add a suppression only by removing another.
 That comparison counts directives only, so swapping one for another at the
 same total, renaming a file or adding a code to an existing comment passes,
 once the baseline lists the result.
+
+policyengine-core's copy differs from PolicyEngine/microcosm-emitter's at
+bde3ff03360d7844b1471b3795f9847500c3b9d8 only in counting the type checker's
+``type: ignore`` and ``pyright: ignore`` comments (``TYPE_CHECKER_IGNORES``
+and ``_type_checker_entries``).
 """
 
 from __future__ import annotations
@@ -83,6 +96,29 @@ ISORT_ON = frozenset({"# isort: on", "# ruff: isort: on"})
 ISORT_SKIP_MARKERS = ("isort: skip", "isort:skip")
 ISORT_CODE = "I001"
 RULE_CODE = re.compile(r"[A-Z]+[0-9]+")
+# A type checker's ignore comments, as Pyright 1.1.414's tokenizer reads them:
+# after a hash sign and optional spaces or tabs, the directive in lowercase and
+# a colon, optional spaces or tabs, then ignore followed by the end of the
+# comment, by spaces or tabs that no bracket follows, or by bracketed names.
+# Brackets holding any other character are not read, so the comment is not
+# one. Only type: ignore allows a colon among its names.
+_IGNORE_ENDING = r"ignore(?:[ \t]*\[(?P<names>{characters}*)\]|[ \t]+(?![ \t\[])|$)"
+TYPE_CHECKER_IGNORES = (
+    (
+        "type: ignore",
+        re.compile(
+            r"#[ \t]*type:[ \t]*"
+            + _IGNORE_ENDING.format(characters=r"[A-Za-z0-9_ \t,:-]")
+        ),
+    ),
+    (
+        "pyright: ignore",
+        re.compile(
+            r"#[ \t]*pyright:[ \t]*"
+            + _IGNORE_ENDING.format(characters=r"[A-Za-z0-9_ \t,-]")
+        ),
+    ),
+)
 CODE_SEPARATOR = re.compile(r"[\s,]*")
 NEW_SUPPRESSION_FIX = (
     "fix the finding instead of suppressing it, or remove another suppression and "
@@ -179,6 +215,22 @@ def _import_lines(source: str) -> set[int]:
     }
 
 
+def _type_checker_entries(path: str, comment: str) -> list[str]:
+    """Return the entries for the type checker's ignore comments in ``comment``."""
+    entries = []
+    for label, pattern in TYPE_CHECKER_IGNORES:
+        directive = pattern.search(comment)
+        if directive is None:
+            continue
+        names = [
+            name.strip()
+            for name in (directive.group("names") or "").split(",")
+            if name.strip()
+        ]
+        entries.append(_entry(path, names, label))
+    return entries
+
+
 def _directive_entries(path: str, comment: str, *, own_line: bool) -> list[str]:
     """Return the entries for the suppression directives in one comment.
 
@@ -211,6 +263,7 @@ def comment_entries(path: str, source: str) -> list[str]:
         own_line = not token.line[: token.start[1]].strip()
         entries.extend(isort.entries(path, token.string, token.start[0]))
         entries.extend(_directive_entries(path, token.string, own_line=own_line))
+        entries.extend(_type_checker_entries(path, token.string))
     return entries
 
 

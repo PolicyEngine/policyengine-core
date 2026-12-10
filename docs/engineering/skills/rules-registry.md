@@ -213,6 +213,78 @@ fail the guard yet.
   and reports them, with what it tried. Fixing violations and shrinking a
   baseline is fine.
 
+## Inline suppressions
+
+Two ratcheted rules keep inline suppressions in check. Both quality guards
+read every tracked Python file with `tokenize`, so only real comments count,
+never text in a string.
+
+### The number of suppressions may not grow
+
+`core.quality.inline-suppressions-only-shrink`: the `noqa-comments` guard
+(`scripts/rules/noqa_comments.py`) lists every suppression directive in
+`rules/baselines/noqa-comments.txt`, one entry per directive as
+`<path>: <codes>`:
+
+- a `# noqa`, read as Ruff 0.16.10 reads it, with its codes sorted, or
+  `(all)` for one that names no code;
+- Ruff's `ruff: ignore`, `ruff: disable` and `ruff: file-ignore` forms, and a
+  file-level `ruff: noqa` or `flake8: noqa` on its own line, each labelled
+  with its form;
+- the isort comments that switch off import sorting, as code `I001`;
+- a type checker's `type: ignore` or `pyright: ignore` comment, labelled
+  `(type: ignore)` or `(pyright: ignore)`, with the rule names in its
+  brackets as its codes, or `(all)` without them, read as Pyright 1.1.414
+  reads it: at the start of the comment or after another `#` in it, in
+  lowercase, with no space before the colon.
+
+The guard fails on a directive the baseline doesn't list, and on a listed
+entry with fewer directives left than it lists. The rule's baseline count may
+not grow against the base branch, so a pull request adds a suppression only
+by removing another, and a person approves the new entry in review. The check
+counts directives only: a swap at the same total, a renamed file or a code
+added to an existing comment passes once the baseline lists the result.
+
+### Each suppression names its codes and gives a reason
+
+`core.quality.suppressions-explained`: the `suppressions` guard
+(`scripts/rules/suppressions.py`, copied from API v1) fails on a suppression
+comment that lacks either:
+
+- **codes**: `# noqa` and its file-level forms list Ruff codes
+  (`# noqa: E402`); `# ruff: disable[T201]` and `# ruff: ignore[E501]` list
+  them in brackets; `# type: ignore[return-value]` and
+  `# pyright: ignore[reportCallIssue]` list the type checker's rules in
+  brackets. Brackets that hold no name name none.
+- **a reason**: another `#` part of the same comment that is neither a
+  suppression nor another tool's directive (`fmt: skip`, `pragma: no cover`,
+  `nosec`, `mypy: ignore-errors` and the like), as in
+  `# noqa: E402  # hypothesis is imported only when it is installed`. Text
+  after the codes in the same part (`# noqa: BLE001 - the error is the
+  outcome`) doesn't count. `type: ignore` counts only at the start of a
+  comment, so put its reason after it.
+
+`rules/baselines/suppressions.txt` lists the suppressions that lacked codes
+or a reason when the rule was added, one `<path> :: <source line>` per
+occurrence. The list may only shrink. An entry is the whole source line, so a
+listed line that changes no longer matches its entry: the guard then reports
+the changed line as new and the entry as gone.
+
+### Updating the baselines
+
+- **Removing a suppression:** delete its entry from `noqa-comments.txt`, and
+  from `suppressions.txt` if it is listed there, and lower each rule's
+  `baseline.count` in `rules/registry.toml` by the entries removed.
+- **Explaining one:** give it its codes and a reason, delete its entry from
+  `suppressions.txt` and lower that rule's count. Its entry in
+  `noqa-comments.txt` changes only if its codes change.
+- **Adding one** is a swap: remove another suppression in the same pull
+  request, list the new one in `noqa-comments.txt`, and say in the pull
+  request description why a code change or a setting couldn't remove the
+  finding.
+
+Each guard prints every mismatch, naming the entry to add or remove.
+
 ## File-level exceptions
 
 A ruff `per-file-ignores` entry switches rules off for whole files. It is

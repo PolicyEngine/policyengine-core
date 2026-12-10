@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 8 | 0 | 0 | 0 | 8 |
+| mechanical | 8 | 2 | 0 | 0 | 10 |
 | metric | 0 | 0 | 0 | 0 | 0 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 8 of 8 rules.
+**Blocking:** 10 of 10 rules.
 
 ## Gaps
 
@@ -31,7 +31,8 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Ratcheted (existing violations still tolerated)
 
-- None.
+- `core.quality.inline-suppressions-only-shrink`: 115 remaining in `rules/baselines/noqa-comments.txt`
+- `core.quality.suppressions-explained`: 112 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates
 
@@ -41,24 +42,35 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.quality.inline-suppressions-only-shrink` | The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment. | mechanical | ratcheted | yes | quality guard `noqa-comments` | `pr.yaml:rules` | yes |
 | `core.quality.ruff-format` | All Python is formatted with ruff format. | mechanical | enforced | yes | ruff format | `pr.yaml:Lint` | — |
 | `core.quality.ruff-lint` | Python passes ruff check with pyproject.toml's selection. | mechanical | enforced | yes | ruff check (E, F) | `pr.yaml:Lint` | — |
+| `core.quality.suppressions-explained` | Every noqa, ruff: disable, ruff: ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable or ruff: ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists. | mechanical | ratcheted | yes | quality guard `suppressions` | `pr.yaml:rules` | yes |
 | `core.quality.tests-pass` | Tests pass. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
 
 ```mermaid
 flowchart LR
+  r_core_quality_inline_suppressions_only_shrink("core.quality.inline-suppressions-only-shrink (ratcheted)")
+  e_quality_guard_noqa_comments["quality guard noqa-comments"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
   r_core_quality_ruff_format("core.quality.ruff-format (enforced)")
   e_ruff_format["ruff format"]
   j_CI_pr_yaml_Lint["CI pr.yaml:Lint"]
   r_core_quality_ruff_lint("core.quality.ruff-lint (enforced)")
   e_ruff_check__E__F_["ruff check (E, F)"]
+  r_core_quality_suppressions_explained("core.quality.suppressions-explained (ratcheted)")
+  e_quality_guard_suppressions["quality guard suppressions"]
   r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
   e_CI_job_Test["CI job Test"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_quality_inline_suppressions_only_shrink --> e_quality_guard_noqa_comments
+  e_quality_guard_noqa_comments --> j_CI_pr_yaml_rules
   r_core_quality_ruff_format --> e_ruff_format
   e_ruff_format --> j_CI_pr_yaml_Lint
   r_core_quality_ruff_lint --> e_ruff_check__E__F_
   e_ruff_check__E__F_ --> j_CI_pr_yaml_Lint
+  r_core_quality_suppressions_explained --> e_quality_guard_suppressions
+  e_quality_guard_suppressions --> j_CI_pr_yaml_rules
   r_core_quality_tests_pass --> e_CI_job_Test
   e_CI_job_Test --> j_CI_pr_yaml_Test
 ```

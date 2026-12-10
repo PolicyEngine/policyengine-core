@@ -6,4 +6,8 @@ enforced where it claims to be, and renders the human- and agent-facing views.
 
 It must stay standard-library only so it can run in CI jobs that install no
 dependencies.
+
+``suppressions.py`` and its tests come from PolicyEngine/policyengine-api at
+7dfc9029923a. Core's changes to them, and to ``noqa_comments.py``, are listed
+in each module's docstring.
 """

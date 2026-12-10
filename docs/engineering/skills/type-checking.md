@@ -56,9 +56,16 @@ Pyright checks for the Python version of `.venv`, which `uv sync` takes from
 `astral-sh/setup-uv` in a CI job, names another. Another Python version can
 report different errors, so the `pyright` job names none.
 
-Other `[tool.pyright]` settings can weaken the check without failing anything:
-narrowing `include` (the errors in the paths it drops then read as fixed),
-`exclude`, `ignore`, a lower `typeCheckingMode` or a rule set to `"none"`.
+Other settings can weaken the check without failing anything:
+
+- in `[tool.pyright]`: narrowing `include` (the errors in the paths it drops
+  then read as fixed), `exclude`, `ignore`, a lower `typeCheckingMode` or a
+  rule set to `"none"`;
+- in a Python file: a `# pyright: basic` comment or one that turns a rule off
+  (`# pyright: reportOptionalMemberAccess=false`), and a `# type: ignore`
+  comment before the file's first statement, which hides every error in the
+  file.
+
 Review a change to them as you would a rule change.
 
 ### Why one pinned version
@@ -101,7 +108,8 @@ What stops the baseline growing is the rules guard (`rules` job), which
 compares the registry with the base branch. It fails when:
 
 - the rule's baseline count doesn't match its file, or is higher than on the
-  base branch;
+  base branch (to compare with `master` locally, run
+  `python -m scripts.rules guard --base-ref origin/master`);
 - the rule becomes weaker than on the base branch (`enforced` to `ratcheted`,
   or `ratcheted` to `advisory`) without a `[rule.downgrade]` section that
   gives a `reason` and the number of an open issue that tracks restoring the
@@ -113,6 +121,13 @@ compares the registry with the base branch. It fails when:
   repository. In CI the guard looks it up with the job's token; locally,
   without a token, it prints a note instead. To check it locally, run it with
   `GH_TOKEN="$(gh auth token)"`.
+
+The guard doesn't catch every weakening of this rule. `core.quality.pyright`
+already has a `[rule.downgrade]` section, naming issue #698, so the guard
+accepts a further weakening of its status with only a note. And a rule with a
+new id (the rule renamed, or replaced by another) has no count on the base
+branch to compare with, so its count may start higher. Review changes to the
+rule in the registry's diff.
 
 Neither check looks at which entries changed. A pull request that fixes one
 listed error, adds a new one and swaps the two entries in the list keeps the
@@ -126,6 +141,8 @@ Some changes make the check report listed errors as new errors, together with
 as many listed entries that no longer occur, although no error was added:
 
 - moving code to another file, since each entry names its file;
+- editing a type or name that an entry quotes, for example rewriting
+  `List[int]` as `list[int]`;
 - a change to `uv.lock` that changes the text of a message, since many entries
   quote numpy or pandas types;
 - a new Pyright version.
@@ -137,19 +154,20 @@ the repository root:
 
 ```bash
 baseline=rules/baselines/pyright-policyengine-core.txt
-grep '^#' "$baseline" > baseline-header.txt
-rm "$baseline"
-python -m scripts.rules pyright --sync --write-baseline
-{ cat baseline-header.txt; grep -v '^#' "$baseline"; } > baseline-new.txt
-mv baseline-new.txt "$baseline"
-rm baseline-header.txt
+grep '^#' "$baseline" > baseline-header.txt &&
+  rm "$baseline" &&
+  python -m scripts.rules pyright --sync --write-baseline &&
+  { cat baseline-header.txt; grep -v '^#' "$baseline"; } > baseline-new.txt &&
+  mv baseline-new.txt "$baseline" &&
+  rm baseline-header.txt
 ```
 
 Without a list, `--write-baseline` writes every error and a header of its own;
-the last three commands put the old header back. Then set the count and render
-as above, check that the count is no higher than on the base branch (the rules
-guard fails otherwise), and read the list's diff: each added entry should
-replace a removed entry for the same error.
+the commands after it put the old header back. If a command fails, the rest
+don't run; restore the list with `git checkout -- "$baseline"`. Then set the
+count and render as above, check that the count is no higher than on `master`
+(`python -m scripts.rules guard --base-ref origin/master`), and read the list's
+diff: each added entry should replace a removed entry for the same error.
 
 ### When you can't fix Pyright errors
 
@@ -159,6 +177,7 @@ upgrade, stop and report them: list the errors and say what you tried. Don't:
 
 - add entries to the baseline, or raise its count;
 - change the rule's `status`, or add or change a `[rule.downgrade]` section;
+- rename, replace or remove the rule;
 - remove the package from the rule's `enforcer.projects`;
 - weaken the `[tool.pyright]` settings (see above).
 
@@ -175,6 +194,9 @@ section still names it fails the guard on every pull request.
   correcting an annotation to `cast`.
 - If an error shows a real bug, first write a test that demonstrates it, then
   fix it.
-- Suppress an error only as a last resort, naming the rule and giving the
-  reason on the same line:
-  `# pyright: ignore[reportAttributeAccessIssue]  # <reason>`.
+- Suppressing an error is a decision for a person, as adding an entry to the
+  list is: the comment hides the error without fixing it, and the registry's
+  rules on inline suppressions, if it has any (see the Rules section of
+  `AGENTS.md`), may not allow another. If suppressing is the only way, stop and
+  report it, as above. A suppression names the rule and gives the reason on
+  the same line: `# pyright: ignore[reportAttributeAccessIssue]  # <reason>`.

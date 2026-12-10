@@ -1142,7 +1142,8 @@ def _prepare_output(output: Path) -> None:
                 path.unlink()
     output.mkdir(parents=True, exist_ok=True)
     (output / OUTPUT_MARK).write_text(
-        "Made by scripts/benchmark_country_packages.py; a later run clears it.\n"
+        "Made by scripts/benchmark_country_packages.py; a later run clears it.\n",
+        encoding="utf-8",
     )
 
 
@@ -1168,7 +1169,7 @@ def _run_in_side(python: str, arguments: list, workdir: Path):
 def _read_record(path: Path, completed, description: dict) -> dict:
     """The record a subcommand wrote, or one describing why it wrote none."""
     if completed.returncode == 0 and path.is_file():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
     return {
         **description,
         "error": {
@@ -1215,7 +1216,7 @@ def _read_mapping_file(path: str, option: str) -> dict:
     import yaml  # type: ignore[import-untyped]
 
     try:
-        file_text = Path(path).read_text()
+        file_text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise PlanError(f"{option} {path}: {error}") from error
     try:
@@ -1288,7 +1289,7 @@ def run(arguments) -> int:
     _refuse_an_environment_being_rebuilt(arguments, output)
     _prepare_output(output)
     plan_path = output / "plan.json"
-    plan_path.write_text(json.dumps(plan, indent=2))
+    plan_path.write_text(json.dumps(plan, indent=2), encoding="utf-8")
     machine = _machine_description()
     pythons = {}
     for side in SIDES:
@@ -1321,7 +1322,7 @@ def run(arguments) -> int:
                 f"{side}: {pythons[side]} could not run this script:\n"
                 f"{_tail(completed.stderr or completed.stdout)}"
             )
-        descriptions[side] = json.loads(record_path.read_text())
+        descriptions[side] = json.loads(record_path.read_text(encoding="utf-8"))
         if descriptions[side].get("error"):
             error = descriptions[side]["error"]
             raise SideError(
@@ -1415,8 +1416,8 @@ def run(arguments) -> int:
         "measurements": measurements,
         "counted": counted,
     }
-    (output / "report.json").write_text(json.dumps(report, indent=2))
-    (output / "report.md").write_text(render_report(report))
+    (output / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    (output / "report.md").write_text(render_report(report), encoding="utf-8")
     print(f"Wrote {output / 'report.md'} and {output / 'report.json'}", file=sys.stderr)
     failed = any(record.get("error") for record in [*measurements, *counted]) or any(
         sample.get("error") for sample in samples.values()
@@ -1500,26 +1501,32 @@ def main(argv=None) -> int:
         if arguments.command == "run":
             return run(arguments)
         if arguments.command == "measure":
-            plan = json.loads(Path(arguments.plan).read_text())
+            plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
             record = measure_stage(
                 plan, arguments.stage, arguments.sample, arguments.counted
             )
-            Path(arguments.record).write_text(json.dumps(record, indent=2))
+            Path(arguments.record).write_text(
+                json.dumps(record, indent=2), encoding="utf-8"
+            )
             return 0
         if arguments.command == "sample":
-            plan = json.loads(Path(arguments.plan).read_text())
+            plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
             try:
                 record = write_population_sample(plan, arguments.output)
             except Exception as error:
                 record = {"error": _describe_error(error)}
-            Path(arguments.record).write_text(json.dumps(record, indent=2))
+            Path(arguments.record).write_text(
+                json.dumps(record, indent=2), encoding="utf-8"
+            )
             return 0
         if arguments.command == "describe":
             try:
                 record = describe_environment(arguments.country_package)
             except Exception as error:
                 record = {"error": _describe_error(error)}
-            Path(arguments.record).write_text(json.dumps(record, indent=2))
+            Path(arguments.record).write_text(
+                json.dumps(record, indent=2), encoding="utf-8"
+            )
             return 0
     except PlanError as error:
         print(f"error: {error}", file=sys.stderr)

@@ -106,7 +106,8 @@ policyengine-uk and its own country template
 For another package, or to change them, pass `--situation` (a YAML or JSON
 file holding a situation, as `Simulation(situation=...)` reads it),
 `--reform` (a YAML or JSON mapping of parameter paths to values, as
-`Simulation(reform=...)` reads it), `--variable` and `--period`.
+`Simulation(reform=...)` reads it), `--variable` and `--period`. Both files
+are read as UTF-8, and the report is written as UTF-8, on every platform.
 
 The population sample is chosen on each side in a process that is not timed:
 `--population-size` households (1,000 by default) of the package's dataset,

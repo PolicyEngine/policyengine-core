@@ -514,3 +514,141 @@ def test_run_refuses_a_folder_it_did_not_make(tmp_path):
     )
     assert completed.returncode == 2
     assert (output / "notes.txt").read_text() == "someone else's file"
+
+
+# Found in review round 1
+
+
+def run_on_the_template(output, *arguments):
+    """Run both sides in this environment, once, into ``output``."""
+    return run_script(
+        "run",
+        "--country-package",
+        TEMPLATE,
+        "--baseline-python",
+        sys.executable,
+        "--candidate-python",
+        sys.executable,
+        "--repeats",
+        "1",
+        "--output",
+        str(output),
+        *arguments,
+    )
+
+
+def test_a_reform_file_with_a_date_key_is_read(tmp_path):
+    # YAML reads an unquoted date as a date, which JSON cannot hold.
+    reform_file = tmp_path / "reform.yaml"
+    reform_file.write_text("taxes.income_tax_rate:\n  2022-01-01: 0.2\n")
+    output = tmp_path / "results"
+    completed = run_on_the_template(
+        output, "--stages", "reform", "--reform", str(reform_file)
+    )
+    assert completed.returncode == 0, completed.stderr
+    plan = json.loads((output / "plan.json").read_text())
+    assert plan["reform"] == {"taxes.income_tax_rate": {"2022-01-01": 0.2}}
+
+
+def test_a_side_that_cannot_import_the_package_stops_before_measuring(tmp_path):
+    # Importing the package once, untimed, before the timed runs also writes
+    # its bytecode, which the first timed import would otherwise pay for.
+    situation_file = tmp_path / "situation.yaml"
+    situation_file.write_text("persons: {}\n")
+    reform_file = tmp_path / "reform.yaml"
+    reform_file.write_text("some.parameter: 1\n")
+    output = tmp_path / "results"
+    completed = run_script(
+        "run",
+        "--country-package",
+        "benchmark_no_such_country_package",
+        "--baseline-python",
+        sys.executable,
+        "--candidate-python",
+        sys.executable,
+        "--situation",
+        str(situation_file),
+        "--reform",
+        str(reform_file),
+        "--variable",
+        "income",
+        "--period",
+        "2022",
+        "--stages",
+        "household",
+        "--repeats",
+        "1",
+        "--output",
+        str(output),
+    )
+    assert completed.returncode == 3
+    assert "benchmark_no_such_country_package" in completed.stderr
+    assert not (output / "baseline" / "household-repeat-1.json").exists()
+
+
+def test_the_peak_memory_on_linux_starts_with_the_process(
+    benchmark, tmp_path, monkeypatch
+):
+    # Linux keeps getrusage's peak across execve, so a new process would
+    # start with the peak of the process that started it.
+    status = tmp_path / "status"
+    status.write_text("Name:\tpython\nVmHWM:\t   12345 kB\nVmRSS:\t     100 kB\n")
+    monkeypatch.setattr(benchmark, "PROCESS_STATUS", status, raising=False)
+    assert benchmark._peak_resident_bytes() == 12345 * 1024
+
+
+def test_memory_growth_counts_what_the_stage_built(
+    benchmark, template_plan, monkeypatch
+):
+    # The memory reading after the stage is taken while what the stage built
+    # is still held, so the growth counts it.
+    import weakref
+
+    class Built:
+        pass
+
+    references = []
+
+    def build(plan, package, sample, record, counted):
+        with benchmark._timed_part(record, "total"):
+            built = Built()
+        references.append(weakref.ref(built))
+        return built
+
+    alive_at_each_reading = []
+
+    def resident_bytes():
+        alive_at_each_reading.append(bool(references) and references[0]() is not None)
+        return 1_000
+
+    monkeypatch.setitem(benchmark.STAGE_RUNNERS, "system_build", build)
+    monkeypatch.setattr(benchmark, "_resident_bytes", resident_bytes)
+    record = benchmark.measure_stage(template_plan, "system_build")
+    assert record["error"] is None
+    assert alive_at_each_reading == [False, True]
+
+
+def test_a_side_ignores_pythonpath(benchmark, tmp_path, monkeypatch):
+    # Each side imports only its own environment's packages.
+    shadow = tmp_path / "shadow" / "benchmark_shadow_package"
+    shadow.mkdir(parents=True)
+    (shadow / "__init__.py").write_text("")
+    plan_path = tmp_path / "plan.json"
+    plan_path.write_text(json.dumps({"country_package": "benchmark_shadow_package"}))
+    record_path = tmp_path / "record.json"
+    monkeypatch.setenv("PYTHONPATH", str(shadow.parent))
+    benchmark._run_in_side(
+        sys.executable,
+        [
+            "measure",
+            "--plan",
+            str(plan_path),
+            "--stage",
+            "import",
+            "--record",
+            str(record_path),
+        ],
+        tmp_path,
+    )
+    record = json.loads(record_path.read_text())
+    assert (record["error"] or {}).get("type") == "ModuleNotFoundError"

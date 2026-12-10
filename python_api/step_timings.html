@@ -1,0 +1,564 @@
+<!doctype html>
+<html class="no-js" lang="en">
+  <head><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script><meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <meta name="color-scheme" content="light dark"><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+<link rel="index" title="Index" href="../genindex.html" /><link rel="search" title="Search" href="../search.html" /><link rel="next" title="Tax-benefit systems" href="taxbenefitsystems.html" /><link rel="prev" title="Simulations" href="simulations.html" />
+
+    <!-- Generated with Sphinx 5.0.0 and Furo 2023.03.27 -->
+        <title>Step timings - PolicyEngine Core</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?digest=fad236701ea90a88636c2a8c73b44ae642ed2a53" />
+    <link rel="stylesheet" type="text/css" href="../_static/togglebutton.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.4510f1fc1dee50b3e5859aac5469c37c29e427902b24a333a5f9fcb2f0b3ac41.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-thebe.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/design-style.4045f2051d55cab465a707391d5b2007.min.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?digest=30d1aed668e5c3a91c3e3bf6a60b675221979f0e" />
+    <link rel="stylesheet" type="text/css" href="../_static/style.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/style.css" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f8f8f8;
+  --color-code-foreground: black;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-half" viewBox="0 0 24 24">
+    <title>Auto light/dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-shadow">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M13 12h5" />
+      <path d="M13 15h4" />
+      <path d="M13 18h1" />
+      <path d="M13 9h4" />
+      <path d="M13 6h1" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc">
+<label class="overlay sidebar-overlay" for="__navigation">
+  <div class="visually-hidden">Hide navigation sidebar</div>
+</label>
+<label class="overlay toc-overlay" for="__toc">
+  <div class="visually-hidden">Hide table of contents sidebar</div>
+</label>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <div class="visually-hidden">Toggle site navigation sidebar</div>
+        <i class="icon"><svg><use href="#svg-menu"></use></svg></i>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../intro.html"><div class="brand">PolicyEngine Core</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle">
+          <div class="visually-hidden">Toggle Light / Dark / Auto color theme</div>
+          <svg class="theme-icon-when-auto"><use href="#svg-sun-half"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <div class="visually-hidden">Toggle table of contents sidebar</div>
+        <i class="icon"><svg><use href="#svg-toc"></use></svg></i>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand centered" href="../intro.html">
+  
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/logo.png" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">PolicyEngine Core</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/intro.html">How to contribute</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Using PolicyEngine Core</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../usage/simulation.html">Simulating policy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/branches.html">Branches</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/country.html">Creating a country package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/parameters.html">Writing parameters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/datasets.html">Writing datasets</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/reforms.html">Reforms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/compare_versions.html">Comparing two versions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Python API</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="commons.html">Commons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="country_template.html">Country template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="data.html">Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="data_storage.html">Data storage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="entities.html">Entities</a></li>
+<li class="toctree-l1"><a class="reference internal" href="enums.html">Enums</a></li>
+<li class="toctree-l1"><a class="reference internal" href="errors.html">Errors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="experimental.html">Experimental features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="extension_template.html">Extension template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="holders.html">Holders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="parameters.html">Parameters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="periods.html">Periods</a></li>
+<li class="toctree-l1"><a class="reference internal" href="populations.html">Populations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="projectors.html">Projectors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reforms.html">Reforms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="scripts.html">Scripts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="simulations.html">Simulations</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Step timings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="taxbenefitsystems.html">Tax-benefit systems</a></li>
+<li class="toctree-l1"><a class="reference internal" href="taxscales.html">Tax scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tools.html">Tools</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tracers.html">Tracers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="types.html">Types</a></li>
+<li class="toctree-l1"><a class="reference internal" href="variables.html">Variables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="warnings.html">Warnings</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle">
+              <div class="visually-hidden">Toggle Light / Dark / Auto color theme</div>
+              <svg class="theme-icon-when-auto"><use href="#svg-sun-half"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <div class="visually-hidden">Toggle table of contents sidebar</div>
+            <i class="icon"><svg><use href="#svg-toc"></use></svg></i>
+          </label>
+        </div>
+        <article role="main">
+          <section class="tex2jax_ignore mathjax_ignore" id="step-timings">
+<h1>Step timings<a class="headerlink" href="#step-timings" title="Permalink to this heading">#</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">policyengine_core.record_step_timings</span></code> records how long each step of building a tax-benefit system, deriving a reform system and loading and processing parameters takes. It is a <code class="docutils literal notranslate"><span class="pre">with</span></code> block: core records the steps that run inside it and nothing outside it.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">record_step_timings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template</span><span class="w"> </span><span class="kn">import</span> <span class="n">CountryTaxBenefitSystem</span>
+
+<span class="k">with</span> <span class="n">record_step_timings</span><span class="p">()</span> <span class="k">as</span> <span class="n">timings</span><span class="p">:</span>
+    <span class="n">system</span> <span class="o">=</span> <span class="n">CountryTaxBenefitSystem</span><span class="p">()</span>
+
+<span class="k">for</span> <span class="n">step</span> <span class="ow">in</span> <span class="n">timings</span><span class="o">.</span><span class="n">steps</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">step</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">parent_index</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">wall_seconds</span><span class="p">,</span> <span class="n">step</span><span class="o">.</span><span class="n">counts</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">timings</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+</pre></div>
+</div>
+<p>The block can hold any code: an import that builds a system, a reform’s construction, or a <code class="docutils literal notranslate"><span class="pre">Simulation</span></code> built with a reform.</p>
+<section id="what-is-timed">
+<h2>What is timed<a class="headerlink" href="#what-is-timed" title="Permalink to this heading">#</a></h2>
+<p>Each step is timed wherever it is called from, so the steps a country package’s own constructor calls are recorded too:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.__init__</span></code> and its steps: <code class="docutils literal notranslate"><span class="pre">add_variables_from_directory</span></code>, <code class="docutils literal notranslate"><span class="pre">_check_defined_for_variables</span></code>, <code class="docutils literal notranslate"><span class="pre">load_parameters</span></code>, <code class="docutils literal notranslate"><span class="pre">apply_reform_set</span></code>, <code class="docutils literal notranslate"><span class="pre">add_abolition_parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">add_modelled_policy_metadata</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.add_variables</span></code>;</p></li>
+<li><p>each copy of a parameter tree (<code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code>), such as the copy a system keeps as <code class="docutils literal notranslate"><span class="pre">baseline</span></code> and the copies a reform or <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.clone</span></code> makes;</p></li>
+<li><p>the parameter operations <code class="docutils literal notranslate"><span class="pre">homogenize_parameter_structures</span></code>, <code class="docutils literal notranslate"><span class="pre">propagate_parameter_metadata</span></code>, <code class="docutils literal notranslate"><span class="pre">interpolate_parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">uprate_parameters</span></code>;</p></li>
+<li><p>reform derivation: <code class="docutils literal notranslate"><span class="pre">Reform.__init__</span></code> and the reform’s <code class="docutils literal notranslate"><span class="pre">apply</span></code> it calls (<code class="docutils literal notranslate"><span class="pre">Reform.apply</span></code>); <code class="docutils literal notranslate"><span class="pre">Reform.modify_parameters</span></code> and its deep copy of the baseline parameters (<code class="docutils literal notranslate"><span class="pre">copy.deepcopy</span></code>); <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.modify_parameters</span></code>; and <code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.clone</span></code>;</p></li>
+<li><p>the system a <code class="docutils literal notranslate"><span class="pre">Simulation</span></code> builds when it is given no system (<code class="docutils literal notranslate"><span class="pre">Simulation.default_tax_benefit_system</span></code>): for a reform, or when its class keeps no ready-built system; and the current-law copy a reform simulation builds when it first needs one (<code class="docutils literal notranslate"><span class="pre">Simulation._build_current_law_simulation</span></code>).</p></li>
+</ul>
+<p>A country package’s own steps, which core does not time, count in the time of the block outside every step (<code class="docutils literal notranslate"><span class="pre">untimed_wall_seconds</span></code>). A step that calls itself, such as <code class="docutils literal notranslate"><span class="pre">add_variables_from_directory</span></code> for each subdirectory or <code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code> for each node below the one copied, is recorded once. A parameter scale is not a node: a scale copied on its own, outside a node copy, records each of its brackets’ copies as a separate <code class="docutils literal notranslate"><span class="pre">ParameterNode.clone</span></code> step.</p>
+</section>
+<section id="what-each-step-records">
+<h2>What each step records<a class="headerlink" href="#what-each-step-records" title="Permalink to this heading">#</a></h2>
+<p>Each step records its name, the step it ran inside (<code class="docutils literal notranslate"><span class="pre">parent_index</span></code>), its elapsed time by the monotonic clock (<code class="docutils literal notranslate"><span class="pre">wall_seconds</span></code>), the CPU time the whole process used during it (<code class="docutils literal notranslate"><span class="pre">cpu_seconds</span></code>), and whether it completed without raising. A step that produces a parameter tree also records the tree’s size after the step (<code class="docutils literal notranslate"><span class="pre">counts</span></code>): its nodes, scales and scale brackets (<code class="docutils literal notranslate"><span class="pre">parameter_nodes</span></code>, the top of the tree included), its parameters and their dated values. Counting walks the whole tree, so it runs after the step’s clocks stop, and its time is left out of every step and block it ran inside; the block reports it as <code class="docutils literal notranslate"><span class="pre">counting_wall_seconds</span></code>. If a tree cannot be counted, the step is still recorded as completed, with no counts. Steps run while a tree is counted, such as a copy made when a country package’s <code class="docutils literal notranslate"><span class="pre">parameters</span></code> attribute is read, are not recorded.</p>
+<p>Outside a block, each timed step costs one context-variable read. Blocks may be nested; each records the steps run inside it. A block records only the steps run in the thread that opened it, while it is open: steps run in another thread, or after the block ends in a context copied inside it (an asynchronous task started inside it, for example), are not recorded.</p>
+</section>
+<section id="limitations">
+<h2>Limitations<a class="headerlink" href="#limitations" title="Permalink to this heading">#</a></h2>
+<ul class="simple">
+<li><p>To find the tree a method step produced, counting reads the system’s <code class="docutils literal notranslate"><span class="pre">parameters</span></code> attribute. If a country package defines <code class="docutils literal notranslate"><span class="pre">parameters</span></code> as a property that does work when read, such as copying a tree it shares with another system, that work runs only while recording. Its time is left out of every step, as counting time.</p></li>
+<li><p>A block identifies its thread by <code class="docutils literal notranslate"><span class="pre">threading.get_ident()</span></code>, which Python reuses once a thread ends. A block opened in a thread that ends without closing it can record the steps of a later thread given the same identifier.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">StepTiming.counts</span></code> is a dictionary, so a <code class="docutils literal notranslate"><span class="pre">StepTiming</span></code> with counts cannot be hashed.</p></li>
+</ul>
+</section>
+<section id="api">
+<h2>API<a class="headerlink" href="#api" title="Permalink to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="policyengine_core.record_step_timings">
+<span class="sig-prename descclassname"><span class="pre">policyengine_core.</span></span><span class="sig-name descname"><span class="pre">record_step_timings</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.StepTimings" title="policyengine_core._step_timings.StepTimings"><span class="pre">StepTimings</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.record_step_timings" title="Permalink to this definition">#</a></dt>
+<dd><p>Record how long each step of building systems and reforms takes.</p>
+<p>Use it as a <code class="docutils literal notranslate"><span class="pre">with</span></code> block around code that builds a tax-benefit system,
+derives a reform or builds a simulation with a reform:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">record_step_timings</span><span class="p">()</span> <span class="k">as</span> <span class="n">timings</span><span class="p">:</span>
+    <span class="n">system</span> <span class="o">=</span> <span class="n">CountryTaxBenefitSystem</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">timings</span><span class="o">.</span><span class="n">to_dict</span><span class="p">())</span>
+</pre></div>
+</div>
+<p>Blocks may be nested: each records the steps run inside it, in the
+thread that opened it.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.StepTimings">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.</span></span><span class="sig-name descname"><span class="pre">StepTimings</span></span><a class="headerlink" href="#policyengine_core.StepTimings" title="Permalink to this definition">#</a></dt>
+<dd><p>The steps a <code class="docutils literal notranslate"><span class="pre">record_step_timings</span></code> block recorded.</p>
+<p>Read it after the block ends: <code class="docutils literal notranslate"><span class="pre">wall_seconds</span></code>, <code class="docutils literal notranslate"><span class="pre">cpu_seconds</span></code> and
+<code class="docutils literal notranslate"><span class="pre">untimed_wall_seconds</span></code> are None until then, and a step still running
+is not listed.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTimings.wall_seconds">
+<span class="sig-name descname"><span class="pre">wall_seconds</span></span><a class="headerlink" href="#policyengine_core.StepTimings.wall_seconds" title="Permalink to this definition">#</a></dt>
+<dd><p>Elapsed seconds of the whole block by the monotonic
+clock, less the time spent counting parameter trees.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTimings.cpu_seconds">
+<span class="sig-name descname"><span class="pre">cpu_seconds</span></span><a class="headerlink" href="#policyengine_core.StepTimings.cpu_seconds" title="Permalink to this definition">#</a></dt>
+<dd><p>CPU seconds the process used during the block, less the
+same counting.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTimings.counting_wall_seconds">
+<span class="sig-name descname"><span class="pre">counting_wall_seconds</span></span><a class="headerlink" href="#policyengine_core.StepTimings.counting_wall_seconds" title="Permalink to this definition">#</a></dt>
+<dd><p>Elapsed seconds spent counting parameter trees,
+left out of every other figure.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.StepTimings.steps">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">steps</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Tuple</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.StepTiming" title="policyengine_core._step_timings.StepTiming"><span class="pre">StepTiming</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.StepTimings.steps" title="Permalink to this definition">#</a></dt>
+<dd><p>The steps that have ended, in the order they started.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.StepTimings.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.StepTimings.to_dict" title="Permalink to this definition">#</a></dt>
+<dd><p>The record as plain values, ready to write as JSON.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.StepTimings.untimed_wall_seconds">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">untimed_wall_seconds</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.StepTimings.untimed_wall_seconds" title="Permalink to this definition">#</a></dt>
+<dd><p>Elapsed seconds of the block spent outside every timed step.</p>
+<p>For a country package’s constructor, this includes the package’s own
+steps that core does not time.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.StepTiming">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.</span></span><span class="sig-name descname"><span class="pre">StepTiming</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parent_index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wall_seconds</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cpu_seconds</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">completed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">counts</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.StepTiming" title="Permalink to this definition">#</a></dt>
+<dd><p>One step a <code class="docutils literal notranslate"><span class="pre">record_step_timings</span></code> block recorded.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTiming.index">
+<span class="sig-name descname"><span class="pre">index</span></span><a class="headerlink" href="#policyengine_core.StepTiming.index" title="Permalink to this definition">#</a></dt>
+<dd><p>The step’s position among the block’s steps, which are numbered
+in the order they started.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>int</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTiming.name">
+<span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#policyengine_core.StepTiming.name" title="Permalink to this definition">#</a></dt>
+<dd><p>The qualified name of the function or method timed, such as
+<code class="docutils literal notranslate"><span class="pre">TaxBenefitSystem.load_parameters</span></code> or <code class="docutils literal notranslate"><span class="pre">uprate_parameters</span></code>.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>str</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTiming.parent_index">
+<span class="sig-name descname"><span class="pre">parent_index</span></span><a class="headerlink" href="#policyengine_core.StepTiming.parent_index" title="Permalink to this definition">#</a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">index</span></code> of the step this one ran inside, or None
+for a step that ran directly inside the block. Match it against
+other steps’ <code class="docutils literal notranslate"><span class="pre">index</span></code>: it is also the step’s position in
+<code class="docutils literal notranslate"><span class="pre">StepTimings.steps</span></code> only when no step was still running when
+the block ended.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Optional[int]</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTiming.wall_seconds">
+<span class="sig-name descname"><span class="pre">wall_seconds</span></span><a class="headerlink" href="#policyengine_core.StepTiming.wall_seconds" title="Permalink to this definition">#</a></dt>
+<dd><p>Elapsed seconds by the monotonic clock
+(<code class="docutils literal notranslate"><span class="pre">time.perf_counter</span></code>), less the time spent counting the
+parameter trees of steps inside this one.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTiming.cpu_seconds">
+<span class="sig-name descname"><span class="pre">cpu_seconds</span></span><a class="headerlink" href="#policyengine_core.StepTiming.cpu_seconds" title="Permalink to this definition">#</a></dt>
+<dd><p>CPU seconds the whole process used during the step
+(<code class="docutils literal notranslate"><span class="pre">time.process_time</span></code>), less the same counting.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>float</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTiming.completed">
+<span class="sig-name descname"><span class="pre">completed</span></span><a class="headerlink" href="#policyengine_core.StepTiming.completed" title="Permalink to this definition">#</a></dt>
+<dd><p>False when the step raised an exception.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.StepTiming.counts">
+<span class="sig-name descname"><span class="pre">counts</span></span><a class="headerlink" href="#policyengine_core.StepTiming.counts" title="Permalink to this definition">#</a></dt>
+<dd><p>For a step that produces a parameter tree, the tree’s size
+after the step: <code class="docutils literal notranslate"><span class="pre">parameter_nodes</span></code> (every item that holds other
+items, the top of the tree included: nodes, scales and scale
+brackets), <code class="docutils literal notranslate"><span class="pre">parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">values</span></code> (the parameters’ dated
+values). None for other steps, for a step that raised, and for a
+tree that could not be counted. Because it is a dictionary, a
+<code class="docutils literal notranslate"><span class="pre">StepTiming</span></code> with counts cannot be hashed.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Optional[Dict[str, int]]</p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+</section>
+
+    <script type="text/x-thebe-config">
+    {
+        requestKernel: true,
+        binderOptions: {
+            repo: "binder-examples/jupyter-stacks-datascience",
+            ref: "master",
+        },
+        codeMirrorConfig: {
+            theme: "abcdef",
+            mode: "python"
+        },
+        kernelOptions: {
+            name: "python3",
+            path: "./python_api"
+        },
+        predefinedOutput: true
+    }
+    </script>
+    <script>kernelName = 'python3'</script>
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="taxbenefitsystems.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Tax-benefit systems</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="simulations.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Simulations</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2022
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Step timings</a><ul>
+<li><a class="reference internal" href="#what-is-timed">What is timed</a></li>
+<li><a class="reference internal" href="#what-each-step-records">What each step records</a></li>
+<li><a class="reference internal" href="#limitations">Limitations</a></li>
+<li><a class="reference internal" href="#api">API</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script data-url_root="../" id="documentation_options" src="../_static/documentation_options.js"></script>
+    <script src="../_static/jquery.js"></script>
+    <script src="../_static/underscore.js"></script>
+    <script src="../_static/_sphinx_javascript_frameworks_compat.js"></script>
+    <script src="../_static/doctools.js"></script>
+    <script src="../_static/clipboard.min.js"></script>
+    <script src="../_static/copybutton.js"></script>
+    <script src="../_static/scripts/sphinx-book-theme.js?digest=5a5c038af52cf7bc1a1ec88eea08e6366ee68824"></script>
+    <script>let toggleHintShow = 'Click to show';</script>
+    <script>let toggleHintHide = 'Click to hide';</script>
+    <script>let toggleOpenOnPrint = 'true';</script>
+    <script src="../_static/togglebutton.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.js"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script src="../_static/design-tabs.js"></script>
+    <script src="../_static/scripts/furo.js"></script>
+    <script>const THEBE_JS_URL = "https://unpkg.com/thebe@0.8.2/lib/index.js"
+const thebe_selector = ".thebe,.cell"
+const thebe_selector_input = "pre"
+const thebe_selector_output = ".output, .cell_output"
+</script>
+    <script async="async" src="../_static/sphinx-thebe.js"></script>
+    </body>
+</html>

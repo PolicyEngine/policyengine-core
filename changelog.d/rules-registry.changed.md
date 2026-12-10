@@ -1,0 +1,1 @@
+Added a rules registry, `rules/registry.toml`, with the rules tool that checks it in a new Rules registry job of pull-request CI; CI now also runs `ruff check`, and `CLAUDE.md` only points to `AGENTS.md`.

@@ -26,6 +26,8 @@ jobs:
         uses: astral-sh/setup-uv@v8.1.0
       - name: Check formatting
         run: uvx ruff format --check .
+      - name: Check lint
+        run: uvx ruff check .
   lint-workflows:
     name: Lint workflows
     runs-on: ubuntu-latest

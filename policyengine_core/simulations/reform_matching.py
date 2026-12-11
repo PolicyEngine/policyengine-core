@@ -218,16 +218,46 @@ def _garbage_collection_paused():
                 gc.enable()
 
 
-_CONTAINER_CLASSES = frozenset({list, tuple, dict, np.ndarray})
+_CONTAINER_TYPES = (list, tuple, dict, np.ndarray)
+"""Value types whose ``==`` compares items without their types
+(``[True] == [1]``): the walk keeps such values in a form that records each
+item's type (:func:`_typed_form`)."""
+
 _VALUE_CLASS = operator.itemgetter(2)
-"""Value classes whose ``==`` compares items without their types
-(``[True] == [1]``): the walk keeps such values in canonical form."""
+
+
+def _typed_form(value: Any) -> Any:
+    """A form of a value that records the type of the value and of every
+    item in it, so that ``==`` on two forms holds only for values of the same
+    types with equal items: ``[1]``, ``[1.0]`` and ``[True]`` all differ.
+    NaN items are equal to each other."""
+    if isinstance(value, np.ndarray):
+        return ("ndarray", value.dtype.str, value.shape, _typed_form(value.tolist()))
+    if isinstance(value, (list, tuple)):
+        return (type(value).__name__, tuple(_typed_form(item) for item in value))
+    if isinstance(value, dict):
+        return (
+            type(value).__name__,
+            tuple(
+                sorted(
+                    (
+                        (_typed_form(name), _typed_form(item))
+                        for name, item in value.items()
+                    ),
+                    key=repr,
+                )
+            ),
+        )
+    if isinstance(value, (float, np.floating)) and value != value:
+        return (type(value).__name__, "nan")
+    return (type(value).__name__, value)
 
 
 def _tree_entries(parameters: ParameterNode) -> Dict[str, Tuple[Any, str, Any]]:
     """Every path in the tree below its root, with what a formula reading it
     gets (a parameter's dated values in list order, each with its type, and
-    lists, tuples, dictionaries and arrays in canonical form; a scale's
+    lists, tuples, dictionaries and arrays in a form that records each
+    item's type; a scale's
     type; for a node or bracket, only that it exists), the object's own
     name and the object."""
     entries: Dict[str, Tuple[Any, str, Any]] = {}
@@ -243,10 +273,13 @@ def _tree_entries(parameters: ParameterNode) -> Dict[str, Tuple[Any, str, Any]]:
                         for entry in node.values_list
                     ]
                 )
-                if not _CONTAINER_CLASSES.isdisjoint(map(_VALUE_CLASS, stored_values)):
+                if any(
+                    issubclass(value_class, _CONTAINER_TYPES)
+                    for value_class in set(map(_VALUE_CLASS, stored_values))
+                ):
                     stored_values = tuple(
-                        (instant_str, _canonical_value(value), value_class)
-                        if value_class in _CONTAINER_CLASSES
+                        (instant_str, _typed_form(value), value_class)
+                        if issubclass(value_class, _CONTAINER_TYPES)
                         else (instant_str, value, value_class)
                         for instant_str, value, value_class in stored_values
                     )
@@ -362,8 +395,9 @@ def _digest_values(
 def parameter_tree_digest(parameters: ParameterNode) -> str:
     """A SHA-256 hex digest of every path in the tree and what a formula
     reading it gets: every parameter's values at every date, read as core
-    reads them (each written with ``repr``, so ``1``, ``1.0`` and ``True``
-    differ), every scale's
+    reads them (each written with ``repr``, and lists, tuples, dictionaries
+    and arrays with each item's type, so ``1``, ``1.0`` and ``True`` differ,
+    alone or in a list), every scale's
     type, and every node and bracket. Two builds of the same system give the
     same digest, setting a value a parameter already has changes nothing,
     and any other change of a value at any date, or of the set of paths,

@@ -70,6 +70,12 @@ PRINT = Family(
     baseline=Path("rules/baselines/ruff/T20.txt"),
     count=1,
 )
+RUFF_SPECIFIC = Family(
+    rule_id="fixture.quality.ruff-baseline-ruff-specific-rules",
+    prefix="RUF",
+    baseline=Path("rules/baselines/ruff/RUF.txt"),
+    count=1,
+)
 
 
 def baseline_rule(family: Family) -> str:
@@ -228,6 +234,16 @@ class TestIgnoreList(unittest.TestCase):
             ["COM812", "ISC001", "D203"],
         )
 
+    def test_ignore_entry_covering_several_rules_fails(self) -> None:
+        """A partial prefix such as PLR would hide many rules with no baseline."""
+        problems = ruff_baselines.ignore_problems(
+            ["COM812", "PLR", "EM"],
+            baselined_prefixes=["EM"],
+            tables=TABLES,
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("'PLR'", problems[0])
+
 
 class TestRuffVersion(unittest.TestCase):
     """The Ruff that runs and the Ruff CI names are the version pyproject.toml pins."""
@@ -380,6 +396,41 @@ class TestRunRuff(unittest.TestCase):
         problems = ruff_baselines.run_check(root, ruff)
         self.assertEqual(len(problems), 1)
         self.assertIn("pkg/errors.py: T201", problems[0])
+
+    def test_noqa_for_an_enforced_rule_passes(self) -> None:
+        """A noqa comment for a rule ruff check enforces is not an unused one.
+
+        Run on the baselined families alone, Ruff's RUF100 would report the
+        comment as naming a rule that isn't enabled, though ruff check . uses it.
+        """
+        ruff = installed_ruff()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        ignores = ["COM812", "ISC001", "D203", "D213", "CPY001", "RUF"]
+        write_file(root, "pyproject.toml", pyproject(ruff_version(ruff), ignores))
+        write_file(root, "rules/registry.toml", baseline_rule(RUFF_SPECIFIC))
+        write_file(root, "rules/baselines/ruff/RUF.txt", "pkg/values.py: RUF005\n")
+        write_file(root, "pkg/__init__.py", '"""Fixture package."""\n')
+        long_text = "a message long enough to pass the line length Ruff allows " * 2
+        write_file(
+            root,
+            "pkg/values.py",
+            textwrap.dedent(
+                f'''\
+                """Join values for the fixture."""
+
+                MESSAGE = "{long_text}"  # noqa: E501
+
+
+                def joined(other: list[int]) -> list[int]:
+                    """Return one followed by ``other``."""
+                    return [1] + other
+                ''',
+            ),
+        )
+
+        self.assertEqual(ruff_baselines.run_check(root, ruff), [])
 
 
 if __name__ == "__main__":

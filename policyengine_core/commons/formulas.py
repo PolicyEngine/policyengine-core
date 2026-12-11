@@ -159,7 +159,7 @@ def for_each_variable(
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
         agg_func (str, optional): The operation to apply to combine variable results. Defaults to "add".
-            When any variable uses cross-group "all", "add" sums every Boolean result as 0 or 1.
+            When adding multiple variables and one uses cross-group "all", Boolean results count as 0 or 1.
         group_agg_func (str, optional): The operation to apply to transform values to the target entity level. Defaults to "add".
             Between groups, "add" allocates source values by member share.
             "all", "max", and "min" use source values without proration.
@@ -185,7 +185,7 @@ def for_each_variable(
             source_entities = (
                 entity.entity.get_variable(variable).entity for variable in variables
             )
-            count_booleans = any(
+            count_booleans = len(variables) > 1 and any(
                 not source.is_person and source.key != entity.entity.key
                 for source in source_entities
             )

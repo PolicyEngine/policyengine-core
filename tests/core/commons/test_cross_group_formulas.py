@@ -209,6 +209,19 @@ def test_cross_group_reducer_and_options(
     assert cross_group_simulation.calculate(variable, period).item() == expected
 
 
+@pytest.mark.parametrize("eligible", [True, False])
+def test_cross_group_singleton_all_stays_boolean(cross_group_simulation, eligible):
+    simulation = cross_group_simulation
+    simulation.set_input("family_eligible", "2024", [eligible, eligible])
+    household = simulation.populations["household"]
+    result = formulas.for_each_variable(
+        household, "2024", ["family_eligible"], group_agg_func="all"
+    )
+
+    assert result.item() is eligible
+    assert (~result).item() is (not eligible)
+
+
 def test_cross_group_add_counts_two_true_all_results(cross_group_system):
     simulation = SimulationBuilder().build_from_entities(
         cross_group_system,

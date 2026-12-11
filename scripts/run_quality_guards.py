@@ -10,6 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts import ruff_baselines  # noqa: E402
 from scripts.rules import guard as rules_guard  # noqa: E402
 
 Guard = tuple[str, Callable[[], list[str]]]
@@ -18,7 +19,10 @@ Guard = tuple[str, Callable[[], list[str]]]
 # checkers in scripts/rules (file length, inline suppressions, locked installs,
 # the uv version, workflow scripts and Pyright coverage) are added here, each
 # together with the rule that registers it.
-GUARDS: tuple[Guard, ...] = (("rules-registry", rules_guard.check),)
+GUARDS: tuple[Guard, ...] = (
+    ("rules-registry", rules_guard.check),
+    ("ruff-baselines", ruff_baselines.check),
+)
 
 
 def main() -> int:

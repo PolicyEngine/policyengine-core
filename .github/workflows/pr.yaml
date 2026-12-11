@@ -87,6 +87,12 @@ jobs:
         run: uv tool install shellcheck-py==0.11.0.1
       - name: Test the rules tool
         run: uv run --no-project python -m unittest discover -s scripts/rules/tests -t .
+      # The Ruff baseline check and its tests run the Ruff release
+      # pyproject.toml pins.
+      - name: Install Ruff
+        run: uv tool install ruff==0.16.10
+      - name: Test the Ruff baseline check
+        run: uv run --no-project python -m unittest discover -s scripts/ruff_baselines/tests -t .
       - name: Check the rules registry
         env:
           GH_TOKEN: ${{ github.token }}

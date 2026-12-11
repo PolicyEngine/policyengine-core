@@ -1,0 +1,739 @@
+<!doctype html>
+<html class="no-js" lang="en">
+  <head><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script><meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <meta name="color-scheme" content="light dark"><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+<link rel="index" title="Index" href="../genindex.html" /><link rel="search" title="Search" href="../search.html" />
+
+    <!-- Generated with Sphinx 5.0.0 and Furo 2023.03.27 -->
+        <title>Rules - PolicyEngine Core</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?digest=fad236701ea90a88636c2a8c73b44ae642ed2a53" />
+    <link rel="stylesheet" type="text/css" href="../_static/togglebutton.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.4510f1fc1dee50b3e5859aac5469c37c29e427902b24a333a5f9fcb2f0b3ac41.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-thebe.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/design-style.4045f2051d55cab465a707391d5b2007.min.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?digest=30d1aed668e5c3a91c3e3bf6a60b675221979f0e" />
+    <link rel="stylesheet" type="text/css" href="../_static/style.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/style.css" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f8f8f8;
+  --color-code-foreground: black;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-half" viewBox="0 0 24 24">
+    <title>Auto light/dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-shadow">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M13 12h5" />
+      <path d="M13 15h4" />
+      <path d="M13 18h1" />
+      <path d="M13 9h4" />
+      <path d="M13 6h1" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc">
+<label class="overlay sidebar-overlay" for="__navigation">
+  <div class="visually-hidden">Hide navigation sidebar</div>
+</label>
+<label class="overlay toc-overlay" for="__toc">
+  <div class="visually-hidden">Hide table of contents sidebar</div>
+</label>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <div class="visually-hidden">Toggle site navigation sidebar</div>
+        <i class="icon"><svg><use href="#svg-menu"></use></svg></i>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../intro.html"><div class="brand">PolicyEngine Core</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle">
+          <div class="visually-hidden">Toggle Light / Dark / Auto color theme</div>
+          <svg class="theme-icon-when-auto"><use href="#svg-sun-half"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <div class="visually-hidden">Toggle table of contents sidebar</div>
+        <i class="icon"><svg><use href="#svg-toc"></use></svg></i>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand centered" href="../intro.html">
+  
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/logo.png" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">PolicyEngine Core</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/intro.html">How to contribute</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Using PolicyEngine Core</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../usage/simulation.html">Simulating policy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/branches.html">Branches</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/country.html">Creating a country package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/parameters.html">Writing parameters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/datasets.html">Writing datasets</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/reforms.html">Reforms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../usage/compare_versions.html">Comparing two versions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Python API</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/commons.html">Commons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/country_template.html">Country template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/data.html">Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/data_storage.html">Data storage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/entities.html">Entities</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/enums.html">Enums</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/errors.html">Errors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/experimental.html">Experimental features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/extension_template.html">Extension template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/holders.html">Holders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/parameters.html">Parameters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/periods.html">Periods</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/populations.html">Populations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/projectors.html">Projectors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/reforms.html">Reforms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/scripts.html">Scripts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/simulations.html">Simulations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/step_timings.html">Step timings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/taxbenefitsystems.html">Tax-benefit systems</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/taxscales.html">Tax scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/tools.html">Tools</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/tracers.html">Tracers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/types.html">Types</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/variables.html">Variables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/warnings.html">Warnings</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle">
+              <div class="visually-hidden">Toggle Light / Dark / Auto color theme</div>
+              <svg class="theme-icon-when-auto"><use href="#svg-sun-half"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <div class="visually-hidden">Toggle table of contents sidebar</div>
+            <i class="icon"><svg><use href="#svg-toc"></use></svg></i>
+          </label>
+        </div>
+        <article role="main">
+          <section class="tex2jax_ignore mathjax_ignore" id="rules">
+<h1>Rules<a class="headerlink" href="#rules" title="Permalink to this heading">#</a></h1>
+<p>Generated by <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code> from <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code>. Do not edit by hand.</p>
+<p>Every rule that governs <code class="docutils literal notranslate"><span class="pre">policyengine-core</span></code> is listed here with how it is enforced. Blocking rules fail CI. The Gaps section lists what is written down but not yet enforced or proven. To add or change a rule, see <code class="docutils literal notranslate"><span class="pre">docs/engineering/skills/rules-registry.md</span></code>.</p>
+<section id="summary">
+<h2>Summary<a class="headerlink" href="#summary" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Tier</p></th>
+<th class="head text-right"><p>enforced</p></th>
+<th class="head text-right"><p>ratcheted</p></th>
+<th class="head text-right"><p>advisory</p></th>
+<th class="head text-right"><p>doc-only</p></th>
+<th class="head text-right"><p>Total</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mechanical</p></td>
+<td class="text-right"><p>11</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>1</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>12</p></td>
+</tr>
+<tr class="row-odd"><td><p>metric</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>0</p></td>
+</tr>
+<tr class="row-even"><td><p>judgment</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>0</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Blocking:</strong> 11 of 12 rules.</p>
+</section>
+<section id="gaps">
+<h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
+<section id="not-enforced-doc-only">
+<h3>Not enforced (doc-only)<a class="headerlink" href="#not-enforced-doc-only" title="Permalink to this heading">#</a></h3>
+<ul class="simple">
+<li><p>None.</p></li>
+</ul>
+</section>
+<section id="advisory-checked-but-not-blocking">
+<h3>Advisory (checked but not blocking)<a class="headerlink" href="#advisory-checked-but-not-blocking" title="Permalink to this heading">#</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code>: On every pull request that is not a draft, policyengine-us’s Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run’s results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.</p></li>
+</ul>
+</section>
+<section id="unproven-no-proof-that-the-checker-rejects-a-bad-example">
+<h3>Unproven (no proof that the checker rejects a bad example)<a class="headerlink" href="#unproven-no-proof-that-the-checker-rejects-a-bad-example" title="Permalink to this heading">#</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">core.process.rules-registry</span></code></p></li>
+</ul>
+</section>
+<section id="ratcheted-existing-violations-still-tolerated">
+<h3>Ratcheted (existing violations still tolerated)<a class="headerlink" href="#ratcheted-existing-violations-still-tolerated" title="Permalink to this heading">#</a></h3>
+<ul class="simple">
+<li><p>None.</p></li>
+</ul>
+</section>
+<section id="exceptions-and-review-dates">
+<h3>Exceptions and review dates<a class="headerlink" href="#exceptions-and-review-dates" title="Permalink to this heading">#</a></h3>
+<ul class="simple">
+<li><p>None.</p></li>
+</ul>
+</section>
+</section>
+<section id="code-quality">
+<h2>Code quality<a class="headerlink" href="#code-quality" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Tier</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Blocking</p></th>
+<th class="head"><p>Enforced by</p></th>
+<th class="head"><p>CI</p></th>
+<th class="head"><p>Proof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-format</span></code></p></td>
+<td><p>All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>ruff format</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-lint</span></code></p></td>
+<td><p>All Python files and Jupyter notebooks pass ruff check with Ruff’s E and F rules selected, except the codes that pyproject.toml’s [tool.ruff.lint] ignore lists.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>ruff check (E, F)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.rules-tool-tests-pass</span></code></p></td>
+<td><p>The rules tool’s own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13 and only the standard library.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-pass</span></code></p></td>
+<td><p>The country template’s tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml’s Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">Test</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_quality_ruff_format("core.quality.ruff-format (enforced)")
+  e_ruff_format["ruff format"]
+  j_CI_pr_yaml_Lint["CI pr.yaml:Lint"]
+  r_core_quality_ruff_lint("core.quality.ruff-lint (enforced)")
+  e_ruff_check__E__F_["ruff check (E, F)"]
+  r_core_quality_rules_tool_tests_pass("core.quality.rules-tool-tests-pass (enforced)")
+  e_CI_job_rules["CI job rules"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
+  e_CI_job_Test["CI job Test"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_quality_ruff_format --&gt; e_ruff_format
+  e_ruff_format --&gt; j_CI_pr_yaml_Lint
+  r_core_quality_ruff_lint --&gt; e_ruff_check__E__F_
+  e_ruff_check__E__F_ --&gt; j_CI_pr_yaml_Lint
+  r_core_quality_rules_tool_tests_pass --&gt; e_CI_job_rules
+  e_CI_job_rules --&gt; j_CI_pr_yaml_rules
+  r_core_quality_tests_pass --&gt; e_CI_job_Test
+  e_CI_job_Test --&gt; j_CI_pr_yaml_Test
+</pre></div>
+</div>
+</section>
+<section id="ci-workflows-and-scripts">
+<h2>CI workflows and scripts<a class="headerlink" href="#ci-workflows-and-scripts" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Tier</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Blocking</p></th>
+<th class="head"><p>Enforced by</p></th>
+<th class="head"><p>CI</p></th>
+<th class="head"><p>Proof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.workflows-pass-actionlint</span></code></p></td>
+<td><p>Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">lint-workflows</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:lint-workflows</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_ci_workflows_pass_actionlint("core.ci.workflows-pass-actionlint (enforced)")
+  e_CI_job_lint_workflows["CI job lint-workflows"]
+  j_CI_pr_yaml_lint_workflows["CI pr.yaml:lint-workflows"]
+  r_core_ci_workflows_pass_actionlint --&gt; e_CI_job_lint_workflows
+  e_CI_job_lint_workflows --&gt; j_CI_pr_yaml_lint_workflows
+</pre></div>
+</div>
+</section>
+<section id="process-and-repository-hygiene">
+<h2>Process and repository hygiene<a class="headerlink" href="#process-and-repository-hygiene" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Tier</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Blocking</p></th>
+<th class="head"><p>Enforced by</p></th>
+<th class="head"><p>CI</p></th>
+<th class="head"><p>Proof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.agents.adapters-point-to-agents-md</span></code></p></td>
+<td><p><a class="reference external" href="http://CLAUDE.md">CLAUDE.md</a> only points to <a class="reference external" href="http://AGENTS.md">AGENTS.md</a>: it names no other document, holds no generated rules block and has at most 20 non-empty lines. Guidance goes in <a class="reference external" href="http://AGENTS.md">AGENTS.md</a> and the skills it points to, and rules in rules/registry.toml.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.changelog-fragment</span></code></p></td>
+<td><p>Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as <a class="reference external" href="http://fix-enum-utf8-bytes.fixed.md">fix-enum-utf8-bytes.fixed.md</a>, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">check-changelog</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:check-changelog</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.rules-registry</span></code></p></td>
+<td><p>Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><strong>unproven</strong></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_agents_adapters_point_to_agents_md("core.agents.adapters-point-to-agents-md (enforced)")
+  e_quality_guard_rules_registry["quality guard rules-registry"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_process_changelog_fragment("core.process.changelog-fragment (enforced)")
+  e_CI_job_check_changelog["CI job check-changelog"]
+  j_CI_pr_yaml_check_changelog["CI pr.yaml:check-changelog"]
+  r_core_process_rules_registry("core.process.rules-registry (enforced)")
+  r_core_agents_adapters_point_to_agents_md --&gt; e_quality_guard_rules_registry
+  e_quality_guard_rules_registry --&gt; j_CI_pr_yaml_rules
+  r_core_process_changelog_fragment --&gt; e_CI_job_check_changelog
+  e_CI_job_check_changelog --&gt; j_CI_pr_yaml_check_changelog
+  r_core_process_rules_registry --&gt; e_quality_guard_rules_registry
+</pre></div>
+</div>
+</section>
+<section id="distributions-and-releases">
+<h2>Distributions and releases<a class="headerlink" href="#distributions-and-releases" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Tier</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Blocking</p></th>
+<th class="head"><p>Enforced by</p></th>
+<th class="head"><p>CI</p></th>
+<th class="head"><p>Proof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.distributions.package-builds</span></code></p></td>
+<td><p>The wheel and the source archive build with python -m build (make build) in every run of pr.yaml’s Test job.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">Test</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_distributions_package_builds("core.distributions.package-builds (enforced)")
+  e_CI_job_Test["CI job Test"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_distributions_package_builds --&gt; e_CI_job_Test
+  e_CI_job_Test --&gt; j_CI_pr_yaml_Test
+</pre></div>
+</div>
+</section>
+<section id="documentation">
+<h2>Documentation<a class="headerlink" href="#documentation" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Tier</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Blocking</p></th>
+<th class="head"><p>Enforced by</p></th>
+<th class="head"><p>CI</p></th>
+<th class="head"><p>Proof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.docs.documentation-builds</span></code></p></td>
+<td><p>The Jupyter Book documentation under docs/ builds with make documentation in every run of pr.yaml’s Test job.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">Test</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_docs_documentation_builds("core.docs.documentation-builds (enforced)")
+  e_CI_job_Test["CI job Test"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_docs_documentation_builds --&gt; e_CI_job_Test
+  e_CI_job_Test --&gt; j_CI_pr_yaml_Test
+</pre></div>
+</div>
+</section>
+<section id="country-package-compatibility">
+<h2>Country package compatibility<a class="headerlink" href="#country-package-compatibility" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Tier</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Blocking</p></th>
+<th class="head"><p>Enforced by</p></th>
+<th class="head"><p>CI</p></th>
+<th class="head"><p>Proof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.country-smoke-tests</span></code></p></td>
+<td><p>Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country’s tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">SmokeTestForMultipleVersions</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:SmokeTestForMultipleVersions</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.compatibility.policyengine-us-main-python-tests</span></code></p></td>
+<td><p>On every pull request that is not a draft, policyengine-us’s Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run’s results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork.</p></td>
+<td><p>mechanical</p></td>
+<td><p>advisory</p></td>
+<td><p>no</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSPlan</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSRest</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSMicrosimulation</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSSPM</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSContrib</span></code>, <code class="docutils literal notranslate"><span class="pre">PolicyEngineUSCompare</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSPlan</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSRest</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSMicrosimulation</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSSPM</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSContrib</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:PolicyEngineUSCompare</span></code></p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_compatibility_country_smoke_tests("core.compatibility.country-smoke-tests (enforced)")
+  e_CI_job_SmokeTestForMultipleVersions["CI job SmokeTestForMultipleVersions"]
+  j_CI_pr_yaml_SmokeTestForMultipleVersions["CI pr.yaml:SmokeTestForMultipleVersions"]
+  r_core_compatibility_policyengine_us_main_python_tests("core.compatibility.policyengine-us-main-python-tests (advisory)")
+  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare["CI job PolicyEngineUSPlan, PolicyEngineUSRest, PolicyEngineUSMicrosimulation, PolicyEngineUSSPM, PolicyEngineUSContrib, PolicyEngineUSCompare"]
+  j_CI_pr_yaml_PolicyEngineUSPlan["CI pr.yaml:PolicyEngineUSPlan"]
+  j_CI_pr_yaml_PolicyEngineUSRest["CI pr.yaml:PolicyEngineUSRest"]
+  j_CI_pr_yaml_PolicyEngineUSMicrosimulation["CI pr.yaml:PolicyEngineUSMicrosimulation"]
+  j_CI_pr_yaml_PolicyEngineUSSPM["CI pr.yaml:PolicyEngineUSSPM"]
+  j_CI_pr_yaml_PolicyEngineUSContrib["CI pr.yaml:PolicyEngineUSContrib"]
+  j_CI_pr_yaml_PolicyEngineUSCompare["CI pr.yaml:PolicyEngineUSCompare"]
+  r_core_compatibility_country_smoke_tests --&gt; e_CI_job_SmokeTestForMultipleVersions
+  e_CI_job_SmokeTestForMultipleVersions --&gt; j_CI_pr_yaml_SmokeTestForMultipleVersions
+  r_core_compatibility_policyengine_us_main_python_tests --&gt; e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare
+  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSPlan
+  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSRest
+  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSMicrosimulation
+  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSSPM
+  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSContrib
+  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --&gt; j_CI_pr_yaml_PolicyEngineUSCompare
+</pre></div>
+</div>
+</section>
+</section>
+
+    <script type="text/x-thebe-config">
+    {
+        requestKernel: true,
+        binderOptions: {
+            repo: "binder-examples/jupyter-stacks-datascience",
+            ref: "master",
+        },
+        codeMirrorConfig: {
+            theme: "abcdef",
+            mode: "python"
+        },
+        kernelOptions: {
+            name: "python3",
+            path: "./generated"
+        },
+        predefinedOutput: true
+    }
+    </script>
+    <script>kernelName = 'python3'</script>
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          
+          
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2022
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Rules</a><ul>
+<li><a class="reference internal" href="#summary">Summary</a></li>
+<li><a class="reference internal" href="#gaps">Gaps</a><ul>
+<li><a class="reference internal" href="#not-enforced-doc-only">Not enforced (doc-only)</a></li>
+<li><a class="reference internal" href="#advisory-checked-but-not-blocking">Advisory (checked but not blocking)</a></li>
+<li><a class="reference internal" href="#unproven-no-proof-that-the-checker-rejects-a-bad-example">Unproven (no proof that the checker rejects a bad example)</a></li>
+<li><a class="reference internal" href="#ratcheted-existing-violations-still-tolerated">Ratcheted (existing violations still tolerated)</a></li>
+<li><a class="reference internal" href="#exceptions-and-review-dates">Exceptions and review dates</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#code-quality">Code quality</a></li>
+<li><a class="reference internal" href="#ci-workflows-and-scripts">CI workflows and scripts</a></li>
+<li><a class="reference internal" href="#process-and-repository-hygiene">Process and repository hygiene</a></li>
+<li><a class="reference internal" href="#distributions-and-releases">Distributions and releases</a></li>
+<li><a class="reference internal" href="#documentation">Documentation</a></li>
+<li><a class="reference internal" href="#country-package-compatibility">Country package compatibility</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script data-url_root="../" id="documentation_options" src="../_static/documentation_options.js"></script>
+    <script src="../_static/jquery.js"></script>
+    <script src="../_static/underscore.js"></script>
+    <script src="../_static/_sphinx_javascript_frameworks_compat.js"></script>
+    <script src="../_static/doctools.js"></script>
+    <script src="../_static/clipboard.min.js"></script>
+    <script src="../_static/copybutton.js"></script>
+    <script src="../_static/scripts/sphinx-book-theme.js?digest=5a5c038af52cf7bc1a1ec88eea08e6366ee68824"></script>
+    <script>let toggleHintShow = 'Click to show';</script>
+    <script>let toggleHintHide = 'Click to hide';</script>
+    <script>let toggleOpenOnPrint = 'true';</script>
+    <script src="../_static/togglebutton.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.js"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script src="../_static/design-tabs.js"></script>
+    <script src="../_static/scripts/furo.js"></script>
+    <script>const THEBE_JS_URL = "https://unpkg.com/thebe@0.8.2/lib/index.js"
+const thebe_selector = ".thebe,.cell"
+const thebe_selector_input = "pre"
+const thebe_selector_output = ".output, .cell_output"
+</script>
+    <script async="async" src="../_static/sphinx-thebe.js"></script>
+    </body>
+</html>

@@ -241,11 +241,14 @@
         <article role="main">
           <section class="tex2jax_ignore mathjax_ignore" id="engineering-skills">
 <h1>Engineering Skills<a class="headerlink" href="#engineering-skills" title="Permalink to this heading">#</a></h1>
-<p>This directory is the canonical source for AI-facing engineering rules.</p>
-<p>Tool-specific instruction files such as <code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code>, <code class="docutils literal notranslate"><span class="pre">CLAUDE.md</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">.github/copilot-instructions.md</span></code> should point here instead of duplicating
-implementation-specific guidance. When a rule changes, update the skill here
-first, then keep adapters thin.</p>
+<p>This directory holds the AI-facing engineering skills: guidance on how to work
+in this repository. The rules, each with the check that enforces it, live in
+<code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code>; <code class="docutils literal notranslate"><span class="pre">rules-registry.md</span></code> explains them.</p>
+<p><code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> points here instead of duplicating implementation-specific
+guidance. Tool-specific instruction files such as <code class="docutils literal notranslate"><span class="pre">CLAUDE.md</span></code> only point to
+<code class="docutils literal notranslate"><span class="pre">AGENTS.md</span></code> (rule <code class="docutils literal notranslate"><span class="pre">core.agents.adapters-point-to-agents-md</span></code>). When guidance
+changes, update the skill here; when a rule changes, change the registry and
+run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code>.</p>
 <p>Current skills:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">documentation_review.md</span></code>: model-neutral review checklist for public API,
@@ -253,6 +256,8 @@ architecture, documentation, and generated artifact changes.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">github-prs.md</span></code>: canonical PR workflow, required changelog fragments, PR head
 verification, title conventions, and the policyengine-us compatibility
 comment to wait for.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">rules-registry.md</span></code>: the rules registry (<code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code>), the rules
+tool that checks it, and how to add or change a rule.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">testing.md</span></code>: test placement, fixture scope, command, and environment
 expectations.</p></li>
 </ul>

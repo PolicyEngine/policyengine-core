@@ -197,7 +197,9 @@ def _tree(interval, values_by_parameter):
 @given(
     interval=st.sampled_from(["year", "month"]),
     values_by_parameter=st.lists(
-        st.dictionaries(_DATES, st.integers(0, 500), min_size=1, max_size=4),
+        st.dictionaries(
+            _DATES, st.none() | st.integers(0, 500), min_size=1, max_size=4
+        ),
         min_size=1,
         max_size=3,
     ),

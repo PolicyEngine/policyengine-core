@@ -157,6 +157,19 @@ class TestFamilies(unittest.TestCase):
         families = {code: TABLES.family_of(code) for code in expected}
         self.assertEqual(families, expected)
 
+    def test_baseline_file_no_rule_names_fails(self) -> None:
+        """A file left in the baseline folder after its rule went is reported."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_file(root, "rules/baselines/ruff/EM.txt", "pkg/errors.py: EM101\n")
+        write_file(root, "rules/baselines/ruff/I.txt", "# No findings left.\n")
+
+        problems = ruff_baselines.stray_baseline_problems(root, [ERRMSG])
+
+        self.assertEqual(len(problems), 1)
+        self.assertIn("rules/baselines/ruff/I.txt", problems[0])
+
 
 class TestCompare(unittest.TestCase):
     """Found findings must match a family's listed findings exactly."""

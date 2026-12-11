@@ -197,6 +197,12 @@ def family_problems(families: Sequence[Family], tables: RuffTables) -> list[str]
     return problems
 
 
+def stray_baseline_problems(root: Path, families: Sequence[Family]) -> list[str]:
+    """Return a problem for each baseline file that no baselined family names."""
+    del root, families
+    return []
+
+
 def compare(family: Family, listed: Counter[str], found: Counter[str]) -> list[str]:
     """Return the differences between a family's listed and found findings."""
     file = family.baseline.as_posix()

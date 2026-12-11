@@ -1,1 +1,1 @@
-Preserve numeric precision and compare Boolean values, text, and named enum values exactly in YAML tests.
+Preserve numeric precision, compare Boolean, text, and named enum values exactly, and retain object-array comparison rules for named entities in YAML tests.

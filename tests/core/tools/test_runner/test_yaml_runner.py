@@ -635,6 +635,67 @@ class salary_as_masked_array(Variable):
             id="object-numeric-value-keeps-tolerance",
         ),
         pytest.param(
+            "{persons: {A: {person_household_role: true}}, "
+            "households: {H: {parents: [A]}}}",
+            "{person_household_role: 1.0005, "
+            "persons: {A: {person_household_role: 1.0005}}}",
+            "",
+            None,
+            id="named-object-boolean-keeps-whole-array-tolerance",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: !!binary /wA=}}, "
+            "households: {H: {parents: [A]}}}",
+            "{person_household_role: !!binary /wA=, "
+            "persons: {A: {person_household_role: !!binary /wA=}}}",
+            "",
+            None,
+            id="named-object-bytes-keep-trailing-nul",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: !!binary /wA=}}, "
+            "households: {H: {parents: [A]}}}",
+            "{persons: {A: {person_household_role: !!binary /w==}}}",
+            "",
+            "person_household_role@2017-01:",
+            id="named-object-bytes-reject-missing-trailing-nul",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: '00501'}, "
+            "B: {person_household_role: 2}}, "
+            "households: {H: {parents: [A, B]}}}",
+            "{person_household_role: ['501', 2], "
+            "persons: {A: {person_household_role: '501'}}}",
+            "",
+            None,
+            id="named-object-cell-keeps-mixed-array-comparison",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: '00501'}}, "
+            "households: {H: {parents: [A]}}}",
+            "{person_household_role: '00501', "
+            "persons: {A: {person_household_role: ['00501']}}}",
+            "",
+            None,
+            id="named-object-text-matches-singleton-list-literally",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: '00501'}}, "
+            "households: {H: {parents: [A]}}}",
+            "{persons: {A: {person_household_role: '501'}}}",
+            "",
+            "person_household_role@2017-01:",
+            id="named-object-text-rejects-different-leading-zeros",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: '00501'}}, "
+            "households: {H: {parents: [A]}}}",
+            "{persons: {A: {person_household_role: []}}}",
+            "",
+            "person_household_role@2017-01: expected shape",
+            id="named-object-text-rejects-empty-list",
+        ),
+        pytest.param(
             "{person_household_role: ['00501']}",
             "{person_household_role: '00501'}",
             "",

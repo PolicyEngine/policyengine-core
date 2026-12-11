@@ -362,13 +362,20 @@ class YamlItem(pytest.Item):
 
         actual_value = self.simulation.calculate(variable_name, period)
 
+        text_comparison = None
         if entity_index is not None:
             if isinstance(actual_value, EnumArray):
                 # Select one element without losing the enum type or index bounds check.
                 actual_value = actual_value[[entity_index]]
             else:
                 # Index the underlying data even when this cell is masked.
-                actual_value = np.asarray(actual_value)[entity_index]
+                actual_value = np.asarray(actual_value)
+                if actual_value.dtype.kind == "O":
+                    # Keep the whole array's comparison rule and the exact cell object.
+                    text_comparison = _is_text_array(actual_value)
+                    actual_value = actual_value[[entity_index]]
+                else:
+                    actual_value = actual_value[entity_index]
         return assert_near(
             actual_value,
             expected_value,
@@ -376,6 +383,7 @@ class YamlItem(pytest.Item):
             message=f"{variable_name}@{period}: ",
             relative_error_margin=self.test.get("relative_error_margin"),
             named_enum=entity_index is not None,
+            text_comparison=text_comparison,
         )
 
     def should_ignore_variable(self, variable_name):
@@ -528,6 +536,13 @@ def _get_tax_benefit_system(
     return current_tax_benefit_system
 
 
+def _is_text_array(value):
+    return value.dtype.kind in "SUT" or (
+        value.dtype.kind == "O"
+        and all(isinstance(item, (str, bytes)) for item in value.flat)
+    )
+
+
 def _decode_text(values):
     decoded = values.astype(object)
     for index, item in enumerate(decoded.flat):
@@ -639,6 +654,7 @@ def assert_near(
     relative_error_margin=None,
     *,
     named_enum=False,
+    text_comparison=None,
 ):
     """
 
@@ -648,6 +664,7 @@ def assert_near(
     :param message: Error message to be displayed if the test fails
     :param relative_error_margin: Relative error margin authorized
     :param named_enum: Whether the assertion selects one named enum entity
+    :param text_comparison: Text classification of an object array before named selection
 
     Limit : This function cannot be used to assert near periods.
 
@@ -682,10 +699,9 @@ def assert_near(
         )
 
     # Text is literal: do not evaluate it as an expression or coerce to numbers.
-    if value.dtype.kind in "SUT" or (
-        value.dtype.kind == "O"
-        and all(isinstance(item, (str, bytes)) for item in value.flat)
-    ):
+    if text_comparison is None:
+        text_comparison = _is_text_array(value)
+    if text_comparison:
         np.testing.assert_array_equal(
             _decode_text(value),
             _decode_text(np.broadcast_to(target, value.shape)),

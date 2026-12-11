@@ -1,0 +1,303 @@
+# Rules registry for policyengine-core.
+#
+# Every rule that governs this repository is declared here: what it says, how
+# mechanically it is enforced, where it runs in CI, and whether a checker has
+# been proven to reject a bad example. `python -m scripts.rules guard` keeps this
+# file honest; `python -m scripts.rules render` regenerates
+# docs/generated/rules.md and the Rules section in AGENTS.md.
+#
+# How to add or change a rule: docs/engineering/skills/rules-registry.md
+
+schema_version = 1
+repo = "policyengine-core"
+# Each [rule.downgrade] names an open issue here that tracks restoring the rule.
+issue_repository = "PolicyEngine/policyengine-core"
+
+# Where this repository keeps what the checks read.
+[repository]
+rule_prefix = "core"
+pr_workflow = ".github/workflows/pr.yaml"
+# Where the scripts the workflows call live: .github/bump_version.py,
+# .github/country_main_tests.py and the .github/*.sh scripts. The rules tool's
+# runner, scripts/run_quality_guards.py, is left out, as in the emitter.
+script_directories = [".github"]
+test_directories = ["tests"]
+packages = ["."]
+file_exception_directories = ["tests", ".github", "scripts"]
+
+[[category]]
+id = "quality"
+title = "Code quality"
+
+[[category]]
+id = "ci"
+title = "CI workflows and scripts"
+
+[[category]]
+id = "process"
+title = "Process and repository hygiene"
+
+[[category]]
+id = "distributions"
+title = "Distributions and releases"
+
+[[category]]
+id = "docs"
+title = "Documentation"
+
+[[category]]
+id = "compatibility"
+title = "Country package compatibility"
+
+[discovery]
+# Every job of the pull-request workflow needs a rule. push.yaml stays out: its
+# jobs run after merging.
+workflows = [".github/workflows/pr.yaml"]
+# No structure tests are registered yet. The structure tests in tests/core
+# (test_release_tagging.py, test_docs_deployment.py and
+# test_country_main_tests.py) run under the tests rule.
+guard_test_globs = []
+extra_guard_tests = []
+
+[agents]
+instructions = "AGENTS.md"
+adapters = ["CLAUDE.md"]
+
+# --- Code quality --------------------------------------------------------------
+
+# The guard requires a rule for every rule family Ruff selects.
+[[rule]]
+id = "core.quality.ruff-lint"
+category = "quality"
+statement = "All Python files and Jupyter notebooks pass ruff check with Ruff's E and F rules selected, except the codes that pyproject.toml's [tool.ruff.lint] ignore lists."
+rationale = "README.md#development"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "enforced"
+autofix = true
+[rule.enforcer]
+kind = "ruff"
+mode = "lint"
+codes = ["E", "F"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff check"
+
+[[rule]]
+id = "core.quality.ruff-format"
+category = "quality"
+statement = "All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format."
+rationale = "README.md#development"
+scope = ["**/*.py", "**/*.ipynb", "**/*.md"]
+tier = "mechanical"
+status = "enforced"
+autofix = true
+[rule.enforcer]
+kind = "ruff"
+mode = "format"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff format --check"
+
+[[rule]]
+id = "core.quality.tests-pass"
+category = "quality"
+statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
+rationale = "docs/engineering/skills/testing.md#commands"
+scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml", "policyengine_core/country_template/tests/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.quality.rules-tool-tests-pass"
+category = "quality"
+statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library."
+rationale = "docs/engineering/skills/rules-registry.md#commands"
+scope = ["scripts/rules/tests/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# --- CI workflows and scripts ----------------------------------------------------
+
+[[rule]]
+id = "core.ci.workflows-pass-actionlint"
+category = "ci"
+statement = "Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step."
+rationale = "README.md#development"
+scope = [".github/workflows/*.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "lint-workflows"
+invocation = "rhysd/actionlint"
+
+# --- Process and repository hygiene --------------------------------------------
+
+[[rule]]
+id = "core.process.rules-registry"
+category = "process"
+statement = "Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current."
+rationale = "docs/engineering/skills/rules-registry.md"
+scope = ["rules/registry.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "rules-registry"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+[[rule]]
+id = "core.agents.adapters-point-to-agents-md"
+category = "process"
+statement = "CLAUDE.md only points to AGENTS.md: it names no other document, holds no generated rules block and has at most 20 non-empty lines. Guidance goes in AGENTS.md and the skills it points to, and rules in rules/registry.toml."
+rationale = "AGENTS.md"
+scope = ["CLAUDE.md"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "rules-registry"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/adapters/bad_CLAUDE.md"
+good_fixture = "scripts/rules/tests/fixtures/adapters/good_CLAUDE.md"
+test = "scripts/rules/tests/test_adapters.py::TestAdaptersProof::test_rule_proof_adapters"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.process.changelog-fragment"
+category = "process"
+statement = "Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep."
+rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
+scope = ["changelog.d/.gitkeep"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "check-changelog"
+invocation = "find changelog.d"
+
+# --- Distributions and releases --------------------------------------------------
+
+[[rule]]
+id = "core.distributions.package-builds"
+category = "distributions"
+statement = "The wheel and the source archive build with python -m build (make build) in every run of pr.yaml's Test job."
+rationale = "pyproject.toml"
+scope = ["pyproject.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make build"
+
+# --- Documentation ---------------------------------------------------------------
+
+[[rule]]
+id = "core.docs.documentation-builds"
+category = "docs"
+statement = "The Jupyter Book documentation under docs/ builds with make documentation in every run of pr.yaml's Test job."
+rationale = "docs/engineering/skills/testing.md#commands"
+scope = ["docs/_config.yml", "docs/_toc.yml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make documentation"
+
+# --- Country package compatibility -------------------------------------------
+
+[[rule]]
+id = "core.compatibility.country-smoke-tests"
+category = "compatibility"
+statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
+rationale = "tests/smoke/test_country_init.py"
+scope = ["tests/smoke/*.py", ".github/requirements/legacy-country-smoke.txt"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "SmokeTestForMultipleVersions"
+invocation = "pytest -m smoke"
+
+# Advisory: a test this core breaks is reported, not failed, since the break may
+# be intended. The jobs fail only when the comparison can't be trusted.
+[[rule]]
+id = "core.compatibility.policyengine-us-main-python-tests"
+category = "compatibility"
+statement = "On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
+rationale = "docs/engineering/skills/github-prs.md#policyengine-us-compatibility"
+scope = [".github/country_main_tests.py", ".github/actions/policyengine-us-main/action.yaml"]
+tier = "mechanical"
+status = "advisory"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSPlan"
+invocation = "rest_python_shards.py plan"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSRest"
+invocation = "rest_python_shards.py run"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSMicrosimulation"
+invocation = "make test-microsimulation"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSSPM"
+invocation = "make test-other-python-spm"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSContrib"
+invocation = "country_main_tests.py run"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSCompare"
+invocation = "country_main_tests.py compare"

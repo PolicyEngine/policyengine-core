@@ -1,3 +1,17 @@
+## [3.48.1] - 2026-12-11
+
+### Changed
+
+- Added a rules registry, `rules/registry.toml`, with the rules tool that checks it in a new Rules registry job of pull-request CI; CI now also runs `ruff check`, and `CLAUDE.md` only points to `AGENTS.md`.
+
+
+## [3.48.0] - 2026-12-11
+
+### Added
+
+- Add `Simulation.record_dependencies()`, which records what each value a simulation and its branches store was calculated from, for seeded reform runs.
+
+
 ## [3.47.1] - 2026-12-11
 
 ### Fixed

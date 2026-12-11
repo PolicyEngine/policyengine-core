@@ -13,12 +13,18 @@ can depend on the input it replaces: see
 
 import itertools
 import weakref
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from policyengine_core import periods
 from policyengine_core.periods import Period
 
 _sequence = itertools.count(1)
+
+
+# Set while ``Simulation.record_dependencies`` runs: told of each derived and
+# unknown-sources record noted (not those ``merge`` takes in), with its kind
+# and variable (see ``tracers.dependency_recorder``).
+_mark_listener: Optional[Callable[[str, Optional[str]], None]] = None
 
 
 def next_sequence_number() -> int:
@@ -145,6 +151,12 @@ class StoreHistory:
             self._journal.append((variable_name, period, sequence_number))
 
     def record_derived(self, variable_name: str, sequence_number: int):
+        listener = _mark_listener
+        if listener is not None:
+            listener("derived", variable_name)
+        self._take_derived(variable_name, sequence_number)
+
+    def _take_derived(self, variable_name: str, sequence_number: int):
         recorded = self._first_derived.get(variable_name)
         if recorded is None or sequence_number < recorded:
             self._first_derived[variable_name] = sequence_number
@@ -152,6 +164,12 @@ class StoreHistory:
 
     def record_unknown_sources(self, sequence_number: int):
         """Values numbered ``sequence_number`` or later may depend on any input."""
+        listener = _mark_listener
+        if listener is not None:
+            listener("unknown_sources", None)
+        self._take_unknown_sources(sequence_number)
+
+    def _take_unknown_sources(self, sequence_number: int):
         recorded = self._unknown_sources_since
         if recorded is None or sequence_number < recorded:
             self._unknown_sources_since = sequence_number
@@ -180,10 +198,11 @@ class StoreHistory:
             if unknown_sources_since is not None:
                 changes.append((None, None, unknown_sources_since))
         for variable_name, period, sequence_number in changes:
+            # Taken in, not noted anew: a dependency recorder is not told.
             if variable_name is None:
-                self.record_unknown_sources(sequence_number)
+                self._take_unknown_sources(sequence_number)
             elif period is None:
-                self.record_derived(variable_name, sequence_number)
+                self._take_derived(variable_name, sequence_number)
             else:
                 self.record_store(variable_name, period, sequence_number)
         self._merged[other] = (generation, end)

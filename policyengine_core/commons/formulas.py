@@ -159,6 +159,7 @@ def for_each_variable(
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
         agg_func (str, optional): The operation to apply to combine variable results. Defaults to "add".
+            When "add" combines two Boolean arrays after a cross-group "all" contributes, it counts true values.
         group_agg_func (str, optional): The operation to apply to transform values to the target entity level. Defaults to "add".
             Between groups, "add" allocates source values by member share.
             "all", "max", and "min" use source values without proration.
@@ -171,7 +172,8 @@ def for_each_variable(
         ArrayLike: The result of the operation.
     """
     result = None
-    agg_func = dict(
+    adding_cross_group_all = False
+    combine = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
     )[agg_func]
     if not entity.entity.is_person:
@@ -198,10 +200,13 @@ def for_each_variable(
                     variable_population.nb_persons()
                 )
             values = group_reduce(person_values)
+            adding_cross_group_all = agg_func == "add" and group_agg_func == "all"
         if result is None:
             result = values
+        elif adding_cross_group_all and result.dtype.kind == values.dtype.kind == "b":
+            result = result.astype(np.intp) + values
         else:
-            result = agg_func(result, values)
+            result = combine(result, values)
     return result
 
 

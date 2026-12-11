@@ -1,1 +1,1 @@
-Respect source period options and the requested group reducer when aggregating variables across group entities.
+Honor period options and group reducers in cross-group formulas, including counting true `all` results when adding them.

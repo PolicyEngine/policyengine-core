@@ -539,6 +539,8 @@ lint rule, and every one applies except those listed in <code class="docutils li
 registered <span class="xref myst">file-level exceptions</span>. A whole family
 in <code class="docutils literal notranslate"><span class="pre">ignore</span></code> has a baseline of its findings; see
 <span class="xref myst">Ruff baselines</span>.</p></li>
+<li><p><strong>Inline suppressions</strong> may not grow in number, and each new one names its
+codes and gives a reason: see <span class="xref myst">Inline suppressions</span>.</p></li>
 <li><p>Other enforcers (mypy, Pyright, Import Linter, custom guards) may start
 <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code> with a baseline file of tolerated violations. A new rule that
 starts ratcheted with a count above 0 needs a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section,
@@ -631,6 +633,91 @@ as RUF100 (a <code class="docutils literal notranslate"><span class="pre">noqa</
 count may never grow. A pull request that raises the pin in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>,
 <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> and the workflows fixes the findings the new release adds, then runs
 <code class="docutils literal notranslate"><span class="pre">--write</span></code>.</p>
+</section>
+<section id="inline-suppressions">
+<h2>Inline suppressions<a class="headerlink" href="#inline-suppressions" title="Permalink to this heading">#</a></h2>
+<p>Two ratcheted rules keep inline suppressions in check. Both quality guards
+read every tracked <code class="docutils literal notranslate"><span class="pre">.py</span></code> and <code class="docutils literal notranslate"><span class="pre">.pyi</span></code> file with <code class="docutils literal notranslate"><span class="pre">tokenize</span></code>, so only real
+comments count, never text in a string.</p>
+<section id="the-number-of-suppressions-may-not-grow">
+<h3>The number of suppressions may not grow<a class="headerlink" href="#the-number-of-suppressions-may-not-grow" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code>: the <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code> guard
+(<code class="docutils literal notranslate"><span class="pre">scripts/rules/noqa_comments.py</span></code>) lists every suppression directive in
+<code class="docutils literal notranslate"><span class="pre">rules/baselines/noqa-comments.txt</span></code>, one entry per directive as
+<code class="docutils literal notranslate"><span class="pre">&lt;path&gt;:</span> <span class="pre">&lt;codes&gt;</span></code>:</p>
+<ul class="simple">
+<li><p>a <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">noqa</span></code>, read as Ruff 0.16.10 reads it, with its codes sorted, or
+<code class="docutils literal notranslate"><span class="pre">(all)</span></code> for one that names no code;</p></li>
+<li><p>Ruff’s <code class="docutils literal notranslate"><span class="pre">ruff:</span> <span class="pre">ignore</span></code>, <code class="docutils literal notranslate"><span class="pre">ruff:</span> <span class="pre">disable</span></code> and <code class="docutils literal notranslate"><span class="pre">ruff:</span> <span class="pre">file-ignore</span></code> forms, and a
+file-level <code class="docutils literal notranslate"><span class="pre">ruff:</span> <span class="pre">noqa</span></code> or <code class="docutils literal notranslate"><span class="pre">flake8:</span> <span class="pre">noqa</span></code> on its own line, each labelled
+with its form;</p></li>
+<li><p>the isort comments that switch off import sorting, as code <code class="docutils literal notranslate"><span class="pre">I001</span></code>;</p></li>
+<li><p>a type checker’s <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">ignore</span></code> or <code class="docutils literal notranslate"><span class="pre">pyright:</span> <span class="pre">ignore</span></code> comment, labelled
+<code class="docutils literal notranslate"><span class="pre">(type:</span> <span class="pre">ignore)</span></code> or <code class="docutils literal notranslate"><span class="pre">(pyright:</span> <span class="pre">ignore)</span></code>, with the rule names in its
+brackets as its codes, or <code class="docutils literal notranslate"><span class="pre">(all)</span></code> without them, read as Pyright 1.1.414
+reads it: at the start of the comment or after another <code class="docutils literal notranslate"><span class="pre">#</span></code> in it, in
+lowercase, with no space before the colon. A <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">ignore</span></code> before any
+code (a byte-order mark is not code) applies to the whole file and is
+labelled <code class="docutils literal notranslate"><span class="pre">(file-level</span> <span class="pre">type:</span> <span class="pre">ignore)</span></code>, so moving one there changes its
+entry.</p></li>
+</ul>
+<p>The guard fails on a directive the baseline doesn’t list, and on a listed
+entry with fewer directives left than it lists. The rule’s baseline count may
+not grow against the base branch, so a pull request adds a suppression only
+by removing another, and a person approves the new entry in review. The check
+counts directives only: a swap at the same total, a renamed file or a code
+added to an existing comment passes once the baseline lists the result.</p>
+</section>
+<section id="each-suppression-names-its-codes-and-gives-a-reason">
+<h3>Each suppression names its codes and gives a reason<a class="headerlink" href="#each-suppression-names-its-codes-and-gives-a-reason" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code>: the <code class="docutils literal notranslate"><span class="pre">suppressions</span></code> guard
+(<code class="docutils literal notranslate"><span class="pre">scripts/rules/suppressions.py</span></code>, copied from API v1) fails on a suppression
+comment that lacks either:</p>
+<ul class="simple">
+<li><p><strong>codes</strong>: <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">noqa</span></code> and its file-level forms list Ruff codes
+(<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">noqa:</span> <span class="pre">E402</span></code>); <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">ruff:</span> <span class="pre">disable[T201]</span></code>, <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">ruff:</span> <span class="pre">ignore[E501]</span></code> and
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">ruff:</span> <span class="pre">file-ignore[T201]</span></code> list them in brackets;
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">type:</span> <span class="pre">ignore[return-value]</span></code> and <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">pyright:</span> <span class="pre">ignore[reportCallIssue]</span></code>
+list the type checker’s rules in brackets. Brackets that hold no name name
+none.</p></li>
+<li><p><strong>a reason</strong>: another <code class="docutils literal notranslate"><span class="pre">#</span></code> part of the same comment that is neither a
+suppression nor another tool’s directive (<code class="docutils literal notranslate"><span class="pre">fmt:</span> <span class="pre">skip</span></code>, <code class="docutils literal notranslate"><span class="pre">pragma:</span> <span class="pre">no</span> <span class="pre">cover</span></code>,
+<code class="docutils literal notranslate"><span class="pre">nosec</span></code>, <code class="docutils literal notranslate"><span class="pre">mypy:</span> <span class="pre">ignore-errors</span></code> and the like), as in
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">noqa:</span> <span class="pre">E402</span>&#160; <span class="pre">#</span> <span class="pre">hypothesis</span> <span class="pre">is</span> <span class="pre">imported</span> <span class="pre">only</span> <span class="pre">when</span> <span class="pre">it</span> <span class="pre">is</span> <span class="pre">installed</span></code>. Text
+after the codes in the same part (<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">noqa:</span> <span class="pre">BLE001</span> <span class="pre">-</span> <span class="pre">the</span> <span class="pre">error</span> <span class="pre">is</span> <span class="pre">the</span> <span class="pre">outcome</span></code>) doesn’t count.</p></li>
+</ul>
+<p>The guard reads <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">ignore</span></code> where either type checker reads it: at the
+start of a comment, as mypy does, and in any <code class="docutils literal notranslate"><span class="pre">#</span></code> part, as Pyright does, so
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">a</span> <span class="pre">reason</span>&#160; <span class="pre">#</span> <span class="pre">type:</span> <span class="pre">ignore</span></code> needs codes too. Pyright reads names only from
+brackets that follow <code class="docutils literal notranslate"><span class="pre">ignore</span></code> after nothing but spaces or tabs, so a
+<code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">ignore</span></code> or <code class="docutils literal notranslate"><span class="pre">pyright:</span> <span class="pre">ignore</span></code> names its codes only when every reading
+that finds it finds them. The guard reads each <code class="docutils literal notranslate"><span class="pre">#</span></code> part on its own, so it is
+stricter than Pyright for a few unusual comments that Pyright doesn’t apply,
+such as <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">pyright:</span> <span class="pre">ignore#note</span></code>, and it also checks a second
+<code class="docutils literal notranslate"><span class="pre">pyright:</span> <span class="pre">ignore</span></code> in one comment, which Pyright skips: give those codes and a
+reason too, or rewrite them.</p>
+<p><code class="docutils literal notranslate"><span class="pre">rules/baselines/suppressions.txt</span></code> lists the suppressions that lacked codes
+or a reason when the rule was added, one <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;</span> <span class="pre">::</span> <span class="pre">&lt;source</span> <span class="pre">line&gt;</span></code> per
+occurrence. The list may only shrink. An entry is the whole source line, so a
+listed line that changes no longer matches its entry: the guard then reports
+the changed line as new and the entry as gone.</p>
+</section>
+<section id="updating-the-baselines">
+<h3>Updating the baselines<a class="headerlink" href="#updating-the-baselines" title="Permalink to this heading">#</a></h3>
+<ul class="simple">
+<li><p><strong>Removing a suppression:</strong> delete its entry from <code class="docutils literal notranslate"><span class="pre">noqa-comments.txt</span></code>, and
+from <code class="docutils literal notranslate"><span class="pre">suppressions.txt</span></code> if it is listed there, and lower each rule’s
+<code class="docutils literal notranslate"><span class="pre">baseline.count</span></code> in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> by the entries removed.</p></li>
+<li><p><strong>Explaining one:</strong> give it its codes and a reason, delete its entry from
+<code class="docutils literal notranslate"><span class="pre">suppressions.txt</span></code> and lower that rule’s count. Its entry in
+<code class="docutils literal notranslate"><span class="pre">noqa-comments.txt</span></code> changes only if its codes change.</p></li>
+<li><p><strong>Adding one</strong> is a swap: remove another suppression in the same pull
+request, list the new one in <code class="docutils literal notranslate"><span class="pre">noqa-comments.txt</span></code>, and say in the pull
+request description why a code change or a setting couldn’t remove the
+finding.</p></li>
+</ul>
+<p>Each guard prints every mismatch, naming the entry to add or remove.</p>
+</section>
 </section>
 <section id="file-level-exceptions">
 <h2>File-level exceptions<a class="headerlink" href="#file-level-exceptions" title="Permalink to this heading">#</a></h2>
@@ -751,6 +838,12 @@ copy the new commit here and record it.</p>
 <li><a class="reference internal" href="#proof">Proof</a></li>
 <li><a class="reference internal" href="#baselines">Baselines</a></li>
 <li><a class="reference internal" href="#ruff-baselines">Ruff baselines</a></li>
+<li><a class="reference internal" href="#inline-suppressions">Inline suppressions</a><ul>
+<li><a class="reference internal" href="#the-number-of-suppressions-may-not-grow">The number of suppressions may not grow</a></li>
+<li><a class="reference internal" href="#each-suppression-names-its-codes-and-gives-a-reason">Each suppression names its codes and gives a reason</a></li>
+<li><a class="reference internal" href="#updating-the-baselines">Updating the baselines</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#file-level-exceptions">File-level exceptions</a></li>
 <li><a class="reference internal" href="#hidden-rules">Hidden rules</a></li>
 <li><a class="reference internal" href="#the-tool-in-other-repositories">The tool in other repositories</a></li>

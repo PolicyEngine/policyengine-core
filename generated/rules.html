@@ -260,10 +260,10 @@
 <tbody>
 <tr class="row-even"><td><p>mechanical</p></td>
 <td class="text-right"><p>16</p></td>
-<td class="text-right"><p>45</p></td>
+<td class="text-right"><p>47</p></td>
 <td class="text-right"><p>1</p></td>
 <td class="text-right"><p>0</p></td>
-<td class="text-right"><p>62</p></td>
+<td class="text-right"><p>64</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>0</p></td>
@@ -282,7 +282,7 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 61 of 62 rules.</p>
+<p><strong>Blocking:</strong> 63 of 64 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
@@ -352,6 +352,7 @@
 <section id="ratcheted-existing-violations-still-tolerated">
 <h3>Ratcheted (existing violations still tolerated)<a class="headerlink" href="#ratcheted-existing-violations-still-tolerated" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code>: 24 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/noqa-comments.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code>: 10 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ERA.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code>: 1105 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ANN.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code>: 87 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/S.txt</span></code></p></li>
@@ -397,6 +398,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyupgrade</span></code>: 110 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/UP.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-ruff-specific-rules</span></code>: 187 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/RUF.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-tryceratops</span></code>: 320 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/TRY.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code>: 21 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/suppressions.txt</span></code></p></li>
 </ul>
 </section>
 <section id="exceptions-and-review-dates">
@@ -440,7 +442,16 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code></p></td>
+<td><p>The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff’s ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;:</span> <span class="pre">&lt;codes&gt;</span></code>, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment.</p></td>
+<td><p>mechanical</p></td>
+<td><p>ratcheted</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code></p></td>
 <td><p>Ruff’s eradicate rules (ERA) are ignored by ruff check only while rules/baselines/ruff/ERA.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -449,7 +460,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code></p></td>
 <td><p>Ruff’s flake8-annotations rules (ANN) are ignored by ruff check only while rules/baselines/ruff/ANN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -458,7 +469,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code></p></td>
 <td><p>Ruff’s flake8-bandit rules (S) are ignored by ruff check only while rules/baselines/ruff/S.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -467,7 +478,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-blind-except</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-blind-except</span></code></p></td>
 <td><p>Ruff’s flake8-blind-except rules (BLE) are ignored by ruff check only while rules/baselines/ruff/BLE.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -476,7 +487,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-boolean-trap</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-boolean-trap</span></code></p></td>
 <td><p>Ruff’s flake8-boolean-trap rules (FBT) are ignored by ruff check only while rules/baselines/ruff/FBT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -485,7 +496,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bugbear</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bugbear</span></code></p></td>
 <td><p>Ruff’s flake8-bugbear rules (B) are ignored by ruff check only while rules/baselines/ruff/B.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -494,7 +505,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-builtins</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-builtins</span></code></p></td>
 <td><p>Ruff’s flake8-builtins rules (A) are ignored by ruff check only while rules/baselines/ruff/A.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -503,7 +514,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-comprehensions</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-comprehensions</span></code></p></td>
 <td><p>Ruff’s flake8-comprehensions rules (C4) are ignored by ruff check only while rules/baselines/ruff/C4.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -512,7 +523,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-datetimez</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-datetimez</span></code></p></td>
 <td><p>Ruff’s flake8-datetimez rules (DTZ) are ignored by ruff check only while rules/baselines/ruff/DTZ.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -521,7 +532,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-errmsg</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-errmsg</span></code></p></td>
 <td><p>Ruff’s flake8-errmsg rules (EM) are ignored by ruff check only while rules/baselines/ruff/EM.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -530,7 +541,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-executable</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-executable</span></code></p></td>
 <td><p>Ruff’s flake8-executable rules (EXE) are ignored by ruff check only while rules/baselines/ruff/EXE.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -539,7 +550,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-fixme</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-fixme</span></code></p></td>
 <td><p>Ruff’s flake8-fixme rules (FIX) are ignored by ruff check only while rules/baselines/ruff/FIX.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -548,7 +559,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-implicit-str-concat</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-implicit-str-concat</span></code></p></td>
 <td><p>Ruff’s flake8-implicit-str-concat rules (ISC) are ignored by ruff check only while rules/baselines/ruff/ISC.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -557,7 +568,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-import-conventions</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-import-conventions</span></code></p></td>
 <td><p>Ruff’s flake8-import-conventions rules (ICN) are ignored by ruff check only while rules/baselines/ruff/ICN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -566,7 +577,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-logging</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-logging</span></code></p></td>
 <td><p>Ruff’s flake8-logging rules (LOG) are ignored by ruff check only while rules/baselines/ruff/LOG.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -575,7 +586,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-logging-format</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-logging-format</span></code></p></td>
 <td><p>Ruff’s flake8-logging-format rules (G) are ignored by ruff check only while rules/baselines/ruff/G.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -584,7 +595,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-no-pep420</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-no-pep420</span></code></p></td>
 <td><p>Ruff’s flake8-no-pep420 rules (INP) are ignored by ruff check only while rules/baselines/ruff/INP.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -593,7 +604,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pie</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pie</span></code></p></td>
 <td><p>Ruff’s flake8-pie rules (PIE) are ignored by ruff check only while rules/baselines/ruff/PIE.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -602,7 +613,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-print</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-print</span></code></p></td>
 <td><p>Ruff’s flake8-print rules (T20) are ignored by ruff check only while rules/baselines/ruff/T20.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -611,7 +622,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pyi</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pyi</span></code></p></td>
 <td><p>Ruff’s flake8-pyi rules (PYI) are ignored by ruff check only while rules/baselines/ruff/PYI.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -620,7 +631,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pytest-style</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pytest-style</span></code></p></td>
 <td><p>Ruff’s flake8-pytest-style rules (PT) are ignored by ruff check only while rules/baselines/ruff/PT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -629,7 +640,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-return</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-return</span></code></p></td>
 <td><p>Ruff’s flake8-return rules (RET) are ignored by ruff check only while rules/baselines/ruff/RET.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -638,7 +649,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-self</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-self</span></code></p></td>
 <td><p>Ruff’s flake8-self rules (SLF) are ignored by ruff check only while rules/baselines/ruff/SLF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -647,7 +658,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-simplify</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-simplify</span></code></p></td>
 <td><p>Ruff’s flake8-simplify rules (SIM) are ignored by ruff check only while rules/baselines/ruff/SIM.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -656,7 +667,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-slots</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-slots</span></code></p></td>
 <td><p>Ruff’s flake8-slots rules (SLOT) are ignored by ruff check only while rules/baselines/ruff/SLOT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -665,7 +676,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-tidy-imports</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-tidy-imports</span></code></p></td>
 <td><p>Ruff’s flake8-tidy-imports rules (TID) are ignored by ruff check only while rules/baselines/ruff/TID.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -674,7 +685,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-todos</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-todos</span></code></p></td>
 <td><p>Ruff’s flake8-todos rules (TD) are ignored by ruff check only while rules/baselines/ruff/TD.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -683,7 +694,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-type-checking</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-type-checking</span></code></p></td>
 <td><p>Ruff’s flake8-type-checking rules (TC) are ignored by ruff check only while rules/baselines/ruff/TC.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -692,7 +703,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-unused-arguments</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-unused-arguments</span></code></p></td>
 <td><p>Ruff’s flake8-unused-arguments rules (ARG) are ignored by ruff check only while rules/baselines/ruff/ARG.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -701,7 +712,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-use-pathlib</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-use-pathlib</span></code></p></td>
 <td><p>Ruff’s flake8-use-pathlib rules (PTH) are ignored by ruff check only while rules/baselines/ruff/PTH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -710,7 +721,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flynt</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flynt</span></code></p></td>
 <td><p>Ruff’s flynt rules (FLY) are ignored by ruff check only while rules/baselines/ruff/FLY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -719,7 +730,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-mccabe</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-mccabe</span></code></p></td>
 <td><p>Ruff’s mccabe rules (C90) are ignored by ruff check only while rules/baselines/ruff/C90.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -728,7 +739,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-numpy-specific-rules</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-numpy-specific-rules</span></code></p></td>
 <td><p>Ruff’s NumPy-specific rules (NPY) are ignored by ruff check only while rules/baselines/ruff/NPY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -737,7 +748,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pandas-vet</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pandas-vet</span></code></p></td>
 <td><p>Ruff’s pandas-vet rules (PD) are ignored by ruff check only while rules/baselines/ruff/PD.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -746,7 +757,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pep8-naming</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pep8-naming</span></code></p></td>
 <td><p>Ruff’s pep8-naming rules (N) are ignored by ruff check only while rules/baselines/ruff/N.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -755,7 +766,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-perflint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-perflint</span></code></p></td>
 <td><p>Ruff’s Perflint rules (PERF) are ignored by ruff check only while rules/baselines/ruff/PERF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -764,7 +775,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code></p></td>
 <td><p>Ruff’s pycodestyle errors rules (E) are ignored by ruff check only while rules/baselines/ruff/E.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -773,7 +784,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-warnings</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-warnings</span></code></p></td>
 <td><p>Ruff’s pycodestyle warnings rules (W) are ignored by ruff check only while rules/baselines/ruff/W.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -782,7 +793,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pydocstyle</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pydocstyle</span></code></p></td>
 <td><p>Ruff’s pydocstyle rules (D) are ignored by ruff check only while rules/baselines/ruff/D.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -791,7 +802,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code></p></td>
 <td><p>Ruff’s Pyflakes rules (F) are ignored by ruff check only while rules/baselines/ruff/F.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -800,7 +811,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pygrep-hooks</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pygrep-hooks</span></code></p></td>
 <td><p>Ruff’s pygrep-hooks rules (PGH) are ignored by ruff check only while rules/baselines/ruff/PGH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -809,7 +820,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pylint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pylint</span></code></p></td>
 <td><p>Ruff’s Pylint rules (PL) are ignored by ruff check only while rules/baselines/ruff/PL.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -818,7 +829,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyupgrade</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyupgrade</span></code></p></td>
 <td><p>Ruff’s pyupgrade rules (UP) are ignored by ruff check only while rules/baselines/ruff/UP.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -827,7 +838,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-ruff-specific-rules</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-ruff-specific-rules</span></code></p></td>
 <td><p>Ruff’s Ruff-specific rules (RUF) are ignored by ruff check only while rules/baselines/ruff/RUF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -836,7 +847,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-tryceratops</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-tryceratops</span></code></p></td>
 <td><p>Ruff’s tryceratops rules (TRY) are ignored by ruff check only while rules/baselines/ruff/TRY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -845,7 +856,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baselines-tests-pass</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baselines-tests-pass</span></code></p></td>
 <td><p>The Ruff baseline check’s own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13, the standard library and the pinned Ruff.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -854,7 +865,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-format</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-format</span></code></p></td>
 <td><p>All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -863,7 +874,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-lint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-lint</span></code></p></td>
 <td><p>All Python files and Jupyter notebooks pass ruff check with Ruff 0.16.10 and every Ruff rule selected (ALL), except the ignores in pyproject.toml: COM812 and ISC001, which conflict with ruff format; D203 and D213, which conflict with the kept D211 and D212; CPY001 (copyright notices); the registered per-file exemptions; and the rule families whose findings rules/baselines/ruff/ lists, each under its own core.quality.ruff-baseline-* rule.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -872,7 +883,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.rules-tool-tests-pass</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.rules-tool-tests-pass</span></code></p></td>
 <td><p>The rules tool’s own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13 and only the standard library.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -880,6 +891,15 @@
 <td><p>CI job <code class="docutils literal notranslate"><span class="pre">rules</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code></p></td>
+<td><p>Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker’s rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists.</p></td>
+<td><p>mechanical</p></td>
+<td><p>ratcheted</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">suppressions</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-pass</span></code></p></td>
 <td><p>The country template’s tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml’s Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1.</p></td>
@@ -917,9 +937,11 @@
   j_CI_pr_yaml_Lint["CI pr.yaml:Lint"]
   r_core_quality_command_line_scripts_ruff_exemptions("core.quality.command-line-scripts-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___["ruff per-file ignore of DTZ011, S310, S311, S603, S607, T201 for scripts/**"]
+  r_core_quality_inline_suppressions_only_shrink("core.quality.inline-suppressions-only-shrink (ratcheted)")
+  e_quality_guard_noqa_comments["quality guard noqa-comments"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
   r_core_quality_ruff_baseline_eradicate("core.quality.ruff-baseline-eradicate (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
   r_core_quality_ruff_baseline_flake8_annotations("core.quality.ruff-baseline-flake8-annotations (ratcheted)")
   r_core_quality_ruff_baseline_flake8_bandit("core.quality.ruff-baseline-flake8-bandit (ratcheted)")
   r_core_quality_ruff_baseline_flake8_blind_except("core.quality.ruff-baseline-flake8-blind-except (ratcheted)")
@@ -931,11 +953,12 @@
   r_core_quality_ruff_baseline_flake8_errmsg("core.quality.ruff-baseline-flake8-errmsg (ratcheted)")
   r_core_quality_ruff_baseline_flake8_executable("core.quality.ruff-baseline-flake8-executable (ratcheted)")
   r_core_quality_ruff_baseline_flake8_fixme("core.quality.ruff-baseline-flake8-fixme (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_implicit_str_concat("core.quality.ruff-baseline-flake8-implicit-str-concat (ratcheted)")
   r_core_quality_ci_cd_scripts_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___
   e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___ --&gt; j_CI_pr_yaml_Lint
   r_core_quality_command_line_scripts_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___
   e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___ --&gt; j_CI_pr_yaml_Lint
+  r_core_quality_inline_suppressions_only_shrink --&gt; e_quality_guard_noqa_comments
+  e_quality_guard_noqa_comments --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_eradicate --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_flake8_annotations --&gt; e_quality_guard_ruff_baselines
@@ -949,13 +972,13 @@
   r_core_quality_ruff_baseline_flake8_errmsg --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_executable --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_fixme --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_implicit_str_concat --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_flake8_import_conventions("core.quality.ruff-baseline-flake8-import-conventions (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_implicit_str_concat("core.quality.ruff-baseline-flake8-implicit-str-concat (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_flake8_import_conventions("core.quality.ruff-baseline-flake8-import-conventions (ratcheted)")
   r_core_quality_ruff_baseline_flake8_logging("core.quality.ruff-baseline-flake8-logging (ratcheted)")
   r_core_quality_ruff_baseline_flake8_logging_format("core.quality.ruff-baseline-flake8-logging-format (ratcheted)")
   r_core_quality_ruff_baseline_flake8_no_pep420("core.quality.ruff-baseline-flake8-no-pep420 (ratcheted)")
@@ -969,9 +992,9 @@
   r_core_quality_ruff_baseline_flake8_slots("core.quality.ruff-baseline-flake8-slots (ratcheted)")
   r_core_quality_ruff_baseline_flake8_tidy_imports("core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)")
   r_core_quality_ruff_baseline_flake8_todos("core.quality.ruff-baseline-flake8-todos (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_type_checking("core.quality.ruff-baseline-flake8-type-checking (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_import_conventions --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_implicit_str_concat --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_flake8_import_conventions --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_logging --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_logging_format --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_no_pep420 --&gt; e_quality_guard_ruff_baselines
@@ -985,13 +1008,13 @@
   r_core_quality_ruff_baseline_flake8_slots --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_tidy_imports --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_todos --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_type_checking --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_flake8_unused_arguments("core.quality.ruff-baseline-flake8-unused-arguments (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_type_checking("core.quality.ruff-baseline-flake8-type-checking (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_flake8_unused_arguments("core.quality.ruff-baseline-flake8-unused-arguments (ratcheted)")
   r_core_quality_ruff_baseline_flake8_use_pathlib("core.quality.ruff-baseline-flake8-use-pathlib (ratcheted)")
   r_core_quality_ruff_baseline_flynt("core.quality.ruff-baseline-flynt (ratcheted)")
   r_core_quality_ruff_baseline_mccabe("core.quality.ruff-baseline-mccabe (ratcheted)")
@@ -1005,9 +1028,9 @@
   r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
   r_core_quality_ruff_baseline_pygrep_hooks("core.quality.ruff-baseline-pygrep-hooks (ratcheted)")
   r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
-  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_unused_arguments --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_type_checking --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_flake8_unused_arguments --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_use_pathlib --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flynt --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_mccabe --&gt; e_quality_guard_ruff_baselines
@@ -1021,13 +1044,13 @@
   r_core_quality_ruff_baseline_pyflakes --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pygrep_hooks --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pylint --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pyupgrade --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
+  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
   r_core_quality_ruff_baseline_tryceratops("core.quality.ruff-baseline-tryceratops (ratcheted)")
   r_core_quality_ruff_baselines_tests_pass("core.quality.ruff-baselines-tests-pass (enforced)")
   e_CI_job_rules["CI job rules"]
@@ -1037,6 +1060,8 @@
   r_core_quality_ruff_lint("core.quality.ruff-lint (enforced)")
   e_ruff_check__ALL_["ruff check (ALL)"]
   r_core_quality_rules_tool_tests_pass("core.quality.rules-tool-tests-pass (enforced)")
+  r_core_quality_suppressions_explained("core.quality.suppressions-explained (ratcheted)")
+  e_quality_guard_suppressions["quality guard suppressions"]
   r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
   e_CI_job_Test["CI job Test"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
@@ -1044,8 +1069,9 @@
   e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
   r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
-  r_core_quality_ruff_baseline_ruff_specific_rules --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pyupgrade --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_ruff_specific_rules --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_tryceratops --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baselines_tests_pass --&gt; e_CI_job_rules
   e_CI_job_rules --&gt; j_CI_pr_yaml_rules
@@ -1054,6 +1080,8 @@
   r_core_quality_ruff_lint --&gt; e_ruff_check__ALL_
   e_ruff_check__ALL_ --&gt; j_CI_pr_yaml_Lint
   r_core_quality_rules_tool_tests_pass --&gt; e_CI_job_rules
+  r_core_quality_suppressions_explained --&gt; e_quality_guard_suppressions
+  e_quality_guard_suppressions --&gt; j_CI_pr_yaml_rules
   r_core_quality_tests_pass --&gt; e_CI_job_Test
   e_CI_job_Test --&gt; j_CI_pr_yaml_Test
   r_core_quality_tests_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___

@@ -20,6 +20,7 @@ from policyengine_core.errors import SituationParsingError
 from policyengine_core.populations import Population
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation, SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import test_runner
 from policyengine_core.tools.test_runner import _get_tax_benefit_system
 from policyengine_core.variables import Variable
@@ -432,6 +433,61 @@ def test_fail_on_wrong_data(persons):
             }
         }
     }
+
+
+@pytest.fixture
+def boolean_input_system():
+    flag = type(
+        "flag",
+        (Variable,),
+        {
+            "entity": entities.Person,
+            "definition_period": periods.MONTH,
+            "value_type": bool,
+            "label": "Flag",
+        },
+    )
+    system = TaxBenefitSystem([entities.Person])
+    system.add_variable(flag)
+    return system
+
+
+@pytest.mark.parametrize("value", ["false", "False", b"false"])
+def test_situation_rejects_text_as_boolean(boolean_input_system, value):
+    with pytest.raises(SituationParsingError, match="Expected a boolean for 'flag'"):
+        SimulationBuilder().build_from_dict(
+            boolean_input_system, {"persons": {"p": {"flag": {"2024-01": value}}}}
+        )
+
+
+@pytest.mark.parametrize(
+    "array",
+    [
+        pytest.param(["false"], id="list"),
+        pytest.param([b"false"], id="bytes"),
+        pytest.param(np.array(["False"], dtype=object), id="object-array"),
+        pytest.param(
+            np.array(["false"], dtype=np.dtypes.StringDType()), id="string-dtype"
+        ),
+    ],
+)
+def test_set_input_rejects_text_as_boolean(boolean_input_system, array):
+    sim = SimulationBuilder().build_from_dict(
+        boolean_input_system, {"persons": {"p": {}}}
+    )
+    with pytest.raises(ValueError, match="Expected a boolean for 'flag'"):
+        sim.set_input("flag", "2024-01", array)
+
+
+@pytest.mark.parametrize("value", [False, True])
+def test_both_input_paths_accept_booleans(boolean_input_system, value):
+    sim = SimulationBuilder().build_from_dict(
+        boolean_input_system, {"persons": {"p": {"flag": {"2024-01": value}}}}
+    )
+    assert sim.calculate("flag", "2024-01").item() is value
+
+    sim.set_input("flag", "2024-01", [not value])
+    assert sim.calculate("flag", "2024-01").item() is (not value)
 
 
 def test_fail_on_ill_formed_expression(persons):

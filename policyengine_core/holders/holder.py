@@ -707,7 +707,21 @@ class Holder:
             return warnings.warn(warning_message, Warning)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
-        self._raise_if_input_contains_nan(numpy.asarray(array))
+        values = numpy.asarray(array)
+        if (
+            self.variable.value_type is bool
+            and values.size
+            and (
+                values.dtype.kind in ("S", "T", "U")
+                or (
+                    values.dtype.kind == "O"
+                    and any(isinstance(item, (str, bytes)) for item in values.flat)
+                )
+            )
+        ):
+            error_message = f"Expected a boolean for '{self.variable.name}'."
+            raise ValueError(error_message)
+        self._raise_if_input_contains_nan(values)
         simulation = getattr(self, "simulation", None)
         if simulation is not None:
             # On a branch, drop what may have been calculated from the value

@@ -550,6 +550,14 @@ def assert_near(
     if np.issubdtype(value.dtype, np.datetime64):
         target_value = np.array(target_value, dtype=value.dtype)
         assert_datetime_equals(value, target_value, message)
+    # Text is literal: do not evaluate it as an expression or coerce to numbers.
+    if value.dtype.kind in "OSU":
+        if value.dtype.kind == "S":
+            value = np.char.decode(value, "utf-8")
+        np.testing.assert_array_equal(
+            value, np.asarray(target_value, dtype=object), err_msg=message
+        )
+        return
     if isinstance(target_value, str):
         target_value = eval_expression(target_value)
 

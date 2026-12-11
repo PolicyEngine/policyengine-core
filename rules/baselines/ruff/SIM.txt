@@ -61,4 +61,3 @@ tests/core/tools/test_hugging_face.py: SIM117
 tests/core/tools/test_hugging_face.py: SIM117
 tests/core/tools/test_hugging_face.py: SIM117
 tests/fixtures/microsimulation_internal_calls.py: SIM105
-tests/fixtures/parameter_metadata_clones.py: SIM102

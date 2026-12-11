@@ -213,5 +213,6 @@ tests/core/test_tracing_parameter_isolation.py: B018
 tests/core/test_user_input_keys_property.py: B905
 tests/core/tools/test_runner/test_gc_pause.py: B008
 tests/core/variables/test_variables.py: B904
+tests/fixtures/parameter_metadata_clones.py: B905
 tests/fixtures/reform_holders.py: B905
 tests/fixtures/simulation_copy.py: B905

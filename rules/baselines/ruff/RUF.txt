@@ -178,5 +178,6 @@ tests/core/variables/test_variables.py: RUF012
 tests/fixtures/data_storage_dir.py: RUF013
 tests/fixtures/microsimulation_internal_calls.py: RUF012
 tests/fixtures/microsimulation_internal_calls.py: RUF012
+tests/fixtures/parameter_metadata_clones.py: RUF007
 tests/fixtures/set_input_helper_order.py: RUF005
 tests/fixtures/set_input_helper_order.py: RUF005

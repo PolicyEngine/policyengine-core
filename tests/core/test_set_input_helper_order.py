@@ -148,22 +148,54 @@ def test_divided_input_that_contradicts_the_inputs_is_refused():
     assert_reads(simulation, "flow_m", {"2013-06": MONTHLY_SHARE, "2013": YEARLY_INPUT})
 
 
-def test_divided_input_preserves_float32_remainder():
-    month_values = dict(zip(MONTHS_2013, [1e6, -1e6] + [0.0] * 9))
+@pytest.mark.parametrize(
+    "amounts, total, december",
+    [
+        ([1e6, -1e6], 0.015625, 0.015625),
+        ([2**60, -(2**60)], 0.015625, 0.015625),
+        ([2**55, -(2**55), 2**25, 1, -(2**25)], 1.0, 0.0),
+        ([-(2.0**-24), -(2.0**-100)], 1.0, 1.0 + 2.0**-23),
+    ],
+)
+def test_divided_input_preserves_float32_remainder(amounts, total, december):
+    month_values = dict.fromkeys(MONTHS_2013[:-1], 0.0)
+    month_values.update(zip(MONTHS_2013, amounts))
     simulation = SimulationBuilder().build_from_entities(
         build_system(), {"persons": {"a": {"flow_m": month_values}}}
     )
 
-    simulation.set_input("flow_m", "2013", [0.015625])
+    simulation.set_input("flow_m", "2013", [total])
 
-    months = [read(simulation, "flow_m", month).item() for month in MONTHS_2013]
-    assert months[-1] == fsum(months) == 0.015625
+    assert_reads(simulation, "flow_m", {"2013-12": [december]})
+
+
+def test_divided_input_preserves_float32_shape_and_mask():
+    simulation = build_simulation()
+    holder = simulation.get_holder("flow_m")
+    amounts = [2**60, -(2**60)] + [0] * 9
+    for month, amount in zip(MONTHS_2013, amounts):
+        holder.set_input(month, [[amount], [0]])
+    total = np.ma.array(
+        [[0.015625, -0.015625], [0.015625, 1.0]],
+        mask=[[False, False], [True, False]],
+        dtype=np.float32,
+    )
+
+    holder.set_input("2013", total)
+
+    december = holder.get_array("2013-12")
+    assert december.dtype == np.float32
+    np.testing.assert_array_equal(np.ma.getmaskarray(december), total.mask)
+    np.testing.assert_array_equal(december.compressed(), total.compressed())
+    holder.set_input("2013", total)
 
 
 @pytest.mark.parametrize(
     "amounts, total",
     [
         ([1e6, -1e6, 0.015625], 0.015625),
+        ([2**60, -(2**60), 0.015625], 0.015625),
+        ([2**55, -(2**55), 2**25, 1, -(2**25)], 1.0),
         ([504.93, 260.22, 515.44, 339.41], 1620.0),
     ],
 )
@@ -189,7 +221,11 @@ def test_divided_input_accepts_consistent_float32_total(amounts, total):
 
 @pytest.mark.parametrize(
     "amounts",
-    [[1e6, 0.015625, -1e6], [1e6, -1e6, 0.015625]],
+    [
+        [1e6, 0.015625, -1e6],
+        [1e6, -1e6, 0.015625],
+        [2**60, 0.015625, -(2**60)],
+    ],
 )
 def test_divided_input_rejects_inconsistent_float32_total(amounts):
     month_values = dict.fromkeys(MONTHS_2013, 0.0)
@@ -204,6 +240,57 @@ def test_divided_input_rejects_inconsistent_float32_total(amounts):
         simulation.set_input("flow_m", "2013", [0.0])
 
     assert [read(simulation, "flow_m", month).item() for month in MONTHS_2013] == before
+
+
+def test_divided_input_accepts_a_float32_total_after_rounding_the_last_month():
+    month_values = dict.fromkeys(MONTHS_2013[:-1], 0.0)
+    month_values["2013-01"] = 0.01
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    simulation.set_input("flow_m", "2013", [1.0])
+    expected = {"2013-12": [0.9900000095367432], "2013": [1.0]}
+    assert_reads(simulation, "flow_m", expected)
+
+    simulation.set_input("flow_m", "2013", [1.0])
+    assert_reads(simulation, "flow_m", expected)
+    all_months = {**month_values, "2013-12": expected["2013-12"][0], "2013": 1.0}
+    built = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": all_months}}}
+    )
+    assert_reads(built, "flow_m", expected)
+
+
+@pytest.mark.parametrize(
+    "month_values, total, december, rounded_total",
+    [
+        ({}, 1.5 + 2.0**-23, 0.125 + 2.0**-26, 1.5 + 2.0**-22),
+        (
+            {**dict.fromkeys(MONTHS_2013[:-1], 0.0), "2013-01": 2**60},
+            1.0,
+            -(2**60),
+            0.0,
+        ),
+    ],
+)
+def test_divided_input_accepts_retry_when_equal_shares_round_away_from_total(
+    month_values, total, december, rounded_total
+):
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    simulation.set_input("flow_m", "2013", [total])
+    assert_reads(simulation, "flow_m", {"2013-12": [december]})
+    simulation.set_input("flow_m", "2013", [rounded_total])
+    simulation._invalidate_all_caches()
+    simulation.set_input("flow_m", "2013", [total])
+
+    # With cancellation, both replacements preserve the exact sum of zero.
+    if month_values:
+        simulation.set_input("flow_m", "2013-01", [0.0])
+    simulation.set_input("flow_m", "2013-12", [0.0])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [total])
 
 
 def test_divided_input_replaces_formula_results():

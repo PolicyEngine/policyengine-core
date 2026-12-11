@@ -1,1 +1,1 @@
-Preserve small remainders and correctly validate consistent float32 totals when dividing inputs across periods by using float64 intermediate arithmetic.
+Preserve float32 remainders when dividing inputs across periods and accept repeated totals that match the stored inputs or their original allocation.

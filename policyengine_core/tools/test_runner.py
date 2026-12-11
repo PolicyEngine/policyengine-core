@@ -73,6 +73,13 @@ import weakref
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 
 
+def _inline_parameter_modifiers(overrides):
+    """Build modifiers for undated YAML overrides that apply at every period."""
+    return [
+        set_parameter(path, value, return_modifier=True) for path, value in overrides
+    ]
+
+
 def run_tests(tax_benefit_system, paths, options=None):
     """
     Runs all the YAML tests contained in a file or a directory.
@@ -209,21 +216,14 @@ class YamlItem(pytest.Item):
             unsafe_input = {}
         period = self.test.get("period")
         input = {}
-        inline_reforms = []
         parametric_reform_items = []
         for key, value in unsafe_input.items():
             if "." in key:
-                inline_reforms += [
-                    set_parameter(
-                        key,
-                        value,
-                        return_modifier=True,
-                    )
-                ]
                 parametric_reform_items.append((key, value))
             else:
                 input[key] = value
 
+        inline_reforms = _inline_parameter_modifiers(parametric_reform_items)
         if len(inline_reforms) == 0:
             inline_reform = []
         else:

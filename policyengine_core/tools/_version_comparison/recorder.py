@@ -1107,7 +1107,7 @@ def _output_variables(output, system):
 def _test_system(baseline, test: dict, systems: dict):
     """The system core's YAML runner builds for a test: its named reforms,
     then its inline parameter values (dotted input keys), then extensions."""
-    from policyengine_core.reforms import Reform, set_parameter
+    from policyengine_core.reforms import Reform
 
     inline = [
         (key, value) for key, value in (test.get("input") or {}).items() if "." in key
@@ -1124,10 +1124,18 @@ def _test_system(baseline, test: dict, systems: dict):
         system = system.apply_reform(reform_path)
         system._parameters_at_instant_cache = {}
     if inline:
-        modifiers = [
-            set_parameter(path, value, return_modifier=True, period="year:2000:40")
-            for path, value in inline
-        ]
+        try:
+            from policyengine_core.tools.test_runner import _inline_parameter_modifiers
+        except ImportError:
+            # Older Core releases restrict inline overrides to 2000–2039.
+            from policyengine_core.reforms import set_parameter
+
+            modifiers = [
+                set_parameter(path, value, return_modifier=True, period="year:2000:40")
+                for path, value in inline
+            ]
+        else:
+            modifiers = _inline_parameter_modifiers(inline)
 
         class InlineReform(Reform):
             def apply(self):

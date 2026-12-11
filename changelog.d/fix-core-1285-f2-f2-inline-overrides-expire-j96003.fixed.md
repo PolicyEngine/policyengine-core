@@ -1,1 +1,1 @@
-Apply inline YAML test parameter overrides at all calculation periods instead of restricting them to 2000–2039.
+Apply inline YAML test parameter overrides in all periods and have version comparisons follow each installed Core release’s YAML override behavior.

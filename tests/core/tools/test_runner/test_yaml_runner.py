@@ -389,6 +389,49 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
     assert len(collected) == 2
 
 
+@pytest.mark.parametrize(
+    "inputs, outputs, matches",
+    [
+        ("{postal_code: '00001'}", "{postal_code: '1'}", False),
+        ("{postal_code: '00001'}", "{postal_code: '00001'}", True),
+        ("{postal_code: 'ABC12'}", "{postal_code: 'ABC12'}", True),
+        ("{postal_code: 'def'}", "{postal_code: 'def'}", True),
+        (
+            "{person_household_role: [parent, child]}",
+            "{person_household_role: [parent, child]}",
+            True,
+        ),
+        (
+            "{person_household_role: [parent, child]}",
+            "{person_household_role: [parent, visitor]}",
+            False,
+        ),
+        ("{salary: 6}", "{salary: '2*3'}", True),
+    ],
+)
+def test_yaml_runner_text_comparison(
+    tmp_path, request, tax_benefit_system, inputs, outputs, matches
+):
+    yaml_path = tmp_path / "text.yaml"
+    yaml_path.write_text(
+        f"period: 2017-01\ninput: {inputs}\noutput: {outputs}\n",
+        encoding="utf-8",
+    )
+    yaml_file = YamlFile.from_parent(
+        request.session,
+        path=yaml_path,
+        tax_benefit_system=tax_benefit_system,
+        options={},
+    )
+    (item,) = yaml_file.collect()
+
+    if matches:
+        item.runtest()
+    else:
+        with pytest.raises(AssertionError, match="Arrays are not equal"):
+            item.runtest()
+
+
 def clean_performance_files(paths: List[str]):
     for path in paths:
         if os.path.isfile(path):

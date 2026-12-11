@@ -270,20 +270,18 @@ def test_unchanged_reform_reuses_every_key():
     assert classification.reusable == frozenset(record.keys)
 
 
-def test_update_to_the_same_value_changes_no_path():
-    # The rate has been 0.15 since 2015; setting it again from 2020 adds a
-    # dated entry with the same value.
-    reform_system = CountryTaxBenefitSystem(
-        reform=Reform.from_dict({INCOME_TAX_RATE: {"2020-01-01": 0.15}})
-    )
-    changes = compare_parameter_trees(
-        reform_system.parameters, CountryTaxBenefitSystem().parameters
-    )
-    assert changes == ParameterChanges()
-
-
 def test_value_change_at_any_date():
     current_law = CountryTaxBenefitSystem()
+    # The rate has been 0.15 since 2015; setting it again from 2020 adds a
+    # dated entry with the same value, which changes no value at any date.
+    same_value = CountryTaxBenefitSystem(
+        reform=Reform.from_dict({INCOME_TAX_RATE: {"2020-01-01": 0.15}})
+    )
+    assert (
+        compare_parameter_trees(same_value.parameters, current_law.parameters)
+        == ParameterChanges()
+    )
+
     for dated_values in (
         {"2010-01-01.2010-12-31": 0.5},
         {"2040-01-01": 0.3},

@@ -207,8 +207,11 @@ section still names it fails the guard on every pull request.
 - If an error shows a real bug, first write a test that demonstrates it, then
   fix it.
 - Suppressing an error is a decision for a person, as adding an entry to the
-  list is: the comment hides the error without fixing it, and the registry's
-  rules on inline suppressions, if it has any (see the Rules section of
-  `AGENTS.md`), may not allow another. If suppressing is the only way, stop and
-  report it, as above. A suppression names the rule and gives the reason on
-  the same line: `# pyright: ignore[reportAttributeAccessIssue]  # <reason>`.
+  list is: the comment hides the error without fixing it. Two registry rules
+  cover it. `core.quality.inline-suppressions-only-shrink` counts every
+  `type: ignore` and `pyright: ignore` comment with the repository's other
+  suppressions, and the total may not grow, so a new one is allowed only in
+  place of one removed. `core.quality.suppressions-explained` requires each to
+  name the rule in brackets and give a reason after it:
+  `# pyright: ignore[reportAttributeAccessIssue]  # <reason>`. If suppressing
+  is the only way, stop and report it, as above.

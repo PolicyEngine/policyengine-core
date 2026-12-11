@@ -330,6 +330,87 @@ class seed_writes_in_place(Variable):
         return values * 1
 
 
+# Formulas that do more than return a value: they set inputs, on their own
+# simulation or on a branch, that other formulas may read.
+
+
+class seed_set_by_a_formula(Variable):
+    label = "A value a formula sets as an input; zero when calculated"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person.filled_array(0.0)
+
+
+class seed_sets_an_input(Variable):
+    label = "The month's contribution, setting two more than it as an input"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        contribution = person("social_security_contribution", period)
+        person.simulation.set_input("seed_set_by_a_formula", period, contribution + 2)
+        return contribution
+
+
+class seed_reads_the_set_input(Variable):
+    label = "The month's income tax plus the input a formula set"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("income_tax", period) + person("seed_set_by_a_formula", period)
+
+
+class seed_makes_a_shared_branch(Variable):
+    label = "The month's contribution, doubling the salary on a branch others read"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        branch = person.simulation.get_branch("seed_shared")
+        branch.set_input("salary", period, person("salary", period) * 2)
+        return person("social_security_contribution", period)
+
+
+class seed_reads_the_shared_branch(Variable):
+    label = "The month's income tax on a branch another formula set inputs on"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        branch = person.simulation.get_branch("seed_shared")
+        return branch.calculate("income_tax", period)
+
+
+class seed_private_branch(Variable):
+    label = "The month's contribution with the salary doubled, on a branch only this formula uses"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        branch = person.simulation.get_branch("seed_private")
+        branch.set_input("salary", period, person("salary", period) * 2)
+        return branch.calculate("social_security_contribution", period)
+
+
+class seed_spiral(Variable):
+    label = "The month's income tax plus the previous month's value of this variable"
+    value_type = float
+    entity = Person
+    definition_period = MONTH
+
+    def formula(person, period, parameters):
+        return person("income_tax", period) + person("seed_spiral", period.last_month)
+
+
 SEED_VARIABLES = (
     seed_contribution_doubled,
     seed_contribution_tripled,
@@ -354,6 +435,13 @@ SEED_VARIABLES = (
     seed_prerequisite_output,
     seed_person_position,
     seed_writes_in_place,
+    seed_set_by_a_formula,
+    seed_sets_an_input,
+    seed_reads_the_set_input,
+    seed_makes_a_shared_branch,
+    seed_reads_the_shared_branch,
+    seed_private_branch,
+    seed_spiral,
 )
 
 OUTPUTS = (
@@ -466,13 +554,20 @@ def _assert_identical(actual, expected, label=""):
 def _with_key_record(recorded, key, **changes):
     """``recorded`` with ``changes`` made to the record of ``key`` (records are
     frozen, so a new record and new seeds)."""
+    return _with_key_records(recorded, {key: changes})
+
+
+def _with_key_records(recorded, changes_by_key, **record_changes):
+    """``recorded`` with the changes in ``changes_by_key`` made to each key's
+    record, and ``record_changes`` to the dependency record itself."""
     seeds_module = _seeds_module()
     record = recorded.record
     keys = dict(record.keys)
-    keys[key] = dataclasses.replace(keys[key], **changes)
+    for key, changes in changes_by_key.items():
+        keys[key] = dataclasses.replace(keys[key], **changes)
     return seeds_module.Seeds(
         recorded.arrays,
-        dataclasses.replace(record, keys=keys),
+        dataclasses.replace(record, keys=keys, **record_changes),
         entity_ids=recorded.entity_ids,
         memberships=recorded.memberships,
         parameter_tree_digest=recorded.parameter_tree_digest,
@@ -1077,3 +1172,205 @@ def test_export_leaves_out_strings_holding_nul(tmp_path, caplog):
     assert _key("seed_contribution_code", YEAR_PERIOD) not in seeds.arrays
     assert "seed_contribution_code" in caplog.text
     seeds.save(tmp_path / "seeds.h5")
+
+
+# Found in review round 2.
+
+SIDE_EFFECTS = ("input_on_its_own_simulation", "inputs_on_a_shared_branch")
+
+
+def _seeds_with_side_effects(side_effect):
+    """Seeds of a run in which one formula, which the reform cannot change,
+    sets an input another formula reads: on its own simulation, or on a
+    branch another formula calculates on. The record says so as the
+    dependency recorder does: an input a formula set read what the formula
+    had read, and the formula's own key; an input set on a branch is listed
+    in the formula's ``branch_inputs``."""
+    if side_effect == "input_on_its_own_simulation":
+        outputs = (
+            ("seed_sets_an_input", MONTH_PERIOD),
+            ("seed_reads_the_set_input", MONTH_PERIOD),
+        )
+        recorded, _ = _recorded(outputs=outputs)
+        setter = _key("seed_sets_an_input", MONTH_PERIOD)
+        changes = {
+            _key("seed_set_by_a_formula", MONTH_PERIOD): {
+                "is_input": True,
+                "reads": (_key("social_security_contribution", MONTH_PERIOD), setter),
+            }
+        }
+    else:
+        outputs = (
+            ("seed_makes_a_shared_branch", MONTH_PERIOD),
+            ("seed_reads_the_shared_branch", MONTH_PERIOD),
+        )
+        recorded, _ = _recorded(outputs=outputs)
+        setter = _key("seed_makes_a_shared_branch", MONTH_PERIOD)
+        branch_salary = _key("salary", MONTH_PERIOD, ("default", "seed_shared"))
+        changes = {
+            setter: {"branch_inputs": (branch_salary,)},
+            branch_salary: {
+                "is_input": True,
+                "reads": (_key("salary", MONTH_PERIOD), setter),
+            },
+        }
+    return _with_key_records(recorded, changes), outputs, setter
+
+
+@pytest.mark.parametrize("side_effect", SIDE_EFFECTS)
+def test_a_formula_whose_inputs_other_formulas_read_is_calculated(side_effect):
+    seeds, outputs, setter = _seeds_with_side_effects(side_effect)
+    seeded, outcome = _seeded(seeds)
+    assert outcome.used
+    with seeded.count_calculations() as counts:
+        seeded_values = [
+            seeded.calculate(variable, period) for variable, period in outputs
+        ]
+    full = _simulation()
+    for (variable, period), actual in zip(outputs, seeded_values):
+        _assert_identical(actual, full.calculate(variable, period), variable)
+    assert _formula_runs(counts, setter.variable) >= 1
+
+
+def test_a_formula_that_replaced_a_shared_branch_system_is_calculated():
+    record_module = _record_module()
+    outputs = (
+        ("seed_makes_a_shared_branch", MONTH_PERIOD),
+        ("seed_reads_the_shared_branch", MONTH_PERIOD),
+    )
+    recorded, _ = _recorded(outputs=outputs)
+    setter = _key("seed_makes_a_shared_branch", MONTH_PERIOD)
+    # The record says the formula replaced the branch's tax-benefit system;
+    # the inputs it set are what the other formula's values differ by.
+    seeds = _with_key_records(
+        recorded,
+        {},
+        system_changes={
+            ("default", "seed_shared"): record_module.SystemChange(changed_by=(setter,))
+        },
+    )
+    seeded, _ = _seeded(seeds)
+    with seeded.count_calculations() as counts:
+        seeded_values = [
+            seeded.calculate(variable, period) for variable, period in outputs
+        ]
+    full = _simulation()
+    for (variable, period), actual in zip(outputs, seeded_values):
+        _assert_identical(actual, full.calculate(variable, period), variable)
+    assert _formula_runs(counts, "seed_makes_a_shared_branch") == 1
+
+
+def test_a_formula_with_a_branch_only_it_uses_is_seeded():
+    """Passes before the change too: it checks that the rule above leaves a
+    formula seeded when nothing else reads the branch it sets inputs on."""
+    recorded, _ = _recorded(outputs=(("seed_private_branch", MONTH_PERIOD),))
+    setter = _key("seed_private_branch", MONTH_PERIOD)
+    branch_salary = _key("salary", MONTH_PERIOD, ("default", "seed_private"))
+    seeds = _with_key_records(
+        recorded,
+        {
+            setter: {"branch_inputs": (branch_salary,)},
+            branch_salary: {
+                "is_input": True,
+                "reads": (_key("salary", MONTH_PERIOD), setter),
+            },
+        },
+    )
+    seeded, _ = _seeded(seeds)
+    with seeded.count_calculations() as counts:
+        value = seeded.calculate("seed_private_branch", MONTH_PERIOD)
+    assert _formula_runs(counts, "seed_private_branch") == 0
+    _assert_identical(
+        value, _simulation().calculate("seed_private_branch", MONTH_PERIOD)
+    )
+
+
+@pytest.mark.parametrize("where", ["on_a_branch", "after_seeding_stopped"])
+def test_a_prerequisite_a_seed_read_counts_as_requested(where):
+    seeds, _ = _recorded()
+
+    def calculate_requiring_the_prerequisite(simulation):
+        simulation.calculate("seed_reads_prerequisite", MONTH_PERIOD)
+        if where == "on_a_branch":
+            target = simulation.get_branch("seed_other")
+        else:
+            # An input the caller sets on the root stops the seeding.
+            simulation.set_input("rent", MONTH_PERIOD, [1.0, 1.0])
+            target = simulation
+        return target.calculate("seed_requires_prerequisite", MONTH_PERIOD)
+
+    seeded, _ = _seeded(seeds)
+    try:
+        value = calculate_requiring_the_prerequisite(seeded)
+    except ValueError as error:
+        pytest.fail(f"The seeded run raised where a full run does not: {error}")
+    _assert_identical(value, calculate_requiring_the_prerequisite(_simulation()))
+
+
+def _raised_contribution_rates(parameters):
+    for bracket in parameters.taxes.social_security_contribution.brackets:
+        bracket.rate.update(period=f"year:{YEAR_PERIOD}:1", value=0.5)
+    return parameters
+
+
+class RaiseContributionRates(Reform):
+    def apply(self):
+        self.modify_parameters(_raised_contribution_rates)
+
+
+def _also_on_branches_with_systems_of_their_own(baseline):
+    baseline.get_branch("seed_own_system", clone_system=True).calculate(
+        "seed_contribution_tripled", MONTH_PERIOD
+    )
+    reformed = baseline.get_branch("seed_reformed", clone_system=True)
+    reformed.get_branch("seed_inner").calculate(
+        "seed_contribution_tripled", MONTH_PERIOD
+    )
+
+
+@pytest.mark.parametrize(
+    "change", ["tree_replaced", "branch_system_updated", "branch_reformed"]
+)
+def test_parameter_changes_after_attaching_stop_seeds(change):
+    seeds, _ = _recorded(also=_also_on_branches_with_systems_of_their_own)
+
+    def calculate_after_the_change(simulation):
+        if change == "tree_replaced":
+            system = simulation.tax_benefit_system
+            system.parameters = _raised_contribution_rates(system.parameters.clone())
+            return simulation.calculate("seed_contribution_doubled", MONTH_PERIOD)
+        if change == "branch_system_updated":
+            branch = simulation.get_branch("seed_own_system", clone_system=True)
+            _raised_contribution_rates(branch.tax_benefit_system.parameters)
+            branch.drop_computed_arrays()
+            return branch.calculate("seed_contribution_tripled", MONTH_PERIOD)
+        reformed = simulation.get_branch("seed_reformed", clone_system=True)
+        inner = reformed.get_branch("seed_inner")
+        reformed.apply_reform(RaiseContributionRates)
+        return inner.calculate("seed_contribution_tripled", MONTH_PERIOD)
+
+    seeded, _ = _seeded(seeds)
+    _assert_identical(
+        calculate_after_the_change(seeded), calculate_after_the_change(_simulation())
+    )
+
+
+def test_a_spiral_in_a_seeded_run_does_not_stop_seeding(caplog):
+    seeds, _ = _recorded(
+        outputs=(
+            ("seed_spiral", MONTH_PERIOD),
+            ("seed_contribution_doubled", MONTH_PERIOD),
+        )
+    )
+    seeded, _ = _seeded(seeds)
+    with caplog.at_level("WARNING", logger=SEEDS_LOGGER):
+        with seeded.count_calculations() as counts:
+            spiral = seeded.calculate("seed_spiral", MONTH_PERIOD)
+            doubled = seeded.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    assert "Stopped storing" not in caplog.text
+    assert _formula_runs(counts, "seed_contribution_doubled") == 0
+    full = _simulation()
+    _assert_identical(spiral, full.calculate("seed_spiral", MONTH_PERIOD))
+    _assert_identical(
+        doubled, full.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    )

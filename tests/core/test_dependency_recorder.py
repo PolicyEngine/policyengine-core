@@ -35,6 +35,7 @@ from policyengine_core.variables import QuantityType, Variable
 
 YEAR = "2022"
 JANUARY = "2022-01"
+FEBRUARY = "2022-02"
 ROOT = ("default",)
 
 SITUATION = {
@@ -605,6 +606,50 @@ def test_calculation_in_a_simulation_another_recorder_records_is_flagged():
         with _recording(simulation) as recorder:
             simulation.calculate("from_other", JANUARY)
     assert _record_of(recorder, ROOT, "from_other", JANUARY).created_simulation
+
+
+def test_result_another_simulation_already_calculated_is_flagged():
+    """A formula that reads a result an unrecorded simulation already
+    calculated (served without calculating again, before the block or
+    during it, alone or through ``calculate_add``) used a simulation its
+    recorder does not record."""
+    other = _simulation()
+    other.calculate("income_tax", JANUARY)
+
+    def first_reader(person, period, parameters):
+        return other.calculate("income_tax", period)
+
+    def reads_before_block(person, period, parameters):
+        return other.calculate("income_tax", JANUARY)
+
+    def second_reader(person, period, parameters):
+        return other.calculate("income_tax", period)
+
+    def adds_over_months(person, period, parameters):
+        return other.calculate_add("income_tax", JANUARY)
+
+    system = _system_with(
+        _person_variable("first_reader", first_reader),
+        _person_variable("reads_before_block", reads_before_block),
+        _person_variable("second_reader", second_reader),
+        _person_variable("adds_over_months", adds_over_months),
+    )
+    simulation = _simulation(system)
+    with _recording(simulation) as recorder:
+        simulation.calculate("reads_before_block", JANUARY)
+        simulation.calculate("first_reader", FEBRUARY)
+        simulation.calculate("second_reader", FEBRUARY)
+        simulation.calculate("adds_over_months", JANUARY)
+    flagged = {
+        name: _record_of(recorder, ROOT, name, period).created_simulation
+        for name, period in [
+            ("reads_before_block", JANUARY),
+            ("first_reader", FEBRUARY),
+            ("second_reader", FEBRUARY),
+            ("adds_over_months", JANUARY),
+        ]
+    }
+    assert flagged == dict.fromkeys(flagged, True)
 
 
 def test_stored_value_read_recorded_and_order_only_marker():

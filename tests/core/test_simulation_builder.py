@@ -20,6 +20,7 @@ from policyengine_core.errors import SituationParsingError
 from policyengine_core.populations import Population
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation, SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import test_runner
 from policyengine_core.tools.test_runner import _get_tax_benefit_system
 from policyengine_core.variables import Variable
@@ -452,6 +453,32 @@ def test_fail_on_ill_formed_expression(persons):
             }
         }
     }
+
+
+@pytest.mark.parametrize("amount_type", [int, float])
+@pytest.mark.parametrize("expression", ["1/0", "2**64"])
+def test_situation_reports_arithmetic_errors_in_numeric_expressions(
+    amount_type, expression
+):
+    class Amount(Variable):
+        entity = entities.Person
+        definition_period = periods.MONTH
+        value_type = amount_type
+        label = "Amount"
+
+    system = TaxBenefitSystem([entities.Person])
+    system.add_variable(Amount)
+    month = "2024-01"
+    simulation = SimulationBuilder().build_from_dict(
+        system, {"persons": {"Alicia": {"Amount": {month: "1+1"}}}}
+    )
+    assert simulation.calculate("Amount", month).item() == 2
+
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(
+            system, {"persons": {"Alicia": {"Amount": {month: expression}}}}
+        )
+    assert expression in error.value.error["persons"]["Alicia"]["Amount"][month]
 
 
 def test_fail_on_integer_overflow(persons, int_variable):

@@ -760,7 +760,7 @@ class Variable:
         if self.value_type in (float, int) and isinstance(value, str):
             try:
                 value = tools.eval_expression(value)
-            except SyntaxError:
+            except (SyntaxError, ArithmeticError):
                 raise ValueError(
                     f"I couldn't understand '{value}' as a value for '{self.name}'"
                 )

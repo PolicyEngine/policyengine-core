@@ -1,0 +1,1 @@
+- Report arithmetic errors in numeric expressions as situation parsing errors with the input's location.

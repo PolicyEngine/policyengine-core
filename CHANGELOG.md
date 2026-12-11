@@ -1,3 +1,17 @@
+## [3.49.1] - 2026-12-11
+
+### Changed
+
+- Run `ruff check` in PR CI with every Ruff rule selected, API v1's ignores and test exemptions, and Ruff pinned to 0.16.10. The rule families core doesn't meet yet are listed under `rules/baselines/ruff/`, one file per family, each with a ratcheted rule in `rules/registry.toml`, and the `ruff-baselines` quality guard (`python -m scripts.ruff_baselines`) fails on a finding a file doesn't list or a listed finding that is gone, so each family's findings can only fall. Ruff's safe fixes are applied across the package and tests, with no change to calculated values.
+
+
+## [3.49.0] - 2026-12-11
+
+### Added
+
+- Add `classify_keys()` and `compare_parameter_trees()` in `policyengine_core.simulations.reform_matching`, which work out which values recorded in a baseline run a reform run may reuse, and the `TaxBenefitSystem.structural_reform_report()` hook through which a country package reports its structural reforms.
+
+
 ## [3.48.2] - 2026-12-11
 
 ### Changed

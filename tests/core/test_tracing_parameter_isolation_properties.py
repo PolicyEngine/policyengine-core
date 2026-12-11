@@ -47,7 +47,7 @@ def _period(variable_name, month):
     return month[:4] if variable.definition_period == "year" else month
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _expected(variable_name, period):
     """Value and parameter reads of the calculation on fresh systems."""
     value = build_simulation(CountryTaxBenefitSystem()).calculate(variable_name, period)

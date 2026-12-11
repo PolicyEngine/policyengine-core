@@ -6,7 +6,7 @@ independent of the original. These pass on the current implementation and
 guard the behaviour a later fix must keep.
 """
 
-import policyengine_core.country_template as country_template
+from policyengine_core import country_template
 from policyengine_core.enums import Enum
 from policyengine_core.model_api import Reform, Variable
 from policyengine_core.periods import MONTH

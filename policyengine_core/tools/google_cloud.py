@@ -5,8 +5,7 @@ from pathlib import Path
 
 
 def parse_gs_url(url: str) -> tuple[str, str, str | None]:
-    """
-    Parse a Google Cloud Storage URL into components.
+    """Parse a Google Cloud Storage URL into components.
 
     Args:
         url: URL in format gs://bucket/path/to/file[@version]
@@ -14,6 +13,7 @@ def parse_gs_url(url: str) -> tuple[str, str, str | None]:
     Returns:
         Tuple of (bucket, file_path, version)
         version is None if not specified
+
     """
     if not url.startswith("gs://"):
         raise ValueError(
@@ -47,8 +47,7 @@ def download_gcs_file(
     version: str = None,
     local_path: str = None,
 ):
-    """
-    Download a file from Google Cloud Storage.
+    """Download a file from Google Cloud Storage.
 
     Args:
         bucket: The GCS bucket name.
@@ -58,10 +57,11 @@ def download_gcs_file(
 
     Returns:
         The local path where the file was saved.
+
     """
     try:
-        from google.cloud import storage
         import google.auth
+        from google.cloud import storage
     except ImportError:
         raise ImportError(
             "google-cloud-storage is required for gs:// URLs. "
@@ -93,18 +93,18 @@ def upload_gcs_file(
     local_path: str,
     version_metadata: str = None,
 ):
-    """
-    Upload a file to Google Cloud Storage.
+    """Upload a file to Google Cloud Storage.
 
     Args:
         bucket: The GCS bucket name.
         file_path: The path to upload to within the bucket.
         local_path: The local path of the file to upload.
         version_metadata: Optional version string to store in blob metadata.
+
     """
     try:
-        from google.cloud import storage
         import google.auth
+        from google.cloud import storage
     except ImportError:
         raise ImportError(
             "google-cloud-storage is required for gs:// URLs. "
@@ -127,11 +127,11 @@ def upload_gcs_file(
 
 
 def _get_gcs_credentials():
-    """
-    Get GCS credentials, prompting for service account key path if needed.
+    """Get GCS credentials, prompting for service account key path if needed.
 
     Returns:
         Tuple of (credentials, project_id)
+
     """
     try:
         import google.auth

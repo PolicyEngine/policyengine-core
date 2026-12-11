@@ -1,0 +1,20 @@
+# Ruff's flake8-builtins findings (A) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/commons/formulas.py: A002
+policyengine_core/populations/population.py: A002
+policyengine_core/simulations/helpers.py: A002
+policyengine_core/simulations/individual_sim.py: A002
+policyengine_core/simulations/individual_sim.py: A002
+policyengine_core/simulations/simulation_builder.py: A001
+policyengine_core/tools/test_runner.py: A001
+policyengine_core/tracers/variable_graph.py: A001
+policyengine_core/tracers/variable_graph.py: A002
+policyengine_core/tracers/variable_graph.py: A002
+policyengine_core/variables/defined_for.py: A002
+policyengine_core/variables/helpers.py: A002
+tests/core/test_opt_out_cache.py: A001
+tests/core/test_parameter_security.py: A006
+tests/core/test_parameter_security.py: A006

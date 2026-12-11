@@ -1,5 +1,4 @@
-"""
-This file defines variables for the modelled legislation.
+"""This file defines variables for the modelled legislation.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -37,8 +36,7 @@ class age(Variable):
     label = "Person's age (in years)"
 
     def formula(person, period, _parameters):
-        """
-        Person's age (in years).
+        """Person's age (in years).
 
         A person's age is computed according to its birth date.
         """

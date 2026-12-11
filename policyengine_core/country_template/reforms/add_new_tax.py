@@ -1,5 +1,4 @@
-"""
-This file defines a reform.
+"""This file defines a reform.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system to carry out experiments.
 
@@ -32,8 +31,7 @@ class new_tax(Variable):
     reference = "https://law.gov.example/new_tax"  # Always use the most official source
 
     def formula(person, period, _parameters):
-        """
-        New tax reform.
+        """New tax reform.
 
         Our reform adds a new variable `new_tax` that is calculated based on
         the current `income_tax`, if the person has a car.
@@ -46,8 +44,7 @@ class new_tax(Variable):
 
 class add_new_tax(Reform):
     def apply(self):
-        """
-        Apply reform.
+        """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax
         and benefit system from the reference one.

@@ -15,8 +15,12 @@ import time
 
 import pytest
 
-from policyengine_core import StepTiming, StepTimings, record_step_timings
-from policyengine_core import _step_timings
+from policyengine_core import (
+    StepTiming,
+    StepTimings,
+    _step_timings,
+    record_step_timings,
+)
 from policyengine_core.country_template import (
     COUNTRY_DIR,
     CountryTaxBenefitSystem,
@@ -528,7 +532,7 @@ def test_an_interrupt_while_counting_still_ends_the_counted_step(system, monkeyp
     def count_parameter_tree_interrupted_once(root):
         counted_roots.append(root)
         if len(counted_roots) == 1:
-            raise CountingInterrupted()
+            raise CountingInterrupted
         return count_parameter_tree(root)
 
     monkeypatch.setattr(

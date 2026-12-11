@@ -15,18 +15,16 @@ def contains_nan(vector):
         vector.dtype, numpy.void
     ):
         return any([contains_nan(vector[name]) for name in vector.dtype.names])
-    else:
-        return numpy.isnan(vector).any()
+    return numpy.isnan(vector).any()
 
 
 def load_parameter_file(file_path, name=""):
-    """
-    Load parameters from a YAML file (or a directory containing YAML files).
+    """Load parameters from a YAML file (or a directory containing YAML files).
 
     :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or :class:`.Parameter`.
     """
     if not os.path.exists(file_path):
-        raise ValueError("{} does not exist".format(file_path))
+        raise ValueError(f"{file_path} does not exist")
     if os.path.isdir(file_path):
         return parameters.ParameterNode(name, directory_path=file_path)
     data = _load_yaml_file(file_path)
@@ -37,13 +35,13 @@ def _compose_name(path, child_name=None, item_name=None):
     if not path:
         return child_name
     if child_name is not None:
-        return "{}.{}".format(path, child_name)
+        return f"{path}.{child_name}"
     if item_name is not None:
-        return "{}[{}]".format(path, item_name)
+        return f"{path}[{item_name}]"
 
 
 def _load_yaml_file(file_path):
-    with open(file_path, "r", encoding="utf-8") as f:
+    with open(file_path, encoding="utf-8") as f:
         try:
             return config.yaml.load(f, Loader=config.Loader)
         except (
@@ -68,14 +66,13 @@ def _load_yaml_file(file_path):
 def _parse_child(child_name, child, child_path):
     if "values" in child:
         return parameters.Parameter(child_name, child, child_path)
-    elif "brackets" in child:
+    if "brackets" in child:
         return parameters.ParameterScale(child_name, child, child_path)
-    elif isinstance(child, dict) and all(
+    if isinstance(child, dict) and all(
         [periods.INSTANT_PATTERN.match(str(key)) for key in child.keys()]
     ):
         return parameters.Parameter(child_name, child, child_path)
-    else:
-        return parameters.ParameterNode(child_name, data=child, file_path=child_path)
+    return parameters.ParameterNode(child_name, data=child, file_path=child_path)
 
 
 def _validate_parameter(parameter, data, data_type=None, allowed_keys=None):
@@ -86,7 +83,7 @@ def _validate_parameter(parameter, data, data_type=None, allowed_keys=None):
 
     if data_type is not None and not isinstance(data, data_type):
         raise ParameterParsingError(
-            "'{}' must be of type {}.".format(parameter.name, type_map[data_type]),
+            f"'{parameter.name}' must be of type {type_map[data_type]}.",
             parameter.file_path,
         )
 
@@ -104,9 +101,9 @@ def _validate_uprating_rounding_metadata(parameter, metadata):
         return
 
     raise ParameterParsingError(
-        "Invalid uprating metadata for '{}': `rounding` must be nested inside "
+        f"Invalid uprating metadata for '{parameter.name}': `rounding` must be nested inside "
         "`uprating`; placing both keys at the same level causes the rounding "
-        "rule to be ignored.".format(parameter.name),
+        "rule to be ignored.",
         parameter.file_path,
     )
 
@@ -130,9 +127,9 @@ def _warn_on_unknown_keys(parameter, data, allowed_keys):
     ]
     for key in unknown_keys:
         location = (
-            "'{}'".format(parameter.file_path)
+            f"'{parameter.file_path}'"
             if parameter.file_path is not None
-            else "parameter '{}'".format(parameter.name)
+            else f"parameter '{parameter.name}'"
         )
         hint = ""
         if key == "uprating":

@@ -1,6 +1,8 @@
 import copy
 import operator
 import typing
+from collections import Counter
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any, List
 
 import dpath.util
@@ -14,6 +16,8 @@ from policyengine_core.errors import (
     SituationParsingError,
     VariableNotFoundError,
 )
+from policyengine_core.holders import set_input_divide_by_period
+from policyengine_core.holders.helpers import get_stored_input
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
@@ -131,6 +135,230 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
 from datetime import datetime
 
 
+def _divided_subperiods(period, unit):
+    # Match the divide helper's start-anchored buckets, including when a shorter
+    # input to a yearly variable occupies one whole yearly bucket.
+    end = period.start.offset(period.size, period.unit)
+    subperiod = period.start.period(unit)
+    while subperiod.start < end:
+        # Monthly and yearly storage keys ignore the day of the start.
+        yield periods.instant((subperiod.start.year, subperiod.start.month, 1)).period(
+            unit
+        )
+        subperiod = subperiod.offset(1)
+
+
+def _joint_divided_amounts(variable, windows, totals):
+    """Allocate overlapping totals over a connected run of elementary periods."""
+    integer = np.issubdtype(totals.dtype, np.integer)
+    if not np.isfinite(totals).all():
+        raise ValueError(
+            f"Inconsistent input: non-finite overlapping totals for {variable}."
+        )
+    # Keep cumulative differences exact even when a small total follows a much
+    # larger one. Round only when allocating amounts to the stored periods.
+    exact_totals = totals.astype(object)
+    if not integer:
+        exact_totals = np.vectorize(Fraction, otypes=[object])(exact_totals)
+    boundaries = sorted({edge for window in windows for edge in window})
+    positions = {boundary: index for index, boundary in enumerate(boundaries)}
+    neighbours = [[] for _ in boundaries]
+    parents = list(range(len(boundaries)))
+
+    def root(index):
+        while index != parents[index]:
+            index = parents[index]
+        return index
+
+    # Prefer the narrower totals when a redundant, wider total may have been
+    # rounded. Keep only the independent differences for the traversal.
+    redundant = []
+    for (start, end), total in sorted(
+        zip(windows, exact_totals), key=lambda item: item[0][1] - item[0][0]
+    ):
+        left, right = positions[start], positions[end]
+        first_root, second_root = root(left), root(right)
+        if first_root == second_root:
+            redundant.append((left, right, total))
+        else:
+            parents[second_root] = first_root
+            neighbours[left].append((right, total))
+            neighbours[right].append((left, -total))
+
+    # Each total fixes a difference of cumulative amounts at two boundaries.
+    # Within each connected component, all amounts share one free offset.
+    components = [-1] * len(boundaries)
+    amounts = np.zeros((len(boundaries), totals.shape[1]), dtype=object)
+    component_count = 0
+    tolerance = 0 if integer else np.finfo(totals.dtype).eps
+    for first in range(len(boundaries)):
+        if components[first] != -1:
+            continue
+        components[first] = component_count
+        pending = [first]
+        while pending:
+            left = pending.pop()
+            for right, total in neighbours[left]:
+                if components[right] == -1:
+                    components[right] = component_count
+                    amounts[right] = amounts[left] + total
+                    pending.append(right)
+        component_count += 1
+    for left, right, total in redundant:
+        difference = amounts[right] - amounts[left] - total
+        if np.any(
+            np.abs(difference).astype(np.float64)
+            > tolerance * np.abs(total).astype(np.float64)
+        ):
+            raise ValueError(
+                f"Inconsistent input: overlapping totals for "
+                f"variable {variable} cannot all be satisfied."
+            )
+
+    widths = np.diff(boundaries)
+    changes = np.diff(amounts, axis=0).astype(np.float64)
+    if component_count > 1:
+        # Choose the remaining offsets to minimize the sum of squared amounts
+        # per elementary period. This spreads an unconstrained remainder evenly.
+        rows = np.arange(len(widths))
+        steps = np.zeros((len(widths), component_count))
+        steps[rows, components[:-1]] -= 1
+        steps[rows, components[1:]] += 1
+        weights = np.sqrt(widths)[:, None]
+        offsets = np.linalg.lstsq(steps / weights, -changes / weights, rcond=None)[0]
+        if integer:
+            offsets = np.rint(offsets)
+        changes += steps @ offsets
+        if not integer:
+            # The smallest-squares allocation can cancel large shares to make
+            # a small total. Storage rounding can erase that total. In those
+            # entities, prefer zero amounts in the most shared free spans.
+            ranges = [(positions[start], positions[end]) for start, end in windows]
+            cancellation = np.any(
+                [
+                    np.abs(changes[left:right]).sum(axis=0)
+                    > np.abs(total.astype(np.float64)) / np.sqrt(tolerance)
+                    for (left, right), total in zip(ranges, totals)
+                ],
+                axis=0,
+            )
+            if cancellation.any():
+                bridges = []
+                for i in sorted(
+                    rows,
+                    key=lambda i: -sum(left <= i < right for left, right in ranges),
+                ):
+                    left_root, right_root = root(i), root(i + 1)
+                    if left_root != right_root:
+                        parents[right_root] = left_root
+                        bridges.append((boundaries[i], boundaries[i + 1]))
+                zeros = np.zeros((len(bridges), cancellation.sum()), totals.dtype)
+                _, changes[:, cancellation] = _joint_divided_amounts(
+                    variable,
+                    [*windows, *bridges],
+                    np.vstack((totals[:, cancellation], zeros)),
+                )
+    return boundaries, changes
+
+
+def _allocate_overlapping_inputs(holder, inputs, supplied):
+    """Replace overlapping divide-helper calls with elementary inputs."""
+    variable = holder.variable
+    unit = variable.definition_period
+    if (
+        variable.set_input is not set_input_divide_by_period
+        or variable.value_type not in (float, int)
+        or variable.is_neutralized
+        or len(inputs) < 2
+        or any(period.unit == periods.ETERNITY for period in inputs)
+        or all(period.unit == unit for period in inputs)
+    ):
+        return inputs
+
+    # Same-unit multi-period inputs currently go straight to holder storage.
+    buckets = {
+        period: tuple(_divided_subperiods(period, unit))
+        for period in inputs
+        if period.unit != unit or period.size == 1
+    }
+    coverage = Counter(bucket for span in buckets.values() for bucket in span)
+    overlapping = sorted(
+        period for period, span in buckets.items() if any(coverage[b] > 1 for b in span)
+    )
+    if not overlapping:
+        return inputs
+
+    subperiods = sorted(
+        {bucket for period in overlapping for bucket in buckets[period]},
+        # Rolling yearly buckets only intersect other buckets starting in the
+        # same month. Keep each such sequence contiguous.
+        key=lambda bucket: (bucket.start.month if unit == periods.YEAR else 0, bucket),
+    )
+    # An existing simulation can already have stored inputs. Its holder
+    # preserves those inputs when applying larger periods incrementally.
+    if any(
+        get_stored_input(holder, period, "default") is not None for period in subperiods
+    ):
+        return inputs
+    positions = {period: index for index, period in enumerate(subperiods)}
+    windows = [
+        (positions[buckets[p][0]], positions[buckets[p][-1]] + 1) for p in overlapping
+    ]
+    totals = np.stack([inputs[period] for period in overlapping])
+    holder._raise_if_input_contains_nan(totals)
+    size = holder.population.count
+    masks = np.stack(
+        [
+            supplied[period] if period in supplied else np.ones(size, dtype=bool)
+            for period in overlapping
+        ],
+        axis=1,
+    )
+    patterns, entities = np.unique(masks, axis=0, return_inverse=True)
+    divided = [variable.default_array(size) for _ in subperiods]
+    for pattern_index, pattern in enumerate(patterns):
+        rows = np.flatnonzero(entities == pattern_index)
+        selected = sorted(np.flatnonzero(pattern), key=windows.__getitem__)
+        first = 0
+        while first < len(selected):
+            # Find the connected windows for this population subset. Omitted
+            # inputs never constrain an entity, even when another entity supplied them.
+            start, end = windows[selected[first]]
+            stop = first + 1
+            while stop < len(selected) and windows[selected[stop]][0] < end:
+                end = max(end, windows[selected[stop]][1])
+                stop += 1
+            if stop == first + 1:
+                # Use the existing helper's arithmetic for isolated inputs.
+                share = totals[selected[first], rows] / (end - start)
+                for index in range(start, end):
+                    divided[index][rows] = share
+            else:
+                group = selected[first:stop]
+                boundaries, changes = _joint_divided_amounts(
+                    variable.name,
+                    [windows[i] for i in group],
+                    totals[np.ix_(group, rows)],
+                )
+                for left, right, amount in zip(boundaries, boundaries[1:], changes):
+                    width = right - left
+                    if variable.value_type is int:
+                        share, remainder = np.divmod(amount, width)
+                        for index in range(width):
+                            divided[left + index][rows] = share + (index < remainder)
+                    else:
+                        share = amount / width
+                        for index in range(left, right):
+                            divided[index][rows] = share
+            first = stop
+
+    replaced = set(overlapping)
+    return {
+        **{period: array for period, array in inputs.items() if period not in replaced},
+        **dict(zip(subperiods, divided)),
+    }
+
+
 class SimulationBuilder:
     def __init__(self):
         self.default_period: Period = (
@@ -144,6 +372,7 @@ class SimulationBuilder:
         self.input_buffer: typing.Dict[
             Variable.name, typing.Dict[str(periods.period), np.array]
         ] = {}
+        self._supplied_divide_inputs: dict[str, dict[str, np.ndarray]] = {}
         self.populations: typing.Dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
         self.entity_counts: typing.Dict[Entity.plural, int] = {}
@@ -696,7 +925,8 @@ class SimulationBuilder:
         if value is None:
             return
 
-        array = self.get_input(variable.name, str(period_str))
+        period_key = str(periods.period(period_str))
+        array = self.get_input(variable.name, period_key)
 
         if array is None:
             array_size = self.get_count(entity.plural)
@@ -709,11 +939,14 @@ class SimulationBuilder:
 
         array[instance_index] = value
 
-        self.input_buffer[variable.name][str(periods.period(period_str))] = array
+        self.input_buffer[variable.name][period_key] = array
+        if variable.set_input is set_input_divide_by_period:
+            masks = self._supplied_divide_inputs.setdefault(variable.name, {})
+            if period_key not in masks:
+                masks[period_key] = np.zeros(len(array), dtype=bool)
+            masks[period_key][instance_index] = True
 
     def finalize_variables_init(self, population):
-        # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
-        # so that the months are set first and the years last.
         # A read-only simulation's population is refused before anything in it
         # changes (see ``Simulation.make_read_only``).
         refuse_on_read_only(
@@ -733,22 +966,31 @@ class SimulationBuilder:
             except ValueError:  # Wrong entity, we can just ignore that
                 continue
             buffer = self.input_buffer[variable_name]
-            unsorted_periods = [
-                periods.period(period_str)
-                for period_str in self.input_buffer[variable_name].keys()
-            ]
-            # We need to handle small periods first for set_input to work
-            sorted_periods = sorted(unsorted_periods, key=periods.key_period_size)
+            variable = holder.variable
+            sorted_periods = sorted(
+                map(periods.period, buffer), key=periods.key_period_size
+            )
+            inputs = {}
+            supplied = {}
+            masks = self._supplied_divide_inputs.get(variable_name, {})
             for period_value in sorted_periods:
-                values = buffer[str(period_value)]
+                # Match the input cutoff in Simulation.set_input.
+                if variable.end is not None and period_value.start.date > variable.end:
+                    continue
+                period_key = str(period_value)
+                values = buffer[period_key]
                 # Hack to replicate the values in the persons entity
                 # when we have an axis along a group entity but not persons
-                array = np.tile(values, population.count // len(values))
-                variable = holder.variable
-                # TODO - this duplicates the check in Simulation.set_input, but
-                # fixing that requires improving Simulation's handling of entities
-                if (variable.end is None) or (period_value.start.date <= variable.end):
-                    holder.set_input(period_value, array)
+                inputs[period_value] = np.tile(values, population.count // len(values))
+                if period_key in masks:
+                    mask = masks[period_key]
+                    supplied[period_value] = np.tile(
+                        mask, population.count // len(mask)
+                    )
+            for period_value, array in _allocate_overlapping_inputs(
+                holder, inputs, supplied
+            ).items():
+                holder.set_input(period_value, array)
 
     def raise_period_mismatch(self, entity, json, e):
         # This error happens when we try to set a variable value for a period that doesn't match its definition period
@@ -867,7 +1109,9 @@ class SimulationBuilder:
                     num=axis_count,
                 )
                 # Set input
-                self.input_buffer[axis_name][str(axis_period)] = array
+                self._set_axis_input(
+                    variable, axis_period, array, axis_index, axis_entity_step_size
+                )
         else:
             first_axes_count: typing.List[int] = (
                 parallel_axes[0]["count"] for parallel_axes in self.axes
@@ -906,9 +1150,24 @@ class SimulationBuilder:
                         ] + mesh.reshape(cell_count) * (axis["max"] - axis["min"]) / (
                             axis_count - 1
                         )
-                    self.input_buffer[axis_name][str(axis_period)] = array
+                    self._set_axis_input(
+                        variable, axis_period, array, axis_index, axis_entity_step_size
+                    )
 
         self.has_axes = True
+
+    def _set_axis_input(self, variable, period, array, index, step):
+        period_key = str(period)
+        self.input_buffer[variable.name][period_key] = array
+        if variable.set_input is set_input_divide_by_period:
+            masks = self._supplied_divide_inputs.setdefault(variable.name, {})
+            mask = masks.get(period_key)
+            if mask is None:
+                mask = np.zeros(len(array), dtype=bool)
+            elif len(mask) != len(array):
+                mask = np.tile(mask, len(array) // len(mask))
+            mask[index::step] = True
+            masks[period_key] = mask
 
     def get_variable_entity(self, variable_name):
         return self.variable_entities[variable_name]

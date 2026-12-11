@@ -177,6 +177,20 @@ class Microsimulation(Simulation):
         weights = self.get_weights(variable_name, period, map_to)
         return MicroSeries(np.array(values), weights=weights)
 
+    def _calculate_value(
+        self,
+        variable_name: str,
+        period: Period = None,
+        map_to: str = None,
+        decode_enums: bool = False,
+    ) -> ArrayLike:
+        """Keep dependencies of internal value reads in calculation context."""
+        started = _start_call()
+        try:
+            return super()._calculate_value(variable_name, period, map_to, decode_enums)
+        finally:
+            _end_call(started)
+
     def calculate_add(
         self,
         variable_name: str,

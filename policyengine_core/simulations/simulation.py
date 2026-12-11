@@ -51,10 +51,6 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.helpers import (
-    set_input_dispatch_by_period,
-    set_input_divide_by_period,
-)
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
@@ -2266,7 +2262,19 @@ class Simulation:
         Returns:
             ArrayLike: The calculated variable.
         """
+        # Country packages also bind calculate to stand-ins for Simulation.
+        return Simulation._calculate_value(
+            self, variable_name, period, map_to, decode_enums
+        )
 
+    def _calculate_value(
+        self,
+        variable_name: str,
+        period: Period = None,
+        map_to: str = None,
+        decode_enums: bool = False,
+    ) -> ArrayLike:
+        """Calculate values with the usual tracing and cache handling."""
         if self.read_only:
             self._refuse_if_parameters_changed()
 
@@ -4369,8 +4377,10 @@ class Simulation:
             delta (float): The infinitesimal to use for the derivative.
 
         For yearly calculations with respect to a monthly floating-point
-        flow that uses a built-in period input helper, ``delta`` is divided
-        equally among the monthly values.
+        flow with a period input handler, ``delta`` is divided equally among
+        the months that can take an input. Raises ``ValueError`` if there are
+        no such months or if a nonzero monthly perturbation rounds away at
+        the variable's storage precision.
 
         A simulation that compares with current law compares the changed
         copy with the current law of its own inputs: the current-law copy is
@@ -4393,22 +4403,41 @@ class Simulation:
             current_law.get(make_read_only=False)
         alt_sim = self.clone()
         alt_sim.drop_computed_arrays()
-        wrt_variable = self.tax_benefit_system.get_variable(wrt, check_existence=True)
+        wrt_variable = self.tax_benefit_system.get_variable(wrt)
         if (
             period is not None
             and period.unit == YEAR
+            and wrt_variable is not None
             and wrt_variable.definition_period == MONTH
             and wrt_variable.quantity_type == QuantityType.FLOW
             and wrt_variable.value_type is float
             and wrt_variable.set_input
-            in (set_input_dispatch_by_period, set_input_divide_by_period)
+            and callable(wrt_variable.set_input)
         ):
-            months = period.get_subperiods(MONTH)
+            # Use the unit-sized partition when aggregation provides it (#668).
+            get_months = getattr(period, "_get_unit_subperiods", period.get_subperiods)
+            months = get_months(MONTH)
+            if wrt_variable.end is not None:
+                months = [
+                    month
+                    for month in months
+                    if month.first_month.start.date <= wrt_variable.end
+                ]
+            if not months:
+                raise ValueError(f"No writable months for {wrt!r} in {period}.")
             monthly_delta = delta / len(months)
             for month in months:
-                alt_sim.set_input(
-                    wrt, month, self.calculate(wrt, month) + monthly_delta
+                values = self._calculate_value(wrt, month)
+                perturbed = np.asanyarray(
+                    values + monthly_delta, dtype=wrt_variable.dtype
                 )
+                if np.any((perturbed == values) & (delta != 0)):
+                    raise ValueError(
+                        f"Monthly perturbation for {wrt!r} in {month} has no "
+                        "effect at the variable's storage precision."
+                    )
+                # Rolling calculations read supplied inputs from calendar slots.
+                alt_sim.set_input(wrt, month.first_month, perturbed)
         else:
             alt_sim.set_input(wrt, period, self.calculate(wrt, period) + delta)
         original_value = self.calculate(variable, period)

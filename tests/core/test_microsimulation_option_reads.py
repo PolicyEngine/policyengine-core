@@ -23,6 +23,8 @@ import numpy as np
 import pytest
 from microdf import MicroSeries
 
+from policyengine_core.country_template import Simulation
+from policyengine_core.data import Dataset
 from policyengine_core.enums import EnumArray
 from policyengine_core.model_api import ADD, DIVIDE, MONTH
 from tests.fixtures.microsimulation_option_reads import (
@@ -30,9 +32,11 @@ from tests.fixtures.microsimulation_option_reads import (
     READERS,
     Inputs,
     Tenure,
+    dataframe,
     expected,
     run,
     simulations,
+    tax_benefit_system,
 )
 
 EXAMPLE = Inputs(
@@ -82,6 +86,44 @@ def test_formula_reading_with_an_option_computes_in_a_microsimulation(reader):
 
     np.testing.assert_array_equal(result, EXPECTED[name])
     np.testing.assert_array_equal(result, simulation.calculate(name, period))
+
+
+class UKStyleMicrosimulation(Simulation):
+    def calculate(
+        self,
+        variable_name,
+        period=None,
+        map_to=None,
+        decode_enums=False,
+        unweighted=False,
+    ):
+        return super().calculate(
+            variable_name, period, map_to=map_to, decode_enums=decode_enums
+        )
+
+
+@pytest.mark.parametrize(
+    "option,variable,period,formula",
+    [
+        (ADD, "monthly_pay", DATASET_YEAR, "pay_added"),
+        (DIVIDE, "yearly_grant", "2022-06", "grant_divided"),
+    ],
+)
+@pytest.mark.parametrize("through_formula", [False, True], ids=["direct", "formula"])
+def test_uk_style_microsimulation_option_read(
+    option, variable, period, formula, through_formula
+):
+    simulation = UKStyleMicrosimulation(
+        tax_benefit_system=tax_benefit_system(),
+        dataset=Dataset.from_dataframe(dataframe(EXAMPLE), DATASET_YEAR),
+    )
+
+    if through_formula:
+        result = simulation.calculate(formula, period)
+    else:
+        result = simulation.person(variable, period, options=[option])
+
+    np.testing.assert_array_equal(result, EXPECTED[formula])
 
 
 def test_projected_read_pairs_each_member_with_its_own_household():

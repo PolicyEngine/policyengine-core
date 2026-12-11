@@ -144,14 +144,11 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             Microsimulation,
         )
 
-        calculate_kwargs = {}
-        if isinstance(self.simulation, Microsimulation):
+        calculate_kwargs = {"decode_enums": False}
+        is_core_microsimulation = isinstance(self.simulation, Microsimulation)
+        if is_core_microsimulation:
             # Internal simulation code shouldn't use weights in order to avoid performance slowdowns.
             calculate_kwargs["use_weights"] = False
-        elif "micro" in type(self.simulation).__name__.lower():
-            # Handle the UK class
-            calculate_kwargs["unweighted"] = True
-        calculate_kwargs["decode_enums"] = False
 
         if config.ADD in options:
             result = self.simulation.calculate_add(
@@ -162,6 +159,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 variable_name, period, **calculate_kwargs
             )
         else:
+            if (
+                not is_core_microsimulation
+                and "micro" in type(self.simulation).__name__.lower()
+            ):
+                # UK-style microsimulations accept unweighted on calculate.
+                calculate_kwargs["unweighted"] = True
             return self.simulation.calculate(variable_name, period, **calculate_kwargs)
         # In a Microsimulation these reads return a MicroSeries. pandas pairs
         # two Series' values by index label, and ``GroupPopulation.project``

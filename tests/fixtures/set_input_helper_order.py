@@ -293,10 +293,14 @@ class Reference:
         own = sub_periods(name, period)
         if name in DIVIDED:
             known = [self.inputs.get((name, branch, sub_period)) for sub_period in own]
-            free = [sub_period for sub_period, value in zip(own, known) if value is None]
+            free = [
+                sub_period for sub_period, value in zip(own, known) if value is None
+            ]
             totals = tuple(
                 sum(
-                    Fraction(float(value[index])) for value in known if value is not None
+                    Fraction(float(value[index]))
+                    for value in known
+                    if value is not None
                 )
                 for index in range(len(array))
             )
@@ -329,7 +333,8 @@ class Reference:
                     if (value, total) != (old_request[index], old_totals[index]):
                         return "ValueError"
                     if any(
-                        self.inputs[(name, branch, sub_period)][index] != old_share[index]
+                        self.inputs[(name, branch, sub_period)][index]
+                        != old_share[index]
                         for sub_period in filled
                     ):
                         return "ValueError"

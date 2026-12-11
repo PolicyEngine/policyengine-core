@@ -345,7 +345,9 @@ def _divide_float32_input(array, known_inputs, missing, previous_allocation):
     known = [numpy.broadcast_to(value, array.shape) for value in known_inputs.values()]
     allocated_periods, retry_values = previous_allocation
     allocated_indices = [
-        index for index, period in enumerate(known_inputs) if period in allocated_periods
+        index
+        for index, period in enumerate(known_inputs)
+        if period in allocated_periods
     ]
     masked = numpy.ma.isMaskedArray(array)
     if masked:

@@ -293,6 +293,77 @@ def test_divided_input_accepts_retry_when_equal_shares_round_away_from_total(
         simulation.set_input("flow_m", "2013", [total])
 
 
+@pytest.mark.parametrize("delete_all", [True, False], ids=["delete", "overwrite"])
+@pytest.mark.parametrize("replay", [False, True], ids=["live", "replayed"])
+def test_divided_input_rejects_retry_after_identical_shares_are_written(
+    delete_all, replay
+):
+    total = 1.5 + 2.0**-23
+    share = 0.125 + 2.0**-26
+    rounded_total = 1.5 + 2.0**-22
+    simulation = SimulationBuilder().build_default_simulation(build_system(), count=1)
+    simulation.set_input("flow_m", "2013", [total])
+    simulation.set_input("flow_m", "2013", [total])
+
+    months_to_write = MONTHS_2013[-1:]
+    if delete_all:
+        simulation.delete_arrays("flow_m")
+        months_to_write = MONTHS_2013
+    for month in months_to_write:
+        simulation.set_input("flow_m", month, [share])
+    if replay:
+        simulation._invalidate_all_caches()
+
+    assert_reads(simulation, "flow_m", dict.fromkeys(MONTHS_2013, [share]))
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [total])
+    simulation.set_input("flow_m", "2013", [rounded_total])
+
+
+def test_divided_input_accepts_retry_for_equivalent_period():
+    month_values = dict.fromkeys(MONTHS_2013[:-1], 0.0)
+    month_values["2013-01"] = 2**60
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+
+    simulation.set_input("flow_m", "2013", [1.0])
+    simulation.set_input("flow_m", "2013", [1.0])
+    simulation.set_input("flow_m", "day:2013-01-01:365", [1.0])
+    simulation.set_input("flow_m", "day:2013-01-02:364", [1.0])
+    assert_reads(simulation, "flow_m", {"2013-12": [-(2**60)], "2013": [0.0]})
+
+    # The extra day adds January 2014 to the visited months without changing the sum.
+    simulation.set_input("flow_m", "2014-01", [0.0])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "day:2013-01-01:366", [1.0])
+
+    # January contributed to the allocation even though the helper wrote December.
+    simulation.set_input("flow_m", "2013-01", [2**60])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [1.0])
+
+    # Explicit months with the same values and sum have no prior allocation.
+    month_values["2013-12"] = -(2**60)
+    fresh = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        fresh.set_input("flow_m", "day:2013-01-01:365", [1.0])
+
+
+def test_divided_input_retry_requires_the_allocation_shape():
+    total = 1.5 + 2.0**-23
+    simulation = SimulationBuilder().build_default_simulation(build_system(), count=1)
+    simulation.set_input("flow_m", "2013", [total])
+
+    # The same shares broadcast to this shape, so consistency still runs.
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [[total]])
+    simulation.set_input("flow_m", "2013", [[1.5 + 2.0**-22]])
+    simulation.set_input("flow_m", "2013", [total])
+
+
 def test_divided_input_replaces_formula_results():
     simulation = build_simulation()
     assert_reads(
@@ -820,6 +891,28 @@ def test_input_on_a_nested_branch_drops_the_sum_its_parent_branch_calculated():
     assert_reads(parent, "flow_m", {"2013": [0, 0]})
 
 
+def test_divided_input_retry_stays_with_its_branch_and_cloned_slots():
+    total = [1.5 + 2.0**-23] * 2
+    share = [0.125 + 2.0**-26] * 2
+    simulation = build_simulation()
+    simulation.set_input("flow_m", "2013", total)
+    branch = simulation.get_branch(BRANCH_NAME)
+    holder = branch.get_holder("flow_m")
+
+    # The copied allocation belongs to the default branch's slots.
+    for month in MONTHS_2013:
+        branch.set_input("flow_m", month, share)
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        branch.set_input("flow_m", "2013", total)
+    holder.set_input("2013", total)
+
+    # Replacing one default slot in the clone invalidates only its own retry.
+    holder.set_input("2013-12", share)
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        holder.set_input("2013", total)
+    simulation.set_input("flow_m", "2013", total)
+
+
 # Restored simulations
 
 
@@ -850,6 +943,19 @@ def test_a_restored_month_keeps_its_value_under_a_yearly_input(
     assert_reads(restored, name, {month: month_value, later: later_value})
 
 
+def test_restored_divided_inputs_validate_against_the_rounded_total(tmp_path):
+    total = [1.5 + 2.0**-23] * 2
+    simulation = build_simulation()
+    simulation.set_input("flow_m", "2013", total)
+    dump_simulation(simulation, str(tmp_path))
+    restored = restore_simulation(str(tmp_path), simulation.tax_benefit_system)
+
+    assert_reads(restored, "flow_m", {"2013-12": [0.125 + 2.0**-26] * 2})
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        restored.set_input("flow_m", "2013", total)
+    restored.set_input("flow_m", "2013", [1.5 + 2.0**-22] * 2)
+
+
 def test_a_restored_calculated_value_is_recalculated_after_a_reform():
     simulation = build_simulation()
     assert_reads(simulation, "formula_flow_m", {"2013-01": [11, 11]})
@@ -865,6 +971,27 @@ def test_a_restored_calculated_value_is_recalculated_after_a_reform():
 
 
 # Values stored on disk
+
+
+def test_divided_input_retry_follows_the_supplied_storage_tier():
+    total = [1.5 + 2.0**-23] * 2
+    share = [0.125 + 2.0**-26] * 2
+    simulation = build_simulation(on_disk=True)
+    simulation.set_input("flow_m", "2013", total)
+    holder = simulation.get_holder("flow_m")
+    december = periods.period("2013-12")
+
+    # An unregistered memory value can hide a disk input from normal reads.
+    simulation.memory_config.max_memory_occupation_pc = 101
+    holder.put_in_cache(share, december)
+    simulation.set_input("flow_m", "2013", total)
+    simulation._invalidate_all_caches()
+    simulation.set_input("flow_m", "2013", total)
+
+    # A supplied memory value takes precedence over the original disk input.
+    simulation.set_input("flow_m", december, share)
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", total)
 
 
 def test_divided_input_replaces_values_calculated_and_stored_on_disk():

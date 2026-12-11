@@ -56,28 +56,41 @@ def get_stored_input(holder: Holder, period: Period, branch_name: str) -> ArrayL
     A surviving disk input is still known when a non-input memory cache
     hides it; overlap cleanup removes that cache after the helper succeeds.
     """
-    # Checked before reading, so that a calculated value a branch still
-    # shares with its parent is not copied only to be replaced.
+    for _, storage in _input_storages(holder, period, branch_name):
+        value = storage.get(period, branch_name)
+        if value is not None:
+            return value
+    return None
+
+
+def _input_storages(holder, period, branch_name):
+    # Check input status before reading so a branch need not copy a shared
+    # calculated value about to be replaced.
     for storage_name, storage in (
         ("memory", holder._memory_storage),
         ("disk", holder._disk_storage),
     ):
         if storage is not None and _is_input(holder, period, branch_name, storage_name):
-            value = storage.get(period, branch_name)
-            if value is not None:
-                return value
+            yield storage_name, storage
+
+
+def _stored_input_number(holder, period, branch_name):
+    for storage_name, storage in _input_storages(holder, period, branch_name):
+        if storage.has(period, branch_name):
+            return holder._stored_sequence_number(period, branch_name, storage_name)
     return None
 
 
 def _store_input(
     holder: Holder, period: Period, array: ArrayLike, branch_name: str
-) -> None:
+) -> int:
     """Store ``array`` as the input for ``period``, replacing any value the
     simulation calculated for it.
 
     The value is added to the simulation's record of inputs even when the
     helper is called directly instead of through ``Holder.set_input``, and
-    ``calculate``'s fast cache drops the value it held for the period.
+    ``calculate``'s fast cache drops the value it held for the period. Return
+    the sequence number assigned to this write.
     Raises ``ReadOnlySimulationError`` for a read-only simulation's holder.
     """
     simulation = getattr(holder, "simulation", None)
@@ -86,7 +99,7 @@ def _store_input(
     # Let the holder normalize and record the supplied-input tier, including
     # direct helper calls. Keep a legacy holder without an input record in
     # that mode for the whole call, rather than creating a partial record.
-    holder._set(period, array, branch_name, is_input=input_keys is not None)
+    return holder._set(period, array, branch_name, is_input=input_keys is not None)
 
 
 def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None:
@@ -407,8 +420,8 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     value is divided between the others. Only inputs count as already known.
     For float32 inputs, an exact remainder is divided and rounded to float32
     for storage. If every sub-period already has an input, the total is
-    checked after rounding to float32, and a repeated total that still
-    matches its prior allocation is accepted.
+    checked after rounding to float32. A repeated total also succeeds when
+    it still matches the allocation in the same elementary storage slots.
     A sub-period whose value the simulation calculated (a formula result, or
     a default, carried-over or uprated value) takes its share of the new
     input like a sub-period with no value, so the result does not depend on
@@ -440,26 +453,38 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     is_float32 = array.dtype == numpy.float32
     remaining_array = None if is_float32 else array.copy()
     known_inputs = {}
+    slots = []
     sub_period = period.start.period(cached_period_unit)
     sub_periods_to_set = []
     while sub_period.start < after_instant:
+        if is_float32:
+            slot = holder._storage_period(sub_period)
+            slots.append(slot)
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is None:
             sub_periods_to_set.append(sub_period)
         elif is_float32:
-            known_inputs[sub_period] = existing_input
+            known_inputs[slot] = existing_input
         else:
             remaining_array -= existing_input
         sub_period = sub_period.offset(1)
 
     if is_float32:
-        allocations = getattr(holder, "_float32_divided_inputs", {})
-        allocation_key = (branch_name, period, array.shape)
+        allocations = getattr(holder, "_float32_input_allocations", {})
+        allocation_key = (branch_name, tuple(slots), array.shape)
+        input_numbers, allocated_periods, retry_values = allocations.get(
+            allocation_key, ({}, frozenset(), {})
+        )
+        if sub_periods_to_set or any(
+            _stored_input_number(holder, slot, branch_name) != number
+            for slot, number in input_numbers.items()
+        ):
+            retry_values = {}
         divided_array, consistent, retries = _divide_float32_input(
             array,
             known_inputs,
             len(sub_periods_to_set),
-            allocations.get(allocation_key, (frozenset(), {})),
+            (allocated_periods, retry_values),
         )
     elif sub_periods_to_set:
         divided_array = remaining_array / len(sub_periods_to_set)
@@ -467,14 +492,26 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
         consistent = (remaining_array == 0).all()
 
     if sub_periods_to_set:
+        track_allocation = is_float32 and bool(retries)
+        input_numbers = {}
+        allocated_periods = set()
+        if track_allocation:
+            for slot in known_inputs:
+                number = _stored_input_number(holder, slot, branch_name)
+                if number is not None:
+                    input_numbers[slot] = number
         for sub_period in sub_periods_to_set:
-            _store_input(holder, sub_period, divided_array, branch_name)
-        if is_float32 and (retries or allocation_key in allocations):
-            # Equal shares can round away from the supplied total. A retry
-            # can use the original total while its stored shares and sum agree.
-            # Replace the mapping so cloned holders can safely share it.
-            holder._float32_divided_inputs = allocations | {
-                allocation_key: (frozenset(sub_periods_to_set), retries)
+            number = _store_input(holder, sub_period, divided_array, branch_name)
+            if track_allocation:
+                slot = holder._storage_period(sub_period)
+                input_numbers[slot] = number
+                allocated_periods.add(slot)
+        if track_allocation:
+            # Publish only after every share is stored. Clones can share this
+            # record because later allocations and cache replay replace it.
+            allocations = getattr(holder, "_float32_input_allocations", {})
+            holder._float32_input_allocations = allocations | {
+                allocation_key: (input_numbers, frozenset(allocated_periods), retries)
             }
     elif not consistent:
         total = divided_array if is_float32 else array - remaining_array

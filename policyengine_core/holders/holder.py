@@ -463,16 +463,24 @@ class Holder:
             return False
 
     def _stored_sequence_number(
-        self, period: Period, branch_name: str = "default"
+        self,
+        period: Period,
+        branch_name: str = "default",
+        storage_name: Optional[str] = None,
     ) -> Optional[int]:
-        """The sequence number of the value stored for ``period`` on ``branch_name``."""
+        """The store number for a slot, optionally in a specified tier."""
         if self.variable.definition_period == periods.ETERNITY:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)
-        number = self._memory_storage._sequence_numbers.get(f"{branch_name}:{period}")
-        if number is None and self._disk_storage is not None:
-            number = self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
-        return number
+        if storage_name != "disk":
+            number = self._memory_storage._sequence_numbers.get(
+                f"{branch_name}:{period}"
+            )
+            if number is not None:
+                return number
+        if storage_name != "memory" and self._disk_storage is not None:
+            return self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
+        return None
 
     def _mark_derived_except(self, kept) -> None:
         """Mark every stored value derived except those stored for the
@@ -826,7 +834,7 @@ class Holder:
         derived: bool = False,
         is_input: Optional[bool] = None,
         sequence_number: Optional[int] = None,
-    ) -> None:
+    ) -> int:
         simulation = getattr(self, "simulation", None)
         user_input_contexts = (
             None if derived else getattr(simulation, "_user_input_contexts", None)
@@ -906,6 +914,7 @@ class Holder:
             simulation._user_input_keys.add(
                 (self.variable.name, branch_name, stored_period)
             )
+        return sequence_number
 
     def put_in_cache(
         self,

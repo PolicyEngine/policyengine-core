@@ -848,6 +848,7 @@ class PreservedUserInput:
     disk_key: Optional[str] = None
     disk_file: Optional[str] = None
     disk_enum: object = None
+    sequence_number: Optional[int] = None
 
 
 def _untraced(parameters_at_instant: object) -> object:
@@ -1752,6 +1753,7 @@ class Simulation:
         user_input_keys = getattr(self, "_user_input_keys", None) or set()
         for variable_name, branch_name, period in user_input_keys:
             holder = self.get_holder(variable_name)
+            allocations = getattr(holder, "_float32_input_allocations", None)
             holder._seed_input_storage(period, branch_name)
             locations = holder._user_input_storage[(branch_name, str(period))][1]
             # Carry-over marks also include external cache writes. Replay
@@ -1770,6 +1772,13 @@ class Simulation:
                         period=period,
                         value=stored_value,
                         storage="memory",
+                        sequence_number=(
+                            holder._stored_sequence_number(
+                                period, branch_name, "memory"
+                            )
+                            if allocations
+                            else None
+                        ),
                     )
                 )
                 continue
@@ -1796,6 +1805,13 @@ class Simulation:
                             disk_key=disk_key,
                             disk_file=disk_file,
                             disk_enum=holder._disk_storage._enums.get(disk_file),
+                            sequence_number=(
+                                holder._stored_sequence_number(
+                                    period, branch_name, "disk"
+                                )
+                                if allocations
+                                else None
+                            ),
                         )
                     )
         self._user_input_keys = {
@@ -1824,12 +1840,14 @@ class Simulation:
             frame.untracked_changes = True
         self._drop_computed()
         # Replay preserved user inputs so ``calculate`` still sees them.
+        replayed_numbers = {}
         for user_input in preserved:
             holder = self.get_holder(user_input.variable_name)
+            sequence_number = next_sequence_number()
             if user_input.storage == "disk" and holder._disk_storage is not None:
                 holder._disk_storage._files[user_input.disk_key] = user_input.disk_file
                 holder._disk_storage._sequence_numbers[user_input.disk_key] = (
-                    next_sequence_number()
+                    sequence_number
                 )
                 if user_input.disk_enum is not None:
                     holder._disk_storage._enums[user_input.disk_file] = (
@@ -1840,13 +1858,29 @@ class Simulation:
                     user_input.value,
                     user_input.period,
                     user_input.branch_name,
+                    sequence_number=sequence_number,
                 )
             holder._record_input_storage(
                 user_input.period, user_input.branch_name, user_input.storage
             )
+            if user_input.sequence_number is not None:
+                replayed_numbers[user_input.sequence_number] = sequence_number
         for population in self.populations.values():
             for holder in population._holders.values():
                 holder._record_inputs(None)
+                allocations = getattr(holder, "_float32_input_allocations", None)
+                if allocations:
+                    # Only stores actually preserved by replay retain their
+                    # allocation provenance under the new store numbers.
+                    holder._float32_input_allocations = {
+                        key: (
+                            {slot: replayed_numbers[n] for slot, n in numbers.items()},
+                            allocated,
+                            retries,
+                        )
+                        for key, (numbers, allocated, retries) in allocations.items()
+                        if set(numbers.values()) <= replayed_numbers.keys()
+                    }
         for branch in self.branches.values():
             branch._invalidate_all_caches()
 

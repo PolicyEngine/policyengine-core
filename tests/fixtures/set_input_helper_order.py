@@ -305,7 +305,7 @@ class Reference:
                 for index in range(len(array))
             )
             request = tuple(Fraction(float(value)) for value in array)
-            key = (name, branch, period)
+            key = (name, branch, tuple(own), array.shape)
             if free:
                 share = np.array(
                     [
@@ -320,23 +320,26 @@ class Reference:
                     total + len(free) * Fraction(float(value))
                     for total, value in zip(totals, share)
                 )
-                self.allocations[key] = (request, stored_totals, free, share)
+                # Each fixture write creates a fresh array. The snapshot of
+                # references distinguishes equal-value writes from retries.
+                inputs = tuple(
+                    self.inputs[(name, branch, sub_period)] for sub_period in own
+                )
+                self.allocations[key] = (request, stored_totals, inputs)
             else:
                 prior = self.allocations.get(key)
+                if prior is not None and any(
+                    value is not previous for value, previous in zip(known, prior[2])
+                ):
+                    prior = None
                 for index, (value, total) in enumerate(zip(request, totals)):
                     rounded = Fraction(float(_round_fraction_to_float32(total)))
                     if value == rounded:
                         continue
                     if prior is None:
                         return "ValueError"
-                    old_request, old_totals, filled, old_share = prior
+                    old_request, old_totals, _ = prior
                     if (value, total) != (old_request[index], old_totals[index]):
-                        return "ValueError"
-                    if any(
-                        self.inputs[(name, branch, sub_period)][index]
-                        != old_share[index]
-                        for sub_period in filled
-                    ):
                         return "ValueError"
             return None
         for sub_period in own:

@@ -163,6 +163,35 @@ class TestFamilies(unittest.TestCase):
         """Ruff's rule with no code doesn't make 'None' a rule code."""
         self.assertFalse(TABLES.is_rule("None"))
 
+    def test_baseline_rule_id_names_its_family(self) -> None:
+        """A rule whose id doesn't name its family fails.
+
+        The registry guard compares counts by rule id, so a renamed rule would
+        start again with any count.
+        """
+        renamed = Family(
+            rule_id="fixture.quality.ruff-baseline-renamed",
+            prefix="EM",
+            baseline=Path("rules/baselines/ruff/EM.txt"),
+            count=1,
+        )
+        other_prefix = Family(
+            rule_id="other.quality.ruff-baseline-flake8-errmsg",
+            prefix="EM",
+            baseline=Path("rules/baselines/ruff/EM.txt"),
+            count=1,
+        )
+
+        self.assertEqual(
+            ruff_baselines.family_problems([ERRMSG], TABLES, "fixture"), []
+        )
+        problems = ruff_baselines.family_problems(
+            [renamed, other_prefix],
+            TABLES,
+            "fixture",
+        )
+        self.assertEqual(len(problems), 2, problems)
+
     def test_baseline_file_no_rule_names_fails(self) -> None:
         """A file left in the baseline folder after its rule went is reported."""
         directory = tempfile.TemporaryDirectory()
@@ -253,8 +282,12 @@ class TestIgnoreList(unittest.TestCase):
             ["COM812", "ISC001", "D203"],
         )
 
-    def test_every_ignore_setting_is_read(self) -> None:
-        """Ruff applies extend-ignore and the top-level lists too."""
+    def test_lint_ignore_lists_are_read(self) -> None:
+        """The check reads [tool.ruff.lint] ignore and extend-ignore only.
+
+        settings_problems reports the top-level lists, which Ruff drops when
+        [tool.ruff.lint] sets the same key.
+        """
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
@@ -265,7 +298,6 @@ class TestIgnoreList(unittest.TestCase):
                 """
                 [tool.ruff]
                 ignore = ["T20"]
-                extend-ignore = ["C90"]
 
                 [tool.ruff.lint]
                 select = ["ALL"]
@@ -275,10 +307,43 @@ class TestIgnoreList(unittest.TestCase):
             ),
         )
 
-        self.assertEqual(
-            sorted(ruff_baselines.ignore_entries(root)),
-            ["C90", "COM812", "PLR", "T20"],
+        self.assertEqual(ruff_baselines.ignore_entries(root), ["COM812", "PLR"])
+
+    def test_ignore_settings_outside_the_lint_lists_fail(self) -> None:
+        """Ignores the check doesn't read, or the registry doesn't check, fail.
+
+        Ruff also applies the deprecated top-level lists (unless [tool.ruff.lint]
+        sets the same key) and extend-per-file-ignores, which could switch off
+        an enforced family for every file.
+        """
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_file(
+            root,
+            "pyproject.toml",
+            textwrap.dedent(
+                """
+                [tool.ruff]
+                ignore = ["T20"]
+
+                [tool.ruff.extend-per-file-ignores]
+                "**" = ["C90"]
+
+                [tool.ruff.lint]
+                select = ["ALL"]
+                ignore = ["COM812"]
+
+                [tool.ruff.lint.extend-per-file-ignores]
+                "**" = ["EM"]
+                """,
+            ),
         )
+
+        problems = ruff_baselines.settings_problems(root)
+
+        self.assertEqual(len(problems), 3, problems)
+        self.assertTrue(any("[tool.ruff] ignore" in problem for problem in problems))
 
     def test_ignore_entry_covering_several_rules_fails(self) -> None:
         """A partial prefix such as PLR would hide many rules with no baseline."""
@@ -464,6 +529,28 @@ class TestRunRuff(unittest.TestCase):
                 for problem in problems
             ),
             problems,
+        )
+
+    def test_write_refuses_a_file_ruff_cannot_parse(self) -> None:
+        """--write doesn't drop a file's entries because Ruff can't parse it."""
+        ruff = installed_ruff()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        ignores = ["COM812", "ISC001", "D203", "D213", "CPY001", "EM"]
+        write_file(root, "pyproject.toml", pyproject(ruff_version(ruff), ignores))
+        write_file(root, "rules/registry.toml", baseline_rule(ERRMSG))
+        write_file(root, "rules/baselines/ruff/EM.txt", "pkg/broken.py: EM101\n")
+        write_file(root, "pkg/__init__.py", '"""Fixture package."""\n')
+        write_file(root, "pkg/broken.py", "def broken(:\n    pass\n")
+
+        problems, notes = ruff_baselines.write_baselines(root, ruff)
+
+        self.assertTrue(problems)
+        self.assertEqual(notes, [])
+        self.assertEqual(
+            (root / "rules/baselines/ruff/EM.txt").read_text(encoding="utf-8"),
+            "pkg/broken.py: EM101\n",
         )
 
     def test_noqa_for_an_enforced_rule_passes(self) -> None:

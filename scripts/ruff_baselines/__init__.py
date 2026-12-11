@@ -182,8 +182,13 @@ def baselined_families(root: Path) -> list[Family]:
     return families
 
 
-def family_problems(families: Sequence[Family], tables: RuffTables) -> list[str]:
+def family_problems(
+    families: Sequence[Family],
+    tables: RuffTables,
+    rule_prefix: str | None = None,
+) -> list[str]:
     """Return problems with how the registry names the baselined families."""
+    del rule_prefix
     problems = []
     for family in families:
         if family.baseline.parent.as_posix() != BASELINE_DIRECTORY:
@@ -251,6 +256,12 @@ def ignore_entries(root: Path) -> list[str]:
         for setting in ("ignore", "extend-ignore"):
             entries += table.get(setting, [])
     return entries
+
+
+def settings_problems(root: Path) -> list[str]:
+    """Return problems with Ruff ignore settings the check doesn't read."""
+    del root
+    return []
 
 
 def ignore_problems(

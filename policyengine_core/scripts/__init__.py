@@ -69,14 +69,16 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
     return tax_benefit_system
 
 
-def detect_country_package():
+def detect_country_package(*required_attributes: str) -> str:
+    """Find a country package with the required exports, or use the template."""
+    required_attributes = ("CountryTaxBenefitSystem", *required_attributes)
     installed_country_packages = []
     for module_description in pkgutil.iter_modules():
         module_name = module_description[1]
         if "policyengine" in module_name.lower():
             try:
                 module = importlib.import_module(module_name)
-                if hasattr(module, "CountryTaxBenefitSystem"):
+                if all(hasattr(module, attribute) for attribute in required_attributes):
                     installed_country_packages.append(module_name)
             except ImportError:
                 pass

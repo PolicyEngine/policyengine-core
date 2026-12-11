@@ -1,7 +1,7 @@
 # Rules Registry
 
 Read this before adding, changing, relaxing or removing a rule, a guard test, a
-checker configuration (ruff, mypy, Pyright, Import Linter), or a CI job that
+checker configuration (Ruff, mypy, Pyright, Import Linter), or a CI job that
 enforces one.
 
 Every rule that governs this repository lives in `rules/registry.toml`. The
@@ -16,17 +16,26 @@ registry, the checkers and the rendered views disagree.
 ```bash
 uv run --no-project python -m scripts.rules validate     # schema and file checks only
 uv run --no-project python -m scripts.rules render       # rewrite rules.md and the AGENTS.md block
-uv run --no-project python -m scripts.rules guard --base-ref origin/main   # everything CI checks
+uv run --no-project python -m scripts.rules guard --base-ref origin/master   # everything CI checks
+GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
 uv run --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
 ```
 
 All commands use only the standard library (Python 3.11 or later), so they run
 without installing the project; any `python3` works in place of
-`uv run --no-project python`. When a rule has a `[rule.downgrade]` section,
+`uv run --no-project python`. Without `GITHUB_BASE_REF` or `--base-ref`, the
+registry check skips the comparison with the base branch, which refuses a
+weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see
 [Baselines](#baselines). CI runs the tool's tests and
-`scripts/run_quality_guards.py` in the "Rules registry" job of
+`scripts/run_quality_guards.py` in the "Rules registry" job (`rules`) of
 `.github/workflows/pr.yaml`.
+
+`scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
+that is only `rules-registry`, the registry check itself. The tool also holds
+the checks for file length, inline suppressions, locked installs, the uv
+version, workflow scripts and Pyright coverage; each is added to `GUARDS`
+together with the rule that registers it.
 
 ## Adding or changing a rule
 
@@ -52,21 +61,25 @@ read, so the tool assumes no repository's layout. Every key is required.
 
 | Key | Meaning |
 | --- | --- |
-| `rule_prefix` | One lowercase word that starts every rule id, followed by a dot (`emitter` here). The locked-installs check names its rules `<rule_prefix>.dependencies.<name>`. |
+| `rule_prefix` | One lowercase word that starts every rule id, followed by a dot (`core` here). The locked-installs check names its rules `<rule_prefix>.dependencies.<name>`. |
 | `pr_workflow` | The workflow that runs on every pull request. `[discovery].workflows` defaults to it, and the locked-installs check looks for `uv lock --check` in it and in the reusable workflows it calls. |
-| `script_directories` | Directories whose shell scripts workflows call. The locked-installs check follows workflow commands into them, and the ci-scripts check tests and shellchecks them. |
-| `test_directories` | Directories that hold tests and their support code. The locked-installs and uv-version checks read each as a directory name and skip Python modules under any directory of that name; files under a `fixtures` directory count as test support there too. The file-length check reads each as a path from the repository root and gives files under it, and under the rules tool's own `scripts/rules/tests`, the test-code limit; nothing else gets it, so a package's shipped `fixtures` directory does not. |
+| `script_directories` | Directories whose scripts workflows call (`.github` here). The locked-installs check follows workflow commands into them, and the ci-scripts check tests and shellchecks them. |
+| `test_directories` | Directories that hold tests and their support code. The locked-installs and uv-version checks read each as a directory name and skip Python modules under any directory of that name; files under a `fixtures` directory count as test support there too. The file-length check reads each as a path from the repository root and gives files under it, and under the rules tool's own `scripts/rules/tests`, the test-code limit; nothing else gets it. |
 | `packages` | Globs of the package directories, each holding a `pyproject.toml`; `.` is the repository root. The Pyright coverage check requires a Pyright rule for each. |
-| `file_exception_directories` | Directory names under which a ruff per-file ignore may switch rules off (see [File-level exceptions](#file-level-exceptions)). |
+| `file_exception_directories` | Directory names under which a Ruff per-file ignore may switch rules off (see [File-level exceptions](#file-level-exceptions)). |
 
-`[ci_scripts].workflows` is one glob or a list of them, so a repository whose
-workflows end in both `.yml` and `.yaml` lists both.
+The registry check itself checks that every rule id starts with
+`rule_prefix` and a dot, that `pr_workflow` exists, that every
+`script_directories` entry is a directory and that every `packages` pattern
+matches a package, and reads `file_exception_directories` for each Ruff
+`per-file-ignore` rule. The other checks that read these settings run only
+once a rule registers them.
 
 ## Fields
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Lowercase dotted id that starts with `rule_prefix`, e.g. `emitter.process.rules-registry`. Never reuse an id. |
+| `id` | Lowercase dotted id that starts with `rule_prefix`, e.g. `core.process.rules-registry`. Never reuse an id. |
 | `category` | One of the `[[category]]` ids; controls grouping in the rendered views. |
 | `statement` | One plain-English sentence an agent can follow. |
 | `rationale` | Path (optionally `#anchor`) to the doc that explains the rule. |
@@ -76,14 +89,18 @@ workflows end in both `.yml` and `.yaml` lists both.
 | `autofix` | Whether the enforcer can fix violations itself (e.g. ruff format). |
 | `review_by` | Optional date; the guard fails once it passes. |
 | `[rule.enforcer]` | What checks the rule; `kind` plus kind-specific fields. |
-| `[[rule.ci]]` | `workflow`, `job`, and an `invocation` string that must appear in that job's `run:` text (or its reusable-workflow `uses:`). |
+| `[[rule.ci]]` | `workflow`, `job`, and an `invocation` string that must appear in that job's `run:` text, its reusable-workflow `uses:`, or a step's `uses:` (as `rhysd/actionlint` does for `lint-workflows`). |
 | `[rule.proof]` | Optional; see "Proof". |
 | `[rule.baseline]` | Only for `ratcheted` rules: `file` listing tolerated violations, and their `count`. |
 | `[[rule.exception]]` | Temporary carve-out: `path`, `reason`, `expires`. |
 | `[rule.downgrade]` | `reason`, and `issue`: the number of an open issue in the registry's `issue_repository` that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch. |
 
-`blocking` is derived, never declared: a rule blocks merges when its status is
-`enforced` or `ratcheted` and its tier is not `judgment`.
+`blocking` is derived, never declared: a rule is blocking when its status is
+`enforced` or `ratcheted` and its tier is not `judgment`, and a blocking rule's
+violation fails its CI job. `master` requires no status check yet, so a failed
+job doesn't by itself stop a merge. An `advisory` rule
+names the CI jobs that run its check, but a finding does not fail the run;
+`core.compatibility.policyengine-us-main-python-tests` is one.
 
 ### Enforcer kinds
 
@@ -114,8 +131,10 @@ mechanical rule.
 ## Proof
 
 A proof shows the checker actually rejects what the rule forbids. Put fixtures
-under `rules/fixtures/<rule-id>/` and add a test named `test_rule_proof_<name>`
-that runs the rule's checker on them.
+under `rules/fixtures/<rule-id>/`, or, for a check that is part of the rules
+tool, beside its tests in `scripts/rules/tests/fixtures/` (as
+`core.agents.adapters-point-to-agents-md` does), and add a test named
+`test_rule_proof_<name>` that runs the rule's checker on them.
 
 | Tier | Proof fields |
 | --- | --- |
@@ -133,39 +152,19 @@ CI job collects the proof test:
   `proof.workflow`, `proof.job` and `proof.invocation` (all three or none).
 
 Where possible, make the bad fixture a real past mistake from git history.
-Blocking rules without proof are listed as "unproven" in `rules.md`; they don't
-fail the guard yet.
+Blocking rules without proof whose enforcer is one of the tool's own checks
+(`pytest`, `quality-guard`, `docs-guard`, `import-linter`, `llm-review`) are
+listed as "unproven" in `rules.md`; they don't fail the guard yet. Rules that a
+third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
+`workflow-job`) need no proof.
 
 ## Baselines
 
-- **Ruff is never ratcheted.** Every rule family `pyproject.toml` selects is
-  described by a ruff lint rule, and every one applies except those listed in
-  `ignore` and the registered [file-level exceptions](#file-level-exceptions).
-  When a ruff upgrade or a wider selection adds rules, the same PR fixes every
-  new violation. Don't use `--add-noqa`. Outside the files that allow
-  file-level exceptions, a justified exception is an inline
-  `# noqa: CODE  # reason`.
-- **The number of inline suppressions may not grow.** The ratcheted rule
-  `emitter.quality.inline-suppressions-only-shrink` lists every suppression
-  directive Ruff applies in `rules/baselines/noqa-comments.txt`, one entry per
-  directive: a `# noqa`; Ruff's `ruff: ignore`, `disable` and `file-ignore`
-  forms; a file-level `ruff: noqa` or `flake8: noqa` on its own line; and the
-  isort comments that switch off import sorting, read as Ruff 0.16.10 reads
-  them. The guard compares the
-  baseline's total with the base branch's, so the total may not grow. It
-  counts directives only, so a swap at the same total, a rename or a code
-  added to an existing comment passes once the baseline lists the result.
-  - An agent may remove suppressions and shrink the baseline.
-  - A new suppression, even one that replaces a removed one at the same total,
-    adds an entry to the baseline, which only a swap allows and a person
-    approves in review (see the person-only list below). Otherwise, an agent
-    that can't fix a finding without a new suppression stops and reports it.
-  - Raising the total is a person's decision. The guard refuses a count that
-    grows against the base branch, with or without a `[rule.downgrade]`.
-  - The comparison matches rules by id, so renaming a ratcheted rule's id
-    makes it a new rule and restarts its comparison: a renamed rule with a
-    higher count passes with notes only. Review catches an id change; #79
-    tracks closing this in the tool.
+- **Ruff:** every rule family `pyproject.toml` selects is described by a Ruff
+  lint rule, and every one applies except those listed in `ignore` and the
+  registered [file-level exceptions](#file-level-exceptions).
+- **Inline suppressions** may not grow in number, and each new one names its
+  codes and gives a reason: see [Inline suppressions](#inline-suppressions).
 - Other enforcers (mypy, Pyright, Import Linter, custom guards) may start
   `ratcheted` with a baseline file of tolerated violations. A new rule that
   starts ratcheted with a count above 0 needs a `[rule.downgrade]` section,
@@ -178,13 +177,12 @@ fail the guard yet.
   `issue_repository`, set at the top of the registry, that tracks restoring
   the rule. The guard looks up every section's issue on every run
   (`scripts/rules/issues.py`), with `gh api` and the token in `GH_TOKEN` or
-  `GITHUB_TOKEN`. On GitHub Actions, a
-  missing token or a failed lookup fails it, and so does an
-  `issue_repository` other than the repository the workflow runs in
-  (`GITHUB_REPOSITORY`), so a pull request can't name an issue elsewhere.
-  Elsewhere, without a token, it prints a note for each issue it didn't
-  check. Closing the issue while the section is still in the registry fails
-  the guard on every pull request, and an enforced rule can't have the
+  `GITHUB_TOKEN`. On GitHub Actions, a missing token or a failed lookup fails
+  it, and so does an `issue_repository` other than the repository the workflow
+  runs in (`GITHUB_REPOSITORY`), so a pull request can't name an issue
+  elsewhere. Elsewhere, without a token, it prints a note for each issue it
+  didn't check. Closing the issue while the section is still in the registry
+  fails the guard on every pull request, and an enforced rule can't have the
   section, so the pull request that restores the rule removes it. The guard
   accepts any non-empty reason and any open issue; whether the issue is about
   this rule, and whether a section was removed from a rule that stays
@@ -203,15 +201,12 @@ fail the guard yet.
   packages and new ratcheted rules. Review catches the rest.
 - **Weakening a rule is a decision for a person, not an agent.** Agents don't
   downgrade a rule, add a `[rule.downgrade]` section, create a baseline, or
-  move a package or path out of a rule's scope. An agent adds an entry to a
-  baseline only as part of a swap at the same total, such as a new inline
-  suppression in place of one it removes, and that entry needs a person's
-  approval in review. Nothing enforces that approval today: `main` requires
-  no approving review and the repository has no code-owners file, so it is a
-  review practice. When a rule
-  reports violations an agent can't fix in its pull request, the agent stops
-  and reports them, with what it tried. Fixing violations and shrinking a
-  baseline is fine.
+  move a package or path out of a rule's scope. When a rule reports
+  violations an agent can't fix in its pull request, the agent stops and
+  reports them, with what it tried. Fixing violations and shrinking a
+  baseline is fine. Nothing enforces this today: `master` requires no
+  approving review and the repository has no code-owners file, so it is a
+  review practice.
 
 ## Inline suppressions
 
@@ -301,18 +296,17 @@ Each guard prints every mismatch, naming the entry to add or remove.
 
 ## File-level exceptions
 
-A ruff `per-file-ignores` entry switches rules off for whole files. It is
+A Ruff `per-file-ignores` entry switches rules off for whole files. It is
 allowed only where that's the norm rather than an exception to it:
 
 - files under a directory named in `[repository].file_exception_directories`
-  (here `tests`, `.github`, and the script directories `tools` and `scripts`);
+  (here `tests`, `.github` and `scripts`);
 - modules that run as a program through `if __name__ == "__main__":`.
 
-Everywhere else, keep a finding only with an inline suppression and its reason,
-within the total that [Baselines](#baselines) allows.
+Everywhere else, keep a finding only with an inline suppression and its reason.
 
-Each entry needs a `per-file-ignore` rule (see below). The guard expands the
-entry's pattern like ruff does and fails when the pattern:
+Each entry needs a `per-file-ignore` rule. The guard expands the entry's
+pattern like Ruff does and fails when the pattern:
 
 - covers any other file;
 - is negated;
@@ -326,25 +320,26 @@ The guard fails when something enforces a rule that the registry doesn't
 describe:
 
 - a `GUARDS` entry in `scripts/run_quality_guards.py`;
-- a ruff format check in CI, an explicitly selected ruff code, or a ruff
+- a Ruff format check in CI, an explicitly selected Ruff code, or a Ruff
   per-file ignore;
-- a `[tool.mypy].files` entry;
+- a `[tool.mypy].files` entry in `pyproject.toml`;
 - a test matching `[discovery].guard_test_globs` or listed in
   `extra_guard_tests`;
-- a job in a `[discovery].workflows` file.
+- a job in a `[discovery].workflows` file (here `.github/workflows/pr.yaml`).
 
 Register it, or list it under `discovery.ignore_jobs` / `discovery.ignore_tests`
 with a reason.
 
 ## The tool in other repositories
 
-This copy of `scripts/rules/` started from the simulation API's
-(PolicyEngine/policyengine-sim-api at `4b09f76d`), which started from the
-Public API's. What that copy assumed about its own repository (script
-directories, the pull-request workflow's file name, package locations, test
-directories, the rule-id prefix, where file-level exceptions are allowed, and
-the PR description script its issue lookup came from) is now read from
-`[repository]`, so another repository, such as microcosm-collector,
-can copy this version and change only its registry. The copies may diverge:
-each repository owns its copy. Port a change by hand when it's useful in more
-than one.
+`scripts/rules/` is a copy of the tool in PolicyEngine/microcosm-emitter at
+`bde3ff03360d7844b1471b3795f9847500c3b9d8`; `scripts/rules/__init__.py` names
+that commit and the one place the copy differs. That copy started from the one in
+PolicyEngine/policyengine-sim-api, which started from the one in
+PolicyEngine/policyengine-api (API v1). Everything the tool assumes
+about a repository is read from the registry (`repo`, `issue_repository`,
+`[repository]`, `[discovery]`, `[agents]` and, once a rule needs it,
+`[ci_scripts]`), so another repository can copy it and change only its
+registry. policyengine.py, policyengine-us and policyengine-uk are to copy
+core's copy. Change the tool in the emitter first, then
+copy the new commit here and record it.

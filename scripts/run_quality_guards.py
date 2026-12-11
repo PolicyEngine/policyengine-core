@@ -18,9 +18,10 @@ from scripts.rules import (  # noqa: E402  # the sys.path setup above must run f
 
 Guard = tuple[str, Callable[[], list[str]]]
 
-# Each guard needs a quality-guard rule in rules/registry.toml. Each later
-# guard (file length, locked installs, uv version, CI scripts, Pyright
-# coverage) is added here together with the rule that registers it.
+# Each guard needs a quality-guard rule in rules/registry.toml. The other
+# checkers in scripts/rules (file length, locked installs, the uv version,
+# workflow scripts and Pyright coverage) are added here, each together with
+# the rule that registers it.
 GUARDS: tuple[Guard, ...] = (
     ("rules-registry", rules_guard.check),
     ("noqa-comments", noqa_comments.check),

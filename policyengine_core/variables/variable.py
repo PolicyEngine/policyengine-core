@@ -769,6 +769,10 @@ class Variable:
         return clone
 
     def check_set_value(self, value):
+        if self.value_type == str and isinstance(
+            value, (int, float, numpy.integer, numpy.floating)
+        ):
+            value = str(value)
         if self.value_type == Enum and isinstance(value, str):
             try:
                 value = self.possible_values[value].index

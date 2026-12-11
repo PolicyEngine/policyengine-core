@@ -1,3 +1,17 @@
+## [3.48.0] - 2026-12-11
+
+### Added
+
+- Add `Simulation.record_dependencies()`, which records what each value a simulation and its branches store was calculated from, for seeded reform runs.
+
+
+## [3.47.1] - 2026-12-11
+
+### Fixed
+
+- Parameter interpolation now fills each gap only up to the next value, and skips the gaps on either side of a null value instead of failing.
+
+
 ## [3.47.0] - 2026-12-10
 
 ### Added

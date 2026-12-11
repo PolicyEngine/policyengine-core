@@ -199,8 +199,15 @@ def family_problems(families: Sequence[Family], tables: RuffTables) -> list[str]
 
 def stray_baseline_problems(root: Path, families: Sequence[Family]) -> list[str]:
     """Return a problem for each baseline file that no baselined family names."""
-    del root, families
-    return []
+    named = {family.baseline.as_posix() for family in families}
+    directory = root / BASELINE_DIRECTORY
+    files = sorted(directory.glob("*.txt")) if directory.is_dir() else []
+    return [
+        f"{BASELINE_DIRECTORY}/{file.name} is a baseline file that no "
+        f"{GUARD_NAME} rule in rules/registry.toml names; remove it"
+        for file in files
+        if f"{BASELINE_DIRECTORY}/{file.name}" not in named
+    ]
 
 
 def compare(family: Family, listed: Counter[str], found: Counter[str]) -> list[str]:
@@ -396,6 +403,7 @@ def run_check(root: Path, ruff: str) -> list[str]:
     prefixes = [family.prefix for family in families]
     ignores = ignore_entries(root)
     problems = ignore_problems(ignores, prefixes, tables)
+    problems += stray_baseline_problems(root, families)
     findings, problems_found = current_findings(
         root,
         ruff,

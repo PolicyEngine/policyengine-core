@@ -553,6 +553,12 @@ def assert_near(
     if isinstance(target_value, str):
         target_value = eval_expression(target_value)
 
+    if value.dtype == np.bool_:
+        assert np.all(value == np.asarray(target_value, dtype=object)), (
+            f"{message}{value} differs from {target_value}."
+        )
+        return
+
     try:
         # Choose comparison dtype:
         # - Default to float64 so we don't silently lose precision on

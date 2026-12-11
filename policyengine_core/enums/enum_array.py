@@ -91,12 +91,17 @@ class EnumArray(numpy.ndarray):
     def __ne__(self, other: Any) -> bool:
         return numpy.logical_not(self == other)
 
-    def _forbidden_operation(self, other: Any) -> NoReturn:
+    def _forbidden_operation(self, other: Any = None) -> NoReturn:
         raise TypeError(
             "Forbidden operation. The only operations allowed on EnumArrays "
             "are '==' and '!='.",
         )
 
+    __invert__ = _forbidden_operation
+    __neg__ = _forbidden_operation
+    __sub__ = _forbidden_operation
+    __rsub__ = _forbidden_operation
+    __isub__ = _forbidden_operation
     __add__ = _forbidden_operation
     __mul__ = _forbidden_operation
     __lt__ = _forbidden_operation

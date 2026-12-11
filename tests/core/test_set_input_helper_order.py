@@ -14,6 +14,7 @@ sequences.
 from __future__ import annotations
 
 import tempfile
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -63,6 +64,31 @@ def assert_matches_fresh_inputs_before_and_after_replay(simulation, fresh, name)
             {period: read(fresh, name, period) for period in [*MONTHS_2013, "2013"]},
         )
         assert simulation.to_input_dataframe().equals(fresh.to_input_dataframe())
+
+
+@pytest.mark.parametrize("via_builder", [True, False], ids=["builder", "set_input"])
+@pytest.mark.parametrize(
+    "variable, span, subperiods, amount, expected",
+    [
+        ("flow_m", "month:2013-02:3", MONTHS[1:4], 3, 1),
+        ("dispatched_flow_m", "month:2013-02:3", MONTHS[1:4], 3, 3),
+        ("flow_y", "year:2013:2", ["2013", "2014"], 6, 3),
+        ("flag_m", "month:2013-02:3", MONTHS[1:4], True, True),
+    ],
+)
+def test_same_unit_multi_period_input_uses_helper(
+    variable, span, subperiods, amount, expected, via_builder
+):
+    person = {variable: {span: amount}} if via_builder else {}
+    simulation = SimulationBuilder().build_from_dict(
+        build_system(), {"persons": {"a": person}}
+    )
+    if not via_builder:
+        simulation.set_input(variable, span, [amount])
+
+    holder = simulation.get_holder(variable)
+    assert sorted(map(str, holder.get_input_periods())) == subperiods
+    assert_reads(simulation, variable, {period: [expected] for period in subperiods})
 
 
 # Divided inputs
@@ -312,13 +338,13 @@ def test_a_sum_calculated_over_a_period_that_overlaps_the_input_is_dropped():
 
 def test_an_input_stored_at_a_longer_period_is_kept():
     simulation = build_simulation()
-    # Twelve months from January have the unit of a monthly variable, so the
-    # input is stored as given, under the year.
-    simulation.set_input("flow_m", "month:2013-01:12", np.array([50.0, 60.0]))
+    holder = simulation.get_holder("flow_m")
+    # Disable the helper to store the aggregate as a single input.
+    with patch.object(holder.variable, "set_input", None):
+        simulation.set_input("flow_m", "month:2013-01:12", np.array([50.0, 60.0]))
 
     simulation.set_input("flow_m", "year:2013:2", YEARLY_INPUT * 2)
 
-    holder = simulation.get_holder("flow_m")
     np.testing.assert_array_equal(holder.get_array("2013"), [50, 60])
     assert_reads(
         simulation, "flow_m", {"2013-01": MONTHLY_SHARE, "2014-12": MONTHLY_SHARE}
@@ -327,12 +353,13 @@ def test_an_input_stored_at_a_longer_period_is_kept():
 
 def test_an_input_stored_for_twelve_months_from_another_month_is_kept():
     simulation = build_simulation()
-    # Storage keys twelve months from March as the year starting in March.
-    simulation.set_input("flow_m", "month:2013-03:12", np.array([50.0, 60.0]))
+    holder = simulation.get_holder("flow_m")
+    # Store one aggregate, keyed by the year starting in March.
+    with patch.object(holder.variable, "set_input", None):
+        simulation.set_input("flow_m", "month:2013-03:12", np.array([50.0, 60.0]))
 
     simulation.set_input("flow_m", "year:2013:2", YEARLY_INPUT * 2)
 
-    holder = simulation.get_holder("flow_m")
     np.testing.assert_array_equal(holder.get_array("year:2013-03"), [50, 60])
     assert_reads(simulation, "flow_m", {"2013-05": MONTHLY_SHARE})
 

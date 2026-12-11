@@ -15,10 +15,10 @@ without auto-carry-over or such an input, the default. Either way the value
 is masked by the variable's ``defined_for`` at the period.
 
 "Latest" breaks ties the same way on both paths: of inputs that start on the
-same day (a yearly variable stores ``year:2012:2`` as given, beside
-``2012``), the one that ends last, then the larger unit, then the period's
-string form. An input in the variable's own unit that starts on the period's
-own first day but is longer than it (``year:2012:2`` for ``2012``) is not an
+same day (such as ``year:2012:2`` stored as given beside ``2012``), the one
+that ends last, then the larger unit, then the period's string form. An input
+in the variable's own unit that starts on the period's first day but lasts
+longer (``year:2012:2`` for ``2012``) is not an
 uprating source: the period gets the uprated earlier input if there is one,
 and only otherwise what auto-carry-over gives it (see
 PolicyEngine/policyengine-core#583).
@@ -208,7 +208,9 @@ VARIABLES = (
 )
 
 
-def build_system(auto_carry_over: bool = True) -> CountryTaxBenefitSystem:
+def build_system(
+    auto_carry_over: bool = True, *, raw_inputs: bool = False
+) -> CountryTaxBenefitSystem:
     system = CountryTaxBenefitSystem()
     system.auto_carry_over_input_variables = auto_carry_over
     system.parameters.add_child(
@@ -223,6 +225,9 @@ def build_system(auto_carry_over: bool = True) -> CountryTaxBenefitSystem:
         ),
     )
     system.add_variables(*VARIABLES)
+    if raw_inputs:
+        for variable in VARIABLES:
+            system.get_variable(variable.__name__).set_input = None
     return system
 
 
@@ -245,16 +250,16 @@ def assert_bitwise_equal(actual, expected, message=""):
 def _stored_inputs(system, inputs, variable):
     """The inputs as ``set_input`` stores them, cast to the variable's type.
 
-    The reference rule covers inputs in the variable's own unit, and inputs
-    in any unit to a variable with no ``set_input`` helper (stored as given).
-    A helper would split or copy an input in another unit across the
-    variable's own periods first, which the rule does not model.
+    The reference rule covers inputs for one period of the variable's own
+    unit, and inputs stored as given when the helper is disabled.
     """
     definition = system.get_variable(variable)
     stored = {}
     for period, values in inputs.get(variable, {}).items():
         period = periods.period(period)
-        if period.unit != definition.definition_period and definition.set_input:
+        if definition.set_input and (
+            period.unit != definition.definition_period or period.size != 1
+        ):
             raise ValueError(
                 f"{variable}: an input for {period} goes through set_input, "
                 "which the reference rule does not model"

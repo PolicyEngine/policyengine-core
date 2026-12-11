@@ -32,6 +32,7 @@ class raw_year(Variable):
     value_type = float
     entity = Person
     definition_period = periods.YEAR
+    set_input = None
     label = "Raw yearly input"
 
 
@@ -39,6 +40,7 @@ class raw_month(Variable):
     value_type = float
     entity = Person
     definition_period = periods.MONTH
+    set_input = None
     label = "Raw monthly input"
 
 

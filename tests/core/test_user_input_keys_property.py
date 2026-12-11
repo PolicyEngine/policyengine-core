@@ -15,7 +15,8 @@ simulation which (variable, branch, period) values were stored through
 
 One input variable is set through a custom ``set_input`` handler that
 calculates another variable first and stores months under string periods.
-Another is set for twelve months, which storage keys as a year.
+Other variables store inputs as given, including twelve-month spans that
+storage keys as a year.
 
 After ``_invalidate_all_caches`` the simulation and its branches store their
 inputs and nothing else.
@@ -84,6 +85,8 @@ class quarterly_rent(Variable):
 
 TAX_BENEFIT_SYSTEM = CountryTaxBenefitSystem()
 TAX_BENEFIT_SYSTEM.add_variable(quarterly_rent)
+for variable in ("salary", "income_tax", "rent"):
+    TAX_BENEFIT_SYSTEM.get_variable(variable).set_input = None
 INPUTS = ["salary", "income_tax", "rent", "quarterly_rent", "birth"]
 EXPORTABLE = ["salary", "rent", "quarterly_rent", "birth"]
 CALCULATED = [

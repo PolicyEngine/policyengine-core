@@ -721,15 +721,15 @@ def assert_near(
 
     # Keep the legacy comparison for non-text object arrays and other dtypes.
     # A named text cell in a mixed array takes its expectation as data.
-    if isinstance(target_value, str) and not (
-        text_comparison is False and _is_text_array(value)
-    ):
+    named_text = text_comparison is False and _is_text_array(value)
+    if isinstance(target_value, str) and not named_text:
         target_value = eval_expression(target_value)
+    comparison_target = target if named_text else np.array(target_value)
     try:
-        numeric_target = np.array(target_value).astype(np.float64)
+        numeric_target = comparison_target.astype(np.float64)
         numeric_value = value.astype(np.float64)
     except ValueError:
-        assert np.array(value) == np.array(target_value), "{}{} differs from {}".format(
+        assert np.array(value) == comparison_target, "{}{} differs from {}".format(
             message, value, target_value
         )
         return

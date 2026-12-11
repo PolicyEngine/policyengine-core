@@ -434,6 +434,7 @@ def test_yaml_runner_text_comparison(
 
 
 class salary_as_masked_array(Variable):
+    label = "Salary as a masked array"
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -687,6 +688,20 @@ class salary_as_masked_array(Variable):
             "",
             None,
             id="named-mixed-object-expression-like-expectation-is-data",
+        ),
+        pytest.param(
+            '{persons: {A: {person_household_role: "2*3"}, B: {person_household_role: 2}}, households: {H: {parents: [A, B]}}}',
+            '{persons: {A: {person_household_role: "2*3\\0"}}}',
+            "",
+            "person_household_role@2017-01:",
+            id="named-mixed-object-rejects-different-trailing-nul",
+        ),
+        pytest.param(
+            '{persons: {A: {person_household_role: "2*3\\0"}, B: {person_household_role: 2}}, households: {H: {parents: [A, B]}}}',
+            '{persons: {A: {person_household_role: "2*3\\0"}}}',
+            "",
+            None,
+            id="named-mixed-object-preserves-equal-trailing-nul",
         ),
         pytest.param(
             "{persons: {A: {person_household_role: [first, second]}}, "

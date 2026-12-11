@@ -177,7 +177,7 @@ class TaxBenefitSystem:
         """
         return situation
 
-    def structural_reform_report(self) -> Optional["StructuralReformReport"]:
+    def structural_reform_report(self) -> StructuralReformReport | None:
         """The structural reforms this system applied when it was built, or
         ``None`` if the country package does not report them.
 

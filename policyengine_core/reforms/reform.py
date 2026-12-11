@@ -165,7 +165,8 @@ class Reform(TaxBenefitSystem):
     def structural_reform_report(self):
         """The structural reforms of the system this reform was built on.
         ``TaxBenefitSystem`` defines the hook, so ``__getattr__`` never
-        reaches the country's override."""
+        reaches the country's override.
+        """
         return self.baseline.structural_reform_report()
 
     def preprocess_situation(self, situation: dict, default_period=None) -> dict:

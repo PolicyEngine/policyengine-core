@@ -177,17 +177,13 @@ class Microsimulation(Simulation):
         weights = self.get_weights(variable_name, period, map_to)
         return MicroSeries(np.array(values), weights=weights)
 
-    def _calculate_value(
-        self,
-        variable_name: str,
-        period: Period = None,
-        map_to: str = None,
-        decode_enums: bool = False,
+    def _calculate_derivative_input(
+        self, variable_name: str, period: Period
     ) -> ArrayLike:
-        """Keep dependencies of internal value reads in calculation context."""
+        """Read a derivative input and its dependencies without default weights."""
         started = _start_call()
         try:
-            return super()._calculate_value(variable_name, period, map_to, decode_enums)
+            return super()._calculate_derivative_input(variable_name, period)
         finally:
             _end_call(started)
 

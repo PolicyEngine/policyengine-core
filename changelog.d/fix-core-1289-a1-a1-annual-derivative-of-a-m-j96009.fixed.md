@@ -1,1 +1,1 @@
-Fix annual derivatives of monthly floating-point flows with period input handlers by distributing the perturbation across writable months and reporting increments that round away.
+Fix annual derivatives of monthly floating-point flows by distributing the perturbation across date-eligible months, respecting calculation overrides and carry-over, and reporting increments that round away.

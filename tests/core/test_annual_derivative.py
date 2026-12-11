@@ -73,16 +73,160 @@ def test_annual_derivative_increments_every_month(helper, given_months):
     assert [sim.calculate("flow", month).item() for month in months] == original_months
 
 
-def test_annual_derivative_distributes_delta_across_writable_months(
+@pytest.mark.parametrize(
+    ("carry_over", "input_period", "input_value", "annual", "december"),
+    [
+        (False, None, None, 0, 0),
+        (True, None, None, 0, 0),
+        (True, "2016-10", 3, 6, 3),
+        (True, "2016", 24, 24, 2),
+    ],
+    ids=["no-carry", "carry", "older-input", "supplied-december"],
+)
+def test_annual_derivative_distributes_delta_across_date_eligible_months(
+    isolated_tax_benefit_system,
+    carry_over,
+    input_period,
+    input_value,
+    annual,
+    december,
+):
+    class december_allowance(Variable):
+        entity = Household
+        label = "December housing allowance"
+        definition_period = periods.YEAR
+        value_type = float
+
+        def formula(household, period):
+            return household("housing_allowance", period.first_month.offset(11))
+
+    system = isolated_tax_benefit_system
+    system.auto_carry_over_input_variables = carry_over
+    system.add_variable(december_allowance)
+    sim = SimulationBuilder().build_default_simulation(system)
+    sim.set_input("rent", "2016", [0])
+    if input_period is not None:
+        sim.set_input("housing_allowance", input_period, [input_value])
+
+    assert sim.calculate("housing_allowance", "2016").tolist() == [annual]
+    assert sim.calculate("december_allowance", "2016").tolist() == [december]
+    result = sim.derivative("housing_allowance", "housing_allowance", "2016", delta=12)
+    december_result = sim.derivative(
+        "december_allowance", "housing_allowance", "2016", delta=12
+    )
+
+    assert result.tolist() == pytest.approx([1])
+    assert december_result.tolist() == [0]
+
+
+def test_annual_derivative_keeps_post_end_computed_values():
+    class monthly_source(Variable):
+        entity = PERSON
+        label = "Monthly source"
+        definition_period = periods.MONTH
+        value_type = float
+        default_value = 4.0
+
+    class flow(Variable):
+        entity = PERSON
+        label = "Monthly flow"
+        definition_period = periods.MONTH
+        value_type = float
+        end = "2024-11-30"
+        adds = ["monthly_source"]
+
+    system = TaxBenefitSystem([PERSON])
+    system.parameters = ParameterNode("", data={})
+    system.auto_carry_over_input_variables = True
+    system.add_variables(monthly_source, flow)
+    sim = SimulationBuilder().build_default_simulation(system)
+
+    assert sim.calculate("flow", "2024-12").tolist() == [4]
+    result = sim.derivative("flow", "flow", "2024", delta=11)
+    assert result.tolist() == [1]
+
+
+def test_annual_derivative_keeps_post_end_uprating_from_original_inputs():
+    class flow(Variable):
+        entity = PERSON
+        label = "Monthly uprated flow"
+        definition_period = periods.MONTH
+        value_type = float
+        end = "2024-11-30"
+        uprating = "index"
+
+    system = TaxBenefitSystem([PERSON])
+    system.parameters = ParameterNode(
+        "", data={"index": {"values": {"2024-01-01": 1, "2024-12-01": 2}}}
+    )
+    system.add_variable(flow)
+    sim = SimulationBuilder().build_default_simulation(system)
+    sim.set_input("flow", "2024-01", [5])
+
+    assert sim.calculate("flow", "2024").tolist() == [65]
+    result = sim.derivative("flow", "flow", "2024", delta=11)
+    assert result.tolist() == [1]
+
+
+def test_annual_derivative_uses_subclass_monthly_calculation():
+    class flow(Variable):
+        entity = PERSON
+        label = "Monthly flow"
+        definition_period = periods.MONTH
+        value_type = float
+        set_input = set_input_divide_by_period
+
+        def formula(person, period):
+            return person.filled_array(10)
+
+    class SimulationWithMonthlyFallback(Simulation):
+        def calculate(
+            self, variable_name, period=None, map_to=None, decode_enums=False
+        ):
+            period = periods.period(period)
+            if (
+                variable_name == "flow"
+                and period.unit == periods.MONTH
+                and period
+                not in self.get_holder("flow").get_input_periods(self.branch_name)
+            ):
+                return self.persons.filled_array(20)
+            return super().calculate(variable_name, period, map_to, decode_enums)
+
+    system = TaxBenefitSystem([PERSON])
+    system.parameters = ParameterNode("", data={})
+    system.add_variable(flow)
+    sim = SimulationWithMonthlyFallback(
+        tax_benefit_system=system, populations=system.instantiate_entities()
+    )
+    SimulationBuilder().build_default_simulation(system, simulation=sim)
+
+    assert sim.calculate("flow", "2024").tolist() == [240]
+    result = sim.derivative("flow", "flow", "2024", delta=12)
+    assert result.tolist() == [1]
+
+
+def test_annual_derivative_rejects_an_empty_date_eligible_partition(
     isolated_tax_benefit_system,
 ):
     sim = SimulationBuilder().build_default_simulation(isolated_tax_benefit_system)
-    sim.set_input("rent", "2016", [0])
 
-    assert sim.calculate("housing_allowance", "2016").tolist() == [0]
-    result = sim.derivative("housing_allowance", "housing_allowance", "2016", delta=12)
+    with pytest.raises(
+        ValueError, match="No date-eligible months for 'housing_allowance'"
+    ):
+        sim.derivative("housing_allowance", "housing_allowance", "2017", delta=12)
 
-    assert result.tolist() == pytest.approx([1])
+
+def test_annual_derivative_keeps_neutralized_input_behavior(
+    isolated_tax_benefit_system,
+):
+    isolated_tax_benefit_system.neutralize_variable("salary")
+    sim = SimulationBuilder().build_default_simulation(isolated_tax_benefit_system)
+
+    with pytest.warns(Warning, match="salary, as it has been neutralized"):
+        result = sim.derivative("salary", "salary", "2017", delta=12)
+
+    assert result.tolist() == [0]
 
 
 @pytest.mark.parametrize("period", ["2017-01", "2017"])

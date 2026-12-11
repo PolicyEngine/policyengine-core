@@ -51,6 +51,10 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders.helpers import (
+    set_input_dispatch_by_period,
+    set_input_divide_by_period,
+)
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
@@ -4364,6 +4368,10 @@ class Simulation:
             period (Period): The period for which to compute the derivative.
             delta (float): The infinitesimal to use for the derivative.
 
+        For yearly calculations with respect to a monthly floating-point
+        flow that uses a built-in period input helper, ``delta`` is divided
+        equally among the monthly values.
+
         A simulation that compares with current law compares the changed
         copy with the current law of its own inputs: the current-law copy is
         built first if there is none, so the copy of this simulation gets a
@@ -4385,7 +4393,24 @@ class Simulation:
             current_law.get(make_read_only=False)
         alt_sim = self.clone()
         alt_sim.drop_computed_arrays()
-        alt_sim.set_input(wrt, period, self.calculate(wrt, period) + delta)
+        wrt_variable = self.tax_benefit_system.get_variable(wrt, check_existence=True)
+        if (
+            period is not None
+            and period.unit == YEAR
+            and wrt_variable.definition_period == MONTH
+            and wrt_variable.quantity_type == QuantityType.FLOW
+            and wrt_variable.value_type is float
+            and wrt_variable.set_input
+            in (set_input_dispatch_by_period, set_input_divide_by_period)
+        ):
+            months = period.get_subperiods(MONTH)
+            monthly_delta = delta / len(months)
+            for month in months:
+                alt_sim.set_input(
+                    wrt, month, self.calculate(wrt, month) + monthly_delta
+                )
+        else:
+            alt_sim.set_input(wrt, period, self.calculate(wrt, period) + delta)
         original_value = self.calculate(variable, period)
         new_value = alt_sim.calculate(variable, period)
         difference = new_value - original_value

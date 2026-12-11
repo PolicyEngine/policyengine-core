@@ -1,3 +1,10 @@
+## [3.49.2] - 2026-12-11
+
+### Changed
+
+- CI counts inline suppressions (`noqa`, `type: ignore` and `pyright: ignore`), fails when their total rises, and requires each new one to name its codes and give a reason.
+
+
 ## [3.49.1] - 2026-12-11
 
 ### Changed

@@ -13,7 +13,8 @@ can depend on the input it replaces: see
 
 import itertools
 import weakref
-from typing import Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
+from typing import Dict, List, Optional, Tuple
 
 from policyengine_core import periods
 from policyengine_core.periods import Period
@@ -24,7 +25,7 @@ _sequence = itertools.count(1)
 # Set while ``Simulation.record_dependencies`` runs: told of each derived and
 # unknown-sources record noted (not those ``merge`` takes in), with its kind
 # and variable (see ``tracers.dependency_recorder``).
-_mark_listener: Optional[Callable[[str, Optional[str]], None]] = None
+_mark_listener: Callable[[str, str | None], None] | None = None
 
 
 def next_sequence_number() -> int:

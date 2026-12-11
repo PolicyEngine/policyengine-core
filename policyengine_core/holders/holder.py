@@ -914,9 +914,10 @@ class Holder:
                 self, period, branch_name, value, previous, is_input
             )
 
-    def _stored_value(self, period: Period, branch_name: str) -> Optional[ArrayLike]:
+    def _stored_value(self, period: Period, branch_name: str) -> ArrayLike | None:
         """The value stored for ``period`` under ``branch_name`` itself, in
-        memory or on disk, or ``None``."""
+        memory or on disk, or ``None``.
+        """
         value = self._memory_storage.get(period, branch_name)
         if value is None and self._disk_storage is not None:
             value = self._disk_storage.get(period, branch_name)

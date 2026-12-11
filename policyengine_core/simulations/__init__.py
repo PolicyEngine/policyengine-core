@@ -20,7 +20,8 @@ from .simulation_builder import SimulationBuilder
 # simulation first loads commons before parameters, so this import must stay
 # after it; the split stops import sorting from moving it first.
 # isort: split
-from .individual_sim import IndividualSim
+from policyengine_core.tracers.dependency_recorder import order_only_check
+
 from .dependency_record import (
     CurrentLawCallRecord,
     DependencyKey,
@@ -30,4 +31,4 @@ from .dependency_record import (
     StoreMark,
     SystemChange,
 )
-from policyengine_core.tracers.dependency_recorder import order_only_check
+from .individual_sim import IndividualSim

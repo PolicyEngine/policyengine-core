@@ -118,7 +118,9 @@ def switch(
 
     Args:
         conditions: An array of conditions.
-        value_by_condition: Values to replace for each condition.
+        value_by_condition: Values to replace for each condition. Unmatched
+            conditions receive ``"0"`` when all choices are fixed-width Unicode
+            strings, and ``0`` otherwise.
 
     Returns:
         :obj:`numpy.ndarray`:
@@ -141,7 +143,11 @@ def switch(
 
     condlist = [conditions == condition for condition in value_by_condition.keys()]
 
-    return numpy.select(condlist, value_by_condition.values())
+    choices = list(value_by_condition.values())
+    default = (
+        "0" if all(np.asarray(choice).dtype.kind == "U" for choice in choices) else 0
+    )
+    return numpy.select(condlist, choices, default=default)
 
 
 def for_each_variable(

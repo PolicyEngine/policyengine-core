@@ -81,6 +81,12 @@ def test_switch_when_values_are_empty():
         assert commons.switch(conditions, value_by_condition)
 
 
+def test_switch_string_choices():
+    assert_array_equal(commons.switch(numpy.array([1]), {1: "A"}), ["A"])
+    assert_array_equal(commons.switch(numpy.array([9]), {1: "A"}), ["0"])
+    assert_array_equal(commons.switch(numpy.array([1, 9]), {1: 0.25}), [0.25, 0.0])
+
+
 def test_concat_tuple_inputs():
     with pytest.raises(TypeError, match="First argument must not be a tuple."):
         commons.concat(("a", "b"), numpy.array(["c", "d"]))

@@ -24,10 +24,11 @@ import json
 import logging
 import os
 import uuid
+from collections.abc import Mapping
 from importlib import metadata
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Dict, Mapping, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Dict, Optional, Tuple, Union
 
 import h5py
 import numpy as np
@@ -37,6 +38,7 @@ from policyengine_core.enums import ENUM_ARRAY_DTYPE, Enum, EnumArray
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
+    from policyengine_core.simulations.seeds import Seeds
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
@@ -72,10 +74,10 @@ class PeriodKey:
 
     unit: str
     start: str
-    size: Optional[int]
+    size: int | None
 
     @classmethod
-    def from_period(cls, period: Union[Period, str]) -> "PeriodKey":
+    def from_period(cls, period: Period | str) -> PeriodKey:
         period = periods.period(period)
         if period.unit == periods.ETERNITY:
             return cls(periods.ETERNITY, str(period.start), None)
@@ -90,18 +92,18 @@ class PeriodKey:
         return {"unit": self.unit, "start": self.start, "size": self.size}
 
     @classmethod
-    def from_json(cls, data: Mapping) -> "PeriodKey":
+    def from_json(cls, data: Mapping) -> PeriodKey:
         size = data["size"]
         return cls(
             str(data["unit"]), str(data["start"]), None if size is None else int(size)
         )
 
 
-ValueKey = Tuple[str, PeriodKey]
+ValueKey = tuple[str, PeriodKey]
 """A stored value's key: the variable's name and its period."""
 
 
-def _enum_member_names(enum_class) -> Tuple[str, ...]:
+def _enum_member_names(enum_class) -> tuple[str, ...]:
     """An Enum class's member names, in position order."""
     return tuple(item.name for item in enum_class)
 
@@ -137,8 +139,8 @@ class CurrentLawValues:
         self,
         arrays: Mapping[ValueKey, np.ndarray],
         entity_ids: Mapping[str, np.ndarray],
-        source_run_id: Optional[str] = None,
-        enum_members: Optional[Mapping[str, Tuple[str, ...]]] = None,
+        source_run_id: str | None = None,
+        enum_members: Mapping[str, tuple[str, ...]] | None = None,
     ):
         members = {name: tuple(names) for name, names in (enum_members or {}).items()}
         stored = {}
@@ -195,10 +197,10 @@ class CurrentLawValues:
         return MappingProxyType(self._entity_ids)
 
     @property
-    def enum_members(self) -> Mapping[str, Tuple[str, ...]]:
+    def enum_members(self) -> Mapping[str, tuple[str, ...]]:
         return MappingProxyType(self._enum_members)
 
-    def get(self, variable: str, period: Union[Period, str]) -> Optional[np.ndarray]:
+    def get(self, variable: str, period: Period | str) -> np.ndarray | None:
         """The stored array for ``variable`` and ``period``, or ``None``.
 
         An Enum value is given as positions (see ``enum_members``). An eternal
@@ -213,7 +215,7 @@ class CurrentLawValues:
             f"{sorted(self._entity_ids)}, source_run_id={self.source_run_id!r})"
         )
 
-    def save(self, path: Union[str, os.PathLike]) -> None:
+    def save(self, path: str | os.PathLike) -> None:
         """Write the values to one HDF5 file at ``path``.
 
         The file holds each entity's ID array under ``entity_ids/<entity>``,
@@ -274,7 +276,7 @@ class CurrentLawValues:
                 temporary_path.unlink()
 
     @classmethod
-    def load(cls, path: Union[str, os.PathLike]) -> "CurrentLawValues":
+    def load(cls, path: str | os.PathLike) -> CurrentLawValues:
         """Read values :meth:`save` wrote.
 
         Refuses a file whose manifest names another format, or a version of
@@ -309,7 +311,7 @@ class CurrentLawValues:
                 for entity in manifest["entities"]
             }
             arrays = {}
-            enum_members: Dict[str, Tuple[str, ...]] = {}
+            enum_members: dict[str, tuple[str, ...]] = {}
             for entry in manifest["arrays"]:
                 variable = entry["variable"]
                 key = (variable, PeriodKey.from_json(entry["period"]))
@@ -371,7 +373,7 @@ def _read_array(file: h5py.File, dataset: str, dtype_label: str) -> np.ndarray:
     return np.asarray(data[()], dtype=np.dtype(dtype_label))
 
 
-def _core_version() -> Optional[str]:
+def _core_version() -> str | None:
     try:
         return metadata.version("policyengine-core")
     except metadata.PackageNotFoundError:
@@ -379,9 +381,9 @@ def _core_version() -> Optional[str]:
 
 
 def export_current_law_values(
-    simulation: "Simulation",
-    period: Union[Period, str, None] = None,
-    source_run_id: Optional[str] = None,
+    simulation: Simulation,
+    period: Period | str | None = None,
+    source_run_id: str | None = None,
 ) -> CurrentLawValues:
     """Calculate and return a simulation's registered current-law values.
 
@@ -415,8 +417,8 @@ def export_current_law_values(
         raise ValueError(
             f"export_current_law_values saves one calculation year; got {year}."
         )
-    arrays: Dict[ValueKey, np.ndarray] = {}
-    enum_members: Dict[str, Tuple[str, ...]] = {}
+    arrays: dict[ValueKey, np.ndarray] = {}
+    enum_members: dict[str, tuple[str, ...]] = {}
     variables = simulation.tax_benefit_system.variables
     for name in sorted(variables):
         variable = variables[name]
@@ -478,9 +480,7 @@ class SuppliedCurrentLawValues:
         for array in self.arrays.values():
             _read_only(array)
 
-    def get(
-        self, variable: "Variable", period: Union[Period, str, None]
-    ) -> Optional[np.ndarray]:
+    def get(self, variable: Variable, period: Period | str | None) -> np.ndarray | None:
         """The supplied array for ``variable`` and ``period``, or ``None``."""
         if variable.definition_period == periods.ETERNITY:
             key = PeriodKey.from_period(periods.ETERNITY)
@@ -516,8 +516,8 @@ def _arrays_equal(first: np.ndarray, second: np.ndarray) -> bool:
 
 
 def check_population(
-    simulation: "Simulation",
-    values,
+    simulation: Simulation,
+    values: CurrentLawValues | Seeds,
     error_class: Optional[type] = None,
     described_as: str = "supplied current-law values",
 ) -> None:
@@ -573,7 +573,7 @@ def check_population(
 
 
 def prepare_supplied_values(
-    values: CurrentLawValues, system: "TaxBenefitSystem"
+    values: CurrentLawValues, system: TaxBenefitSystem
 ) -> SuppliedCurrentLawValues:
     """Ready ``values`` for a simulation whose current-law system is ``system``.
 

@@ -5,5 +5,3 @@ class NonDeterministicFormulaError(RuntimeError):
     Raised at variable registration by
     ``policyengine_core.variables.formula_randomness.check_formula_determinism``.
     """
-
-    pass

@@ -4,15 +4,11 @@ from .reference import Reference
 
 
 class VariableBreakdown(str):
-    """
-    The name of a variable with Enum type, whose possible values form the child nodes in a parameter node.
-    """
+    """The name of a variable with Enum type, whose possible values form the child nodes in a parameter node."""
 
 
 class DynamicBreakdown(str):
-    """
-    A Python expression that evaluates to a list of child nodes in a parameter node.
-    """
+    """A Python expression that evaluates to a list of child nodes in a parameter node."""
 
 
 class ParameterNodeMetadata:
@@ -24,10 +20,10 @@ class ParameterNodeMetadata:
     label: str
     """The display text to use for the parameter node and its children (unless overridden). Should be short and less than a full sentence."""
 
-    reference: List[Reference]
+    reference: list[Reference]
     """A list of references that apply to all descendants of this node."""
 
-    breakdown: List[Union[VariableBreakdown, DynamicBreakdown]]
+    breakdown: list[VariableBreakdown | DynamicBreakdown]
     """The sets defining the children, grandchildren and further descendants of this node.
 
     For example:

@@ -1,0 +1,10 @@
+# Ruff's flake8-logging findings (LOG) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/commons/formulas.py: LOG015
+policyengine_core/parameters/operations/homogenize_parameters.py: LOG015
+policyengine_core/parameters/operations/homogenize_parameters.py: LOG015
+policyengine_core/simulations/simulation.py: LOG015
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: LOG015

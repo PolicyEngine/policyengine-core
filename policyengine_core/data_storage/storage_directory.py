@@ -103,7 +103,8 @@ _LIVE: "weakref.WeakValueDictionary[str, TemporaryStorageDirectory]" = (
 
 def directory_containing(path: str) -> Optional["TemporaryStorageDirectory"]:
     """The live directory made in this process that is ``path`` or contains
-    it, the innermost if several do; ``None`` if none does."""
+    it, the innermost if several do; ``None`` if none does.
+    """
     key = path_key(path)
     while True:
         directory = _LIVE.get(key)
@@ -132,7 +133,8 @@ def _remove_directory(path: str, key: str, creator_pid: int, kept: set) -> None:
 
 def _remove_all_but(folder: str, kept: set) -> None:
     """Remove everything in ``folder`` (a ``path_key``) but the paths in
-    ``kept`` and the folders leading to them."""
+    ``kept`` and the folders leading to them.
+    """
     try:
         entries = list(os.scandir(folder))
     except OSError:
@@ -179,7 +181,7 @@ class TemporaryStorageDirectory:
     # The live directory this one was made in, if any (see ``__init__``).
     _container = None
 
-    def __init__(self, parent: Optional[str] = None):
+    def __init__(self, parent: str | None = None):
         """Create the directory, in ``parent`` or the default temporary directory."""
         self.path = tempfile.mkdtemp(prefix="openfisca_", dir=parent)
         self._creator_pid = os.getpid()
@@ -209,7 +211,8 @@ class TemporaryStorageDirectory:
 
     def keep(self, path: str) -> None:
         """Leave ``path``, a folder in the directory, when removing it, or
-        any live directory this one was made in."""
+        any live directory this one was made in.
+        """
         key = path_key(path)
         directory = self
         while directory is not None:

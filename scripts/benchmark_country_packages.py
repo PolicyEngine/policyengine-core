@@ -193,7 +193,8 @@ def _dataset_argument(dataset):
     anything else (a ``hf://`` or ``gs://`` address) is passed on as given.
     A symbolic link is not followed: Hugging Face's cache names each file by
     a link to a blob without a suffix, and country packages choose how to
-    read a file by its suffix."""
+    read a file by its suffix.
+    """
     if dataset and Path(dataset).exists():
         return os.path.abspath(dataset)
     return dataset
@@ -212,7 +213,8 @@ def build_plan(
 ) -> dict:
     """What each measurement runs: the package's defaults, overridden by the
     values given. Raises ``PlanError`` naming each value a package without
-    defaults still needs."""
+    defaults still needs.
+    """
     defaults = PACKAGE_DEFAULTS.get(country_package, {})
     plan = {
         "country_package": country_package,
@@ -256,7 +258,8 @@ def build_plan(
 def measurement_order(stages, repeats: int) -> list:
     """Every measurement ``run`` makes, in order: the timed runs, in which
     each stage runs on both sides back to back and the side that goes first
-    alternates between repeats, then one counted run per stage and side."""
+    alternates between repeats, then one counted run per stage and side.
+    """
     order = []
     for repeat in range(1, repeats + 1):
         sides = SIDES if repeat % 2 == 1 else list(reversed(SIDES))
@@ -316,7 +319,8 @@ def _peak_resident_bytes():
 def _timed_part(record: dict, part: str, collect: bool = True):
     """Time the block as one part of the stage. The garbage collector runs
     first, outside the clocks, unless ``collect`` is false because it has
-    just run. A part that raises is not recorded."""
+    just run. A part that raises is not recorded.
+    """
     if collect:
         gc.collect()
     wall_start = time.perf_counter()
@@ -334,7 +338,8 @@ def _step_timings(record: dict, counted: bool):
     core has them. The garbage collector runs first, before the recording
     opens, so core's figure for the time outside its steps does not include
     it; the timed part inside needs no collection of its own, and nothing
-    runs between the collection and its clocks."""
+    runs between the collection and its clocks.
+    """
     recorder = None
     if counted:
         import policyengine_core
@@ -357,7 +362,8 @@ def _result_figures(values) -> dict:
     """The unweighted sum of a numeric result's values that are numbers, and
     how many are not, to show that both sides calculated the same thing (a
     sum over a value that is not a number would hide every other
-    difference); ``None`` for both for any other result."""
+    difference); ``None`` for both for any other result.
+    """
     import numpy as np
 
     array = np.asarray(values)
@@ -372,7 +378,8 @@ def _result_figures(values) -> dict:
 
 def _memory_summary(usage: dict) -> dict:
     """The totals of ``get_memory_usage``: the whole, each variable and each
-    branch (with its own variables and branches)."""
+    branch (with its own variables and branches).
+    """
     return {
         "total_nb_bytes": usage.get("total_nb_bytes"),
         "by_variable": {
@@ -390,7 +397,8 @@ def _memory_summary(usage: dict) -> dict:
 
 def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
     """Calculate the plan's variable as the stage's ``calculate`` part; in a
-    counted run, with core's counters on, and read the memory kept after."""
+    counted run, with core's counters on, and read the memory kept after.
+    """
     variable, period = plan["variable"], plan["period"]
     counter = getattr(simulation, "count_calculations", None) if counted else None
     if counted and counter is None:
@@ -398,9 +406,8 @@ def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
             "this core's Simulation has no count_calculations"
         )
     if counter is not None:
-        with counter() as counts:
-            with _timed_part(record, "calculate"):
-                values = simulation.calculate(variable, period)
+        with counter() as counts, _timed_part(record, "calculate"):
+            values = simulation.calculate(variable, period)
         record["calculation_counts"] = counts.to_dict()
     else:
         with _timed_part(record, "calculate"):
@@ -476,7 +483,8 @@ def _describe_error(error: BaseException) -> dict:
 
 def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> dict:
     """Measure one stage in this process and return its record. An error is
-    recorded, not raised; a record with an error has no times."""
+    recorded, not raised; a record with an error has no times.
+    """
     record: dict = {
         "stage": stage,
         "counted": bool(counted),
@@ -549,7 +557,8 @@ def household_id_column(frame) -> str:
 
 def _household_id_text(household_id) -> str:
     """The same text for 7, 7.0 and numpy's 7, so a change of the ID column's
-    data type does not change which households are chosen."""
+    data type does not change which households are chosen.
+    """
     if hasattr(household_id, "item"):
         household_id = household_id.item()
     if isinstance(household_id, float) and household_id.is_integer():
@@ -566,7 +575,8 @@ def _household_order_key(seed: str, household_id) -> str:
 def select_households(frame, size: int, seed: str):
     """The rows of ``size`` households, chosen by a hash of the seed and each
     household's ID, so the choice depends on neither row order nor a random
-    draw. (The method of ``policyengine-core compare-versions``.)"""
+    draw. (The method of ``policyengine-core compare-versions``.)
+    """
     column = household_id_column(frame)
     household_ids = sorted(
         set(frame[column].tolist()),
@@ -579,7 +589,8 @@ def select_households(frame, size: int, seed: str):
 def _with_person_ids(frame, person_key: str):
     """The frame with a person ID column, numbering its rows, if it has none:
     some country packages export none, and core cannot build a simulation
-    from a frame without one."""
+    from a frame without one.
+    """
     import numpy as np
 
     id_column = f"{person_key}_id"
@@ -594,7 +605,8 @@ def write_population_sample(plan: dict, sample_path) -> dict:
     ``sample_path`` as a pickled frame, for this environment alone. Returns
     how many households and people it holds, and a hash of the chosen
     household IDs, so the report can show whether both sides chose the same
-    households."""
+    households.
+    """
     package = importlib.import_module(plan["country_package"])
     microsimulation_class = package.Microsimulation
     full = (
@@ -614,7 +626,7 @@ def write_population_sample(plan: dict, sample_path) -> dict:
     )
     return {
         "households": len(household_ids),
-        "people": int(len(sample)),
+        "people": len(sample),
         "household_ids_sha256": hashlib.sha256(
             "\n".join(household_ids).encode()
         ).hexdigest(),
@@ -624,12 +636,13 @@ def write_population_sample(plan: dict, sample_path) -> dict:
 def describe_environment(country_package: str) -> dict:
     """The Python and package versions of this environment. Imports the
     package first: that shows the side can import it, and writes its
-    bytecode, which the first timed import would otherwise pay for."""
+    bytecode, which the first timed import would otherwise pay for.
+    """
     from importlib import metadata
 
     importlib.import_module(country_package)
 
-    top_level = country_package.split(".")[0]
+    top_level = country_package.split(".", maxsplit=1)[0]
     distributions = ["policyengine-core"]
     # An editable install lists no files, so its module maps to no
     # distribution; its distribution is then usually the module's name with
@@ -683,7 +696,8 @@ def _percent(candidate, baseline):
 
 def summarise(records) -> dict:
     """Each stage's figures on each side, from the timed runs (counted runs
-    are left out), and the difference between the sides' medians."""
+    are left out), and the difference between the sides' medians.
+    """
     summary = {}
     stages = [
         stage for stage in STAGES if any(record["stage"] == stage for record in records)
@@ -776,7 +790,8 @@ def summarise(records) -> dict:
 
 def _seconds(value, sign: str = "") -> str:
     """Seconds, or milliseconds below one second. ``sign="+"`` writes the
-    sign of a difference."""
+    sign of a difference.
+    """
     if value is None:
         return "n/a"
     if abs(value) < 1:
@@ -890,7 +905,8 @@ def _counted_record(report: dict, stage: str, side: str):
 
 def _top_level_steps(step_timings) -> dict:
     """Each top-level step's total wall time, by name, plus the block's time
-    outside every step."""
+    outside every step.
+    """
     if not step_timings:
         return {}
     totals: dict = {"whole recorded block": step_timings.get("wall_seconds")}
@@ -1125,7 +1141,8 @@ def _load_average():
 
 def _prepare_output(output: Path) -> None:
     """Make the output folder, or clear an earlier run's files from one this
-    command made. Refuses a non-empty folder it did not make."""
+    command made. Refuses a non-empty folder it did not make.
+    """
     if output.exists():
         if not output.is_dir():
             raise PlanError(f"{output} is not a folder")
@@ -1156,7 +1173,8 @@ def _run_in_side(python: str, arguments: list, workdir: Path):
     ``PYTHONPATH``, user site-packages and this file's folder out of it, so
     the side imports only its own environment's packages. Its input is
     empty, so nothing in it can wait for an answer at a prompt nobody sees
-    (core asks for a Hugging Face token only when its input is interactive)."""
+    (core asks for a Hugging Face token only when its input is interactive).
+    """
     return subprocess.run(
         [python, "-I", str(Path(__file__).resolve()), *arguments],
         capture_output=True,
@@ -1184,6 +1202,8 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
     try:
         from policyengine_core.tools._version_comparison.environments import (
             SideError as EnvironmentError_,
+        )
+        from policyengine_core.tools._version_comparison.environments import (
             resolve_python,
         )
     except ImportError as error:
@@ -1200,7 +1220,8 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
 
 def _with_text_dates(value):
     """The value with every date YAML read (an unquoted ``2026-01-01``) as
-    ISO text, as ``Simulation`` reads a period; JSON cannot hold a date."""
+    ISO text, as ``Simulation`` reads a period; JSON cannot hold a date.
+    """
     if isinstance(value, dict):
         return {
             _with_text_dates(key): _with_text_dates(item) for key, item in value.items()
@@ -1242,7 +1263,8 @@ def _read_mapping_file(path: str, option: str) -> dict:
 def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
     """Refuse a side's ``--*-python`` inside the environment that the other
     side's ``--*-install`` makes again, in place, in the output folder: both
-    sides would then run the new environment."""
+    sides would then run the new environment.
+    """
     for installed in SIDES:
         if not getattr(arguments, f"{installed}_install"):
             continue

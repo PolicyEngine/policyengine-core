@@ -8,7 +8,7 @@ from policyengine_core.types import ArrayLike, ArrayType
 def average_rate(
     target: ArrayType[float],
     varying: ArrayLike[float],
-    trim: Optional[ArrayLike[float]] = None,
+    trim: ArrayLike[float] | None = None,
 ) -> ArrayType[float]:
     """Computes the average rate of a target net income.
 
@@ -40,7 +40,6 @@ def average_rate(
         array([ nan,  0. , -0.5])
 
     """
-
     average_rate: ArrayType[float]
 
     average_rate = 1 - target / varying
@@ -64,7 +63,7 @@ def average_rate(
 def marginal_rate(
     target: ArrayType[float],
     varying: ArrayType[float],
-    trim: Optional[ArrayLike[float]] = None,
+    trim: ArrayLike[float] | None = None,
 ) -> ArrayType[float]:
     """Computes the marginal rate of a target net income.
 
@@ -96,7 +95,6 @@ def marginal_rate(
         array([nan, 0.5])
 
     """
-
     marginal_rate: ArrayType[float]
     marginal_rate = +1 - (target[:-1] - target[1:]) / (varying[:-1] - varying[1:])
 

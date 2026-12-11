@@ -1,16 +1,16 @@
 """A stale caller must not disable caching for unrelated nested formulas."""
 
-from collections import Counter
 import contextvars
 import threading
+from collections import Counter
 
 import numpy as np
 import pytest
 
+import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.simulations import SimulationBuilder
-import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.variables import Variable
 
 

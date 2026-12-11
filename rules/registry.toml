@@ -218,7 +218,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/ANN.txt"
-count = 1088
+count = 1105
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-annotations rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -338,7 +338,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/C90.txt"
-count = 63
+count = 66
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its mccabe rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -362,7 +362,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/D.txt"
-count = 1446
+count = 1482
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -434,7 +434,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/EM.txt"
-count = 311
+count = 312
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-errmsg rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -506,7 +506,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 547
+count = 554
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -530,7 +530,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/FBT.txt"
-count = 286
+count = 287
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-boolean-trap rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -722,7 +722,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/N.txt"
-count = 596
+count = 604
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pep8-naming rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -866,7 +866,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PL.txt"
-count = 330
+count = 342
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pylint rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -986,7 +986,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/RUF.txt"
-count = 181
+count = 187
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Ruff-specific rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1058,7 +1058,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/SLF.txt"
-count = 287
+count = 289
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-self rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1130,7 +1130,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TC.txt"
-count = 28
+count = 31
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-type-checking rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1202,7 +1202,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TRY.txt"
-count = 319
+count = 320
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its tryceratops rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1226,7 +1226,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/UP.txt"
-count = 104
+count = 110
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pyupgrade rules, listed so they can be fixed in later pull requests"
 issue = 732

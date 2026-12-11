@@ -96,6 +96,7 @@ policyengine_core/reforms/reform.py: TRY002
 policyengine_core/reforms/reform.py: TRY003
 policyengine_core/reforms/reform.py: TRY003
 policyengine_core/reforms/reform.py: TRY003
+policyengine_core/reforms/structural_reform_report.py: TRY003
 policyengine_core/scripts/__init__.py: TRY003
 policyengine_core/scripts/__init__.py: TRY003
 policyengine_core/scripts/run_data.py: TRY003

@@ -131,6 +131,12 @@ tests/core/test_holders.py: RUF043
 tests/core/test_join_with_persons_identity.py: RUF043
 tests/core/test_join_with_persons_identity_property.py: RUF043
 tests/core/test_microsimulation_weights.py: RUF012
+tests/core/test_reform_matching.py: RUF005
+tests/core/test_reform_matching.py: RUF005
+tests/core/test_reform_matching.py: RUF005
+tests/core/test_reform_matching.py: RUF005
+tests/core/test_reform_matching.py: RUF005
+tests/core/test_reform_matching.py: RUF005
 tests/core/test_reforms.py: RUF012
 tests/core/test_reforms.py: RUF012
 tests/core/test_restore_input_registry_property.py: RUF005

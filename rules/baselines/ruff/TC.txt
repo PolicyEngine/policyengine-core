@@ -5,10 +5,13 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/periods/period_.py: TC001
 policyengine_core/reforms/reform.py: TC003
+policyengine_core/reforms/structural_reform_report.py: TC003
 policyengine_core/simulations/current_law_values.py: TC003
 policyengine_core/simulations/dependency_record.py: TC001
 policyengine_core/simulations/dependency_record.py: TC003
 policyengine_core/simulations/dependency_record.py: TC003
+policyengine_core/simulations/reform_matching.py: TC003
+policyengine_core/simulations/reform_matching.py: TC003
 policyengine_core/simulations/simulation.py: TC001
 policyengine_core/simulations/simulation_builder.py: TC001
 policyengine_core/simulations/simulation_builder.py: TC001

@@ -218,7 +218,6 @@ class YamlItem(pytest.Item):
                         key,
                         value,
                         return_modifier=True,
-                        period=f"year:2000:40",
                     )
                 ]
                 parametric_reform_items.append((key, value))

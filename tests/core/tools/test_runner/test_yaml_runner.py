@@ -305,6 +305,35 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
     assert len(collected) == 2
 
 
+def test_inline_parameter_override_applies_at_all_output_periods(
+    tmp_path, request, isolated_tax_benefit_system
+):
+    yaml_path = tmp_path / "inline_override.yaml"
+    yaml_path.write_text(
+        """
+period: 2017-01
+input:
+  birth: 1980-01-01
+  general.age_of_retirement: 1
+output:
+  pension:
+    1999-12: 1
+    2000-01: 1
+    2039-12: 1
+    2040-01: 1
+""".strip(),
+        encoding="utf-8",
+    )
+    yaml_file = YamlFile.from_parent(
+        request.session,
+        path=yaml_path,
+        tax_benefit_system=isolated_tax_benefit_system,
+        options={},
+    )
+    (item,) = yaml_file.collect()
+    item.runtest()
+
+
 def clean_performance_files(paths: List[str]):
     for path in paths:
         if os.path.isfile(path):

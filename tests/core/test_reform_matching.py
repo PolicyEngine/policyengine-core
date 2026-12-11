@@ -337,6 +337,14 @@ def test_values_compared_as_core_reads_them():
     assert change_of(latest(True), latest(1)) == {"rate"}
     assert change_of(latest({1: 0.5}), latest({"1": 0.5})) == {"rate"}
     assert change_of(latest([True, False]), latest([1, 0])) == {"rate"}
+    assert change_of(latest([1, 2]), latest([1.0, 2.0])) == frozenset()
+
+    class ListOfValues(list):
+        pass
+
+    assert change_of(latest(ListOfValues([True])), latest(ListOfValues([1]))) == {
+        "rate"
+    }
 
     # Core reads a value as the first entry in the list that starts on or
     # before the date: with the list in date order, 2010's value hides
@@ -862,8 +870,11 @@ def test_parameter_tree_digest_reads_values_as_core_does():
         arrange(tree.rate.values_list)
         return parameter_tree_digest(tree)
 
-    # Stricter than the comparison: 1 and 1.0 differ.
+    # Stricter than the comparison: 1 and 1.0 differ, alone or in a list.
     assert tree_digest({"2020-01-01": 1}) != tree_digest({"2020-01-01": 1.0})
+    assert tree_digest({"2020-01-01": [1, 2]}) != tree_digest(
+        {"2020-01-01": [1.0, 2.0]}
+    )
 
     # In list order 2020, 2010, 2015, core reads 0.1 from 2010; without the
     # 2010 entry, nothing before 2015.
@@ -905,9 +916,14 @@ def test_garbage_collection_pauses_overlap():
         second = _garbage_collection_paused()
         first.__enter__()
         second.__enter__()
-        first.__exit__(None, None, None)
-        assert not gc.isenabled()
-        second.__exit__(None, None, None)
+        try:
+            first.__exit__(None, None, None)
+            first = None
+            assert not gc.isenabled()
+        finally:
+            for pause in (first, second):
+                if pause is not None:
+                    pause.__exit__(None, None, None)
         assert gc.isenabled()
 
         # A collector the caller disabled stays disabled.

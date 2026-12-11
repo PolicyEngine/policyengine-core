@@ -133,15 +133,21 @@ _OTHER_DIRECTIVES = tuple(
     for pattern in (
         r"fmt:\s*(?:skip|off|on)\s*$",
         r"(?i:pragma)[:\s]?\s*(?i:no)\s*(?i:cover|branch)\b",
-        r"pyright:\s*(?:basic|standard|strict"
-        r"|report\w+\s*=\s*\S+(?:\s*,\s*report\w+\s*=\s*\S+)*)\s*$",
+        (
+            r"pyright:\s*(?:basic|standard|strict"
+            r"|report\w+\s*=\s*\S+(?:\s*,\s*report\w+\s*=\s*\S+)*)\s*$"
+        ),
         r"mypy:\s*[\w-]+(?:\s*=\s*\S+)?(?:\s*,\s*[\w-]+(?:\s*=\s*\S+)?)*\s*$",
         r"isort:\s*(?:skip_file|skip|off|on|split)\s*$",
         r"isort:\s*dont-add-imports?\b.*$",
-        r"pylint:\s*(?:disable-next|disable|enable|skip-file)"
-        r"(?:\s*=\s*[\w-]+(?:\s*,\s*[\w-]+)*)?\s*$",
-        r"ruff\s*:\s*(?:enable\s*\[[^\]]*\]|isort\s*:\s*(?:skip_file|skip|off|on|split))"
-        r"\s*$",
+        (
+            r"pylint:\s*(?:disable-next|disable|enable|skip-file)"
+            r"(?:\s*=\s*[\w-]+(?:\s*,\s*[\w-]+)*)?\s*$"
+        ),
+        (
+            r"ruff\s*:\s*(?:enable\s*\[[^\]]*\]|isort\s*:\s*(?:skip_file|skip|off|on|split))"
+            r"\s*$"
+        ),
         r"type:\s*ignore\b",
         r"pyright:\s*ignore\b",
         r"ty:\s*ignore(?:\[[^\]]*\])?\s*$",

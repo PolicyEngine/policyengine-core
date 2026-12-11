@@ -10,7 +10,6 @@ from pathlib import Path
 from scripts.rules.load import load_text
 from scripts.rules.noqa_comments import comment_entries
 from scripts.rules.suppressions import (
-    CODE,
     REASON,
     REPO_ROOT,
     Suppression,
@@ -399,11 +398,13 @@ class TestBaseline(unittest.TestCase):
         self.assertEqual(
             [str(violation) for violation in violations],
             [
-                f"[{RULE_ID}] suppressions: pkg/b.py:9: `# type: ignore[misc]` "
-                "gives no reason. Fix: name what it suppresses and say why, as "
-                "`# noqa: CODE  # reason` or `# type: ignore[code]  # reason`, "
-                "once a code change or a setting can't remove the finding "
-                "(docs/engineering/skills/rules-registry.md#inline-suppressions)."
+                (
+                    f"[{RULE_ID}] suppressions: pkg/b.py:9: `# type: ignore[misc]` "
+                    "gives no reason. Fix: name what it suppresses and say why, as "
+                    "`# noqa: CODE  # reason` or `# type: ignore[code]  # reason`, "
+                    "once a code change or a setting can't remove the finding "
+                    "(docs/engineering/skills/rules-registry.md#inline-suppressions)."
+                )
             ],
         )
 
@@ -441,9 +442,11 @@ class TestBaseline(unittest.TestCase):
         self.assertEqual(
             [str(violation) for violation in violations],
             [
-                f"[{RULE_ID}] suppressions: baseline entry no longer applies: "
-                "pkg/a.py :: import os  # noqa: F401. Fix: remove it from "
-                f"{BASELINE_FILE} and lower the rule's baseline count."
+                (
+                    f"[{RULE_ID}] suppressions: baseline entry no longer applies: "
+                    "pkg/a.py :: import os  # noqa: F401. Fix: remove it from "
+                    f"{BASELINE_FILE} and lower the rule's baseline count."
+                )
             ],
         )
 

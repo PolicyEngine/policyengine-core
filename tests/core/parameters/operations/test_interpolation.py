@@ -1,7 +1,5 @@
 def test_parameter_interpolation():
-    """
-    Test that a parameter with two values can be interpolated.
-    """
+    """Test that a parameter with two values can be interpolated."""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -29,8 +27,7 @@ def test_parameter_interpolation():
 
 
 def test_parameter_interpolation_skips_a_null_value():
-    """
-    A null value ends a parameter, so the gaps on either side of it are not
+    """A null value ends a parameter, so the gaps on either side of it are not
     interpolated, and interpolation does not fail.
     """
     from policyengine_core.parameters import ParameterNode, interpolate_parameters
@@ -57,8 +54,7 @@ def test_parameter_interpolation_skips_a_null_value():
 
 
 def test_parameter_interpolation_fills_each_gap_only_to_the_next_value():
-    """
-    Each gap is interpolated from one value to the next, not to the last
+    """Each gap is interpolated from one value to the next, not to the last
     value, and a gap before a null value does not run into it.
     """
     from policyengine_core.parameters import ParameterNode, interpolate_parameters

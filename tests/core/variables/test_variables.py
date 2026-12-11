@@ -1,11 +1,9 @@
-# -*- coding: utf-8 -*-
-
 import datetime
 
 from pytest import fixture, mark, raises
 
-import policyengine_core.country_template as country_template
 import policyengine_core.country_template.situation_examples
+from policyengine_core import country_template
 from policyengine_core.country_template.entities import Person
 from policyengine_core.model_api import Variable, uprated
 from policyengine_core.periods import ETERNITY, MONTH
@@ -49,9 +47,7 @@ def check_error_at_add_variable(tax_benefit_system, variable, error_message_pref
         message = get_message(e)
         if not message or not message.startswith(error_message_prefix):
             raise AssertionError(
-                'Incorrect error message. Was expecting something starting by "{}". Got: "{}"'.format(
-                    error_message_prefix, message
-                )
+                f'Incorrect error message. Was expecting something starting by "{error_message_prefix}". Got: "{message}"'
             )
 
 
@@ -253,7 +249,7 @@ class no_end_attribute__one_formula__eternity(Variable):
 tax_benefit_system.add_variable(no_end_attribute__one_formula__eternity)
 
 
-@mark.xfail()
+@mark.xfail
 def test_call__no_end_attribute__one_formula__eternity(simulation):
     month = "1999-12"
     assert simulation.calculate("no_end_attribute__one_formula__eternity", month) == 0

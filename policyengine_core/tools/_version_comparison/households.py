@@ -33,7 +33,7 @@ class HouseholdsFileError(ValueError):
 
 def default_households_file(country_package: str):
     """The households file core ships for a country package, or ``None``."""
-    path = HOUSEHOLD_FILES / f"{country_package.split('.')[0]}.yaml"
+    path = HOUSEHOLD_FILES / f"{country_package.split('.', maxsplit=1)[0]}.yaml"
     return path if path.exists() else None
 
 

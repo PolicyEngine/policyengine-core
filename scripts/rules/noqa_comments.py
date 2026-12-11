@@ -243,8 +243,9 @@ def _type_checker_entries(path: str, comment: str, *, before_code: bool) -> list
     A type: ignore in a comment ``before_code`` applies to the whole file.
     """
     entries = []
-    for label, pattern in TYPE_CHECKER_IGNORES:
-        if before_code and label == "type: ignore":
+    for checker_label, pattern in TYPE_CHECKER_IGNORES:
+        label = checker_label
+        if before_code and checker_label == "type: ignore":
             label = "file-level type: ignore"
         directive = pattern.search(comment)
         if directive is None:
@@ -302,7 +303,7 @@ def comment_entries(path: str, source: str) -> list[str]:
 
 
 def find_entries(root: Path, paths: Iterable[str]) -> Counter[str]:
-    """Count the suppression entries in the ``.py`` and ``.pyi`` files among ``paths``."""
+    """Count the suppression entries in the ``.py`` and ``.pyi`` files in ``paths``."""
     found: Counter[str] = Counter()
     for path in sorted(paths):
         if path.endswith((".py", ".pyi")):

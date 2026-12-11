@@ -10,8 +10,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.rules import (  # noqa: E402  # the sys.path setup above must run first
-    guard as rules_guard,
+from scripts import ruff_baselines  # noqa: E402  # needs the sys.path entry above
+from scripts.rules import (  # noqa: E402  # needs the sys.path entry above
+    guard,
     noqa_comments,
     suppressions,
 )
@@ -23,7 +24,8 @@ Guard = tuple[str, Callable[[], list[str]]]
 # workflow scripts and Pyright coverage) are added here, each together with
 # the rule that registers it.
 GUARDS: tuple[Guard, ...] = (
-    ("rules-registry", rules_guard.check),
+    ("rules-registry", guard.check),
+    ("ruff-baselines", ruff_baselines.check),
     ("noqa-comments", noqa_comments.check),
     ("suppressions", suppressions.check),
 )

@@ -27,16 +27,16 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.country_template import (  # noqa: E402
+from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     Simulation,
 )
-from policyengine_core.country_template.situation_examples import couple  # noqa: E402
-from policyengine_core.simulations import Simulation as CoreSimulation  # noqa: E402
-from tests.core.test_clone_rebinding import add_doubled_salary  # noqa: E402
+from policyengine_core.country_template.situation_examples import couple
+from policyengine_core.simulations import Simulation as CoreSimulation
+from tests.core.test_clone_rebinding import add_doubled_salary
 
 PERIOD = "2017-01"
 PEOPLE = ["Alicia", "Javier"]
@@ -98,7 +98,8 @@ def _fresh(salary):
 
 def _run(steps):
     """Apply ``steps``; return each simulation, how it was made and the
-    salaries it should read."""
+    salaries it should read.
+    """
     source = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=couple)
     simulations = [source]
     kinds = ["source"]

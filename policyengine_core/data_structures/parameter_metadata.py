@@ -4,15 +4,11 @@ from .reference import Reference
 
 
 class UpratingIndex(str):
-    """
-    The name of a parameter whose values are used to uprate a parameter node.
-    """
+    """The name of a parameter whose values are used to uprate a parameter node."""
 
 
 class SelfUprating(UpratingIndex):
-    """
-    A special value ("self") that indicates that the parameter node should be uprated based on the fixed rate increase between two points in its history.
-    """
+    """A special value ("self") that indicates that the parameter node should be uprated based on the fixed rate increase between two points in its history."""
 
 
 class UpratingRoundingConfig(dict):
@@ -24,11 +20,9 @@ class UpratingRoundingConfig(dict):
 
 
 class UpratingBase(dict):
-    """
-    The statutory base amount that base-mode uprating projects from.
-    """
+    """The statutory base amount that base-mode uprating projects from."""
 
-    period: Union[int, str]
+    period: int | str
     """
     The period of the base amount, in the uprating index's own periods: a year, such as 2025, or a date, such as 1997-01-01. Base mode measures each increase from the index's value here.
     """
@@ -45,9 +39,7 @@ class UpratingBase(dict):
 
 
 class UpratingSchema(dict):
-    """
-    A schema for uprating a parameter node.
-    """
+    """A schema for uprating a parameter node."""
 
     parameter: UpratingIndex
     """
@@ -59,7 +51,7 @@ class UpratingSchema(dict):
     The instant to add uprated values after. Chained mode only.
     """
 
-    rounding: Union[UpratingRoundingConfig, float]
+    rounding: UpratingRoundingConfig | float
     """
     The rounding to apply. Chained mode rounds the uprated amount, taking an exact half to the even multiple; base mode rounds the increase over the base amount, computed exactly on the decimals the inputs print as, taking an exact half up. A bare float rounds to the nearest multiple of it in either mode, and base mode also reads a bare int that way.
     """
@@ -85,13 +77,13 @@ class ParameterMetadata:
     documentation: str
     """Any relevant information about the parameter's *implementation* (not its legislative meaning- use the description for that field)."""
 
-    reference: List[Reference]
+    reference: list[Reference]
     """A list of references to legislation or other documents that define this parameter."""
 
     unit: str
     """The real-world meaning of a particular value."""
 
-    uprating: Union[UpratingIndex, UpratingSchema]
+    uprating: UpratingIndex | UpratingSchema
     """The schema for uprating this parameter.
 
     By default (chained mode), the process for uprating parameter $X$ based on parameter $Y$ is as follows:

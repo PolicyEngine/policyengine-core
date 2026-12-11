@@ -7,104 +7,13 @@
 policyengine_core/_step_timings.py :: return timed  # type: ignore[return-value]
 policyengine_core/parameters/config.py :: )  # type: ignore # (see https://github.com/python/mypy/issues/1153#issuecomment-455802270)
 policyengine_core/tools/test_runner.py :: print("Computation log:")  # noqa T001
+scripts/benchmark_country_packages.py :: import yaml  # type: ignore[import-untyped]
 tests/core/parameters/operations/test_base_uprating_property.py :: except Exception as error:  # noqa: BLE001 - the error is the outcome
-tests/core/parameters/operations/test_base_uprating_property.py :: from dataclasses import dataclass, replace  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: from decimal import Inexact, localcontext  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: from fractions import Fraction  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: from policyengine_core.parameters import ParameterNode, uprate_parameters  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: from tests.fixtures.chained_uprating_reference import (  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: from typing import Optional  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: import copy  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: import math  # noqa: E402
-tests/core/parameters/operations/test_base_uprating_property.py :: import sys  # noqa: E402
-tests/core/parameters/test_parameter_metadata_clone_property.py :: from hypothesis import given, settings  # noqa: E402
-tests/core/parameters/test_parameter_metadata_clone_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/parameters/test_parameter_metadata_clone_property.py :: from policyengine_core.parameters import (  # noqa: E402
-tests/core/parameters/test_parameter_metadata_clone_property.py :: from tests.fixtures.parameter_metadata_clones import (  # noqa: E402
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: except Exception as error:  # noqa: BLE001 - recorded for the assertion
-tests/core/parameters_fancy_indexing/test_fancy_indexing_property.py :: from hypothesis import given, settings  # noqa: E402
-tests/core/parameters_fancy_indexing/test_fancy_indexing_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/parameters_fancy_indexing/test_fancy_indexing_property.py :: from policyengine_core.parameters import (  # noqa: E402
 tests/core/simulations/test_formula_randomness_concurrency.py :: except Exception as exc:  # noqa: BLE001 - captured for the assertion
-tests/core/tax_scales/test_linear_average_rate_tax_scale_property.py :: from hypothesis import example, given, settings  # noqa: E402
-tests/core/tax_scales/test_linear_average_rate_tax_scale_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/tax_scales/test_linear_average_rate_tax_scale_property.py :: from policyengine_core import taxscales  # noqa: E402
-tests/core/tax_scales/test_rate_scale_conversion_property.py :: from hypothesis import assume, example, given, settings  # noqa: E402
-tests/core/tax_scales/test_rate_scale_conversion_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/tax_scales/test_rate_scale_conversion_property.py :: from policyengine_core import taxscales  # noqa: E402
 tests/core/test_carry_over_order_property.py :: from datetime import date  # noqa: E402
-tests/core/test_carry_over_order_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-tests/core/test_carry_over_order_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_carry_over_order_property.py :: from policyengine_core import periods  # noqa: E402
 tests/core/test_carry_over_order_property.py :: from policyengine_core.simulations.simulation import _end_order  # noqa: E402
-tests/core/test_carry_over_order_property.py :: from tests.fixtures.carry_over import (  # noqa: E402
-tests/core/test_clone_rebinding_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-tests/core/test_clone_rebinding_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_clone_rebinding_property.py :: from policyengine_core.country_template import (  # noqa: E402
-tests/core/test_clone_rebinding_property.py :: from policyengine_core.country_template.situation_examples import couple  # noqa: E402
-tests/core/test_clone_rebinding_property.py :: from policyengine_core.simulations import Simulation as CoreSimulation  # noqa: E402
-tests/core/test_clone_rebinding_property.py :: from tests.core.test_clone_rebinding import add_doubled_salary  # noqa: E402
-tests/core/test_clone_reform_baseline_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-tests/core/test_clone_reform_baseline_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_clone_reform_baseline_property.py :: from policyengine_core.country_template import Simulation  # noqa: E402
-tests/core/test_clone_reform_baseline_property.py :: from policyengine_core.periods import ETERNITY  # noqa: E402
-tests/core/test_clone_reform_baseline_property.py :: from tests.core.test_reform_baseline_system import (  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: from dataclasses import dataclass, field  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: from pathlib import Path  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: from policyengine_core.data_storage import OnDiskStorage  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: from tests.fixtures.data_storage_dir import (  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: import copy  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: import gc  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: import numpy as np  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: import os  # noqa: E402
-tests/core/test_data_storage_dir_property.py :: import pickle  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from hypothesis import example, given, settings  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from policyengine_core.data import Dataset  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from policyengine_core.entities import build_entity  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from policyengine_core.periods import ETERNITY  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from policyengine_core.projectors import UniqueRoleToEntityProjector  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from policyengine_core.simulations import SimulationBuilder  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from policyengine_core.taxbenefitsystems import TaxBenefitSystem  # noqa: E402
-tests/core/test_dataset_default_role_property.py :: from tests.core.test_dataset_default_role import (  # noqa: E402
-tests/core/test_default_simulation_count_property.py :: from hypothesis import given, settings  # noqa: E402
-tests/core/test_default_simulation_count_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_default_simulation_count_property.py :: from policyengine_core.simulations import Simulation, SimulationBuilder  # noqa: E402
-tests/core/test_default_simulation_count_property.py :: from policyengine_core.taxbenefitsystems import TaxBenefitSystem  # noqa: E402
-tests/core/test_default_simulation_count_property.py :: from tests.core.test_group_population_empty import (  # noqa: E402
-tests/core/test_dump_restore_property.py :: from hypothesis import HealthCheck, assume, given, settings  # noqa: E402
-tests/core/test_dump_restore_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_dump_restore_property.py :: from policyengine_core.country_template import CountryTaxBenefitSystem  # noqa: E402
-tests/core/test_dump_restore_property.py :: from policyengine_core.enums import EnumArray  # noqa: E402
-tests/core/test_dump_restore_property.py :: from policyengine_core.simulations import SimulationBuilder  # noqa: E402
-tests/core/test_dump_restore_property.py :: from policyengine_core.tools.simulation_dumper import (  # noqa: E402
-tests/core/test_group_population_reductions_property.py :: from hypothesis import given, settings  # noqa: E402
-tests/core/test_group_population_reductions_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_group_population_reductions_property.py :: from policyengine_core.simulations import SimulationBuilder  # noqa: E402
-tests/core/test_group_population_reductions_property.py :: from policyengine_core.taxbenefitsystems import TaxBenefitSystem  # noqa: E402
-tests/core/test_group_population_reductions_property.py :: from tests.core.test_group_population_empty import (  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from hypothesis import example, given, settings  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from policyengine_core.data import Dataset  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from policyengine_core.entities import build_entity  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from policyengine_core.periods import period  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from policyengine_core.simulations import Simulation  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from policyengine_core.simulations.simulation_builder import (  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from policyengine_core.taxbenefitsystems import TaxBenefitSystem  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: from tests.core.test_join_with_persons_identity import _join  # noqa: E402
-tests/core/test_join_with_persons_identity_property.py :: import hypothesis  # noqa: E402
 tests/core/test_storage_shared_index.py :: except Exception as error:  # noqa: BLE001
-tests/core/test_subsample_computed_values_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-tests/core/test_subsample_computed_values_property.py :: from hypothesis import strategies as st  # noqa: E402
-tests/core/test_subsample_computed_values_property.py :: from policyengine_core.country_template import Microsimulation  # noqa: E402
-tests/core/test_subsample_computed_values_property.py :: from policyengine_core.data import Dataset  # noqa: E402
-tests/core/test_subsample_computed_values_property.py :: from policyengine_core.periods import ETERNITY  # noqa: E402
-tests/core/test_subsample_computed_values_property.py :: from tests.core.test_reform_baseline_system import add_doubled_salary  # noqa: E402
-tests/core/test_subsample_computed_values_property.py :: from tests.core.test_subsample_computed_values import (  # noqa: E402
 tests/core/test_uprating_order_property.py :: from datetime import date  # noqa: E402
 tests/core/test_uprating_order_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
 tests/core/test_uprating_order_property.py :: from hypothesis import strategies as st  # noqa: E402

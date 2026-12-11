@@ -19,6 +19,8 @@ uv run --no-project python -m scripts.rules render       # rewrite rules.md and 
 uv run --no-project python -m scripts.rules guard --base-ref origin/master   # everything CI checks
 GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
 uv run --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
+uv run --no-project python -m scripts.ruff_baselines           # the Ruff baselines alone; needs the pinned Ruff on PATH
+uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them after fixing findings
 ```
 
 All commands use only the standard library (Python 3.11 or later), so they run
@@ -32,7 +34,8 @@ weakened rule. When a rule has a `[rule.downgrade]` section,
 `.github/workflows/pr.yaml`.
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
-that is only `rules-registry`, the registry check itself. The tool also holds
+those are `rules-registry`, the registry check itself, and `ruff-baselines`
+([Ruff baselines](#ruff-baselines)). The tool also holds
 the checks for file length, inline suppressions, locked installs, the uv
 version, workflow scripts and Pyright coverage; each is added to `GUARDS`
 together with the rule that registers it.
@@ -162,7 +165,9 @@ third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
 
 - **Ruff:** every rule family `pyproject.toml` selects is described by a Ruff
   lint rule, and every one applies except those listed in `ignore` and the
-  registered [file-level exceptions](#file-level-exceptions).
+  registered [file-level exceptions](#file-level-exceptions). A whole family
+  in `ignore` has a baseline of its findings; see
+  [Ruff baselines](#ruff-baselines).
 - **Inline suppressions** may not grow in number, and each new one names its
   codes and gives a reason: see [Inline suppressions](#inline-suppressions).
 - Other enforcers (mypy, Pyright, Import Linter, custom guards) may start
@@ -207,6 +212,59 @@ third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
   baseline is fine. Nothing enforces this today: `master` requires no
   approving review and the repository has no code-owners file, so it is a
   review practice.
+
+## Ruff baselines
+
+`pyproject.toml` selects every Ruff rule (`core.quality.ruff-lint`). The rule
+families core doesn't meet yet are in its `[tool.ruff.lint] ignore` list, so
+`ruff check .` passes, but they aren't unchecked: each has a ratcheted rule,
+`core.quality.ruff-baseline-<family>`, whose baseline file
+`rules/baselines/ruff/<prefix>.txt` lists the family's findings, one
+`<path>: <code>` entry per finding. The `ruff-baselines` guard
+(`python -m scripts.ruff_baselines`, run by `scripts/run_quality_guards.py` in
+the `rules` job) runs Ruff with every rule selected, keeps those families'
+findings and fails on:
+
+- a finding the family's file doesn't list: fix it;
+- a listed finding Ruff no longer reports: remove the entry;
+- a family's file with no findings left, or a file in `rules/baselines/ruff/`
+  that no rule names;
+- a finding with no rule code Ruff knows, such as `invalid-syntax` for a file
+  Ruff can't parse;
+- an entry in `[tool.ruff.lint]`'s `ignore` or `extend-ignore` that is a whole
+  family with no baseline rule, or neither one rule's code nor a whole family
+  (such as `PLR` or `D1`), or a baselined family missing from them;
+- an ignore setting anywhere else: the deprecated top-level `[tool.ruff]`
+  lists, which Ruff applies only when `[tool.ruff.lint]` doesn't set the same
+  key, or `extend-per-file-ignores`, whose patterns the registry doesn't check;
+- a baseline rule whose id isn't `core.quality.ruff-baseline-<family name>`
+  (as the registry spells them): the registry guard compares counts by id, so
+  a renamed rule would start again with any count;
+- a Ruff release other than the one `pyproject.toml` pins, on PATH or in a
+  workflow.
+
+A family is one of Ruff's linters as `ruff linter` lists them (`D`, `ANN`,
+`PL` and so on), except pycodestyle, which is split into `E` and `W`. Ignoring
+a single rule, such as `COM812`, needs no baseline.
+
+**After fixing findings**, run `python -m scripts.ruff_baselines --write`,
+which rewrites each existing family's file and its registry `count` from
+Ruff's findings, then `python -m scripts.rules render`. `--write` never adds a
+family.
+
+**When a family's file is empty**, remove its prefix from the ignore list, its
+rule and its file in one pull request; the check fails on an empty file.
+
+**Before RUF leaves the ignore list**, check its `# noqa` comments: the guard
+runs Ruff with every family enabled, so it counts a comment such as
+`# noqa: E402` as used, but while E is still ignored `ruff check .` reports it
+as RUF100 (a `noqa` naming a rule that isn't enabled), and so does a bare
+`# noqa` that suppresses only baselined findings.
+
+**Raising Ruff:** the baselines are counted with the pinned release, and a
+count may never grow. A pull request that raises the pin in `pyproject.toml`,
+`uv.lock` and the workflows fixes the findings the new release adds, then runs
+`--write`.
 
 ## Inline suppressions
 

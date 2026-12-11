@@ -62,7 +62,7 @@ class Difference:
     reason: str
     baseline: object = None
     candidate: object = None
-    variable: Optional[str] = None
+    variable: str | None = None
 
     @property
     def counted(self) -> bool:
@@ -82,7 +82,7 @@ class Comparison:
     def add(self, difference: Difference) -> None:
         self.differences.append(difference)
 
-    def extend(self, other: "Comparison") -> None:
+    def extend(self, other: Comparison) -> None:
         self.differences.extend(other.differences)
         self.notes.extend(other.notes)
         self.skipped.extend(other.skipped)
@@ -136,7 +136,7 @@ class Comparison:
 # The equality rule
 
 
-def array_difference(baseline: Optional[dict], candidate: Optional[dict]):
+def array_difference(baseline: dict | None, candidate: dict | None):
     """Why two array descriptions differ, or ``None`` if they are equal.
 
     Equal means the same ``digest``: the same data type, shape and bytes, with
@@ -162,10 +162,10 @@ def _add_error_comparison(
     comparison: Comparison,
     part: str,
     key: str,
-    baseline: Optional[dict],
-    candidate: Optional[dict],
+    baseline: dict | None,
+    candidate: dict | None,
     counted_category: str = "calculation errors",
-    variable: Optional[str] = None,
+    variable: str | None = None,
 ) -> None:
     """Add what two recorded errors (either may be ``None``) show.
 
@@ -195,7 +195,7 @@ def _add_error_comparison(
 # What a report shows for a difference
 
 
-def _array_detail(description: Optional[dict]):
+def _array_detail(description: dict | None):
     if description is None:
         return None
     detail = {"dtype": description.get("dtype"), "shape": description.get("shape")}
@@ -268,7 +268,7 @@ def _add_error_differences(
         )
 
 
-def _unreadable(parameter: Optional[dict]) -> Optional[dict]:
+def _unreadable(parameter: dict | None) -> dict | None:
     if parameter is None:
         return None
     return (parameter.get("metadata") or {}).get("unreadable")
@@ -390,7 +390,8 @@ def _compare_variables(
 
 def _reformed_entries(changes: dict, current_law: dict, keys) -> dict:
     """The reformed system's entries for ``keys``, from what the reform
-    changes and, for the rest, that side's current law."""
+    changes and, for the rest, that side's current law.
+    """
     removed = set(changes["removed"])
     return {
         key: changes["changed"].get(key, current_law.get(key))
@@ -409,7 +410,8 @@ def _compare_reformed_systems(
 ) -> None:
     """Compare each reformed system's entries wherever either side's reform
     changes or removes one. Other entries equal each side's current law,
-    whose differences are reported once, under ``systems: baseline``."""
+    whose differences are reported once, under ``systems: baseline``.
+    """
     for name in sorted(set(baseline) | set(candidate)):
         part = f"{label} {name}"
         left, right = baseline.get(name), candidate.get(name)
@@ -502,7 +504,7 @@ def _compare_households(
         _add_array_differences(comparison, part, left["arrays"], right["arrays"])
 
 
-def _weights_or_arrays(variable: Optional[str]) -> str:
+def _weights_or_arrays(variable: str | None) -> str:
     if variable is not None and variable.endswith("_weight"):
         return "weights and totals"
     return "stored arrays"

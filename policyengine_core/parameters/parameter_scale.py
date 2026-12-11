@@ -1,7 +1,8 @@
 import copy
 import os
 import typing
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from policyengine_core import commons, parameters, tools
 from policyengine_core.errors import ParameterParsingError
@@ -17,16 +18,13 @@ from policyengine_core.taxscales import (
 
 
 class ParameterScale(AtInstantLike):
-    """
-    A parameter scale (for instance a  marginal scale).
-    """
+    """A parameter scale (for instance a  marginal scale)."""
 
     # 'unit' and 'reference' are only listed here for backward compatibility
     _allowed_keys = config.COMMON_KEYS.union({"brackets"})
 
     def __init__(self, name: str, data: dict, file_path: str):
-        """
-        :param name: name of the scale, eg "taxes.some_scale"
+        """:param name: name of the scale, eg "taxes.some_scale"
         :param data: Data loaded from a YAML file. In case of a reform, the data can also be created dynamically.
         :param file_path: File the parameter was loaded from.
         """
@@ -36,14 +34,12 @@ class ParameterScale(AtInstantLike):
             self, data, data_type=dict, allowed_keys=self._allowed_keys
         )
         self.description: str = data.get("description")
-        self.metadata: typing.Dict = {}
+        self.metadata: dict = {}
         self.metadata.update(data.get("metadata", {}))
 
         if not isinstance(data.get("brackets", []), list):
             raise ParameterParsingError(
-                "Property 'brackets' of scale '{}' must be of type array.".format(
-                    self.name
-                ),
+                f"Property 'brackets' of scale '{self.name}' must be of type array.",
                 self.file_path,
             )
 
@@ -55,15 +51,14 @@ class ParameterScale(AtInstantLike):
             )
             bracket.parent = self
             brackets.append(bracket)
-        self.brackets: typing.List[parameters.ParameterScaleBracket] = brackets
+        self.brackets: list[parameters.ParameterScaleBracket] = brackets
         self.propagate_uprating()
         self.propagate_units()
 
     def __getitem__(self, key: str) -> Any:
         if isinstance(key, int) and key < len(self.brackets):
             return self.brackets[key]
-        else:
-            raise KeyError(key)
+        raise KeyError(key)
 
     def __repr__(self) -> str:
         return os.linesep.join(
@@ -118,7 +113,8 @@ class ParameterScale(AtInstantLike):
 
     def clone(self) -> "ParameterScale":
         """Copy this scale and its brackets, with no parent (see
-        ``ParameterNode.clone``)."""
+        ``ParameterNode.clone``).
+        """
         clone = commons.empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
         clone.parent = None
@@ -142,7 +138,7 @@ class ParameterScale(AtInstantLike):
                     threshold = bracket.threshold
                     scale.add_bracket(threshold, amount)
             return scale
-        elif any("amount" in bracket._children for bracket in brackets):
+        if any("amount" in bracket._children for bracket in brackets):
             scale = MarginalAmountTaxScale()
             for bracket in brackets:
                 if "amount" in bracket._children and "threshold" in bracket._children:
@@ -150,7 +146,7 @@ class ParameterScale(AtInstantLike):
                     threshold = bracket.threshold
                     scale.add_bracket(threshold, amount)
             return scale
-        elif any("average_rate" in bracket._children for bracket in brackets):
+        if any("average_rate" in bracket._children for bracket in brackets):
             scale = LinearAverageRateTaxScale()
 
             for bracket in brackets:
@@ -166,16 +162,15 @@ class ParameterScale(AtInstantLike):
                     threshold = bracket.threshold
                     scale.add_bracket(threshold, average_rate * base)
             return scale
-        else:
-            scale = MarginalRateTaxScale()
+        scale = MarginalRateTaxScale()
 
-            for bracket in brackets:
-                if "base" in bracket._children:
-                    base = bracket.base
-                else:
-                    base = 1.0
-                if "rate" in bracket._children and "threshold" in bracket._children:
-                    rate = bracket.rate
-                    threshold = bracket.threshold
-                    scale.add_bracket(threshold, rate * base)
-            return scale
+        for bracket in brackets:
+            if "base" in bracket._children:
+                base = bracket.base
+            else:
+                base = 1.0
+            if "rate" in bracket._children and "threshold" in bracket._children:
+                rate = bracket.rate
+                threshold = bracket.threshold
+                scale.add_bracket(threshold, rate * base)
+        return scale

@@ -8,7 +8,7 @@ if typing.TYPE_CHECKING:
 
     from policyengine_core.periods import Period
 
-    Stack = List[Dict[str, Union[str, Period]]]
+    Stack = list[dict[str, str | Period]]
 
 
 class SimpleTracer:
@@ -36,8 +36,8 @@ class SimpleTracer:
     def record_current_law_call(
         self,
         call: str,
-        variable: Optional[str],
-        period: Optional[Period],
+        variable: str | None,
+        period: Period | None,
         branch_name: str,
     ) -> None:
         pass  # ignore declared current-law calls

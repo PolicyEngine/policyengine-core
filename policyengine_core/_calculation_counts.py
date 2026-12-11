@@ -384,6 +384,12 @@ class CalculationCounts:
         if self._is_finished_for(simulation):
             return None
         if (
+            variable.end is not None
+            and period is not None
+            and period.start.date > variable.end
+        ):
+            return None
+        if (
             variable.get_formula(period) is None
             and not variable.adds
             and not variable.subtracts

@@ -3341,6 +3341,12 @@ class Simulation:
         self, variable: str, population: Population, period: Period
     ) -> ArrayLike:
         """Find the ``variable`` formula for the given ``period`` if it exists, and apply it to ``population``."""
+        if (
+            variable.end is not None
+            and period is not None
+            and period.start.date > variable.end
+        ):
+            return None
         formula = variable.get_formula(period)
         if self.trace and (formula is not None or variable.adds or variable.subtracts):
             self.tracer.record_formula_run()
@@ -4934,10 +4940,13 @@ class Simulation:
         inputs = self._get_set_input_periods("household_weight")
         has_formula = (
             any(
-                variable.get_formula(value) is not None for value in calculation_periods
+                variable.get_formula(value) is not None
+                or (
+                    (variable.adds or variable.subtracts)
+                    and (variable.end is None or value.start.date <= variable.end)
+                )
+                for value in calculation_periods
             )
-            or variable.adds
-            or variable.subtracts
             or variable.is_neutralized
         )
         can_uprate = variable.uprating is not None and any(

@@ -15,3 +15,13 @@ from .microsimulation import Microsimulation
 from .simulation import Simulation
 from .simulation_builder import SimulationBuilder
 from .individual_sim import IndividualSim
+from .dependency_record import (
+    CurrentLawCallRecord,
+    DependencyKey,
+    DependencyRecord,
+    KeyRecord,
+    KnownPeriodsRead,
+    StoreMark,
+    SystemChange,
+)
+from policyengine_core.tracers.dependency_recorder import order_only_check

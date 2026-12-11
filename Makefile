@@ -28,6 +28,12 @@ test: test-country-template
 compare-template-values:
 	python scripts/template_values.py run $(if $(BASE),--base "$(BASE)") $(if $(OUTPUT_DIR),--output-dir "$(OUTPUT_DIR)")
 
+# Measure a country package's import, system build, reformed simulation, one
+# household and a population sample in two Python environments side by side.
+# ARGS holds the script's arguments; see docs/usage/benchmark_country_packages.md.
+benchmark-country-packages:
+	python scripts/benchmark_country_packages.py run $(ARGS)
+
 build:
 	python -m build
 

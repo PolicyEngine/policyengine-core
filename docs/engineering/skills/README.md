@@ -1,11 +1,14 @@
 # Engineering Skills
 
-This directory is the canonical source for AI-facing engineering rules.
+This directory holds the AI-facing engineering skills: guidance on how to work
+in this repository. The rules, each with the check that enforces it, live in
+`rules/registry.toml`; `rules-registry.md` explains them.
 
-Tool-specific instruction files such as `AGENTS.md`, `CLAUDE.md`, and
-`.github/copilot-instructions.md` should point here instead of duplicating
-implementation-specific guidance. When a rule changes, update the skill here
-first, then keep adapters thin.
+`AGENTS.md` points here instead of duplicating implementation-specific
+guidance. Tool-specific instruction files such as `CLAUDE.md` only point to
+`AGENTS.md` (rule `core.agents.adapters-point-to-agents-md`). When guidance
+changes, update the skill here; when a rule changes, change the registry and
+run `python -m scripts.rules render`.
 
 Current skills:
 
@@ -14,6 +17,8 @@ Current skills:
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head
   verification, title conventions, and the policyengine-us compatibility
   comment to wait for.
+- `rules-registry.md`: the rules registry (`rules/registry.toml`), the rules
+  tool that checks it, and how to add or change a rule.
 - `testing.md`: test placement, fixture scope, command, and environment
   expectations.
 - `type-checking.md`: the Pyright check in pull-request CI, its pinned version

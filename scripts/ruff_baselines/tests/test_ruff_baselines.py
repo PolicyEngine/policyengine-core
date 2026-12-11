@@ -28,6 +28,8 @@ RULES = [
     {"code": "ISC001", "linter": "flake8-implicit-str-concat"},
     {"code": "D203", "linter": "pydocstyle"},
     {"code": "T201", "linter": "flake8-print"},
+    # Ruff 0.16.10 lists one removed rule with no code and no linter.
+    {"code": None, "linter": None},
 ]
 LINTERS = [
     {"prefix": "EM", "name": "flake8-errmsg"},
@@ -157,6 +159,10 @@ class TestFamilies(unittest.TestCase):
         families = {code: TABLES.family_of(code) for code in expected}
         self.assertEqual(families, expected)
 
+    def test_rule_without_a_code_is_not_a_rule(self) -> None:
+        """Ruff's rule with no code doesn't make 'None' a rule code."""
+        self.assertFalse(TABLES.is_rule("None"))
+
     def test_baseline_file_no_rule_names_fails(self) -> None:
         """A file left in the baseline folder after its rule went is reported."""
         directory = tempfile.TemporaryDirectory()
@@ -245,6 +251,33 @@ class TestIgnoreList(unittest.TestCase):
         self.assertEqual(
             ruff_baselines.single_rule_ignores(ignores, TABLES),
             ["COM812", "ISC001", "D203"],
+        )
+
+    def test_every_ignore_setting_is_read(self) -> None:
+        """Ruff applies extend-ignore and the top-level lists too."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        write_file(
+            root,
+            "pyproject.toml",
+            textwrap.dedent(
+                """
+                [tool.ruff]
+                ignore = ["T20"]
+                extend-ignore = ["C90"]
+
+                [tool.ruff.lint]
+                select = ["ALL"]
+                ignore = ["COM812"]
+                extend-ignore = ["PLR"]
+                """,
+            ),
+        )
+
+        self.assertEqual(
+            sorted(ruff_baselines.ignore_entries(root)),
+            ["C90", "COM812", "PLR", "T20"],
         )
 
     def test_ignore_entry_covering_several_rules_fails(self) -> None:
@@ -409,6 +442,29 @@ class TestRunRuff(unittest.TestCase):
         problems = ruff_baselines.run_check(root, ruff)
         self.assertEqual(len(problems), 1)
         self.assertIn("pkg/errors.py: T201", problems[0])
+
+    def test_file_ruff_cannot_parse_fails(self) -> None:
+        """A syntax error is reported, not taken as findings that are gone."""
+        ruff = installed_ruff()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        ignores = ["COM812", "ISC001", "D203", "D213", "CPY001", "EM"]
+        write_file(root, "pyproject.toml", pyproject(ruff_version(ruff), ignores))
+        write_file(root, "rules/registry.toml", baseline_rule(ERRMSG))
+        write_file(root, "rules/baselines/ruff/EM.txt", "pkg/broken.py: EM101\n")
+        write_file(root, "pkg/__init__.py", '"""Fixture package."""\n')
+        write_file(root, "pkg/broken.py", "def broken(:\n    pass\n")
+
+        problems = ruff_baselines.run_check(root, ruff)
+
+        self.assertTrue(
+            any(
+                problem.startswith("pkg/broken.py: Ruff reported 'invalid-syntax'")
+                for problem in problems
+            ),
+            problems,
+        )
 
     def test_noqa_for_an_enforced_rule_passes(self) -> None:
         """A noqa comment for a rule ruff check enforces is not an unused one.

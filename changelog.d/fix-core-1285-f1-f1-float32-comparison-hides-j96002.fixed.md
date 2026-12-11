@@ -1,1 +1,1 @@
-Prevent float32 rounding in YAML numeric comparisons from hiding errors that exceed the requested margin while preserving exact fractional storage matches.
+Preserve numeric precision and compare Boolean values, text, and named enum values exactly in YAML tests.

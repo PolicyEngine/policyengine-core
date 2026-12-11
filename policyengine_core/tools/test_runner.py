@@ -7,6 +7,7 @@ import os
 import traceback
 import textwrap
 from contextlib import contextmanager
+from fractions import Fraction
 from typing import Dict, List
 
 import numpy as np
@@ -365,22 +366,16 @@ class YamlItem(pytest.Item):
             if isinstance(actual_value, EnumArray):
                 # Select one element without losing the enum type or index bounds check.
                 actual_value = actual_value[[entity_index]]
-                if np.asarray(expected_value).dtype.kind in "iuf":
-                    # Preserve encoded values in existing named expectations.
-                    np.testing.assert_array_equal(
-                        actual_value.view(np.ndarray),
-                        expected_value,
-                        err_msg=f"{variable_name}@{period}",
-                    )
-                    return
             else:
-                actual_value = actual_value[entity_index]
+                # Index the underlying data even when this cell is masked.
+                actual_value = np.asarray(actual_value)[entity_index]
         return assert_near(
             actual_value,
             expected_value,
             absolute_error_margin=self.test.get("absolute_error_margin"),
             message=f"{variable_name}@{period}: ",
             relative_error_margin=self.test.get("relative_error_margin"),
+            named_enum=entity_index is not None,
         )
 
     def should_ignore_variable(self, variable_name):
@@ -533,12 +528,117 @@ def _get_tax_benefit_system(
     return current_tax_benefit_system
 
 
+def _decode_text(values):
+    decoded = values.astype(object)
+    for index, item in enumerate(decoded.flat):
+        if isinstance(item, bytes):
+            try:
+                decoded.flat[index] = item.decode("utf-8")
+            except UnicodeDecodeError:
+                # Non-UTF-8 values can still match identical bytes.
+                pass
+    return decoded
+
+
+def _assert_error_margin(value, target, difference, limit, margin_name, message):
+    assert np.all(difference <= limit), (
+        f"{message}{value} differs from {target} with {margin_name} margin "
+        f"{difference} > {limit}"
+    )
+
+
+def _numeric_target(target):
+    if isinstance(target, (int, np.integer)):
+        return int(target)
+    if isinstance(target, (str, bytes)):
+        try:
+            return int(target)
+        except ValueError:
+            pass
+    number = float(target)
+    return int(number) if number.is_integer() else number
+
+
+def _numeric_difference(actual, expected):
+    if not isinstance(expected, int):
+        return abs(float(actual) - expected)
+    if isinstance(actual, int):
+        return abs(actual - expected)
+    if not np.isfinite(actual):
+        return abs(actual)
+    # Use the exact binary ratio even when the actual has a fractional part.
+    numerator, denominator = actual.as_integer_ratio()
+    difference = abs(numerator - denominator * expected)
+    return difference if denominator == 1 else Fraction(difference, denominator)
+
+
+def _assert_numeric(
+    value, target, absolute_error_margin, relative_error_margin, message
+):
+    if target.ndim == 0 and isinstance(target.item(), str):
+        expression = target.item()
+        try:
+            target = np.asarray(int(expression), dtype=object)
+        except ValueError:
+            target = np.asarray(eval_expression(expression), dtype=object)
+    targets = np.broadcast_to(target, value.shape)
+    check_float32_encoding = value.dtype.type is np.float32 and (
+        absolute_error_margin == 0 or relative_error_margin == 0
+    )
+    for observed, literal in zip(value.flat, targets.flat):
+        actual = observed.item()
+        try:
+            expected = _numeric_target(literal)
+        except (TypeError, ValueError, OverflowError):
+            raise AssertionError(f"{message}{actual} differs from {literal}.") from None
+        difference = _numeric_difference(actual, expected)
+        exact_difference = difference
+        if (
+            check_float32_encoding
+            and isinstance(expected, float)
+            and np.isfinite(expected)
+            and np.float32(expected) == observed
+        ):
+            # A fractional literal can match its stored float32 encoding at zero margin.
+            exact_difference = 0
+        if absolute_error_margin is not None:
+            _assert_error_margin(
+                actual,
+                expected,
+                exact_difference if absolute_error_margin == 0 else difference,
+                absolute_error_margin,
+                "an absolute",
+                message,
+            )
+        if relative_error_margin is not None:
+            if isinstance(expected, int):
+                # Multiplying by a float can round the threshold at large integers.
+                if isinstance(relative_error_margin, int) or np.isfinite(
+                    relative_error_margin
+                ):
+                    limit = abs(Fraction(relative_error_margin) * expected)
+                else:
+                    limit = abs(relative_error_margin * (expected != 0))
+            else:
+                limit = abs(relative_error_margin * expected)
+            _assert_error_margin(
+                actual,
+                expected,
+                exact_difference if relative_error_margin == 0 else difference,
+                limit,
+                "a relative",
+                message,
+            )
+
+
 def assert_near(
     value,
     target_value,
     absolute_error_margin=None,
     message="",
     relative_error_margin=None,
+    *,
+    named_enum=False,
 ):
     """
 
@@ -547,6 +647,7 @@ def assert_near(
     :param absolute_error_margin: Absolute error margin authorized
     :param message: Error message to be displayed if the test fails
     :param relative_error_margin: Relative error margin authorized
+    :param named_enum: Whether the assertion selects one named enum entity
 
     Limit : This function cannot be used to assert near periods.
 
@@ -554,65 +655,85 @@ def assert_near(
 
     if absolute_error_margin is None and relative_error_margin is None:
         absolute_error_margin = 1e-3
-    if not isinstance(value, np.ndarray):
-        value = np.array(value)
-    if isinstance(value, EnumArray):
-        return assert_enum_equals(value, target_value, message)
+    enum = value if isinstance(value, EnumArray) else None
+    value = np.atleast_1d(np.asarray(value))
+    target = np.asarray(target_value, dtype=object)
+    assert target.ndim == 0 or target.shape == value.shape, (
+        f"{message}expected shape {target.shape} does not match "
+        f"actual shape {value.shape}."
+    )
+    if enum is not None:
+        if named_enum:
+            assert (
+                enum.possible_values is not None
+                and value.dtype.kind in "iu"
+                and ((value >= 0) & (value < len(enum.possible_values))).all()
+            ), f"{message}invalid enum code {value}."
+            if np.asarray(target_value).dtype.kind in "iuf":
+                # Preserve numeric YAML literals in existing named assertions.
+                np.testing.assert_array_equal(
+                    value, np.broadcast_to(target, value.shape), err_msg=message
+                )
+                return
+        return assert_enum_equals(enum, target, message)
     if np.issubdtype(value.dtype, np.datetime64):
-        target_value = np.array(target_value, dtype=value.dtype)
-        assert_datetime_equals(value, target_value, message)
+        return assert_datetime_equals(
+            value, np.asarray(target_value, dtype=value.dtype), message
+        )
+
     # Text is literal: do not evaluate it as an expression or coerce to numbers.
-    if value.dtype.kind in "OSU":
-        if value.dtype.kind == "S":
-            value = np.char.decode(value, "utf-8")
+    if value.dtype.kind in "SUT" or (
+        value.dtype.kind == "O"
+        and all(isinstance(item, (str, bytes)) for item in value.flat)
+    ):
         np.testing.assert_array_equal(
-            value, np.asarray(target_value, dtype=object), err_msg=message
+            _decode_text(value),
+            _decode_text(np.broadcast_to(target, value.shape)),
+            err_msg=message,
         )
         return
-    if isinstance(target_value, str):
-        target_value = eval_expression(target_value)
 
     if value.dtype == np.bool_:
-        assert np.all(value == np.asarray(target_value, dtype=object)), (
-            f"{message}{value} differs from {target_value}."
-        )
+        target = target.copy()
+        for index, item in enumerate(target.flat):
+            if isinstance(item, str) and item in ("0", "1"):
+                target.flat[index] = int(item)
+        assert np.all(value == target), f"{message}{value} differs from {target_value}."
         return
 
+    if value.dtype.kind in "iuf":
+        return _assert_numeric(
+            value, target, absolute_error_margin, relative_error_margin, message
+        )
+
+    # Keep the legacy comparison for non-text object arrays and other dtypes.
+    if isinstance(target_value, str):
+        target_value = eval_expression(target_value)
     try:
-        # Measure against the original expectation, not its float32 rounding.
-        float32_actual = value.dtype == np.float32
-        target_value = np.asarray(target_value, dtype=np.float64)
-        value = value.astype(np.float64)
+        numeric_target = np.array(target_value).astype(np.float64)
+        numeric_value = value.astype(np.float64)
     except ValueError:
-        # Data type not translatable to floating point, assert complete equality
         assert np.array(value) == np.array(target_value), "{}{} differs from {}".format(
             message, value, target_value
         )
         return
 
-    diff = abs(target_value - value)
-    exact_diff = diff
-    if float32_actual and (absolute_error_margin == 0 or relative_error_margin == 0):
-        # Fractional literals may match their float32 storage encoding in
-        # exact tests (e.g. 8.91). Never round whole-number expectations.
-        fractional = np.modf(target_value)[0] != 0
-        rounded = np.where(fractional, target_value, 0).astype(np.float32)
-        exact_diff = np.where(fractional & (rounded == value), 0, diff)
+    diff = abs(numeric_target - numeric_value)
     if absolute_error_margin is not None:
-        absolute_diff = exact_diff if absolute_error_margin == 0 else diff
-        assert (absolute_diff <= absolute_error_margin).all(), (
-            "{}{} differs from {} with an absolute margin {} > {}".format(
-                message, value, target_value, absolute_diff, absolute_error_margin
-            )
+        _assert_error_margin(
+            numeric_value,
+            numeric_target,
+            diff,
+            absolute_error_margin,
+            "an absolute",
+            message,
         )
     if relative_error_margin is not None:
-        relative_diff = exact_diff if relative_error_margin == 0 else diff
-        assert (relative_diff <= abs(relative_error_margin * target_value)).all(), (
-            "{}{} differs from {} with a relative margin {} > {}".format(
-                message,
-                value,
-                target_value,
-                relative_diff,
-                abs(relative_error_margin * target_value),
-            )
+        _assert_error_margin(
+            numeric_value,
+            numeric_target,
+            diff,
+            abs(relative_error_margin * numeric_target),
+            "a relative",
+            message,
         )

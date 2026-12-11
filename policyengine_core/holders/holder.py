@@ -892,16 +892,18 @@ class Holder:
             derived=derived,
             sequence_number=sequence_number,
         )
+        earlier_setting = None
         if recorder is not None:
             # The recorder files this record with the value (below).
+            earlier_setting = recorder._setting
             recorder._setting = self
         try:
             self._record_store(period, sequence_number)
         finally:
             if recorder is not None:
-                # Also when a replacement of ``_record_store`` does not
-                # reach the recorder.
-                recorder._setting = None
+                # Restored also when a replacement of ``_record_store``
+                # stores another value first, or does not reach the recorder.
+                recorder._setting = earlier_setting
         self._evict_fast_cache(period, branch_name)
         if stored_period is not None:
             self._record_input_storage(

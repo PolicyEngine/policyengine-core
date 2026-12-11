@@ -337,6 +337,17 @@ class RecordingTracer(SimpleTracer):
     ) -> None:
         self.recorder.record_current_law_call(call, variable, period, branch_name)
 
+    def __reduce__(self):
+        # In a copy or pickle of a simulation made during the block, which is
+        # not recorded (``DependencyRecorder.__reduce__``), an empty
+        # ``SimpleTracer`` stands in.
+        return (SimpleTracer, ())
+
+
+def _no_recorder() -> None:
+    """What a copied or unpickled :class:`DependencyRecorder` becomes."""
+    return None
+
 
 class DependencyRecorder:
     """Records, for each value stored while it is installed, what the value
@@ -348,6 +359,11 @@ class DependencyRecorder:
     reports to it. It keeps no arrays, values or times, and no simulation
     alive.
     """
+
+    def __reduce__(self):
+        # A copy or pickle of a simulation made during the block is not
+        # recorded, as a clone is not: it has no recorder.
+        return (_no_recorder, ())
 
     def __init__(self) -> None:
         self._frames: List[_Frame] = []
@@ -574,8 +590,7 @@ class DependencyRecorder:
     ) -> None:
         """``Holder._set`` kept ``value`` under ``branch_name``
         (``previous`` is what was stored under the same key before, if
-        anything)."""
-        self._setting = None
+        anything). ``Holder._set`` has already set ``_setting`` back."""
         simulation = holder.simulation
         stored_period = holder._storage_period(period)
         key = DependencyKey(

@@ -219,7 +219,14 @@ setting made, not the one then assigned back. An object that kept a
 simulation's tracer during the block (such as a parameter tree a country
 package traces per simulation) keeps the recording tracer; reads reaching it
 after the block are not recorded. Reads of `_user_input_keys` made directly,
-not through a holder, are not recorded either.
+not through a holder, are not recorded either. A formula that reads another
+simulation's stored values directly (`get_holder(...).get_array` or
+`get_known_periods`) rather than through `calculate` is not flagged as using
+a simulation that is not recorded with it.
+
+A copy or pickle of a recorded simulation made during the block is not
+recorded, as a clone is not: it has no recorder, and an empty `SimpleTracer`
+stands in for its recording tracer.
 
 ## Microsimulation
 

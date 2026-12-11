@@ -11,7 +11,13 @@ from .helpers import (
     check_type,
     transform_to_strict_syntax,
 )
-from .individual_sim import IndividualSim
 from .microsimulation import Microsimulation
 from .simulation import Simulation
 from .simulation_builder import SimulationBuilder
+
+# individual_sim imports reforms, which imports parameters, and parameters'
+# Parameter imports commons, whose formulas import parameters back. Importing
+# simulation first loads commons before parameters, so this import must stay
+# after it; the split stops import sorting from moving it first.
+# isort: split
+from .individual_sim import IndividualSim

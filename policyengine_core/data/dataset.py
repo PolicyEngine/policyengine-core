@@ -113,7 +113,7 @@ class Dataset:
 
     def load(
         self, key: str = None, mode: str = "r"
-    ) -> h5py.File | np.array | pd.DataFrame | pd.HDFStore:
+    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
         """Loads the dataset for a given year, returning a H5 file reader. You can then access the
         dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
 
@@ -155,7 +155,7 @@ class Dataset:
             f"Invalid data format {self.data_format} for dataset {self.label}."
         )
 
-    def save(self, key: str, values: np.array | pd.DataFrame):
+    def save(self, key: str, values: np.ndarray | pd.DataFrame):
         """Overwrites the values for `key` with `values`.
 
         Args:

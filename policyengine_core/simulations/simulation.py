@@ -3044,7 +3044,9 @@ class Simulation:
         sub_periods = list(period.get_subperiods(variable.definition_period))
 
         def total():
-            result = 0
+            # Round float32 sums only once, after adding all the terms.
+            widen = variable.dtype == np.float32
+            result = np.float64(0) if widen else 0
             uncached = False
             for sub_period in sub_periods:
                 result = result + self.calculate(variable_name, sub_period)
@@ -3052,7 +3054,7 @@ class Simulation:
                 # recalculate an earlier period without changing this sum.
                 uncached |= self._fallback_is_uncached(variable_name, sub_period)
             self._set_fallback_cache_status(variable_name, period, uncached=uncached)
-            return result
+            return result.astype(variable.dtype) if widen else result
 
         # As in ``calculate``: only an outermost sum runs again, and while it
         # sums it is in flight, so its terms do not run again on their own

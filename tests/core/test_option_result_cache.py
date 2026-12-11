@@ -9,9 +9,13 @@ and over a month the year's. A plain read then returned 120 or 1 instead of
 10 or 12, depending only on whether the option had run first.
 """
 
+from math import fsum
+
+import numpy as np
 import pytest
 
 from policyengine_core import periods
+from policyengine_core.populations import config
 from policyengine_core.tools.simulation_dumper import (
     dump_simulation,
     restore_simulation,
@@ -80,6 +84,40 @@ def test_flow_add_is_still_cached_as_the_plain_annual_value():
     assert holder.is_derived(periods.period("2012"))
     assert periods.period("2012") not in holder.get_input_periods()
     assert simulation.calculate(PROBE, "2012").tolist() == total.tolist()
+
+
+@pytest.mark.parametrize("span", ["2024", "year:2024-04"])
+@pytest.mark.parametrize(
+    "amounts, expected",
+    [
+        ([1e6, 0.015625, -1e6], 0.015625),
+        ([504.93, 260.22, 515.44, 339.41], 1620.0),
+    ],
+    ids=["cancellation", "positive-amounts"],
+)
+@pytest.mark.parametrize("route", ["add", "calculate", "person-add"])
+def test_add_preserves_exactly_representable_monthly_totals(
+    span, amounts, expected, route
+):
+    months = periods.period(span).get_subperiods(MONTH)
+    inputs = dict(zip(months, amounts + [0] * (len(months) - len(amounts))))
+    simulation = build(make_probe(MONTH, FLOW), inputs)
+    assert (
+        fsum(simulation.calculate(PROBE, month).item() for month in months) == expected
+    )
+
+    def get():
+        if route == "add":
+            return simulation.calculate_add(PROBE, span)
+        if route == "calculate":
+            return simulation.calculate(PROBE, span)
+        return simulation.persons(PROBE, span, options=[config.ADD])
+
+    result = get()
+    assert result.item() == expected
+    assert result.dtype == np.float32
+    assert get().item() == expected
+    assert simulation.calculate(PROBE, span).item() == expected
 
 
 def test_flow_divide_is_still_cached_as_the_plain_monthly_value():

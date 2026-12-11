@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import os
 from contextlib import contextmanager, nullcontext
@@ -203,6 +204,7 @@ def _latest_input_key(period: Period, definition_period: str) -> tuple:
 
 if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.populations import Population, GroupPopulation
@@ -515,6 +517,75 @@ class _Frame:
         _calculation_frames.reset(self.token)
         _hand_to_caller(self.outer, self)
         return False
+
+
+# How many ``record_dependencies`` blocks are open, in any simulation: while
+# one is, a simulation that is not recorded tells the recorder of a formula
+# that built it or calculated in it (``_note_unrecorded_simulation``).
+_open_dependency_recordings = 0
+
+
+def _note_unrecorded_simulation(simulation: "Simulation") -> None:
+    """Tell the recorder of the formula running now, if it records, that the
+    formula built ``simulation`` or calculated in it, and ``simulation`` is
+    not recorded by that recorder (it is recorded by none, or by another)."""
+    caller = _formula_simulation.get()
+    if caller is None or caller is simulation:
+        return
+    recorder = getattr(caller, "_dependency_recorder", None)
+    if recorder is not None and (
+        getattr(simulation, "_dependency_recorder", None) is not recorder
+    ):
+        recorder._note_outside_simulation()
+
+
+def _opens_recording_frame(own_key: bool, abolition_switch: bool = False):
+    """Make a calculation method tell the simulation's dependency recorder,
+    if one is installed, where it begins and ends (see
+    ``tracers.dependency_recorder``). ``own_key``: the method's value is the
+    plain value of the variable at the period (``_calculate``), not a sum or
+    share that may stay unstored. ``abolition_switch``: the method reads the
+    variable's abolition switch without tracing it."""
+
+    def decorate(method):
+        # Without ``*args``: packing them would slow every call down.
+        if own_key:
+
+            @functools.wraps(method)
+            def with_recording_frame(self, variable_name, period=None):
+                # ``getattr``: country packages' tests run these bodies on
+                # stand-ins that do not inherit ``Simulation``'s attributes.
+                recorder = getattr(self, "_dependency_recorder", None)
+                if recorder is None:
+                    return method(self, variable_name, period)
+                frame = recorder._open(
+                    self, variable_name, period, own_key, abolition_switch
+                )
+                try:
+                    return method(self, variable_name, period)
+                finally:
+                    recorder._close(frame)
+
+        else:
+
+            @functools.wraps(method)
+            def with_recording_frame(
+                self, variable_name, period=None, decode_enums=False
+            ):
+                recorder = getattr(self, "_dependency_recorder", None)
+                if recorder is None:
+                    return method(self, variable_name, period, decode_enums)
+                frame = recorder._open(
+                    self, variable_name, period, own_key, abolition_switch
+                )
+                try:
+                    return method(self, variable_name, period, decode_enums)
+                finally:
+                    recorder._close(frame)
+
+        return with_recording_frame
+
+    return decorate
 
 
 def _simulation_and_branches(simulation: "Simulation") -> List["Simulation"]:
@@ -882,6 +953,8 @@ class Simulation:
     _open_frames: Optional[set] = None  # the ``_Frame``s open here, any thread
     # Set while ``count_calculations`` runs; see ``_calculation_counts.py``.
     _calculation_counts: Optional[CalculationCounts] = None
+    # Set while ``record_dependencies`` runs; see ``tracers.dependency_recorder``.
+    _dependency_recorder: Optional["DependencyRecorder"] = None
 
     default_tax_benefit_system_instance: "TaxBenefitSystem" = None
     """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is initialised when importing a country package. This will slow down the import, but may speed up individual simulations."""
@@ -989,6 +1062,9 @@ class Simulation:
     def tax_benefit_system(self, system: "TaxBenefitSystem") -> None:
         refuse_on_read_only(self, "Assigning tax_benefit_system")
         self.__dict__["tax_benefit_system"] = system
+        recorder = self.__dict__.get("_dependency_recorder")
+        if recorder is not None:
+            recorder._system_assigned(self)
 
     @tax_benefit_system.deleter
     def tax_benefit_system(self) -> None:
@@ -1169,6 +1245,9 @@ class Simulation:
         # built (see ``supply_current_law_values``).
         if current_law_values is not None:
             self.supply_current_law_values(current_law_values)
+
+        if _open_dependency_recordings:
+            _note_unrecorded_simulation(self)
 
     def make_read_only(self) -> None:
         """Make this simulation refuse every change to its inputs, stored
@@ -2089,6 +2168,14 @@ class Simulation:
 
     @trace.setter
     def trace(self, trace: SimpleTracer) -> None:
+        recorder = self.__dict__.get("_dependency_recorder")
+        if recorder is not None:
+            # Recording needs tracing: while ``record_dependencies`` runs, the
+            # simulation keeps its recording tracer whatever is assigned (see
+            # there).
+            self._trace = True
+            self.tracer = recorder._tracer_for(self)
+            return
         self._trace = trace
         if trace:
             self.tracer = FullTracer()
@@ -2274,10 +2361,11 @@ class Simulation:
         # ``getattr``: country packages' tests run this body on stand-ins
         # that do not inherit ``Simulation``'s class attributes.
         counts = getattr(self, "_calculation_counts", None)
+        traced = getattr(self, "trace", False)
         # Fast path: skip tracer, random seed and all _calculate() machinery for
         # already-computed values. map_to and decode_enums are NOT cached here —
         # they are post-processing steps that vary per call site.
-        if map_to is None and not decode_enums and not getattr(self, "trace", False):
+        if map_to is None and not decode_enums and not traced:
             _fast_key = (variable_name, period)
             _fast_cache = getattr(self, "_fast_cache", None)
             if _fast_cache is not None:
@@ -2285,6 +2373,10 @@ class Simulation:
                 if counts is not None:
                     counts._count_cache(self, COMPUTED_VALUES, _cached is not None)
                 if _cached is not None:
+                    if _open_dependency_recordings:
+                        # Served without calculating: still a use of this
+                        # simulation by the formula running, if it records.
+                        _note_unrecorded_simulation(self)
                     self._share_store_history_with_caller()
                     frames = _calculation_frames.get()
                     if not frames:
@@ -2293,6 +2385,11 @@ class Simulation:
                         frames[-1].reads.setdefault(self, self._input_epoch)
                         frames[-1].registrations.update(_branch_registrations(self))
                     return _cached
+
+        # A recorded simulation is always traced (see ``record_dependencies``).
+        recorder = getattr(self, "_dependency_recorder", None) if traced else None
+        if _open_dependency_recordings:
+            _note_unrecorded_simulation(self)
 
         self.tracer.record_calculation_start(variable_name, period, self.branch_name)
 
@@ -2312,7 +2409,10 @@ class Simulation:
         if frame is not None:
             frame.__enter__()
         counted = None
+        recording = None
         try:
+            if recorder is not None:
+                recording = recorder._open(self, variable_name, period)
             if counts is not None:
                 counted = counts._start_calculation(self)
             result = self._calculate(variable_name, period)
@@ -2382,6 +2482,8 @@ class Simulation:
                     self._calculations_in_flight -= 1
                     if frame is not None:
                         frame.__exit__(None, None, None)
+                    if recording is not None:
+                        recorder._close(recording)
                     self.tracer.record_calculation_end()
                     self.purge_cache_of_invalid_values()
                 finally:
@@ -2486,6 +2588,7 @@ class Simulation:
             df[variable_name] = self.calculate(variable_name, period, map_to)
         return df
 
+    @_opens_recording_frame(own_key=True, abolition_switch=True)
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
         """
         Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
@@ -2573,9 +2676,17 @@ class Simulation:
             variable_in_stack = (
                 variable.requires_computation_after in variables_in_stack
             )
-            required_is_known_periods = self.get_holder(
-                variable.requires_computation_after
-            ).get_known_periods()
+            required_holder = self.get_holder(variable.requires_computation_after)
+            if _open_dependency_recordings:
+                from policyengine_core.tracers.dependency_recorder import (
+                    order_only_check,
+                )
+
+                # Decides only whether to raise, not the value calculated.
+                with order_only_check():
+                    required_is_known_periods = required_holder.get_known_periods()
+            else:
+                required_is_known_periods = required_holder.get_known_periods()
             # A branch input may have dropped the prerequisite's values; it
             # was still requested.
             required_was_requested = (
@@ -3007,6 +3118,7 @@ class Simulation:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()
 
+    @_opens_recording_frame(own_key=False)
     def calculate_add(
         self,
         variable_name: str,
@@ -3085,6 +3197,7 @@ class Simulation:
         finally:
             self._calculations_in_flight -= 1
 
+    @_opens_recording_frame(own_key=False)
     def calculate_divide(
         self,
         variable_name: str,
@@ -3935,6 +4048,8 @@ class Simulation:
                 # figures under the same branch name. ``get_branch`` passes
                 # them on to a branch, under the branch's name.
                 "_calculation_counts",
+                # Nor recorded: ``get_branch`` gives a branch the recorder.
+                "_dependency_recorder",
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a
@@ -4057,6 +4172,8 @@ class Simulation:
             # this simulation's values back.
             new.__dict__["_supplied_current_law"] = None
 
+        if _open_dependency_recordings and not branching:
+            _note_unrecorded_simulation(new)
         return new
 
     def get_branch(
@@ -4158,9 +4275,22 @@ class Simulation:
         for frame in frames:
             frame.attempt_cache.clear()
             frame.created_branches[branch] = (self, name)
+        recorder = getattr(self, "_dependency_recorder", None)
+        if recorder is not None:
+            # Before ``trace``, whose setter then keeps the recorder.
+            branch.__dict__["_dependency_recorder"] = recorder
         if self.trace:
             branch.trace = True
             branch.tracer = self.tracer
+        if recorder is not None:
+            current_law = self.__dict__.get("_current_law")
+            recorder._branch_created(
+                self,
+                branch,
+                clone_system,
+                current_law_copy=name == "baseline"
+                and getattr(current_law, "building", False),
+            )
         counts = getattr(self, "_calculation_counts", None)
         if counts is not None:
             branch.__dict__["_calculation_counts"] = counts
@@ -4272,6 +4402,105 @@ class Simulation:
             for simulation in _simulation_and_branches(self) + counted:
                 if simulation.__dict__.get("_calculation_counts") is counts:
                     simulation.__dict__.pop("_calculation_counts", None)
+
+    @contextmanager
+    def record_dependencies(self) -> Iterator["DependencyRecorder"]:
+        """Record what each value stored during a ``with`` block was
+        calculated from::
+
+            with simulation.record_dependencies() as recorder:
+                simulation.calculate("household_net_income", 2026)
+            record = recorder.record()
+            record.save("dependencies.json.gz")
+
+        Recorded are this simulation and its branches: those it holds when
+        the block starts, and those :meth:`get_branch` makes during it,
+        including the current-law copy (a branch named ``baseline``). For
+        each value they store, ``recorder.record()`` (a
+        :class:`~policyengine_core.simulations.dependency_record.DependencyRecord`)
+        has a key (the branch path of the simulation that stored it, the
+        variable and the period) with the keys and parameter paths it was
+        calculated from, the declared current-law calls its formula made,
+        and the other facts listed on
+        :class:`~policyengine_core.simulations.dependency_record.KeyRecord`.
+        No array is kept. A read inside :func:`order_only_check` is recorded
+        as deciding only the order of calculations.
+
+        For the length of the block each recorded simulation is traced
+        (``trace`` is true), and its tracer is a
+        :class:`~policyengine_core.tracers.dependency_recorder.RecordingTracer`
+        that passes parameter reads to the recorder. Simulations that share a
+        tracer outside the block share one inside it, and a branch made
+        during the block shares one with the simulation it was branched from
+        exactly when it would outside the block, so cycle and spiral checks
+        see what they see in an unrecorded run. A recording tracer keeps no
+        trees of calculations: computation logs and the tools that read them
+        do not work on a recorded simulation. Assigning ``trace`` during the
+        block keeps the recording tracer. Afterwards each simulation has the
+        ``trace`` and tracer it had when the block started; a branch made
+        during the block has those of the simulation it was branched from,
+        sharing its tracer where it shared during the block. A ``FullTracer``
+        a simulation had is not told of the calculations made during the
+        block. The recorder keeps no simulation alive.
+
+        A branch whose name is also that of an ancestor it reads values from
+        (``("default", "a", "b", "a")``) stores them under the same name, so
+        its reads of the ancestor's values are filed under its own path.
+
+        Calculations are assumed to run in one thread at a time, as for any
+        tracer.
+
+        Raises:
+            RuntimeError: This simulation, or one of its branches, is already
+                recorded by an open block.
+        """
+        from policyengine_core.tracers.dependency_recorder import (
+            DependencyRecorder,
+            _start_recording,
+            _stop_recording,
+        )
+
+        global _open_dependency_recordings
+        recorded = _simulation_and_branches(self)
+        for simulation in recorded:
+            if simulation.__dict__.get("_dependency_recorder") is not None:
+                raise RuntimeError(
+                    "This simulation, or one of its branches, is already "
+                    "recorded by an open record_dependencies block."
+                )
+        recorder = DependencyRecorder()
+        _start_recording(recorder)
+        _open_dependency_recordings += 1
+        try:
+            for simulation in recorded:
+                recorder._note_recorded(
+                    simulation, bool(simulation.trace), simulation.tracer
+                )
+                simulation.__dict__["_dependency_recorder"] = recorder
+                # The setter gives it the recording tracer standing in for
+                # the tracer it had.
+                simulation.trace = True
+            yield recorder
+        finally:
+            _open_dependency_recordings -= 1
+            _stop_recording(recorder)
+            # The tracer each recording tracer is replaced by: the first
+            # simulation that had it decides, and the others share it.
+            replaced_by = {}
+            # In the order recording reached them: a branch made during the
+            # block comes after the simulation it was branched from.
+            for simulation, trace, tracer in recorder._recorded_simulations():
+                if simulation.__dict__.get("_dependency_recorder") is not recorder:
+                    continue
+                during = simulation.__dict__.get("tracer")
+                del simulation.__dict__["_dependency_recorder"]
+                simulation.trace = trace
+                if tracer is not None:
+                    simulation.tracer = tracer
+                elif id(during) in replaced_by:
+                    simulation.tracer = replaced_by[id(during)][1]
+                replaced_by.setdefault(id(during), (during, simulation.tracer))
+            recorder._forget_simulations()
 
     @contextmanager
     def temporary_branch(

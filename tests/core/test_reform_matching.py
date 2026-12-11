@@ -305,6 +305,42 @@ def test_value_change_at_any_date():
     assert key("income_tax") in classification.recomputed
 
 
+def one_parameter_tree(set_value):
+    """A tree holding one parameter, ``rate``, with the values 0.1 from 2010
+    and 0.2 from 2020, changed by ``set_value(values_list)``."""
+    tree = ParameterNode(
+        "", data={"rate": {"values": {"2010-01-01": 0.1, "2020-01-01": 0.2}}}
+    )
+    set_value(tree.rate.values_list)
+    return tree
+
+
+def test_values_compared_as_core_reads_them():
+    def latest(value):
+        def set_latest(values_list):
+            values_list[0].value = value
+
+        return set_latest
+
+    def change_of(first, second):
+        return compare_parameter_trees(
+            one_parameter_tree(first), one_parameter_tree(second)
+        ).changed_paths
+
+    # Equal values of different types are one value; a bool is not a number.
+    assert change_of(latest(1), latest(1.0)) == frozenset()
+    assert change_of(latest(np.float64(0.5)), latest(0.5)) == frozenset()
+    assert change_of(latest(np.array(0.5)), latest(0.5)) == frozenset()
+    assert change_of(latest(float("nan")), latest(float("nan"))) == frozenset()
+    assert change_of(latest(True), latest(1)) == {"rate"}
+    assert change_of(latest({1: 0.5}), latest({"1": 0.5})) == {"rate"}
+
+    # Core reads a value as the first entry in the list that starts on or
+    # before the date: with the list in date order, 2010's value hides
+    # 2020's.
+    assert change_of(lambda values_list: values_list.reverse(), latest(0.2)) == {"rate"}
+
+
 def test_scale_bracket_change_is_under_scale_read():
     bracket_rate = SOCIAL_SECURITY_SCALE + "[1].rate"
     reform_simulation = statistics_reform_simulation(
@@ -557,17 +593,17 @@ def test_detection_path_change_refuses():
         assert classification.refusal is not None, detection_path
         assert INCOME_TAX_RATE in classification.refusal
 
-    # A change to a path under a detection path's bracket.
-    report = StructuralReformReport(
-        detection_paths={SOCIAL_SECURITY_SCALE + "[1].rate"}
-    )
-    classification = classify_against(
-        reporting_system(report),
-        reporting_system(
-            report, {SOCIAL_SECURITY_SCALE + "[1].rate": {"2022-01-01": 0.08}}
-        ),
-    )
-    assert classification.refusal is not None
+    # A change to a path under a detection path that is a bracket, and any
+    # change when the detection path is the root's.
+    for detection_path in (SOCIAL_SECURITY_SCALE + "[1]", ""):
+        report = StructuralReformReport(detection_paths={detection_path})
+        classification = classify_against(
+            reporting_system(report),
+            reporting_system(
+                report, {SOCIAL_SECURITY_SCALE + "[1].rate": {"2022-01-01": 0.08}}
+            ),
+        )
+        assert classification.refusal is not None, repr(detection_path)
 
     # A change elsewhere is classified as usual.
     report = StructuralReformReport(detection_paths={"benefits"})

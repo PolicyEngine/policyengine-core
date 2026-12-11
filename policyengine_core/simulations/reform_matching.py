@@ -40,8 +40,10 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import gc
+import operator
 import hashlib
 import re
+import threading
 import types
 from typing import (
     Any,
@@ -152,28 +154,45 @@ def _canonical_value(value: Any) -> Any:
     return ("other", type(value).__name__, repr(value))
 
 
-def _parameter_values(parameter: Parameter) -> Tuple[Tuple[str, Any], ...]:
-    """The parameter's value at every date, as ``(start date, value)`` pairs
-    in date order: two parameters with equal pairs give the same value at
-    any date. Core reads a value as the first entry in the list that starts
-    on or before the date (``Parameter._get_at_instant``), and ``None``
-    before every entry, so an entry is read only if it starts before every
-    entry ahead of it in the list; an entry repeating the value before it,
-    or a ``None`` before any value, changes nothing and is left out."""
-    reachable: List[Tuple[str, Any]] = []
+def _read_entries(stored_values) -> List[Tuple[Any, ...]]:
+    """The entries of a parameter's values (each ``(start date, value,
+    ...)``, in list order) that core ever reads, oldest first. Core reads a
+    value as the first entry in the list that starts on or before the date
+    (``Parameter._get_at_instant``), and ``None`` before every entry, so an
+    entry is read only if it starts before every entry ahead of it in the
+    list. Callers then leave out an entry repeating the value before it, or
+    a ``None`` before any value: neither changes what a formula reads."""
+    read = []
     earliest_ahead = None
-    for value_at_instant in parameter.values_list:
-        if earliest_ahead is None or value_at_instant.instant_str < earliest_ahead:
-            reachable.append(
-                (value_at_instant.instant_str, _canonical_value(value_at_instant.value))
-            )
-            earliest_ahead = value_at_instant.instant_str
+    for entry in stored_values:
+        if earliest_ahead is None or entry[0] < earliest_ahead:
+            read.append(entry)
+            earliest_ahead = entry[0]
+    read.reverse()
+    return read
+
+
+def _parameter_values(parameter: Parameter) -> Tuple[Tuple[str, Any], ...]:
+    """The parameter's value at every date, as ``(start date, canonical
+    value)`` pairs in date order (see :func:`_read_entries`): two parameters
+    with equal pairs give the same value at any date."""
     pairs: List[Tuple[str, Any]] = []
-    for instant_str, value in reversed(reachable):
-        previous = pairs[-1][1] if pairs else None
+    previous = None
+    for instant_str, value in _read_entries(
+        [
+            (entry.instant_str, _canonical_value(entry.value))
+            for entry in parameter.values_list
+        ]
+    ):
         if value != previous:
             pairs.append((instant_str, value))
+            previous = value
     return tuple(pairs)
+
+
+_pause_lock = threading.Lock()
+_pauses_running = 0
+_enable_after_pauses = False
 
 
 @contextlib.contextmanager
@@ -181,21 +200,36 @@ def _garbage_collection_paused():
     """Pause Python's cyclic garbage collector, if it runs, while a whole
     parameter tree is walked: the walk allocates hundreds of thousands of
     tuples that hold no reference cycles, and on policyengine-us's tree the
-    collections they set off took up to a second more."""
-    was_enabled = gc.isenabled()
-    gc.disable()
+    collections they set off took up to a second more. Pauses that overlap
+    (in two threads) keep it paused until the last ends, which turns it back
+    on only if it ran before the first began."""
+    global _pauses_running, _enable_after_pauses
+    with _pause_lock:
+        if _pauses_running == 0:
+            _enable_after_pauses = gc.isenabled()
+            gc.disable()
+        _pauses_running += 1
     try:
         yield
     finally:
-        if was_enabled:
-            gc.enable()
+        with _pause_lock:
+            _pauses_running -= 1
+            if _pauses_running == 0 and _enable_after_pauses:
+                gc.enable()
+
+
+_CONTAINER_CLASSES = frozenset({list, tuple, dict, np.ndarray})
+_VALUE_CLASS = operator.itemgetter(2)
+"""Value classes whose ``==`` compares items without their types
+(``[True] == [1]``): the walk keeps such values in canonical form."""
 
 
 def _tree_entries(parameters: ParameterNode) -> Dict[str, Tuple[Any, str, Any]]:
     """Every path in the tree below its root, with what a formula reading it
-    gets (a parameter's dated values as stored, each with its type; a
-    scale's type; for a node or bracket, only that it exists), the object's
-    own name and the object."""
+    gets (a parameter's dated values in list order, each with its type, and
+    lists, tuples, dictionaries and arrays in canonical form; a scale's
+    type; for a node or bracket, only that it exists), the object's own
+    name and the object."""
     entries: Dict[str, Tuple[Any, str, Any]] = {}
     pending: List[Tuple[str, Any]] = [("", parameters)]
     with _garbage_collection_paused():
@@ -209,6 +243,13 @@ def _tree_entries(parameters: ParameterNode) -> Dict[str, Tuple[Any, str, Any]]:
                         for entry in node.values_list
                     ]
                 )
+                if not _CONTAINER_CLASSES.isdisjoint(map(_VALUE_CLASS, stored_values)):
+                    stored_values = tuple(
+                        (instant_str, _canonical_value(value), value_class)
+                        if value_class in _CONTAINER_CLASSES
+                        else (instant_str, value, value_class)
+                        for instant_str, value, value_class in stored_values
+                    )
                 entries[path] = (("values", stored_values), name, node)
             elif isinstance(node, ParameterScale):
                 scale_type = _canonical_value(node.metadata.get("type"))
@@ -289,8 +330,11 @@ def compare_parameter_trees(
 
 
 def _equal(first: Any, second: Any) -> bool:
+    """``first == second``, with NaN equal to NaN."""
     try:
-        return bool(first == second)
+        if first == second:
+            return True
+        return bool(first != first and second != second)
     except (TypeError, ValueError):
         return False
 
@@ -298,26 +342,28 @@ def _equal(first: Any, second: Any) -> bool:
 def _digest_values(
     stored_values: Tuple[Tuple[str, Any, type], ...],
 ) -> List[Tuple[str, Any]]:
-    """A parameter's stored values, oldest first, without an entry that
-    repeats the value before it (with the same type) or a ``None`` before
-    any value: neither changes what a formula reads."""
+    """A parameter's values as core reads them, oldest first (see
+    :func:`_read_entries`), an entry repeating the value before it being
+    one with the same type and an equal value (NaN equal to NaN)."""
     kept: List[Tuple[str, Any]] = []
     previous_value: Any = None
-    previous_type: Any = None
-    for instant_str, value, value_type in reversed(stored_values):
-        if value_type is previous_type and _equal(value, previous_value):
-            continue
-        if not kept and value is None:
+    previous_class: Any = None
+    for instant_str, value, value_class in _read_entries(stored_values):
+        if kept:
+            if value_class is previous_class and _equal(value, previous_value):
+                continue
+        elif value is None:
             continue
         kept.append((instant_str, value))
-        previous_value, previous_type = value, value_type
+        previous_value, previous_class = value, value_class
     return kept
 
 
 def parameter_tree_digest(parameters: ParameterNode) -> str:
     """A SHA-256 hex digest of every path in the tree and what a formula
-    reading it gets: every parameter's values at every date (each written
-    with ``repr``, so ``1``, ``1.0`` and ``True`` differ), every scale's
+    reading it gets: every parameter's values at every date, read as core
+    reads them (each written with ``repr``, so ``1``, ``1.0`` and ``True``
+    differ), every scale's
     type, and every node and bracket. Two builds of the same system give the
     same digest, setting a value a parameter already has changes nothing,
     and any other change of a value at any date, or of the set of paths,
@@ -571,9 +617,10 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
         if reported:
             matched = reported.matching(changes.changed_paths)
             if matched:
+                shown = (path or '"" (the root)' for path in reported_paths)
                 return _refuse(
                     f"The reform changes {_listed(matched)}, at or near paths "
-                    f"that {description} ({_listed(reported_paths)})."
+                    f"that {description} ({_listed(shown)})."
                 )
     if changes.added_paths:
         return _refuse(

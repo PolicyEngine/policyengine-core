@@ -108,6 +108,53 @@ def test_variable_not_found(request):
     assert excinfo.value.variable_name == "unknown_variable"
 
 
+@pytest.mark.parametrize(
+    ("salary", "expected", "margins", "passes"),
+    [
+        (16777216, 16777217, "absolute_error_margin: 0", False),
+        (16777216, 16777217.0, "relative_error_margin: 0", False),
+        (1000, 1000.001005, "", False),
+        (1000, 1000.000995, "", True),
+        (1000, 1000.001005, "relative_error_margin: 1.0e-6", False),
+        (8.91, 8.91, "absolute_error_margin: 0", True),
+        (8.91, 8.91, "relative_error_margin: 0", True),
+        (
+            8.91,
+            8.91,
+            "absolute_error_margin: 1.0e-8\nrelative_error_margin: 0",
+            False,
+        ),
+        (
+            8.91,
+            8.91,
+            "absolute_error_margin: 0\nrelative_error_margin: 1.0e-9",
+            False,
+        ),
+    ],
+)
+def test_yaml_float32_comparison_precision(
+    tmp_path, request, isolated_tax_benefit_system, salary, expected, margins, passes
+):
+    yaml_path = tmp_path / "salary.yaml"
+    yaml_path.write_text(
+        f"period: 2017-01\ninput: {{salary: {salary}}}\n"
+        f"output: {{salary: {expected}}}\n{margins}\n",
+        encoding="utf-8",
+    )
+    yaml_file = YamlFile.from_parent(
+        request.session,
+        path=yaml_path,
+        tax_benefit_system=isolated_tax_benefit_system,
+        options={},
+    )
+    (item,) = yaml_file.collect()
+    if passes:
+        item.runtest()
+    else:
+        with pytest.raises(AssertionError, match="salary@2017-01:"):
+            item.runtest()
+
+
 def test_tax_benefit_systems_with_reform_cache():
     baseline = TaxBenefitSystem()
 

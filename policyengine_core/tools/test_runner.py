@@ -554,25 +554,10 @@ def assert_near(
         target_value = eval_expression(target_value)
 
     try:
-        # Choose comparison dtype:
-        # - Default to float64 so we don't silently lose precision on
-        #   values above ~16M (float32 only carries ~7 decimal digits).
-        #   Under float32, ``25_000_001`` and ``25_000_000`` round to the
-        #   same number and a test expecting one would pass on the other
-        #   (bug H6).
-        # - But if ``value`` is already float32 (because it came out of a
-        #   float-typed Variable, which PolicyEngine stores as float32),
-        #   promoting to float64 would surface the float32 rounding that's
-        #   baked into storage — e.g. ``8.91`` stored as float32 compares
-        #   unequal to the Python-literal ``8.91``. That rounding is not a
-        #   regression; it's a property of the storage dtype. Compare at
-        #   float32 in that case so we keep the H6 fix for real precision
-        #   bugs (float64/int operands) without surfacing pre-existing
-        #   float32 storage artefacts.
-        _value_array = np.asarray(value)
-        _compare_dtype = np.float32 if _value_array.dtype == np.float32 else np.float64
-        target_value = np.array(target_value).astype(_compare_dtype)
-        value = _value_array.astype(_compare_dtype)
+        # Measure against the original expectation, not its float32 rounding.
+        float32_actual = value.dtype == np.float32
+        target_value = np.asarray(target_value, dtype=np.float64)
+        value = value.astype(np.float64)
     except ValueError:
         # Data type not translatable to floating point, assert complete equality
         assert np.array(value) == np.array(target_value), "{}{} differs from {}".format(
@@ -581,19 +566,28 @@ def assert_near(
         return
 
     diff = abs(target_value - value)
+    exact_diff = diff
+    if float32_actual and (absolute_error_margin == 0 or relative_error_margin == 0):
+        # Fractional literals may match their float32 storage encoding in
+        # exact tests (e.g. 8.91). Never round whole-number expectations.
+        fractional = np.modf(target_value)[0] != 0
+        rounded = np.where(fractional, target_value, 0).astype(np.float32)
+        exact_diff = np.where(fractional & (rounded == value), 0, diff)
     if absolute_error_margin is not None:
-        assert (diff <= absolute_error_margin).all(), (
+        absolute_diff = exact_diff if absolute_error_margin == 0 else diff
+        assert (absolute_diff <= absolute_error_margin).all(), (
             "{}{} differs from {} with an absolute margin {} > {}".format(
-                message, value, target_value, diff, absolute_error_margin
+                message, value, target_value, absolute_diff, absolute_error_margin
             )
         )
     if relative_error_margin is not None:
-        assert (diff <= abs(relative_error_margin * target_value)).all(), (
+        relative_diff = exact_diff if relative_error_margin == 0 else diff
+        assert (relative_diff <= abs(relative_error_margin * target_value)).all(), (
             "{}{} differs from {} with a relative margin {} > {}".format(
                 message,
                 value,
                 target_value,
-                diff,
+                relative_diff,
                 abs(relative_error_margin * target_value),
             )
         )

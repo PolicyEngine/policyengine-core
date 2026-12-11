@@ -1,3 +1,17 @@
+## [3.49.0] - 2026-12-11
+
+### Added
+
+- Add `classify_keys()` and `compare_parameter_trees()` in `policyengine_core.simulations.reform_matching`, which work out which values recorded in a baseline run a reform run may reuse, and the `TaxBenefitSystem.structural_reform_report()` hook through which a country package reports its structural reforms.
+
+
+## [3.48.2] - 2026-12-11
+
+### Changed
+
+- Added `scripts/benchmark_country_packages.py` (`make benchmark-country-packages`), which measures a country package's import, system build, reformed simulation, one household and a population sample in two Python environments side by side, with core's step timings, calculation counters and memory figures.
+
+
 ## [3.48.1] - 2026-12-11
 
 ### Changed

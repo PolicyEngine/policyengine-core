@@ -144,6 +144,12 @@ def switch(
     return numpy.select(condlist, value_by_condition.values())
 
 
+def _add_arrays(left, right):
+    if getattr(left, "dtype", None) == getattr(right, "dtype", None) == np.bool_:
+        return np.add(left, right, dtype=np.intp)
+    return left + right
+
+
 def for_each_variable(
     entity: Population,
     period: Period,
@@ -169,8 +175,13 @@ def for_each_variable(
         ArrayLike: The result of the operation.
     """
     result = None
-    agg_func = dict(
-        add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
+    combine = dict(
+        add=_add_arrays,
+        multiply=lambda x, y: x * y,
+        max=max_,
+        min=min_,
+        logical_and=np.logical_and,
+        logical_or=np.logical_or,
     )[agg_func]
     if not entity.entity.is_person:
         group_agg_func = dict(
@@ -195,7 +206,9 @@ def for_each_variable(
         if result is None:
             result = values
         else:
-            result = agg_func(result, values)
+            result = combine(result, values)
+    if result is not None and agg_func in ("logical_and", "logical_or"):
+        return np.asarray(result, dtype=bool)
     return result
 
 
@@ -205,7 +218,7 @@ def add(
     variables: List[str],
     options: List[str] = None,
 ):
-    """Sums a list of variables.
+    """Sums a list of variables, counting true values when adding boolean arrays.
 
     Args:
         entity (Population): The entity population, as passed in formulas.
@@ -228,7 +241,7 @@ def and_(
     variables: List[str],
     options: List[str] = None,
 ):
-    """Performs a logical and operation on a list of variables.
+    """Tests whether all variable results are truthy after entity aggregation.
 
     Args:
         entity (Population): The entity population, as passed in formulas.
@@ -243,13 +256,36 @@ def and_(
         ArrayLike: The result of the operation.
     """
     return for_each_variable(
-        entity, period, variables, agg_func="multiply", options=options
+        entity, period, variables, agg_func="logical_and", options=options
     )
 
 
-or_ = add
+def or_(
+    entity: Population,
+    period: Period,
+    variables: List[str],
+    options: List[str] = None,
+):
+    """Tests whether any variable result is truthy after entity aggregation."""
+    return for_each_variable(
+        entity, period, variables, agg_func="logical_or", options=options
+    )
+
+
 any_ = or_
-multiply = and_
+
+
+def multiply(
+    entity: Population,
+    period: Period,
+    variables: List[str],
+    options: List[str] = None,
+):
+    """Multiplies a list of variables."""
+    return for_each_variable(
+        entity, period, variables, agg_func="multiply", options=options
+    )
+
 
 select = np.select
 

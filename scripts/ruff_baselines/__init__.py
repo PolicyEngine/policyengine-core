@@ -112,6 +112,10 @@ class RuffTables:
         """Return whether ``entry`` names a whole family, such as ``EM`` or ``E``."""
         return entry in self._family_names
 
+    def is_rule(self, entry: str) -> bool:
+        """Return whether ``entry`` is one rule's code, such as ``COM812``."""
+        return entry in self._linter_of_code
+
     def family_name(self, prefix: str) -> str:
         """Return a family's name, such as ``flake8-errmsg`` for ``EM``."""
         return self._family_names.get(prefix, prefix)
@@ -231,13 +235,23 @@ def ignore_problems(
     baselined_prefixes: Sequence[str],
     tables: RuffTables,
 ) -> list[str]:
-    """Return problems with the whole families that Ruff's ignore list holds.
+    """Return problems with the entries of Ruff's ignore list.
 
-    A family ignored without a baseline rule would go unchecked for good, and a
-    baselined family that isn't ignored fails ``ruff check`` on its findings.
+    Each entry must be one rule's code or a whole family. A family ignored
+    without a baseline rule would go unchecked for good, and so would every
+    rule under an entry that is neither, such as PLR or D1. A baselined family
+    that isn't ignored fails ``ruff check`` on its findings.
     """
     ignored_families = {entry for entry in ignores if tables.is_family(entry)}
     problems = [
+        f"pyproject.toml's [tool.ruff.lint] ignore lists '{entry}', which is "
+        "neither one Ruff rule nor a whole family, so it hides every rule under "
+        "it without a baseline; ignore single rules, or a whole family with a "
+        "baseline rule"
+        for entry in ignores
+        if not tables.is_family(entry) and not tables.is_rule(entry)
+    ]
+    problems += [
         f"pyproject.toml ignores the whole Ruff family '{prefix}', which has no "
         "baseline rule in rules/registry.toml; fix its findings instead, or ignore "
         "single rules only"
@@ -253,8 +267,8 @@ def ignore_problems(
 
 
 def single_rule_ignores(ignores: Sequence[str], tables: RuffTables) -> list[str]:
-    """Return the ignore entries that aren't whole families, in their order."""
-    return [entry for entry in ignores if not tables.is_family(entry)]
+    """Return the ignore entries that are single rules, in their order."""
+    return [entry for entry in ignores if tables.is_rule(entry)]
 
 
 def pinned_ruff_version(root: Path) -> str | None:
@@ -322,13 +336,17 @@ def current_findings(
     single_ignores: Sequence[str],
     tables: RuffTables,
 ) -> tuple[dict[str, Counter[str]], list[str]]:
-    """Run Ruff on the families ``prefixes`` and count each family's findings.
+    """Count the findings of the families ``prefixes``.
 
-    A command-line --select replaces pyproject.toml's select and ignore lists
-    but keeps its per-file ignores and exclusions, so the single-rule ignores
-    are passed again with --ignore. Returns the findings by family prefix, as
+    Ruff runs with every rule selected and only the single-rule ignores, as
+    ``ruff check .`` would if no family were ignored: a command-line --select
+    replaces pyproject.toml's select and ignore lists but keeps its per-file
+    ignores and exclusions. Selecting only the baselined families instead
+    would make RUF100 report each ``# noqa`` comment for an enforced rule as
+    naming a rule that isn't enabled. Findings of other families are left to
+    ``ruff check .``. Returns the findings by family prefix, as
     ``<path>: <code>`` entries with paths relative to ``root``, and problems
-    with findings that map to no baselined family.
+    with findings Ruff gives no rule code, such as a file it can't parse.
     """
     findings: dict[str, Counter[str]] = {prefix: Counter() for prefix in prefixes}
     if not prefixes:
@@ -340,7 +358,7 @@ def current_findings(
         "--output-format",
         "json",
         "--select",
-        ",".join(prefixes),
+        "ALL",
     ]
     if single_ignores:
         arguments += ["--ignore", ",".join(single_ignores)]
@@ -350,15 +368,12 @@ def current_findings(
     for finding in json.loads(_run_ruff(ruff, arguments, cwd=root)):
         path = Path(finding["filename"]).resolve().relative_to(resolved_root).as_posix()
         code = finding.get("code")
-        family = tables.family_of(code) if code else None
-        if family not in findings:
-            message = finding.get("message", "")
-            problems.append(
-                f"{path}: Ruff reported {code or message!r}, which belongs to no "
-                "baselined family",
-            )
+        if not code:
+            problems.append(f"{path}: Ruff reported {finding.get('message', '')!r}")
             continue
-        findings[family][f"{path}: {code}"] += 1
+        family = tables.family_of(code)
+        if family in findings:
+            findings[family][f"{path}: {code}"] += 1
     return findings, problems
 
 

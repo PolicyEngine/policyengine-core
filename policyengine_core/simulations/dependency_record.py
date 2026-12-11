@@ -204,7 +204,8 @@ class KeyRecord:
     - ``is_input``: the value last stored is an input (set with
       ``set_input``, by a formula or by the caller).
     - ``stored_twice``: stored again while recording with a different array,
-      or after its earlier value was dropped.
+      or after its earlier value was dropped (on a branch made again, say,
+      whatever the array).
     - ``created_simulation``: its formula built or calculated a simulation
       that is not recorded with it (not one of its branches).
     - ``order_only_reads`` and ``order_only_known_periods``: reads made

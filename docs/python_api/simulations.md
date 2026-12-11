@@ -213,6 +213,14 @@ and the recorder keeps no simulation alive. A second block on a simulation
 already recorded raises `RuntimeError`. The recorder assumes calculations run
 in one thread at a time.
 
+Two things outside core keep what the block gave them. When `trace` is set
+back after the block, a country package's `trace` setter sees the tracer that
+setting made, not the one then assigned back. An object that kept a
+simulation's tracer during the block (such as a parameter tree a country
+package traces per simulation) keeps the recording tracer; reads reaching it
+after the block are not recorded. Reads of `_user_input_keys` made directly,
+not through a holder, are not recorded either.
+
 ## Microsimulation
 
 ```{eval-rst}

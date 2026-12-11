@@ -895,7 +895,13 @@ class Holder:
         if recorder is not None:
             # The recorder files this record with the value (below).
             recorder._setting = self
-        self._record_store(period, sequence_number)
+        try:
+            self._record_store(period, sequence_number)
+        finally:
+            if recorder is not None:
+                # Also when a replacement of ``_record_store`` does not
+                # reach the recorder.
+                recorder._setting = None
         self._evict_fast_cache(period, branch_name)
         if stored_period is not None:
             self._record_input_storage(

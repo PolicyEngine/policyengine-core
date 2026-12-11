@@ -16,7 +16,7 @@ from .tracing_parameter_node_at_instant import (
 def __getattr__(name):
     # Imported on first use: the recorder's module imports
     # ``policyengine_core.simulations``, which imports this package.
-    if name in ("DependencyRecorder", "order_only_check"):
+    if name in ("DependencyRecorder", "RecordingTracer", "order_only_check"):
         from . import dependency_recorder
 
         return getattr(dependency_recorder, name)

@@ -2373,6 +2373,10 @@ class Simulation:
                 if counts is not None:
                     counts._count_cache(self, COMPUTED_VALUES, _cached is not None)
                 if _cached is not None:
+                    if _open_dependency_recordings:
+                        # Served without calculating: still a use of this
+                        # simulation by the formula running, if it records.
+                        _note_unrecorded_simulation(self)
                     self._share_store_history_with_caller()
                     frames = _calculation_frames.get()
                     if not frames:
@@ -2672,15 +2676,17 @@ class Simulation:
             variable_in_stack = (
                 variable.requires_computation_after in variables_in_stack
             )
-            from policyengine_core.tracers.dependency_recorder import (
-                order_only_check,
-            )
+            required_holder = self.get_holder(variable.requires_computation_after)
+            if _open_dependency_recordings:
+                from policyengine_core.tracers.dependency_recorder import (
+                    order_only_check,
+                )
 
-            # Decides only whether to raise, not the value calculated.
-            with order_only_check():
-                required_is_known_periods = self.get_holder(
-                    variable.requires_computation_after
-                ).get_known_periods()
+                # Decides only whether to raise, not the value calculated.
+                with order_only_check():
+                    required_is_known_periods = required_holder.get_known_periods()
+            else:
+                required_is_known_periods = required_holder.get_known_periods()
             # A branch input may have dropped the prerequisite's values; it
             # was still requested.
             required_was_requested = (

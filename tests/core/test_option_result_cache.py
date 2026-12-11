@@ -88,6 +88,50 @@ def test_flow_add_is_still_cached_as_the_plain_annual_value():
     assert simulation.calculate(PROBE, "2012").tolist() == total.tolist()
 
 
+@pytest.mark.parametrize("route", ["calculate_add", "calculate"])
+@pytest.mark.parametrize(
+    "native_prefix, custom_values, expected",
+    [
+        ([], [2**24 + 1, 1], [2**24 + 1, 1]),
+        ([[2**24, 1], [1, 0]], [-(2**24), 0], [0, 1]),
+    ],
+    ids=["custom-first", "custom-after-rounded-prefix"],
+)
+def test_add_preserves_custom_monthly_results(
+    monkeypatch, route, native_prefix, custom_values, expected
+):
+    class CustomArray(np.ndarray):
+        __array_priority__ = 1
+
+    simulation = SimulationBuilder().build_default_simulation(
+        CountryTaxBenefitSystem(), count=2
+    )
+    span = periods.period("2024")
+    months = span.get_subperiods(MONTH)
+    for month, values in zip(months, native_prefix):
+        simulation.set_input("salary", month, values)
+
+    custom_months = months[len(native_prefix) :]
+    custom = np.array(custom_values, dtype=np.float64).view(CustomArray)
+    zero = np.zeros(2, dtype=np.float64).view(CustomArray)
+    calculate = simulation.calculate
+
+    def calculate_with_custom_months(variable_name, period):
+        if variable_name == "salary" and period in custom_months:
+            return custom if period == custom_months[0] else zero
+        return calculate(variable_name, period)
+
+    monkeypatch.setattr(simulation, "calculate", calculate_with_custom_months)
+    result = getattr(simulation, route)("salary", span)
+
+    assert isinstance(result, CustomArray)
+    np.testing.assert_array_equal(
+        result, np.array(expected, dtype=np.float64), strict=True
+    )
+    assert simulation.get_holder("salary").get_array(span) is None
+    assert ("salary", span) not in simulation._fast_cache
+
+
 @pytest.mark.parametrize("span", ["2024", "year:2024-04"])
 @pytest.mark.parametrize(
     "amounts, expected",
@@ -167,6 +211,34 @@ def test_float32_add_rounds_above_a_midpoint_and_retains_masks(route):
         assert isinstance(value, np.ma.MaskedArray)
         np.testing.assert_array_equal(np.ma.getmaskarray(value), [False, False, True])
         np.testing.assert_array_equal(value.compressed(), expected, strict=True)
+
+
+@pytest.mark.parametrize("route", ["calculate_add", "calculate"])
+def test_float32_add_rounds_ties_and_recovers_range_boundaries(route):
+    simulation = SimulationBuilder().build_default_simulation(
+        CountryTaxBenefitSystem(), count=4
+    )
+    span = periods.period("2024")
+    maximum = np.finfo(np.float32).max
+    for month, values in zip(
+        span.get_subperiods(MONTH),
+        [
+            [2**54, 2**54, maximum, maximum],
+            [1, 1 + 2**-23, 2**-149, 2**103],
+            [-(2**54), -(2**54), -maximum, -(2**-149)],
+            [2**-24, 2**-24, 0, 0],
+        ],
+    ):
+        simulation.set_input("salary", month, values)
+
+    with np.errstate(over="raise"):
+        result = getattr(simulation, route)("salary", span)
+
+    expected = np.array([1, 1 + 2**-22, 2**-149, maximum], dtype=np.float32)
+    holder = simulation.get_holder("salary")
+    np.testing.assert_array_equal(result, expected, strict=True)
+    np.testing.assert_array_equal(holder.get_array(span), expected, strict=True)
+    assert holder.is_derived(span)
 
 
 @pytest.mark.parametrize("route", ["calculate_add", "calculate"])

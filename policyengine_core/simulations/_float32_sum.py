@@ -1,4 +1,6 @@
+from functools import reduce
 from math import ldexp
+from operator import add
 
 import numpy as np
 
@@ -20,24 +22,32 @@ def _round_float32_units(units):
     return -rounded if units < 0 else rounded
 
 
-def _is_float32(term):
-    return isinstance(term, (np.ndarray, np.float32)) and term.dtype == np.float32
+def _is_native_float32(term):
+    return (
+        type(term) in (np.ndarray, np.ma.MaskedArray, np.float32)
+        and term.dtype == np.float32
+    )
 
 
 def sum_float32(terms):
-    """Round a nonempty sum of stored float32 terms once, keeping NumPy masks."""
+    """Round native float32 totals once, or use the original addition order."""
     first = next(terms)
+    if not _is_native_float32(first):
+        return reduce(add, terms, 0 + first)
+
     result = np.float64(0) + first
-    track_exact = _is_float32(first)
+    # Keep the original prefix in case a later term uses custom arithmetic.
+    # A speculative float32 overflow must not interrupt the widened sum.
+    with np.errstate(over="ignore", invalid="ignore"):
+        legacy = 0 + first
     exact = None
     active = None
     for term in terms:
+        if not _is_native_float32(term):
+            return reduce(add, terms, legacy + term)
+        with np.errstate(over="ignore", invalid="ignore"):
+            legacy = legacy + term
         previous, result = result, result + term
-        if not track_exact or not _is_float32(term):
-            # Keep widened NumPy arithmetic for custom calculation results.
-            track_exact = False
-            exact = None
-            continue
 
         before, value, data = np.asarray(previous), np.asarray(term), np.asarray(result)
         # For finite operands, FastTwoSum detects rounding by subtracting

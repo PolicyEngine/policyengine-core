@@ -55,6 +55,7 @@ from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
+from policyengine_core.simulations._float32_sum import sum_float32
 from policyengine_core.simulations.current_law_values import (
     LOGGER as current_law_values_logger,
     CurrentLawValues,
@@ -3044,17 +3045,23 @@ class Simulation:
         sub_periods = list(period.get_subperiods(variable.definition_period))
 
         def total():
-            # Round float32 sums only once, after adding all the terms.
-            widen = variable.dtype == np.float32
-            result = np.float64(0) if widen else 0
-            uncached = False
-            for sub_period in sub_periods:
-                result = result + self.calculate(variable_name, sub_period)
-                # Preserve each returned term's status: a later term can
-                # recalculate an earlier period without changing this sum.
-                uncached |= self._fallback_is_uncached(variable_name, sub_period)
-            self._set_fallback_cache_status(variable_name, period, uncached=uncached)
-            return result.astype(variable.dtype) if widen else result
+            def terms():
+                uncached = False
+                for sub_period in sub_periods:
+                    yield self.calculate(variable_name, sub_period)
+                    # A later calculation can change an earlier term's status.
+                    uncached |= self._fallback_is_uncached(variable_name, sub_period)
+                self._set_fallback_cache_status(
+                    variable_name, period, uncached=uncached
+                )
+
+            if sub_periods and variable.dtype == np.float32:
+                return sum_float32(terms())
+            # Preserve scalar 0 as the identity for an empty span.
+            result = 0
+            for term in terms():
+                result = result + term
+            return result
 
         # As in ``calculate``: only an outermost sum runs again, and while it
         # sums it is in flight, so its terms do not run again on their own

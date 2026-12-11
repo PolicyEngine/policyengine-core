@@ -1,1 +1,1 @@
-Accumulate float32 ADD results in float64 before casting back to preserve representable totals across periods.
+Round finite float32 ADD totals once across subperiods and preserve scalar zero for empty spans.

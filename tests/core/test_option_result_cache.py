@@ -9,13 +9,15 @@ and over a month the year's. A plain read then returned 120 or 1 instead of
 10 or 12, depending only on whether the option had run first.
 """
 
-from math import fsum
+from fractions import Fraction
 
 import numpy as np
 import pytest
 
 from policyengine_core import periods
+from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.populations import config
+from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools.simulation_dumper import (
     dump_simulation,
     restore_simulation,
@@ -92,8 +94,15 @@ def test_flow_add_is_still_cached_as_the_plain_annual_value():
     [
         ([1e6, 0.015625, -1e6], 0.015625),
         ([504.93, 260.22, 515.44, 339.41], 1620.0),
+        ([2**54, 1, -(2**54), -(2**25), -1, 2**25], 0),
+        ([2**54, 1, -(2**54)], 1),
     ],
-    ids=["cancellation", "positive-amounts"],
+    ids=[
+        "cancellation",
+        "positive-amounts",
+        "two-scale-cancellation",
+        "wide-exponents",
+    ],
 )
 @pytest.mark.parametrize("route", ["add", "calculate", "person-add"])
 def test_add_preserves_exactly_representable_monthly_totals(
@@ -102,9 +111,9 @@ def test_add_preserves_exactly_representable_monthly_totals(
     months = periods.period(span).get_subperiods(MONTH)
     inputs = dict(zip(months, amounts + [0] * (len(months) - len(amounts))))
     simulation = build(make_probe(MONTH, FLOW), inputs)
-    assert (
-        fsum(simulation.calculate(PROBE, month).item() for month in months) == expected
-    )
+    holder = simulation.get_holder(PROBE)
+    exact = sum(Fraction.from_float(holder.get_array(month).item()) for month in months)
+    assert exact == expected
 
     def get():
         if route == "add":
@@ -114,10 +123,107 @@ def test_add_preserves_exactly_representable_monthly_totals(
         return simulation.persons(PROBE, span, options=[config.ADD])
 
     result = get()
-    assert result.item() == expected
+    assert result.item() == exact
     assert result.dtype == np.float32
-    assert get().item() == expected
-    assert simulation.calculate(PROBE, span).item() == expected
+    np.testing.assert_array_equal(holder.get_array(span), result, strict=True)
+    assert holder.is_derived(periods.period(span))
+    assert periods.period(span) not in holder.get_input_periods()
+    assert get().item() == exact
+    assert simulation.calculate(PROBE, span).item() == exact
+
+
+@pytest.mark.parametrize("route", ["calculate_add", "calculate"])
+def test_float32_add_rounds_above_a_midpoint_and_retains_masks(route):
+    simulation = SimulationBuilder().build_default_simulation(
+        CountryTaxBenefitSystem(), count=3
+    )
+    span = periods.period("2024")
+    months = span.get_subperiods(MONTH)[:3]
+    for month, values in zip(
+        months,
+        [
+            [1, 2, 7],
+            np.ma.array([2**-24, 3, 100], mask=[False, False, True]),
+            [2**-54, 4, 11],
+        ],
+    ):
+        simulation.set_input("salary", month, values)
+
+    holder = simulation.get_holder("salary")
+    exact = sum(
+        Fraction.from_float(holder.get_array(month)[0].item()) for month in months
+    )
+    upper = np.nextafter(np.float32(1), np.float32(np.inf))
+    midpoint = (1 + Fraction.from_float(upper.item())) / 2
+    assert midpoint < exact < Fraction.from_float(upper.item())
+
+    result = getattr(simulation, route)("salary", span)
+    expected = np.array([upper, 9], dtype=np.float32)
+    for value in (
+        result,
+        holder.get_array(span),
+        simulation.calculate("salary", span),
+    ):
+        assert isinstance(value, np.ma.MaskedArray)
+        np.testing.assert_array_equal(np.ma.getmaskarray(value), [False, False, True])
+        np.testing.assert_array_equal(value.compressed(), expected, strict=True)
+
+
+@pytest.mark.parametrize("route", ["calculate_add", "calculate"])
+def test_empty_annual_flow_returns_uncached_scalar_zero_for_two_people(route):
+    simulation = SimulationBuilder().build_default_simulation(
+        CountryTaxBenefitSystem(), count=2
+    )
+    simulation.set_input("salary", "2024-01", [1, 2])
+    span = periods.period("year:2024:0")
+    holder = simulation.get_holder("salary")
+    assert span.get_subperiods(MONTH) == []
+    np.testing.assert_array_equal(holder.get_array("2024-01"), [1.0, 2.0])
+
+    for method in (getattr(simulation, route), simulation.calculate):
+        result = method("salary", "year:2024:0")
+        assert type(result) is int
+        assert result == 0
+        assert ("salary", span) not in simulation._fast_cache
+        assert holder.get_array(span) is None
+
+
+@pytest.mark.parametrize("route", ["calculate_add", "calculate"])
+@pytest.mark.parametrize(
+    "amounts, expected",
+    [
+        ([np.inf, -np.inf], np.nan),
+        ([-0.0] * 12, 0.0),
+        ([np.finfo(np.float32).max] * 2, np.inf),
+        ([-np.finfo(np.float32).max] * 2, -np.inf),
+    ],
+    ids=[
+        "opposite-infinities",
+        "negative-zero",
+        "positive-overflow",
+        "negative-overflow",
+    ],
+)
+def test_float32_add_preserves_special_values_and_overflow(route, amounts, expected):
+    span = periods.period("2024")
+    months = span.get_subperiods(MONTH)
+    simulation = build(make_probe(MONTH, FLOW), dict(zip(months, amounts)))
+    holder = simulation.get_holder(PROBE)
+    if expected == 0:
+        assert all(np.signbit(holder.get_array(month).item()) for month in months)
+
+    with np.errstate(invalid="ignore", over="ignore"):
+        result = getattr(simulation, route)(PROBE, span)
+
+    expected = np.array([expected], dtype=np.float32)
+    for value in (
+        result,
+        holder.get_array(span),
+        simulation.calculate(PROBE, span),
+    ):
+        np.testing.assert_array_equal(value, expected, strict=True)
+        if expected.item() == 0:
+            assert not np.signbit(value.item())
 
 
 def test_flow_divide_is_still_cached_as_the_plain_monthly_value():

@@ -1,0 +1,521 @@
+<!doctype html>
+<html class="no-js" lang="en">
+  <head><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script><meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <meta name="color-scheme" content="light dark"><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+<link rel="index" title="Index" href="../genindex.html" /><link rel="search" title="Search" href="../search.html" /><link rel="next" title="Commons" href="../python_api/commons.html" /><link rel="prev" title="Comparing two versions" href="compare_versions.html" />
+
+    <!-- Generated with Sphinx 5.0.0 and Furo 2023.03.27 -->
+        <title>Benchmarking a country package under two versions - PolicyEngine Core</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?digest=fad236701ea90a88636c2a8c73b44ae642ed2a53" />
+    <link rel="stylesheet" type="text/css" href="../_static/togglebutton.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/mystnb.4510f1fc1dee50b3e5859aac5469c37c29e427902b24a333a5f9fcb2f0b3ac41.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-thebe.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/design-style.4045f2051d55cab465a707391d5b2007.min.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?digest=30d1aed668e5c3a91c3e3bf6a60b675221979f0e" />
+    <link rel="stylesheet" type="text/css" href="../_static/style.css" />
+    <link rel="stylesheet" type="text/css" href="../_static/style.css" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f8f8f8;
+  --color-code-foreground: black;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-half" viewBox="0 0 24 24">
+    <title>Auto light/dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-shadow">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M13 12h5" />
+      <path d="M13 15h4" />
+      <path d="M13 18h1" />
+      <path d="M13 9h4" />
+      <path d="M13 6h1" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc">
+<label class="overlay sidebar-overlay" for="__navigation">
+  <div class="visually-hidden">Hide navigation sidebar</div>
+</label>
+<label class="overlay toc-overlay" for="__toc">
+  <div class="visually-hidden">Hide table of contents sidebar</div>
+</label>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <div class="visually-hidden">Toggle site navigation sidebar</div>
+        <i class="icon"><svg><use href="#svg-menu"></use></svg></i>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../intro.html"><div class="brand">PolicyEngine Core</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle">
+          <div class="visually-hidden">Toggle Light / Dark / Auto color theme</div>
+          <svg class="theme-icon-when-auto"><use href="#svg-sun-half"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <div class="visually-hidden">Toggle table of contents sidebar</div>
+        <i class="icon"><svg><use href="#svg-toc"></use></svg></i>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand centered" href="../intro.html">
+  
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/logo.png" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">PolicyEngine Core</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../contributing/intro.html">How to contribute</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Using PolicyEngine Core</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="simulation.html">Simulating policy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="branches.html">Branches</a></li>
+<li class="toctree-l1"><a class="reference internal" href="country.html">Creating a country package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="parameters.html">Writing parameters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="datasets.html">Writing datasets</a></li>
+<li class="toctree-l1"><a class="reference internal" href="reforms.html">Reforms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compare_versions.html">Comparing two versions</a></li>
+<li class="toctree-l1 current current-page"><a class="current reference internal" href="#">Benchmarking a country package under two versions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Python API</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/commons.html">Commons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/country_template.html">Country template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/data.html">Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/data_storage.html">Data storage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/entities.html">Entities</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/enums.html">Enums</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/errors.html">Errors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/experimental.html">Experimental features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/extension_template.html">Extension template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/holders.html">Holders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/parameters.html">Parameters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/periods.html">Periods</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/populations.html">Populations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/projectors.html">Projectors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/reforms.html">Reforms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/scripts.html">Scripts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/simulations.html">Simulations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/step_timings.html">Step timings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/taxbenefitsystems.html">Tax-benefit systems</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/taxscales.html">Tax scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/tools.html">Tools</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/tracers.html">Tracers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/types.html">Types</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/variables.html">Variables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../python_api/warnings.html">Warnings</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle">
+              <div class="visually-hidden">Toggle Light / Dark / Auto color theme</div>
+              <svg class="theme-icon-when-auto"><use href="#svg-sun-half"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <div class="visually-hidden">Toggle table of contents sidebar</div>
+            <i class="icon"><svg><use href="#svg-toc"></use></svg></i>
+          </label>
+        </div>
+        <article role="main">
+          <section class="tex2jax_ignore mathjax_ignore" id="benchmarking-a-country-package-under-two-versions">
+<h1>Benchmarking a country package under two versions<a class="headerlink" href="#benchmarking-a-country-package-under-two-versions" title="Permalink to this heading">#</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">scripts/benchmark_country_packages.py</span></code> measures how long a country package
+takes, and how much memory it uses, to import, build its tax-benefit system,
+build a reformed simulation, calculate one household and calculate a sample of
+households. It runs the package in two Python environments, a <em>baseline</em> and a
+<em>candidate</em>, side by side on one machine, so that a change to core or to the
+country package shows what it costs. Timings taken at different times or on
+different machines differ by more than most changes do, so compare two
+versions in one run rather than with figures from an earlier one.</p>
+<p>The script is in the repository, not in the published package. Run it from
+the repository root, in an environment with this working tree’s core
+installed (<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">install</span></code>):</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>benchmark-country-packages<span class="w"> </span><span class="nv">ARGS</span><span class="o">=</span><span class="s2">"--country-package policyengine_us \</span>
+<span class="s2">  --baseline-install policyengine-core==3.47.0 policyengine-us==2.193.1 \</span>
+<span class="s2">  --candidate-python ../policyengine-us/.venv/bin/python"</span>
+</pre></div>
+</div>
+<p>or <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">scripts/benchmark_country_packages.py</span> <span class="pre">run</span></code> with the same
+arguments. Give each side either an existing environment
+(<code class="docutils literal notranslate"><span class="pre">--baseline-python</span></code>, <code class="docutils literal notranslate"><span class="pre">--candidate-python</span></code>: the Python interpreter inside it)
+or the requirement specifiers to install into a new one with
+<a class="reference external" href="https://docs.astral.sh/uv/">uv</a> (<code class="docutils literal notranslate"><span class="pre">--baseline-install</span></code>, <code class="docutils literal notranslate"><span class="pre">--candidate-install</span></code>;
+<code class="docutils literal notranslate"><span class="pre">--python-version</span></code> sets the new environments’ Python, by default the one
+running the command).</p>
+<section id="what-it-measures">
+<h2>What it measures<a class="headerlink" href="#what-it-measures" title="Permalink to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">--stages</span></code> chooses the stages (all five by default):</p>
+<p><code class="docutils literal notranslate"><span class="pre">import</span></code>
+: <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">&lt;package&gt;</span></code>. policyengine-us and policyengine-uk build their
+tax-benefit system when imported, so this stage includes one system build.</p>
+<p><code class="docutils literal notranslate"><span class="pre">system_build</span></code>
+: Building another <code class="docutils literal notranslate"><span class="pre">CountryTaxBenefitSystem()</span></code> after the import.
+policyengine-uk keeps its processed parameters from the first build, so
+its later builds copy them rather than load them again.</p>
+<p><code class="docutils literal notranslate"><span class="pre">reform</span></code>
+: Building <code class="docutils literal notranslate"><span class="pre">Simulation(situation=...,</span> <span class="pre">reform=...)</span></code> for one household with a
+parameter reform, after the import. This is where the country package
+derives or builds the reformed system. policyengine-uk also builds a
+current-law simulation of the household here, as its baseline.</p>
+<p><code class="docutils literal notranslate"><span class="pre">household</span></code>
+: Building <code class="docutils literal notranslate"><span class="pre">Simulation(situation=...)</span></code> for one household (<code class="docutils literal notranslate"><span class="pre">construct</span></code>), then
+calculating one variable (<code class="docutils literal notranslate"><span class="pre">calculate</span></code>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">population</span></code>
+: Building <code class="docutils literal notranslate"><span class="pre">Microsimulation(dataset=...)</span></code> from a sample of households
+(<code class="docutils literal notranslate"><span class="pre">construct</span></code>), then calculating the same variable (<code class="docutils literal notranslate"><span class="pre">calculate</span></code>).</p>
+<p>For each, it records the wall time and the CPU time of each timed part, the
+process’s highest resident memory since it started (which, for every stage
+after <code class="docutils literal notranslate"><span class="pre">import</span></code>, includes the import), and the change in resident memory over
+the stage, read while what the stage built is still held. For the household
+and population it also records the unweighted sum of the calculated values
+that are numbers, and how many are not, so the report shows whether both sides
+calculated the same thing.</p>
+</section>
+<section id="how-it-measures">
+<h2>How it measures<a class="headerlink" href="#how-it-measures" title="Permalink to this heading">#</a></h2>
+<p>Every measurement runs in a new process, so nothing an earlier measurement
+loaded, cached or allocated carries over. Each side’s processes run with
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-I</span></code>, so <code class="docutils literal notranslate"><span class="pre">PYTHONPATH</span></code> and user site-packages don’t reach them, and
+before the timed runs each side imports the package once, untimed, which also
+writes its bytecode. In each repeat (<code class="docutils literal notranslate"><span class="pre">--repeats</span></code>, 5 by
+default) every stage runs on both sides back to back, and the side that goes
+first alternates between repeats, so a machine that grows busier or quieter
+during the run affects both sides alike. Python’s garbage collector runs
+before each timed part: otherwise where its full collections fall can change
+a timing by a quarter. The report gives the median of the repeats, with the
+minimum for times, and <code class="docutils literal notranslate"><span class="pre">report.json</span></code> keeps every value.</p>
+<p>After the timed runs, one more run per stage and side records core’s own
+measurements, which take time themselves and so stay out of the timings:</p>
+<ul class="simple">
+<li><p>the time of each step of building a system and deriving a reform
+(<a class="reference internal" href="../python_api/step_timings.html"><span class="doc std std-doc">step timings</span></a>), for the import, system
+build and reform stages (core itself is imported before the recording
+starts, so for the import they cover the country package’s own import);</p></li>
+<li><p>cache hits and misses, and each formula’s time and number of runs
+(<code class="docutils literal notranslate"><span class="pre">Simulation.count_calculations</span></code>), for the household and population;</p></li>
+<li><p>the memory the simulation keeps (<code class="docutils literal notranslate"><span class="pre">Simulation.get_memory_usage</span></code>), for the
+household and population.</p></li>
+</ul>
+<p>An environment whose core is too old for one of them records it as
+unavailable, and the rest of the run goes on.</p>
+</section>
+<section id="households-reforms-and-data">
+<h2>Households, reforms and data<a class="headerlink" href="#households-reforms-and-data" title="Permalink to this heading">#</a></h2>
+<p>Core has a household, a reform, a variable and a period for policyengine-us,
+policyengine-uk and its own country template
+(<code class="docutils literal notranslate"><span class="pre">policyengine_core.country_template</span></code>):</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Package</p></th>
+<th class="head"><p>Variable</p></th>
+<th class="head"><p>Period</p></th>
+<th class="head"><p>Household</p></th>
+<th class="head"><p>Reform</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>policyengine_us</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">household_net_income</span></code></p></td>
+<td><p>2026</p></td>
+<td><p>a couple with one child in Los Angeles County, California</p></td>
+<td><p>the Child Tax Credit’s base amount set to $3,000</p></td>
+</tr>
+<tr class="row-odd"><td><p>policyengine_uk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">household_net_income</span></code></p></td>
+<td><p>2026</p></td>
+<td><p>a couple with one child renting privately in London</p></td>
+<td><p>the basic rate of income tax set to 21%</p></td>
+</tr>
+<tr class="row-even"><td><p>policyengine_core.country_template</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">disposable_income</span></code></p></td>
+<td><p>2022-01</p></td>
+<td><p>two earners in one household</p></td>
+<td><p>the income tax rate set to 20%</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>For another package, or to change them, pass <code class="docutils literal notranslate"><span class="pre">--situation</span></code> (a YAML or JSON
+file holding a situation, as <code class="docutils literal notranslate"><span class="pre">Simulation(situation=...)</span></code> reads it),
+<code class="docutils literal notranslate"><span class="pre">--reform</span></code> (a YAML or JSON mapping of parameter paths to values, as
+<code class="docutils literal notranslate"><span class="pre">Simulation(reform=...)</span></code> reads it), <code class="docutils literal notranslate"><span class="pre">--variable</span></code> and <code class="docutils literal notranslate"><span class="pre">--period</span></code>. Both files
+are read as UTF-8, and the report is written as UTF-8, on every platform.</p>
+<p>The population sample is chosen on each side in a process that is not timed:
+<code class="docutils literal notranslate"><span class="pre">--population-size</span></code> households (1,000 by default) of the package’s dataset,
+chosen by a hash of <code class="docutils literal notranslate"><span class="pre">--population-seed</span></code> and each household ID, as
+<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">compare-versions</span></code> chooses them. <code class="docutils literal notranslate"><span class="pre">--dataset</span></code> names the
+dataset, as <code class="docutils literal notranslate"><span class="pre">Microsimulation(dataset=...)</span></code> reads it; without it, each side
+uses its own version’s default dataset, which two versions of a package may
+not share. Both sides choose the same households when they read the same
+data, and the report says whether they did, by comparing a hash of the
+chosen household IDs. policyengine-uk has no
+default, so pass its dataset or leave the population stage out. A private
+Hugging Face dataset is read with the token in <code class="docutils literal notranslate"><span class="pre">HUGGING_FACE_TOKEN</span></code>, or the
+one <code class="docutils literal notranslate"><span class="pre">hf</span> <span class="pre">auth</span> <span class="pre">login</span></code> stored.</p>
+</section>
+<section id="output">
+<h2>Output<a class="headerlink" href="#output" title="Permalink to this heading">#</a></h2>
+<p>The command writes <code class="docutils literal notranslate"><span class="pre">report.md</span></code> and <code class="docutils literal notranslate"><span class="pre">report.json</span></code> into <code class="docutils literal notranslate"><span class="pre">--output</span></code>
+(<code class="docutils literal notranslate"><span class="pre">benchmark-results</span></code> by default, which git ignores), with each measurement’s
+record and each side’s population sample in a folder per side. It marks the
+folder as its own, clears an earlier run’s reports, records and samples from
+it, and refuses a folder without its mark that is not empty. Environments
+made with <code class="docutils literal notranslate"><span class="pre">--baseline-install</span></code> or <code class="docutils literal notranslate"><span class="pre">--candidate-install</span></code> stay in it, and are
+made again when a later run installs that side again; the command refuses a
+<code class="docutils literal notranslate"><span class="pre">--baseline-python</span></code> or <code class="docutils literal notranslate"><span class="pre">--candidate-python</span></code> inside an environment it is about
+to make again. It exits with 0
+when every measurement completed, 2 when its arguments cannot be used, 3 when
+a side could not be set up or a measurement failed (the report lists each
+failure), and 4 when the command itself failed.</p>
+</section>
+<section id="run-time">
+<h2>Run time<a class="headerlink" href="#run-time" title="Permalink to this heading">#</a></h2>
+<p>Each measurement imports the country package again: about 15 seconds for
+policyengine-us on a recent laptop. With five stages, two sides and five
+repeats, plus one counted run per stage and side, that is 60 measurement
+processes, besides the one per side that imports the package before them and,
+for the population stage, the one per side that loads the package’s full
+dataset to choose the sample. A run with the defaults takes about 20 minutes
+for policyengine-us; choose fewer <code class="docutils literal notranslate"><span class="pre">--stages</span></code> or <code class="docutils literal notranslate"><span class="pre">--repeats</span></code> for a quicker look.</p>
+</section>
+</section>
+
+    <script type="text/x-thebe-config">
+    {
+        requestKernel: true,
+        binderOptions: {
+            repo: "binder-examples/jupyter-stacks-datascience",
+            ref: "master",
+        },
+        codeMirrorConfig: {
+            theme: "abcdef",
+            mode: "python"
+        },
+        kernelOptions: {
+            name: "python3",
+            path: "./usage"
+        },
+        predefinedOutput: true
+    }
+    </script>
+    <script>kernelName = 'python3'</script>
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../python_api/commons.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Commons</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="compare_versions.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">Comparing two versions</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2022
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Benchmarking a country package under two versions</a><ul>
+<li><a class="reference internal" href="#what-it-measures">What it measures</a></li>
+<li><a class="reference internal" href="#how-it-measures">How it measures</a></li>
+<li><a class="reference internal" href="#households-reforms-and-data">Households, reforms and data</a></li>
+<li><a class="reference internal" href="#output">Output</a></li>
+<li><a class="reference internal" href="#run-time">Run time</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script data-url_root="../" id="documentation_options" src="../_static/documentation_options.js"></script>
+    <script src="../_static/jquery.js"></script>
+    <script src="../_static/underscore.js"></script>
+    <script src="../_static/_sphinx_javascript_frameworks_compat.js"></script>
+    <script src="../_static/doctools.js"></script>
+    <script src="../_static/clipboard.min.js"></script>
+    <script src="../_static/copybutton.js"></script>
+    <script src="../_static/scripts/sphinx-book-theme.js?digest=5a5c038af52cf7bc1a1ec88eea08e6366ee68824"></script>
+    <script>let toggleHintShow = 'Click to show';</script>
+    <script>let toggleHintHide = 'Click to hide';</script>
+    <script>let toggleOpenOnPrint = 'true';</script>
+    <script src="../_static/togglebutton.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.js"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script src="../_static/design-tabs.js"></script>
+    <script src="../_static/scripts/furo.js"></script>
+    <script>const THEBE_JS_URL = "https://unpkg.com/thebe@0.8.2/lib/index.js"
+const thebe_selector = ".thebe,.cell"
+const thebe_selector_input = "pre"
+const thebe_selector_output = ".output, .cell_output"
+</script>
+    <script async="async" src="../_static/sphinx-thebe.js"></script>
+    </body>
+</html>

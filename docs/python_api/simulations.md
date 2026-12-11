@@ -180,8 +180,14 @@ Once attached, a calculation that needs a reusable key's value stores its
 saved array instead of running the formula, on the simulation and on each
 branch `get_branch` makes from it, matched by branch path; not on a clone,
 on the current-law copy, on a branch path created a second time, or on a
-branch with a tax-benefit system of its own (made with `clone_system=True`,
-or given another system). A formula that did more than store its value is
+branch that calculates with another tax-benefit system (made with
+`clone_system=True`, or given another system). A copy of the system counts
+as the same system when it holds the same `variables` mapping and a
+parameter tree whose top node has the same children, with the same change
+counts: a country package's `clone` may give every branch such a shallow
+copy, as policyengine-us's does, with a shallow copy of the tree's top node
+for a traced simulation. A copy with a tree or a `variables` mapping of its
+own stores no seeds, since it may calculate other values. A formula that did more than store its value is
 calculated, with every key that read it, directly or not, when another
 formula may see what it did: when it set an input on its own simulation, or
 set inputs on a branch, or replaced a branch's tax-benefit system, that
@@ -195,21 +201,27 @@ comparison is still running. A stored seed is a calculated value, not an
 input, and not writable. Before storing it, everything it read, directly or
 not, is written into the simulation's store history, so an input a branch
 sets later for any of those drops it (see `set_input`); so is each variable
-whose stored periods a formula listed, and each variable whose value at one
-period was derived from another period. A value a branch read
+whose stored periods a formula listed, each variable whose value at one
+period was derived from another period, and each key a formula wrote a
+store-history record for without storing a value there (a `store_record`
+mark). Any other record that a formula did something besides storing its
+value is written as a record of unknown sources: every input a branch sets
+later then drops the seed and everything stored after it. A value a branch read
 from its parent in the run without a reform has no array under the branch's
 path, and is calculated. Each variable a stored seed read, directly or not,
-counts as requested in the simulation that stored it, as calculating the
-seed would have, for `requires_computation_after`.
+on its own branch path counts as requested in the simulation that stored
+it, as calculating the seed would have, for `requires_computation_after`
+(a full run counts a read on another branch as requested there).
 
 The seeding stops for the whole run, with a warning on the
 `policyengine_core.simulations.seeds` logger, when a caller sets or deletes a
 value of the simulation outside a calculation (an input, through the
 simulation or a holder); when a parameter of its or its current-law
-parameter tree is updated, or either system is given another tree; and when
-the simulation, or a branch that shares its tax-benefit system, applies a
-reform, is given another tax-benefit system, rebuilds its population or is
-subsampled. Values already stored stay. Inputs formulas set while
+parameter tree is updated, or either system is given another tree; when the
+simulation is given another tax-benefit system; and when the simulation, or
+a branch that calculates with its tax-benefit system, applies a reform,
+rebuilds its population or is subsampled. A branch given another system
+only stores no seeds from then on. Values already stored stay. Inputs formulas set while
 calculating, values core deletes after a spiral, and inputs set on branches
 (which drop the values that read them) do not stop it. Seeds assume nothing
 else changes the simulation after they are attached: a change to the

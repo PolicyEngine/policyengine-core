@@ -1027,7 +1027,16 @@ class Simulation:
     @tax_benefit_system.setter
     def tax_benefit_system(self, system: "TaxBenefitSystem") -> None:
         refuse_on_read_only(self, "Assigning tax_benefit_system")
-        if getattr(self, "_seed_source", None) is not None:
+        # Replacing the system of a simulation seeds were attached to stops
+        # its seeding. A branch given another system only stores no seeds
+        # from then on (``SeedSource.uses_seeded_system``): the rest of the
+        # run keeps the system the seeds were attached with. Read with
+        # defaults: policyengine-us's tests run this body on a simulation
+        # class of their own, without the attributes.
+        if (
+            getattr(self, "_seed_source", None) is not None
+            and getattr(self, "parent_branch", None) is None
+        ):
             self._drop_seeds("its tax-benefit system was replaced")
         self.__dict__["tax_benefit_system"] = system
 
@@ -1593,8 +1602,12 @@ class Simulation:
         Once attached, a value of a reusable key is stored from its saved
         array when a calculation first needs it, here and on branches
         :meth:`get_branch` makes (not on a clone, nor on the current-law
-        copy, nor on a branch with a tax-benefit system of its own), unless
-        that branch path was created before in this run. A key whose
+        copy, nor on a branch that calculates with another tax-benefit
+        system), unless that branch path was created before in this run. A
+        copy of the system holding the same ``variables`` mapping and a
+        parameter tree with the same children and change counts (which a
+        country package's ``clone`` may give each branch) is the same
+        system. A key whose
         formula, or one it read, set an input or replaced a tax-benefit
         system that another formula may see is calculated (see
         ``docs/python_api/simulations.md``). A value that depends on keys
@@ -1604,13 +1617,15 @@ class Simulation:
         otherwise it is calculated. A stored seed is a calculated value,
         never an input, and is not writable; what it read, directly or not,
         is written into the store history first, so an input a branch sets
-        for any of those drops it, and counts as requested for
-        ``requires_computation_after``. A caller setting or deleting a
-        value of this simulation outside a calculation, a parameter update
-        or another parameter tree, applying a reform, replacing the
-        tax-benefit system, rebuilding the population or subsampling (here,
-        or on a branch sharing this simulation's system) stops the seeding
-        for the whole run, with a warning.
+        for any of those drops it, and what it read on its own branch path
+        counts as requested for ``requires_computation_after``. A caller
+        setting or deleting a value of this simulation outside a
+        calculation, a parameter update or another parameter tree,
+        replacing this simulation's tax-benefit system, and applying a
+        reform, rebuilding the population or subsampling (here, or on a
+        branch calculating with this simulation's system) stop the seeding
+        for the whole run, with a warning. A branch given another system
+        only stores no seeds from then on.
 
         Returns a ``SeedingOutcome``: whether the seeds were used, why not,
         and how many keys are reusable, conditional, flagged and recomputed.
@@ -1657,8 +1672,10 @@ class Simulation:
     def _drop_seeds(self, reason: str) -> None:
         """Stop storing values from attached seeds in the whole seeded run
         (the simulation they were attached to and its branches), and log
-        why. A branch with a tax-benefit system of its own stores none, and
-        a change to it stops nothing."""
+        why. A branch with a tax-benefit system of its own (one that is not
+        the seeded system or a copy sharing its tree and variables; see
+        ``SeedSource.uses_seeded_system``) stores none, and a change to it
+        stops nothing."""
         source = self.__dict__.get("_seed_source")
         if source is not None and source.uses_seeded_system(self):
             source.stop(reason)

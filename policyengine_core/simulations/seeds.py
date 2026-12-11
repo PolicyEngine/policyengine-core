@@ -72,6 +72,7 @@ from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.simulations.dependency_record import (
     DERIVED,
     NO_VALUE,
+    STORE_RECORD,
     DependencyKey,
     DependencyRecord,
 )
@@ -798,7 +799,7 @@ class _ParameterState(NamedTuple):
     changes."""
 
     system: "TaxBenefitSystem"
-    children: object
+    children: Optional[Mapping[str, object]]
     change_counts: Tuple[Tuple[object, int], ...]
 
     @classmethod
@@ -820,6 +821,25 @@ class _ParameterState(NamedTuple):
         return any(
             getattr(counting_node, "_change_count", 0) != change_count
             for counting_node, change_count in self.change_counts
+        )
+
+    def same_tree(self, other: "_ParameterState") -> bool:
+        """Whether ``other`` reads the same parameter values: its top node
+        has the same ``children`` mapping, and its changes are counted by the
+        same nodes, with the same counts. A shallow copy of a system shares
+        its tree, and a shallow copy of the tree's top node shares its
+        children and counting nodes."""
+        return (
+            self.children is not None
+            and other.children is self.children
+            and len(other.change_counts) == len(self.change_counts)
+            and all(
+                counting_node is other_counting_node and change_count == other_count
+                for (counting_node, change_count), (
+                    other_counting_node,
+                    other_count,
+                ) in zip(self.change_counts, other.change_counts)
+            )
         )
 
 
@@ -915,7 +935,8 @@ class SeedSource:
     of each flagged key's comparison, how many times the seeded run created
     each branch path (a path created more than once is not seeded), the
     tax-benefit system the seeds were attached with (``system``: a
-    simulation with another stores no seeds), the state of its and the
+    simulation with another, other than a copy sharing its parameter tree
+    and variables, stores no seeds), the state of its and the
     current-law parameter trees then, whether seeding stopped for the whole
     run (``stopped``), and, for each store history and each simulation, the
     keys whose dependencies it already records or counts as requested.
@@ -1026,9 +1047,21 @@ class SeedSource:
             _log_stop(self.seeds, reason)
 
     def uses_seeded_system(self, simulation: "Simulation") -> bool:
-        """Whether ``simulation`` has the tax-benefit system the seeds were
-        attached with (a branch made without ``clone_system`` shares it)."""
-        return simulation.tax_benefit_system is self.system
+        """Whether ``simulation`` calculates with the tax-benefit system the
+        seeds were attached with: that system (a branch core makes without
+        ``clone_system`` shares it), or a copy holding the same ``variables``
+        mapping and a parameter tree with the same values as when the seeds
+        were attached (see :meth:`_ParameterState.same_tree`). A country
+        package's ``clone`` may give each branch a shallow copy of the system
+        (policyengine-us's does), with a shallow copy of the tree's top node
+        for a traced simulation. A copy with a tree or a variables mapping of
+        its own may calculate other values, and stores no seeds."""
+        system = simulation.tax_benefit_system
+        if system is self.system:
+            return True
+        if getattr(system, "variables", None) is not self.system.variables:
+            return False
+        return self._parameter_states[0].same_tree(_ParameterState.of(system))
 
     def branch_created(
         self, parent: "Simulation", branch: "Simulation", name: str
@@ -1166,6 +1199,14 @@ class SeedSource:
             for mark in key_record.store_marks:
                 if mark.kind == DERIVED and mark.variable is not None:
                     history.record_derived(mark.variable, sequence_number)
+                elif mark.kind == STORE_RECORD and mark.key is not None:
+                    # The formula wrote a store-history record for another
+                    # key without storing a value there: write it again.
+                    history.record_store(
+                        mark.key.variable,
+                        mark.key.period.to_period(),
+                        sequence_number,
+                    )
                 elif mark.kind != NO_VALUE:
                     # Values stored from then on may come from anything.
                     history.record_unknown_sources(sequence_number)
@@ -1183,10 +1224,13 @@ class SeedSource:
     def _count_reads_as_requested(
         self, simulation: "Simulation", key: DependencyKey
     ) -> None:
-        """Count each variable the value of ``key`` read, directly or not, as
-        requested in ``simulation``, as calculating the value would have
-        (``requires_computation_after`` checks them). Keys already walked
-        for ``simulation`` are skipped."""
+        """Count each variable the value of ``key`` read, directly or not, on
+        ``simulation``'s own branch path as requested in ``simulation``, as
+        calculating the value would have (``requires_computation_after``
+        checks them; a full run counts a read on another branch as requested
+        on that branch). Keys already walked for ``simulation`` are
+        skipped."""
+        own_path = key.branch_path
         requested = simulation._get_requested_variables()
         walked = self._counted_as_requested.get(simulation)
         if walked is None:
@@ -1201,7 +1245,8 @@ class SeedSource:
             if key_record is None:
                 continue
             for read in key_record.reads:
-                requested.add(read.variable)
+                if read.branch_path == own_path:
+                    requested.add(read.variable)
                 stack.append(read)
 
 

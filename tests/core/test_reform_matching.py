@@ -355,12 +355,12 @@ def test_abolition_affects_every_key_of_its_variable():
     record = recorded_baseline(
         simulation_type, situation_data, ("disposable_income", "total_taxes")
     )
-    # Core checks the switch without tracing it, so no key records reading it.
-    assert not any(
-        path.startswith("gov.abolitions")
-        for key_record in record.keys.values()
-        for path in key_record.parameter_paths
-    )
+    # The recorder notes the switch each calculated key's formula is checked
+    # against.
+    assert "gov.abolitions.income_tax" in record.keys[key("income_tax")].parameter_paths
+    # A key recorded without the switch's path (as from a record made before
+    # the system had the switch) is still recomputed: the abolition affects
+    # every key of its variable.
     income_tax_on_a_branch = DependencyKey.of(
         ROOT + ("itemizing",), "income_tax", PERIOD
     )

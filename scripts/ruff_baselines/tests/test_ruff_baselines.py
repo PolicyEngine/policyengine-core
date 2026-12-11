@@ -464,6 +464,93 @@ class TestWrite(unittest.TestCase):
             {"rules/baselines/ruff/EM.txt": 1},
         )
 
+    def test_write_changes_no_file_when_a_count_cannot_be_set(self) -> None:
+        """Every registry count is set before any baseline file is written."""
+        unregistered = Family(
+            rule_id="fixture.quality.ruff-baseline-flake8-print",
+            prefix="T20",
+            baseline=Path("rules/baselines/ruff/T20.txt"),
+            count=0,
+        )
+        before = (self.root / "rules/baselines/ruff/EM.txt").read_text(encoding="utf-8")
+
+        with self.assertRaises(ValueError):
+            ruff_baselines.write_baseline_files(
+                self.root,
+                [*self.families, unregistered],
+                {"EM": Counter({"pkg/a.py: EM101": 1}), "T20": Counter()},
+                "0.16.10",
+                TABLES,
+            )
+
+        after = (self.root / "rules/baselines/ruff/EM.txt").read_text(encoding="utf-8")
+        self.assertEqual(after, before)
+        self.assertFalse((self.root / "rules/baselines/ruff/T20.txt").exists())
+
+
+class TestWriteRefusals(unittest.TestCase):
+    """--write, with the real Ruff, refuses to run on a setup the check rejects."""
+
+    def setUp(self) -> None:
+        """Make a repository whose EM baseline matches its one finding."""
+        self.ruff = installed_ruff()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.baseline_text = "pkg/errors.py: EM101\n"
+        write_file(self.root, "rules/baselines/ruff/EM.txt", self.baseline_text)
+        write_file(self.root, "pkg/__init__.py", '"""Fixture package."""\n')
+        write_file(
+            self.root,
+            "pkg/errors.py",
+            textwrap.dedent(
+                '''\
+                """Raise errors for the fixture."""
+
+
+                def fail() -> None:
+                    """Raise an error with a literal message."""
+                    raise ValueError("failed")
+                ''',
+            ),
+        )
+        self.ignores = ["COM812", "ISC001", "D203", "D213", "CPY001", "EM"]
+
+    def assert_refused(self) -> None:
+        """Check --write reported problems and left the baseline as it was."""
+        problems, notes = ruff_baselines.write_baselines(self.root, self.ruff)
+
+        self.assertTrue(problems)
+        self.assertEqual(notes, [])
+        self.assertEqual(
+            (self.root / "rules/baselines/ruff/EM.txt").read_text(encoding="utf-8"),
+            self.baseline_text,
+        )
+
+    def test_write_refuses_another_ruff_release(self) -> None:
+        """--write counts nothing with a Ruff other than the pinned one."""
+        write_file(self.root, "pyproject.toml", pyproject("0.0.1", self.ignores))
+        write_file(self.root, "rules/registry.toml", baseline_rule(ERRMSG))
+
+        self.assert_refused()
+
+    def test_write_refuses_a_misnamed_baseline_rule(self) -> None:
+        """--write rewrites nothing for a rule whose id doesn't name its family."""
+        renamed = Family(
+            rule_id="fixture.quality.ruff-baseline-renamed",
+            prefix="EM",
+            baseline=ERRMSG.baseline,
+            count=1,
+        )
+        write_file(
+            self.root,
+            "pyproject.toml",
+            pyproject(ruff_version(self.ruff), self.ignores),
+        )
+        write_file(self.root, "rules/registry.toml", baseline_rule(renamed))
+
+        self.assert_refused()
+
 
 class TestRunRuff(unittest.TestCase):
     """The whole check, with the real Ruff, on a small repository."""

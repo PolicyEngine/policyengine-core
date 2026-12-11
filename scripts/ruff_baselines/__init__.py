@@ -1,16 +1,51 @@
 """Check Ruff's baselined rule families against their recorded findings.
 
-Stub: the functions below return empty results until the check is built.
+pyproject.toml selects every Ruff rule and ignores the rule families that core
+doesn't meet yet, so ``ruff check .`` passes. Those families aren't left
+unchecked: each has a ratcheted rule in rules/registry.toml whose enforcer is
+the quality guard ``ruff-baselines`` and whose baseline file,
+rules/baselines/ruff/<prefix>.txt, lists the family's findings, one
+``<path>: <code>`` entry per finding. This check runs Ruff on those families and
+fails on a finding a baseline doesn't list, on a listed finding that is gone,
+on a whole family that is ignored without a baseline rule, on a baselined
+family that isn't ignored, and on a Ruff release other than the one
+pyproject.toml pins. The rules guard refuses a baseline count that grows, so
+each family's findings can only fall.
+
+A family is one of Ruff's linters, as ``ruff linter`` lists them, except
+pycodestyle, which has no prefix of its own and is split into its categories
+E and W. Codes map to families through Ruff's own tables, never by their
+leading letters (EM101 belongs to EM, not E).
+
+Run it with ``python -m scripts.ruff_baselines``; ``--write`` rewrites each
+existing family's baseline and registry count from Ruff's current findings.
+It uses only the standard library and the ``ruff`` on PATH.
 """
 
 from __future__ import annotations
 
+import json
+import re
+import shutil
+import subprocess
+import tomllib
 from collections import Counter
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
 
 GUARD_NAME = "ruff-baselines"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BASELINE_DIRECTORY = "rules/baselines/ruff"
+WORKFLOW_DIRECTORY = ".github/workflows"
+PINNED_RUFF = re.compile(r"^ruff==(?P<version>\S+)$")
+WORKFLOW_RUFF = re.compile(r"\bruff(?:@|==)(?P<version>[0-9][0-9A-Za-z.]*)")
+UNPINNED_WORKFLOW_RUFF = re.compile(r"\buvx\s+ruff(?![@=\w-])")
+WRITE_COMMAND = "python -m scripts.ruff_baselines --write"
+RENDER_COMMAND = "python -m scripts.rules render"
 
 
 @dataclass(frozen=True)
@@ -31,20 +66,164 @@ class RuffTables:
         rules: Sequence[Mapping[str, object]],
         linters: Sequence[Mapping[str, object]],
     ) -> None:
-        """Keep Ruff's rule and linter tables."""
-        self.rules = rules
-        self.linters = linters
+        """Index Ruff's rule table by code and its linter table by name."""
+        self._linter_of_code = {
+            str(rule["code"]): str(rule["linter"]) for rule in rules
+        }
+        self._linters = {str(linter["name"]): linter for linter in linters}
+        self._family_names: dict[str, str] = {}
+        for linter in linters:
+            prefix = str(linter["prefix"])
+            if prefix:
+                self._family_names[prefix] = str(linter["name"])
+                continue
+            for category in _categories(linter):
+                self._family_names[str(category["prefix"])] = (
+                    f"{linter['name']} {str(category['name']).lower()}s"
+                )
 
-    def family_of(self, code: str) -> str:
-        """Return the prefix of the family that the rule ``code`` belongs to."""
-        del code
-        return ""
+    @classmethod
+    def from_ruff(cls, ruff: str) -> RuffTables:
+        """Read the tables from the Ruff at ``ruff``."""
+        rules = json.loads(
+            _run_ruff(ruff, ["rule", "--all", "--output-format", "json"])
+        )
+        linters = json.loads(_run_ruff(ruff, ["linter", "--output-format", "json"]))
+        return cls(rules, linters)
+
+    def family_of(self, code: str) -> str | None:
+        """Return the prefix of the family the rule ``code`` belongs to.
+
+        Returns None for a code Ruff's tables don't hold.
+        """
+        linter_name = self._linter_of_code.get(code)
+        if linter_name is None:
+            return None
+        linter = self._linters[linter_name]
+        prefix = str(linter["prefix"])
+        if prefix:
+            return prefix
+        for category in _categories(linter):
+            if code.startswith(str(category["prefix"])):
+                return str(category["prefix"])
+        return None
+
+    def is_family(self, entry: str) -> bool:
+        """Return whether ``entry`` names a whole family, such as ``EM`` or ``E``."""
+        return entry in self._family_names
+
+    def family_name(self, prefix: str) -> str:
+        """Return a family's name, such as ``flake8-errmsg`` for ``EM``."""
+        return self._family_names.get(prefix, prefix)
+
+
+def _categories(linter: Mapping[str, object]) -> list[Mapping[str, object]]:
+    """Return a linter's categories, or an empty list when it has none."""
+    categories = linter.get("categories") or []
+    return list(categories) if isinstance(categories, list) else []
+
+
+def _run_ruff(ruff: str, arguments: Sequence[str], cwd: Path | None = None) -> str:
+    """Run Ruff and return its standard output, raising on a failed run."""
+    completed = subprocess.run(
+        [ruff, *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=cwd,
+    )
+    if completed.returncode != 0:
+        message = f"ruff {' '.join(arguments)} failed: {completed.stderr.strip()}"
+        raise RuntimeError(message)
+    return completed.stdout
+
+
+def baseline_entries(text: str) -> Counter[str]:
+    """Count a baseline file's entries: its lines that aren't blank or comments.
+
+    The rules tool counts a baseline's entries the same way.
+    """
+    return Counter(
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    )
+
+
+def baselined_families(root: Path) -> list[Family]:
+    """Return the families that rules/registry.toml keeps baselines for."""
+    registry_file = root / "rules" / "registry.toml"
+    registry = tomllib.loads(registry_file.read_text(encoding="utf-8"))
+    families = []
+    for rule in registry.get("rule", []):
+        enforcer = rule.get("enforcer", {})
+        if (
+            enforcer.get("kind") != "quality-guard"
+            or enforcer.get("name") != GUARD_NAME
+        ):
+            continue
+        baseline = rule.get("baseline", {})
+        file = Path(baseline.get("file", ""))
+        families.append(
+            Family(
+                rule_id=rule["id"],
+                prefix=file.stem,
+                baseline=file,
+                count=int(baseline.get("count", 0)),
+            ),
+        )
+    return families
+
+
+def family_problems(families: Sequence[Family], tables: RuffTables) -> list[str]:
+    """Return problems with how the registry names the baselined families."""
+    problems = []
+    for family in families:
+        if family.baseline.parent.as_posix() != BASELINE_DIRECTORY:
+            problems.append(
+                f"{family.rule_id}: its baseline {family.baseline.as_posix()} must be "
+                f"in {BASELINE_DIRECTORY}/, named after the family's prefix",
+            )
+        elif not tables.is_family(family.prefix):
+            problems.append(
+                f"{family.rule_id}: '{family.prefix}' in {family.baseline.as_posix()} "
+                "is not a Ruff rule family (a prefix that `ruff linter` lists, "
+                "or E or W for pycodestyle)",
+            )
+    return problems
 
 
 def compare(family: Family, listed: Counter[str], found: Counter[str]) -> list[str]:
     """Return the differences between a family's listed and found findings."""
-    del family, listed, found
-    return []
+    file = family.baseline.as_posix()
+    if not listed:
+        return [
+            (
+                f"{file} lists no findings: the {family.prefix} family has none "
+                f"left, so remove '{family.prefix}' from [tool.ruff.lint] ignore in "
+                f"pyproject.toml, the rule {family.rule_id} and {file}, in one pull "
+                "request"
+            ),
+        ]
+    problems = [
+        f"{entry}: not listed in {file}; fix it, since the family's findings may "
+        "only fall"
+        for entry in sorted((found - listed).elements())
+    ]
+    problems.extend(
+        f"{entry}: listed in {file} but no longer found; remove it, or run "
+        f"`{WRITE_COMMAND}` and `{RENDER_COMMAND}`"
+        for entry in sorted((listed - found).elements())
+    )
+    return problems
+
+
+def ignore_entries(root: Path) -> list[str]:
+    """Return pyproject.toml's [tool.ruff.lint] ignore list."""
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    return list(
+        pyproject.get("tool", {}).get("ruff", {}).get("lint", {}).get("ignore", [])
+    )
 
 
 def ignore_problems(
@@ -52,21 +231,221 @@ def ignore_problems(
     baselined_prefixes: Sequence[str],
     tables: RuffTables,
 ) -> list[str]:
-    """Return problems with the whole families that Ruff's ignore list holds."""
-    del ignores, baselined_prefixes, tables
-    return []
+    """Return problems with the whole families that Ruff's ignore list holds.
+
+    A family ignored without a baseline rule would go unchecked for good, and a
+    baselined family that isn't ignored fails ``ruff check`` on its findings.
+    """
+    ignored_families = {entry for entry in ignores if tables.is_family(entry)}
+    problems = [
+        f"pyproject.toml ignores the whole Ruff family '{prefix}', which has no "
+        "baseline rule in rules/registry.toml; fix its findings instead, or ignore "
+        "single rules only"
+        for prefix in sorted(ignored_families - set(baselined_prefixes))
+    ]
+    problems.extend(
+        f"the Ruff family '{prefix}' has a baseline rule but pyproject.toml's "
+        "[tool.ruff.lint] ignore doesn't list it, so ruff check fails on its "
+        "findings; add it to the ignore list, or remove its rule and baseline"
+        for prefix in sorted(set(baselined_prefixes) - ignored_families)
+    )
+    return problems
 
 
 def single_rule_ignores(ignores: Sequence[str], tables: RuffTables) -> list[str]:
-    """Return the ignore entries that aren't whole families."""
-    del ignores, tables
-    return []
+    """Return the ignore entries that aren't whole families, in their order."""
+    return [entry for entry in ignores if not tables.is_family(entry)]
+
+
+def pinned_ruff_version(root: Path) -> str | None:
+    """Return the Ruff version pyproject.toml's dev dependencies pin, if any."""
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    dev = pyproject.get("project", {}).get("optional-dependencies", {}).get("dev", [])
+    for requirement in dev:
+        match = PINNED_RUFF.match(requirement.replace(" ", ""))
+        if match:
+            return match.group("version")
+    return None
 
 
 def version_problems(root: Path, running_version: str) -> list[str]:
-    """Return problems with the Ruff versions that run and that CI names."""
-    del root, running_version
-    return []
+    """Return problems with the Ruff versions that run and that CI names.
+
+    The baselines are counted with one Ruff release; another release finds
+    other findings. So pyproject.toml pins Ruff exactly, the Ruff that runs
+    this check must be that release, and every workflow that names a Ruff
+    release must name it too.
+    """
+    pinned = pinned_ruff_version(root)
+    if pinned is None:
+        return [
+            (
+                "pyproject.toml's dev dependencies don't pin Ruff exactly "
+                "(ruff==<version>); the baselines are counted with one Ruff release"
+            ),
+        ]
+    problems = []
+    if running_version != pinned:
+        problems.append(
+            f"the Ruff on PATH is {running_version}, but pyproject.toml pins "
+            f"{pinned}; install ruff=={pinned}",
+        )
+    workflow_directory = root / WORKFLOW_DIRECTORY
+    workflows = sorted(
+        [*workflow_directory.glob("*.yaml"), *workflow_directory.glob("*.yml")],
+    )
+    for workflow in workflows:
+        path = workflow.relative_to(root).as_posix()
+        text = workflow.read_text(encoding="utf-8")
+        problems.extend(
+            f"{path} runs Ruff {match.group('version')}, but pyproject.toml pins "
+            f"{pinned}"
+            for match in WORKFLOW_RUFF.finditer(text)
+            if match.group("version") != pinned
+        )
+        if UNPINNED_WORKFLOW_RUFF.search(text):
+            problems.append(
+                f"{path} runs `uvx ruff` without a version; use `uvx ruff@{pinned}`",
+            )
+    return problems
+
+
+def running_ruff_version(ruff: str) -> str:
+    """Return the version of the Ruff at ``ruff``, such as 0.16.10."""
+    return _run_ruff(ruff, ["--version"]).split()[1]
+
+
+def current_findings(
+    root: Path,
+    ruff: str,
+    prefixes: Sequence[str],
+    single_ignores: Sequence[str],
+    tables: RuffTables,
+) -> tuple[dict[str, Counter[str]], list[str]]:
+    """Run Ruff on the families ``prefixes`` and count each family's findings.
+
+    A command-line --select replaces pyproject.toml's select and ignore lists
+    but keeps its per-file ignores and exclusions, so the single-rule ignores
+    are passed again with --ignore. Returns the findings by family prefix, as
+    ``<path>: <code>`` entries with paths relative to ``root``, and problems
+    with findings that map to no baselined family.
+    """
+    findings: dict[str, Counter[str]] = {prefix: Counter() for prefix in prefixes}
+    if not prefixes:
+        return findings, []
+    arguments = [
+        "check",
+        "--exit-zero",
+        "--no-fix",
+        "--output-format",
+        "json",
+        "--select",
+        ",".join(prefixes),
+    ]
+    if single_ignores:
+        arguments += ["--ignore", ",".join(single_ignores)]
+    arguments.append(".")
+    resolved_root = root.resolve()
+    problems = []
+    for finding in json.loads(_run_ruff(ruff, arguments, cwd=root)):
+        path = Path(finding["filename"]).resolve().relative_to(resolved_root).as_posix()
+        code = finding.get("code")
+        family = tables.family_of(code) if code else None
+        if family not in findings:
+            message = finding.get("message", "")
+            problems.append(
+                f"{path}: Ruff reported {code or message!r}, which belongs to no "
+                "baselined family",
+            )
+            continue
+        findings[family][f"{path}: {code}"] += 1
+    return findings, problems
+
+
+def run_check(root: Path, ruff: str) -> list[str]:
+    """Run the whole check on the repository at ``root`` with the Ruff at ``ruff``."""
+    problems = version_problems(root, running_ruff_version(ruff))
+    if problems:
+        return problems
+    tables = RuffTables.from_ruff(ruff)
+    families = baselined_families(root)
+    problems = family_problems(families, tables)
+    if problems:
+        return problems
+    prefixes = [family.prefix for family in families]
+    ignores = ignore_entries(root)
+    problems = ignore_problems(ignores, prefixes, tables)
+    findings, problems_found = current_findings(
+        root,
+        ruff,
+        prefixes,
+        single_rule_ignores(ignores, tables),
+        tables,
+    )
+    problems.extend(problems_found)
+    for family in families:
+        file = root / family.baseline
+        if not file.is_file():
+            problems.append(
+                f"{family.baseline.as_posix()}, the baseline of {family.rule_id}, is "
+                "missing",
+            )
+            continue
+        listed = baseline_entries(file.read_text(encoding="utf-8"))
+        problems.extend(compare(family, listed, findings[family.prefix]))
+    return problems
+
+
+def find_ruff() -> str | None:
+    """Return the path of the Ruff on PATH, or None."""
+    return shutil.which("ruff")
+
+
+def check() -> list[str]:
+    """Run the check on this repository, for scripts/run_quality_guards.py."""
+    ruff = find_ruff()
+    if ruff is None:
+        pinned = pinned_ruff_version(REPO_ROOT) or "<version>"
+        return [f"Ruff is not on PATH; install ruff=={pinned}"]
+    return run_check(REPO_ROOT, ruff)
+
+
+def baseline_text(
+    family_name: str, prefix: str, ruff_version: str, entries: Counter[str]
+) -> str:
+    """Return a family's baseline file: a comment header, then sorted entries."""
+    header = [
+        f"# Ruff's {family_name} findings ({prefix}) that core doesn't fix yet,",
+        f'# one "<path>: <code>" entry per finding, counted with Ruff {ruff_version}.',
+        "# The ruff-baselines check fails on a finding this file doesn't list and",
+        "# on a listed finding that is gone; the count may only fall.",
+        f"# Update with `{WRITE_COMMAND}`, then `{RENDER_COMMAND}`.",
+    ]
+    return "\n".join([*header, *sorted(entries.elements())]) + "\n"
+
+
+def _with_registry_count(registry_text: str, baseline: str, count: int) -> str:
+    """Return the registry text with the count of the baseline ``baseline`` set."""
+    lines = registry_text.splitlines(keepends=True)
+    file_line = re.compile(rf'^\s*file\s*=\s*"{re.escape(baseline)}"\s*$')
+    count_line = re.compile(r"^(\s*count\s*=\s*)\d+(\s*)$")
+    for index, line in enumerate(lines):
+        if not file_line.match(line):
+            continue
+        start = index
+        while start > 0 and not lines[start].lstrip().startswith("["):
+            start -= 1
+        end = index + 1
+        while end < len(lines) and not lines[end].lstrip().startswith("["):
+            end += 1
+        for position in range(start, end):
+            match = count_line.match(lines[position].rstrip("\n"))
+            if match:
+                newline = "\n" if lines[position].endswith("\n") else ""
+                lines[position] = f"{match.group(1)}{count}{match.group(2)}{newline}"
+                return "".join(lines)
+    message = f"rules/registry.toml has no [rule.baseline] count for {baseline}"
+    raise ValueError(message)
 
 
 def write_baseline_files(
@@ -76,12 +455,45 @@ def write_baseline_files(
     ruff_version: str,
     tables: RuffTables,
 ) -> list[str]:
-    """Rewrite each family's baseline file and registry count from ``findings``."""
-    del root, families, findings, ruff_version, tables
-    return []
+    """Rewrite each family's baseline file and registry count from ``findings``.
+
+    Only families that already have a rule are written: a new family needs its
+    rule, its ignore entry and a downgrade issue, which a person adds. Returns
+    a note for each file written.
+    """
+    registry_file = root / "rules" / "registry.toml"
+    registry_text = registry_file.read_text(encoding="utf-8")
+    notes = []
+    for family in families:
+        entries = findings.get(family.prefix, Counter())
+        text = baseline_text(
+            tables.family_name(family.prefix), family.prefix, ruff_version, entries
+        )
+        (root / family.baseline).parent.mkdir(parents=True, exist_ok=True)
+        (root / family.baseline).write_text(text, encoding="utf-8")
+        total = sum(entries.values())
+        registry_text = _with_registry_count(
+            registry_text, family.baseline.as_posix(), total
+        )
+        notes.append(f"{family.baseline.as_posix()}: {total} findings")
+    registry_file.write_text(registry_text, encoding="utf-8")
+    return notes
 
 
-def run_check(root: Path, ruff: str) -> list[str]:
-    """Run the whole check on the repository at ``root`` with the Ruff at ``ruff``."""
-    del root, ruff
-    return []
+def write_baselines(root: Path, ruff: str) -> list[str]:
+    """Rewrite every existing family's baseline from Ruff's current findings."""
+    tables = RuffTables.from_ruff(ruff)
+    families = baselined_families(root)
+    ignores = ignore_entries(root)
+    findings, _ = current_findings(
+        root,
+        ruff,
+        [family.prefix for family in families],
+        single_rule_ignores(ignores, tables),
+        tables,
+    )
+    notes = write_baseline_files(
+        root, families, findings, running_ruff_version(ruff), tables
+    )
+    notes.append(f"Now run `{RENDER_COMMAND}` to update the rendered rules.")
+    return notes

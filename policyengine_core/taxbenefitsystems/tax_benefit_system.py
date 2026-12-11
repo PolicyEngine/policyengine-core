@@ -59,6 +59,11 @@ from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.variables import Variable
 from policyengine_core.variables.variable import NUMERIC_VALUE_TYPES
 
+if TYPE_CHECKING:
+    from policyengine_core.reforms.structural_reform_report import (
+        StructuralReformReport,
+    )
+
 log = logging.getLogger(__name__)
 
 # Code compiled from each variable file, by its absolute loader path, with the
@@ -173,6 +178,24 @@ class TaxBenefitSystem:
         variable-only inputs do not use this hook.
         """
         return situation
+
+    def structural_reform_report(self) -> Optional["StructuralReformReport"]:
+        """The structural reforms this system applied when it was built, or
+        ``None`` if the country package does not report them.
+
+        A country package that turns parameter values into structural reforms
+        while it builds a system (new or replaced variables chosen by reading
+        parameters before any formula runs) overrides this method to return a
+        :class:`~policyengine_core.reforms.structural_reform_report.StructuralReformReport`:
+        the structural reforms applied, the parameter paths read to decide
+        them, and the parameter paths whose change must make a reform run
+        without seeds. A package with no structural reforms returns an empty
+        report. Seeded reform runs (see
+        :func:`policyengine_core.simulations.reform_matching.classify_keys`)
+        reuse no value when either system returns ``None``, which is core's
+        default.
+        """
+        return None
 
     @_timed_step()
     def __init__(self, entities: Sequence[Entity] = None, reform=None) -> None:

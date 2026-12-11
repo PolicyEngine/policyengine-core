@@ -1007,6 +1007,58 @@ not read-only.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.record_dependencies">
+<span class="sig-name descname"><span class="pre">record_dependencies</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator[ForwardRef('DependencyRecorder')]</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.record_dependencies" title="Permalink to this definition">#</a></dt>
+<dd><p>Record what each value stored during a <code class="docutils literal notranslate"><span class="pre">with</span></code> block was
+calculated from:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">record_dependencies</span><span class="p">()</span> <span class="k">as</span> <span class="n">recorder</span><span class="p">:</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+<span class="n">record</span> <span class="o">=</span> <span class="n">recorder</span><span class="o">.</span><span class="n">record</span><span class="p">()</span>
+<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"dependencies.json.gz"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Recorded are this simulation and its branches: those it holds when
+the block starts, and those <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> makes during it,
+including the current-law copy (a branch named <code class="docutils literal notranslate"><span class="pre">baseline</span></code>). For
+each value they store, <code class="docutils literal notranslate"><span class="pre">recorder.record()</span></code> (a
+<code class="xref py py-class docutils literal notranslate"><span class="pre">DependencyRecord</span></code>)
+has a key (the branch path of the simulation that stored it, the
+variable and the period) with the keys and parameter paths it was
+calculated from, the declared current-law calls its formula made,
+and the other facts listed on
+<code class="xref py py-class docutils literal notranslate"><span class="pre">KeyRecord</span></code>.
+No array is kept. A read inside <code class="xref py py-func docutils literal notranslate"><span class="pre">order_only_check()</span></code> is recorded
+as deciding only the order of calculations.</p>
+<p>For the length of the block each recorded simulation is traced
+(<code class="docutils literal notranslate"><span class="pre">trace</span></code> is true), and its tracer is a
+<a class="reference internal" href="tracers.html#policyengine_core.tracers.dependency_recorder.RecordingTracer" title="policyengine_core.tracers.dependency_recorder.RecordingTracer"><code class="xref py py-class docutils literal notranslate"><span class="pre">RecordingTracer</span></code></a>
+that passes parameter reads to the recorder. Simulations that share a
+tracer outside the block share one inside it, and a branch made
+during the block shares one with the simulation it was branched from
+exactly when it would outside the block, so cycle and spiral checks
+see what they see in an unrecorded run. A recording tracer keeps no
+trees of calculations: computation logs and the tools that read them
+do not work on a recorded simulation. Assigning <code class="docutils literal notranslate"><span class="pre">trace</span></code> during the
+block keeps the recording tracer. Afterwards each simulation has the
+<code class="docutils literal notranslate"><span class="pre">trace</span></code> and tracer it had when the block started; a branch made
+during the block has those of the simulation it was branched from,
+sharing its tracer where it shared during the block. A <code class="docutils literal notranslate"><span class="pre">FullTracer</span></code>
+a simulation had is not told of the calculations made during the
+block. The recorder keeps no simulation alive.</p>
+<p>A branch whose name is also that of an ancestor it reads values from
+(<code class="docutils literal notranslate"><span class="pre">(&quot;default&quot;,</span> <span class="pre">&quot;a&quot;,</span> <span class="pre">&quot;b&quot;,</span> <span class="pre">&quot;a&quot;)</span></code>) stores them under the same name, so
+its reads of the ancestor’s values are filed under its own path.</p>
+<p>Calculations are assumed to run in one thread at a time, as for any
+tracer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>RuntimeError</strong> – This simulation, or one of its branches, is already
+    recorded by an open block.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.sample_person">
 <span class="sig-name descname"><span class="pre">sample_person</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.sample_person" title="Permalink to this definition">#</a></dt>
 <dd><p>Sample a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).</p>
@@ -1468,6 +1520,65 @@ opened on a branch does not count the current-law copy that branch reads,
 which belongs to the simulation the branch was made from. A second block on a
 simulation already counted raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. The method’s docstring
 defines each figure.</p>
+</section>
+<section id="recording-what-each-stored-value-was-calculated-from">
+<h3>Recording what each stored value was calculated from<a class="headerlink" href="#recording-what-each-stored-value-was-calculated-from" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">Simulation.record_dependencies()</span></code> records, for the length of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block,
+what each value the simulation and its branches store was calculated from,
+without keeping any array:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">record_dependencies</span><span class="p">()</span> <span class="k">as</span> <span class="n">recorder</span><span class="p">:</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"income_tax"</span><span class="p">,</span> <span class="s2">"2017-01"</span><span class="p">)</span>
+<span class="n">record</span> <span class="o">=</span> <span class="n">recorder</span><span class="o">.</span><span class="n">record</span><span class="p">()</span>
+<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"dependencies.json.gz"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">record.keys</span></code> maps each value stored during the block to a <code class="docutils literal notranslate"><span class="pre">KeyRecord</span></code>. A key
+(<code class="docutils literal notranslate"><span class="pre">DependencyKey</span></code>) is the branch path of the simulation that stored the value
+(the names from the outermost simulation down, such as <code class="docutils literal notranslate"><span class="pre">(&quot;default&quot;,)</span></code> or
+<code class="docutils literal notranslate"><span class="pre">(&quot;default&quot;,</span> <span class="pre">&quot;baseline&quot;,</span> <span class="pre">&quot;itemizing&quot;)</span></code>), the variable and the period storage
+keys the value under. Each <code class="docutils literal notranslate"><span class="pre">KeyRecord</span></code> lists the keys the value read (the
+calculations its formula asked for, stored values read directly, values read
+from the simulations its own was branched from, and inputs), the parameter
+paths read, the variables whose known periods it listed, the inputs its
+formula set on branches, the declared current-law calls its formula made
+(<code class="docutils literal notranslate"><span class="pre">flagged</span></code>), the store-history records written while it was calculated
+(<code class="docutils literal notranslate"><span class="pre">store_marks</span></code>), and whether it is an input, was stored twice with different
+arrays, or had a formula that built or calculated a simulation not recorded
+with it. <code class="docutils literal notranslate"><span class="pre">record.branch_creations</span></code> counts how many times each branch path was
+made, and <code class="docutils literal notranslate"><span class="pre">record.system_changes</span></code> lists the branch paths whose tax-benefit
+system a formula replaced. <code class="docutils literal notranslate"><span class="pre">record.dependents()</span></code> gives, for each key, the
+recorded keys that read it. The reads can form cycles (an input a formula
+sets on a branch reads the formula’s key, and the formula reads what the
+branch calculated from it), so follow them with a set of keys already seen.
+<code class="docutils literal notranslate"><span class="pre">DependencyRecord.load</span></code> reads a saved record back; it refuses a record of
+another format version.</p>
+<p>A read the running calculation makes inside <code class="docutils literal notranslate"><span class="pre">order_only_check()</span></code> (from
+<code class="docutils literal notranslate"><span class="pre">policyengine_core.simulations</span></code>) is recorded as deciding only the order of
+calculations, not as something the value depends on: use it for checks such
+as whether a value has been calculated yet. A calculation started inside the
+block is recorded as usual.</p>
+<p>During the block each recorded simulation is traced, with a <code class="docutils literal notranslate"><span class="pre">RecordingTracer</span></code>
+that passes parameter reads to the recorder; assigning <code class="docutils literal notranslate"><span class="pre">trace</span></code> keeps it.
+Simulations that share a tracer outside the block share one inside it, so
+cycle and spiral checks behave as in an unrecorded run. A recording tracer
+keeps no trees of calculations, so computation logs do not work during the
+block. Afterwards each simulation has the <code class="docutils literal notranslate"><span class="pre">trace</span></code> and tracer it had before,
+and the recorder keeps no simulation alive. A second block on a simulation
+already recorded raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. The recorder assumes calculations run
+in one thread at a time.</p>
+<p>Two things outside core keep what the block gave them. When <code class="docutils literal notranslate"><span class="pre">trace</span></code> is set
+back after the block, a country package’s <code class="docutils literal notranslate"><span class="pre">trace</span></code> setter sees the tracer that
+setting made, not the one then assigned back. An object that kept a
+simulation’s tracer during the block (such as a parameter tree a country
+package traces per simulation) keeps the recording tracer; reads reaching it
+after the block are not recorded. Reads of <code class="docutils literal notranslate"><span class="pre">_user_input_keys</span></code> made directly,
+not through a holder, are not recorded either. A formula that reads another
+simulation’s stored values directly (<code class="docutils literal notranslate"><span class="pre">get_holder(...).get_array</span></code> or
+<code class="docutils literal notranslate"><span class="pre">get_known_periods</span></code>) rather than through <code class="docutils literal notranslate"><span class="pre">calculate</span></code> is not flagged as using
+a simulation that is not recorded with it.</p>
+<p>A copy or pickle of a recorded simulation made during the block is not
+recorded, as a clone is not: it has no recorder, and an empty <code class="docutils literal notranslate"><span class="pre">SimpleTracer</span></code>
+stands in for its recording tracer.</p>
 </section>
 </section>
 <section id="microsimulation">
@@ -2233,6 +2344,58 @@ not read-only.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.record_dependencies">
+<span class="sig-name descname"><span class="pre">record_dependencies</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Iterator[ForwardRef('DependencyRecorder')]</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.record_dependencies" title="Permalink to this definition">#</a></dt>
+<dd><p>Record what each value stored during a <code class="docutils literal notranslate"><span class="pre">with</span></code> block was
+calculated from:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">record_dependencies</span><span class="p">()</span> <span class="k">as</span> <span class="n">recorder</span><span class="p">:</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+<span class="n">record</span> <span class="o">=</span> <span class="n">recorder</span><span class="o">.</span><span class="n">record</span><span class="p">()</span>
+<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"dependencies.json.gz"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Recorded are this simulation and its branches: those it holds when
+the block starts, and those <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> makes during it,
+including the current-law copy (a branch named <code class="docutils literal notranslate"><span class="pre">baseline</span></code>). For
+each value they store, <code class="docutils literal notranslate"><span class="pre">recorder.record()</span></code> (a
+<code class="xref py py-class docutils literal notranslate"><span class="pre">DependencyRecord</span></code>)
+has a key (the branch path of the simulation that stored it, the
+variable and the period) with the keys and parameter paths it was
+calculated from, the declared current-law calls its formula made,
+and the other facts listed on
+<code class="xref py py-class docutils literal notranslate"><span class="pre">KeyRecord</span></code>.
+No array is kept. A read inside <code class="xref py py-func docutils literal notranslate"><span class="pre">order_only_check()</span></code> is recorded
+as deciding only the order of calculations.</p>
+<p>For the length of the block each recorded simulation is traced
+(<code class="docutils literal notranslate"><span class="pre">trace</span></code> is true), and its tracer is a
+<a class="reference internal" href="tracers.html#policyengine_core.tracers.dependency_recorder.RecordingTracer" title="policyengine_core.tracers.dependency_recorder.RecordingTracer"><code class="xref py py-class docutils literal notranslate"><span class="pre">RecordingTracer</span></code></a>
+that passes parameter reads to the recorder. Simulations that share a
+tracer outside the block share one inside it, and a branch made
+during the block shares one with the simulation it was branched from
+exactly when it would outside the block, so cycle and spiral checks
+see what they see in an unrecorded run. A recording tracer keeps no
+trees of calculations: computation logs and the tools that read them
+do not work on a recorded simulation. Assigning <code class="docutils literal notranslate"><span class="pre">trace</span></code> during the
+block keeps the recording tracer. Afterwards each simulation has the
+<code class="docutils literal notranslate"><span class="pre">trace</span></code> and tracer it had when the block started; a branch made
+during the block has those of the simulation it was branched from,
+sharing its tracer where it shared during the block. A <code class="docutils literal notranslate"><span class="pre">FullTracer</span></code>
+a simulation had is not told of the calculations made during the
+block. The recorder keeps no simulation alive.</p>
+<p>A branch whose name is also that of an ancestor it reads values from
+(<code class="docutils literal notranslate"><span class="pre">(&quot;default&quot;,</span> <span class="pre">&quot;a&quot;,</span> <span class="pre">&quot;b&quot;,</span> <span class="pre">&quot;a&quot;)</span></code>) stores them under the same name, so
+its reads of the ancestor’s values are filed under its own path.</p>
+<p>Calculations are assumed to run in one thread at a time, as for any
+tracer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>RuntimeError</strong> – This simulation, or one of its branches, is already
+    recorded by an open block.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.sample_person">
 <span class="sig-name descname"><span class="pre">sample_person</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.sample_person" title="Permalink to this definition">#</a></dt>
 <dd><p>Sample a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).</p>
@@ -2865,6 +3028,7 @@ role capacity.</p>
 <li><a class="reference internal" href="#current-law-reads">Current-law reads</a></li>
 <li><a class="reference internal" href="#stored-current-law-values">Stored current-law values</a></li>
 <li><a class="reference internal" href="#counting-calculations-and-cache-lookups">Counting calculations and cache lookups</a></li>
+<li><a class="reference internal" href="#recording-what-each-stored-value-was-calculated-from">Recording what each stored value was calculated from</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#microsimulation">Microsimulation</a></li>

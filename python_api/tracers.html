@@ -265,6 +265,53 @@ vectors up to a depth of <code class="docutils literal notranslate"><span class=
 </dd></dl>
 
 </section>
+<section id="dependencyrecorder">
+<h2>DependencyRecorder<a class="headerlink" href="#dependencyrecorder" title="Permalink to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.tracers.dependency_recorder.DependencyRecorder">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.tracers.dependency_recorder.</span></span><span class="sig-name descname"><span class="pre">DependencyRecorder</span></span><a class="headerlink" href="#policyengine_core.tracers.dependency_recorder.DependencyRecorder" title="Permalink to this definition">#</a></dt>
+<dd><p>Records, for each value stored while it is installed, what the value
+was calculated from. Install it with <code class="xref py py-meth docutils literal notranslate"><span class="pre">Simulation.record_dependencies()</span></code>;
+<a class="reference internal" href="#policyengine_core.tracers.dependency_recorder.DependencyRecorder.record" title="policyengine_core.tracers.dependency_recorder.DependencyRecorder.record"><code class="xref py py-meth docutils literal notranslate"><span class="pre">record()</span></code></a> gives what it has recorded so far as a
+<code class="xref py py-class docutils literal notranslate"><span class="pre">DependencyRecord</span></code>.</p>
+<p>Each recorded simulation’s tracer is a <a class="reference internal" href="#policyengine_core.tracers.dependency_recorder.RecordingTracer" title="policyengine_core.tracers.dependency_recorder.RecordingTracer"><code class="xref py py-class docutils literal notranslate"><span class="pre">RecordingTracer</span></code></a> that
+reports to it. It keeps no arrays, values or times, and no simulation
+alive.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.tracers.dependency_recorder.DependencyRecorder.record">
+<span class="sig-name descname"><span class="pre">record</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">DependencyRecord</span></span></span><a class="headerlink" href="#policyengine_core.tracers.dependency_recorder.DependencyRecorder.record" title="Permalink to this definition">#</a></dt>
+<dd><p>What has been recorded so far.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="recordingtracer">
+<h2>RecordingTracer<a class="headerlink" href="#recordingtracer" title="Permalink to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="policyengine_core.tracers.dependency_recorder.RecordingTracer">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.tracers.dependency_recorder.</span></span><span class="sig-name descname"><span class="pre">RecordingTracer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">recorder</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.tracers.dependency_recorder.DependencyRecorder" title="policyengine_core.tracers.dependency_recorder.DependencyRecorder"><span class="pre">DependencyRecorder</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.tracers.dependency_recorder.RecordingTracer" title="Permalink to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference internal" href="#policyengine_core.tracers.simple_tracer.SimpleTracer" title="policyengine_core.tracers.simple_tracer.SimpleTracer"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimpleTracer</span></code></a></p>
+<p>The tracer of a simulation while <code class="xref py py-meth docutils literal notranslate"><span class="pre">Simulation.record_dependencies()</span></code>
+records it. It passes formulas’ parameter reads and declared current-law
+calls to its recorder, and keeps a tracer stack for core’s cycle, spiral
+and <code class="docutils literal notranslate"><span class="pre">requires_computation_after</span></code> checks. Simulations that would share a
+tracer in an unrecorded run (a simulation and its current-law copy, say)
+share one; a branch <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> makes of an untraced simulation gets
+its own, as it would get its own <code class="docutils literal notranslate"><span class="pre">SimpleTracer</span></code>.</p>
+<p>It is not a <code class="docutils literal notranslate"><span class="pre">FullTracer</span></code>: it keeps no trees of calculations, so tools
+that read them (computation logs, <code class="docutils literal notranslate"><span class="pre">tools.dependency_map</span></code>) do not work
+on a simulation while it is recorded.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.tracers.dependency_recorder.RecordingTracer.get_nb_requests">
+<span class="sig-name descname"><span class="pre">get_nb_requests</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">int</span></span></span><a class="headerlink" href="#policyengine_core.tracers.dependency_recorder.RecordingTracer.get_nb_requests" title="Permalink to this definition">#</a></dt>
+<dd><p>How many calculations of <code class="docutils literal notranslate"><span class="pre">variable</span></code> began here while recorded
+(<code class="docutils literal notranslate"><span class="pre">Holder.get_memory_usage</span></code> reads it of any traced simulation).</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
 <section id="flattrace">
 <h2>FlatTrace<a class="headerlink" href="#flattrace" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
@@ -498,6 +545,8 @@ traced.</p>
             <ul>
 <li><a class="reference internal" href="#">Tracers</a><ul>
 <li><a class="reference internal" href="#computationlog">ComputationLog</a></li>
+<li><a class="reference internal" href="#dependencyrecorder">DependencyRecorder</a></li>
+<li><a class="reference internal" href="#recordingtracer">RecordingTracer</a></li>
 <li><a class="reference internal" href="#flattrace">FlatTrace</a></li>
 <li><a class="reference internal" href="#fulltracer">FullTracer</a></li>
 <li><a class="reference internal" href="#performancelog">PerformanceLog</a></li>

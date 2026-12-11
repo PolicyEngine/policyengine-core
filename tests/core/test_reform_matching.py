@@ -20,6 +20,7 @@ from policyengine_core.reforms.structural_reform_report import (
 )
 from policyengine_core.simulations.dependency_record import (
     NO_VALUE,
+    UNKNOWN_SOURCES,
     CurrentLawCallRecord,
     DependencyKey,
     DependencyRecord,
@@ -358,9 +359,8 @@ def test_abolition_affects_every_key_of_its_variable():
     # The recorder notes the switch each calculated key's formula is checked
     # against.
     assert "gov.abolitions.income_tax" in record.keys[key("income_tax")].parameter_paths
-    # A key recorded without the switch's path (as from a record made before
-    # the system had the switch) is still recomputed: the abolition affects
-    # every key of its variable.
+    # A key whose record lacks the switch's path is still recomputed: the
+    # abolition affects every key of its variable.
     income_tax_on_a_branch = DependencyKey.of(
         ROOT + ("itemizing",), "income_tax", PERIOD
     )
@@ -747,6 +747,32 @@ def test_system_change_keys_not_reusable_and_follow_its_reads():
         below_changed_branch,
         changing_formula,
     }
+
+
+def test_key_from_an_unknown_source_recomputed_on_any_change():
+    # A macro-cache read stores values whose sources the record cannot list.
+    from_unknown_source = key("income_tax")
+    reader = key("disposable_income")
+    record = DependencyRecord(
+        keys={
+            from_unknown_source: KeyRecord(store_marks=(StoreMark(UNKNOWN_SOURCES),)),
+            reader: KeyRecord(reads=(from_unknown_source,)),
+        }
+    )
+    unchanged = classify_keys(record, template_simulation())
+    assert unchanged.refusal is None
+    assert unchanged.reusable == {from_unknown_source, reader}
+
+    changed = classify_keys(
+        record,
+        Simulation(
+            situation=situation([2000]),
+            reform=Reform.from_dict({"general.age_of_retirement": {"2022-01-01": 70}}),
+        ),
+    )
+    assert changed.refusal is None
+    assert changed.recomputed == {from_unknown_source, reader}
+    assert changed.reusable == frozenset()
 
 
 def test_simulation_created_by_a_formula_refuses():

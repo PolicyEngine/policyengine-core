@@ -3,14 +3,14 @@ import pytest
 from policyengine_core.commons import formulas
 from policyengine_core.entities import build_entity
 from policyengine_core.periods import MONTH, YEAR
-from policyengine_core.populations.config import DIVIDE
+from policyengine_core.populations.config import ADD, DIVIDE
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.variables import QuantityType, Variable
 
 
 @pytest.fixture
-def cross_group_simulation():
+def cross_group_system():
     person = build_entity("person", "persons", "Person", is_person=True)
     household = build_entity(
         "household",
@@ -37,6 +37,10 @@ def cross_group_simulation():
         value_type = float
         entity = family
         definition_period = YEAR
+        quantity_type = QuantityType.STOCK
+
+    class family_monthly_stock(family_stock):
+        definition_period = MONTH
         quantity_type = QuantityType.STOCK
 
     class family_eligible(Variable):
@@ -72,6 +76,12 @@ def cross_group_simulation():
         def formula(household, period):
             return formulas.add(household, period, ["family_stock"], options=[DIVIDE])
 
+    class household_annual_stock_sum(household_total):
+        def formula(household, period):
+            return formulas.add(
+                household, period, ["family_monthly_stock"], options=[ADD]
+            )
+
     class household_all_eligible(Variable):
         label = "All families in the household are eligible"
         value_type = bool
@@ -86,15 +96,22 @@ def cross_group_simulation():
     system = TaxBenefitSystem([person, household, family])
     system.add_variables(
         family_stock,
+        family_monthly_stock,
         family_eligible,
         household_total,
         household_peak,
         household_minimum,
         household_twelfth,
+        household_annual_stock_sum,
         household_all_eligible,
     )
+    return system
+
+
+@pytest.fixture
+def cross_group_simulation(cross_group_system):
     return SimulationBuilder().build_from_entities(
-        system,
+        cross_group_system,
         {
             "persons": {"p": {}, "q": {}, "r": {}},
             "households": {"h": {"parents": ["p", "q"], "children": ["r"]}},
@@ -128,3 +145,58 @@ def test_cross_group_reducer_and_options(
     cross_group_simulation, variable, period, expected
 ):
     assert cross_group_simulation.calculate(variable, period).item() == expected
+
+
+def test_cross_group_explicit_add_sums_monthly_stocks(cross_group_system):
+    simulation = SimulationBuilder().build_from_entities(
+        cross_group_system,
+        {
+            "persons": {"p": {}, "q": {}},
+            "households": {"h": {"parents": ["p", "q"]}},
+            "families": {
+                "f": {
+                    "members": ["p"],
+                    "family_monthly_stock": {"2024-01": 100, "2024-12": 20},
+                },
+                "g": {
+                    "members": ["q"],
+                    "family_monthly_stock": {"2024-01": 50, "2024-12": 4},
+                },
+            },
+        },
+    )
+
+    assert simulation.calculate("household_annual_stock_sum", "2024").item() == 174.0
+
+
+def test_cross_group_reducers_with_split_family(cross_group_system):
+    simulation = SimulationBuilder().build_from_entities(
+        cross_group_system,
+        {
+            "persons": {"p": {}, "q": {}, "r": {}},
+            "households": {
+                "h1": {"parents": ["p", "r"]},
+                "h2": {"parents": ["q"]},
+            },
+            "families": {
+                "f": {
+                    "members": ["p", "q"],
+                    "family_stock": {"2024": 120},
+                    "family_eligible": {"2024": True},
+                },
+                "g": {
+                    "members": ["r"],
+                    "family_stock": {"2024": 24},
+                    "family_eligible": {"2024": False},
+                },
+            },
+        },
+    )
+
+    assert simulation.calculate("household_total", "2024").tolist() == [84.0, 60.0]
+    assert simulation.calculate("household_peak", "2024").tolist() == [120.0, 120.0]
+    assert simulation.calculate("household_minimum", "2024").tolist() == [24.0, 120.0]
+    assert simulation.calculate("household_all_eligible", "2024").tolist() == [
+        False,
+        True,
+    ]

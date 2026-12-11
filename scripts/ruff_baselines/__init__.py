@@ -5,12 +5,15 @@ doesn't meet yet, so ``ruff check .`` passes. Those families aren't left
 unchecked: each has a ratcheted rule in rules/registry.toml whose enforcer is
 the quality guard ``ruff-baselines`` and whose baseline file,
 rules/baselines/ruff/<prefix>.txt, lists the family's findings, one
-``<path>: <code>`` entry per finding. This check runs Ruff on those families and
-fails on a finding a baseline doesn't list, on a listed finding that is gone,
-on a whole family that is ignored without a baseline rule, on a baselined
-family that isn't ignored, and on a Ruff release other than the one
-pyproject.toml pins. The rules guard refuses a baseline count that grows, so
-each family's findings can only fall.
+``<path>: <code>`` entry per finding. This check runs Ruff with every rule
+selected and keeps those families' findings. It fails on a finding a baseline
+doesn't list, on a listed finding that is gone, on an empty baseline, on a
+baseline file that no rule names, on a finding with no known rule code (such
+as a file Ruff can't parse), on a whole family that is ignored without a
+baseline rule, on an ignore entry that is neither one rule nor a whole family,
+on a baselined family that isn't ignored, and on a Ruff release other than the
+one pyproject.toml pins. The rules guard refuses a baseline count that grows,
+so each family's findings can only fall.
 
 A family is one of Ruff's linters, as ``ruff linter`` lists them, except
 pycodestyle, which has no prefix of its own and is split into its categories
@@ -68,7 +71,7 @@ class RuffTables:
     ) -> None:
         """Index Ruff's rule table by code and its linter table by name."""
         self._linter_of_code = {
-            str(rule["code"]): str(rule["linter"]) for rule in rules
+            str(rule["code"]): str(rule["linter"]) for rule in rules if rule["code"]
         }
         self._linters = {str(linter["name"]): linter for linter in linters}
         self._family_names: dict[str, str] = {}
@@ -236,11 +239,18 @@ def compare(family: Family, listed: Counter[str], found: Counter[str]) -> list[s
 
 
 def ignore_entries(root: Path) -> list[str]:
-    """Return pyproject.toml's [tool.ruff.lint] ignore list."""
+    """Return every entry of the ignore lists Ruff applies from pyproject.toml.
+
+    Those are ``ignore`` and ``extend-ignore`` in [tool.ruff.lint] and, though
+    deprecated, at the top level of [tool.ruff].
+    """
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    return list(
-        pyproject.get("tool", {}).get("ruff", {}).get("lint", {}).get("ignore", [])
-    )
+    ruff = pyproject.get("tool", {}).get("ruff", {})
+    entries: list[str] = []
+    for table in (ruff.get("lint", {}), ruff):
+        for setting in ("ignore", "extend-ignore"):
+            entries += table.get(setting, [])
+    return entries
 
 
 def ignore_problems(
@@ -257,10 +267,10 @@ def ignore_problems(
     """
     ignored_families = {entry for entry in ignores if tables.is_family(entry)}
     problems = [
-        f"pyproject.toml's [tool.ruff.lint] ignore lists '{entry}', which is "
-        "neither one Ruff rule nor a whole family, so it hides every rule under "
-        "it without a baseline; ignore single rules, or a whole family with a "
-        "baseline rule"
+        f"pyproject.toml's Ruff ignore settings list '{entry}', which is neither "
+        "a rule code that `ruff rule --all` lists nor a whole family, so it can "
+        "hide rules without a baseline; ignore single rules by their current "
+        "codes, or a whole family with a baseline rule"
         for entry in ignores
         if not tables.is_family(entry) and not tables.is_rule(entry)
     ]
@@ -359,7 +369,8 @@ def current_findings(
     naming a rule that isn't enabled. Findings of other families are left to
     ``ruff check .``. Returns the findings by family prefix, as
     ``<path>: <code>`` entries with paths relative to ``root``, and problems
-    with findings Ruff gives no rule code, such as a file it can't parse.
+    with findings whose code is no rule's, such as ``invalid-syntax`` for a
+    file Ruff can't parse.
     """
     findings: dict[str, Counter[str]] = {prefix: Counter() for prefix in prefixes}
     if not prefixes:
@@ -381,11 +392,11 @@ def current_findings(
     for finding in json.loads(_run_ruff(ruff, arguments, cwd=root)):
         path = Path(finding["filename"]).resolve().relative_to(resolved_root).as_posix()
         code = finding.get("code")
-        if not code:
-            problems.append(f"{path}: Ruff reported {finding.get('message', '')!r}")
-            continue
-        family = tables.family_of(code)
-        if family in findings:
+        family = tables.family_of(code) if code else None
+        if family is None:
+            message = finding.get("message", "")
+            problems.append(f"{path}: Ruff reported {code or 'no code'!r}: {message}")
+        elif family in findings:
             findings[family][f"{path}: {code}"] += 1
     return findings, problems
 
@@ -492,27 +503,42 @@ def write_baseline_files(
     """
     registry_file = root / "rules" / "registry.toml"
     registry_text = registry_file.read_text(encoding="utf-8")
+    texts = {}
     notes = []
     for family in families:
         entries = findings.get(family.prefix, Counter())
-        text = baseline_text(
+        texts[family.baseline] = baseline_text(
             tables.family_name(family.prefix), family.prefix, ruff_version, entries
         )
-        (root / family.baseline).parent.mkdir(parents=True, exist_ok=True)
-        (root / family.baseline).write_text(text, encoding="utf-8")
         total = sum(entries.values())
+        # Every count is set before any file is written, so a registry the
+        # update can't read changes nothing.
         registry_text = _with_registry_count(
             registry_text, family.baseline.as_posix(), total
         )
         notes.append(f"{family.baseline.as_posix()}: {total} findings")
+    for baseline, text in texts.items():
+        (root / baseline).parent.mkdir(parents=True, exist_ok=True)
+        (root / baseline).write_text(text, encoding="utf-8")
     registry_file.write_text(registry_text, encoding="utf-8")
     return notes
 
 
-def write_baselines(root: Path, ruff: str) -> list[str]:
-    """Rewrite every existing family's baseline from Ruff's current findings."""
+def write_baselines(root: Path, ruff: str) -> tuple[list[str], list[str]]:
+    """Rewrite every existing family's baseline from Ruff's current findings.
+
+    Returns problems that stop the rewrite (a Ruff release other than the
+    pinned one, or a rule naming its baseline wrongly), then notes on what was
+    written.
+    """
+    problems = version_problems(root, running_ruff_version(ruff))
+    if problems:
+        return problems, []
     tables = RuffTables.from_ruff(ruff)
     families = baselined_families(root)
+    problems = family_problems(families, tables)
+    if problems:
+        return problems, []
     ignores = ignore_entries(root)
     findings, _ = current_findings(
         root,
@@ -525,4 +551,4 @@ def write_baselines(root: Path, ruff: str) -> list[str]:
         root, families, findings, running_ruff_version(ruff), tables
     )
     notes.append(f"Now run `{RENDER_COMMAND}` to update the rendered rules.")
-    return notes
+    return [], notes

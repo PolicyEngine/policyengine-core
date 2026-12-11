@@ -31,9 +31,10 @@ def main(arguments: list[str] | None = None) -> int:
         print("Ruff is not on PATH; install the version pyproject.toml pins")
         return 1
     if options.write:
-        for note in ruff_baselines.write_baselines(ruff_baselines.REPO_ROOT, ruff):
-            print(note)
-        return 0
+        problems, notes = ruff_baselines.write_baselines(ruff_baselines.REPO_ROOT, ruff)
+        for line in problems + notes:
+            print(line)
+        return 1 if problems else 0
     problems = ruff_baselines.run_check(ruff_baselines.REPO_ROOT, ruff)
     for problem in problems:
         print(problem)

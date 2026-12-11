@@ -11,7 +11,9 @@ doesn't list, on a listed finding that is gone, on an empty baseline, on a
 baseline file that no rule names, on a finding with no known rule code (such
 as a file Ruff can't parse), on a whole family that is ignored without a
 baseline rule, on an ignore entry that is neither one rule nor a whole family,
-on a baselined family that isn't ignored, and on a Ruff release other than the
+on a baselined family that isn't ignored, on an ignore setting outside
+[tool.ruff.lint]'s ignore, extend-ignore and per-file-ignores, on a baseline
+rule whose id doesn't name its family, and on a Ruff release other than the
 one pyproject.toml pins. The rules guard refuses a baseline count that grows,
 so each family's findings can only fall.
 
@@ -41,6 +43,13 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 GUARD_NAME = "ruff-baselines"
+# Deprecated top-level [tool.ruff] settings that Ruff still applies as ignores.
+TOP_LEVEL_IGNORE_SETTINGS = (
+    "ignore",
+    "extend-ignore",
+    "per-file-ignores",
+    "extend-per-file-ignores",
+)
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASELINE_DIRECTORY = "rules/baselines/ruff"
 WORKFLOW_DIRECTORY = ".github/workflows"
@@ -136,6 +145,7 @@ def _run_ruff(ruff: str, arguments: Sequence[str], cwd: Path | None = None) -> s
         [ruff, *arguments],
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
         cwd=cwd,
     )
@@ -182,15 +192,44 @@ def baselined_families(root: Path) -> list[Family]:
     return families
 
 
+def registry_rule_prefix(root: Path) -> str | None:
+    """Return the rule_prefix that rules/registry.toml's [repository] sets."""
+    registry_file = root / "rules" / "registry.toml"
+    registry = tomllib.loads(registry_file.read_text(encoding="utf-8"))
+    prefix = registry.get("repository", {}).get("rule_prefix")
+    return str(prefix) if prefix else None
+
+
+def expected_rule_id(rule_prefix: str, family_name: str) -> str:
+    """Return the id of the baseline rule of the family named ``family_name``."""
+    slug = re.sub(r"[^a-z0-9]+", "-", family_name.lower()).strip("-")
+    return f"{rule_prefix}.quality.ruff-baseline-{slug}"
+
+
 def family_problems(
     families: Sequence[Family],
     tables: RuffTables,
     rule_prefix: str | None = None,
 ) -> list[str]:
-    """Return problems with how the registry names the baselined families."""
-    del rule_prefix
+    """Return problems with how the registry names the baselined families.
+
+    Each family's rule id is fixed by its name, because the registry guard
+    compares baseline counts by rule id: a renamed rule would start again with
+    any count. Without a ``rule_prefix``, the id's own first part is used.
+    """
     problems = []
     for family in families:
+        if tables.is_family(family.prefix):
+            expected = expected_rule_id(
+                rule_prefix or family.rule_id.split(".", 1)[0],
+                tables.family_name(family.prefix),
+            )
+            if family.rule_id != expected:
+                problems.append(
+                    f"{family.rule_id}: the baseline rule of the Ruff family "
+                    f"'{family.prefix}' must have the id {expected}, so its count "
+                    "is compared with the base branch's",
+                )
         if family.baseline.parent.as_posix() != BASELINE_DIRECTORY:
             problems.append(
                 f"{family.rule_id}: its baseline {family.baseline.as_posix()} must be "
@@ -244,24 +283,39 @@ def compare(family: Family, listed: Counter[str], found: Counter[str]) -> list[s
 
 
 def ignore_entries(root: Path) -> list[str]:
-    """Return every entry of the ignore lists Ruff applies from pyproject.toml.
+    """Return the entries of [tool.ruff.lint] ignore and extend-ignore.
 
-    Those are ``ignore`` and ``extend-ignore`` in [tool.ruff.lint] and, though
-    deprecated, at the top level of [tool.ruff].
+    settings_problems reports every other place Ruff reads ignores from.
     """
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    ruff = pyproject.get("tool", {}).get("ruff", {})
-    entries: list[str] = []
-    for table in (ruff.get("lint", {}), ruff):
-        for setting in ("ignore", "extend-ignore"):
-            entries += table.get(setting, [])
-    return entries
+    lint = pyproject.get("tool", {}).get("ruff", {}).get("lint", {})
+    return [*lint.get("ignore", []), *lint.get("extend-ignore", [])]
 
 
 def settings_problems(root: Path) -> list[str]:
-    """Return problems with Ruff ignore settings the check doesn't read."""
-    del root
-    return []
+    """Return problems with Ruff ignore settings the check doesn't read.
+
+    Ruff applies the deprecated top-level [tool.ruff] lists only when
+    [tool.ruff.lint] doesn't set the same key, and the rules registry checks
+    the patterns of per-file-ignores but not of extend-per-file-ignores, which
+    could switch off a family for every file. Ignores belong in
+    [tool.ruff.lint]'s ignore, extend-ignore and per-file-ignores.
+    """
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    ruff = pyproject.get("tool", {}).get("ruff", {})
+    misplaced = [
+        f"[tool.ruff] {setting}"
+        for setting in TOP_LEVEL_IGNORE_SETTINGS
+        if setting in ruff
+    ]
+    if "extend-per-file-ignores" in ruff.get("lint", {}):
+        misplaced.append("[tool.ruff.lint] extend-per-file-ignores")
+    return [
+        f"pyproject.toml sets {setting}, which the Ruff baseline check doesn't "
+        "read; put Ruff's ignores in [tool.ruff.lint] ignore, extend-ignore or "
+        "per-file-ignores"
+        for setting in misplaced
+    ]
 
 
 def ignore_problems(
@@ -419,12 +473,13 @@ def run_check(root: Path, ruff: str) -> list[str]:
         return problems
     tables = RuffTables.from_ruff(ruff)
     families = baselined_families(root)
-    problems = family_problems(families, tables)
+    problems = family_problems(families, tables, registry_rule_prefix(root))
     if problems:
         return problems
     prefixes = [family.prefix for family in families]
     ignores = ignore_entries(root)
-    problems = ignore_problems(ignores, prefixes, tables)
+    problems = settings_problems(root)
+    problems += ignore_problems(ignores, prefixes, tables)
     problems += stray_baseline_problems(root, families)
     findings, problems_found = current_findings(
         root,
@@ -538,26 +593,31 @@ def write_baseline_files(
 def write_baselines(root: Path, ruff: str) -> tuple[list[str], list[str]]:
     """Rewrite every existing family's baseline from Ruff's current findings.
 
-    Returns problems that stop the rewrite (a Ruff release other than the
-    pinned one, or a rule naming its baseline wrongly), then notes on what was
-    written.
+    Returns problems that stop the rewrite, then notes on what was written.
+    The rewrite stops on a Ruff release other than the pinned one, a rule
+    naming its baseline wrongly, ignores the check doesn't read, and a finding
+    with no rule code, such as a file Ruff can't parse, whose other findings
+    would otherwise be dropped.
     """
     problems = version_problems(root, running_ruff_version(ruff))
     if problems:
         return problems, []
     tables = RuffTables.from_ruff(ruff)
     families = baselined_families(root)
-    problems = family_problems(families, tables)
+    problems = family_problems(families, tables, registry_rule_prefix(root))
+    problems += settings_problems(root)
     if problems:
         return problems, []
     ignores = ignore_entries(root)
-    findings, _ = current_findings(
+    findings, problems = current_findings(
         root,
         ruff,
         [family.prefix for family in families],
         single_rule_ignores(ignores, tables),
         tables,
     )
+    if problems:
+        return problems, []
     notes = write_baseline_files(
         root, families, findings, running_ruff_version(ruff), tables
     )

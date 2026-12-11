@@ -735,7 +735,7 @@ invocation = "run_quality_guards.py"
 [[rule]]
 id = "core.quality.ruff-baseline-numpy-specific-rules"
 category = "quality"
-statement = "Ruff's NumPy-specific rules rules (NPY) are ignored by ruff check only while rules/baselines/ruff/NPY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+statement = "Ruff's NumPy-specific rules (NPY) are ignored by ruff check only while rules/baselines/ruff/NPY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
 rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
 scope = ["**/*.py", "**/*.ipynb"]
 tier = "mechanical"
@@ -748,7 +748,7 @@ name = "ruff-baselines"
 file = "rules/baselines/ruff/NPY.txt"
 count = 16
 [rule.downgrade]
-reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its NumPy-specific rules rules, listed so they can be fixed in later pull requests"
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its NumPy-specific rules, listed so they can be fixed in later pull requests"
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
@@ -975,7 +975,7 @@ invocation = "run_quality_guards.py"
 [[rule]]
 id = "core.quality.ruff-baseline-ruff-specific-rules"
 category = "quality"
-statement = "Ruff's Ruff-specific rules rules (RUF) are ignored by ruff check only while rules/baselines/ruff/RUF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+statement = "Ruff's Ruff-specific rules (RUF) are ignored by ruff check only while rules/baselines/ruff/RUF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
 rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
 scope = ["**/*.py", "**/*.ipynb"]
 tier = "mechanical"
@@ -988,7 +988,7 @@ name = "ruff-baselines"
 file = "rules/baselines/ruff/RUF.txt"
 count = 181
 [rule.downgrade]
-reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Ruff-specific rules rules, listed so they can be fixed in later pull requests"
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Ruff-specific rules, listed so they can be fixed in later pull requests"
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"

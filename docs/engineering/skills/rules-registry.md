@@ -229,10 +229,15 @@ findings and fails on:
   that no rule names;
 - a finding with no rule code Ruff knows, such as `invalid-syntax` for a file
   Ruff can't parse;
-- an entry in Ruff's ignore settings (`ignore` and `extend-ignore`, under
-  `[tool.ruff.lint]` or at the top level of `[tool.ruff]`) that is a whole
+- an entry in `[tool.ruff.lint]`'s `ignore` or `extend-ignore` that is a whole
   family with no baseline rule, or neither one rule's code nor a whole family
   (such as `PLR` or `D1`), or a baselined family missing from them;
+- an ignore setting anywhere else: the deprecated top-level `[tool.ruff]`
+  lists, which Ruff applies only when `[tool.ruff.lint]` doesn't set the same
+  key, or `extend-per-file-ignores`, whose patterns the registry doesn't check;
+- a baseline rule whose id isn't `core.quality.ruff-baseline-<family name>`
+  (as the registry spells them): the registry guard compares counts by id, so
+  a renamed rule would start again with any count;
 - a Ruff release other than the one `pyproject.toml` pins, on PATH or in a
   workflow.
 

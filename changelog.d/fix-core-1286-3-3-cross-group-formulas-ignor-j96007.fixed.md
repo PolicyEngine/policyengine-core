@@ -1,1 +1,1 @@
-Honor period options and group reducers in cross-group formulas, including counting true `all` results when adding them.
+Honor period options and group reducers in cross-group formulas and count true results in sums that use cross-group `all` regardless of variable order.

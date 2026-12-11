@@ -159,7 +159,7 @@ def for_each_variable(
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
         agg_func (str, optional): The operation to apply to combine variable results. Defaults to "add".
-            When "add" combines two Boolean arrays after a cross-group "all" contributes, it counts true values.
+            When any variable uses cross-group "all", "add" sums every Boolean result as 0 or 1.
         group_agg_func (str, optional): The operation to apply to transform values to the target entity level. Defaults to "add".
             Between groups, "add" allocates source values by member share.
             "all", "max", and "min" use source values without proration.
@@ -172,7 +172,7 @@ def for_each_variable(
         ArrayLike: The result of the operation.
     """
     result = None
-    adding_cross_group_all = False
+    count_booleans = False
     combine = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
     )[agg_func]
@@ -180,6 +180,15 @@ def for_each_variable(
         group_reduce = dict(
             add=entity.sum, all=entity.all, max=entity.max, min=entity.min
         )[group_agg_func]
+        if agg_func == "add" and group_agg_func == "all":
+            variables = list(variables)
+            source_entities = (
+                entity.entity.get_variable(variable).entity for variable in variables
+            )
+            count_booleans = any(
+                not source.is_person and source.key != entity.entity.key
+                for source in source_entities
+            )
     for variable in variables:
         variable_entity = entity.entity.get_variable(variable).entity
         if variable_entity.key == entity.entity.key:
@@ -200,13 +209,9 @@ def for_each_variable(
                     variable_population.nb_persons()
                 )
             values = group_reduce(person_values)
-            adding_cross_group_all = agg_func == "add" and group_agg_func == "all"
-        if result is None:
-            result = values
-        elif adding_cross_group_all and result.dtype.kind == values.dtype.kind == "b":
-            result = result.astype(np.intp) + values
-        else:
-            result = combine(result, values)
+        if count_booleans and values.dtype.kind == "b":
+            values = values.astype(np.intp)
+        result = values if result is None else combine(result, values)
     return result
 
 

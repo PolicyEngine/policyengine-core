@@ -52,6 +52,15 @@ def cross_group_system():
     class family_other(family_eligible):
         label = "Family meets another condition"
 
+    class household_first(Variable):
+        label = "Household meets the first condition"
+        value_type = bool
+        entity = household
+        definition_period = YEAR
+
+    class household_second(household_first):
+        label = "Household meets the second condition"
+
     class household_total(Variable):
         label = "Household calculation"
         value_type = float
@@ -110,12 +119,44 @@ def cross_group_system():
                 group_agg_func="all",
             )
 
+    class household_count_household_first(household_all_count):
+        label = "Number of household and family conditions met"
+
+        def formula(household, period):
+            return formulas.for_each_variable(
+                household,
+                period,
+                [
+                    "household_first",
+                    "household_second",
+                    "family_eligible",
+                    "family_other",
+                ],
+                group_agg_func="all",
+            )
+
+    class household_count_family_first(household_count_household_first):
+        def formula(household, period):
+            return formulas.for_each_variable(
+                household,
+                period,
+                [
+                    "family_eligible",
+                    "family_other",
+                    "household_first",
+                    "household_second",
+                ],
+                group_agg_func="all",
+            )
+
     system = TaxBenefitSystem([person, household, family])
     system.add_variables(
         family_stock,
         family_monthly_stock,
         family_eligible,
         family_other,
+        household_first,
+        household_second,
         household_total,
         household_peak,
         household_minimum,
@@ -123,6 +164,8 @@ def cross_group_system():
         household_annual_stock_sum,
         household_all_eligible,
         household_all_count,
+        household_count_household_first,
+        household_count_family_first,
     )
     return system
 
@@ -183,6 +226,40 @@ def test_cross_group_add_counts_two_true_all_results(cross_group_system):
     )
 
     assert simulation.calculate("household_all_count", "2024").item() == 2
+
+
+def test_cross_group_add_counts_true_flags_in_either_order(cross_group_system):
+    simulation = SimulationBuilder().build_from_entities(
+        cross_group_system,
+        {
+            "persons": {"p": {}},
+            "households": {
+                "h": {
+                    "parents": ["p"],
+                    "household_first": {"2024": True},
+                    "household_second": {"2024": True},
+                },
+            },
+            "families": {
+                "f": {
+                    "members": ["p"],
+                    "family_eligible": {"2024": True},
+                    "family_other": {"2024": True},
+                },
+            },
+        },
+    )
+
+    assert simulation.calculate("household_count_household_first", "2024").item() == 4
+    assert simulation.calculate("household_count_family_first", "2024").item() == 4
+
+    household = simulation.populations["household"]
+    flags = ["household_first", "household_second"]
+    same_group_result = formulas.for_each_variable(
+        household, "2024", flags, group_agg_func="all"
+    )
+    assert same_group_result.item() is True
+    assert formulas.add(household, "2024", flags).item() is True
 
 
 def test_cross_group_explicit_add_sums_monthly_stocks(cross_group_system):

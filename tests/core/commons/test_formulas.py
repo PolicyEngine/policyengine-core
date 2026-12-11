@@ -1,8 +1,11 @@
+from types import SimpleNamespace
+
 import numpy
 import pytest
 from numpy.testing import assert_array_equal
 
 from policyengine_core import commons
+from policyengine_core.commons import formulas
 
 
 def test_apply_thresholds_when_several_inputs():
@@ -87,3 +90,26 @@ def test_concat_tuple_inputs():
 
     with pytest.raises(TypeError, match="Second argument must not be a tuple."):
         commons.concat(numpy.array(["a", "b"]), ("c", "d"))
+
+
+def test_arithmetic_and_logical_formula_helpers():
+    class TestPopulation:
+        def __init__(self, a, b):
+            self.values = {"a": numpy.array([a]), "b": numpy.array([b])}
+            self.entity = SimpleNamespace(key="person", is_person=True)
+            self.entity.get_variable = lambda name: SimpleNamespace(entity=self.entity)
+
+        def __call__(self, name, period, options=None):
+            return self.values[name]
+
+    names = ["a", "b"]
+    flags = TestPopulation(True, True)
+    assert_array_equal(formulas.add(flags, None, names), [2])
+    assert_array_equal(formulas.or_(flags, None, names), [True], strict=True)
+    assert_array_equal(formulas.and_(flags, None, names), [True], strict=True)
+
+    signed = TestPopulation(1, -1)
+    assert_array_equal(formulas.any_(signed, None, names), [True], strict=True)
+    assert_array_equal(formulas.and_(signed, None, names), [True], strict=True)
+    assert_array_equal(formulas.and_(signed, None, names[:1]), [True], strict=True)
+    assert_array_equal(formulas.multiply(signed, None, names), [-1])

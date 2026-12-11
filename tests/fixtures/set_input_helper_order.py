@@ -274,7 +274,7 @@ class Reference:
             return None
         own = sub_periods(name, period)
         if name in DIVIDED:
-            remaining = array.copy()
+            remaining = array.astype(np.float64)
             free = []
             for sub_period in own:
                 known = self.inputs.get((name, branch, sub_period))

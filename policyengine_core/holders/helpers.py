@@ -333,7 +333,10 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
 
     # Find the elementary periods to change, and the difference with the inputs already known.
     branch_name = get_input_branch(holder)
-    remaining_array = array.copy()
+    # Avoid losing small remainders when subtracting known float32 inputs.
+    remaining_array = (
+        array.astype(numpy.float64) if array.dtype == numpy.float32 else array.copy()
+    )
     sub_period = period.start.period(cached_period_unit)
     sub_periods_to_set = []
     while sub_period.start < after_instant:
@@ -347,6 +350,9 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     # Store the input data
     if sub_periods_to_set:
         divided_array = remaining_array / len(sub_periods_to_set)
+        if array.dtype == numpy.float32:
+            # Cast once so the subperiods can share the same float32 array.
+            divided_array = divided_array.astype(array.dtype)
         for sub_period in sub_periods_to_set:
             _store_input(holder, sub_period, divided_array, branch_name)
     elif not (remaining_array == 0).all():

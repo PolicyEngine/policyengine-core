@@ -14,6 +14,7 @@ sequences.
 from __future__ import annotations
 
 import tempfile
+from math import fsum
 
 import numpy as np
 import pytest
@@ -145,6 +146,64 @@ def test_divided_input_that_contradicts_the_inputs_is_refused():
 
     simulation.set_input("flow_m", "2013", YEARLY_INPUT)
     assert_reads(simulation, "flow_m", {"2013-06": MONTHLY_SHARE, "2013": YEARLY_INPUT})
+
+
+def test_divided_input_preserves_float32_remainder():
+    month_values = dict(zip(MONTHS_2013, [1e6, -1e6] + [0.0] * 9))
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+
+    simulation.set_input("flow_m", "2013", [0.015625])
+
+    months = [read(simulation, "flow_m", month).item() for month in MONTHS_2013]
+    assert months[-1] == fsum(months) == 0.015625
+
+
+@pytest.mark.parametrize(
+    "amounts, total",
+    [
+        ([1e6, -1e6, 0.015625], 0.015625),
+        ([504.93, 260.22, 515.44, 339.41], 1620.0),
+    ],
+)
+def test_divided_input_accepts_consistent_float32_total(amounts, total):
+    month_values = dict.fromkeys(MONTHS_2013, 0.0)
+    month_values.update(zip(MONTHS_2013, amounts))
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    before = [read(simulation, "flow_m", month).item() for month in MONTHS_2013]
+    # The sum of the stored float32 values is exactly representable.
+    assert fsum(before) == total
+
+    simulation.set_input("flow_m", "2013", [total])
+
+    assert [read(simulation, "flow_m", month).item() for month in MONTHS_2013] == before
+    built = SimulationBuilder().build_from_entities(
+        build_system(),
+        {"persons": {"a": {"flow_m": {**month_values, "2013": total}}}},
+    )
+    assert [read(built, "flow_m", month).item() for month in MONTHS_2013] == before
+
+
+@pytest.mark.parametrize(
+    "amounts",
+    [[1e6, 0.015625, -1e6], [1e6, -1e6, 0.015625]],
+)
+def test_divided_input_rejects_inconsistent_float32_total(amounts):
+    month_values = dict.fromkeys(MONTHS_2013, 0.0)
+    month_values.update(zip(MONTHS_2013, amounts))
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    before = [read(simulation, "flow_m", month).item() for month in MONTHS_2013]
+    assert fsum(before) == 0.015625
+
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [0.0])
+
+    assert [read(simulation, "flow_m", month).item() for month in MONTHS_2013] == before
 
 
 def test_divided_input_replaces_formula_results():

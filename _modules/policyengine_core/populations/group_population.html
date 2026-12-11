@@ -239,7 +239,8 @@
         </div>
         <article role="main">
           <h1>Source code for policyengine_core.populations.group_population</h1><div class="highlight"><pre>
-<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Callable</span>
+<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Container</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">Optional</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">numpy.typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ArrayLike</span>
@@ -247,9 +248,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">projectors</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.entities</span><span class="w"> </span><span class="kn">import</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">Role</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">EnumArray</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.populations.population</span><span class="w"> </span><span class="kn">import</span> <span class="n">Population</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.periods.period_</span><span class="w"> </span><span class="kn">import</span> <span class="n">Period</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span><span class="p">,</span> <span class="n">Container</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.populations.population</span><span class="w"> </span><span class="kn">import</span> <span class="n">Population</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.simulations</span><span class="w"> </span><span class="kn">import</span> <span class="n">Simulation</span>
@@ -268,13 +268,12 @@
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">variable_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
         <span class="n">period</span><span class="p">:</span> <span class="n">Period</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">options</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Container</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">options</span><span class="p">:</span> <span class="n">Container</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="n">variable</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">simulation</span><span class="o">.</span><span class="n">tax_benefit_system</span><span class="o">.</span><span class="n">variables</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">variable_name</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">variable</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">is_person</span><span class="p">:</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="p">(</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">options</span><span class="p">))</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__call__</span><span class="p">(</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">options</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__call__</span><span class="p">(</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">options</span><span class="p">)</span>
 
 <div class="viewcode-block" id="GroupPopulation.clone"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.clone">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">clone</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
@@ -353,8 +352,7 @@
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">ordered_members_map</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Mask to group the persons by entity</span>
+<span class="w">        </span><span class="sd">"""Mask to group the persons by entity</span>
 <span class="sd">        This function only caches the map value, to see what the map is used for, see value_nth_person method.</span>
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_ordered_members_map</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
@@ -371,18 +369,17 @@
 
 <div class="viewcode-block" id="GroupPopulation.sum"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.sum">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">sum</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Return the sum of ``array`` for the members of the entity.</span>
+<span class="w">        </span><span class="sd">"""Return the sum of ``array`` for the members of the entity.</span>
 
 <span class="sd">        ``array`` must have the dimension of the number of persons in the simulation</span>
 
 <span class="sd">        If ``role`` is provided, only the entity member with the given role are taken into account.</span>
 
 <span class="sd">        Example:</span>
-
 <span class="sd">        &gt;&gt;&gt; salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]</span>
 <span class="sd">        &gt;&gt;&gt; household.sum(salaries)</span>
 <span class="sd">        &gt;&gt;&gt; array([3500])</span>
+
 <span class="sd">        """</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">check_role_validity</span><span class="p">(</span><span class="n">role</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="o">.</span><span class="n">check_array_compatible_with_entity</span><span class="p">(</span><span class="n">array</span><span class="p">)</span>
@@ -393,29 +390,27 @@
                 <span class="n">weights</span><span class="o">=</span><span class="n">array</span><span class="p">[</span><span class="n">role_filter</span><span class="p">],</span>
                 <span class="n">minlength</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">,</span>
             <span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="c1"># Pass ``minlength=self.count`` so the result has one cell per</span>
-            <span class="c1"># entity even when the highest-indexed entity has zero members.</span>
-            <span class="c1"># Without it, ``bincount`` returns a shorter array that</span>
-            <span class="c1"># misaligns downstream broadcasting (bug H4).</span>
-            <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="n">array</span><span class="p">,</span> <span class="n">minlength</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">count</span>
-            <span class="p">)</span></div>
+        <span class="c1"># Pass ``minlength=self.count`` so the result has one cell per</span>
+        <span class="c1"># entity even when the highest-indexed entity has zero members.</span>
+        <span class="c1"># Without it, ``bincount`` returns a shorter array that</span>
+        <span class="c1"># misaligns downstream broadcasting (bug H4).</span>
+        <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="n">array</span><span class="p">,</span> <span class="n">minlength</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">count</span>
+        <span class="p">)</span></div>
 
 <div class="viewcode-block" id="GroupPopulation.any"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.any">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">any</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Return ``True`` if ``array`` is ``True`` for any members of the entity.</span>
+<span class="w">        </span><span class="sd">"""Return ``True`` if ``array`` is ``True`` for any members of the entity.</span>
 
 <span class="sd">        ``array`` must have the dimension of the number of persons in the simulation</span>
 
 <span class="sd">        If ``role`` is provided, only the entity member with the given role are taken into account.</span>
 
 <span class="sd">        Example:</span>
-
 <span class="sd">        &gt;&gt;&gt; salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]</span>
 <span class="sd">        &gt;&gt;&gt; household.any(salaries &gt;= 1800)</span>
 <span class="sd">        &gt;&gt;&gt; array([True])</span>
+
 <span class="sd">        """</span>
         <span class="n">sum_in_entity</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">array</span><span class="p">,</span> <span class="n">role</span><span class="o">=</span><span class="n">role</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">sum_in_entity</span> <span class="o">&gt;</span> <span class="mi">0</span></div>
@@ -453,18 +448,17 @@
 
 <div class="viewcode-block" id="GroupPopulation.all"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.all">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">all</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Return ``True`` if ``array`` is ``True`` for all members of the entity.</span>
+<span class="w">        </span><span class="sd">"""Return ``True`` if ``array`` is ``True`` for all members of the entity.</span>
 
 <span class="sd">        ``array`` must have the dimension of the number of persons in the simulation</span>
 
 <span class="sd">        If ``role`` is provided, only the entity member with the given role are taken into account.</span>
 
 <span class="sd">        Example:</span>
-
 <span class="sd">        &gt;&gt;&gt; salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]</span>
 <span class="sd">        &gt;&gt;&gt; household.all(salaries &gt;= 1800)</span>
 <span class="sd">        &gt;&gt;&gt; array([False])</span>
+
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reduce</span><span class="p">(</span>
             <span class="n">array</span><span class="p">,</span> <span class="n">reducer</span><span class="o">=</span><span class="n">numpy</span><span class="o">.</span><span class="n">logical_and</span><span class="p">,</span> <span class="n">neutral_element</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">role</span><span class="o">=</span><span class="n">role</span>
@@ -472,18 +466,17 @@
 
 <div class="viewcode-block" id="GroupPopulation.max"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.max">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">max</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Return the maximum value of ``array`` for the entity members.</span>
+<span class="w">        </span><span class="sd">"""Return the maximum value of ``array`` for the entity members.</span>
 
 <span class="sd">        ``array`` must have the dimension of the number of persons in the simulation</span>
 
 <span class="sd">        If ``role`` is provided, only the entity member with the given role are taken into account.</span>
 
 <span class="sd">        Example:</span>
-
 <span class="sd">        &gt;&gt;&gt; salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]</span>
 <span class="sd">        &gt;&gt;&gt; household.max(salaries)</span>
 <span class="sd">        &gt;&gt;&gt; array([2000])</span>
+
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reduce</span><span class="p">(</span>
             <span class="n">array</span><span class="p">,</span>
@@ -494,20 +487,19 @@
 
 <div class="viewcode-block" id="GroupPopulation.min"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.min">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">min</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Return the minimum value of ``array`` for the entity members.</span>
+<span class="w">        </span><span class="sd">"""Return the minimum value of ``array`` for the entity members.</span>
 
 <span class="sd">        ``array`` must have the dimension of the number of persons in the simulation</span>
 
 <span class="sd">        If ``role`` is provided, only the entity member with the given role are taken into account.</span>
 
 <span class="sd">        Example:</span>
-
 <span class="sd">        &gt;&gt;&gt; salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]</span>
 <span class="sd">        &gt;&gt;&gt; household.min(salaries)</span>
 <span class="sd">        &gt;&gt;&gt; array([0])</span>
 <span class="sd">        &gt;&gt;&gt; household.min(salaries, role = Household.PARENT)  # Assuming the 1st two persons are parents</span>
 <span class="sd">        &gt;&gt;&gt; array([1500])</span>
+
 <span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">reduce</span><span class="p">(</span>
             <span class="n">array</span><span class="p">,</span>
@@ -518,8 +510,7 @@
 
 <div class="viewcode-block" id="GroupPopulation.nb_persons"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.nb_persons">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">nb_persons</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Returns the number of persons contained in the entity.</span>
+<span class="w">        </span><span class="sd">"""Returns the number of persons contained in the entity.</span>
 
 <span class="sd">        If ``role`` is provided, only the entity member with the given role are taken into account.</span>
 <span class="sd">        """</span>
@@ -531,11 +522,10 @@
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">role_condition</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">members_role</span> <span class="o">==</span> <span class="n">role</span>
             <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">role_condition</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="c1"># ``minlength=self.count`` ensures the returned array has one</span>
-            <span class="c1"># cell per entity even when the highest-indexed entity has</span>
-            <span class="c1"># zero members (bug H4).</span>
-            <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">,</span> <span class="n">minlength</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">)</span></div>
+        <span class="c1"># ``minlength=self.count`` ensures the returned array has one</span>
+        <span class="c1"># cell per entity even when the highest-indexed entity has</span>
+        <span class="c1"># zero members (bug H4).</span>
+        <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">,</span> <span class="n">minlength</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">)</span></div>
 
     <span class="c1"># Projection person -&gt; entity</span>
 
@@ -543,8 +533,7 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">value_from_person</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Role</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="mi">0</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Get the value of ``array`` for the person with the unique role ``role``.</span>
+<span class="w">        </span><span class="sd">"""Get the value of ``array`` for the person with the unique role ``role``.</span>
 
 <span class="sd">        ``array`` must have the dimension of the number of persons in the simulation</span>
 
@@ -555,9 +544,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">check_role_validity</span><span class="p">(</span><span class="n">role</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">role</span><span class="o">.</span><span class="n">max</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">Exception</span><span class="p">(</span>
-                <span class="s2">"You can only use value_from_person with a role that is unique in </span><span class="si">{}</span><span class="s2">. Role </span><span class="si">{}</span><span class="s2"> is not unique."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
-                    <span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">role</span><span class="o">.</span><span class="n">key</span>
-                <span class="p">)</span>
+                <span class="sa">f</span><span class="s2">"You can only use value_from_person with a role that is unique in </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="si">}</span><span class="s2">. Role </span><span class="si">{</span><span class="n">role</span><span class="o">.</span><span class="n">key</span><span class="si">}</span><span class="s2"> is not unique."</span>
             <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="o">.</span><span class="n">check_array_compatible_with_entity</span><span class="p">(</span><span class="n">array</span><span class="p">)</span>
         <span class="n">members_map</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ordered_members_map</span>
@@ -573,8 +560,7 @@
 
 <div class="viewcode-block" id="GroupPopulation.value_nth_person"><a class="viewcode-back" href="../../../python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.value_nth_person">[docs]</a>    <span class="nd">@projectors</span><span class="o">.</span><span class="n">projectable</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">value_nth_person</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">n</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">array</span><span class="p">:</span> <span class="n">ArrayLike</span><span class="p">,</span> <span class="n">default</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">ArrayLike</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Get the value of array for the person whose position in the entity is n.</span>
+<span class="w">        </span><span class="sd">"""Get the value of array for the person whose position in the entity is n.</span>
 
 <span class="sd">        Note that this position is arbitrary, and that members are not sorted.</span>
 
@@ -609,9 +595,8 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">check_role_validity</span><span class="p">(</span><span class="n">role</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">role</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">array</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">]</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">role_condition</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="o">.</span><span class="n">has_role</span><span class="p">(</span><span class="n">role</span><span class="p">)</span>
-            <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">role_condition</span><span class="p">,</span> <span class="n">array</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span></div></div>
+        <span class="n">role_condition</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="o">.</span><span class="n">has_role</span><span class="p">(</span><span class="n">role</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">numpy</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">role_condition</span><span class="p">,</span> <span class="n">array</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">members_entity_id</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span></div></div>
 </pre></div>
         </article>
       </div>

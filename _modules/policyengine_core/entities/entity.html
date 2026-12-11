@@ -247,9 +247,7 @@
 
 
 <div class="viewcode-block" id="Entity"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">Entity</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Represents an entity (e.g. a person, a household, etc.) on which calculations can be run.</span>
-<span class="sd">    """</span>
+<span class="w">    </span><span class="sd">"""Represents an entity (e.g. a person, a household, etc.) on which calculations can be run."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">plural</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">label</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">doc</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">key</span> <span class="o">=</span> <span class="n">key</span>
@@ -264,7 +262,7 @@
 
 <div class="viewcode-block" id="Entity.check_role_validity"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity.check_role_validity">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">check_role_validity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">role</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">role</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">type</span><span class="p">(</span><span class="n">role</span><span class="p">)</span> <span class="o">==</span> <span class="n">Role</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"</span><span class="si">{}</span><span class="s2"> is not a valid role"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">role</span><span class="p">))</span></div>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">role</span><span class="si">}</span><span class="s2"> is not a valid role"</span><span class="p">)</span></div>
 
 <div class="viewcode-block" id="Entity.get_variable"><a class="viewcode-back" href="../../../python_api/entities.html#policyengine_core.entities.entity.Entity.get_variable">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">get_variable</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">variable_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">check_existence</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tax_benefit_system</span><span class="o">.</span><span class="n">get_variable</span><span class="p">(</span><span class="n">variable_name</span><span class="p">,</span> <span class="n">check_existence</span><span class="p">)</span></div>
@@ -276,12 +274,8 @@
         <span class="k">if</span> <span class="n">variable_entity</span><span class="o">.</span><span class="n">key</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">:</span>
             <span class="n">message</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">linesep</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
                 <span class="p">[</span>
-                    <span class="s2">"You tried to compute the variable '</span><span class="si">{0}</span><span class="s2">' for the entity '</span><span class="si">{1}</span><span class="s2">';"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
-                        <span class="n">variable_name</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">plural</span>
-                    <span class="p">),</span>
-                    <span class="s2">"however the variable '</span><span class="si">{0}</span><span class="s2">' is defined for '</span><span class="si">{1}</span><span class="s2">'."</span><span class="o">.</span><span class="n">format</span><span class="p">(</span>
-                        <span class="n">variable_name</span><span class="p">,</span> <span class="n">variable_entity</span><span class="o">.</span><span class="n">plural</span>
-                    <span class="p">),</span>
+                    <span class="sa">f</span><span class="s2">"You tried to compute the variable '</span><span class="si">{</span><span class="n">variable_name</span><span class="si">}</span><span class="s2">' for the entity '</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">plural</span><span class="si">}</span><span class="s2">';"</span><span class="p">,</span>
+                    <span class="sa">f</span><span class="s2">"however the variable '</span><span class="si">{</span><span class="n">variable_name</span><span class="si">}</span><span class="s2">' is defined for '</span><span class="si">{</span><span class="n">variable_entity</span><span class="o">.</span><span class="n">plural</span><span class="si">}</span><span class="s2">'."</span><span class="p">,</span>
                     <span class="s2">"Learn more about entities in our documentation:"</span><span class="p">,</span>
                     <span class="s2">"&lt;https://openfisca.org/doc/coding-the-legislation/50_entities.html&gt;."</span><span class="p">,</span>
                 <span class="p">]</span>

@@ -250,9 +250,7 @@
 
 
 <div class="viewcode-block" id="AtInstantLike"><a class="viewcode-back" href="../../../python_api/parameters.html#policyengine_core.parameters.at_instant_like.AtInstantLike">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">AtInstantLike</span><span class="p">(</span><span class="n">abc</span><span class="o">.</span><span class="n">ABC</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Base class for various types of parameters implementing the at instant protocol.</span>
-<span class="sd">    """</span>
+<span class="w">    </span><span class="sd">"""Base class for various types of parameters implementing the at instant protocol."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instant</span><span class="p">:</span> <span class="n">Instant</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_at_instant</span><span class="p">(</span><span class="n">instant</span><span class="p">)</span>
@@ -265,9 +263,7 @@
         <span class="c1"># For other types, use a cache to avoid repeated conversions</span>
         <span class="c1"># Create a hashable cache key</span>
         <span class="n">cache_key</span> <span class="o">=</span> <span class="kc">None</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">instant</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
-            <span class="n">cache_key</span> <span class="o">=</span> <span class="n">instant</span>
-        <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">instant</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">instant</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">instant</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">):</span>
             <span class="n">cache_key</span> <span class="o">=</span> <span class="n">instant</span>
         <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">instant</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
             <span class="n">cache_key</span> <span class="o">=</span> <span class="p">(</span><span class="n">instant</span><span class="p">,)</span>

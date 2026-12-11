@@ -294,7 +294,7 @@ holder (see <code class="docutils literal notranslate"><span class="pre">Simulat
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.get_input_periods">
-<span class="sig-name descname"><span class="pre">get_input_periods</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'default'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_input_periods" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">get_input_periods</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'default'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">policyengine_core.periods.period_.Period</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_input_periods" title="Permalink to this definition">#</a></dt>
 <dd><p>The periods for which the value <code class="docutils literal notranslate"><span class="pre">get_array(period,</span> <span class="pre">branch_name)</span></code>
 reads is an input rather than a value the simulation calculated (see
 <code class="docutils literal notranslate"><span class="pre">put_in_cache</span></code>). Periods stored only under branches this one cannot
@@ -305,13 +305,13 @@ reads first (the branch before its ancestors, memory before disk).</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.get_known_branch_periods">
-<span class="sig-name descname"><span class="pre">get_known_branch_periods</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">Tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_known_branch_periods" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">get_known_branch_periods</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">policyengine_core.periods.period_.Period</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_known_branch_periods" title="Permalink to this definition">#</a></dt>
 <dd><p>Get the list of periods the variable value is known for.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.get_known_periods">
-<span class="sig-name descname"><span class="pre">get_known_periods</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_known_periods" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">get_known_periods</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">policyengine_core.periods.period_.Period</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_known_periods" title="Permalink to this definition">#</a></dt>
 <dd><p>Get the list of periods the variable value is known for.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">branch_name</span></code>, list each period <code class="docutils literal notranslate"><span class="pre">get_array(period,</span>
 <span class="pre">branch_name)</span></code> reads a stored value for, once: those stored under
@@ -344,21 +344,19 @@ refer to in the first holder’s <code class="docutils literal notranslate"><spa
 <dd class="field-even"><p>dict</p>
 </dd>
 </dl>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">holder</span><span class="o">.</span><span class="n">get_memory_usage</span><span class="p">()</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="p">{</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'nb_arrays'</span><span class="p">:</span> <span class="mi">12</span><span class="p">,</span>  <span class="c1"># The holder contains the variable values for 12 different periods</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'nb_cells_by_array'</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span> <span class="c1"># There are 100 entities (e.g. persons) in our simulation</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'cell_size'</span><span class="p">:</span> <span class="mi">8</span><span class="p">,</span>  <span class="c1"># Each value takes 8B of memory</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'dtype'</span><span class="p">:</span> <span class="n">dtype</span><span class="p">(</span><span class="s1">'float64'</span><span class="p">)</span>  <span class="c1"># Each value is a float 64</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'total_nb_bytes'</span><span class="p">:</span> <span class="mi">9600</span>  <span class="c1"># 12 distinct arrays of 800B; an array stored for several periods counts once</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'shared_nb_bytes'</span><span class="p">:</span> <span class="mi">0</span>  <span class="c1"># No memory it refers to was counted for another holder</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'fast_cache_nb_bytes'</span><span class="p">:</span> <span class="mi">0</span>  <span class="c1"># The fast cache holds nothing beyond the stored arrays</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'nb_requests'</span><span class="p">:</span> <span class="mi">24</span>  <span class="c1"># The variable has been computed 24 times</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'nb_requests_by_array'</span><span class="p">:</span> <span class="mi">2</span>  <span class="c1"># Each array stored has been on average requested twice</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="p">}</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; holder.get_memory_usage()
+&gt;&gt;&gt; {
+&gt;&gt;&gt;    ‘nb_arrays’: 12,  # The holder contains the variable values for 12 different periods
+&gt;&gt;&gt;    ‘nb_cells_by_array’: 100, # There are 100 entities (e.g. persons) in our simulation
+&gt;&gt;&gt;    ‘cell_size’: 8,  # Each value takes 8B of memory
+&gt;&gt;&gt;    ‘dtype’: dtype(‘float64’)  # Each value is a float 64
+&gt;&gt;&gt;    ‘total_nb_bytes’: 9600  # 12 distinct arrays of 800B; an array stored for several periods counts once
+&gt;&gt;&gt;    ‘shared_nb_bytes’: 0  # No memory it refers to was counted for another holder
+&gt;&gt;&gt;    ‘fast_cache_nb_bytes’: 0  # The fast cache holds nothing beyond the stored arrays
+&gt;&gt;&gt;    ‘nb_requests’: 24  # The variable has been computed 24 times
+&gt;&gt;&gt;    ‘nb_requests_by_array’: 2  # Each array stored has been on average requested twice
+&gt;&gt;&gt;    }</p>
 </dd></dl>
 
 <dl class="py method">

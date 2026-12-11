@@ -253,7 +253,7 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">numpy.typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">ArrayLike</span>
 
     <span class="n">Array</span> <span class="o">=</span> <span class="n">Union</span><span class="p">[</span><span class="n">EnumArray</span><span class="p">,</span> <span class="n">ArrayLike</span><span class="p">]</span>
-    <span class="n">Trace</span> <span class="o">=</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span>
+    <span class="n">Trace</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">]</span>
 
 
 <div class="viewcode-block" id="FlatTrace"><a class="viewcode-back" href="../../../python_api/tracers.html#policyengine_core.tracers.flat_trace.FlatTrace">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">FlatTrace</span><span class="p">:</span>
@@ -275,9 +275,10 @@
 
         <span class="k">return</span> <span class="n">trace</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">_get_kept_nodes</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">tracers</span><span class="o">.</span><span class="n">TraceNode</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_kept_nodes</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">tracers</span><span class="o">.</span><span class="n">TraceNode</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""The trace node that ``get_trace`` describes for each key, in the</span>
-<span class="sd">        order ``browse_trace`` first reaches each key."""</span>
+<span class="sd">        order ``browse_trace`` first reaches each key.</span>
+<span class="sd">        """</span>
         <span class="n">kept_nodes</span> <span class="o">=</span> <span class="p">{}</span>
 
         <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_full_tracer</span><span class="o">.</span><span class="n">browse_trace</span><span class="p">():</span>
@@ -297,8 +298,8 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">serialize</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
-        <span class="n">value</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Array</span><span class="p">],</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Union</span><span class="p">[</span><span class="n">Optional</span><span class="p">[</span><span class="n">Array</span><span class="p">],</span> <span class="nb">list</span><span class="p">]:</span>
+        <span class="n">value</span><span class="p">:</span> <span class="n">Array</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Array</span> <span class="o">|</span> <span class="nb">list</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">EnumArray</span><span class="p">):</span>
             <span class="n">value</span> <span class="o">=</span> <span class="n">value</span><span class="o">.</span><span class="n">decode_to_str</span><span class="p">()</span>
 

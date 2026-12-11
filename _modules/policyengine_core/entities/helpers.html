@@ -250,21 +250,20 @@
     <span class="n">plural</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">label</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">doc</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
-    <span class="n">roles</span><span class="p">:</span> <span class="n">List</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">roles</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">is_person</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="n">containing_entities</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">containing_entities</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Entity</span><span class="p">:</span>
     <span class="k">if</span> <span class="n">is_person</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">entities</span><span class="o">.</span><span class="n">Entity</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">plural</span><span class="p">,</span> <span class="n">label</span><span class="p">,</span> <span class="n">doc</span><span class="p">)</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">entities</span><span class="o">.</span><span class="n">GroupEntity</span><span class="p">(</span>
-            <span class="n">key</span><span class="p">,</span>
-            <span class="n">plural</span><span class="p">,</span>
-            <span class="n">label</span><span class="p">,</span>
-            <span class="n">doc</span><span class="p">,</span>
-            <span class="n">roles</span><span class="p">,</span>
-            <span class="n">containing_entities</span><span class="o">=</span><span class="n">containing_entities</span><span class="p">,</span>
-        <span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">entities</span><span class="o">.</span><span class="n">GroupEntity</span><span class="p">(</span>
+        <span class="n">key</span><span class="p">,</span>
+        <span class="n">plural</span><span class="p">,</span>
+        <span class="n">label</span><span class="p">,</span>
+        <span class="n">doc</span><span class="p">,</span>
+        <span class="n">roles</span><span class="p">,</span>
+        <span class="n">containing_entities</span><span class="o">=</span><span class="n">containing_entities</span><span class="p">,</span>
+    <span class="p">)</span></div>
 </pre></div>
         </article>
       </div>

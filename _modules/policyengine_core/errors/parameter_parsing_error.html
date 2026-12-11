@@ -243,23 +243,20 @@
 
 
 <div class="viewcode-block" id="ParameterParsingError"><a class="viewcode-back" href="../../../python_api/errors.html#policyengine_core.errors.parameter_parsing_error.ParameterParsingError">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">ParameterParsingError</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Exception raised when a parameter cannot be parsed.</span>
-<span class="sd">    """</span>
+<span class="w">    </span><span class="sd">"""Exception raised when a parameter cannot be parsed."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">message</span><span class="p">,</span> <span class="n">file</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">traceback</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        :param message: Error message</span>
+<span class="w">        </span><span class="sd">""":param message: Error message</span>
 <span class="sd">        :param file: Parameter file which caused the error (optional)</span>
 <span class="sd">        :param traceback: Traceback (optional)</span>
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="n">file</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">message</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">linesep</span><span class="o">.</span><span class="n">join</span><span class="p">(</span>
-                <span class="p">[</span><span class="s2">"Error parsing parameter file '</span><span class="si">{}</span><span class="s2">':"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">file</span><span class="p">),</span> <span class="n">message</span><span class="p">]</span>
+                <span class="p">[</span><span class="sa">f</span><span class="s2">"Error parsing parameter file '</span><span class="si">{</span><span class="n">file</span><span class="si">}</span><span class="s2">':"</span><span class="p">,</span> <span class="n">message</span><span class="p">]</span>
             <span class="p">)</span>
         <span class="k">if</span> <span class="n">traceback</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">message</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">linesep</span><span class="o">.</span><span class="n">join</span><span class="p">([</span><span class="n">traceback</span><span class="p">,</span> <span class="n">message</span><span class="p">])</span>
-        <span class="nb">super</span><span class="p">(</span><span class="n">ParameterParsingError</span><span class="p">,</span> <span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">message</span><span class="p">)</span></div>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">message</span><span class="p">)</span></div>
 </pre></div>
         </article>
       </div>

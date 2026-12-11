@@ -270,7 +270,7 @@
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variable">
-<span class="sig-name descname"><span class="pre">add_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variable" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">policyengine_core.variables.variable.Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variable" title="Permalink to this definition">#</a></dt>
 <dd><p>Adds an OpenFisca variable to the tax and benefit system.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -290,7 +290,7 @@
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables">
-<span class="sig-name descname"><span class="pre">add_variables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">add_variables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">policyengine_core.variables.variable.Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables" title="Permalink to this definition">#</a></dt>
 <dd><p>Adds OpenFisca Variable classes to the <cite>TaxBenefitSystem</cite>.</p>
 <p>See also <a class="reference internal" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variable" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variable"><code class="xref any py py-meth docutils literal notranslate"><span class="pre">add_variable</span></code></a></p>
 </dd></dl>
@@ -341,16 +341,14 @@
 <dd class="field-even"><p>dict</p>
 </dd>
 </dl>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">tax_benefit_system</span><span class="o">.</span><span class="n">get_package_metadata</span><span class="p">()</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="p">{</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'location'</span><span class="p">:</span> <span class="s1">'/path/to/dir/containing/package'</span><span class="p">,</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'name'</span><span class="p">:</span> <span class="s1">'openfisca-france'</span><span class="p">,</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'repository_url'</span><span class="p">:</span> <span class="s1">'https://github.com/openfisca/openfisca-france'</span><span class="p">,</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="s1">'version'</span><span class="p">:</span> <span class="s1">'17.2.0'</span>
-<span class="gp">&gt;&gt;&gt; </span>   <span class="p">}</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; tax_benefit_system.get_package_metadata()
+&gt;&gt;&gt; {
+&gt;&gt;&gt;    ‘location’: ‘/path/to/dir/containing/package’,
+&gt;&gt;&gt;    ‘name’: ‘openfisca-france’,
+&gt;&gt;&gt;    ‘repository_url’: ‘<a class="reference external" href="https://github.com/openfisca/openfisca-france">https://github.com/openfisca/openfisca-france</a>’,
+&gt;&gt;&gt;    ‘version’: ‘17.2.0’
+&gt;&gt;&gt;    }</p>
 </dd></dl>
 
 <dl class="py method">
@@ -421,10 +419,8 @@
 <dd class="field-odd"><p><strong>path_to_yaml_dir</strong> – Absolute path towards the YAML parameter directory.</p>
 </dd>
 </dl>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="bp">self</span><span class="o">.</span><span class="n">load_parameters</span><span class="p">(</span><span class="s1">'/path/to/yaml/parameters/dir'</span><span class="p">)</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; self.load_parameters(‘/path/to/yaml/parameters/dir’)</p>
 </dd></dl>
 
 <dl class="py method">
@@ -471,7 +467,7 @@ variable-only inputs do not use this hook.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.replace_variable">
-<span class="sig-name descname"><span class="pre">replace_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.replace_variable" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">replace_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">policyengine_core.variables.variable.Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.replace_variable" title="Permalink to this definition">#</a></dt>
 <dd><p>Replaces an existing OpenFisca variable in the tax and benefit system by a new one.</p>
 <p>The new variable must have the same name than the replaced one.</p>
 <p>If no variable with the given name exists in the tax and benefit system, no error will be raised and the new variable will be simply added.</p>
@@ -484,7 +480,7 @@ variable-only inputs do not use this hook.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.structural_reform_report">
-<span class="sig-name descname"><span class="pre">structural_reform_report</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'StructuralReformReport'</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.structural_reform_report" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">structural_reform_report</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="reforms.html#policyengine_core.reforms.StructuralReformReport" title="policyengine_core.reforms.StructuralReformReport"><span class="pre">StructuralReformReport</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.structural_reform_report" title="Permalink to this definition">#</a></dt>
 <dd><p>The structural reforms this system applied when it was built, or
 <code class="docutils literal notranslate"><span class="pre">None</span></code> if the country package does not report them.</p>
 <p>A country package that turns parameter values into structural reforms
@@ -502,7 +498,7 @@ default.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.update_variable">
-<span class="sig-name descname"><span class="pre">update_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.update_variable" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">update_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">policyengine_core.variables.variable.Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.update_variable" title="Permalink to this definition">#</a></dt>
 <dd><p>Updates an existing OpenFisca variable in the tax and benefit system.</p>
 <p>All attributes of the updated variable that are not explicitely overridden by the new <code class="docutils literal notranslate"><span class="pre">variable</span></code> will stay unchanged.</p>
 <p>The new variable must have the same name than the updated one.</p>

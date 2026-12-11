@@ -319,7 +319,7 @@ read must copy it first.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.get_memory_usage">
-<span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.populations.population.Population.get_memory_usage" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">get_memory_usage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variables</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.populations.population.Population.get_memory_usage" title="Permalink to this definition">#</a></dt>
 <dd><p>The memory the population’s holders keep in use, by variable.</p>
 <p>Each block of memory is counted once, in the <code class="docutils literal notranslate"><span class="pre">total_nb_bytes</span></code> of
 the first holder (in the order the holders were made) whose values
@@ -338,12 +338,10 @@ ones reported without <code class="docutils literal notranslate"><span class="pr
 <dd><p>Get the rank of a person within an entity according to a criteria.
 The person with rank 0 has the minimum value of criteria.
 If condition is specified, then the persons who don’t respect it are not taken into account and their rank is -1.</p>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">age</span> <span class="o">=</span> <span class="n">person</span><span class="p">(</span><span class="s1">'age'</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>  <span class="c1"># e.g [32, 34, 2, 8, 1]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">person</span><span class="o">.</span><span class="n">get_rank</span><span class="p">(</span><span class="n">household</span><span class="p">,</span> <span class="n">age</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; age = person(‘age’, period)  # e.g [32, 34, 2, 8, 1]
+&gt;&gt;&gt; person.get_rank(household, age)
+&gt;&gt;&gt; [3, 4, 0, 2, 1]</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">is_child</span> <span class="o">=</span> <span class="n">person</span><span class="o">.</span><span class="n">has_role</span><span class="p">(</span><span class="n">Household</span><span class="o">.</span><span class="n">CHILD</span><span class="p">)</span>  <span class="c1"># [False, False, True, True, True]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">person</span><span class="o">.</span><span class="n">get_rank</span><span class="p">(</span><span class="n">household</span><span class="p">,</span> <span class="o">-</span> <span class="n">age</span><span class="p">,</span> <span class="n">condition</span> <span class="o">=</span> <span class="n">is_child</span><span class="p">)</span>  <span class="c1"># Sort in reverse order so that the eldest child gets the rank 0.</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
@@ -360,11 +358,9 @@ If condition is specified, then the persons who don’t respect it are not taken
 <dt class="sig sig-object py" id="policyengine_core.populations.population.Population.has_role">
 <span class="sig-name descname"><span class="pre">has_role</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">role</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><span class="pre">Role</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="headerlink" href="#policyengine_core.populations.population.Population.has_role" title="Permalink to this definition">#</a></dt>
 <dd><p>Check if a person has a given role within its <cite>GroupEntity</cite></p>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">person</span><span class="o">.</span><span class="n">has_role</span><span class="p">(</span><span class="n">Household</span><span class="o">.</span><span class="n">CHILD</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">array</span><span class="p">([</span><span class="kc">False</span><span class="p">])</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; person.has_role(Household.CHILD)
+&gt;&gt;&gt; array([False])</p>
 </dd></dl>
 
 <dl class="py method">
@@ -387,12 +383,10 @@ If condition is specified, then the persons who don’t respect it are not taken
 <dd><p>Return <code class="docutils literal notranslate"><span class="pre">True</span></code> if <code class="docutils literal notranslate"><span class="pre">array</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code> for all members of the entity.</p>
 <p><code class="docutils literal notranslate"><span class="pre">array</span></code> must have the dimension of the number of persons in the simulation</p>
 <p>If <code class="docutils literal notranslate"><span class="pre">role</span></code> is provided, only the entity member with the given role are taken into account.</p>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">salaries</span> <span class="o">=</span> <span class="n">household</span><span class="o">.</span><span class="n">members</span><span class="p">(</span><span class="s1">'salary'</span><span class="p">,</span> <span class="s1">'2018-01'</span><span class="p">)</span>  <span class="c1"># e.g. [2000, 1500, 0, 0, 0]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">household</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">salaries</span> <span class="o">&gt;=</span> <span class="mi">1800</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">array</span><span class="p">([</span><span class="kc">False</span><span class="p">])</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; salaries = household.members(‘salary’, ‘2018-01’)  # e.g. [2000, 1500, 0, 0, 0]
+&gt;&gt;&gt; household.all(salaries &gt;= 1800)
+&gt;&gt;&gt; array([False])</p>
 </dd></dl>
 
 <dl class="py method">
@@ -401,12 +395,10 @@ If condition is specified, then the persons who don’t respect it are not taken
 <dd><p>Return <code class="docutils literal notranslate"><span class="pre">True</span></code> if <code class="docutils literal notranslate"><span class="pre">array</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code> for any members of the entity.</p>
 <p><code class="docutils literal notranslate"><span class="pre">array</span></code> must have the dimension of the number of persons in the simulation</p>
 <p>If <code class="docutils literal notranslate"><span class="pre">role</span></code> is provided, only the entity member with the given role are taken into account.</p>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">salaries</span> <span class="o">=</span> <span class="n">household</span><span class="o">.</span><span class="n">members</span><span class="p">(</span><span class="s1">'salary'</span><span class="p">,</span> <span class="s1">'2018-01'</span><span class="p">)</span>  <span class="c1"># e.g. [2000, 1500, 0, 0, 0]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">household</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">salaries</span> <span class="o">&gt;=</span> <span class="mi">1800</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">array</span><span class="p">([</span><span class="kc">True</span><span class="p">])</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; salaries = household.members(‘salary’, ‘2018-01’)  # e.g. [2000, 1500, 0, 0, 0]
+&gt;&gt;&gt; household.any(salaries &gt;= 1800)
+&gt;&gt;&gt; array([True])</p>
 </dd></dl>
 
 <dl class="py method">
@@ -425,12 +417,10 @@ If condition is specified, then the persons who don’t respect it are not taken
 <dd><p>Return the maximum value of <code class="docutils literal notranslate"><span class="pre">array</span></code> for the entity members.</p>
 <p><code class="docutils literal notranslate"><span class="pre">array</span></code> must have the dimension of the number of persons in the simulation</p>
 <p>If <code class="docutils literal notranslate"><span class="pre">role</span></code> is provided, only the entity member with the given role are taken into account.</p>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">salaries</span> <span class="o">=</span> <span class="n">household</span><span class="o">.</span><span class="n">members</span><span class="p">(</span><span class="s1">'salary'</span><span class="p">,</span> <span class="s1">'2018-01'</span><span class="p">)</span>  <span class="c1"># e.g. [2000, 1500, 0, 0, 0]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">household</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">salaries</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">array</span><span class="p">([</span><span class="mi">2000</span><span class="p">])</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; salaries = household.members(‘salary’, ‘2018-01’)  # e.g. [2000, 1500, 0, 0, 0]
+&gt;&gt;&gt; household.max(salaries)
+&gt;&gt;&gt; array([2000])</p>
 </dd></dl>
 
 <dl class="py property">
@@ -454,14 +444,12 @@ If condition is specified, then the persons who don’t respect it are not taken
 <dd><p>Return the minimum value of <code class="docutils literal notranslate"><span class="pre">array</span></code> for the entity members.</p>
 <p><code class="docutils literal notranslate"><span class="pre">array</span></code> must have the dimension of the number of persons in the simulation</p>
 <p>If <code class="docutils literal notranslate"><span class="pre">role</span></code> is provided, only the entity member with the given role are taken into account.</p>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">salaries</span> <span class="o">=</span> <span class="n">household</span><span class="o">.</span><span class="n">members</span><span class="p">(</span><span class="s1">'salary'</span><span class="p">,</span> <span class="s1">'2018-01'</span><span class="p">)</span>  <span class="c1"># e.g. [2000, 1500, 0, 0, 0]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">household</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">salaries</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">])</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">household</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">salaries</span><span class="p">,</span> <span class="n">role</span> <span class="o">=</span> <span class="n">Household</span><span class="o">.</span><span class="n">PARENT</span><span class="p">)</span>  <span class="c1"># Assuming the 1st two persons are parents</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">array</span><span class="p">([</span><span class="mi">1500</span><span class="p">])</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; salaries = household.members(‘salary’, ‘2018-01’)  # e.g. [2000, 1500, 0, 0, 0]
+&gt;&gt;&gt; household.min(salaries)
+&gt;&gt;&gt; array([0])
+&gt;&gt;&gt; household.min(salaries, role = Household.PARENT)  # Assuming the 1st two persons are parents
+&gt;&gt;&gt; array([1500])</p>
 </dd></dl>
 
 <dl class="py method">
@@ -494,12 +482,10 @@ This function only caches the map value, to see what the map is used for, see va
 <dd><p>Return the sum of <code class="docutils literal notranslate"><span class="pre">array</span></code> for the members of the entity.</p>
 <p><code class="docutils literal notranslate"><span class="pre">array</span></code> must have the dimension of the number of persons in the simulation</p>
 <p>If <code class="docutils literal notranslate"><span class="pre">role</span></code> is provided, only the entity member with the given role are taken into account.</p>
-<p>Example:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">salaries</span> <span class="o">=</span> <span class="n">household</span><span class="o">.</span><span class="n">members</span><span class="p">(</span><span class="s1">'salary'</span><span class="p">,</span> <span class="s1">'2018-01'</span><span class="p">)</span>  <span class="c1"># e.g. [2000, 1500, 0, 0, 0]</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">household</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">salaries</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">array</span><span class="p">([</span><span class="mi">3500</span><span class="p">])</span>
-</pre></div>
-</div>
+<p>Example:
+&gt;&gt;&gt; salaries = household.members(‘salary’, ‘2018-01’)  # e.g. [2000, 1500, 0, 0, 0]
+&gt;&gt;&gt; household.sum(salaries)
+&gt;&gt;&gt; array([3500])</p>
 </dd></dl>
 
 <dl class="py method">

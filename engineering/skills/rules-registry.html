@@ -258,6 +258,8 @@ uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"
 uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>guard<span class="w"> </span>--base-ref<span class="w"> </span>origin/master<span class="w">   </span><span class="c1"># everything CI checks</span>
 <span class="nv">GITHUB_BASE_REF</span><span class="o">=</span>master<span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>scripts/run_quality_guards.py<span class="w">   </span><span class="c1"># every quality guard, as CI runs them</span>
 uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>unittest<span class="w"> </span>discover<span class="w"> </span>-s<span class="w"> </span>scripts/rules/tests<span class="w"> </span>-t<span class="w"> </span>.<span class="w">   </span><span class="c1"># the tool's own tests</span>
+uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.ruff_baselines<span class="w">           </span><span class="c1"># the Ruff baselines alone; needs the pinned Ruff on PATH</span>
+uv<span class="w"> </span>run<span class="w"> </span>--no-project<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.ruff_baselines<span class="w"> </span>--write<span class="w">   </span><span class="c1"># rewrite them after fixing findings</span>
 </pre></div>
 </div>
 <p>All commands use only the standard library (Python 3.11 or later), so they run
@@ -270,7 +272,8 @@ weakened rule. When a rule has a <code class="docutils literal notranslate"><spa
 <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> in the “Rules registry” job (<code class="docutils literal notranslate"><span class="pre">rules</span></code>) of
 <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> runs each guard in its <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code> list. Today
-that is only <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code>, the registry check itself. The tool also holds
+those are <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code>, the registry check itself, and <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code>
+(<span class="xref myst">Ruff baselines</span>). The tool also holds
 the checks for file length, inline suppressions, locked installs, the uv
 version, workflow scripts and Pyright coverage; each is added to <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code>
 together with the rule that registers it.</p>
@@ -533,7 +536,9 @@ third-party tool or a CI job enforces (<code class="docutils literal notranslate
 <ul class="simple">
 <li><p><strong>Ruff:</strong> every rule family <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> selects is described by a Ruff
 lint rule, and every one applies except those listed in <code class="docutils literal notranslate"><span class="pre">ignore</span></code> and the
-registered <span class="xref myst">file-level exceptions</span>.</p></li>
+registered <span class="xref myst">file-level exceptions</span>. A whole family
+in <code class="docutils literal notranslate"><span class="pre">ignore</span></code> has a baseline of its findings; see
+<span class="xref myst">Ruff baselines</span>.</p></li>
 <li><p>Other enforcers (mypy, Pyright, Import Linter, custom guards) may start
 <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code> with a baseline file of tolerated violations. A new rule that
 starts ratcheted with a count above 0 needs a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section,
@@ -577,6 +582,55 @@ baseline is fine. Nothing enforces this today: <code class="docutils literal not
 approving review and the repository has no code-owners file, so it is a
 review practice.</p></li>
 </ul>
+</section>
+<section id="ruff-baselines">
+<h2>Ruff baselines<a class="headerlink" href="#ruff-baselines" title="Permalink to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> selects every Ruff rule (<code class="docutils literal notranslate"><span class="pre">core.quality.ruff-lint</span></code>). The rule
+families core doesn’t meet yet are in its <code class="docutils literal notranslate"><span class="pre">[tool.ruff.lint]</span> <span class="pre">ignore</span></code> list, so
+<code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">check</span> <span class="pre">.</span></code> passes, but they aren’t unchecked: each has a ratcheted rule,
+<code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-&lt;family&gt;</span></code>, whose baseline file
+<code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/&lt;prefix&gt;.txt</span></code> lists the family’s findings, one
+<code class="docutils literal notranslate"><span class="pre">&lt;path&gt;:</span> <span class="pre">&lt;code&gt;</span></code> entry per finding. The <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code> guard
+(<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.ruff_baselines</span></code>, run by <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> in
+the <code class="docutils literal notranslate"><span class="pre">rules</span></code> job) runs Ruff with every rule selected, keeps those families’
+findings and fails on:</p>
+<ul class="simple">
+<li><p>a finding the family’s file doesn’t list: fix it;</p></li>
+<li><p>a listed finding Ruff no longer reports: remove the entry;</p></li>
+<li><p>a family’s file with no findings left, or a file in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/</span></code>
+that no rule names;</p></li>
+<li><p>a finding with no rule code Ruff knows, such as <code class="docutils literal notranslate"><span class="pre">invalid-syntax</span></code> for a file
+Ruff can’t parse;</p></li>
+<li><p>an entry in <code class="docutils literal notranslate"><span class="pre">[tool.ruff.lint]</span></code>’s <code class="docutils literal notranslate"><span class="pre">ignore</span></code> or <code class="docutils literal notranslate"><span class="pre">extend-ignore</span></code> that is a whole
+family with no baseline rule, or neither one rule’s code nor a whole family
+(such as <code class="docutils literal notranslate"><span class="pre">PLR</span></code> or <code class="docutils literal notranslate"><span class="pre">D1</span></code>), or a baselined family missing from them;</p></li>
+<li><p>an ignore setting anywhere else: the deprecated top-level <code class="docutils literal notranslate"><span class="pre">[tool.ruff]</span></code>
+lists, which Ruff applies only when <code class="docutils literal notranslate"><span class="pre">[tool.ruff.lint]</span></code> doesn’t set the same
+key, or <code class="docutils literal notranslate"><span class="pre">extend-per-file-ignores</span></code>, whose patterns the registry doesn’t check;</p></li>
+<li><p>a baseline rule whose id isn’t <code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-&lt;family</span> <span class="pre">name&gt;</span></code>
+(as the registry spells them): the registry guard compares counts by id, so
+a renamed rule would start again with any count;</p></li>
+<li><p>a Ruff release other than the one <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> pins, on PATH or in a
+workflow.</p></li>
+</ul>
+<p>A family is one of Ruff’s linters as <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">linter</span></code> lists them (<code class="docutils literal notranslate"><span class="pre">D</span></code>, <code class="docutils literal notranslate"><span class="pre">ANN</span></code>,
+<code class="docutils literal notranslate"><span class="pre">PL</span></code> and so on), except pycodestyle, which is split into <code class="docutils literal notranslate"><span class="pre">E</span></code> and <code class="docutils literal notranslate"><span class="pre">W</span></code>. Ignoring
+a single rule, such as <code class="docutils literal notranslate"><span class="pre">COM812</span></code>, needs no baseline.</p>
+<p><strong>After fixing findings</strong>, run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.ruff_baselines</span> <span class="pre">--write</span></code>,
+which rewrites each existing family’s file and its registry <code class="docutils literal notranslate"><span class="pre">count</span></code> from
+Ruff’s findings, then <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code>. <code class="docutils literal notranslate"><span class="pre">--write</span></code> never adds a
+family.</p>
+<p><strong>When a family’s file is empty</strong>, remove its prefix from the ignore list, its
+rule and its file in one pull request; the check fails on an empty file.</p>
+<p><strong>Before RUF leaves the ignore list</strong>, check its <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">noqa</span></code> comments: the guard
+runs Ruff with every family enabled, so it counts a comment such as
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">noqa:</span> <span class="pre">E402</span></code> as used, but while E is still ignored <code class="docutils literal notranslate"><span class="pre">ruff</span> <span class="pre">check</span> <span class="pre">.</span></code> reports it
+as RUF100 (a <code class="docutils literal notranslate"><span class="pre">noqa</span></code> naming a rule that isn’t enabled), and so does a bare
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">noqa</span></code> that suppresses only baselined findings.</p>
+<p><strong>Raising Ruff:</strong> the baselines are counted with the pinned release, and a
+count may never grow. A pull request that raises the pin in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>,
+<code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> and the workflows fixes the findings the new release adds, then runs
+<code class="docutils literal notranslate"><span class="pre">--write</span></code>.</p>
 </section>
 <section id="file-level-exceptions">
 <h2>File-level exceptions<a class="headerlink" href="#file-level-exceptions" title="Permalink to this heading">#</a></h2>
@@ -696,6 +750,7 @@ copy the new commit here and record it.</p>
 <li><a class="reference internal" href="#tiers">Tiers</a></li>
 <li><a class="reference internal" href="#proof">Proof</a></li>
 <li><a class="reference internal" href="#baselines">Baselines</a></li>
+<li><a class="reference internal" href="#ruff-baselines">Ruff baselines</a></li>
 <li><a class="reference internal" href="#file-level-exceptions">File-level exceptions</a></li>
 <li><a class="reference internal" href="#hidden-rules">Hidden rules</a></li>
 <li><a class="reference internal" href="#the-tool-in-other-repositories">The tool in other repositories</a></li>

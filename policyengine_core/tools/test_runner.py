@@ -9,6 +9,7 @@ import textwrap
 from contextlib import contextmanager
 from typing import Dict, List
 
+import numpy as np
 import pytest
 
 from policyengine_core.enums import EnumArray
@@ -361,7 +362,19 @@ class YamlItem(pytest.Item):
         actual_value = self.simulation.calculate(variable_name, period)
 
         if entity_index is not None:
-            actual_value = actual_value[entity_index]
+            if isinstance(actual_value, EnumArray):
+                # Select one element without losing the enum type or index bounds check.
+                actual_value = actual_value[[entity_index]]
+                if np.asarray(expected_value).dtype.kind in "iuf":
+                    # Preserve encoded values in existing named expectations.
+                    np.testing.assert_array_equal(
+                        actual_value.view(np.ndarray),
+                        expected_value,
+                        err_msg=f"{variable_name}@{period}",
+                    )
+                    return
+            else:
+                actual_value = actual_value[entity_index]
         return assert_near(
             actual_value,
             expected_value,
@@ -538,8 +551,6 @@ def assert_near(
     Limit : This function cannot be used to assert near periods.
 
     """
-
-    import numpy as np
 
     if absolute_error_margin is None and relative_error_margin is None:
         absolute_error_margin = 1e-3

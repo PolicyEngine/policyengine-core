@@ -155,6 +155,43 @@ def test_yaml_float32_comparison_precision(
             item.runtest()
 
 
+@pytest.mark.parametrize("margin", ["absolute_error_margin", "relative_error_margin"])
+@pytest.mark.parametrize(
+    "actual, expected",
+    [("true", "false"), ("false", "true"), ("true", "true"), ("false", "false")],
+)
+def test_yaml_runner_boolean_assertions_ignore_numeric_margins(
+    request, tmp_path, isolated_tax_benefit_system, margin, actual, expected
+):
+    yaml_path = tmp_path / "boolean_margin.yaml"
+    yaml_path.write_text(
+        f"""
+period: 2017-01
+reforms: policyengine_core.country_template.reforms.add_dynamic_variable.add_dynamic_variable
+{margin}: 1
+input:
+  salary: 100
+  goes_to_school: {actual}
+output:
+  salary: 101
+  goes_to_school: {expected}
+""",
+        encoding="utf-8",
+    )
+    yaml_file = YamlFile.from_parent(
+        request.session,
+        path=yaml_path,
+        tax_benefit_system=isolated_tax_benefit_system,
+        options={},
+    )
+    (item,) = yaml_file.collect()
+    if actual == expected:
+        item.runtest()
+    else:
+        with pytest.raises(AssertionError, match="goes_to_school@2017-01:"):
+            item.runtest()
+
+
 def test_tax_benefit_systems_with_reform_cache():
     baseline = TaxBenefitSystem()
 

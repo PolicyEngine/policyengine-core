@@ -38,6 +38,7 @@ from policyengine_core.enums import ENUM_ARRAY_DTYPE, Enum, EnumArray
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
+    from policyengine_core.simulations.seeds import Seeds
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
@@ -514,15 +515,24 @@ def _arrays_equal(first: np.ndarray, second: np.ndarray) -> bool:
         return False
 
 
-def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
+def check_population(
+    simulation: Simulation,
+    values: CurrentLawValues | Seeds,
+    error_class: type[Exception] | None = None,
+    described_as: str = "supplied current-law values",
+) -> None:
     """Raise unless each entity's ID array equals the one in ``values``.
 
-    The same entities must be on both sides, and each pair of ID arrays must
-    be equal element by element. Raises ``CurrentLawValuesMismatchError``
-    naming the first entity that differs.
+    ``values`` is anything with ``entity_ids`` (``CurrentLawValues``, or
+    seeds). The same entities must be on both sides, and each pair of ID
+    arrays must be equal element by element. Raises ``error_class``
+    (``CurrentLawValuesMismatchError`` by default) naming the first entity
+    that differs; the message calls the values ``described_as``.
     """
     from policyengine_core.errors import CurrentLawValuesMismatchError
 
+    if error_class is None:
+        error_class = CurrentLawValuesMismatchError
     populations = simulation.populations
     supplied_ids = values.entity_ids
     entity_keys = list(populations) + [
@@ -530,14 +540,14 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
     ]
     for entity_key in entity_keys:
         if entity_key not in supplied_ids:
-            raise CurrentLawValuesMismatchError(
-                "The supplied current-law values have no ID array for the entity "
+            raise error_class(
+                f"The {described_as} have no ID array for the entity "
                 f'"{entity_key}", which this simulation has.',
                 entity=entity_key,
             )
         if entity_key not in populations:
-            raise CurrentLawValuesMismatchError(
-                "The supplied current-law values have an ID array for the entity "
+            raise error_class(
+                f"The {described_as} have an ID array for the entity "
                 f'"{entity_key}", which this simulation does not have.',
                 entity=entity_key,
             )
@@ -555,8 +565,8 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
             )
         else:
             detail = f"it has {len(ids)} IDs here and {len(expected)} in the values"
-        raise CurrentLawValuesMismatchError(
-            "The supplied current-law values were calculated for another "
+        raise error_class(
+            f"The {described_as} were calculated for another "
             f'population: the entity "{entity_key}" does not match ({detail}).',
             entity=entity_key,
         )

@@ -204,6 +204,12 @@ def _latest_input_key(period: Period, definition_period: str) -> tuple:
 
 
 if TYPE_CHECKING:
+    from policyengine_core.simulations.seeds import (
+        SeedingOutcome,
+        Seeds,
+        SeedSource,
+        _NonWritableStores,
+    )
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
@@ -234,6 +240,12 @@ _RERUNS_AFTER_INPUT_CHANGE = 10
 
 # The calculations running in this context, innermost last (``_Frame``).
 _calculation_frames: ContextVar[tuple] = ContextVar("_calculation_frames", default=())
+
+# Set while ``purge_cache_of_invalid_values`` deletes the values calculated
+# from a spiral's default, which is part of a calculation.
+_purging_after_spiral: ContextVar[bool] = ContextVar(
+    "_purging_after_spiral", default=False
+)
 
 # Only these frames try to keep work that the stale shared frame refused.
 # Context-free activity anywhere prevents that optional cache write, without
@@ -741,6 +753,29 @@ def _branch_path(
     return simulation, tuple(reversed(names))
 
 
+def _stop_seeds_for_caller_change(simulation: "Simulation", variable: str) -> None:
+    """Stop seeding when a caller changes a value of the seeded simulation.
+
+    The seeding of a simulation seeds were attached to (see
+    ``Simulation.attach_seeds``) stops when a caller sets or deletes one of
+    its values outside a calculation: the seeds were calculated from the
+    values it held. Inputs formulas set while calculating, values core
+    deletes after a spiral, and inputs set on branches (which drop the
+    values that read them) do not stop it.
+    """
+    # Read with defaults: policyengine-us's tests run core's holder methods
+    # on simulation classes of their own, without the attributes.
+    if (
+        getattr(simulation, "_seed_source", None) is not None
+        and getattr(simulation, "parent_branch", None) is None
+        and not _calculation_frames.get()
+        and not _purging_after_spiral.get()
+    ):
+        simulation._drop_seeds(  # noqa: SLF001
+            f'the inputs or stored values of "{variable}" changed'
+        )
+
+
 def _note_input_change(
     simulation: "Simulation",
     operation: str,
@@ -750,6 +785,7 @@ def _note_input_change(
     value: ArrayLike | None = None,
 ) -> None:
     """Record actual stores and deletes in each frame observing this context."""
+    _stop_seeds_for_caller_change(simulation, variable)
     frames = _calculation_frames.get()
     if not frames:
         _taint_waiting_frames(simulation)
@@ -978,6 +1014,14 @@ class Simulation:
     """Stored current-law values supplied to this simulation, ready for its
     reads (see :meth:`supply_current_law_values`)."""
 
+    _seed_source: Optional["SeedSource"] = None
+    """Seeds attached to this simulation or the one it was branched from
+    (see :meth:`attach_seeds`), with ``_seed_branch_path``, its branch path."""
+
+    _non_writable_stores: Optional["_NonWritableStores"] = None
+    """Set while ``record_for_seeds`` runs: what this simulation stores is
+    non-writable."""
+
     is_over_dataset: bool = False
     """Whether this simulation is built over a dataset."""
 
@@ -1063,6 +1107,17 @@ class Simulation:
     @tax_benefit_system.setter
     def tax_benefit_system(self, system: "TaxBenefitSystem") -> None:
         refuse_on_read_only(self, "Assigning tax_benefit_system")
+        # Replacing the system of a simulation seeds were attached to stops
+        # its seeding. A branch given another system only stores no seeds
+        # from then on (``SeedSource.uses_seeded_system``): the rest of the
+        # run keeps the system the seeds were attached with. Read with
+        # defaults: policyengine-us's tests run this body on a simulation
+        # class of their own, without the attributes.
+        if (
+            getattr(self, "_seed_source", None) is not None
+            and getattr(self, "parent_branch", None) is None
+        ):
+            self._drop_seeds("its tax-benefit system was replaced")
         self.__dict__["tax_benefit_system"] = system
         recorder = self.__dict__.get("_dependency_recorder")
         if recorder is not None:
@@ -1614,6 +1669,108 @@ class Simulation:
             reason,
         )
 
+    def attach_seeds(self, seeds: "Seeds") -> "SeedingOutcome":
+        """Store values from a baseline run's seeds instead of calculating them.
+
+        ``seeds`` come from a run without a reform over the same population
+        (see :func:`~policyengine_core.simulations.seeds.export_seeds`). Call
+        it before the simulation calculates anything or makes a branch.
+        Raises ``SeedsMismatchError``, attaching nothing, when an entity's ID
+        array, a group entity's members or their roles, or the digest of the
+        simulation's current-law parameter tree differ from the seeds'.
+        Otherwise the record and the reform decide which keys the reform
+        cannot change (``classify_keys``); when the reform is one seeds
+        cannot be used for, nothing is attached and the outcome's ``reason``
+        says why (it is logged too).
+
+        Once attached, a value of a reusable key is stored from its saved
+        array when a calculation first needs it, here and on branches
+        :meth:`get_branch` makes (not on a clone, nor on the current-law
+        copy, nor on a branch that calculates with another tax-benefit
+        system), unless that branch path was created before in this run. A
+        copy of the system holding the same ``variables`` mapping and a
+        parameter tree with the same children and change counts (which a
+        country package's ``clone`` may give each branch) is the same
+        system. A key whose
+        formula, or one it read, set an input or replaced a tax-benefit
+        system that another formula may see is calculated (see
+        ``docs/python_api/simulations.md``). A value that depends on keys
+        whose formulas made a declared current-law call is stored only once
+        each of those keys, calculated at its own branch path and period,
+        equals its saved array exactly (same dtype, NaN in the same places);
+        otherwise it is calculated. A stored seed is a calculated value,
+        never an input, and is not writable; what it read, directly or not,
+        is written into the store history first, so an input a branch sets
+        for any of those drops it, and what it read on its own branch path
+        counts as requested for ``requires_computation_after``. A caller
+        setting or deleting a value of this simulation outside a
+        calculation, a parameter update or another parameter tree,
+        replacing this simulation's tax-benefit system, and applying a
+        reform, rebuilding the population or subsampling (here, or on a
+        branch calculating with this simulation's system) stop the seeding
+        for the whole run, with a warning. A branch given another system
+        only stores no seeds from then on.
+
+        Returns a ``SeedingOutcome``: whether the seeds were used, why not,
+        and how many keys are reusable, conditional, flagged and recomputed.
+        Raises ``ReadOnlySimulationError`` on a read-only simulation, and
+        ``ValueError`` on a branch or a simulation that has calculated or
+        made a branch other than its current-law copy.
+        """
+        # Imported here: the seeds module imports the simulations package.
+        from policyengine_core.simulations.seeds import attach  # noqa: PLC0415
+
+        refuse_on_read_only(self, "attach_seeds")
+        if getattr(self, "parent_branch", None) is not None:
+            message = (
+                "This simulation is a branch; attach seeds to the simulation it "
+                "was branched from, before it makes branches."
+            )
+            raise ValueError(message)
+        # The current-law copy never takes seeds (a country package may make
+        # it while building the simulation, as policyengine-us does).
+        current_law_copy = self._current_law_source().simulation
+        if (
+            self._calculations_started
+            or any(branch is not current_law_copy for branch in self.branches.values())
+            or self._holds_calculated_values()
+        ):
+            message = (
+                "Seeds must be attached before the simulation calculates anything "
+                "or makes a branch, and this simulation has."
+            )
+            raise ValueError(message)
+        return attach(self, seeds)
+
+    def _holds_calculated_values(self) -> bool:
+        """Whether this simulation stores a value that is not an input.
+
+        Only values stored under its own branch name count.
+        """
+        if getattr(self, "_fast_cache", None):
+            return True
+        for population in self.populations.values():
+            for holder in population._holders.values():  # noqa: SLF001
+                for branch_name, stored_period in holder.get_known_branch_periods():
+                    if branch_name == self.branch_name and not holder._is_input(  # noqa: SLF001
+                        stored_period, branch_name
+                    ):
+                        return True
+        return False
+
+    def _drop_seeds(self, reason: str) -> None:
+        """Stop storing values from attached seeds in the whole seeded run, and log why.
+
+        The seeded run is the simulation the seeds were attached to and its
+        branches. A branch with a tax-benefit system of its own (one that is
+        not the seeded system or a copy sharing its tree and variables; see
+        ``SeedSource.uses_seeded_system``) stores none, and a change to it
+        stops nothing.
+        """
+        source = self.__dict__.get("_seed_source")
+        if source is not None and source.uses_seeded_system(self):
+            source.stop(reason)
+
     def _declared_current_law_variable(self, variable_name: str, call: str) -> Variable:
         """``variable_name`` in the current-law system, if it declares reads.
 
@@ -1729,8 +1886,12 @@ class Simulation:
         if self.read_only:
             self.branches["baseline"] = branch
         branch.__dict__["_current_law"] = _CurrentLawSource(branch, compares=False)
-        # The copy is current law: values supplied for its reads are not its.
+        # The copy is current law: values supplied for its reads are not its,
+        # nor are seeds (it calculates what the baseline run calculated, from
+        # inputs that can differ).
         branch.__dict__["_supplied_current_law"] = None
+        branch.__dict__["_seed_source"] = None
+        branch.__dict__.pop("_seed_branch_path", None)
         branch.trace = self.trace
         branch.tracer = self.tracer
         branch.tax_benefit_system = system
@@ -1783,6 +1944,10 @@ class Simulation:
 
     def apply_reform(self, reform: tuple | Reform):
         refuse_on_read_only(self, "apply_reform")
+        # Read with a default: policyengine-us's tests run this body on a
+        # simulation class of their own, without the attribute.
+        if getattr(self, "_seed_source", None) is not None:
+            self._drop_seeds("a reform was applied")
         if isinstance(reform, tuple):
             for subreform in reform:
                 self.apply_reform(subreform)
@@ -1940,6 +2105,8 @@ class Simulation:
         # Values supplied for the population being replaced do not describe
         # the new one.
         self._drop_supplied_current_law("the simulation's population was rebuilt")
+        if getattr(self, "_seed_source", None) is not None:
+            self._drop_seeds("the simulation's population was rebuilt")
         self.populations = populations
         self.link_to_entities_instances()
         self.create_shortcuts()
@@ -2642,6 +2809,17 @@ class Simulation:
             if cached_array is not None:
                 return cached_array
 
+        # Read with a default: policyengine-us's tests run this body on a
+        # simulation class of their own, without the attribute.
+        seed_source = getattr(self, "_seed_source", None)
+        if seed_source is not None:
+            # A value attached seeds hold (see ``attach_seeds``).
+            seeded_array = seed_source.look_up(
+                self, holder, variable_name, period, input_state
+            )
+            if seeded_array is not None:
+                return seeded_array
+
         # Check if cache can be used, if available, check if path exists
         is_cache_available = self.check_macro_cache(variable_name, str(period))
         if is_cache_available:
@@ -2691,6 +2869,7 @@ class Simulation:
                 required_is_known_periods = required_holder.get_known_periods()
             # A branch input may have dropped the prerequisite's values; it
             # was still requested.
+            # A seed's reads count as requested (see ``attach_seeds``).
             required_was_requested = (
                 variable.requires_computation_after in self._get_requested_variables()
             )
@@ -3107,18 +3286,22 @@ class Simulation:
         invalidated_caches = getattr(self, "invalidated_caches", None)
         if invalidated_caches is None:
             return
-        for _name, _period in invalidated_caches:
-            holder = self.get_holder(_name)
-            # Part of a calculation, so a read-only simulation runs it too,
-            # through the holder's method that does not refuse. A holder that
-            # is not core's (a test's stand-in, say) may only have the public
-            # one.
-            delete_arrays = getattr(holder, "_delete_arrays", None)
-            if delete_arrays is None:
-                delete_arrays = holder.delete_arrays
-            delete_arrays(_period)
-            if _fast_cache is not None:
-                _fast_cache.pop((_name, _period), None)
+        token = _purging_after_spiral.set(True)
+        try:
+            for _name, _period in invalidated_caches:
+                holder = self.get_holder(_name)
+                # Part of a calculation, so a read-only simulation runs it
+                # too, through the holder's method that does not refuse. A
+                # holder that is not core's (a test's stand-in, say) may only
+                # have the public one.
+                delete_arrays = getattr(holder, "_delete_arrays", None)
+                if delete_arrays is None:
+                    delete_arrays = holder.delete_arrays
+                delete_arrays(_period)
+                if _fast_cache is not None:
+                    _fast_cache.pop((_name, _period), None)
+        finally:
+            _purging_after_spiral.reset(token)
         self.invalidated_caches = set()
 
     @_opens_recording_frame(own_key=False)
@@ -4023,6 +4206,10 @@ class Simulation:
                 # figures under the same branch name. ``get_branch`` passes
                 # them on to a branch, under the branch's name.
                 "_calculation_counts",
+                # A clone takes no seeds, and stores as any simulation does.
+                "_seed_source",
+                "_seed_branch_path",
+                "_non_writable_stores",
                 # Nor recorded: ``get_branch`` gives a branch the recorder.
                 "_dependency_recorder",
             ):
@@ -4270,6 +4457,14 @@ class Simulation:
         counts = getattr(self, "_calculation_counts", None)
         if counts is not None:
             branch.__dict__["_calculation_counts"] = counts
+        # Read with defaults: policyengine-us's tests run this body on a
+        # simulation class of their own, without the attributes.
+        seed_source = getattr(self, "_seed_source", None)
+        if seed_source is not None:
+            seed_source.branch_created(self, branch, name)
+        non_writable_stores = getattr(self, "_non_writable_stores", None)
+        if non_writable_stores is not None:
+            non_writable_stores.add(branch)
         return branch
 
     @contextmanager
@@ -5174,6 +5369,8 @@ class Simulation:
         # Supplied current-law values were saved for the whole population and
         # no longer match its IDs.
         self._drop_supplied_current_law("the simulation was subsampled")
+        if getattr(self, "_seed_source", None) is not None:
+            self._drop_seeds("the simulation was subsampled")
         # Rebuilding replaces storage, its input record, and store history.
         self.dataset = Dataset.from_dataframe(df, self.dataset.time_period)
         self._store_history = StoreHistory()

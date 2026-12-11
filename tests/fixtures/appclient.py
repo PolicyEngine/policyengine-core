@@ -27,7 +27,6 @@ def test_client(tax_benefit_system):
             flask_app = app.create_app(tax_benefit_system)
 
     """
-
     # Create the test API client
     flask_app = app.create_app(tax_benefit_system)
     return flask_app.test_client()

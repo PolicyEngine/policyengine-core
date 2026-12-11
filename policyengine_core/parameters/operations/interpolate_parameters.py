@@ -20,6 +20,7 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
 
     Returns:
         ParameterNode: The same root, with interpolation applied to descendants.
+
     """
     for parameter in root.get_descendants():
         if isinstance(parameter, Parameter):

@@ -14,7 +14,7 @@ args = parser.parse_args()
 book_folder = Path(args.book_path)
 
 for html_file in book_folder.glob("**/*.html"):
-    with open(html_file, "r", encoding="utf-8") as f:
+    with open(html_file, encoding="utf-8") as f:
         html = f.read()
 
     # Add the script tag to the start of the <head> tag.

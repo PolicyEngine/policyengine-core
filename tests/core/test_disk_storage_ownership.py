@@ -289,7 +289,8 @@ def test_a_live_branch_adds_at_most_one_file_per_key():
 
 def test_derivative_of_a_carried_over_input_leaves_it():
     """A year input carried over to later years is not perturbed by
-    ``derivative`` (from the carry-over-order review's repro)."""
+    ``derivative`` (from the carry-over-order review's repro).
+    """
 
     class carried(Variable):
         value_type = float

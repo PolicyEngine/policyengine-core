@@ -26,9 +26,7 @@ if TYPE_CHECKING:
 
 
 class Holder:
-    """
-    A holder keeps tracks of a variable values after they have been calculated, or set as an input.
-    """
+    """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
 
     _user_input_storage: dict[tuple[str, str], tuple[Period, frozenset[str]]]
 
@@ -58,7 +56,8 @@ class Holder:
 
     def _make_read_only(self) -> None:
         """Make every array this holder stores non-writable, now and from
-        here on (see ``Simulation.make_read_only``)."""
+        here on (see ``Simulation.make_read_only``).
+        """
         self._memory_storage.make_read_only()
         if self._disk_storage is not None:
             self._disk_storage.make_read_only()
@@ -85,8 +84,7 @@ class Holder:
         self.variable = variable
 
     def clone(self, population: "Population", share_arrays: bool = False) -> "Holder":
-        """
-        Copy the holder just enough to be able to run a new simulation without modifying the original simulation.
+        """Copy the holder just enough to be able to run a new simulation without modifying the original simulation.
 
         With ``share_arrays``, the new holder's in-memory storage shares
         this holder's arrays and copies each one when it is first read,
@@ -155,8 +153,7 @@ class Holder:
     def delete_arrays(
         self, period: Period = None, branch_name: str = "default"
     ) -> None:
-        """
-        If ``period`` is ``None``, remove all known values of the variable.
+        """If ``period`` is ``None``, remove all known values of the variable.
 
         If ``period`` is not ``None``, only remove all values for any period included in period (e.g. if period is "2017", values for "2017-01", "2017-07", etc. would be removed)
 
@@ -196,7 +193,7 @@ class Holder:
         if user_input_keys:
             self._forget_deleted_inputs(user_input_keys, stored_before)
 
-    def _stored_keys(self) -> Tuple[set, set]:
+    def _stored_keys(self) -> tuple[set, set]:
         """The keys memory and disk storage hold values under."""
         return (
             set(self._memory_storage._arrays),
@@ -204,7 +201,7 @@ class Holder:
         )
 
     def _forget_deleted_inputs(
-        self, user_input_keys: set, stored_before: Tuple[set, set]
+        self, user_input_keys: set, stored_before: tuple[set, set]
     ) -> None:
         """Drop the simulation's record of the inputs ``delete_arrays`` deleted.
 
@@ -318,7 +315,7 @@ class Holder:
         recorded[slot] = (period, locations)
 
     def _stores_user_input(
-        self, period: Period, branch_name: str, storage_name: Optional[str] = None
+        self, period: Period, branch_name: str, storage_name: str | None = None
     ) -> bool:
         """Whether an actual input survives in either tier, without reading it.
 
@@ -366,7 +363,7 @@ class Holder:
             return Period((unit, start, size))
         return period
 
-    def _drop_computed(self, since: Optional[int] = None) -> int:
+    def _drop_computed(self, since: int | None = None) -> int:
         """Delete every stored value that is not an input, and return how many.
 
         With ``since``, only values stored with that sequence number or a
@@ -415,7 +412,7 @@ class Holder:
             dropped += self._disk_storage.drop_computed(since=since)
         return dropped
 
-    def _record_inputs(self, since: Optional[int] = None) -> None:
+    def _record_inputs(self, since: int | None = None) -> None:
         """Record in the simulation's history each input stored at ``since`` or later."""
         for storage in (self._memory_storage, self._disk_storage):
             if storage is not None:
@@ -424,7 +421,8 @@ class Holder:
 
     def _is_input(self, period: Period, branch_name: str = "default") -> bool:
         """Whether a value is stored for ``period`` under ``branch_name``
-        itself, as the supplied input that ``get_array`` reads."""
+        itself, as the supplied input that ``get_array`` reads.
+        """
         from .helpers import _is_input
 
         for storage_name, storage in (
@@ -464,7 +462,7 @@ class Holder:
 
     def _stored_sequence_number(
         self, period: Period, branch_name: str = "default"
-    ) -> Optional[int]:
+    ) -> int | None:
         """The sequence number of the value stored for ``period`` on ``branch_name``."""
         if self.variable.definition_period == periods.ETERNITY:
             period = periods.period(periods.ETERNITY)
@@ -476,7 +474,8 @@ class Holder:
 
     def _mark_derived_except(self, kept) -> None:
         """Mark every stored value derived except those stored for the
-        ``(branch_name, period)`` pairs in ``kept``."""
+        ``(branch_name, period)`` pairs in ``kept``.
+        """
         memory_keys, disk_keys = set(), set()
         for branch_name, period in kept:
             if self.variable.definition_period == periods.ETERNITY:
@@ -503,8 +502,7 @@ class Holder:
         return value
 
     def get_array(self, period: Period, branch_name: str = "default") -> ArrayLike:
-        """
-        Get the value of the variable for the given period.
+        """Get the value of the variable for the given period.
 
         If the value is not known, return ``None``.
         """
@@ -543,8 +541,7 @@ class Holder:
                 return default_value
 
     def get_memory_usage(self) -> dict:
-        """
-        Get data about the memory the holder's values keep in use.
+        """Get data about the memory the holder's values keep in use.
 
         ``total_nb_bytes`` counts each block of memory once: an array stored
         for several periods, the whole array a view was made from, and each
@@ -564,7 +561,6 @@ class Holder:
         :rtype: dict
 
         Example:
-
         >>> holder.get_memory_usage()
         >>> {
         >>>    'nb_arrays': 12,  # The holder contains the variable values for 12 different periods
@@ -577,6 +573,7 @@ class Holder:
         >>>    'nb_requests': 24  # The variable has been computed 24 times
         >>>    'nb_requests_by_array': 2  # Each array stored has been on average requested twice
         >>>    }
+
         """
         counter = _ByteCounter()
         usage = self._memory_usage(counter)
@@ -593,7 +590,8 @@ class Holder:
         with ``counter``: memory it counted before is reported in
         ``shared_nb_bytes`` (see :meth:`InMemoryStorage._memory_usage`).
         ``fast_cache_nb_bytes`` starts at zero; the caller adds the fast
-        cache's arrays."""
+        cache's arrays.
+        """
         usage = dict(
             nb_cells_by_array=self.population.count,
             dtype=self.variable.dtype,
@@ -617,9 +615,8 @@ class Holder:
 
         return usage
 
-    def get_known_periods(self, branch_name: str = None) -> List[Period]:
-        """
-        Get the list of periods the variable value is known for.
+    def get_known_periods(self, branch_name: str = None) -> list[Period]:
+        """Get the list of periods the variable value is known for.
 
         With ``branch_name``, list each period ``get_array(period,
         branch_name)`` reads a stored value for, once: those stored under
@@ -637,27 +634,19 @@ class Holder:
                 )
             )
         return list(self._memory_storage.get_known_periods()) + list(
-            (self._disk_storage.get_known_periods() if self._disk_storage else [])
+            self._disk_storage.get_known_periods() if self._disk_storage else []
         )
 
-    def get_known_branch_periods(self) -> List[Tuple[str, Period]]:
-        """
-        Get the list of periods the variable value is known for.
-        """
-
+    def get_known_branch_periods(self) -> list[tuple[str, Period]]:
+        """Get the list of periods the variable value is known for."""
         return list(self._memory_storage.get_known_branch_periods()) + list(
-            (
-                self._disk_storage.get_known_branch_periods()
-                if self._disk_storage
-                else []
-            )
+            self._disk_storage.get_known_branch_periods() if self._disk_storage else []
         )
 
     def set_input(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
     ) -> None:
-        """
-        Set a variable's value (``array``) for a given period (``period``)
+        """Set a variable's value (``array``) for a given period (``period``)
 
         :param array: the input value for the variable
         :param period: the period at which the value is setted
@@ -698,9 +687,7 @@ class Holder:
                 error_message,
             )
         if self.variable.is_neutralized:
-            warning_message = "You cannot set a value for the variable {}, as it has been neutralized. The value you provided ({}) will be ignored.".format(
-                self.variable.name, array
-            )
+            warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
             return warnings.warn(warning_message, Warning)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
@@ -773,9 +760,7 @@ class Holder:
             return
         if contains_nan:
             raise ValueError(
-                'Unable to set value for variable "{}", as the input contains NaN values.'.format(
-                    self.variable.name,
-                )
+                f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
             )
 
     def _to_array(self, value: Any, validate_nan: bool = False) -> ArrayLike:
@@ -786,13 +771,7 @@ class Holder:
             value = value.reshape(1)
         if len(value) != self.population.count:
             raise ValueError(
-                'Unable to set value "{}" for variable "{}", as its length is {} while there are {} {} in the simulation.'.format(
-                    value,
-                    self.variable.name,
-                    len(value),
-                    self.population.count,
-                    self.population.entity.plural,
-                )
+                f'Unable to set value "{value}" for variable "{self.variable.name}", as its length is {len(value)} while there are {self.population.count} {self.population.entity.plural} in the simulation.'
             )
         if validate_nan:
             self._raise_if_input_contains_nan(value)
@@ -806,12 +785,7 @@ class Holder:
                 value = value.astype(self.variable.dtype)
             except ValueError:
                 raise ValueError(
-                    'Unable to set value "{}" for variable "{}", as the variable dtype "{}" does not match the value dtype "{}".'.format(
-                        value,
-                        self.variable.name,
-                        self.variable.dtype,
-                        value.dtype,
-                    )
+                    f'Unable to set value "{value}" for variable "{self.variable.name}", as the variable dtype "{self.variable.dtype}" does not match the value dtype "{value.dtype}".'
                 )
         if validate_nan:
             self._raise_if_input_contains_nan(value)
@@ -824,8 +798,8 @@ class Holder:
         branch_name: str = "default",
         validate_nan: bool = False,
         derived: bool = False,
-        is_input: Optional[bool] = None,
-        sequence_number: Optional[int] = None,
+        is_input: bool | None = None,
+        sequence_number: int | None = None,
     ) -> None:
         simulation = getattr(self, "simulation", None)
         user_input_contexts = (
@@ -959,23 +933,22 @@ class Holder:
         )
 
     def default_array(self) -> ArrayLike:
-        """
-        Return a new array of the appropriate length for the entity, filled with the variable default values.
-        """
-
+        """Return a new array of the appropriate length for the entity, filled with the variable default values."""
         return self.variable.default_array(self.population.count)
 
     def _stores(self, period: Period, branch_name: str) -> bool:
         """Whether a value is stored for ``period`` under ``branch_name``,
-        without reading or copying it."""
+        without reading or copying it.
+        """
         return self._memory_storage.has(period, branch_name) or (
             self._disk_storage is not None
             and self._disk_storage.has(period, branch_name)
         )
 
-    def _readable_branches(self, branch_name: str = "default") -> List[str]:
+    def _readable_branches(self, branch_name: str = "default") -> list[str]:
         """``get_array``'s lookup order: the branch, its ``parent_branch``
-        ancestors, then ``default``."""
+        ancestors, then ``default``.
+        """
         names = [branch_name]
         if branch_name != "default":
             parent = (
@@ -991,7 +964,8 @@ class Holder:
 
     def _branch_storing(self, period: Period, branch_name: str = "default") -> str:
         """The branch whose stored value ``get_array(period, branch_name)``
-        reads, or ``None`` if none stores one."""
+        reads, or ``None`` if none stores one.
+        """
         for name in self._readable_branches(branch_name):
             if self._stores(period, name):
                 return name
@@ -1012,7 +986,7 @@ class Holder:
             return self._memory_storage.is_derived(period, storing)
         return self._disk_storage.is_derived(period, storing)
 
-    def get_input_periods(self, branch_name: str = "default") -> List[Period]:
+    def get_input_periods(self, branch_name: str = "default") -> list[Period]:
         """The periods for which the value ``get_array(period, branch_name)``
         reads is an input rather than a value the simulation calculated (see
         ``put_in_cache``). Periods stored only under branches this one cannot

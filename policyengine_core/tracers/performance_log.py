@@ -9,7 +9,7 @@ import typing
 from .. import tracers
 
 if typing.TYPE_CHECKING:
-    Trace = typing.Dict[str, dict]
+    Trace = dict[str, dict]
 
 
 class PerformanceLog:
@@ -70,7 +70,7 @@ class PerformanceLog:
     def aggregate_calculation_times(
         self,
         flat_trace: Trace,
-    ) -> typing.Dict[typing.Tuple[str, str], dict]:
+    ) -> dict[tuple[str, str], dict]:
         """Add up the calculations of each variable in each branch.
 
         ``flat_trace`` is this log's tracer's flat trace
@@ -144,7 +144,7 @@ class PerformanceLog:
                 ),
             }
 
-        totals: typing.Dict[typing.Tuple[str, str], dict] = {}
+        totals: dict[tuple[str, str], dict] = {}
 
         for key, calculation in flat_trace.items():
             node = kept_nodes[key]
@@ -183,7 +183,7 @@ class PerformanceLog:
             "children": children,
         }
 
-    def _write_csv(self, path: str, rows: typing.List[dict]) -> None:
+    def _write_csv(self, path: str, rows: list[dict]) -> None:
         fieldnames = list(rows[0].keys())
 
         with open(path, "w") as csv_file:

@@ -87,20 +87,20 @@ class StoreHistory:
     """
 
     def __init__(self):
-        self._first_stored: Dict[str, Dict[Period, int]] = {}
-        self._first_derived: Dict[str, int] = {}
+        self._first_stored: dict[str, dict[Period, int]] = {}
+        self._first_derived: dict[str, int] = {}
         # Values numbered from here on may have been calculated from anything.
-        self._unknown_sources_since: Optional[int] = None
+        self._unknown_sources_since: int | None = None
         # Every change to the records since this history was created or last
         # pruned, in order, so a merge takes in only what changed since it
         # last read this history (``period`` is None for a derived record,
         # and ``variable_name`` too for an unknown-sources record).
-        self._journal: List[Tuple[Optional[str], Optional[Period], int]] = []
+        self._journal: list[tuple[str | None, Period | None, int]] = []
         self._generation = 0  # changes when a prune empties the journal
         # For each history merged into this one, the generation and journal
         # length read last. Keyed weakly: an entry goes with the history it
         # describes (a formula's temporary branch, say).
-        self._merged: "weakref.WeakKeyDictionary[StoreHistory, Tuple[int, int]]" = (
+        self._merged: weakref.WeakKeyDictionary[StoreHistory, tuple[int, int]] = (
             weakref.WeakKeyDictionary()
         )
 
@@ -188,7 +188,7 @@ class StoreHistory:
                 self.record_store(variable_name, period, sequence_number)
         self._merged[other] = (generation, end)
 
-    def prune(self, since: Optional[int] = None) -> None:
+    def prune(self, since: int | None = None) -> None:
         """Forget the records numbered ``since`` or later (all, without ``since``).
 
         Called after the simulation drops every value it holds, other than
@@ -222,7 +222,7 @@ class StoreHistory:
         # Merging a history again must restore what was forgotten here.
         self._merged = weakref.WeakKeyDictionary()
 
-    def earliest_dependency(self, variable_name: str, period: Period) -> Optional[int]:
+    def earliest_dependency(self, variable_name: str, period: Period) -> int | None:
         """The first sequence number from which a value may depend on ``variable_name`` at ``period``.
 
         This is the earliest recorded store of the variable for any period

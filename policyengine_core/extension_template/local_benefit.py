@@ -1,5 +1,4 @@
-"""
-This file defines an additional variable for the modelled legislation.
+"""This file defines an additional variable for the modelled legislation.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -21,8 +20,7 @@ class local_town_child_allowance(Variable):
     label = "Local benefit: a fixed amount by child each month"
 
     def formula(famille, period, parameters):
-        """
-        Local benefit.
+        """Local benefit.
 
         Extensions can only add variables and parameters to the tax and benefit
         system: they cannot modify or neutralize existing ones.

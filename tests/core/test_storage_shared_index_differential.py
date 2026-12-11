@@ -34,7 +34,8 @@ from policyengine_core.data_storage.in_memory_storage import (
 
 class _EagerIndexStorage:
     """The storage with an empty set of shared keys and an empty set of
-    derived keys in every instance."""
+    derived keys in every instance.
+    """
 
     def __init__(self, is_eternal):
         self._arrays = {}

@@ -17,8 +17,9 @@ from .simulation_builder import SimulationBuilder
 
 # individual_sim imports reforms, which imports parameters, and parameters'
 # Parameter imports commons, whose formulas import parameters back. Importing
-# simulation first loads commons before parameters, so this import must stay
-# after it; the split stops import sorting from moving it first.
+# simulation first loads commons before parameters, so the individual_sim
+# import must stay after it; the split stops import sorting from moving the
+# imports below it above the ones before it.
 # isort: split
 from policyengine_core.tracers.dependency_recorder import order_only_check
 

@@ -453,13 +453,13 @@ def index_(
         return np.ones(where.shape) * fill
 
     if isinstance(indices, list):
-        result = np.empty_like(indices[0], dtype=float, subok=False)
+        result = np.empty_like(indices[0], dtype=float)
         intermediate_result = into
         for i in range(len(indices)):
             intermediate_result = intermediate_result[indices[i][where]]
         result[where] = intermediate_result
     else:
-        result = np.empty_like(indices, dtype=float, subok=False)
+        result = np.empty_like(indices, dtype=float)
         result[where] = into[indices[where]]
     result[~where] = fill
     return result

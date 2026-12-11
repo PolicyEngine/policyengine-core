@@ -29,3 +29,19 @@ def test_index_preserves_fractions(sequential):
     )
 
     np.testing.assert_array_equal(result, [0.0525, 0.25])
+
+
+@pytest.mark.parametrize("sequential", [False, True], ids=["single", "sequential"])
+def test_index_preserves_a_masked_lookup(sequential):
+    from policyengine_core.model_api import index_
+
+    index = np.ma.array([0, 9])
+    result = index_(
+        into=np.ma.array([7.0], mask=[True]),
+        indices=[index, np.array([0, 9])] if sequential else index,
+        where=np.array([True, False]),
+        fill=2.5,
+    )
+
+    np.testing.assert_array_equal(np.ma.getmaskarray(result), [True, False])
+    assert result[1] == 2.5

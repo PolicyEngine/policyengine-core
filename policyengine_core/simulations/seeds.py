@@ -22,6 +22,10 @@ into the simulation's store history first, so an input a branch sets later
 drops it as it would drop a value calculated there.
 """
 
+# Seeding works inside core's simulations, holders and storages, whose private
+# members it reads and calls as core's own simulation code does.
+# ruff: noqa: SLF001
+
 from __future__ import annotations
 
 import contextlib
@@ -35,17 +39,7 @@ import weakref
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
-    Dict,
-    FrozenSet,
-    Iterable,
-    Iterator,
-    List,
-    Mapping,
     NamedTuple,
-    Optional,
-    Set,
-    Tuple,
-    Union,
 )
 
 import h5py
@@ -57,8 +51,8 @@ from policyengine_core.data_storage.store_history import (
     next_sequence_number,
 )
 from policyengine_core.enums import ENUM_ARRAY_DTYPE, Enum, EnumArray
-from policyengine_core import periods
-from policyengine_core.periods import Period
+from policyengine_core.errors import SeedsMismatchError
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.simulations.current_law_values import (
     MANIFEST_ATTRIBUTE,
     STRING_DTYPE_LABEL,
@@ -68,7 +62,6 @@ from policyengine_core.simulations.current_law_values import (
     _enum_member_names,
     check_population,
 )
-from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.simulations.dependency_record import (
     DERIVED,
     NO_VALUE,
@@ -82,10 +75,16 @@ from policyengine_core.simulations.reform_matching import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator, Mapping
+
     from policyengine_core.holders import Holder
+    from policyengine_core.periods import Period
+    from policyengine_core.populations.group_population import GroupPopulation
     from policyengine_core.simulations.reform_matching import KeyClassification
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.tracers.dependency_recorder import DependencyRecorder
+    from policyengine_core.variables import Variable
 
 LOGGER = logging.getLogger(__name__)
 """Logs what happens to seeds: attached, refused, or dropped."""
@@ -99,8 +98,11 @@ FORMAT_VERSION = 1
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Membership:
-    """A group entity's membership: for each person, the position of their
-    group (``members_entity_id``) and their role's key."""
+    """A group entity's membership.
+
+    For each person, the position of their group (``members_entity_id``) and
+    their role's key.
+    """
 
     group_index: np.ndarray
     roles: np.ndarray
@@ -120,7 +122,7 @@ class SeedingOutcome:
     """
 
     used: bool
-    reason: Optional[str]
+    reason: str | None
     reusable: int = 0
     conditional: int = 0
     flagged: int = 0
@@ -135,43 +137,44 @@ def _read_only_copy(array: np.ndarray) -> np.ndarray:
     return array
 
 
-def _check_storable(array, name: str) -> np.ndarray:
+def _check_storable(array: np.ndarray, name: str) -> np.ndarray:
     """``array`` as a plain one-dimensional array, or ``TypeError``."""
     if isinstance(array, np.ma.MaskedArray):
-        raise TypeError(
-            f"The array for {name} is a masked array; seeds hold plain arrays."
-        )
+        message = f"The array for {name} is a masked array; seeds hold plain arrays."
+        raise TypeError(message)
     if not isinstance(array, np.ndarray):
-        raise TypeError(
-            f"The value for {name} is a {type(array).__name__}, not an array."
-        )
+        message = f"The value for {name} is a {type(array).__name__}, not an array."
+        raise TypeError(message)
     array = np.asarray(array)
     if array.ndim != 1:
-        raise TypeError(f"The array for {name} has {array.ndim} dimensions, not one.")
+        message = f"The array for {name} has {array.ndim} dimensions, not one."
+        raise TypeError(message)
     kind = array.dtype.kind
     if kind == "O":
         if not all(isinstance(value, str) for value in array):
-            raise TypeError(
+            message = (
                 f"The array for {name} holds objects that are not strings; seeds "
                 "hold numbers, booleans, dates, strings and Enum values."
             )
+            raise TypeError(message)
         # HDF5's variable-length strings end at a NUL character.
         if any("\x00" in value for value in array):
-            raise TypeError(
+            message = (
                 f"The array for {name} holds strings with a NUL character, which "
                 "a seeds file cannot hold."
             )
+            raise TypeError(message)
     elif kind not in "biufMmUS":
-        raise TypeError(
+        message = (
             f"The array for {name} has dtype {array.dtype}; seeds hold numbers, "
             "booleans, dates, strings and Enum values."
         )
+        raise TypeError(message)
     return array
 
 
 class Seeds:
-    """The values a simulation run without a reform calculated, with what
-    each read.
+    """The values a simulation run without a reform calculated, with what each read.
 
     ``arrays`` maps each :class:`DependencyKey` (branch path, variable,
     period) to its value; an Enum value is held as its positions, with the
@@ -184,41 +187,44 @@ class Seeds:
     Every array is non-writable (an array given writable is copied).
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917
         self,
         arrays: Mapping[DependencyKey, np.ndarray],
         record: DependencyRecord,
         entity_ids: Mapping[str, np.ndarray],
         memberships: Mapping[str, Membership],
         parameter_tree_digest: str,
-        enum_members: Optional[Mapping[str, Iterable[str]]] = None,
+        enum_members: Mapping[str, Iterable[str]] | None = None,
         input_keys: Iterable[DependencyKey] = (),
-        source_run_id: Optional[str] = None,
-        policyengine_core_version: Optional[str] = None,
-    ):
+        source_run_id: str | None = None,
+        policyengine_core_version: str | None = None,
+    ) -> None:
+        """Hold the seeds, keeping every array non-writable."""
         names = {
             variable: tuple(members)
             for variable, members in (enum_members or {}).items()
         }
         stored = {}
-        for key, array in arrays.items():
+        for key, given_array in arrays.items():
+            array = given_array
             if isinstance(array, EnumArray):
                 members = _enum_member_names(array.possible_values)
                 if names.setdefault(key.variable, members) != members:
-                    raise ValueError(
+                    message = (
                         f'The Enum values of "{key.variable}" name different members '
                         "in different keys."
                     )
+                    raise ValueError(message)
                 array = array.view(np.ndarray)
             array = _check_storable(array, f'"{key.variable}" at {key.period}')
             stored[key] = _read_only_copy(array)
-        self.arrays: Dict[DependencyKey, np.ndarray] = stored
+        self.arrays: dict[DependencyKey, np.ndarray] = stored
         self.record = record
-        self.entity_ids: Dict[str, np.ndarray] = {
+        self.entity_ids: dict[str, np.ndarray] = {
             entity: _read_only_copy(np.asarray(ids))
             for entity, ids in entity_ids.items()
         }
-        self.memberships: Dict[str, Membership] = {
+        self.memberships: dict[str, Membership] = {
             entity: Membership(
                 _read_only_copy(np.asarray(membership.group_index)),
                 _read_only_copy(np.asarray(membership.roles, dtype=object)),
@@ -226,8 +232,8 @@ class Seeds:
             for entity, membership in memberships.items()
         }
         self.parameter_tree_digest = parameter_tree_digest
-        self.enum_members: Dict[str, Tuple[str, ...]] = names
-        self.input_keys: FrozenSet[DependencyKey] = frozenset(input_keys)
+        self.enum_members: dict[str, tuple[str, ...]] = names
+        self.input_keys: frozenset[DependencyKey] = frozenset(input_keys)
         self.source_run_id = source_run_id
         self.policyengine_core_version = (
             _core_version()
@@ -236,7 +242,7 @@ class Seeds:
         )
 
     def __setstate__(self, state: dict) -> None:
-        # Unpickled and deep-copied arrays come back writable.
+        """Restore the seeds; unpickled and deep-copied arrays come back writable."""
         self.__dict__.update(state)
         for array in self._all_arrays():
             array.flags.writeable = False
@@ -248,7 +254,7 @@ class Seeds:
             yield membership.group_index
             yield membership.roles
 
-    def save(self, path: Union[str, os.PathLike]) -> None:
+    def save(self, path: str | os.PathLike) -> None:
         """Write the seeds to one HDF5 file at ``path``.
 
         The arrays of each dtype are concatenated into one dataset under
@@ -265,19 +271,21 @@ class Seeds:
         try:
             with h5py.File(temporary_path, "w") as file:
                 file.attrs[MANIFEST_ATTRIBUTE] = json.dumps(
-                    self._write_datasets(file), sort_keys=True
+                    self._write_datasets(file),
+                    sort_keys=True,
                 )
-            os.replace(temporary_path, path)
+            temporary_path.replace(path)
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()
 
     def _write_datasets(self, file: h5py.File) -> dict:
-        chunks: Dict[str, List[np.ndarray]] = {}
-        sizes: Dict[str, int] = {}
+        chunks: dict[str, list[np.ndarray]] = {}
+        sizes: dict[str, int] = {}
         entries = []
         for key, array in sorted(
-            self.arrays.items(), key=lambda item: _key_order(item[0])
+            self.arrays.items(),
+            key=lambda item: _key_order(item[0]),
         ):
             stored, label = _storage_form(array)
             offset = sizes.get(label, 0)
@@ -292,7 +300,7 @@ class Seeds:
                     "offset": offset,
                     "length": len(stored),
                     "input": key in self.input_keys,
-                }
+                },
             )
         datasets = []
         for index, (label, parts) in enumerate(sorted(chunks.items())):
@@ -305,7 +313,7 @@ class Seeds:
         entities = []
         for entity, ids in sorted(self.entity_ids.items()):
             entities.append(
-                {"key": entity, **_write_whole(file, f"entity_ids/{entity}", ids)}
+                {"key": entity, **_write_whole(file, f"entity_ids/{entity}", ids)},
             )
         memberships = []
         for entity, membership in sorted(self.memberships.items()):
@@ -318,12 +326,14 @@ class Seeds:
                         membership.group_index,
                     ),
                     "roles": _write_whole(
-                        file, f"memberships/{entity}/roles", membership.roles
+                        file,
+                        f"memberships/{entity}/roles",
+                        membership.roles,
                     ),
-                }
+                },
             )
         record_bytes = gzip.compress(
-            json.dumps(self.record.to_json(), separators=(",", ":")).encode("utf-8")
+            json.dumps(self.record.to_json(), separators=(",", ":")).encode("utf-8"),
         )
         file.create_dataset("record", data=np.frombuffer(record_bytes, dtype=np.uint8))
         return {
@@ -344,7 +354,7 @@ class Seeds:
         }
 
     @classmethod
-    def load(cls, path: Union[str, os.PathLike]) -> "Seeds":
+    def load(cls, path: str | os.PathLike) -> Seeds:
         """Read seeds :meth:`save` wrote.
 
         Refuses a file whose manifest names another format, or a version of
@@ -368,7 +378,8 @@ class Seeds:
                 stored, label = packed[entry["dataset"]]
                 offset = entry["offset"]
                 arrays[key] = _from_storage(
-                    stored[offset : offset + entry["length"]], label
+                    stored[offset : offset + entry["length"]],
+                    label,
                 )
                 if entry["input"]:
                     input_keys.add(key)
@@ -384,7 +395,7 @@ class Seeds:
             }
             record_bytes = file[manifest["record"]["dataset"]][()].tobytes()
         record = DependencyRecord.from_json(
-            json.loads(gzip.decompress(record_bytes).decode("utf-8"))
+            json.loads(gzip.decompress(record_bytes).decode("utf-8")),
         )
         return cls(
             arrays,
@@ -410,7 +421,7 @@ def _key_order(key: DependencyKey) -> tuple:
     )
 
 
-def _storage_form(array: np.ndarray) -> Tuple[np.ndarray, str]:
+def _storage_form(array: np.ndarray) -> tuple[np.ndarray, str]:
     """``array`` as HDF5 stores it, and the label that gives back its dtype.
 
     Numbers and booleans are stored as they are; dates and time spans as
@@ -448,7 +459,7 @@ def _write_dataset(file: h5py.File, name: str, stored: np.ndarray, label: str) -
         file.create_dataset(name, data=stored)
 
 
-def _read_dataset(file: h5py.File, name: str, label: str) -> Tuple[np.ndarray, str]:
+def _read_dataset(file: h5py.File, name: str, label: str) -> tuple[np.ndarray, str]:
     data = file[name]
     if label == STRING_DTYPE_LABEL:
         stored = np.array(data.asstr()[()], dtype=object)
@@ -479,29 +490,32 @@ def _read_whole(file: h5py.File, entry: Mapping) -> np.ndarray:
     return _from_storage(stored, label)
 
 
-def _read_manifest(file: h5py.File, path) -> dict:
+def _read_manifest(file: h5py.File, path: str | os.PathLike) -> dict:
     raw_manifest = file.attrs.get(MANIFEST_ATTRIBUTE)
     if raw_manifest is None:
-        raise ValueError(
+        message = (
             f"{path} has no '{MANIFEST_ATTRIBUTE}' attribute, so it is not a file "
             f"of the format '{FORMAT_NAME}'."
         )
+        raise ValueError(message)
     manifest = json.loads(raw_manifest)
     if manifest.get("format") != FORMAT_NAME:
-        raise ValueError(
+        message = (
             f"{path} is a file of the format {manifest.get('format')!r}, "
             f"not '{FORMAT_NAME}'."
         )
+        raise ValueError(message)
     version = manifest.get("format_version")
     if (
         not isinstance(version, int)
         or isinstance(version, bool)
         or not 1 <= version <= FORMAT_VERSION
     ):
-        raise ValueError(
+        message = (
             f"{path} has format version {version!r}; this policyengine-core reads "
             f"versions 1 to {FORMAT_VERSION}."
         )
+        raise ValueError(message)
     return manifest
 
 
@@ -509,9 +523,9 @@ def _read_manifest(file: h5py.File, path) -> dict:
 
 
 class _NonWritableStores:
-    """The simulations whose holders store non-writable arrays while
-    :func:`record_for_seeds` runs.
+    """The simulations whose holders store non-writable arrays.
 
+    They store them while :func:`record_for_seeds` runs.
     Each one's storages are flagged read-only (see
     ``InMemoryStorage.make_read_only``) without copying the arrays a branch
     still shares with its parent: the parent's are non-writable too, so
@@ -521,10 +535,10 @@ class _NonWritableStores:
     without recording.
     """
 
-    def __init__(self):
-        self._simulations: List[weakref.ref] = []
+    def __init__(self) -> None:
+        self._simulations: list[weakref.ref] = []
 
-    def add(self, simulation: "Simulation") -> None:
+    def add(self, simulation: Simulation) -> None:
         simulation.__dict__["_non_writable_stores"] = self
         self._simulations.append(weakref.ref(simulation))
         for population in simulation.populations.values():
@@ -547,9 +561,11 @@ class _NonWritableStores:
                             storage.read_only = False
 
 
-def _store_non_writable(holder: "Holder") -> None:
-    """Mark what ``holder`` stores from here on non-writable, and what it
-    holds now, except arrays its storage still shares (see above)."""
+def _store_non_writable(holder: Holder) -> None:
+    """Mark what ``holder`` stores from here on non-writable, and what it holds now.
+
+    Arrays its storage still shares are left as they are (see above).
+    """
     for storage in (holder._memory_storage, holder._disk_storage):
         if storage is None or storage.read_only:
             continue
@@ -561,10 +577,12 @@ def _store_non_writable(holder: "Holder") -> None:
 
 
 def _simulation_tree(
-    simulation: "Simulation",
-) -> Iterator[Tuple["Simulation", Tuple[str, ...]]]:
-    """``simulation`` and its registered branches, recursively, with each
-    one's branch path."""
+    simulation: Simulation,
+) -> Iterator[tuple[Simulation, tuple[str, ...]]]:
+    """Yield ``simulation`` and its registered branches, with each one's branch path.
+
+    Branches of branches are included, recursively.
+    """
     seen = set()
     stack = [(simulation, (simulation.branch_name,))]
     while stack:
@@ -574,12 +592,14 @@ def _simulation_tree(
         seen.add(id(current))
         yield current, branch_path
         for name, branch in list(current.branches.items()):
-            stack.append((branch, branch_path + (name,)))
+            stack.append((branch, (*branch_path, name)))
 
 
 @contextlib.contextmanager
-def record_for_seeds(simulation: "Simulation"):
-    """Record what each value read, for :func:`export_seeds`::
+def record_for_seeds(simulation: Simulation) -> Iterator[DependencyRecorder]:
+    """Record what each value read, for :func:`export_seeds`.
+
+    For example::
 
         with record_for_seeds(simulation) as recorder:
             simulation.calculate("household_net_income", 2026)
@@ -604,10 +624,10 @@ def record_for_seeds(simulation: "Simulation"):
             stores.release()
 
 
-def export_seeds(
-    simulation: "Simulation",
+def export_seeds(  # noqa: C901, PLR0912
+    simulation: Simulation,
     record: DependencyRecord,
-    source_run_id: Optional[str] = None,
+    source_run_id: str | None = None,
 ) -> Seeds:
     """Collect what ``simulation`` stored, with ``record``, as :class:`Seeds`.
 
@@ -622,18 +642,20 @@ def export_seeds(
     or is a branch.
     """
     if simulation._current_law_source().compares:
-        raise ValueError(
+        message = (
             "This simulation compares with current law; seeds come from a run "
             "without a reform."
         )
+        raise ValueError(message)
     if getattr(simulation, "parent_branch", None) is not None:
-        raise ValueError(
+        message = (
             "This simulation is a branch; export seeds from the simulation it was "
             "branched from."
         )
+        raise ValueError(message)
     arrays = {}
     input_keys = set()
-    enum_members: Dict[str, Tuple[str, ...]] = {}
+    enum_members: dict[str, tuple[str, ...]] = {}
     for member, branch_path in _simulation_tree(simulation):
         is_root = member is simulation
         for population in member.populations.values():
@@ -646,7 +668,9 @@ def export_seeds(
                     if is_input and is_root:
                         continue
                     key = DependencyKey(
-                        branch_path, variable.name, PeriodKey.from_period(period)
+                        branch_path,
+                        variable.name,
+                        PeriodKey.from_period(period),
                     )
                     array = holder._get_array_from_storage(period, stored_branch)
                     try:
@@ -673,7 +697,7 @@ def export_seeds(
         entity_ids=entity_ids,
         memberships=memberships,
         parameter_tree_digest=parameter_tree_digest(
-            simulation.tax_benefit_system.parameters
+            simulation.tax_benefit_system.parameters,
         ),
         enum_members=enum_members,
         input_keys=input_keys,
@@ -681,7 +705,7 @@ def export_seeds(
     )
 
 
-def _membership_of(population) -> Membership:
+def _membership_of(population: GroupPopulation) -> Membership:
     return Membership(
         np.asarray(population.members_entity_id),
         np.array([role.key for role in population.members_role], dtype=object),
@@ -691,17 +715,18 @@ def _membership_of(population) -> Membership:
 # Attaching.
 
 
-def _check_memberships(simulation: "Simulation", seeds: Seeds) -> None:
-    from policyengine_core.errors import SeedsMismatchError
-
+def _check_memberships(simulation: Simulation, seeds: Seeds) -> None:
     for entity_key, population in simulation.populations.items():
         if population.entity.is_person:
             continue
         saved = seeds.memberships.get(entity_key)
         if saved is None:
-            raise SeedsMismatchError(
+            message = (
                 f'The seeds have no membership for the entity "{entity_key}", which '
-                "this simulation has.",
+                "this simulation has."
+            )
+            raise SeedsMismatchError(
+                message,
                 entity=entity_key,
             )
         membership = _membership_of(population)
@@ -709,33 +734,41 @@ def _check_memberships(simulation: "Simulation", seeds: Seeds) -> None:
             membership.group_index.shape == saved.group_index.shape
             and np.array_equal(membership.group_index, saved.group_index)
         ):
-            raise SeedsMismatchError(
+            message = (
                 "The seeds were calculated for another population: the members of "
-                f'each "{entity_key}" differ.',
+                f'each "{entity_key}" differ.'
+            )
+            raise SeedsMismatchError(
+                message,
                 entity=entity_key,
             )
         if list(membership.roles) != list(_comparable_ids(saved.roles)):
-            raise SeedsMismatchError(
+            message = (
                 "The seeds were calculated for another population: the roles of "
-                f'the members of each "{entity_key}" differ.',
+                f'the members of each "{entity_key}" differ.'
+            )
+            raise SeedsMismatchError(
+                message,
                 entity=entity_key,
             )
 
 
-def attach(simulation: "Simulation", seeds: Seeds) -> SeedingOutcome:
+def attach(simulation: Simulation, seeds: Seeds) -> SeedingOutcome:
     """See ``Simulation.attach_seeds``."""
-    from policyengine_core.errors import SeedsMismatchError
-
     check_population(
-        simulation, seeds, error_class=SeedsMismatchError, described_as="seeds"
+        simulation,
+        seeds,
+        error_class=SeedsMismatchError,
+        described_as="seeds",
     )
     _check_memberships(simulation, seeds)
     digest = parameter_tree_digest(simulation._current_law_system().parameters)
     if digest != seeds.parameter_tree_digest:
-        raise SeedsMismatchError(
+        message = (
             "The seeds were calculated with other parameters than this "
             "simulation's current law: the parameter tree digests differ."
         )
+        raise SeedsMismatchError(message)
     classification = classify_keys(seeds.record, simulation)
     if classification.refusal is not None:
         LOGGER.info(
@@ -778,7 +811,7 @@ def _identical(first: np.ndarray, second: np.ndarray) -> bool:
     if first.dtype.kind in "fc":
         return bool(
             np.array_equal(first, second, equal_nan=True)
-            and np.array_equal(np.signbit(first), np.signbit(second))
+            and np.array_equal(np.signbit(first), np.signbit(second)),
         )
     return first.tobytes() == second.tobytes()
 
@@ -793,17 +826,19 @@ def _log_stop(seeds: Seeds, reason: str) -> None:
 
 
 class _ParameterState(NamedTuple):
-    """A system's parameter tree as ``Simulation.make_read_only`` records it:
-    the top node's ``children`` mapping (the same while the system has the
-    same tree), and the change count of each node that counts the tree's
-    changes."""
+    """A system's parameter tree as ``Simulation.make_read_only`` records it.
 
-    system: "TaxBenefitSystem"
-    children: Optional[Mapping[str, object]]
-    change_counts: Tuple[Tuple[object, int], ...]
+    It holds the top node's ``children`` mapping (the same while the system
+    has the same tree), and the change count of each node that counts the
+    tree's changes.
+    """
+
+    system: TaxBenefitSystem
+    children: Mapping[str, object] | None
+    change_counts: tuple[tuple[object, int], ...]
 
     @classmethod
-    def of(cls, system: "TaxBenefitSystem") -> "_ParameterState":
+    def of(cls, system: TaxBenefitSystem) -> _ParameterState:
         parameters = system.parameters
         return cls(
             system,
@@ -823,12 +858,14 @@ class _ParameterState(NamedTuple):
             for counting_node, change_count in self.change_counts
         )
 
-    def same_tree(self, other: "_ParameterState") -> bool:
-        """Whether ``other`` reads the same parameter values: its top node
-        has the same ``children`` mapping, and its changes are counted by the
-        same nodes, with the same counts. A shallow copy of a system shares
-        its tree, and a shallow copy of the tree's top node shares its
-        children and counting nodes."""
+    def same_tree(self, other: _ParameterState) -> bool:
+        """Whether ``other`` reads the same parameter values.
+
+        It does when its top node has the same ``children`` mapping, and its
+        changes are counted by the same nodes, with the same counts. A
+        shallow copy of a system shares its tree, and a shallow copy of the
+        tree's top node shares its children and counting nodes.
+        """
         return (
             self.children is not None
             and other.children is self.children
@@ -838,20 +875,21 @@ class _ParameterState(NamedTuple):
                 for (counting_node, change_count), (
                     other_counting_node,
                     other_count,
-                ) in zip(self.change_counts, other.change_counts)
+                ) in zip(self.change_counts, other.change_counts, strict=False)
             )
         )
 
 
-def _within(branch_path: Tuple[str, ...], outer_path: Tuple[str, ...]) -> bool:
+def _within(branch_path: tuple[str, ...], outer_path: tuple[str, ...]) -> bool:
     """Whether ``branch_path`` is ``outer_path`` or a branch made from it."""
     return branch_path[: len(outer_path)] == outer_path
 
 
 def _setters_of_own_input(
-    record: DependencyRecord, input_key: DependencyKey
-) -> Tuple[DependencyKey, ...]:
-    """The key of the formula that set ``input_key`` on its own simulation.
+    record: DependencyRecord,
+    input_key: DependencyKey,
+) -> tuple[DependencyKey, ...]:
+    """Return the key of the formula that set ``input_key`` on its own simulation.
 
     The recorder gives such an input the formula's own key and what the
     formula had read until then as its reads, so the formula's key is the
@@ -867,9 +905,13 @@ def _setters_of_own_input(
     return setters or reads
 
 
-def _keys_with_seen_side_effects(record: DependencyRecord) -> FrozenSet[DependencyKey]:
-    """The keys whose formulas must run because another formula may see
-    what they did besides storing their value, and every key that read
+def _keys_with_seen_side_effects(  # noqa: C901, PLR0912
+    record: DependencyRecord,
+) -> frozenset[DependencyKey]:
+    """Return the keys whose formulas must run for side effects, and their readers.
+
+    These are the keys whose formulas must run because another formula may
+    see what they did besides storing their value, and every key that read
     them, directly or not (storing such a reader's value would skip them).
 
     A formula's side effects are the inputs it set (on its own simulation,
@@ -881,18 +923,18 @@ def _keys_with_seen_side_effects(record: DependencyRecord) -> FrozenSet[Dependen
     may be skipped with its branch.
     """
     branch_input_keys = set()
-    setters_by_path: Dict[Tuple[str, ...], Set[DependencyKey]] = {}
+    setters_by_path: dict[tuple[str, ...], set[DependencyKey]] = {}
     for key, key_record in record.keys.items():
         for input_key in key_record.branch_inputs:
             branch_input_keys.add(input_key)
             setters_by_path.setdefault(input_key.branch_path, set()).add(key)
     for branch_path, change in record.system_changes.items():
         setters_by_path.setdefault(branch_path, set()).update(change.changed_by)
-    starts: Set[DependencyKey] = set()
+    starts: set[DependencyKey] = set()
     for key, key_record in record.keys.items():
         if key_record.is_input and key_record.reads and key not in branch_input_keys:
             starts.update(_setters_of_own_input(record, key))
-    readers_from_outside: Dict[Tuple[str, ...], Set[DependencyKey]] = {
+    readers_from_outside: dict[tuple[str, ...], set[DependencyKey]] = {
         branch_path: set() for branch_path in setters_by_path
     }
     for key, key_record in record.keys.items():
@@ -904,7 +946,8 @@ def _keys_with_seen_side_effects(record: DependencyRecord) -> FrozenSet[Dependen
             for length in range(1, len(read_path) + 1):
                 readers = readers_from_outside.get(read_path[:length])
                 if readers is not None and not _within(
-                    key.branch_path, read_path[:length]
+                    key.branch_path,
+                    read_path[:length],
                 ):
                     readers.add(key)
     for branch_path, setters in setters_by_path.items():
@@ -915,7 +958,7 @@ def _keys_with_seen_side_effects(record: DependencyRecord) -> FrozenSet[Dependen
         ):
             starts.update(setters)
     dependents = record.dependents()
-    found: Set[DependencyKey] = set()
+    found: set[DependencyKey] = set()
     stack = list(starts)
     while stack:
         key = stack.pop()
@@ -944,28 +987,27 @@ class SeedSource:
 
     def __init__(
         self,
-        simulation: "Simulation",
+        simulation: Simulation,
         seeds: Seeds,
-        classification: "KeyClassification",
-    ):
-        from policyengine_core.errors import SeedsMismatchError
-
+        classification: KeyClassification,
+    ) -> None:
+        """Work out which saved keys ``simulation``'s run may store."""
         self.seeds = seeds
         self.record = seeds.record
         with_side_effects = _keys_with_seen_side_effects(seeds.record)
-        self.seedable: FrozenSet[DependencyKey] = frozenset(
+        self.seedable: frozenset[DependencyKey] = frozenset(
             key
             for key in classification.reusable
             if key in seeds.arrays
             and key not in seeds.input_keys
             and key not in with_side_effects
         )
-        self.conditional: Dict[DependencyKey, FrozenSet[DependencyKey]] = {
+        self.conditional: dict[DependencyKey, frozenset[DependencyKey]] = {
             key: frozenset(flagged)
             for key, flagged in classification.conditional.items()
             if key in self.seedable
         }
-        self.variables: FrozenSet[str] = frozenset(
+        self.variables: frozenset[str] = frozenset(
             key.variable for key in self.seedable
         )
         self.system = simulation.tax_benefit_system
@@ -974,14 +1016,14 @@ class SeedSource:
             _ParameterState.of(self.system),
             _ParameterState.of(simulation._current_law_system()),
         )
-        self.flagged_outcomes: Dict[DependencyKey, bool] = {}
-        self.comparing: Set[DependencyKey] = set()
-        self.creations: Dict[Tuple[str, ...], int] = {}
+        self.flagged_outcomes: dict[DependencyKey, bool] = {}
+        self.comparing: set[DependencyKey] = set()
+        self.creations: dict[tuple[str, ...], int] = {}
         self._recorded = weakref.WeakKeyDictionary()
         self._counted_as_requested = weakref.WeakKeyDictionary()
         # Each Enum variable's saved positions mapped to its Enum class here,
         # by member name (``None`` when the positions are the same).
-        self.enum_lookups: Dict[str, Optional[np.ndarray]] = {}
+        self.enum_lookups: dict[str, np.ndarray | None] = {}
         variables = simulation.tax_benefit_system.variables
         for variable_name in {key.variable for key in self.seedable}:
             variable = variables.get(variable_name)
@@ -990,15 +1032,20 @@ class SeedSource:
                 continue
             is_enum = variable.value_type == Enum
             if is_enum != (saved_members is not None):
-                raise SeedsMismatchError(
+                message = (
                     f'"{variable_name}" is {"an" if is_enum else "not an"} Enum '
                     f"variable here, but its saved value is "
-                    f"{'not an' if is_enum else 'an'} Enum value.",
+                    f"{'not an' if is_enum else 'an'} Enum value."
+                )
+                raise SeedsMismatchError(
+                    message,
                     variable=variable_name,
                 )
             if is_enum:
                 self.enum_lookups[variable_name] = _enum_lookup(
-                    variable_name, saved_members, variable.possible_values
+                    variable_name,
+                    saved_members,
+                    variable.possible_values,
                 )
         for key in self.seedable:
             variable = variables.get(key.variable)
@@ -1007,10 +1054,13 @@ class SeedSource:
             array = seeds.arrays[key]
             count = simulation.populations[variable.entity.key].count
             if len(array) != count:
-                raise SeedsMismatchError(
+                message = (
                     f'The saved value of "{key.variable}" for {key.period.unit} '
                     f"{key.period.start} has {len(array)} elements, but its entity "
-                    f'"{variable.entity.key}" has {count} here.',
+                    f'"{variable.entity.key}" has {count} here.'
+                )
+                raise SeedsMismatchError(
+                    message,
                     variable=key.variable,
                 )
             lookup = self.enum_lookups.get(key.variable)
@@ -1019,43 +1069,55 @@ class SeedSource:
                 and array.size
                 and (array.min() < 0 or array.max() >= len(lookup))
             ):
-                raise SeedsMismatchError(
+                message = (
                     f'The saved values of "{key.variable}" hold Enum positions from '
                     f"{int(array.min())} to {int(array.max())}, outside the "
-                    f"{len(lookup)} member names saved with them.",
+                    f"{len(lookup)} member names saved with them."
+                )
+                raise SeedsMismatchError(
+                    message,
                     variable=key.variable,
                 )
 
     def __getstate__(self) -> dict:
+        """Copy the state without what was written into store histories.
+
+        Store histories are not kept with their simulation's seeds: a copy
+        records again what it stores.
+        """
         state = self.__dict__.copy()
-        # Store histories are not kept with their simulation's seeds: a
-        # copy records again what it stores.
         state["_recorded"] = None
         state["_counted_as_requested"] = None
         return state
 
     def __setstate__(self, state: dict) -> None:
+        """Restore the state, with nothing written into store histories yet."""
         self.__dict__.update(state)
         self._recorded = weakref.WeakKeyDictionary()
         self._counted_as_requested = weakref.WeakKeyDictionary()
 
     def stop(self, reason: str) -> None:
-        """Store no more seeds in the seeded run (the simulation they were
-        attached to and every branch of it), and log why."""
+        """Store no more seeds in the seeded run, and log why.
+
+        The seeded run is the simulation the seeds were attached to and every
+        branch of it.
+        """
         if not self.stopped:
             self.stopped = True
             _log_stop(self.seeds, reason)
 
-    def uses_seeded_system(self, simulation: "Simulation") -> bool:
-        """Whether ``simulation`` calculates with the tax-benefit system the
-        seeds were attached with: that system (a branch core makes without
-        ``clone_system`` shares it), or a copy holding the same ``variables``
+    def uses_seeded_system(self, simulation: Simulation) -> bool:
+        """Whether ``simulation`` calculates with the system the seeds came with.
+
+        It does with that system (a branch core makes without
+        ``clone_system`` shares it), or with a copy holding the same ``variables``
         mapping and a parameter tree with the same values as when the seeds
         were attached (see :meth:`_ParameterState.same_tree`). A country
         package's ``clone`` may give each branch a shallow copy of the system
         (policyengine-us's does), with a shallow copy of the tree's top node
         for a traced simulation. A copy with a tree or a variables mapping of
-        its own may calculate other values, and stores no seeds."""
+        its own may calculate other values, and stores no seeds.
+        """
         system = simulation.tax_benefit_system
         if system is self.system:
             return True
@@ -1064,27 +1126,33 @@ class SeedSource:
         return self._parameter_states[0].same_tree(_ParameterState.of(system))
 
     def branch_created(
-        self, parent: "Simulation", branch: "Simulation", name: str
+        self,
+        parent: Simulation,
+        branch: Simulation,
+        name: str,
     ) -> None:
         """Give a branch ``get_branch`` just made the seeds, and count its path."""
         parent_path = parent.__dict__.get("_seed_branch_path")
         if parent_path is None:
             return
-        branch_path = parent_path + (name,)
+        branch_path = (*parent_path, name)
         self.creations[branch_path] = self.creations.get(branch_path, 0) + 1
         branch.__dict__["_seed_source"] = self
         branch.__dict__["_seed_branch_path"] = branch_path
 
-    def look_up(
+    def look_up(  # noqa: C901, PLR0911
         self,
-        simulation: "Simulation",
-        holder: "Holder",
+        simulation: Simulation,
+        holder: Holder,
         variable_name: str,
         period: Period,
-        input_state,
-    ):
-        """Store and return the saved array for ``variable_name`` at
-        ``period`` in ``simulation``, or return ``None`` to calculate it."""
+        input_state: tuple[int, int, int],
+    ) -> np.ndarray | None:
+        """Store and return the saved array for ``variable_name`` at ``period``.
+
+        It is stored in ``simulation``. Returns ``None`` when the value must
+        be calculated instead.
+        """
         if self.stopped or variable_name not in self.variables:
             return None
         if not self.uses_seeded_system(simulation):
@@ -1094,7 +1162,7 @@ class SeedSource:
         if any(state.changed() for state in self._parameter_states):
             self.stop(
                 "a parameter, or a parameter tree, changed after the seeds were "
-                "attached"
+                "attached",
             )
             return None
         branch_path = simulation.__dict__.get("_seed_branch_path")
@@ -1125,7 +1193,7 @@ class SeedSource:
             simulation._fast_cache[(variable_name, period)] = array
         return array
 
-    def _prepared(self, key: DependencyKey, variable) -> np.ndarray:
+    def _prepared(self, key: DependencyKey, variable: Variable) -> np.ndarray:
         array = self.seeds.arrays[key]
         if variable.value_type != Enum:
             return array
@@ -1138,12 +1206,17 @@ class SeedSource:
         return enum_array
 
     def _flagged_unchanged(
-        self, simulation: "Simulation", flagged_key: DependencyKey
+        self,
+        simulation: Simulation,
+        flagged_key: DependencyKey,
     ) -> bool:
-        """Whether ``flagged_key``, calculated at its branch path and period,
-        equals its saved array. ``False`` while its own comparison runs (a
-        value looked up meanwhile is calculated by its formula), and when the
-        branch path does not exist (yet) in the seeded run."""
+        """Whether ``flagged_key``, calculated again, equals its saved array.
+
+        It is calculated at its branch path and period. ``False`` while its
+        own comparison runs (a value looked up meanwhile is calculated by its
+        formula), and when the branch path does not exist (yet) in the seeded
+        run.
+        """
         outcome = self.flagged_outcomes.get(flagged_key)
         if outcome is not None:
             return outcome
@@ -1175,14 +1248,19 @@ class SeedSource:
         self.flagged_outcomes[flagged_key] = outcome
         return outcome
 
-    def _record_dependencies(
-        self, history: StoreHistory, key: DependencyKey, sequence_number: int
+    def _record_dependencies(  # noqa: C901
+        self,
+        history: StoreHistory,
+        key: DependencyKey,
+        sequence_number: int,
     ) -> None:
-        """Write into ``history`` what the value of ``key`` read, directly or
-        not, as stored at ``sequence_number``: so an input a branch sets
-        later for any of them drops the value (see ``Simulation.set_input``).
-        Keys whose dependencies ``history`` already records are skipped,
-        until a drop empties its records."""
+        """Write into ``history`` what the value of ``key`` read, directly or not.
+
+        The reads are written as stored at ``sequence_number``, so an input a
+        branch sets later for any of them drops the value (see
+        ``Simulation.set_input``). Keys whose dependencies ``history`` already
+        records are skipped, until a drop empties its records.
+        """
         generation, recorded = self._recorded.get(history, (None, None))
         if generation != history._generation:
             recorded = set()
@@ -1217,19 +1295,26 @@ class SeedSource:
                 history.record_derived(listed.variable, sequence_number)
             for read in key_record.reads:
                 history.record_store(
-                    read.variable, read.period.to_period(), sequence_number
+                    read.variable,
+                    read.period.to_period(),
+                    sequence_number,
                 )
                 stack.append(read)
 
     def _count_reads_as_requested(
-        self, simulation: "Simulation", key: DependencyKey
+        self,
+        simulation: Simulation,
+        key: DependencyKey,
     ) -> None:
-        """Count each variable the value of ``key`` read, directly or not, on
-        ``simulation``'s own branch path as requested in ``simulation``, as
-        calculating the value would have (``requires_computation_after``
+        """Count as requested each variable the value of ``key`` read on its path.
+
+        Each variable the value read, directly or not, on ``simulation``'s own
+        branch path is counted as requested in ``simulation``, as calculating
+        the value would have (``requires_computation_after``
         checks them; a full run counts a read on another branch as requested
         on that branch). Keys already walked for ``simulation`` are
-        skipped."""
+        skipped.
+        """
         own_path = key.branch_path
         requested = simulation._get_requested_variables()
         walked = self._counted_as_requested.get(simulation)
@@ -1250,27 +1335,33 @@ class SeedSource:
                 stack.append(read)
 
 
-def _enum_lookup(variable_name: str, saved_members, enum_class) -> Optional[np.ndarray]:
-    from policyengine_core.errors import SeedsMismatchError
-
+def _enum_lookup(
+    variable_name: str, saved_members: Iterable[str], enum_class: type[Enum]
+) -> np.ndarray | None:
     positions = {item.name: item.index for item in enum_class}
     missing = [name for name in saved_members if name not in positions]
     if missing:
-        raise SeedsMismatchError(
+        message = (
             f'The saved values of "{variable_name}" name Enum members {missing} '
-            "that its Enum class here does not have.",
+            "that its Enum class here does not have."
+        )
+        raise SeedsMismatchError(
+            message,
             variable=variable_name,
         )
     lookup = np.array(
-        [positions[name] for name in saved_members], dtype=ENUM_ARRAY_DTYPE
+        [positions[name] for name in saved_members],
+        dtype=ENUM_ARRAY_DTYPE,
     )
     if np.array_equal(lookup, np.arange(len(lookup))):
         return None
     return lookup
 
 
-def _simulation_at(simulation: "Simulation", branch_path: Tuple[str, ...]):
-    """The simulation at ``branch_path`` in ``simulation``'s seeded run."""
+def _simulation_at(
+    simulation: Simulation, branch_path: tuple[str, ...]
+) -> Simulation | None:
+    """Return the simulation at ``branch_path`` in ``simulation``'s seeded run."""
     root = simulation
     while getattr(root, "parent_branch", None) is not None:
         root = root.parent_branch

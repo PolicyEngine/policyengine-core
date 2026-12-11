@@ -754,12 +754,15 @@ def _branch_path(
 
 
 def _stop_seeds_for_caller_change(simulation: "Simulation", variable: str) -> None:
-    """Stop the seeding of a simulation seeds were attached to (see
-    ``Simulation.attach_seeds``) when a caller sets or deletes one of its
-    values outside a calculation: the seeds were calculated from the values
-    it held. Inputs formulas set while calculating, values core deletes
-    after a spiral, and inputs set on branches (which drop the values that
-    read them) do not stop it."""
+    """Stop seeding when a caller changes a value of the seeded simulation.
+
+    The seeding of a simulation seeds were attached to (see
+    ``Simulation.attach_seeds``) stops when a caller sets or deletes one of
+    its values outside a calculation: the seeds were calculated from the
+    values it held. Inputs formulas set while calculating, values core
+    deletes after a spiral, and inputs set on branches (which drop the
+    values that read them) do not stop it.
+    """
     # Read with defaults: policyengine-us's tests run core's holder methods
     # on simulation classes of their own, without the attributes.
     if (
@@ -768,7 +771,9 @@ def _stop_seeds_for_caller_change(simulation: "Simulation", variable: str) -> No
         and not _calculation_frames.get()
         and not _purging_after_spiral.get()
     ):
-        simulation._drop_seeds(f'the inputs or stored values of "{variable}" changed')
+        simulation._drop_seeds(  # noqa: SLF001
+            f'the inputs or stored values of "{variable}" changed'
+        )
 
 
 def _note_input_change(
@@ -1712,14 +1717,16 @@ class Simulation:
         ``ValueError`` on a branch or a simulation that has calculated or
         made a branch other than its current-law copy.
         """
-        from policyengine_core.simulations.seeds import attach
+        # Imported here: the seeds module imports the simulations package.
+        from policyengine_core.simulations.seeds import attach  # noqa: PLC0415
 
         refuse_on_read_only(self, "attach_seeds")
         if getattr(self, "parent_branch", None) is not None:
-            raise ValueError(
+            message = (
                 "This simulation is a branch; attach seeds to the simulation it "
                 "was branched from, before it makes branches."
             )
+            raise ValueError(message)
         # The current-law copy never takes seeds (a country package may make
         # it while building the simulation, as policyengine-us does).
         current_law_copy = self._current_law_source().simulation
@@ -1728,33 +1735,38 @@ class Simulation:
             or any(branch is not current_law_copy for branch in self.branches.values())
             or self._holds_calculated_values()
         ):
-            raise ValueError(
+            message = (
                 "Seeds must be attached before the simulation calculates anything "
                 "or makes a branch, and this simulation has."
             )
+            raise ValueError(message)
         return attach(self, seeds)
 
     def _holds_calculated_values(self) -> bool:
-        """Whether this simulation stores, under its own branch name, a value
-        that is not an input."""
+        """Whether this simulation stores a value that is not an input.
+
+        Only values stored under its own branch name count.
+        """
         if getattr(self, "_fast_cache", None):
             return True
         for population in self.populations.values():
-            for holder in population._holders.values():
-                for branch_name, period in holder.get_known_branch_periods():
-                    if branch_name == self.branch_name and not holder._is_input(
-                        period, branch_name
+            for holder in population._holders.values():  # noqa: SLF001
+                for branch_name, stored_period in holder.get_known_branch_periods():
+                    if branch_name == self.branch_name and not holder._is_input(  # noqa: SLF001
+                        stored_period, branch_name
                     ):
                         return True
         return False
 
     def _drop_seeds(self, reason: str) -> None:
-        """Stop storing values from attached seeds in the whole seeded run
-        (the simulation they were attached to and its branches), and log
-        why. A branch with a tax-benefit system of its own (one that is not
-        the seeded system or a copy sharing its tree and variables; see
+        """Stop storing values from attached seeds in the whole seeded run, and log why.
+
+        The seeded run is the simulation the seeds were attached to and its
+        branches. A branch with a tax-benefit system of its own (one that is
+        not the seeded system or a copy sharing its tree and variables; see
         ``SeedSource.uses_seeded_system``) stores none, and a change to it
-        stops nothing."""
+        stops nothing.
+        """
         source = self.__dict__.get("_seed_source")
         if source is not None and source.uses_seeded_system(self):
             source.stop(reason)

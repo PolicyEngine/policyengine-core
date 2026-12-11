@@ -33,9 +33,7 @@ from .dependency_record import (
     SystemChange,
 )
 from .individual_sim import IndividualSim
-from .seeds import (
-    SeedingOutcome,
-    Seeds,
-    export_seeds,
-    record_for_seeds,
-)
+from .seeds import SeedingOutcome as SeedingOutcome
+from .seeds import Seeds as Seeds
+from .seeds import export_seeds as export_seeds
+from .seeds import record_for_seeds as record_for_seeds

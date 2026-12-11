@@ -1,4 +1,4 @@
-from typing import Optional
+"""The error raised when seeds do not fit the simulation given them."""
 
 
 class SeedsMismatchError(ValueError):
@@ -19,9 +19,10 @@ class SeedsMismatchError(ValueError):
     def __init__(
         self,
         message: str,
-        entity: Optional[str] = None,
-        variable: Optional[str] = None,
-    ):
+        entity: str | None = None,
+        variable: str | None = None,
+    ) -> None:
+        """Keep the entity or variable that does not fit, if any."""
         super().__init__(message)
         self.entity = entity
         self.variable = variable

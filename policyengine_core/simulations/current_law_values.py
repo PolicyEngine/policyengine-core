@@ -518,7 +518,7 @@ def _arrays_equal(first: np.ndarray, second: np.ndarray) -> bool:
 def check_population(
     simulation: Simulation,
     values: CurrentLawValues | Seeds,
-    error_class: Optional[type] = None,
+    error_class: type[Exception] | None = None,
     described_as: str = "supplied current-law values",
 ) -> None:
     """Raise unless each entity's ID array equals the one in ``values``.

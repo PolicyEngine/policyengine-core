@@ -12,6 +12,11 @@ that the key depends on, and keeping the seed only when that key is unchanged.
 Results are identical to a full reform run.
 """
 
+# The test variables below follow core's convention for variables: each
+# class's name is the variable's name, and each formula takes the entity
+# first, not ``self``.
+# ruff: noqa: N801, N805
+
 from __future__ import annotations
 
 import dataclasses
@@ -176,7 +181,8 @@ class seed_tax_and_contribution(Variable):
 
     def formula(person, period, parameters):
         return person("income_tax", period) + person(
-            "seed_contribution_doubled", period
+            "seed_contribution_doubled",
+            period,
         )
 
 
@@ -191,7 +197,8 @@ class seed_branch_contribution(Variable):
         branch = person.simulation.get_branch("seed_raise")
         branch.set_input("salary", month, person("salary", month) * 2)
         return branch.calculate(
-            "social_security_contribution", month
+            "social_security_contribution",
+            month,
         ) + branch.calculate("income_tax", month)
 
 
@@ -205,7 +212,7 @@ class seed_flagged_unchanged(Variable):
     definition_period = MONTH
 
     def formula(person, period, parameters):
-        person.simulation.compares_with_current_law
+        _ = person.simulation.compares_with_current_law
         return person("social_security_contribution", period)
 
 
@@ -248,7 +255,7 @@ class seed_flagged_reads_doubled(Variable):
     definition_period = MONTH
 
     def formula(person, period, parameters):
-        person.simulation.compares_with_current_law
+        _ = person.simulation.compares_with_current_law
         return person("seed_contribution_doubled", period)
 
 
@@ -305,7 +312,8 @@ class seed_prerequisite_output(Variable):
 
     def formula(person, period, parameters):
         return person("seed_reads_prerequisite", period) + person(
-            "seed_requires_prerequisite", period
+            "seed_requires_prerequisite",
+            period,
         )
 
 
@@ -391,7 +399,10 @@ class seed_reads_the_shared_branch(Variable):
 
 
 class seed_private_branch(Variable):
-    label = "The month's contribution with the salary doubled, on a branch only this formula uses"
+    label = (
+        "The month's contribution with the salary doubled, on a branch only "
+        "this formula uses"
+    )
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -468,7 +479,7 @@ class SeedsSystem(CountryTaxBenefitSystem):
             self.add_variable(variable)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _simulation_class():
     current_law_system = SeedsSystem()
 
@@ -484,7 +495,7 @@ def _simulation(reform=REFORM, situation=SITUATION):
 
 
 def _seeds_module():
-    """The new module; fail on an assertion, not an error, while it is missing."""
+    """Import the new module; fail on an assertion, not an error, if it is missing."""
     try:
         module = importlib.import_module("policyengine_core.simulations.seeds")
     except ModuleNotFoundError:
@@ -500,7 +511,7 @@ def _record_module():
 
 
 def _recorded(outputs=OUTPUTS, situation=SITUATION, also=None):
-    """A baseline run's seeds: record while calculating ``outputs``, then export."""
+    """Record a baseline run while calculating ``outputs``, and export its seeds."""
     seeds_module = _seeds_module()
     baseline = _simulation(reform=None, situation=situation)
     with seeds_module.record_for_seeds(baseline) as recorder:
@@ -509,7 +520,9 @@ def _recorded(outputs=OUTPUTS, situation=SITUATION, also=None):
         if also is not None:
             also(baseline)
     seeds = seeds_module.export_seeds(
-        baseline, recorder.record(), source_run_id=SOURCE_RUN_ID
+        baseline,
+        recorder.record(),
+        source_run_id=SOURCE_RUN_ID,
     )
     return seeds, baseline
 
@@ -524,7 +537,9 @@ def _key(variable, period, branch_path=("default",)):
     from policyengine_core.simulations.current_law_values import PeriodKey
 
     return _record_module().DependencyKey(
-        tuple(branch_path), variable, PeriodKey.from_period(period)
+        tuple(branch_path),
+        variable,
+        PeriodKey.from_period(period),
     )
 
 
@@ -553,14 +568,18 @@ def _assert_identical(actual, expected, label=""):
 
 
 def _with_key_record(recorded, key, **changes):
-    """``recorded`` with ``changes`` made to the record of ``key`` (records are
-    frozen, so a new record and new seeds)."""
+    """Return ``recorded`` with ``changes`` made to the record of ``key``.
+
+    Records are frozen, so this makes a new record and new seeds.
+    """
     return _with_key_records(recorded, {key: changes})
 
 
 def _with_key_records(recorded, changes_by_key, **record_changes):
-    """``recorded`` with the changes in ``changes_by_key`` made to each key's
-    record, and ``record_changes`` to the dependency record itself."""
+    """Return ``recorded`` with each key's record changed by ``changes_by_key``.
+
+    ``record_changes`` are made to the dependency record itself.
+    """
     seeds_module = _seeds_module()
     record = recorded.record
     keys = dict(record.keys)
@@ -578,7 +597,10 @@ def _with_key_records(recorded, changes_by_key, **record_changes):
 
 
 def _stored_values(simulation):
-    """Every value the simulation and its registered branches store under their own name."""
+    """Return the values the simulation and its registered branches store.
+
+    Each simulation's values are those stored under its own branch name.
+    """
     values = {}
     stack = [(simulation, (simulation.branch_name,))]
     while stack:
@@ -593,7 +615,7 @@ def _stored_values(simulation):
                     )
         for name, branch in current.branches.items():
             if name != "baseline":
-                stack.append((branch, path + (name,)))
+                stack.append((branch, (*path, name)))
     return values
 
 
@@ -605,21 +627,25 @@ def _synthetic_seeds():
     record_module = _record_module()
     arrays = {
         _key("float32_values", MONTH_PERIOD): np.array(
-            [1.5, -0.0, np.nan], dtype=np.float32
+            [1.5, -0.0, np.nan],
+            dtype=np.float32,
         ),
         _key("float64_values", YEAR_PERIOD): np.array([np.inf, 2.25, -7.0]),
         _key("int32_values", YEAR_PERIOD, ("default", "branch")): np.array(
-            [1, -2, 3], dtype=np.int32
+            [1, -2, 3],
+            dtype=np.int32,
         ),
         _key("int64_values", "eternity"): np.array([10**12, 0, -1], dtype=np.int64),
         _key("bool_values", MONTH_PERIOD): np.array([True, False, True]),
         _key("enum_values", MONTH_PERIOD): EnumArray(
-            np.array([1, 0, 1], dtype=np.int16), ContributionBand
+            np.array([1, 0, 1], dtype=np.int16),
+            ContributionBand,
         ),
         _key("object_strings", YEAR_PERIOD): np.array(["a", "bé", ""], dtype=object),
         _key("unicode_strings", YEAR_PERIOD): np.array(["x", "yy", "zzz"]),
         _key("dates", YEAR_PERIOD): np.array(
-            ["2022-01-31", "2023-02-28", "1999-12-31"], dtype="datetime64[D]"
+            ["2022-01-31", "2023-02-28", "1999-12-31"],
+            dtype="datetime64[D]",
         ),
     }
     key_record = record_module.KeyRecord(
@@ -627,7 +653,7 @@ def _synthetic_seeds():
         parameter_paths=("taxes.income_tax_rate",),
     )
     record = record_module.DependencyRecord(
-        {_key("float32_values", MONTH_PERIOD): key_record}
+        {_key("float32_values", MONTH_PERIOD): key_record},
     )
     membership = seeds_module.Membership(
         group_index=np.array([0, 0, 1]),
@@ -670,7 +696,8 @@ def test_seeds_round_trip_keeps_types(tmp_path):
     assert list(loaded.entity_ids["person"]) == ["a", "b", "c"]
     np.testing.assert_array_equal(loaded.entity_ids["household"], [7, 8])
     np.testing.assert_array_equal(
-        loaded.memberships["household"].group_index, [0, 0, 1]
+        loaded.memberships["household"].group_index,
+        [0, 0, 1],
     )
     assert list(loaded.memberships["household"].roles) == ["parent", "child", "parent"]
     assert loaded.parameter_tree_digest == "digest-1"
@@ -721,7 +748,9 @@ def test_export_leaves_out_root_inputs_and_keeps_branch_inputs():
     assert _key("seed_branch_contribution", YEAR_PERIOD) in seeds.arrays
     assert _key("seed_branch_contribution", YEAR_PERIOD) not in seeds.input_keys
     branch_value = _key(
-        "social_security_contribution", MONTH_PERIOD, ("default", "seed_raise")
+        "social_security_contribution",
+        MONTH_PERIOD,
+        ("default", "seed_raise"),
     )
     assert branch_value in seeds.arrays
     assert seeds.source_run_id == SOURCE_RUN_ID
@@ -742,9 +771,11 @@ def test_recording_for_seeds_stores_non_writable():
     plain = _simulation(reform=None)
     plain.calculate("seed_writes_in_place", MONTH_PERIOD)
     baseline = _simulation(reform=None)
-    with seeds_module.record_for_seeds(baseline):
-        with pytest.raises(ValueError, match="read-only"):
-            baseline.calculate("seed_writes_in_place", MONTH_PERIOD)
+    with (
+        seeds_module.record_for_seeds(baseline),
+        pytest.raises(ValueError, match="read-only"),
+    ):
+        baseline.calculate("seed_writes_in_place", MONTH_PERIOD)
     stored = baseline.get_holder("seed_contribution_doubled").get_array(MONTH_PERIOD)
     assert not stored.flags.writeable
     assert (stored != -1.0).all()
@@ -789,7 +820,7 @@ def test_attach_id_mismatch_raises():
 def test_attach_membership_mismatch_raises():
     seeds, _ = _recorded()
     swapped_roles = _situation(
-        roles={"h1": {"parents": ["b"], "children": ["a"]}, "h2": {"parents": ["c"]}}
+        roles={"h1": {"parents": ["b"], "children": ["a"]}, "h2": {"parents": ["c"]}},
     )
     simulation = _simulation(situation=swapped_roles)
     with pytest.raises(errors.SeedsMismatchError) as raised:
@@ -863,7 +894,10 @@ def test_seeded_run_equals_full_run(tmp_path):
         ]
 
     for (variable, period), actual, expected in zip(
-        OUTPUTS, seeded_outputs, full_outputs
+        OUTPUTS,
+        seeded_outputs,
+        full_outputs,
+        strict=True,
     ):
         _assert_identical(actual, expected, f"{variable} {period}")
     seeded_values = _stored_values(seeded)
@@ -901,7 +935,8 @@ def _also_on_other_branches(baseline):
     # Values the root never calculated, so each branch stores its own (a
     # value a branch reads from its parent has no array under its path).
     baseline.get_branch("seed_other").calculate(
-        "seed_contribution_tripled", MONTH_PERIOD
+        "seed_contribution_tripled",
+        MONTH_PERIOD,
     )
     baseline.get_branch("baseline").calculate("seed_contribution_tripled", MONTH_PERIOD)
 
@@ -915,7 +950,8 @@ def test_branch_looks_up_seeds_clone_does_not():
     simulation, _ = _seeded(seeds)
     with simulation.count_calculations() as counts:
         simulation.get_branch("seed_other").calculate(
-            "seed_contribution_tripled", MONTH_PERIOD
+            "seed_contribution_tripled",
+            MONTH_PERIOD,
         )
         copy = simulation.current_law_simulation()
         copy.calculate("seed_contribution_tripled", MONTH_PERIOD)
@@ -926,7 +962,8 @@ def test_branch_looks_up_seeds_clone_does_not():
     clone = simulation.clone()
     clone.set_input("salary", MONTH_PERIOD, [0.0, 0.0, 0.0])
     np.testing.assert_array_equal(
-        clone.calculate("seed_contribution_doubled", MONTH_PERIOD), [0.0, 0.0, 0.0]
+        clone.calculate("seed_contribution_doubled", MONTH_PERIOD),
+        [0.0, 0.0, 0.0],
     )
 
 
@@ -935,26 +972,32 @@ def test_branch_created_twice_not_seeded():
     simulation, _ = _seeded(seeds)
     with simulation.count_calculations() as counts:
         simulation.get_branch("seed_other").calculate(
-            "seed_contribution_tripled", MONTH_PERIOD
+            "seed_contribution_tripled",
+            MONTH_PERIOD,
         )
         del simulation.branches["seed_other"]
         simulation.get_branch("seed_other").calculate(
-            "seed_contribution_tripled", MONTH_PERIOD
+            "seed_contribution_tripled",
+            MONTH_PERIOD,
         )
     assert _formula_runs(counts, "seed_contribution_tripled", "seed_other") == 1
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _system_copying_simulation_class(copy_top_node):
-    """A simulation class whose ``clone`` gives each copy made without
-    ``clone_tax_benefit_system`` (a branch, say) a shallow copy of the
-    tax-benefit system, as policyengine-us's ``SPMSimulationMixin.clone``
-    does. With ``copy_top_node``, the copy also gets a shallow copy of the
-    parameter tree's top node, with the same children, as policyengine-us
-    gives each traced simulation (``isolate_parameter_tracing``)."""
+    """Return a simulation class whose clones get shallow copies of the system.
+
+    Its ``clone`` gives each copy made without ``clone_tax_benefit_system``
+    (a branch, say) a shallow copy of the tax-benefit system, as
+    policyengine-us's ``SPMSimulationMixin.clone`` does. With
+    ``copy_top_node``, the copy also gets a shallow copy of the parameter
+    tree's top node, with the same children, as policyengine-us gives each
+    traced simulation (``isolate_parameter_tracing``).
+    """
 
     class SystemCopyingSimulation(_simulation_class()):
-        def clone(self, debug=False, trace=False, clone_tax_benefit_system=True):
+        # The same signature as core's Simulation.clone.
+        def clone(self, debug=False, trace=False, clone_tax_benefit_system=True):  # noqa: FBT002
             cloned = super().clone(
                 debug=debug,
                 trace=trace,
@@ -985,7 +1028,8 @@ def test_a_branch_given_a_shallow_copy_of_the_system_takes_seeds(copy_top_node):
     _assert_identical(
         value,
         full.get_branch("seed_other").calculate(
-            "seed_contribution_tripled", MONTH_PERIOD
+            "seed_contribution_tripled",
+            MONTH_PERIOD,
         ),
     )
 
@@ -994,9 +1038,12 @@ def test_a_branch_given_a_shallow_copy_of_the_system_takes_seeds(copy_top_node):
 def test_a_branch_given_a_copy_with_its_own_tree_or_variables_takes_no_seeds(
     change,
 ):
-    """Passes before the change too: a copy of the system with a parameter
-    tree of its own, or a mapping of variables of its own (which can hold
-    other formulas), is not the system the seeds were attached with."""
+    """Passes before the change too, as a guard.
+
+    A copy of the system with a parameter tree of its own, or a mapping of
+    variables of its own (which can hold other formulas), is not the system
+    the seeds were attached with.
+    """
     seeds, _ = _recorded(also=_also_on_other_branches)
     simulation, _ = _seeded(seeds)
     branch = simulation.get_branch("seed_other")
@@ -1049,7 +1096,8 @@ def test_flagged_unchanged_keeps_reader_seeds():
     assert _formula_runs(counts, "seed_flagged_unchanged") == 1
     assert _formula_runs(counts, "seed_reads_flagged_unchanged") == 0
     _assert_identical(
-        value, _simulation().calculate("seed_reads_flagged_unchanged", MONTH_PERIOD)
+        value,
+        _simulation().calculate("seed_reads_flagged_unchanged", MONTH_PERIOD),
     )
 
 
@@ -1065,7 +1113,7 @@ def test_flagged_changed_recalculates_readers():
 
 def test_comparison_in_progress_calculates_by_formula():
     recorded, _ = _recorded(
-        outputs=(("seed_reads_flagged_reads_doubled", MONTH_PERIOD),)
+        outputs=(("seed_reads_flagged_reads_doubled", MONTH_PERIOD),),
     )
     flagged_key = _key("seed_flagged_reads_doubled", MONTH_PERIOD)
     doubled_key = _key("seed_contribution_doubled", MONTH_PERIOD)
@@ -1076,7 +1124,7 @@ def test_comparison_in_progress_calculates_by_formula():
     seeds = _with_key_record(
         recorded,
         doubled_key,
-        reads=recorded.record.keys[doubled_key].reads + (flagged_key,),
+        reads=(*recorded.record.keys[doubled_key].reads, flagged_key),
     )
     simulation, _ = _seeded(seeds)
     with simulation.count_calculations() as counts:
@@ -1085,7 +1133,8 @@ def test_comparison_in_progress_calculates_by_formula():
     assert _formula_runs(counts, "seed_contribution_doubled") == 1
     assert _formula_runs(counts, "seed_reads_flagged_reads_doubled") == 0
     _assert_identical(
-        value, _simulation().calculate("seed_reads_flagged_reads_doubled", MONTH_PERIOD)
+        value,
+        _simulation().calculate("seed_reads_flagged_reads_doubled", MONTH_PERIOD),
     )
 
 
@@ -1098,7 +1147,8 @@ def test_branch_input_after_seed_drops_dependent_seed():
     # seed's recorded dependencies say the doubled value read it.
     branch.set_input("social_security_contribution", MONTH_PERIOD, [5.0, 6.0, 7.0])
     np.testing.assert_array_equal(
-        branch.calculate("seed_contribution_doubled", MONTH_PERIOD), [10.0, 12.0, 14.0]
+        branch.calculate("seed_contribution_doubled", MONTH_PERIOD),
+        [10.0, 12.0, 14.0],
     )
 
 
@@ -1107,21 +1157,25 @@ def test_requires_computation_after_with_seed():
     simulation, _ = _seeded(seeds)
     value = simulation.calculate("seed_prerequisite_output", MONTH_PERIOD)
     _assert_identical(
-        value, _simulation().calculate("seed_prerequisite_output", MONTH_PERIOD)
+        value,
+        _simulation().calculate("seed_prerequisite_output", MONTH_PERIOD),
     )
 
 
 def test_a_seed_counts_as_requested_only_what_it_read_on_its_own_branch():
-    """A full run counts a variable as requested on the simulation that
+    """A seed counts as requested only what it read on its own branch.
+
+    A full run counts a variable as requested on the simulation that
     calculated it, so a variable a seed's formula read on another branch
-    is not requested where the seed is stored."""
+    is not requested where the seed is stored.
+    """
     recorded, _ = _recorded(outputs=(("seed_contribution_doubled", MONTH_PERIOD),))
     doubled_key = _key("seed_contribution_doubled", MONTH_PERIOD)
     read_elsewhere = _key("seed_prerequisite", MONTH_PERIOD, ("default", "seed_other"))
     seeds = _with_key_record(
         recorded,
         doubled_key,
-        reads=recorded.record.keys[doubled_key].reads + (read_elsewhere,),
+        reads=(*recorded.record.keys[doubled_key].reads, read_elsewhere),
     )
     simulation, _ = _seeded(seeds)
     with simulation.count_calculations() as counts:
@@ -1138,7 +1192,8 @@ def test_input_set_after_attaching_stops_seeding(caplog):
         simulation.set_input("salary", MONTH_PERIOD, [0.0, 0.0, 0.0])
     assert "input" in caplog.text
     np.testing.assert_array_equal(
-        simulation.calculate("seed_contribution_doubled", MONTH_PERIOD), [0.0, 0.0, 0.0]
+        simulation.calculate("seed_contribution_doubled", MONTH_PERIOD),
+        [0.0, 0.0, 0.0],
     )
 
 
@@ -1156,8 +1211,11 @@ def test_an_eternal_value_is_seeded_whatever_period_is_asked():
 
 
 def test_core_methods_run_without_the_seeding_attributes(monkeypatch):
-    """policyengine-us's tests run core's method bodies on a simulation class
-    of their own, which has none of the attributes seeds add."""
+    """Core's methods run on a simulation without the seeding attributes.
+
+    policyengine-us's tests run core's method bodies on a simulation class
+    of their own, which has none of the attributes seeds add.
+    """
     _seeds_module()
     from policyengine_core.simulations import simulation as simulation_module
 
@@ -1175,8 +1233,11 @@ def test_core_methods_run_without_the_seeding_attributes(monkeypatch):
 
 @pytest.mark.parametrize("rebuilt", [False, True])
 def test_attach_after_the_current_law_copy_was_made(rebuilt):
-    """policyengine-us's constructors read ``baseline``, which makes the
-    current-law copy, and then make it again with ``get_branch``."""
+    """Seeds attach after the current-law copy was made, and made again.
+
+    policyengine-us's constructors read ``baseline``, which makes the
+    current-law copy, and then make it again with ``get_branch``.
+    """
     seeds, _ = _recorded()
     simulation = _simulation()
     with warnings.catch_warnings():
@@ -1199,15 +1260,19 @@ def test_attach_after_the_current_law_copy_was_made(rebuilt):
     # The current-law copy takes no seeds.
     assert _formula_runs(counts, "seed_contribution_doubled", "baseline") == 1
     _assert_identical(
-        value, _simulation().calculate("seed_contribution_doubled", MONTH_PERIOD)
+        value,
+        _simulation().calculate("seed_contribution_doubled", MONTH_PERIOD),
     )
 
 
 def test_a_branch_input_drops_only_seeds_whose_records_name_it():
-    """A derived-value mark writes a derived-value record for its variable,
+    """A branch input drops only the seeds whose records name it.
+
+    A derived-value mark writes a derived-value record for its variable,
     and a known-periods read writes a derived-value record for the variable
     whose periods were listed. (A key with a no-value mark is not reusable,
-    so it is never stored from its seed.)"""
+    so it is never stored from its seed.)
+    """
     record_module = _record_module()
     recorded, _ = _recorded(outputs=(("seed_contribution_doubled", MONTH_PERIOD),))
     doubled_key = _key("seed_contribution_doubled", MONTH_PERIOD)
@@ -1234,10 +1299,13 @@ def test_a_branch_input_drops_only_seeds_whose_records_name_it():
 
 
 def test_a_store_record_mark_drops_a_seed_only_for_an_input_at_its_key():
-    """A store-record mark (the formula wrote a store-history record for
+    """A store-record mark drops a seed only for an input set at its key.
+
+    A store-record mark (the formula wrote a store-history record for
     another key without storing a value there, as policyengine-us's SSI
     input helpers do) writes that record again for the seed: an input a
-    branch sets at that key drops the seed, and one set elsewhere does not."""
+    branch sets at that key drops the seed, and one set elsewhere does not.
+    """
     record_module = _record_module()
     recorded, _ = _recorded(outputs=(("seed_contribution_doubled", MONTH_PERIOD),))
     doubled_key = _key("seed_contribution_doubled", MONTH_PERIOD)
@@ -1246,7 +1314,8 @@ def test_a_store_record_mark_drops_a_seed_only_for_an_input_at_its_key():
         doubled_key,
         store_marks=(
             record_module.StoreMark(
-                record_module.STORE_RECORD, key=_key("basic_income", MONTH_PERIOD)
+                record_module.STORE_RECORD,
+                key=_key("basic_income", MONTH_PERIOD),
             ),
         ),
     )
@@ -1267,7 +1336,9 @@ def test_a_store_record_mark_drops_a_seed_only_for_an_input_at_its_key():
     _assert_identical(elsewhere_value, seeded_value)
     assert (
         _formula_runs(
-            counts, "seed_contribution_doubled", "seed_input_at_the_recorded_key"
+            counts,
+            "seed_contribution_doubled",
+            "seed_input_at_the_recorded_key",
         )
         == 1
     )
@@ -1280,7 +1351,8 @@ def test_holder_input_change_stops_seeding(caplog):
         simulation.get_holder("salary").set_input(MONTH_PERIOD, [0.0, 0.0, 0.0])
     assert "salary" in caplog.text
     np.testing.assert_array_equal(
-        simulation.calculate("seed_contribution_doubled", MONTH_PERIOD), [0.0, 0.0, 0.0]
+        simulation.calculate("seed_contribution_doubled", MONTH_PERIOD),
+        [0.0, 0.0, 0.0],
     )
 
 
@@ -1304,7 +1376,8 @@ def test_parameter_update_stops_seeding():
     )
     # Branches made before the update stop too.
     _assert_identical(
-        branch.calculate("seed_contribution_tripled", MONTH_PERIOD), expected
+        branch.calculate("seed_contribution_tripled", MONTH_PERIOD),
+        expected,
     )
 
 
@@ -1335,12 +1408,14 @@ SIDE_EFFECTS = ("input_on_its_own_simulation", "inputs_on_a_shared_branch")
 
 
 def _seeds_with_side_effects(side_effect):
-    """Seeds of a run in which one formula, which the reform cannot change,
-    sets an input another formula reads: on its own simulation, or on a
-    branch another formula calculates on. The record says so as the
-    dependency recorder does: an input a formula set read what the formula
-    had read, and the formula's own key; an input set on a branch is listed
-    in the formula's ``branch_inputs``."""
+    """Return seeds of a run in which one formula sets an input another reads.
+
+    The formula, which the reform cannot change, sets the input on its own
+    simulation, or on a branch another formula calculates on. The record
+    says so as the dependency recorder does: an input a formula set read
+    what the formula had read, and the formula's own key; an input set on a
+    branch is listed in the formula's ``branch_inputs``.
+    """
     if side_effect == "input_on_its_own_simulation":
         outputs = (
             ("seed_sets_an_input", MONTH_PERIOD),
@@ -1352,7 +1427,7 @@ def _seeds_with_side_effects(side_effect):
             _key("seed_set_by_a_formula", MONTH_PERIOD): {
                 "is_input": True,
                 "reads": (_key("social_security_contribution", MONTH_PERIOD), setter),
-            }
+            },
         }
     else:
         outputs = (
@@ -1382,7 +1457,7 @@ def test_a_formula_whose_inputs_other_formulas_read_is_calculated(side_effect):
             seeded.calculate(variable, period) for variable, period in outputs
         ]
     full = _simulation()
-    for (variable, period), actual in zip(outputs, seeded_values):
+    for (variable, period), actual in zip(outputs, seeded_values, strict=True):
         _assert_identical(actual, full.calculate(variable, period), variable)
     assert _formula_runs(counts, setter.variable) >= 1
 
@@ -1401,7 +1476,9 @@ def test_a_formula_that_replaced_a_shared_branch_system_is_calculated():
         recorded,
         {},
         system_changes={
-            ("default", "seed_shared"): record_module.SystemChange(changed_by=(setter,))
+            ("default", "seed_shared"): record_module.SystemChange(
+                changed_by=(setter,)
+            ),
         },
     )
     seeded, _ = _seeded(seeds)
@@ -1410,14 +1487,17 @@ def test_a_formula_that_replaced_a_shared_branch_system_is_calculated():
             seeded.calculate(variable, period) for variable, period in outputs
         ]
     full = _simulation()
-    for (variable, period), actual in zip(outputs, seeded_values):
+    for (variable, period), actual in zip(outputs, seeded_values, strict=True):
         _assert_identical(actual, full.calculate(variable, period), variable)
     assert _formula_runs(counts, "seed_makes_a_shared_branch") == 1
 
 
 def test_a_formula_with_a_branch_only_it_uses_is_seeded():
-    """Passes before the change too: it checks that the rule above leaves a
-    formula seeded when nothing else reads the branch it sets inputs on."""
+    """Passes before the change too, as a guard.
+
+    It checks that the rule above leaves a formula seeded when nothing else
+    reads the branch it sets inputs on.
+    """
     recorded, _ = _recorded(outputs=(("seed_private_branch", MONTH_PERIOD),))
     setter = _key("seed_private_branch", MONTH_PERIOD)
     branch_salary = _key("salary", MONTH_PERIOD, ("default", "seed_private"))
@@ -1436,7 +1516,8 @@ def test_a_formula_with_a_branch_only_it_uses_is_seeded():
         value = seeded.calculate("seed_private_branch", MONTH_PERIOD)
     assert _formula_runs(counts, "seed_private_branch") == 0
     _assert_identical(
-        value, _simulation().calculate("seed_private_branch", MONTH_PERIOD)
+        value,
+        _simulation().calculate("seed_private_branch", MONTH_PERIOD),
     )
 
 
@@ -1475,16 +1556,19 @@ class RaiseContributionRates(Reform):
 
 def _also_on_branches_with_systems_of_their_own(baseline):
     baseline.get_branch("seed_own_system", clone_system=True).calculate(
-        "seed_contribution_tripled", MONTH_PERIOD
+        "seed_contribution_tripled",
+        MONTH_PERIOD,
     )
     reformed = baseline.get_branch("seed_reformed", clone_system=True)
     reformed.get_branch("seed_inner").calculate(
-        "seed_contribution_tripled", MONTH_PERIOD
+        "seed_contribution_tripled",
+        MONTH_PERIOD,
     )
 
 
 @pytest.mark.parametrize(
-    "change", ["tree_replaced", "branch_system_updated", "branch_reformed"]
+    "change",
+    ["tree_replaced", "branch_system_updated", "branch_reformed"],
 )
 def test_parameter_changes_after_attaching_stop_seeds(change):
     seeds, _ = _recorded(also=_also_on_branches_with_systems_of_their_own)
@@ -1506,7 +1590,8 @@ def test_parameter_changes_after_attaching_stop_seeds(change):
 
     seeded, _ = _seeded(seeds)
     _assert_identical(
-        calculate_after_the_change(seeded), calculate_after_the_change(_simulation())
+        calculate_after_the_change(seeded),
+        calculate_after_the_change(_simulation()),
     )
 
 
@@ -1515,17 +1600,20 @@ def test_a_spiral_in_a_seeded_run_does_not_stop_seeding(caplog):
         outputs=(
             ("seed_spiral", MONTH_PERIOD),
             ("seed_contribution_doubled", MONTH_PERIOD),
-        )
+        ),
     )
     seeded, _ = _seeded(seeds)
-    with caplog.at_level("WARNING", logger=SEEDS_LOGGER):
-        with seeded.count_calculations() as counts:
-            spiral = seeded.calculate("seed_spiral", MONTH_PERIOD)
-            doubled = seeded.calculate("seed_contribution_doubled", MONTH_PERIOD)
+    with (
+        caplog.at_level("WARNING", logger=SEEDS_LOGGER),
+        seeded.count_calculations() as counts,
+    ):
+        spiral = seeded.calculate("seed_spiral", MONTH_PERIOD)
+        doubled = seeded.calculate("seed_contribution_doubled", MONTH_PERIOD)
     assert "Stopped storing" not in caplog.text
     assert _formula_runs(counts, "seed_contribution_doubled") == 0
     full = _simulation()
     _assert_identical(spiral, full.calculate("seed_spiral", MONTH_PERIOD))
     _assert_identical(
-        doubled, full.calculate("seed_contribution_doubled", MONTH_PERIOD)
+        doubled,
+        full.calculate("seed_contribution_doubled", MONTH_PERIOD),
     )

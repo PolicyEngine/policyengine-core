@@ -20,6 +20,9 @@ Before adding, changing, relaxing or removing a rule, a checker's
 configuration, or a CI job that enforces one, read
 `docs/engineering/skills/rules-registry.md`.
 
+When the Pyright check fails, or before changing the Pyright settings, its
+baseline or its pinned version, read `docs/engineering/skills/type-checking.md`.
+
 ## GitHub PRs
 
 Read `docs/engineering/skills/github-prs.md` before opening, replacing, or
@@ -54,6 +57,8 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### Code quality
 
+- `core.quality.every-package-type-checked`: Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it. (blocking: quality guard `pyright-coverage`)
+- `core.quality.pyright`: policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs. (blocking: pyright in `.`)
 - `core.quality.ruff-format`: All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format. (blocking: ruff format)
 - `core.quality.ruff-lint`: All Python files and Jupyter notebooks pass ruff check with Ruff's E and F rules selected, except the codes that pyproject.toml's [tool.ruff.lint] ignore lists. (blocking: ruff check (E, F))
 - `core.quality.rules-tool-tests-pass`: The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library. (blocking: CI job `rules`)

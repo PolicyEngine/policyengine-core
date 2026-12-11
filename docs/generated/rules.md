@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 11 | 0 | 1 | 0 | 12 |
+| mechanical | 12 | 1 | 1 | 0 | 14 |
 | metric | 0 | 0 | 0 | 0 | 0 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 11 of 12 rules.
+**Blocking:** 13 of 14 rules.
 
 ## Gaps
 
@@ -30,7 +30,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Ratcheted (existing violations still tolerated)
 
-- None.
+- `core.quality.pyright`: 8415 remaining in `rules/baselines/pyright-policyengine-core.txt`
 
 ### Exceptions and review dates
 
@@ -40,6 +40,8 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.quality.every-package-type-checked` | Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it. | mechanical | enforced | yes | quality guard `pyright-coverage` | `pr.yaml:rules` | yes |
+| `core.quality.pyright` | policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs. | mechanical | ratcheted | yes | pyright in `.` | `pr.yaml:pyright` | — |
 | `core.quality.ruff-format` | All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format. | mechanical | enforced | yes | ruff format | `pr.yaml:Lint` | — |
 | `core.quality.ruff-lint` | All Python files and Jupyter notebooks pass ruff check with Ruff's E and F rules selected, except the codes that pyproject.toml's [tool.ruff.lint] ignore lists. | mechanical | enforced | yes | ruff check (E, F) | `pr.yaml:Lint` | — |
 | `core.quality.rules-tool-tests-pass` | The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library. | mechanical | enforced | yes | CI job `rules` | `pr.yaml:rules` | — |
@@ -47,6 +49,12 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ```mermaid
 flowchart LR
+  r_core_quality_every_package_type_checked("core.quality.every-package-type-checked (enforced)")
+  e_quality_guard_pyright_coverage["quality guard pyright-coverage"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_pyright("core.quality.pyright (ratcheted)")
+  e_pyright_in__["pyright in ."]
+  j_CI_pr_yaml_pyright["CI pr.yaml:pyright"]
   r_core_quality_ruff_format("core.quality.ruff-format (enforced)")
   e_ruff_format["ruff format"]
   j_CI_pr_yaml_Lint["CI pr.yaml:Lint"]
@@ -54,10 +62,13 @@ flowchart LR
   e_ruff_check__E__F_["ruff check (E, F)"]
   r_core_quality_rules_tool_tests_pass("core.quality.rules-tool-tests-pass (enforced)")
   e_CI_job_rules["CI job rules"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
   r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
   e_CI_job_Test["CI job Test"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_quality_every_package_type_checked --> e_quality_guard_pyright_coverage
+  e_quality_guard_pyright_coverage --> j_CI_pr_yaml_rules
+  r_core_quality_pyright --> e_pyright_in__
+  e_pyright_in__ --> j_CI_pr_yaml_pyright
   r_core_quality_ruff_format --> e_ruff_format
   e_ruff_format --> j_CI_pr_yaml_Lint
   r_core_quality_ruff_lint --> e_ruff_check__E__F_

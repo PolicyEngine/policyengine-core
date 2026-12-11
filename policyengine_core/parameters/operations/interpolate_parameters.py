@@ -33,6 +33,13 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
                 interpolated_entries = []
                 for i in range(len(parameter.values_list) - 1):
                     # For each gap in parameter values
+                    # A null value ends the parameter, so there is nothing to
+                    # interpolate into or out of it.
+                    if (
+                        parameter.values_list[::-1][i].value is None
+                        or parameter.values_list[::-1][i + 1].value is None
+                    ):
+                        continue
                     start = instant(parameter.values_list[::-1][i].instant_str)
                     num_intervals = 1
                     # Find the number of intervals to fill

@@ -7,7 +7,6 @@ values. Subsequent calls to ``calculate`` returned stale data.
 
 from __future__ import annotations
 
-
 from policyengine_core.country_template import situation_examples
 from policyengine_core.model_api import Reform
 from policyengine_core.simulations import SimulationBuilder

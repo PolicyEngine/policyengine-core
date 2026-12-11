@@ -507,10 +507,12 @@ def test_twelve_month_input_is_recorded_as_the_year_it_is_stored_as(
     year starting then, so deleting that year deletes the input's entry."""
     simulation = _simulation()
     simulation.set_input("salary", salary_month, [1_000.0])
+    holder = simulation.get_holder("income_tax")
+    holder.variable.set_input = None
     simulation.set_input("income_tax", twelve_months, [5.0])
     assert _input_periods(simulation, "income_tax") == {("default", stored_as)}
 
-    simulation.get_holder("income_tax").delete_arrays(twelve_months)
+    holder.delete_arrays(twelve_months)
 
     assert _input_periods(simulation, "income_tax") == set()
     assert simulation.calculate("income_tax", stored_as)[0] == 150.0

@@ -447,7 +447,9 @@ class Holder:
         float rounded to float32, say), nor ``-0.0`` for ``0.0`` (``1 / x``
         tells them apart).
         """
-        if self.variable.set_input and period.unit != self.variable.definition_period:
+        if self.variable.set_input and (
+            period.unit != self.variable.definition_period or period.size != 1
+        ):
             return False
         stored_on = self._branch_storing(period, branch_name)
         if stored_on is None or not self._is_input(period, stored_on):
@@ -731,9 +733,8 @@ class Holder:
                 simulation._user_input_contexts = []
             simulation._user_input_contexts.append(branch_name)
         try:
-            if (
-                self.variable.set_input
-                and period.unit != self.variable.definition_period
+            if self.variable.set_input and (
+                period.unit != self.variable.definition_period or period.size != 1
             ):
                 started = getattr(simulation, "_calculations_started", 0)
                 try:

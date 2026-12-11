@@ -27,10 +27,10 @@ and the order-independence property in ``test_uprating_order_property.py``.
 Each regression here compares with a fresh simulation that calculates only
 the period in question, byte for byte.
 
-Two earlier inputs can also start on the same day: a yearly variable stores a
-``year:2012:2`` input as given, beside one for ``2012`` (a ``set_input``
-helper is only called for an input in another unit). The uprating source was
-then whichever was stored first, or the one in memory over the one on disk.
+Two earlier inputs can also start on the same day. A yearly variable with its
+helper disabled stores ``year:2012:2`` as given, beside one for ``2012``. The
+uprating source was then whichever was stored first, or the one in memory over
+the one on disk.
 It is now the one that ends last, the input auto-carry-over would carry.
 
 A yearly input for a monthly variable is stored month by month by its
@@ -314,17 +314,19 @@ def _in_order(values, longer_first):
 @pytest.mark.parametrize("variable", ["uprated_any_unit", "uprated"])
 @pytest.mark.parametrize("longer_first", [True, False], ids=["longer", "shorter"])
 def test_inputs_starting_together_uprate_the_one_ending_last(
-    system, variable, longer_first
+    system, variable, longer_first, monkeypatch
 ):
-    """``uprated`` has a ``set_input`` helper and ``uprated_any_unit`` none:
-    both store ``year:2012:2`` as given."""
     inputs = {variable: _in_order(TIED, longer_first)}
-    result = alone(system, inputs, variable, "2015")
+    with monkeypatch.context() as setup:
+        setup.setattr(system.get_variable(variable), "set_input", None)
+        built = simulation(system, inputs)
+        expected = reference(system, inputs, variable, "2015")
+    result = built.calculate(variable, "2015")
     # Before the fix: [5, 6] uprated whenever 2012 was stored first.
     np.testing.assert_allclose(
         result, np.array([1, 2]) * index(2015) / index(2012), rtol=1e-6
     )
-    assert_bitwise_equal(result, reference(system, inputs, variable, "2015"))
+    assert_bitwise_equal(result, expected)
 
 
 @pytest.mark.parametrize("reverse", [False, True], ids=["forward", "reverse"])
@@ -345,8 +347,9 @@ def test_inputs_starting_together_uprate_the_longest_not_the_first_by_name(
 
 @pytest.mark.parametrize("longer_first", [True, False], ids=["longer", "shorter"])
 def test_monthly_inputs_starting_together_uprate_the_one_ending_last(
-    system, longer_first
+    system, longer_first, monkeypatch
 ):
+    monkeypatch.setattr(system.get_variable("uprated_monthly"), "set_input", None)
     values = {"month:2012-01:3": [1.0, 2.0], "2012-01": [5.0, 6.0]}
     inputs = {"uprated_monthly": _in_order(values, longer_first)}
     result = alone(system, inputs, "uprated_monthly", "2014-03")
@@ -401,8 +404,9 @@ def test_inputs_starting_together_uprate_the_same_one_from_memory_or_disk(
 
 @pytest.mark.parametrize("longer_first", [True, False], ids=["longer", "shorter"])
 def test_branch_input_starting_with_a_parent_input_is_uprated_by_the_same_rule(
-    system, longer_first
+    system, longer_first, monkeypatch
 ):
+    monkeypatch.setattr(system.get_variable("uprated"), "set_input", None)
     first, second = ("year:2012:2", "2012")[:: 1 if longer_first else -1]
     built = simulation(system, {"uprated": {first: TIED[first]}})
     branch = built.get_branch("reform")

@@ -30,7 +30,9 @@ stands for everything below it) or lies under it.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import gc
 import hashlib
 import re
 import types
@@ -168,31 +170,73 @@ def _parameter_values(parameter: Parameter) -> Tuple[Tuple[str, Any], ...]:
     return tuple(pairs)
 
 
-def _tree_entries(parameters: ParameterNode) -> Dict[str, Tuple[Any, str]]:
+@contextlib.contextmanager
+def _garbage_collection_paused():
+    """Pause Python's cyclic garbage collector, if it runs, while a whole
+    parameter tree is walked: the walk allocates hundreds of thousands of
+    tuples that hold no reference cycles, and on policyengine-us's tree the
+    collections they set off took up to a second more."""
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was_enabled:
+            gc.enable()
+
+
+def _tree_entries(parameters: ParameterNode) -> Dict[str, Tuple[Any, str, Any]]:
     """Every path in the tree below its root, with what a formula reading it
-    gets (a parameter's values at every date; a scale's type; for a node or
-    bracket, only that it exists) and the object's own name."""
-    entries: Dict[str, Tuple[Any, str]] = {}
+    gets (a parameter's dated values as stored, each with its type; a
+    scale's type; for a node or bracket, only that it exists), the object's
+    own name and the object."""
+    entries: Dict[str, Tuple[Any, str, Any]] = {}
     pending: List[Tuple[str, Any]] = [("", parameters)]
-    while pending:
-        path, node = pending.pop()
-        name = getattr(node, "name", None) or ""
-        if isinstance(node, Parameter):
-            entries[path] = (("values", _parameter_values(node)), name)
-        elif isinstance(node, ParameterScale):
-            scale_type = _canonical_value(node.metadata.get("type"))
-            entries[path] = (("scale", scale_type), name)
-            for index, bracket in enumerate(node.brackets):
-                pending.append((f"{path}[{index}]", bracket))
-        elif isinstance(node, ParameterNode):
-            kind = "bracket" if isinstance(node, ParameterScaleBracket) else "node"
-            if path:
-                entries[path] = ((kind,), name)
-            for child_name, child in node.children.items():
-                pending.append((f"{path}.{child_name}" if path else child_name, child))
-        else:
-            entries[path] = (("other", type(node).__name__), name)
+    with _garbage_collection_paused():
+        while pending:
+            path, node = pending.pop()
+            name = getattr(node, "name", None) or ""
+            if isinstance(node, Parameter):
+                stored_values = tuple(
+                    [
+                        (entry.instant_str, entry.value, entry.value.__class__)
+                        for entry in node.values_list
+                    ]
+                )
+                entries[path] = (("values", stored_values), name, node)
+            elif isinstance(node, ParameterScale):
+                scale_type = _canonical_value(node.metadata.get("type"))
+                entries[path] = (("scale", scale_type), name, node)
+                for index, bracket in enumerate(node.brackets):
+                    pending.append((f"{path}[{index}]", bracket))
+            elif isinstance(node, ParameterNode):
+                kind = "bracket" if isinstance(node, ParameterScaleBracket) else "node"
+                if path:
+                    entries[path] = ((kind,), name, node)
+                for child_name, child in node.children.items():
+                    pending.append(
+                        (f"{path}.{child_name}" if path else child_name, child)
+                    )
+            else:
+                entries[path] = (("other", type(node).__name__), name, node)
     return entries
+
+
+def _same_reading(first: Tuple[Any, str, Any], second: Tuple[Any, str, Any]) -> bool:
+    """Whether two entries give a formula reading them the same. Equal
+    stored values (with equal types) do; otherwise two parameters are
+    compared by their values at every date (:func:`_parameter_values`), so
+    ``1`` against ``1.0`` or an entry repeating the value before it is no
+    change."""
+    try:
+        if first[0] == second[0]:
+            return True
+    except (TypeError, ValueError):
+        # A value whose ``==`` gives no single truth value (an array).
+        pass
+    if isinstance(first[2], Parameter) and isinstance(second[2], Parameter):
+        return _parameter_values(first[2]) == _parameter_values(second[2])
+    return False
 
 
 def compare_parameter_trees(
@@ -215,16 +259,16 @@ def compare_parameter_trees(
             if name and name != path:
                 changed.add(name)
 
-    for path, (reform_value, reform_name) in reform_entries.items():
+    for path, reform_entry in reform_entries.items():
         current_law_entry = current_law_entries.get(path)
         if current_law_entry is None:
             added.add(path)
-            note_change(path, reform_name)
-        elif current_law_entry[0] != reform_value:
-            note_change(path, reform_name, current_law_entry[1])
-    for path, (_, current_law_name) in current_law_entries.items():
+            note_change(path, reform_entry[1])
+        elif not _same_reading(reform_entry, current_law_entry):
+            note_change(path, reform_entry[1], current_law_entry[1])
+    for path, current_law_entry in current_law_entries.items():
         if path not in reform_entries:
-            note_change(path, current_law_name)
+            note_change(path, current_law_entry[1])
 
     abolished = set()
     for path in changed:
@@ -238,15 +282,49 @@ def compare_parameter_trees(
     )
 
 
+def _equal(first: Any, second: Any) -> bool:
+    try:
+        return bool(first == second)
+    except (TypeError, ValueError):
+        return False
+
+
+def _digest_values(
+    stored_values: Tuple[Tuple[str, Any, type], ...],
+) -> List[Tuple[str, Any]]:
+    """A parameter's stored values, oldest first, without an entry that
+    repeats the value before it (with the same type) or a ``None`` before
+    any value: neither changes what a formula reads."""
+    kept: List[Tuple[str, Any]] = []
+    previous_value: Any = None
+    previous_type: Any = None
+    for instant_str, value, value_type in reversed(stored_values):
+        if value_type is previous_type and _equal(value, previous_value):
+            continue
+        if not kept and value is None:
+            continue
+        kept.append((instant_str, value))
+        previous_value, previous_type = value, value_type
+    return kept
+
+
 def parameter_tree_digest(parameters: ParameterNode) -> str:
     """A SHA-256 hex digest of every path in the tree and what a formula
-    reading it gets, compared as :func:`compare_parameter_trees` compares
-    them: two trees with the same digest give every formula the same
-    values at every date."""
-    digest = hashlib.sha256(b"policyengine-core parameter tree, version 1\n")
+    reading it gets: every parameter's values at every date (each written
+    with ``repr``, so ``1``, ``1.0`` and ``True`` differ), every scale's
+    type, and every node and bracket. Two builds of the same system give the
+    same digest, setting a value a parameter already has changes nothing,
+    and any other change of a value at any date, or of the set of paths,
+    changes it. It is stricter than :func:`compare_parameter_trees`, which
+    treats ``1`` and ``1.0`` as the same value."""
     entries = _tree_entries(parameters)
-    for path in sorted(entries):
-        digest.update(f"{path}\t{entries[path][0]!r}\n".encode("utf-8"))
+    digest = hashlib.sha256(b"policyengine-core parameter tree, version 1\n")
+    with _garbage_collection_paused():
+        for path in sorted(entries):
+            reading = entries[path][0]
+            if reading[0] == "values":
+                reading = ("values", _digest_values(reading[1]))
+            digest.update(f"{path}\t{reading!r}\n".encode("utf-8"))
     return digest.hexdigest()
 
 

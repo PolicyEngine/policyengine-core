@@ -855,6 +855,26 @@ def test_order_preserved(tax_benefit_system):
     assert simulation.persons.ids == ["Javier", "Alicia", "Sarah", "Tom"]
 
 
+@pytest.mark.parametrize(
+    "rent",
+    [
+        {"year:2022:10": 144, "year:2022:2": 48},
+        {"year:2022:2": 48, "year:2022:10": 144},
+    ],
+    ids=["longer_first", "shorter_first"],
+)
+def test_smaller_yearly_inputs_are_applied_first(tax_benefit_system, rent):
+    simulation = SimulationBuilder().build_from_dict(
+        tax_benefit_system,
+        {
+            "persons": {"Alicia": {}},
+            "households": {"h": {"parents": ["Alicia"], "rent": rent}},
+        },
+    )
+    assert simulation.calculate("rent", "2022-01").item() == 2
+    assert simulation.calculate("rent", "2024-01").item() == 1
+
+
 def test_inconsistent_input(tax_benefit_system):
     input_yaml = """
         salary:

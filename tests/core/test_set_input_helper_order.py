@@ -31,8 +31,8 @@ from policyengine_core.tools.simulation_dumper import (
 )
 from tests.fixtures.set_input_helper_order import (
     BRANCH_NAME,
-    FormulaReturns999,
     MONTHS,
+    FormulaReturns999,
     Status,
     build_simulation,
     build_system,
@@ -78,7 +78,7 @@ def test_divided_input_replaces_a_month_calculated_before_it():
     assert_reads(
         simulation,
         "flow_m",
-        {**{month: MONTHLY_SHARE for month in MONTHS_2013}, "2013": YEARLY_INPUT},
+        {**dict.fromkeys(MONTHS_2013, MONTHLY_SHARE), "2013": YEARLY_INPUT},
     )
 
 
@@ -106,7 +106,7 @@ def test_divided_input_keeps_month_inputs():
     assert_reads(
         simulation,
         "flow_m",
-        {"2013-01": [300, 600], **{month: rest for month in MONTHS_2013[1:]}},
+        {"2013-01": [300, 600], **dict.fromkeys(MONTHS_2013[1:], rest)},
     )
 
 
@@ -121,7 +121,7 @@ def test_divided_input_keeps_month_inputs_and_replaces_calculated_months():
     assert_reads(
         simulation,
         "flow_m",
-        {"2013-01": [300, 600], **{month: rest for month in MONTHS_2013[1:]}},
+        {"2013-01": [300, 600], **dict.fromkeys(MONTHS_2013[1:], rest)},
     )
 
 
@@ -139,7 +139,7 @@ def test_divided_input_that_contradicts_the_inputs_is_refused():
     simulation = build_simulation()
     simulation.set_input("flow_m", "2013", YEARLY_INPUT)
     # Reading the months does not turn them into calculated values.
-    assert_reads(simulation, "flow_m", {month: MONTHLY_SHARE for month in MONTHS_2013})
+    assert_reads(simulation, "flow_m", dict.fromkeys(MONTHS_2013, MONTHLY_SHARE))
 
     with pytest.raises(ValueError, match="Inconsistent input"):
         simulation.set_input("flow_m", "2013", YEARLY_INPUT + 100)

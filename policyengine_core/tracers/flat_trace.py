@@ -12,7 +12,7 @@ if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
     Array = Union[EnumArray, ArrayLike]
-    Trace = Dict[str, dict]
+    Trace = dict[str, dict]
 
 
 class FlatTrace:
@@ -34,9 +34,10 @@ class FlatTrace:
 
         return trace
 
-    def _get_kept_nodes(self) -> Dict[str, tracers.TraceNode]:
+    def _get_kept_nodes(self) -> dict[str, tracers.TraceNode]:
         """The trace node that ``get_trace`` describes for each key, in the
-        order ``browse_trace`` first reaches each key."""
+        order ``browse_trace`` first reaches each key.
+        """
         kept_nodes = {}
 
         for node in self._full_tracer.browse_trace():
@@ -56,8 +57,8 @@ class FlatTrace:
 
     def serialize(
         self,
-        value: Optional[Array],
-    ) -> Union[Optional[Array], list]:
+        value: Array | None,
+    ) -> Array | list | None:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 

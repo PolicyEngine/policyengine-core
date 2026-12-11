@@ -99,7 +99,8 @@ def test_a_copied_tree_reads_its_own_parameters(duplicate):
 
 class ReadsWhenCopied:
     """A parameter value that reads parameters when it is copied or pickled,
-    as another thread could while a copy is under way."""
+    as another thread could while a copy is under way.
+    """
 
     def __init__(self, read):
         self.read = read
@@ -116,7 +117,8 @@ class ReadsWhenCopied:
 def give_plain_caches(tree):
     """Give every parameter node a plain ``dict`` cache, as policyengine-us's
     ``copy_parameter_nodes`` does, and as a tree pickled by an earlier core
-    has."""
+    has.
+    """
     for node in (tree, *tree.get_descendants()):
         if isinstance(node, ParameterNode):
             node._at_instant_cache = {}

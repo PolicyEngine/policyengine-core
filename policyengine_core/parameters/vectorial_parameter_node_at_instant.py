@@ -93,8 +93,7 @@ def _wrapped(wrapper: object, attribute: str, key: str) -> object:
 
 
 class VectorialParameterNodeAtInstant:
-    """
-    Parameter node of the legislation at a given instant which has been vectorized.
+    """Parameter node of the legislation at a given instant which has been vectorized.
     Vectorized parameters allow requests such as parameters.housing_benefit[zipcode], where zipcode is a vector
     """
 
@@ -136,9 +135,7 @@ class VectorialParameterNodeAtInstant:
 
     @staticmethod
     def check_node_vectorisable(node: "ParameterNode") -> None:
-        """
-        Check that a node can be casted to a vectorial node, in order to be able to use fancy indexing.
-        """
+        """Check that a node can be casted to a vectorial node, in order to be able to use fancy indexing."""
         MESSAGE_PART_1 = "Cannot use fancy indexing on parameter node '{}', as"
         MESSAGE_PART_3 = (
             "To use fancy indexing on parameter node, its children must be homogenous."
@@ -415,29 +412,28 @@ class VectorialParameterNodeAtInstant:
                                 field_stack[i] = v[field]
                             field_stack[-1] = numpy.nan
                             result[field] = field_stack[idx, arange_n]
-            else:
-                # Non-structured: values are either scalars (1-elem arrays)
-                # or N-element vectors (after prior vectorial indexing).
-                if values:
-                    v0 = numpy.asarray(values[0])
-                    if v0.ndim == 0 or v0.shape[0] == 1:
-                        # Scalar per child: 1D lookup
-                        scalar_vals = numpy.empty(len(values) + 1, dtype=numpy.float64)
-                        for i, v in enumerate(values):
-                            scalar_vals[i] = float(numpy.asarray(v).flat[0])
-                        scalar_vals[-1] = numpy.nan
-                        result = scalar_vals[idx]
-                    else:
-                        # N-element vectors (N may be 0 after an empty
-                        # selection): stack into (K+1, N) matrix
-                        m = v0.shape[0]
-                        stacked = numpy.empty((len(values) + 1, m), dtype=numpy.float64)
-                        for i, v in enumerate(values):
-                            stacked[i] = v
-                        stacked[-1] = numpy.nan
-                        result = stacked[idx, numpy.arange(m)]
+            # Non-structured: values are either scalars (1-elem arrays)
+            # or N-element vectors (after prior vectorial indexing).
+            elif values:
+                v0 = numpy.asarray(values[0])
+                if v0.ndim == 0 or v0.shape[0] == 1:
+                    # Scalar per child: 1D lookup
+                    scalar_vals = numpy.empty(len(values) + 1, dtype=numpy.float64)
+                    for i, v in enumerate(values):
+                        scalar_vals[i] = float(numpy.asarray(v).flat[0])
+                    scalar_vals[-1] = numpy.nan
+                    result = scalar_vals[idx]
                 else:
-                    result = numpy.full(n, numpy.nan)
+                    # N-element vectors (N may be 0 after an empty
+                    # selection): stack into (K+1, N) matrix
+                    m = v0.shape[0]
+                    stacked = numpy.empty((len(values) + 1, m), dtype=numpy.float64)
+                    for i, v in enumerate(values):
+                        stacked[i] = v
+                    stacked[-1] = numpy.nan
+                    result = stacked[idx, numpy.arange(m)]
+            else:
+                result = numpy.full(n, numpy.nan)
 
             # Check for unexpected keys. A key that names no child points at
             # the NaN sentinel, but the result can hide it: a one-element key

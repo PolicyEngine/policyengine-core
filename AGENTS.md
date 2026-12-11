@@ -1,6 +1,8 @@
 # Agent Instructions
 
-These instructions apply repository-wide.
+These instructions apply repository-wide. The Rules section at the end is
+generated from `rules/registry.toml`. Change a rule in the registry, never in
+this file.
 
 ## Skills system
 
@@ -13,6 +15,10 @@ When adding, moving, or reviewing tests, read
 
 When reviewing changes to public APIs, architecture, documentation, or generated
 artifacts, read `docs/engineering/skills/documentation_review.md`.
+
+Before adding, changing, relaxing or removing a rule, a checker's
+configuration, or a CI job that enforces one, read
+`docs/engineering/skills/rules-registry.md`.
 
 ## GitHub PRs
 
@@ -36,3 +42,38 @@ After opening a PR, wait for the bot comment that says whether the PR breaks
 any policyengine-us tests, and include its result when you report the PR. See
 the policyengine-us compatibility section of
 `docs/engineering/skills/github-prs.md`.
+
+## Rules
+
+<!-- BEGIN GENERATED: rules (python -m scripts.rules render) -->
+
+Every rule for this repository lives in `rules/registry.toml` and is rendered,
+with its enforcement and gaps, in `docs/generated/rules.md`. Blocking rules
+fail CI. Doc-only rules are not checked automatically, so follow them yourself.
+To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
+
+### Code quality
+
+- Checked: `core.quality.ci-cd-scripts-ruff-exemptions`, `core.quality.command-line-scripts-ruff-exemptions`, `core.quality.ruff-baseline-eradicate`, `core.quality.ruff-baseline-flake8-annotations`, `core.quality.ruff-baseline-flake8-bandit`, `core.quality.ruff-baseline-flake8-blind-except`, `core.quality.ruff-baseline-flake8-boolean-trap`, `core.quality.ruff-baseline-flake8-bugbear`, `core.quality.ruff-baseline-flake8-builtins`, `core.quality.ruff-baseline-flake8-comprehensions`, `core.quality.ruff-baseline-flake8-datetimez`, `core.quality.ruff-baseline-flake8-errmsg`, `core.quality.ruff-baseline-flake8-executable`, `core.quality.ruff-baseline-flake8-fixme`, `core.quality.ruff-baseline-flake8-implicit-str-concat`, `core.quality.ruff-baseline-flake8-import-conventions`, `core.quality.ruff-baseline-flake8-logging`, `core.quality.ruff-baseline-flake8-logging-format`, `core.quality.ruff-baseline-flake8-no-pep420`, `core.quality.ruff-baseline-flake8-pie`, `core.quality.ruff-baseline-flake8-print`, `core.quality.ruff-baseline-flake8-pyi`, `core.quality.ruff-baseline-flake8-pytest-style`, `core.quality.ruff-baseline-flake8-return`, `core.quality.ruff-baseline-flake8-self`, `core.quality.ruff-baseline-flake8-simplify`, `core.quality.ruff-baseline-flake8-slots`, `core.quality.ruff-baseline-flake8-tidy-imports`, `core.quality.ruff-baseline-flake8-todos`, `core.quality.ruff-baseline-flake8-type-checking`, `core.quality.ruff-baseline-flake8-unused-arguments`, `core.quality.ruff-baseline-flake8-use-pathlib`, `core.quality.ruff-baseline-flynt`, `core.quality.ruff-baseline-mccabe`, `core.quality.ruff-baseline-numpy-specific-rules`, `core.quality.ruff-baseline-pandas-vet`, `core.quality.ruff-baseline-pep8-naming`, `core.quality.ruff-baseline-perflint`, `core.quality.ruff-baseline-pycodestyle-errors`, `core.quality.ruff-baseline-pycodestyle-warnings`, `core.quality.ruff-baseline-pydocstyle`, `core.quality.ruff-baseline-pyflakes`, `core.quality.ruff-baseline-pygrep-hooks`, `core.quality.ruff-baseline-pylint`, `core.quality.ruff-baseline-pyupgrade`, `core.quality.ruff-baseline-ruff-specific-rules`, `core.quality.ruff-baseline-tryceratops`, `core.quality.ruff-baselines-tests-pass`, `core.quality.ruff-format`, `core.quality.ruff-lint`, `core.quality.rules-tool-tests-pass`, `core.quality.tests-pass`, `core.quality.tests-ruff-exemptions`, `core.quality.unittest-ruff-exemptions`
+
+### CI workflows and scripts
+
+- Checked: `core.ci.workflows-pass-actionlint`
+
+### Process and repository hygiene
+
+- Checked: `core.agents.adapters-point-to-agents-md`, `core.process.changelog-fragment`, `core.process.rules-registry`
+
+### Distributions and releases
+
+- Checked: `core.distributions.package-builds`
+
+### Documentation
+
+- Checked: `core.docs.documentation-builds`
+
+### Country package compatibility
+
+- Checked: `core.compatibility.country-smoke-tests`, `core.compatibility.policyengine-us-main-python-tests`
+
+<!-- END GENERATED: rules -->

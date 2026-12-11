@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import warnings
 from fractions import Fraction
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -31,11 +30,10 @@ from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.enums import Enum
 from policyengine_core.experimental import MemoryConfig
-from policyengine_core.reforms import Reform
 from policyengine_core.holders import (
     set_input_dispatch_by_period,
-    set_input_divide_by_period,
 )
+from policyengine_core.reforms import Reform
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 
@@ -140,11 +138,7 @@ VARIABLES = [
     count_y,
 ]
 NAMES = [variable.__name__ for variable in VARIABLES]
-MONTHLY = [
-    name
-    for name in NAMES
-    if getattr(globals()[name], "definition_period") == periods.MONTH
-]
+MONTHLY = [name for name in NAMES if globals()[name].definition_period == periods.MONTH]
 YEARLY = [name for name in NAMES if name not in MONTHLY]
 DIVIDED = ["flow_m", "formula_flow_m", "flow_y"]
 #: Variables whose plain read over a longer (or shorter) period is a sum (or
@@ -214,7 +208,7 @@ def build_simulation(system=None, on_disk: bool = False):
     return simulation
 
 
-def sub_periods(name: str, period: str) -> List[str]:
+def sub_periods(name: str, period: str) -> list[str]:
     """The variable's own periods within ``period``, as a helper walks them."""
     unit = periods.MONTH if name in MONTHLY else periods.YEAR
     period = periods.period(period)
@@ -273,10 +267,10 @@ class Reference:
 
     def __init__(self):
         # (name, branch, own period) -> array
-        self.inputs: Dict[Tuple[str, str, str], np.ndarray] = {}
+        self.inputs: dict[tuple[str, str, str], np.ndarray] = {}
         self.allocations = {}
 
-    def copy(self) -> "Reference":
+    def copy(self) -> Reference:
         other = Reference()
         other.inputs = dict(self.inputs)
         other.allocations = dict(self.allocations)
@@ -284,7 +278,7 @@ class Reference:
 
     def set_input(
         self, name: str, period: str, values, branch: str = "default"
-    ) -> Optional[str]:
+    ) -> str | None:
         """Apply an input; return ``"ValueError"`` if the helper refuses it."""
         array = _stored(name, values)
         if period in OWN_PERIODS[name]:
@@ -353,7 +347,8 @@ class Reference:
     def value(self, name: str, period: str, branch: str = "default") -> np.ndarray:
         """What a plain ``calculate`` of one of the variable's own periods
         returns: the branch's input, else the default branch's, else the
-        formula result or the default value."""
+        formula result or the default value.
+        """
         for branch_name in dict.fromkeys([branch, "default"]):
             known = self.inputs.get((name, branch_name, period))
             if known is not None:
@@ -364,7 +359,7 @@ class Reference:
         return np.zeros(COUNT, dtype=_dtype(name))
 
 
-def apply_input(simulation, name: str, period: str, values) -> Optional[str]:
+def apply_input(simulation, name: str, period: str, values) -> str | None:
     """``simulation.set_input``; return the error's type name if it raises."""
     try:
         simulation.set_input(name, period, as_input(name, values))
@@ -392,7 +387,8 @@ def read_all(
 ) -> dict:
     """Every read of ``names`` in a fixed order: each variable's own periods,
     then, for those in ``other_periods_of``, the periods of another size
-    (with ``on_disk``, only those disk storage can hold)."""
+    (with ``on_disk``, only those disk storage can hold).
+    """
     result = {}
     for name in names:
         for period in OWN_READS[name]:

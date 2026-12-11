@@ -123,9 +123,10 @@ def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None
         fast_cache.pop((holder.variable.name, changed_period), None)
 
 
-def _branches_read_with(holder: Holder, branch_name: str) -> List[str]:
+def _branches_read_with(holder: Holder, branch_name: str) -> list[str]:
     """``branch_name`` and the branches whose values the holder's simulation
-    reads when ``branch_name`` stores none: its ancestors, then ``default``."""
+    reads when ``branch_name`` stores none: its ancestors, then ``default``.
+    """
     simulation = getattr(holder, "simulation", None)
     get_visible_branch_names = getattr(simulation, "_get_visible_branch_names", None)
     if get_visible_branch_names is not None:
@@ -257,8 +258,7 @@ def _is_calculated_overlapping(
 
 
 def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLike):
-    """
-    This function can be declared as a ``set_input`` attribute of a variable.
+    """This function can be declared as a ``set_input`` attribute of a variable.
 
     In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be applied to all its subperiods.
 
@@ -411,8 +411,7 @@ def _divide_float32_input(array, known_inputs, missing, previous_allocation):
 
 
 def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike):
-    """
-    This function can be declared as a ``set_input`` attribute of a variable.
+    """This function can be declared as a ``set_input`` attribute of a variable.
 
     In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be divided between its subperiods.
 
@@ -516,8 +515,6 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     elif not consistent:
         total = divided_array if is_float32 else array - remaining_array
         raise ValueError(
-            "Inconsistent input: variable {0} has already been set for all months contained in period {1}, and value {2} provided for {1} doesn't match the total ({3}). This error may also be thrown if you try to call set_input twice for the same variable and period.".format(
-                holder.variable.name, period, array, total
-            )
+            f"Inconsistent input: variable {holder.variable.name} has already been set for all months contained in period {period}, and value {array} provided for {period} doesn't match the total ({total}). This error may also be thrown if you try to call set_input twice for the same variable and period."
         )
     _drop_calculated_overlapping(holder, period, branch_name)

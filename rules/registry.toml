@@ -1475,3 +1475,65 @@ invocation = "country_main_tests.py run"
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSCompare"
 invocation = "country_main_tests.py compare"
+
+# Inline suppressions: the total may not grow, and each new one names its
+# codes and gives a reason.
+[[rule]]
+id = "core.quality.inline-suppressions-only-shrink"
+category = "quality"
+statement = "The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment."
+rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
+scope = ["**/*.py", "rules/baselines/noqa-comments.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "noqa-comments"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/noqa-comments.txt"
+count = 24
+[rule.downgrade]
+reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
+issue = 699
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/noqa_comments/bad.toml"
+good_fixture = "scripts/rules/tests/fixtures/noqa_comments/good.toml"
+test = "scripts/rules/tests/test_noqa_comments.py::TestNoqaCommentsProof::test_rule_proof_inline_suppressions_only_shrink"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.suppressions-explained"
+category = "quality"
+statement = "Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists."
+rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
+scope = ["**/*.py", "rules/baselines/suppressions.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "suppressions"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/suppressions.txt"
+count = 21
+[rule.downgrade]
+reason = "The rule starts ratcheted with the suppressions core had that named no code or gave no reason when the check was added, rather than enforced at zero; the issue tracks explaining or removing them."
+issue = 699
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/suppressions/rejected_module.txt"
+good_fixture = "scripts/rules/tests/fixtures/suppressions/accepted_module.txt"
+test = "scripts/rules/tests/test_suppressions.py::TestSuppressionsProof::test_rule_proof_suppressions_explained"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"

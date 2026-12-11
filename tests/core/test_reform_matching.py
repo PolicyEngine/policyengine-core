@@ -4,6 +4,7 @@ structural-reform report country packages give through
 ``TaxBenefitSystem.structural_reform_report``."""
 
 import functools
+import gc
 
 import numpy as np
 
@@ -30,6 +31,7 @@ from policyengine_core.simulations.dependency_record import (
 )
 from policyengine_core.simulations.reform_matching import (
     ParameterChanges,
+    _garbage_collection_paused,
     classify_keys,
     compare_parameter_trees,
     parameter_tree_digest,
@@ -334,6 +336,7 @@ def test_values_compared_as_core_reads_them():
     assert change_of(latest(float("nan")), latest(float("nan"))) == frozenset()
     assert change_of(latest(True), latest(1)) == {"rate"}
     assert change_of(latest({1: 0.5}), latest({"1": 0.5})) == {"rate"}
+    assert change_of(latest([True, False]), latest([1, 0])) == {"rate"}
 
     # Core reads a value as the first entry in the list that starts on or
     # before the date: with the list in date order, 2010's value hides
@@ -605,6 +608,15 @@ def test_detection_path_change_refuses():
         )
         assert classification.refusal is not None, repr(detection_path)
 
+    # A changed path above a detection path: the reform adds the node the
+    # detection path lies under. The detection refusal comes first.
+    report = StructuralReformReport(detection_paths={"taxes.new_rate.part"})
+    current_law = reporting_system(report)
+    reform_system = AddsParameterReform(reporting_system(report))
+    classification = classify_against(current_law, reform_system)
+    assert classification.refusal is not None
+    assert "structural reforms apply" in classification.refusal
+
     # A change elsewhere is classified as usual.
     report = StructuralReformReport(detection_paths={"benefits"})
     classification = classify_against(
@@ -842,3 +854,66 @@ def test_parameter_tree_digest_stable_and_sensitive():
 
     added = AddsParameterReform(CountryTaxBenefitSystem())
     assert parameter_tree_digest(added.parameters) != digest
+
+
+def test_parameter_tree_digest_reads_values_as_core_does():
+    def tree_digest(values, arrange=lambda values_list: None):
+        tree = ParameterNode("", data={"rate": {"values": values}})
+        arrange(tree.rate.values_list)
+        return parameter_tree_digest(tree)
+
+    # Stricter than the comparison: 1 and 1.0 differ.
+    assert tree_digest({"2020-01-01": 1}) != tree_digest({"2020-01-01": 1.0})
+
+    # In list order 2020, 2010, 2015, core reads 0.1 from 2010; without the
+    # 2010 entry, nothing before 2015.
+    def put_2010_second(values_list):
+        values_list.sort(key=lambda entry: entry.instant_str != "2010-01-01")
+        values_list.sort(key=lambda entry: entry.instant_str != "2020-01-01")
+
+    assert tree_digest(
+        {"2010-01-01": 0.1, "2015-01-01": 0.1, "2020-01-01": 0.2}, put_2010_second
+    ) != tree_digest({"2015-01-01": 0.1, "2020-01-01": 0.2})
+
+    # A list of booleans followed by an equal list of numbers is a change.
+    def set_values(first, second):
+        def arrange(values_list):
+            values_list[0].value = second
+            values_list[1].value = first
+
+        return arrange
+
+    assert tree_digest(
+        {"2015-01-01": 0, "2020-01-01": 0}, set_values([True], [1])
+    ) != tree_digest({"2015-01-01": 0, "2020-01-01": 0}, set_values([True], [True]))
+
+    # Setting NaN again, like any value a parameter already has, is no change.
+    nan_tree = ParameterNode("", data={"rate": {"values": {"2020-01-01": 0.0}}})
+    nan_tree.rate.values_list[0].value = float("nan")
+    nan_digest = parameter_tree_digest(nan_tree)
+    nan_tree.rate.update(start=instant("2022-01-01"), value=float("nan"))
+    assert len(nan_tree.rate.values_list) == 2
+    assert parameter_tree_digest(nan_tree) == nan_digest
+
+
+def test_garbage_collection_pauses_overlap():
+    if not gc.isenabled():
+        gc.enable()
+    try:
+        # Two pauses that overlap without nesting, as two threads' would.
+        first = _garbage_collection_paused()
+        second = _garbage_collection_paused()
+        first.__enter__()
+        second.__enter__()
+        first.__exit__(None, None, None)
+        assert not gc.isenabled()
+        second.__exit__(None, None, None)
+        assert gc.isenabled()
+
+        # A collector the caller disabled stays disabled.
+        gc.disable()
+        with _garbage_collection_paused():
+            pass
+        assert not gc.isenabled()
+    finally:
+        gc.enable()

@@ -147,8 +147,10 @@ systems report structural reforms (see `classify_keys`).
 - `export_seeds(simulation, record, source_run_id=None)` returns `Seeds`:
   every value the simulation and its registered branches store under their
   own name, keyed by `DependencyKey` (branch path, variable, `PeriodKey`),
-  except the simulation's own inputs; inputs a formula set on a branch are
-  kept and listed in `input_keys`. With them: the dependency record, each
+  except the simulation's own inputs, including those its formulas set
+  (their formulas are calculated in a seeded run, which sets them again; see
+  below); inputs a formula set on a branch are kept and listed in
+  `input_keys`. With them: the dependency record, each
   entity's ID array, each group entity's `Membership` (each person's group
   position and role key), and the digest of the parameter tree. An Enum value
   is kept as positions with its member names. It refuses a simulation that
@@ -177,7 +179,14 @@ flagged and recomputed keys.
 Once attached, a calculation that needs a reusable key's value stores its
 saved array instead of running the formula, on the simulation and on each
 branch `get_branch` makes from it, matched by branch path; not on a clone,
-on the current-law copy, or on a branch path created a second time. A value
+on the current-law copy, on a branch path created a second time, or on a
+branch with a tax-benefit system of its own (made with `clone_system=True`,
+or given another system). A formula that did more than store its value is
+calculated, with every key that read it, directly or not, when another
+formula may see what it did: when it set an input on its own simulation, or
+set inputs on a branch, or replaced a branch's tax-benefit system, that
+another key also sets or reads values from. A formula whose branch only it
+uses is still seeded, and its branch is not made. A value
 that depends on flagged keys (keys whose formula made a declared current-law
 call) is stored only once each of those keys, calculated at its own branch
 path and period, equals its saved array exactly: same dtype, and NaN in the
@@ -189,15 +198,23 @@ sets later for any of those drops it (see `set_input`); so is each variable
 whose stored periods a formula listed, and each variable whose value at one
 period was derived from another period. A value a branch read
 from its parent in the run without a reform has no array under the branch's
-path, and is calculated. A prerequisite named by `requires_computation_after`
-that seeds hold counts as requested.
+path, and is calculated. Each variable a stored seed read, directly or not,
+counts as requested in the simulation that stored it, as calculating the
+seed would have, for `requires_computation_after`.
 
-Setting or deleting a value of the simulation other than by calculating it
-(an input, through the simulation or a holder), updating a parameter of its
-or its current-law parameter tree, applying a reform, assigning its
-tax-benefit system, rebuilding its population or subsampling it stops the
-seeding there and on its branches, and logs a warning on the
-`policyengine_core.simulations.seeds` logger; values already stored stay.
+The seeding stops for the whole run, with a warning on the
+`policyengine_core.simulations.seeds` logger, when a caller sets or deletes a
+value of the simulation outside a calculation (an input, through the
+simulation or a holder); when a parameter of its or its current-law
+parameter tree is updated, or either system is given another tree; and when
+the simulation, or a branch that shares its tax-benefit system, applies a
+reform, is given another tax-benefit system, rebuilds its population or is
+subsampled. Values already stored stay. Inputs formulas set while
+calculating, values core deletes after a spiral, and inputs set on branches
+(which drop the values that read them) do not stop it. Seeds assume nothing
+else changes the simulation after they are attached: a change to the
+tax-benefit system's formulas in place (`neutralize_variable` on the shared
+system, say) is not detected.
 
 ### Counting calculations and cache lookups
 

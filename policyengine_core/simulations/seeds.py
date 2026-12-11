@@ -41,6 +41,7 @@ from typing import (
     Iterator,
     List,
     Mapping,
+    NamedTuple,
     Optional,
     Set,
     Tuple,
@@ -83,6 +84,7 @@ if TYPE_CHECKING:
     from policyengine_core.holders import Holder
     from policyengine_core.simulations.reform_matching import KeyClassification
     from policyengine_core.simulations.simulation import Simulation
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 LOGGER = logging.getLogger(__name__)
 """Logs what happens to seeds: attached, refused, or dropped."""
@@ -780,48 +782,143 @@ def _identical(first: np.ndarray, second: np.ndarray) -> bool:
     return first.tobytes() == second.tobytes()
 
 
-def _log_stop(seeds: Seeds, reason: str, branch_name: Optional[str] = None) -> None:
+def _log_stop(seeds: Seeds, reason: str) -> None:
     LOGGER.warning(
-        "Stopped storing values from the seeds of simulation run %s%s, because "
+        "Stopped storing values from the seeds of simulation run %s, because "
         "%s; values not stored yet are calculated.",
         "(no id given)" if seeds.source_run_id is None else seeds.source_run_id,
-        "" if branch_name is None else f" on the branch {branch_name}",
         reason,
     )
 
 
-def _parameter_trees(simulation: "Simulation") -> tuple:
-    """For the parameter tree of ``simulation``'s system and of its
-    current-law system: the tree, its ``children`` mapping, and the change
-    count of each node that counts its changes (as
-    ``Simulation.make_read_only`` records them)."""
-    trees = []
-    for system in (simulation.tax_benefit_system, simulation._current_law_system()):
+class _ParameterState(NamedTuple):
+    """A system's parameter tree as ``Simulation.make_read_only`` records it:
+    the top node's ``children`` mapping (the same while the system has the
+    same tree), and the change count of each node that counts the tree's
+    changes."""
+
+    system: "TaxBenefitSystem"
+    children: object
+    change_counts: Tuple[Tuple[object, int], ...]
+
+    @classmethod
+    def of(cls, system: "TaxBenefitSystem") -> "_ParameterState":
         parameters = system.parameters
-        trees.append(
-            (
-                parameters,
-                getattr(parameters, "children", None),
-                tuple(
-                    (counting_node, getattr(counting_node, "_change_count", 0))
-                    for counting_node in change_counting_nodes(parameters)
-                ),
-            )
+        return cls(
+            system,
+            getattr(parameters, "children", None),
+            tuple(
+                (counting_node, getattr(counting_node, "_change_count", 0))
+                for counting_node in change_counting_nodes(parameters)
+            ),
         )
-    return tuple(trees)
+
+    def changed(self) -> bool:
+        """Whether the system has another tree now, or the tree changed."""
+        if getattr(self.system.parameters, "children", None) is not self.children:
+            return True
+        return any(
+            getattr(counting_node, "_change_count", 0) != change_count
+            for counting_node, change_count in self.change_counts
+        )
+
+
+def _within(branch_path: Tuple[str, ...], outer_path: Tuple[str, ...]) -> bool:
+    """Whether ``branch_path`` is ``outer_path`` or a branch made from it."""
+    return branch_path[: len(outer_path)] == outer_path
+
+
+def _setters_of_own_input(
+    record: DependencyRecord, input_key: DependencyKey
+) -> Tuple[DependencyKey, ...]:
+    """The key of the formula that set ``input_key`` on its own simulation.
+
+    The recorder gives such an input the formula's own key and what the
+    formula had read until then as its reads, so the formula's key is the
+    read whose own reads hold all the others. If none does, every read.
+    """
+    reads = record.keys[input_key].reads
+    others_by_read = {read: set(reads) - {read} for read in reads}
+    setters = tuple(
+        read
+        for read in reads
+        if read in record.keys and others_by_read[read] <= set(record.keys[read].reads)
+    )
+    return setters or reads
+
+
+def _keys_with_seen_side_effects(record: DependencyRecord) -> FrozenSet[DependencyKey]:
+    """The keys whose formulas must run because another formula may see
+    what they did besides storing their value, and every key that read
+    them, directly or not (storing such a reader's value would skip them).
+
+    A formula's side effects are the inputs it set (on its own simulation,
+    or on a branch: ``branch_inputs``) and the tax-benefit systems it
+    replaced (``system_changes``). An input set on a formula's own
+    simulation counts always. Inputs set on a branch, and a branch's
+    system replaced, count when more than one key sets them or reads that
+    branch's values from outside it: a formula whose branch only it uses
+    may be skipped with its branch.
+    """
+    branch_input_keys = set()
+    setters_by_path: Dict[Tuple[str, ...], Set[DependencyKey]] = {}
+    for key, key_record in record.keys.items():
+        for input_key in key_record.branch_inputs:
+            branch_input_keys.add(input_key)
+            setters_by_path.setdefault(input_key.branch_path, set()).add(key)
+    for branch_path, change in record.system_changes.items():
+        setters_by_path.setdefault(branch_path, set()).update(change.changed_by)
+    starts: Set[DependencyKey] = set()
+    for key, key_record in record.keys.items():
+        if key_record.is_input and key_record.reads and key not in branch_input_keys:
+            starts.update(_setters_of_own_input(record, key))
+    readers_from_outside: Dict[Tuple[str, ...], Set[DependencyKey]] = {
+        branch_path: set() for branch_path in setters_by_path
+    }
+    for key, key_record in record.keys.items():
+        read_paths = {read.branch_path for read in key_record.reads}
+        read_paths.update(
+            listed.branch_path for listed in key_record.known_periods_reads
+        )
+        for read_path in read_paths:
+            for length in range(1, len(read_path) + 1):
+                readers = readers_from_outside.get(read_path[:length])
+                if readers is not None and not _within(
+                    key.branch_path, read_path[:length]
+                ):
+                    readers.add(key)
+    for branch_path, setters in setters_by_path.items():
+        # The simulation the seeds are attached to is seen by every formula.
+        if (
+            len(branch_path) == 1
+            or len(setters | readers_from_outside[branch_path]) > 1
+        ):
+            starts.update(setters)
+    dependents = record.dependents()
+    found: Set[DependencyKey] = set()
+    stack = list(starts)
+    while stack:
+        key = stack.pop()
+        if key not in found:
+            found.add(key)
+            stack.extend(dependents.get(key, ()))
+    return frozenset(found)
 
 
 class SeedSource:
     """Attached seeds, shared by a seeded simulation and its branches.
 
     Holds the keys the simulation may store from their saved arrays
-    (``seedable``: reusable, with a saved array, not an input), the flagged
-    keys each conditional key waits on, the outcome of each flagged key's
-    comparison, how many times the seeded run created each branch path
-    (a path created more than once is not seeded), the state of the
-    parameter trees when the seeds were attached, whether seeding stopped
-    for the whole run (``stopped``), and, for each store history, the keys
-    whose dependencies it already records.
+    (``seedable``: reusable, with a saved array, not an input, and not
+    calculated for what its formula, or one it read, did besides storing
+    its value), the flagged keys each conditional key waits on, the outcome
+    of each flagged key's comparison, how many times the seeded run created
+    each branch path (a path created more than once is not seeded), the
+    tax-benefit system the seeds were attached with (``system``: a
+    simulation with another stores no seeds), the state of its and the
+    current-law parameter trees then, whether seeding stopped for the whole
+    run (``stopped``), and, for each store history and each simulation, the
+    keys whose dependencies it already records or counts as requested.
     """
 
     def __init__(
@@ -834,10 +931,13 @@ class SeedSource:
 
         self.seeds = seeds
         self.record = seeds.record
+        with_side_effects = _keys_with_seen_side_effects(seeds.record)
         self.seedable: FrozenSet[DependencyKey] = frozenset(
             key
             for key in classification.reusable
-            if key in seeds.arrays and key not in seeds.input_keys
+            if key in seeds.arrays
+            and key not in seeds.input_keys
+            and key not in with_side_effects
         )
         self.conditional: Dict[DependencyKey, FrozenSet[DependencyKey]] = {
             key: frozenset(flagged)
@@ -847,15 +947,17 @@ class SeedSource:
         self.variables: FrozenSet[str] = frozenset(
             key.variable for key in self.seedable
         )
-        self.path_variables: FrozenSet[Tuple[Tuple[str, ...], str]] = frozenset(
-            (key.branch_path, key.variable) for key in self.seedable
-        )
+        self.system = simulation.tax_benefit_system
         self.stopped = False
-        self._parameter_trees = _parameter_trees(simulation)
+        self._parameter_states = (
+            _ParameterState.of(self.system),
+            _ParameterState.of(simulation._current_law_system()),
+        )
         self.flagged_outcomes: Dict[DependencyKey, bool] = {}
         self.comparing: Set[DependencyKey] = set()
         self.creations: Dict[Tuple[str, ...], int] = {}
         self._recorded = weakref.WeakKeyDictionary()
+        self._counted_as_requested = weakref.WeakKeyDictionary()
         # Each Enum variable's saved positions mapped to its Enum class here,
         # by member name (``None`` when the positions are the same).
         self.enum_lookups: Dict[str, Optional[np.ndarray]] = {}
@@ -908,11 +1010,13 @@ class SeedSource:
         # Store histories are not kept with their simulation's seeds: a
         # copy records again what it stores.
         state["_recorded"] = None
+        state["_counted_as_requested"] = None
         return state
 
     def __setstate__(self, state: dict) -> None:
         self.__dict__.update(state)
         self._recorded = weakref.WeakKeyDictionary()
+        self._counted_as_requested = weakref.WeakKeyDictionary()
 
     def stop(self, reason: str) -> None:
         """Store no more seeds in the seeded run (the simulation they were
@@ -921,24 +1025,10 @@ class SeedSource:
             self.stopped = True
             _log_stop(self.seeds, reason)
 
-    def _parameters_changed(self) -> bool:
-        for parameters, children, change_counts in self._parameter_trees:
-            if getattr(parameters, "children", None) is not children:
-                return True
-            for counting_node, change_count in change_counts:
-                if getattr(counting_node, "_change_count", 0) != change_count:
-                    return True
-        return False
-
-    def holds_variable(self, simulation: "Simulation", variable_name: str) -> bool:
-        """Whether a value of ``variable_name`` may be stored from the seeds
-        in ``simulation`` (at some period)."""
-        branch_path = simulation.__dict__.get("_seed_branch_path")
-        return (
-            not self.stopped
-            and self.creations.get(branch_path, 1) <= 1
-            and (branch_path, variable_name) in self.path_variables
-        )
+    def uses_seeded_system(self, simulation: "Simulation") -> bool:
+        """Whether ``simulation`` has the tax-benefit system the seeds were
+        attached with (a branch made without ``clone_system`` shares it)."""
+        return simulation.tax_benefit_system is self.system
 
     def branch_created(
         self, parent: "Simulation", branch: "Simulation", name: str
@@ -964,8 +1054,15 @@ class SeedSource:
         ``period`` in ``simulation``, or return ``None`` to calculate it."""
         if self.stopped or variable_name not in self.variables:
             return None
-        if self._parameters_changed():
-            self.stop("a parameter was updated after the seeds were attached")
+        if not self.uses_seeded_system(simulation):
+            # A branch made with ``clone_system``, or one whose system was
+            # replaced: its parameters may differ from the seeded run's.
+            return None
+        if any(state.changed() for state in self._parameter_states):
+            self.stop(
+                "a parameter, or a parameter tree, changed after the seeds were "
+                "attached"
+            )
             return None
         branch_path = simulation.__dict__.get("_seed_branch_path")
         if branch_path is None or self.creations.get(branch_path, 1) > 1:
@@ -989,6 +1086,7 @@ class SeedSource:
         array = self._prepared(key, holder.variable)
         sequence_number = next_sequence_number()
         self._record_dependencies(simulation._get_store_history(), key, sequence_number)
+        self._count_reads_as_requested(simulation, key)
         array = simulation._cache_result(holder, array, period, input_state)
         if hasattr(simulation, "_fast_cache") and simulation._may_keep(input_state):
             simulation._fast_cache[(variable_name, period)] = array
@@ -1080,6 +1178,30 @@ class SeedSource:
                 history.record_store(
                     read.variable, read.period.to_period(), sequence_number
                 )
+                stack.append(read)
+
+    def _count_reads_as_requested(
+        self, simulation: "Simulation", key: DependencyKey
+    ) -> None:
+        """Count each variable the value of ``key`` read, directly or not, as
+        requested in ``simulation``, as calculating the value would have
+        (``requires_computation_after`` checks them). Keys already walked
+        for ``simulation`` are skipped."""
+        requested = simulation._get_requested_variables()
+        walked = self._counted_as_requested.get(simulation)
+        if walked is None:
+            walked = self._counted_as_requested[simulation] = set()
+        stack = [key]
+        while stack:
+            current = stack.pop()
+            if current in walked:
+                continue
+            walked.add(current)
+            key_record = self.record.keys.get(current)
+            if key_record is None:
+                continue
+            for read in key_record.reads:
+                requested.add(read.variable)
                 stack.append(read)
 
 

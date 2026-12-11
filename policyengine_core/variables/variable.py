@@ -765,6 +765,10 @@ class Variable:
                     f"I couldn't understand '{value}' as a value for '{self.name}'"
                 )
 
+        if self.value_type is bool and isinstance(value, (str, bytes)):
+            error_message = f"Expected a boolean for '{self.name}', received {value!r}."
+            raise ValueError(error_message)
+
         try:
             value = numpy.array([value], dtype=self.dtype)[0]
         except (TypeError, ValueError):

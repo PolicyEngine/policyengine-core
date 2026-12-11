@@ -10,15 +10,18 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.rules import guard as rules_guard  # noqa: E402
+from scripts.rules import guard, pyright  # noqa: E402
 
 Guard = tuple[str, Callable[[], list[str]]]
 
 # Each guard needs a quality-guard rule in rules/registry.toml. The other
 # checkers in scripts/rules (file length, inline suppressions, locked installs,
-# the uv version, workflow scripts and Pyright coverage) are added here, each
-# together with the rule that registers it.
-GUARDS: tuple[Guard, ...] = (("rules-registry", rules_guard.check),)
+# the uv version and workflow scripts) are added here, each together with the
+# rule that registers it.
+GUARDS: tuple[Guard, ...] = (
+    ("rules-registry", guard.check),
+    ("pyright-coverage", pyright.check_coverage),
+)
 
 
 def main() -> int:

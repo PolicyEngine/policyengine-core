@@ -8,3 +8,36 @@ The `policyengine_core.reforms` module contains the definition for `Reform`, a c
 .. autoclass:: policyengine_core.reforms.Reform
     :members:
 ```
+
+## Structural reforms a country package applies
+
+A country package may turn parameter values into structural reforms while it builds a system: variables added or replaced because a parameter, read before any formula runs, switches them on. No recorded parameter read shows that choice, so the package reports it through `TaxBenefitSystem.structural_reform_report()`, which returns a `StructuralReformReport`:
+
+- `applied`: the names of the structural reforms the system applied;
+- `detection_paths`: the parameter paths read to decide which structural reforms apply;
+- `paths_without_seeds`: other parameter paths whose change must make a reform run without seeds, because the package reads them in a way the dependency recorder does not see (for example, values it keeps on the simulation object outside core's storage).
+
+Core's default returns `None`: the package does not report its structural reforms, and no reform run reuses recorded values. A package with no structural reforms returns an empty report, as the country template does. A `Reform` reports what the system it was built on reports.
+
+```{eval-rst}
+.. autoclass:: policyengine_core.reforms.StructuralReformReport
+    :members:
+
+.. automethod:: policyengine_core.taxbenefitsystems.TaxBenefitSystem.structural_reform_report
+```
+
+## Matching a reform's changes to recorded values
+
+`policyengine_core.simulations.reform_matching` works out which values a baseline run recorded (see `Simulation.record_dependencies()`) a reform run may reuse. `classify_keys(record, reform_simulation)` compares the reform simulation's built parameter tree with current law's, path by path at every date, and sorts the recorded keys:
+
+- **recomputed:** the key read a changed parameter path, or depends, directly or through other keys, on a key that did. A path read matches a changed path when it is the same path, lies above it or lies under it, with bracket indices as path components: a change to `scale[2].rate` matches a read recorded at the scale's own path. A changed `gov.abolitions.<variable>` changes every key of that variable.
+- **flagged:** the key's formula made a declared current-law call; it is never reusable.
+- **reusable:** every other key, except keys on a branch created more than once while recording, keys stored twice, keys on a branch whose system a formula replaced, and keys with no stored value.
+- **conditional:** the reusable keys that depend on flagged keys, each with those flagged keys.
+
+It refuses, giving the reason in `refusal`, when there is no current-law system to compare with; when either system's `structural_reform_report()` is `None`; when the two systems applied different structural reforms; when the reform changes a path that is, lies above or lies under a reported detection path or path without seeds; when the reform adds a parameter path; when the reform adds, removes, replaces, neutralises or restores a variable (compared by name, neutralisation and where the variable's class was defined); and when a recorded formula built or calculated a simulation not recorded with it. `parameter_tree_digest(parameters)` gives a SHA-256 digest of a parameter tree, equal for two trees that give every formula the same values at every date.
+
+```{eval-rst}
+.. automodule:: policyengine_core.simulations.reform_matching
+    :members: classify_keys, KeyClassification, compare_parameter_trees, ParameterChanges, parameter_tree_digest, path_components
+```

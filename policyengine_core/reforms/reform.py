@@ -158,6 +158,12 @@ class Reform(TaxBenefitSystem):
     def __getattr__(self, attribute):
         return getattr(self.baseline, attribute)
 
+    def structural_reform_report(self):
+        """The structural reforms of the system this reform was built on.
+        ``TaxBenefitSystem`` defines the hook, so ``__getattr__`` never
+        reaches the country's override."""
+        return self.baseline.structural_reform_report()
+
     def preprocess_situation(self, situation: dict, default_period=None) -> dict:
         # TaxBenefitSystem defines a no-op hook, so ``__getattr__`` never
         # reaches the country's override. Run the country system's hook with

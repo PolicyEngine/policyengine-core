@@ -15,9 +15,11 @@ unchanged.
 
 from __future__ import annotations
 
+import copy
 import gc
 import importlib
 import importlib.util
+import pickle
 import weakref
 
 import numpy as np
@@ -151,6 +153,25 @@ def test_trace_set_true_inside_the_block_keeps_the_recorder():
         assert simulation.tracer.recorder is recorder
         simulation.calculate("income_tax", JANUARY)
     assert _key(ROOT, "income_tax", JANUARY) in recorder.record().keys
+
+
+def test_simulation_copied_or_pickled_while_recorded_is_not_recorded():
+    """A copy or pickle of a simulation made during the block is not
+    recorded, as a clone is not: it pickles, and afterwards it can be
+    untraced and recorded by a recorder of its own."""
+    simulation = _simulation()
+    with _recording(simulation) as recorder:
+        simulation.calculate("income_tax", JANUARY)
+        pickled = pickle.dumps(simulation)
+        copied = copy.deepcopy(simulation)
+    for other in (copied, pickle.loads(pickled)):
+        assert other.__dict__.get("_dependency_recorder") is None
+        other.trace = False
+        assert not other.trace
+        with _recording(other) as other_recorder:
+            other.calculate("income_tax", FEBRUARY)
+        assert _key(ROOT, "income_tax", FEBRUARY) in other_recorder.record().keys
+    assert _key(ROOT, "income_tax", FEBRUARY) not in recorder.record().keys
 
 
 def test_recorder_keeps_no_simulation_alive():
@@ -419,6 +440,39 @@ def test_value_stored_under_another_branch_name_gets_one_key_with_the_formula_re
     assert aside.stored
     assert _key(ROOT, "salary", JANUARY) in aside.reads
     assert _key(ROOT, "stores_aside", JANUARY) in aside.reads
+
+
+def test_record_store_replacement_that_stores_first_leaves_no_mark(monkeypatch):
+    """A replacement of ``Holder._record_store`` that stores another value
+    before calling core's leaves no ``store_record`` mark for the value
+    ``_set`` stores: that value's own record is filed with it."""
+    original_record_store = Holder._record_store
+
+    def stores_first(holder, period, sequence_number):
+        if holder.variable.name == "aside":
+            other = holder.simulation.get_holder("basic_income")
+            other.put_in_cache(other.default_array(), period, "aside_store")
+        return original_record_store(holder, period, sequence_number)
+
+    monkeypatch.setattr(Holder, "_record_store", stores_first)
+
+    def stores_aside(person, period, parameters):
+        salary = person("salary", period)
+        holder = person.simulation.get_holder("aside")
+        holder._set(period, salary * 2, branch_name="aside_store")
+        return salary
+
+    system = _system_with(
+        _person_variable("aside"), _person_variable("stores_aside", stores_aside)
+    )
+    simulation = _simulation(system)
+    with _recording(simulation) as recorder:
+        simulation.calculate("stores_aside", JANUARY)
+    record_module = _record_module()
+    marks = recorder.record().keys[_key(ROOT, "stores_aside", JANUARY)].store_marks
+    assert [
+        str(mark.key) for mark in marks if mark.kind == record_module.STORE_RECORD
+    ] == []
 
 
 # ----- Branches ----- #

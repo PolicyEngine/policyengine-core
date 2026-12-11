@@ -483,6 +483,24 @@ variable-only inputs do not use this hook.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.structural_reform_report">
+<span class="sig-name descname"><span class="pre">structural_reform_report</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'StructuralReformReport'</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.structural_reform_report" title="Permalink to this definition">#</a></dt>
+<dd><p>The structural reforms this system applied when it was built, or
+<code class="docutils literal notranslate"><span class="pre">None</span></code> if the country package does not report them.</p>
+<p>A country package that turns parameter values into structural reforms
+while it builds a system (new or replaced variables chosen by reading
+parameters before any formula runs) overrides this method to return a
+<a class="reference internal" href="reforms.html#policyengine_core.reforms.StructuralReformReport" title="policyengine_core.reforms.structural_reform_report.StructuralReformReport"><code class="xref py py-class docutils literal notranslate"><span class="pre">StructuralReformReport</span></code></a>:
+the structural reforms applied, the parameter paths read to decide
+them, and the parameter paths whose change must make a reform run
+without seeds. A package with no structural reforms returns an empty
+report. Seeded reform runs (see
+<a class="reference internal" href="reforms.html#policyengine_core.simulations.reform_matching.classify_keys" title="policyengine_core.simulations.reform_matching.classify_keys"><code class="xref py py-func docutils literal notranslate"><span class="pre">policyengine_core.simulations.reform_matching.classify_keys()</span></code></a>)
+reuse no value when either system returns <code class="docutils literal notranslate"><span class="pre">None</span></code>, which is core’s
+default.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.update_variable">
 <span class="sig-name descname"><span class="pre">update_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.update_variable" title="Permalink to this definition">#</a></dt>
 <dd><p>Updates an existing OpenFisca variable in the tax and benefit system.</p>

@@ -23,6 +23,7 @@ policyengine_core/periods/helpers.py: C901
 policyengine_core/periods/instant_.py: C901
 policyengine_core/reforms/reform.py: C901
 policyengine_core/simulations/current_law_values.py: C901
+policyengine_core/simulations/dependency_record.py: C901
 policyengine_core/simulations/individual_sim.py: C901
 policyengine_core/simulations/simulation.py: C901
 policyengine_core/simulations/simulation.py: C901
@@ -42,7 +43,10 @@ policyengine_core/tools/_version_comparison/recorder.py: C901
 policyengine_core/tools/_version_comparison/report.py: C901
 policyengine_core/tools/dependency_map.py: C901
 policyengine_core/tools/test_runner.py: C901
+policyengine_core/tracers/dependency_recorder.py: C901
 policyengine_core/variables/variable.py: C901
+scripts/benchmark_country_packages.py: C901
+scripts/benchmark_country_packages.py: C901
 scripts/template_values.py: C901
 tests/core/parameters/test_parameter_node_at_instant_property.py: C901
 tests/core/test_branch_helper_invalidation.py: C901

@@ -94,6 +94,9 @@ policyengine_core/tools/_version_comparison/compare.py: RUF005
 policyengine_core/tools/google_cloud.py: RUF013
 policyengine_core/tools/google_cloud.py: RUF013
 policyengine_core/tools/google_cloud.py: RUF013
+policyengine_core/tracers/dependency_recorder.py: RUF005
+policyengine_core/tracers/dependency_recorder.py: RUF013
+policyengine_core/tracers/dependency_recorder.py: RUF013
 policyengine_core/tracers/tracing_parameter_node_at_instant.py: RUF005
 scripts/template_values.py: RUF005
 tests/core/commons/test_formulas.py: RUF043

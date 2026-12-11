@@ -14,3 +14,4 @@ policyengine_core/simulations/simulation.py: PD011
 policyengine_core/simulations/simulation.py: PD011
 policyengine_core/simulations/simulation.py: PD011
 policyengine_core/simulations/simulation.py: PD011
+tests/core/test_benchmark_country_packages.py: PD101

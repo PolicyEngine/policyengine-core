@@ -31,6 +31,9 @@ policyengine_core/tools/_version_comparison/recorder.py: SIM118
 policyengine_core/tracers/variable_graph.py: SIM105
 policyengine_core/tracers/variable_graph.py: SIM115
 policyengine_core/variables/formula_randomness.py: SIM103
+scripts/benchmark_country_packages.py: SIM117
+scripts/benchmark_country_packages.py: SIM117
+scripts/benchmark_country_packages.py: SIM117
 tests/core/test_calculation_counts.py: SIM117
 tests/core/test_calculation_counts.py: SIM117
 tests/core/test_calculation_counts.py: SIM117
@@ -38,6 +41,7 @@ tests/core/test_calculation_counts.py: SIM117
 tests/core/test_clone_reform_baseline_property.py: SIM102
 tests/core/test_current_law_values.py: SIM117
 tests/core/test_dataset_default_role_property.py: SIM102
+tests/core/test_dependency_recorder.py: SIM117
 tests/core/test_parameters.py: SIM115
 tests/core/test_step_timings.py: SIM117
 tests/core/test_tax_benefit_system_cache_identity.py: SIM118

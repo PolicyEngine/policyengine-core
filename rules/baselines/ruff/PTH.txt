@@ -102,6 +102,9 @@ policyengine_core/tracers/performance_log.py: PTH123
 policyengine_core/tracers/performance_log.py: PTH123
 policyengine_core/tracers/variable_graph.py: PTH102
 policyengine_core/tracers/variable_graph.py: PTH123
+scripts/benchmark_country_packages.py: PTH100
+scripts/benchmark_country_packages.py: PTH100
+scripts/benchmark_country_packages.py: PTH120
 tests/core/data/test_dataset.py: PTH123
 tests/core/data/test_dataset.py: PTH123
 tests/core/parameter_validation/test_parameter_clone.py: PTH100
@@ -153,6 +156,7 @@ tests/core/test_data_storage_dir_property.py: PTH112
 tests/core/test_data_storage_dir_property.py: PTH118
 tests/core/test_data_storage_dir_property.py: PTH118
 tests/core/test_data_storage_dir_property.py: PTH118
+tests/core/test_dependency_recorder.py: PTH123
 tests/core/test_disk_period_filenames.py: PTH208
 tests/core/test_disk_storage_delete_contained_periods.py: PTH208
 tests/core/test_disk_storage_delete_property.py: PTH118

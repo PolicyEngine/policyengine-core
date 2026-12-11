@@ -10,4 +10,6 @@ policyengine_core/simulations/simulation.py: PERF102
 policyengine_core/simulations/simulation.py: PERF102
 policyengine_core/simulations/simulation_builder.py: PERF102
 policyengine_core/tools/_version_comparison/report.py: PERF401
+scripts/benchmark_country_packages.py: PERF401
+scripts/benchmark_country_packages.py: PERF401
 tests/core/test_current_law_values.py: PERF401

@@ -39,6 +39,7 @@ policyengine_core/variables/variable.py: RET503
 policyengine_core/variables/variable.py: RET503
 tests/core/test_branch_input_fixed_point.py: RET503
 tests/core/test_branch_input_fixed_point.py: RET503
+tests/core/test_dependency_recorder.py: RET504
 tests/core/test_disk_storage_differential.py: RET503
 tests/core/test_formulas.py: RET504
 tests/core/test_formulas.py: RET504

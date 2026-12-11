@@ -23,4 +23,14 @@ policyengine_core/tools/_version_comparison/compare.py: ARG005
 policyengine_core/tools/dependency_map.py: ARG002
 policyengine_core/tools/simulation_dumper.py: ARG001
 policyengine_core/tracers/computation_log.py: ARG002
+policyengine_core/tracers/dependency_recorder.py: ARG002
+policyengine_core/tracers/dependency_recorder.py: ARG002
+policyengine_core/tracers/dependency_recorder.py: ARG002
+policyengine_core/tracers/dependency_recorder.py: ARG002
 policyengine_core/variables/variable.py: ARG005
+scripts/benchmark_country_packages.py: ARG001
+scripts/benchmark_country_packages.py: ARG001
+scripts/benchmark_country_packages.py: ARG001
+scripts/benchmark_country_packages.py: ARG001
+scripts/benchmark_country_packages.py: ARG001
+scripts/benchmark_country_packages.py: ARG001

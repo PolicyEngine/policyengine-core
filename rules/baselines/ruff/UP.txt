@@ -55,6 +55,10 @@ policyengine_core/populations/population.py: UP035
 policyengine_core/scripts/run_data.py: UP035
 policyengine_core/simulations/current_law_values.py: UP035
 policyengine_core/simulations/current_law_values.py: UP035
+policyengine_core/simulations/dependency_record.py: UP035
+policyengine_core/simulations/dependency_record.py: UP035
+policyengine_core/simulations/dependency_record.py: UP035
+policyengine_core/simulations/dependency_record.py: UP035
 policyengine_core/simulations/individual_sim.py: UP035
 policyengine_core/simulations/individual_sim.py: UP035
 policyengine_core/simulations/microsimulation.py: UP035
@@ -82,6 +86,9 @@ policyengine_core/tools/test_runner.py: UP035
 policyengine_core/tools/test_runner.py: UP035
 policyengine_core/tracers/computation_log.py: UP007
 policyengine_core/tracers/computation_log.py: UP035
+policyengine_core/tracers/dependency_recorder.py: UP035
+policyengine_core/tracers/dependency_recorder.py: UP035
+policyengine_core/tracers/dependency_recorder.py: UP035
 policyengine_core/tracers/flat_trace.py: UP007
 policyengine_core/tracers/flat_trace.py: UP035
 policyengine_core/tracers/full_tracer.py: UP035

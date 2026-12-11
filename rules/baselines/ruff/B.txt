@@ -142,6 +142,7 @@ tests/core/test_clone_rebinding_property.py: B905
 tests/core/test_clone_reform_baseline_property.py: B905
 tests/core/test_clone_reform_baseline_property.py: B905
 tests/core/test_dataset_default_role_property.py: B905
+tests/core/test_dependency_recorder.py: B905
 tests/core/test_disk_storage_differential.py: B023
 tests/core/test_disk_storage_differential.py: B023
 tests/core/test_disk_storage_differential.py: B023

@@ -9,3 +9,5 @@ policyengine_core/errors/empty_argument_error.py: ISC004
 policyengine_core/tools/_version_comparison/report.py: ISC004
 policyengine_core/tools/_version_comparison/report.py: ISC004
 policyengine_core/tools/_version_comparison/report.py: ISC004
+scripts/benchmark_country_packages.py: ISC004
+scripts/benchmark_country_packages.py: ISC004

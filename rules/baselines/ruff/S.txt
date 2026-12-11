@@ -41,11 +41,14 @@ policyengine_core/tools/dependency_map.py: S112
 policyengine_core/tools/test_runner.py: S101
 policyengine_core/tools/test_runner.py: S101
 policyengine_core/tools/test_runner.py: S101
+policyengine_core/tracers/dependency_recorder.py: S110
+scripts/benchmark_country_packages.py: S301
 scripts/template_values.py: S202
 tests/core/parameters/test_parameter_node_at_instant_copies.py: S301
 tests/core/parameters/test_parameter_node_at_instant_copies.py: S301
 tests/core/parameters/test_parameter_node_at_instant_copies.py: S301
 tests/core/parameters/test_parameter_node_at_instant_lazy.py: S301
+tests/core/test_benchmark_country_packages.py: S301
 tests/core/test_branch_input_invalidation.py: S301
 tests/core/test_branch_input_invalidation.py: S301
 tests/core/test_branch_input_invalidation.py: S301
@@ -60,6 +63,7 @@ tests/core/test_data_storage_dir.py: S301
 tests/core/test_data_storage_dir.py: S301
 tests/core/test_data_storage_dir_property.py: S301
 tests/core/test_dataset_getattr.py: S108
+tests/core/test_dependency_recorder.py: S301
 tests/core/test_disk_storage_ownership.py: S301
 tests/core/test_on_disk_storage_clones.py: S301
 tests/core/test_on_disk_storage_clones.py: S301

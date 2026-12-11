@@ -57,6 +57,9 @@ tests/core/tax_scales/test_marginal_amount_tax_scale.py: PT013
 tests/core/tax_scales/test_marginal_rate_tax_scale.py: PT006
 tests/core/tax_scales/test_rate_scale_conversion_property.py: PT006
 tests/core/tax_scales/test_single_amount_tax_scale.py: PT013
+tests/core/test_benchmark_country_packages.py: PT018
+tests/core/test_benchmark_country_packages.py: PT018
+tests/core/test_benchmark_country_packages.py: PT018
 tests/core/test_branch_helper_invalidation.py: PT006
 tests/core/test_branch_input_fixed_point.py: PT006
 tests/core/test_branch_input_fixed_point.py: PT006

@@ -508,6 +508,9 @@ policyengine_core/variables/variable.py: E501
 policyengine_core/variables/variable.py: E501
 policyengine_core/variables/variable.py: E721
 policyengine_core/variables/variable.py: E721
+scripts/benchmark_country_packages.py: E501
+scripts/benchmark_country_packages.py: E501
+scripts/benchmark_country_packages.py: E501
 scripts/template_values.py: E501
 scripts/template_values.py: E501
 scripts/template_values.py: E501
@@ -557,6 +560,7 @@ tests/core/test_data_storage_dir.py: E501
 tests/core/test_data_storage_dir.py: E501
 tests/core/test_data_storage_dir.py: E501
 tests/core/test_data_storage_dir.py: E501
+tests/core/test_dependency_recorder.py: E501
 tests/core/test_disk_storage_delete_property.py: E402
 tests/core/test_disk_storage_delete_property.py: E402
 tests/core/test_disk_storage_differential.py: E402

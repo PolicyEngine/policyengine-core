@@ -51,7 +51,8 @@ def test_reform_drops_record_when_cache_replaced_the_only_input(registered):
 
 
 try:
-    from hypothesis import example, given, settings, strategies as st
+    from hypothesis import example, given, settings
+    from hypothesis import strategies as st
 except ImportError:
 
     @pytest.mark.skip(reason="Hypothesis is only installed with the dev extra")

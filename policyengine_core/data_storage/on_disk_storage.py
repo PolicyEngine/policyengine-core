@@ -9,17 +9,18 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage.joint_input import _JointInput
 from policyengine_core.data_storage.non_writable import make_non_writable
-from policyengine_core.data_storage.store_history import (
-    _period_from_storage_key,
-    advance_sequence_past,
-    next_sequence_number,
-)
 from policyengine_core.data_storage.storage_directory import (
     directory_containing,
     path_key,
 )
 from policyengine_core.data_storage.storage_keys import check_storable
+from policyengine_core.data_storage.store_history import (
+    _period_from_storage_key,
+    advance_sequence_past,
+    next_sequence_number,
+)
 from policyengine_core.enums import EnumArray
 from policyengine_core.periods import Period
 
@@ -28,6 +29,9 @@ from policyengine_core.periods import Period
 # ``restore`` reads only the files directly in the directory, so it never
 # reads these.
 REPLACEMENTS_DIR = "replaced"
+
+_JOINT_VALUE = "__policyengine_joint_input_value__"
+_JOINT_MASK = "__policyengine_joint_input_mask__"
 
 # The storage that removes each storage directory when collected (the last
 # one made without ``preserve_storage_dir`` or set to remove it), by
@@ -85,7 +89,8 @@ def _is_key(key: str) -> bool:
 
 def _is_within(key: str, branch_name: str, period: Period) -> bool:
     """Whether file key ``key`` stores a value of ``branch_name`` for a
-    period that ``period`` contains."""
+    period that ``period`` contains.
+    """
     key_branch_name, key_period = _split_key(key)
     return key_branch_name == branch_name and period.contains(
         periods.period(key_period)
@@ -93,8 +98,7 @@ def _is_within(key: str, branch_name: str, period: Period) -> bool:
 
 
 class OnDiskStorage:
-    """
-    Low-level class responsible for storing and retrieving calculated vectors on disk
+    """Low-level class responsible for storing and retrieving calculated vectors on disk
 
     Compound periods contain colons, which Windows forbids in filenames.
     Their physical filenames use semicolons in the period suffix instead;
@@ -140,7 +144,7 @@ class OnDiskStorage:
         # ``InMemoryStorage``.
         self._derived = set()
         # When each file key was stored; see ``InMemoryStorage``.
-        self._sequence_numbers: Dict[str, int] = {}
+        self._sequence_numbers: dict[str, int] = {}
         # For each key, the file this storage last wrote for it, while it has
         # not shared that file since: the only files of its family ``put``
         # writes over (see ``_path_to_write``). Kept when the key is deleted,
@@ -197,7 +201,8 @@ class OnDiskStorage:
         """Whether storages this one cannot know of write in its directory:
         it is copied (``__setstate__``), cloned from a copy, or in a process
         forked from the one that made it. So ``put`` writes only new files of
-        its own (see ``_path_to_write``)."""
+        its own (see ``_path_to_write``).
+        """
         return self._detached or self._creator_pid != os.getpid()
 
     def _catch_up_after_fork(self) -> None:
@@ -208,7 +213,8 @@ class OnDiskStorage:
         it ever read back, not only those it reads now, since the forked
         process may still read one this storage has since dropped). Called
         before every write, and before a clone or copy shares the family, so
-        a clone made after the fork writes over none of them either."""
+        a clone made after the fork writes over none of them either.
+        """
         epoch = _epoch()
         if self._own_epoch != epoch:
             self._family_files.update(self._restored_paths, self._files.values())
@@ -308,10 +314,12 @@ class OnDiskStorage:
 
     def _decode_file(self, file: str) -> ArrayLike:
         enum = self._enums.get(file)
+        array = numpy.load(file)
         if enum is not None:
-            return EnumArray(numpy.load(file), enum)
-        else:
-            return numpy.load(file)
+            return EnumArray(array, enum)
+        if array.dtype.names == (_JOINT_VALUE, _JOINT_MASK):
+            return _JointInput(array[_JOINT_VALUE], mask=array[_JOINT_MASK])
+        return array
 
     def get(self, period: Period, branch_name: str = "default") -> ArrayLike:
         if self.is_eternal:
@@ -337,7 +345,8 @@ class OnDiskStorage:
 
     def is_derived(self, period: Period, branch_name: str = "default") -> bool:
         """Whether the value stored for ``period`` under ``branch_name`` was
-        stored with ``derived=True``; ``False`` if none is stored."""
+        stored with ``derived=True``; ``False`` if none is stored.
+        """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
         key = f"{branch_name}_{periods.period(period)}"
@@ -349,7 +358,7 @@ class OnDiskStorage:
         period: Period,
         branch_name: str = "default",
         derived: bool = False,
-        sequence_number: Optional[int] = None,
+        sequence_number: int | None = None,
     ) -> None:
         """Store ``value`` for ``period`` on ``branch_name``.
 
@@ -375,6 +384,13 @@ class OnDiskStorage:
             value = value.view(numpy.ndarray)
         else:
             self._enums.pop(path, None)
+        if isinstance(value, _JointInput):
+            packed = numpy.empty(
+                value.shape, dtype=[(_JOINT_VALUE, value.dtype), (_JOINT_MASK, bool)]
+            )
+            packed[_JOINT_VALUE] = value.data
+            packed[_JOINT_MASK] = value.mask
+            value = packed
         numpy.save(path, value)
         self._files[filename] = path
         self._own_paths[filename] = path
@@ -387,7 +403,7 @@ class OnDiskStorage:
             next_sequence_number() if sequence_number is None else sequence_number
         )
 
-    def drop_computed(self, *, since: Optional[int] = None) -> int:
+    def drop_computed(self, *, since: int | None = None) -> int:
         """Forget stored values that are not inputs, and return how many.
 
         As :meth:`InMemoryStorage.drop_computed`. The files stay on disk
@@ -408,7 +424,7 @@ class OnDiskStorage:
         self._derived.difference_update(dropped)
         return len(dropped)
 
-    def inputs_since(self, since: Optional[int] = None) -> List[Tuple[Period, int]]:
+    def inputs_since(self, since: int | None = None) -> list[tuple[Period, int]]:
         """As :meth:`InMemoryStorage.inputs_since`."""
         numbers = self._sequence_numbers
         # Period strings contain no "_"; branch names may.
@@ -420,7 +436,7 @@ class OnDiskStorage:
             and (since is None or numbers[key] >= since)
         ]
 
-    def mark_derived_except(self, keys: Set[str]) -> None:
+    def mark_derived_except(self, keys: set[str]) -> None:
         """As :meth:`InMemoryStorage.mark_derived_except`."""
         self._derived.update(key for key in self._files if key not in keys)
 

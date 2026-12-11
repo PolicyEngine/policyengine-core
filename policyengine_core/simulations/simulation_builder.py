@@ -2,7 +2,8 @@ import copy
 import operator
 import typing
 from collections import Counter
-from fractions import Fraction
+from collections.abc import Iterator
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, List
 
 import dpath.util
@@ -10,30 +11,33 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage.joint_input import _JointInput
 from policyengine_core.entities import Entity, Role
 from policyengine_core.errors import (
     PeriodMismatchError,
     SituationParsingError,
     VariableNotFoundError,
 )
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import set_input_divide_by_period
-from policyengine_core.holders.helpers import get_stored_input
+from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
-from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.simulations.simulation import Simulation
 from policyengine_core.simulations.helpers import (
-    check_type,
     _get_person_count,
+    check_type,
     transform_to_strict_syntax,
 )
+from policyengine_core.simulations.period_input_allocation import (
+    allocate_period_amounts,
+)
+from policyengine_core.simulations.simulation import Simulation
+from policyengine_core.variables import Variable
 
 if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
-
-from policyengine_core.variables import Variable
 
 
 def group_positions(
@@ -54,6 +58,7 @@ def group_positions(
     Raises:
         ValueError: if the declared IDs repeat, or a person belongs to an ID
             that was not declared.
+
     """
     group_ids = np.asarray(group_ids)
     persons_group_ids = np.asarray(persons_group_ids)
@@ -132,10 +137,20 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     )
 
 
-from datetime import datetime
+def _has_default_input(holder: Holder, period: Period) -> bool:
+    """Whether preflight must leave this bucket to the incremental helper."""
+    period = holder._storage_period(period)
+    keys = getattr(holder.simulation, "_user_input_keys", None)
+    if keys is not None:
+        return (holder.variable.name, "default", period) in keys and (
+            holder._stores_user_input(period, "default")
+        )
+    return holder._memory_storage.has(period) or (
+        holder._disk_storage is not None and holder._disk_storage.has(period)
+    )
 
 
-def _divided_subperiods(period, unit):
+def _divided_subperiods(period: Period, unit: str) -> Iterator[Period]:
     # Match the divide helper's start-anchored buckets, including when a shorter
     # input to a yearly variable occupies one whole yearly bucket.
     end = period.start.offset(period.size, period.unit)
@@ -148,127 +163,20 @@ def _divided_subperiods(period, unit):
         subperiod = subperiod.offset(1)
 
 
-def _joint_divided_amounts(variable, windows, totals):
-    """Allocate overlapping totals over a connected run of elementary periods."""
-    integer = np.issubdtype(totals.dtype, np.integer)
-    if not np.isfinite(totals).all():
-        raise ValueError(
-            f"Inconsistent input: non-finite overlapping totals for {variable}."
-        )
-    # Keep cumulative differences exact even when a small total follows a much
-    # larger one. Round only when allocating amounts to the stored periods.
-    exact_totals = totals.astype(object)
-    if not integer:
-        exact_totals = np.vectorize(Fraction, otypes=[object])(exact_totals)
-    boundaries = sorted({edge for window in windows for edge in window})
-    positions = {boundary: index for index, boundary in enumerate(boundaries)}
-    neighbours = [[] for _ in boundaries]
-    parents = list(range(len(boundaries)))
-
-    def root(index):
-        while index != parents[index]:
-            index = parents[index]
-        return index
-
-    # Prefer the narrower totals when a redundant, wider total may have been
-    # rounded. Keep only the independent differences for the traversal.
-    redundant = []
-    for (start, end), total in sorted(
-        zip(windows, exact_totals), key=lambda item: item[0][1] - item[0][0]
-    ):
-        left, right = positions[start], positions[end]
-        first_root, second_root = root(left), root(right)
-        if first_root == second_root:
-            redundant.append((left, right, total))
-        else:
-            parents[second_root] = first_root
-            neighbours[left].append((right, total))
-            neighbours[right].append((left, -total))
-
-    # Each total fixes a difference of cumulative amounts at two boundaries.
-    # Within each connected component, all amounts share one free offset.
-    components = [-1] * len(boundaries)
-    amounts = np.zeros((len(boundaries), totals.shape[1]), dtype=object)
-    component_count = 0
-    tolerance = 0 if integer else np.finfo(totals.dtype).eps
-    for first in range(len(boundaries)):
-        if components[first] != -1:
-            continue
-        components[first] = component_count
-        pending = [first]
-        while pending:
-            left = pending.pop()
-            for right, total in neighbours[left]:
-                if components[right] == -1:
-                    components[right] = component_count
-                    amounts[right] = amounts[left] + total
-                    pending.append(right)
-        component_count += 1
-    for left, right, total in redundant:
-        difference = amounts[right] - amounts[left] - total
-        if np.any(
-            np.abs(difference).astype(np.float64)
-            > tolerance * np.abs(total).astype(np.float64)
-        ):
-            raise ValueError(
-                f"Inconsistent input: overlapping totals for "
-                f"variable {variable} cannot all be satisfied."
-            )
-
-    widths = np.diff(boundaries)
-    changes = np.diff(amounts, axis=0).astype(np.float64)
-    if component_count > 1:
-        # Choose the remaining offsets to minimize the sum of squared amounts
-        # per elementary period. This spreads an unconstrained remainder evenly.
-        rows = np.arange(len(widths))
-        steps = np.zeros((len(widths), component_count))
-        steps[rows, components[:-1]] -= 1
-        steps[rows, components[1:]] += 1
-        weights = np.sqrt(widths)[:, None]
-        offsets = np.linalg.lstsq(steps / weights, -changes / weights, rcond=None)[0]
-        if integer:
-            offsets = np.rint(offsets)
-        changes += steps @ offsets
-        if not integer:
-            # The smallest-squares allocation can cancel large shares to make
-            # a small total. Storage rounding can erase that total. In those
-            # entities, prefer zero amounts in the most shared free spans.
-            ranges = [(positions[start], positions[end]) for start, end in windows]
-            cancellation = np.any(
-                [
-                    np.abs(changes[left:right]).sum(axis=0)
-                    > np.abs(total.astype(np.float64)) / np.sqrt(tolerance)
-                    for (left, right), total in zip(ranges, totals)
-                ],
-                axis=0,
-            )
-            if cancellation.any():
-                bridges = []
-                for i in sorted(
-                    rows,
-                    key=lambda i: -sum(left <= i < right for left, right in ranges),
-                ):
-                    left_root, right_root = root(i), root(i + 1)
-                    if left_root != right_root:
-                        parents[right_root] = left_root
-                        bridges.append((boundaries[i], boundaries[i + 1]))
-                zeros = np.zeros((len(bridges), cancellation.sum()), totals.dtype)
-                _, changes[:, cancellation] = _joint_divided_amounts(
-                    variable,
-                    [*windows, *bridges],
-                    np.vstack((totals[:, cancellation], zeros)),
-                )
-    return boundaries, changes
-
-
-def _allocate_overlapping_inputs(holder, inputs, supplied):
+def _allocate_overlapping_inputs(
+    variable: Variable,
+    inputs: dict[Period, np.ndarray],
+    supplied: dict[Period, np.ndarray],
+    size: int,
+    holder: Holder | None = None,
+) -> dict[Period, np.ndarray]:
     """Replace overlapping divide-helper calls with elementary inputs."""
-    variable = holder.variable
     unit = variable.definition_period
     if (
         variable.set_input is not set_input_divide_by_period
         or variable.value_type not in (float, int)
         or variable.is_neutralized
+        or unit not in (periods.MONTH, periods.YEAR)
         or len(inputs) < 2
         or any(period.unit == periods.ETERNITY for period in inputs)
         or all(period.unit == unit for period in inputs)
@@ -277,7 +185,11 @@ def _allocate_overlapping_inputs(holder, inputs, supplied):
 
     # Same-unit multi-period inputs currently go straight to holder storage.
     buckets = {
-        period: tuple(_divided_subperiods(period, unit))
+        period: tuple(
+            bucket
+            for bucket in _divided_subperiods(period, unit)
+            if variable.end is None or bucket.start.date <= variable.end
+        )
         for period in inputs
         if period.unit != unit or period.size == 1
     }
@@ -296,67 +208,75 @@ def _allocate_overlapping_inputs(holder, inputs, supplied):
     )
     # An existing simulation can already have stored inputs. Its holder
     # preserves those inputs when applying larger periods incrementally.
-    if any(
-        get_stored_input(holder, period, "default") is not None for period in subperiods
-    ):
+    if holder is not None and any(_has_default_input(holder, p) for p in subperiods):
         return inputs
     positions = {period: index for index, period in enumerate(subperiods)}
     windows = [
         (positions[buckets[p][0]], positions[buckets[p][-1]] + 1) for p in overlapping
     ]
-    totals = np.stack([inputs[period] for period in overlapping])
-    holder._raise_if_input_contains_nan(totals)
-    size = holder.population.count
+    arrays = [np.atleast_1d(inputs[period]) for period in overlapping]
+    if any(array.shape != (size,) for array in arrays):
+        message = f"Expected one {variable.name} input per entity for {size} entities."
+        raise ValueError(message)
+    totals = np.stack([np.ma.getdata(array) for array in arrays]).astype(
+        variable.dtype, copy=False
+    )
+    full = np.ones(size, dtype=bool)
     masks = np.stack(
         [
-            supplied[period] if period in supplied else np.ones(size, dtype=bool)
-            for period in overlapping
+            supplied.get(period, full) & ~np.ma.getmaskarray(array)
+            for period, array in zip(overlapping, arrays, strict=True)
         ],
         axis=1,
     )
-    patterns, entities = np.unique(masks, axis=0, return_inverse=True)
-    divided = [variable.default_array(size) for _ in subperiods]
-    for pattern_index, pattern in enumerate(patterns):
-        rows = np.flatnonzero(entities == pattern_index)
-        selected = sorted(np.flatnonzero(pattern), key=windows.__getitem__)
-        first = 0
-        while first < len(selected):
-            # Find the connected windows for this population subset. Omitted
-            # inputs never constrain an entity, even when another entity supplied them.
-            start, end = windows[selected[first]]
-            stop = first + 1
-            while stop < len(selected) and windows[selected[stop]][0] < end:
-                end = max(end, windows[selected[stop]][1])
-                stop += 1
-            if stop == first + 1:
-                # Use the existing helper's arithmetic for isolated inputs.
-                share = totals[selected[first], rows] / (end - start)
-                for index in range(start, end):
-                    divided[index][rows] = share
-            else:
-                group = selected[first:stop]
-                boundaries, changes = _joint_divided_amounts(
-                    variable.name,
-                    [windows[i] for i in group],
-                    totals[np.ix_(group, rows)],
-                )
-                for left, right, amount in zip(boundaries, boundaries[1:], changes):
-                    width = right - left
-                    if variable.value_type is int:
-                        share, remainder = np.divmod(amount, width)
-                        for index in range(width):
-                            divided[left + index][rows] = share + (index < remainder)
-                    else:
-                        share = amount / width
-                        for index in range(left, right):
-                            divided[index][rows] = share
-            first = stop
+    if np.isnan(totals.T[masks]).any():
+        message = (
+            f'Unable to set value for variable "{variable.name}", '
+            "as the input contains NaN values."
+        )
+        raise ValueError(message)
 
-    replaced = set(overlapping)
-    return {
-        **{period: array for period, array in inputs.items() if period not in replaced},
-        **dict(zip(subperiods, divided)),
+    result = {
+        period: array for period, array in inputs.items() if period not in overlapping
     }
+    divided = np.stack([variable.default_array(size) for _ in subperiods])
+    missing = np.ones(divided.shape, dtype=bool)
+    # Put native elementary inputs last among equal bucket windows, so their
+    # signed zeros take priority over alternate-unit declarations of the sum.
+    ordered = sorted(
+        range(len(windows)),
+        key=lambda i: (windows[i], overlapping[i].unit == unit),
+    )
+    for row in range(size):
+        selected = [i for i in ordered if masks[row, i]]
+        for start, end, group in _overlapping_runs(windows, selected):
+            divided[start:end, row] = allocate_period_amounts(
+                variable.name, [windows[i] for i in group], totals[group, row]
+            )
+            missing[start:end, row] = False
+
+    for period, values, mask in zip(subperiods, divided, missing, strict=True):
+        if not mask.any():
+            result[period] = values.copy()
+        elif not mask.all():
+            result[period] = np.ma.array(values.copy(), mask=mask.copy()).view(
+                _JointInput
+            )
+    return result
+
+
+def _overlapping_runs(
+    windows: list[tuple[int, int]], selected: list[int]
+) -> Iterator[tuple[int, int, list[int]]]:
+    first = 0
+    while first < len(selected):
+        start, end = windows[selected[first]]
+        stop = first + 1
+        while stop < len(selected) and windows[selected[stop]][0] < end:
+            end = max(end, windows[selected[stop]][1])
+            stop += 1
+        yield start, end, selected[first:stop]
+        first = stop
 
 
 class SimulationBuilder:
@@ -369,28 +289,26 @@ class SimulationBuilder:
         )
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
-        self.input_buffer: typing.Dict[
-            Variable.name, typing.Dict[str(periods.period), np.array]
-        ] = {}
+        self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
         self._supplied_divide_inputs: dict[str, dict[str, np.ndarray]] = {}
-        self.populations: typing.Dict[Entity.key, Population] = {}
+        self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
-        self.entity_counts: typing.Dict[Entity.plural, int] = {}
+        self.entity_counts: dict[Entity.plural, int] = {}
         # JSON input - typing.List of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_counts``.
-        self.entity_ids: typing.Dict[Entity.plural, typing.List[int]] = {}
+        self.entity_ids: dict[Entity.plural, list[int]] = {}
 
         # Links entities with persons. For each person index in persons ids list, set entity index in entity ids id. E.g.: self.memberships[entity.plural][person_index] = entity_ids.index(instance_id)
-        self.memberships: typing.Dict[Entity.plural, typing.List[int]] = {}
-        self.roles: typing.Dict[Entity.plural, typing.List[int]] = {}
+        self.memberships: dict[Entity.plural, list[int]] = {}
+        self.roles: dict[Entity.plural, list[int]] = {}
 
-        self.variable_entities: typing.Dict[Variable.name, Entity] = {}
+        self.variable_entities: dict[Variable.name, Entity] = {}
 
         self.axes = [[]]
         self.has_axes = False
-        self.axes_entity_counts: typing.Dict[Entity.plural, int] = {}
-        self.axes_entity_ids: typing.Dict[Entity.plural, typing.List[int]] = {}
-        self.axes_memberships: typing.Dict[Entity.plural, typing.List[int]] = {}
-        self.axes_roles: typing.Dict[Entity.plural, typing.List[int]] = {}
+        self.axes_entity_counts: dict[Entity.plural, int] = {}
+        self.axes_entity_ids: dict[Entity.plural, list[int]] = {}
+        self.axes_memberships: dict[Entity.plural, list[int]] = {}
+        self.axes_roles: dict[Entity.plural, list[int]] = {}
 
     def build_from_dict(
         self,
@@ -398,8 +316,7 @@ class SimulationBuilder:
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """
-        Build a simulation from ``input_dict``. Optionally overwrites an existing simulation.
+        """Build a simulation from ``input_dict``. Optionally overwrites an existing simulation.
 
         This method uses :any:`build_from_entities` if entities are fully specified, or :any:`build_from_variables` if not.
         """
@@ -439,15 +356,14 @@ class SimulationBuilder:
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """
-        Build a simulation from a Python dict ``input_dict`` fully specifying entities.
+        """Build a simulation from a Python dict ``input_dict`` fully specifying entities.
 
         Examples:
-
         >>> simulation_builder.build_from_entities({
             'persons': {'Javier': { 'salary': {'2018-11': 2000}}},
             'households': {'household': {'parents': ['Javier']}}
             })
+
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
         input_dict = copy.deepcopy(input_dict)
@@ -501,9 +417,7 @@ class SimulationBuilder:
         if not persons_json:
             raise SituationParsingError(
                 [tax_benefit_system.person_entity.plural],
-                "No {0} found. At least one {0} must be defined to run a simulation.".format(
-                    tax_benefit_system.person_entity.key
-                ),
+                f"No {tax_benefit_system.person_entity.key} found. At least one {tax_benefit_system.person_entity.key} must be defined to run a simulation.",
             )
 
         persons_ids = self.add_person_entity(simulation.persons.entity, persons_json)
@@ -524,17 +438,21 @@ class SimulationBuilder:
             self.axes = axes
             self.expand_axes()
 
-        try:
-            self.finalize_variables_init(simulation.persons)
-        except PeriodMismatchError as e:
-            self.raise_period_mismatch(simulation.persons.entity, persons_json, e)
-
-        for entity_class in tax_benefit_system.group_entities:
+        populations = [simulation.persons]
+        populations.extend(
+            simulation.populations[entity.key]
+            for entity in tax_benefit_system.group_entities
+        )
+        # Resolve all joint allocations before changing the simulation. Keep
+        # the legacy write order for holders on their usual input paths.
+        plans = [self._plan_population_inputs(population) for population in populations]
+        for population, plan in zip(populations, plans, strict=True):
             try:
-                population = simulation.populations[entity_class.key]
-                self.finalize_variables_init(population)
+                self._apply_population_inputs(population, plan)
             except PeriodMismatchError as e:
-                self.raise_period_mismatch(population.entity, instances_json, e)
+                self.raise_period_mismatch(
+                    population.entity, input_dict.get(population.entity.plural, {}), e
+                )
 
         return simulation
 
@@ -544,16 +462,15 @@ class SimulationBuilder:
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """
-        Build a simulation from a Python dict ``input_dict`` describing variables values without expliciting entities.
+        """Build a simulation from a Python dict ``input_dict`` describing variables values without expliciting entities.
 
         This method uses :any:`build_default_simulation` to infer an entity structure
 
         Example:
-
         >>> simulation_builder.build_from_variables(
             {'salary': {'2016-10': 12000}}
             )
+
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_variables")
         count = _get_person_count(input_dict)
@@ -579,8 +496,7 @@ class SimulationBuilder:
         count: int = 1,
         simulation: Simulation = None,
     ) -> Simulation:
-        """
-        Build a simulation where:
+        """Build a simulation where:
             - There are ``count`` persons
             - There are ``count`` instances of each group entity, containing one person
             - Every person has, in each entity, the first role
@@ -588,6 +504,7 @@ class SimulationBuilder:
         Raises:
             TypeError: if ``count`` is not an integer, as ``range(count)``
                 would.
+
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_default_simulation")
 
@@ -654,6 +571,7 @@ class SimulationBuilder:
             ValueError: if roles are not one dimensional with one entry per
                 membership, declared group IDs repeat, or a membership cannot
                 be matched by value to a declared group.
+
         """
         roles_array = np.array(roles)
         if roles_array.ndim != 1 or len(roles_array) != len(persons_group_assignment):
@@ -673,14 +591,13 @@ class SimulationBuilder:
         flattened_roles = group_population.entity.flattened_roles
         if np.issubdtype(roles_array.dtype, np.integer):
             group_population.members_role = np.array(flattened_roles)[roles_array]
+        elif len(flattened_roles) == 0:
+            group_population.members_role = np.int64(0)
         else:
-            if len(flattened_roles) == 0:
-                group_population.members_role = np.int64(0)
-            else:
-                group_population.members_role = np.select(
-                    [roles_array == role.key for role in flattened_roles],
-                    flattened_roles,
-                )
+            group_population.members_role = np.select(
+                [roles_array == role.key for role in flattened_roles],
+                flattened_roles,
+            )
 
     def build(self, tax_benefit_system: "TaxBenefitSystem") -> Simulation:
         return Simulation(
@@ -690,17 +607,15 @@ class SimulationBuilder:
     def explicit_singular_entities(
         self, tax_benefit_system: "TaxBenefitSystem", input_dict: dict
     ) -> dict:
-        """
-        Preprocess ``input_dict`` to explicit entities defined using the single-entity shortcut
+        """Preprocess ``input_dict`` to explicit entities defined using the single-entity shortcut
 
         Example:
-
         >>> simulation_builder.explicit_singular_entities(
             {'persons': {'Javier': {}, }, 'household': {'parents': ['Javier']}}
             )
         >>> {'persons': {'Javier': {}}, 'households': {'household': {'parents': ['Javier']}}
-        """
 
+        """
         axes = input_dict.get("axes")
 
         singular_keys = set(input_dict).intersection(
@@ -724,10 +639,8 @@ class SimulationBuilder:
 
         return result
 
-    def add_person_entity(self, entity: Entity, instances_json: dict) -> List[int]:
-        """
-        Add the simulation's instances of the persons entity as described in ``instances_json``.
-        """
+    def add_person_entity(self, entity: Entity, instances_json: dict) -> list[int]:
+        """Add the simulation's instances of the persons entity as described in ``instances_json``."""
         check_type(instances_json, dict, [entity.plural])
         entity_ids = list(map(str, instances_json.keys()))
         self.persons_plural = entity.plural
@@ -754,9 +667,7 @@ class SimulationBuilder:
         entity: Entity,
         instances_json: dict,
     ) -> None:
-        """
-        Add all instances of one of the model's entities as described in ``instances_json``.
-        """
+        """Add all instances of one of the model's entities as described in ``instances_json``."""
         check_type(instances_json, dict, [entity.plural])
         entity_ids = list(map(str, instances_json.keys()))
 
@@ -768,9 +679,7 @@ class SimulationBuilder:
         self.memberships[entity.plural] = np.empty(persons_count, dtype=np.int32)
         self.roles[entity.plural] = np.empty(persons_count, dtype=object)
 
-        self.entity_ids[entity.plural] = entity_ids
-        self.entity_counts[entity.plural] = len(entity_ids)
-
+        variable_inputs = {}
         for instance_id, instance_object in instances_json.items():
             check_type(instance_object, dict, [entity.plural, instance_id])
 
@@ -824,7 +733,7 @@ class SimulationBuilder:
                     )
                     self.roles[entity.plural][person_index] = person_role
 
-            self.init_variable_values(entity, variables_json, instance_id)
+            variable_inputs[instance_id] = variables_json
 
         if persons_to_allocate:
             entity_ids = entity_ids + list(persons_to_allocate)
@@ -837,6 +746,12 @@ class SimulationBuilder:
             # Adjust previously computed ids and counts
             self.entity_ids[entity.plural] = entity_ids
             self.entity_counts[entity.plural] = len(entity_ids)
+
+        # Buffer against the full prototype population, including the groups
+        # created for unassigned persons. Their omitted input rows stay empty
+        # when the whole prototype is repeated for each axis cell.
+        for instance_id, variables_json in variable_inputs.items():
+            self.init_variable_values(entity, variables_json, instance_id)
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()
@@ -870,16 +785,12 @@ class SimulationBuilder:
         if person_id not in persons_ids:
             raise SituationParsingError(
                 [entity_plural, entity_id, role_id],
-                "Unexpected value: {0}. {0} has been declared in {1} {2}, but has not been declared in {3}.".format(
-                    person_id, entity_id, role_id, persons_plural
-                ),
+                f"Unexpected value: {person_id}. {person_id} has been declared in {entity_id} {role_id}, but has not been declared in {persons_plural}.",
             )
         if person_id not in persons_to_allocate:
             raise SituationParsingError(
                 [entity_plural, entity_id, role_id],
-                "{} has been declared more than once in {}".format(
-                    person_id, entity_plural
-                ),
+                f"{person_id} has been declared more than once in {entity_plural}",
             )
 
     def init_variable_values(self, entity, instance_object, instance_id):
@@ -953,6 +864,59 @@ class SimulationBuilder:
             getattr(population, "simulation", None),
             "SimulationBuilder.finalize_variables_init",
         )
+        self._apply_population_inputs(
+            population, self._plan_population_inputs(population)
+        )
+
+    def _plan_population_inputs(
+        self, population: Population
+    ) -> dict[str, dict[Period, np.ndarray]]:
+        """Resolve the population's buffered inputs without changing its holders."""
+        plural_key = population.entity.plural
+        prototype_size = self.entity_counts.get(plural_key, population.count)
+        size = self.axes_entity_counts.get(plural_key, prototype_size)
+        repeated_rows = None
+        if prototype_size and size != prototype_size:
+            repeated_rows = np.tile(np.arange(prototype_size), size // prototype_size)
+        plan = {}
+        for variable_name, buffer in self.input_buffer.items():
+            variable = population.entity.get_variable(
+                variable_name, check_existence=True
+            )
+            if variable.entity.key != population.entity.key:
+                continue
+            inputs = {}
+            supplied = {}
+            masks = self._supplied_divide_inputs.get(variable_name, {})
+            sorted_periods = sorted(
+                map(periods.period, buffer), key=periods.key_period_size
+            )
+            for period_value in sorted_periods:
+                # Match the input cutoff in Simulation.set_input.
+                if variable.end is not None and period_value.start.date > variable.end:
+                    continue
+                period_key = str(period_value)
+                values = buffer[period_key]
+                if repeated_rows is not None and len(values) == prototype_size:
+                    values = values[repeated_rows]
+                inputs[period_value] = values
+                if period_key in masks:
+                    mask = masks[period_key]
+                    if repeated_rows is not None and len(mask) == prototype_size:
+                        mask = mask[repeated_rows]
+                    supplied[period_value] = mask
+            holder = population._holders.get(variable_name)
+            if holder is None or type(holder) is Holder:
+                inputs = _allocate_overlapping_inputs(
+                    variable, inputs, supplied, size, holder
+                )
+            plan[variable_name] = inputs
+        return plan
+
+    def _apply_population_inputs(
+        self, population: Population, plan: dict[str, dict[Period, np.ndarray]]
+    ) -> None:
+        """Publish the population metadata and write its prepared inputs."""
         plural_key = population.entity.plural
         if plural_key in self.entity_counts:
             population.count = self.get_count(plural_key)
@@ -960,36 +924,9 @@ class SimulationBuilder:
         if plural_key in self.memberships:
             population.members_entity_id = np.array(self.get_memberships(plural_key))
             population.members_role = np.array(self.get_roles(plural_key))
-        for variable_name in self.input_buffer.keys():
-            try:
-                holder = population.get_holder(variable_name)
-            except ValueError:  # Wrong entity, we can just ignore that
-                continue
-            buffer = self.input_buffer[variable_name]
-            variable = holder.variable
-            sorted_periods = sorted(
-                map(periods.period, buffer), key=periods.key_period_size
-            )
-            inputs = {}
-            supplied = {}
-            masks = self._supplied_divide_inputs.get(variable_name, {})
-            for period_value in sorted_periods:
-                # Match the input cutoff in Simulation.set_input.
-                if variable.end is not None and period_value.start.date > variable.end:
-                    continue
-                period_key = str(period_value)
-                values = buffer[period_key]
-                # Hack to replicate the values in the persons entity
-                # when we have an axis along a group entity but not persons
-                inputs[period_value] = np.tile(values, population.count // len(values))
-                if period_key in masks:
-                    mask = masks[period_key]
-                    supplied[period_value] = np.tile(
-                        mask, population.count // len(mask)
-                    )
-            for period_value, array in _allocate_overlapping_inputs(
-                holder, inputs, supplied
-            ).items():
+        for variable_name, inputs in plan.items():
+            holder = population.get_holder(variable_name)
+            for period_value, array in inputs.items():
                 holder.set_input(period_value, array)
 
     def raise_period_mismatch(self, entity, json, e):
@@ -999,7 +936,7 @@ class SimulationBuilder:
         culprit_path = next(
             dpath.util.search(
                 json,
-                "*/{}/{}".format(e.variable_name, str(e.period)),
+                f"*/{e.variable_name}/{e.period!s}",
                 yielded=True,
             ),
             None,
@@ -1095,7 +1032,9 @@ class SimulationBuilder:
             # Distribute values along axes
             for axis in parallel_axes:
                 axis_index = axis.get("index", 0)
-                axis_period = axis.get("period", self.default_period)
+                axis_period = str(
+                    periods.period(axis.get("period") or self.default_period)
+                )
                 axis_name = axis["name"]
                 variable = axis_entity.get_variable(axis_name)
                 array = self.get_input(axis_name, str(axis_period))
@@ -1113,7 +1052,7 @@ class SimulationBuilder:
                     variable, axis_period, array, axis_index, axis_entity_step_size
                 )
         else:
-            first_axes_count: typing.List[int] = (
+            first_axes_count: list[int] = (
                 parallel_axes[0]["count"] for parallel_axes in self.axes
             )
             axes_linspaces = [
@@ -1129,7 +1068,9 @@ class SimulationBuilder:
                 # Distribute values along the grid
                 for axis in parallel_axes:
                     axis_index = axis.get("index", 0)
-                    axis_period = axis.get("period") or self.default_period
+                    axis_period = str(
+                        periods.period(axis.get("period") or self.default_period)
+                    )
                     axis_name = axis["name"]
                     variable = axis_entity.get_variable(axis_name)
                     array = self.get_input(axis_name, str(axis_period))
@@ -1156,16 +1097,22 @@ class SimulationBuilder:
 
         self.has_axes = True
 
-    def _set_axis_input(self, variable, period, array, index, step):
-        period_key = str(period)
+    def _set_axis_input(
+        self,
+        variable: Variable,
+        period_key: str,
+        array: np.ndarray,
+        index: int,
+        step: int,
+    ) -> None:
         self.input_buffer[variable.name][period_key] = array
         if variable.set_input is set_input_divide_by_period:
             masks = self._supplied_divide_inputs.setdefault(variable.name, {})
             mask = masks.get(period_key)
             if mask is None:
                 mask = np.zeros(len(array), dtype=bool)
-            elif len(mask) != len(array):
-                mask = np.tile(mask, len(array) // len(mask))
+            elif len(mask) == step:
+                mask = np.tile(mask, len(array) // step)
             mask[index::step] = True
             masks[period_key] = mask
 

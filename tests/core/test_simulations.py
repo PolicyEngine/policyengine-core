@@ -1,18 +1,20 @@
-from policyengine_core.country_template.situation_examples import single
+import importlib.metadata
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
 from policyengine_core.country_template.entities import Person
+from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.model_api import Variable
 from policyengine_core.periods import MONTH
 from policyengine_core.simulations import SimulationBuilder
-import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
-import importlib.metadata
-import numpy as np
-import pandas as pd
-from pathlib import Path
 
 
 def test_calculate_full_tracer(tax_benefit_system):

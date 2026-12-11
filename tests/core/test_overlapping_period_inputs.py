@@ -1,14 +1,17 @@
+from fractions import Fraction
 from math import fsum
 
 import numpy as np
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from policyengine_core import periods
 from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
 )
+from policyengine_core.holders.helpers import get_stored_input
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 
@@ -30,6 +33,19 @@ def rent_total(simulation, span, household=0):
     return fsum(
         simulation.calculate("rent", month)[household]
         for month in periods.period(span).get_subperiods(periods.MONTH)
+    )
+
+
+def stored_amount(simulation, variable, month, household=0):
+    holder = simulation.get_holder(variable)
+    values = get_stored_input(holder, periods.period(month), "default")
+    return values[household].item()
+
+
+def stored_total(simulation, variable, months, household=0):
+    return sum(
+        Fraction(stored_amount(simulation, variable, month, household))
+        for month in months
     )
 
 
@@ -125,6 +141,15 @@ def test_inconsistent_totals_raise(tax_benefit_system):
         build_households(tax_benefit_system, {"A": inputs})
 
 
+def test_one_float32_step_between_supplied_totals_is_inconsistent(tax_benefit_system):
+    months = periods.period("2022").get_subperiods(periods.MONTH)
+    inputs = [(month, int(index == 0)) for index, month in enumerate(months)]
+    inputs.append(("2022", 1 + 2**-23))
+
+    with pytest.raises(ValueError, match="[Ii]nconsistent.*rent"):
+        build_households(tax_benefit_system, {"A": inputs})
+
+
 def test_joint_allocation_keeps_small_explicit_totals(tax_benefit_system):
     inputs = [
         ("2022-01", 2**60),
@@ -139,32 +164,250 @@ def test_joint_allocation_keeps_small_explicit_totals(tax_benefit_system):
     assert rent_total(simulation, "2022") == 1
 
 
+@pytest.mark.parametrize(
+    "explicit_months",
+    [
+        [2**60, 0, 0, 0],
+        [2**100, 2**-149, 0, 0],
+        [-2],
+    ],
+    ids=["wide-cancellation", "subnormal-cancellation", "rounded-equal-shares"],
+)
+def test_joint_float_allocation_conserves_the_stored_values(
+    tax_benefit_system, explicit_months
+):
+    months = periods.period("2022").get_subperiods(periods.MONTH)
+    inputs = list(zip(months, explicit_months, strict=False))
+    simulation = build_households(tax_benefit_system, {"A": [*inputs, ("2022", 1)]})
+
+    for month, amount in inputs:
+        assert stored_amount(simulation, "rent", month) == amount
+    assert stored_total(simulation, "rent", months) == 1
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_crossing_float_totals_can_require_a_nonzero_shared_month(
+    tax_benefit_system, reverse
+):
+    large = 2**60
+    inputs = [("2022-01", large), ("day:2022-01-01:90", 1), ("day:2022-03-01:61", 1)]
+    if reverse:
+        inputs.reverse()
+    simulation = build_households(tax_benefit_system, {"A": inputs})
+
+    # With March at zero, February would have to be the unrepresentable 1 - large.
+    # January through April can instead be [large, -large, 1, 0].
+    assert stored_amount(simulation, "rent", "2022-01") == large
+    assert stored_amount(simulation, "rent", "2022-03") != 0
+    assert stored_total(simulation, "rent", ("2022-01", "2022-02", "2022-03")) == 1
+    assert stored_total(simulation, "rent", ("2022-03", "2022-04")) == 1
+
+
+@pytest.mark.parametrize(
+    ("first_months", "annual"),
+    [
+        ([-(2**-24), -(2**-100)], 1),
+        ([float(np.finfo(np.float32).max)], -np.finfo(np.float32).max),
+    ],
+    ids=["between-float32-values", "outside-float32-range"],
+)
+def test_forced_float_remainder_must_be_representable(
+    tax_benefit_system, first_months, annual
+):
+    months = periods.period("2022").get_subperiods(periods.MONTH)
+    fixed = first_months + [0] * (11 - len(first_months))
+    inputs = list(zip(months[:-1], fixed, strict=True))
+
+    with pytest.raises(ValueError, match="[Ii]nconsistent.*rent"):
+        build_households(tax_benefit_system, {"A": [*inputs, ("2022", annual)]})
+
+
+def test_crossing_totals_can_have_no_representable_float_assignment(tax_benefit_system):
+    limit = float(np.finfo(np.float32).max)
+    inputs = [
+        ("day:2022-01-01:59", limit),
+        ("day:2022-02-01:59", 1),
+        ("day:2022-03-01:61", limit),
+    ]
+
+    # February and March must be nonnegative or January or April would exceed
+    # the limit. Neither of them can absorb any of the 1: the corresponding
+    # January or April amount would fall between consecutive float32 values.
+    with pytest.raises(ValueError, match="[Ii]nconsistent.*rent"):
+        build_households(tax_benefit_system, {"A": inputs})
+
+
+def test_two_free_months_can_require_opposite_signs(tax_benefit_system):
+    months = periods.period("2022").get_subperiods(periods.MONTH)
+    fixed = [2**60] + [0] * 9
+    inputs = list(zip(months[:-2], fixed, strict=True))
+    tiny = 2**-149
+    simulation = build_households(tax_benefit_system, {"A": [*inputs, ("2022", tiny)]})
+
+    # The residual is tiny - 2**60, which is attainable as two opposite-signed
+    # terms but cannot be obtained by rounding two nearly equal shares.
+    november, december = (
+        stored_amount(simulation, "rent", month) for month in months[-2:]
+    )
+    assert min(november, december) < 0 < max(november, december)
+    assert stored_total(simulation, "rent", months) == Fraction(tiny)
+
+
+def test_two_free_months_cannot_always_hold_an_exact_residual(tax_benefit_system):
+    months = periods.period("2022").get_subperiods(periods.MONTH)
+    fixed = [-(2**-50), -(2**-100)] + [0] * 8
+    inputs = list(zip(months[:-2], fixed, strict=True))
+
+    # The residual 1 + 2**-50 + 2**-100 requires one term of magnitude at
+    # least 1/2, a multiple of 2**-24. The other term must then encode both
+    # small bits, which are farther apart than a float32 significand permits.
+    with pytest.raises(ValueError, match="[Ii]nconsistent.*rent"):
+        build_households(tax_benefit_system, {"A": [*inputs, ("2022", 1)]})
+
+
 def test_crossing_totals_avoid_rounding_away_a_small_total(tax_benefit_system):
     inputs = [("year:2022:2", 1e8), ("year:2023:2", 0.01)]
     simulation = build_households(tax_benefit_system, {"A": inputs})
 
     for span, amount in inputs:
-        assert rent_total(simulation, span) == pytest.approx(amount)
+        months = periods.period(span).get_subperiods(periods.MONTH)
+        assert stored_total(simulation, "rent", months) == Fraction(
+            np.float32(amount).item()
+        )
 
 
-def test_joint_allocation_preserves_integer_totals(isolated_tax_benefit_system):
-    class integer_rent(Variable):
+@pytest.fixture
+def integer_rent_system(isolated_tax_benefit_system):
+    class IntegerRent(Variable):
         value_type = int
         entity = isolated_tax_benefit_system.get_variable("rent").entity
         definition_period = periods.MONTH
         label = "Integer rent"
         set_input = set_input_divide_by_period
 
-    isolated_tax_benefit_system.add_variable(integer_rent)
+    isolated_tax_benefit_system.add_variable(IntegerRent)
+    return isolated_tax_benefit_system
+
+
+def test_joint_allocation_preserves_integer_totals(integer_rent_system):
     inputs = [("2022-01", 1), ("2022", 29)]
     simulation = build_households(
-        isolated_tax_benefit_system, {"A": inputs}, variable="integer_rent"
+        integer_rent_system,
+        {"A": inputs, "B": [("2022", 29)]},
+        variable="IntegerRent",
     )
     months = periods.period("2022").get_subperiods(periods.MONTH)
-    values = [simulation.calculate("integer_rent", month).item() for month in months]
+    values = [stored_amount(simulation, "IntegerRent", month) for month in months]
     assert values[0] == 1
     assert max(values[1:]) - min(values[1:]) == 1
     assert sum(values) == 29
+    assert stored_total(simulation, "IntegerRent", months, household=1) == 29
+
+
+def test_crossing_integer_totals_respect_storage_bounds(integer_rent_system):
+    limits = np.iinfo(np.int32)
+    inputs = [("day:2022-01-01:59", 0), ("day:2022-02-01:89", limits.min)]
+    inputs.append(("2022-04", limits.max - 2))
+    simulation = build_households(
+        integer_rent_system, {"A": inputs}, variable="IntegerRent"
+    )
+
+    january, february, march, april = [
+        stored_amount(simulation, "IntegerRent", f"2022-0{month}")
+        for month in range(1, 5)
+    ]
+    assert january + february == 0
+    assert february + march + april == limits.min
+    assert april == limits.max - 2
+
+
+def test_forced_integer_remainder_must_fit_storage(integer_rent_system):
+    months = periods.period("2022").get_subperiods(periods.MONTH)
+    inputs = list(zip(months[:-1], [-1] + [0] * 10, strict=True))
+    inputs.append(("2022", np.iinfo(np.int32).max))
+
+    with pytest.raises(ValueError, match="[Ii]nconsistent.*IntegerRent"):
+        build_households(integer_rent_system, {"A": inputs}, variable="IntegerRent")
+
+
+def test_automatic_households_do_not_receive_declared_inputs(tax_benefit_system):
+    simulation = SimulationBuilder().build_from_dict(
+        tax_benefit_system,
+        {
+            "persons": {person: {} for person in "ABCDE"},
+            "households": {
+                "A": {"parents": ["A"], "rent": {"2022-01": 2, "2022": 24}},
+                "B": {"parents": ["B"]},
+            },
+        },
+    )
+
+    np.testing.assert_array_equal(
+        simulation.calculate("rent", "2022-01"), [2, 0, 0, 0, 0]
+    )
+
+
+def test_axis_cells_pad_automatic_households_before_replication(tax_benefit_system):
+    simulation = SimulationBuilder().build_from_dict(
+        tax_benefit_system,
+        {
+            "persons": {person: {} for person in "ABCDE"},
+            "households": {
+                "A": {"parents": ["A"], "rent": {"2022-01": 2, "2022": 24}},
+                "B": {"parents": ["B"], "rent": {"2022": 36}},
+            },
+            "axes": [
+                [
+                    {
+                        "name": "rent",
+                        "period": "2022-01",
+                        "index": 0,
+                        "count": 2,
+                        "min": 0,
+                        "max": 20,
+                    }
+                ],
+                [
+                    {
+                        "name": "rent",
+                        "period": "2022-01",
+                        "index": 1,
+                        "count": 2,
+                        "min": 5,
+                        "max": 15,
+                    }
+                ],
+            ],
+        },
+    )
+
+    np.testing.assert_array_equal(
+        simulation.calculate("rent", "2022-01").reshape(4, 5),
+        [[0, 5, 0, 0, 0], [20, 5, 0, 0, 0], [0, 15, 0, 0, 0], [20, 15, 0, 0, 0]],
+    )
+    months = periods.period("2022").get_subperiods(periods.MONTH)
+    for cell in range(4):
+        assert stored_total(simulation, "rent", months, household=5 * cell) == 24
+        assert stored_total(simulation, "rent", months, household=5 * cell + 1) == 36
+
+
+def test_joint_allocation_preserves_explicit_negative_zero(tax_benefit_system):
+    inputs = [("2022-01", -0.0), ("2022", 12)]
+    simulation = build_households(tax_benefit_system, {"A": inputs})
+
+    assert np.signbit(stored_amount(simulation, "rent", "2022-01"))
+
+
+@pytest.mark.parametrize("annual", [float("inf"), -float("inf")])
+def test_joint_allocation_preserves_the_legacy_infinite_remainder(
+    tax_benefit_system, annual
+):
+    inputs = [("2022-01", 1), ("2022", annual)]
+    simulation = build_households(tax_benefit_system, {"A": inputs})
+
+    assert stored_amount(simulation, "rent", "2022-01") == 1
+    for month in periods.period("2022").get_subperiods(periods.MONTH)[1:]:
+        assert stored_amount(simulation, "rent", month) == annual
 
 
 def test_axis_inputs_apply_only_to_selected_entities(tax_benefit_system):
@@ -227,4 +470,5 @@ def test_permuted_satisfiable_rent_totals_are_conserved(
             original.calculate("rent", month), permuted.calculate("rent", month)
         )
     for span, amount in inputs:
-        assert rent_total(original, span) == pytest.approx(amount, abs=1e-4)
+        months = periods.period(span).get_subperiods(periods.MONTH)
+        assert stored_total(original, "rent", months) == amount

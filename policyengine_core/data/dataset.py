@@ -1,25 +1,26 @@
+import os
+import shutil
+import sys
+import tempfile
 from pathlib import Path
-from typing import Dict, Union, List
+from typing import Dict, List, Union
+
 import h5py
 import numpy as np
 import pandas as pd
-import shutil
 import requests
-import os
-import tempfile
-from policyengine_core.tools.hugging_face import *
+
 from policyengine_core.tools.google_cloud import (
-    parse_gs_url,
     download_gcs_file,
+    parse_gs_url,
     upload_gcs_file,
 )
-import sys
+from policyengine_core.tools.hugging_face import *
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
 
 
 def atomic_write(file: Path, content: bytes) -> None:
-    """
-    Atomically update the target file with the content. Any existing file will be unlinked rather than overritten.
+    """Atomically update the target file with the content. Any existing file will be unlinked rather than overritten.
 
     Implemented by
     1. Downloading the file to a temporary file with a unique name
@@ -51,7 +52,8 @@ def atomic_write(file: Path, content: bytes) -> None:
 class Dataset:
     """The `Dataset` class is a base class for datasets used directly or indirectly for microsimulation models.
     A dataset defines a generation function to create it from other data, and this class provides common features
-    like storage, metadata and loading."""
+    like storage, metadata and loading.
+    """
 
     name: str = None
     """The name of the dataset. This is used to generate filenames and is used as the key in the `datasets` dictionary."""
@@ -72,7 +74,7 @@ class Dataset:
     TIME_PERIOD_ARRAYS = "time_period_arrays"
     FLAT_FILE = "flat_file"
 
-    _table_cache: Dict[str, pd.DataFrame] = None
+    _table_cache: dict[str, pd.DataFrame] = None
 
     def __init__(self, require: bool = False):
         # Setup dataset
@@ -80,7 +82,7 @@ class Dataset:
             raise ValueError(
                 "Dataset file_path must be specified in the dataset class definition."
             )
-        elif isinstance(self.file_path, str):
+        if isinstance(self.file_path, str):
             self.file_path = Path(self.file_path)
 
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -111,7 +113,7 @@ class Dataset:
 
     def load(
         self, key: str = None, mode: str = "r"
-    ) -> Union[h5py.File, np.array, pd.DataFrame, pd.HDFStore]:
+    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
         """Loads the dataset for a given year, returning a H5 file reader. You can then access the
         dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
 
@@ -121,47 +123,45 @@ class Dataset:
 
         Returns:
             Union[h5py.File, np.array, pd.DataFrame, pd.HDFStore]: The dataset.
+
         """
         file = self.file_path
         if self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
             if key is None:
                 # If no key provided, return the basic H5 reader.
                 return h5py.File(file, mode=mode)
-            else:
-                # If key provided, return only the values requested.
-                with h5py.File(file, mode=mode) as f:
-                    values = np.array(f[key])
-                return values
-        elif self.data_format == Dataset.TABLES:
+            # If key provided, return only the values requested.
+            with h5py.File(file, mode=mode) as f:
+                values = np.array(f[key])
+            return values
+        if self.data_format == Dataset.TABLES:
             if key is None:
                 # Non-openfisca datasets are assumed to be of the format (table name: [table], ...).
                 return pd.HDFStore(file)
-            else:
-                if key in self._table_cache:
-                    return self._table_cache[key]
-                # If a table name is provided, return that table.
-                with pd.HDFStore(file) as f:
-                    values = f[key]
-                self._table_cache[key] = values
-                return values
-        elif self.data_format == Dataset.FLAT_FILE:
+            if key in self._table_cache:
+                return self._table_cache[key]
+            # If a table name is provided, return that table.
+            with pd.HDFStore(file) as f:
+                values = f[key]
+            self._table_cache[key] = values
+            return values
+        if self.data_format == Dataset.FLAT_FILE:
             if key is None:
                 return pd.read_csv(file)
-            else:
-                raise ValueError(
-                    "You tried to load a key from a flat file dataset, but flat file datasets do not support keys."
-                )
-        else:
             raise ValueError(
-                f"Invalid data format {self.data_format} for dataset {self.label}."
+                "You tried to load a key from a flat file dataset, but flat file datasets do not support keys."
             )
+        raise ValueError(
+            f"Invalid data format {self.data_format} for dataset {self.label}."
+        )
 
-    def save(self, key: str, values: Union[np.array, pd.DataFrame]):
+    def save(self, key: str, values: np.ndarray | pd.DataFrame):
         """Overwrites the values for `key` with `values`.
 
         Args:
             key (str): The key to save.
             values (Union[np.array, pd.DataFrame]): The values to save.
+
         """
         file = self.file_path
         if self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
@@ -193,6 +193,7 @@ class Dataset:
         ...     },
         ... }
         >>> example_data["employment_income"]["2022"] = [25000, 25000, 30000, 30000]
+
         """
         if file_path is not None:
             file = Path(file_path)
@@ -238,6 +239,7 @@ class Dataset:
 
         Returns:
             Dict[str, Dict[str, Sequence]]: The dataset.
+
         """
         file = self.file_path
         if self.data_format == Dataset.TABLES:
@@ -261,6 +263,7 @@ class Dataset:
 
         Raises:
             NotImplementedError: If the function has not been overriden.
+
         """
         raise NotImplementedError(
             f"You tried to generate the dataset for {self.label}, but no dataset generation implementation has been provided for {self.label}."
@@ -272,15 +275,17 @@ class Dataset:
 
         Returns:
             bool: Whether the dataset exists.
+
         """
         return self.file_path.exists()
 
     @property
-    def variables(self) -> List[str]:
+    def variables(self) -> list[str]:
         """Returns the variables in the dataset.
 
         Returns:
             List[str]: The variables in the dataset.
+
         """
         if self.data_format == Dataset.TABLES:
             with pd.HDFStore(self.file_path) as f:
@@ -303,6 +308,7 @@ class Dataset:
 
         Returns:
             Union[np.array, pd.DataFrame]: The dataset.
+
         """
         # Refuse to interpret introspection/dunder attribute lookups as
         # dataset-key loads. Without this guard, a typo or a debugger
@@ -319,8 +325,8 @@ class Dataset:
 
         Args:
             file_path (str): The file path to move.
-        """
 
+        """
         file_path = Path(file_path)
         if not file_path.exists():
             raise FileNotFoundError(f"File {file_path} does not exist.")
@@ -331,8 +337,8 @@ class Dataset:
 
         Args:
             url (str): The url to download.
-        """
 
+        """
         if url is None:
             url = self.url
 
@@ -415,6 +421,7 @@ class Dataset:
 
         Args:
             url (str): The url to upload.
+
         """
         if url is None:
             url = self.url
@@ -448,6 +455,7 @@ class Dataset:
 
         Returns:
             Dataset: The dataset.
+
         """
         file_path = Path(file_path)
 
@@ -486,6 +494,7 @@ class Dataset:
 
         Returns:
             Dataset: The dataset.
+
         """
         dataset = type(
             "Dataset",
@@ -508,8 +517,8 @@ class Dataset:
         Args:
             owner_name (str): The owner name.
             model_name (str): The model name.
-        """
 
+        """
         print(
             f"Uploading to HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,
@@ -538,8 +547,8 @@ class Dataset:
         Args:
             owner_name (str): The owner name.
             model_name (str): The model name.
-        """
 
+        """
         print(
             f"Downloading from HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,

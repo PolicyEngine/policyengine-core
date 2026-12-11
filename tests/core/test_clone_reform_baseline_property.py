@@ -29,12 +29,12 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.country_template import Simulation  # noqa: E402
-from policyengine_core.periods import ETERNITY  # noqa: E402
-from tests.core.test_reform_baseline_system import (  # noqa: E402
+from policyengine_core.country_template import Simulation
+from policyengine_core.periods import ETERNITY
+from tests.core.test_reform_baseline_system import (
     add_doubled_salary,
     change_salary_default,
     neutralize_income_tax,
@@ -112,7 +112,8 @@ def steps(draw):
 
 def _stored(simulation):
     """Every value ``simulation``'s holders store, by variable, branch and
-    period."""
+    period.
+    """
     stored = {}
     for population in simulation.populations.values():
         for name, holder in population._holders.items():

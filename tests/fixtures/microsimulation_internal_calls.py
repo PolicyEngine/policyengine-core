@@ -12,8 +12,7 @@ ADD and DIVIDE fixture (``microsimulation_option_reads``):
 import contextvars
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
-from typing import Dict
+from functools import cache
 
 import numpy as np
 
@@ -48,7 +47,7 @@ EXAMPLE = Inputs(
 )
 
 # What the probe formulas received, by label. Tests clear it before each run.
-RECEIVED: Dict[str, object] = {}
+RECEIVED: dict[str, object] = {}
 
 
 # Variables core reads for itself, with no formula of their own.
@@ -250,7 +249,7 @@ class ProbeInterrupt(BaseException):
 
 def _raises_base_exception(person, period, parameters):
     person.simulation.calculate("yearly_grant", period)
-    raise ProbeInterrupt()
+    raise ProbeInterrupt
 
 
 def _catches_a_branch_error(person, period, parameters):
@@ -338,7 +337,7 @@ class ProbeSystem(CountryTaxBenefitSystem):
             self.add_variable(variable)
 
 
-@lru_cache(maxsize=None)
+@cache
 def tax_benefit_system() -> ProbeSystem:
     return ProbeSystem()
 

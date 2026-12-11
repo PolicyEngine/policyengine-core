@@ -14,8 +14,8 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
 
     Returns:
         ParameterNode: The edited parameter root.
-    """
 
+    """
     UNPROPAGAGED_METADATA = ["breakdown", "label", "name", "description"]
 
     for parameter in root.get_descendants():

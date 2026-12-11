@@ -2,9 +2,7 @@ import textwrap
 
 
 class Role:
-    """
-    The type of the relation between an entity instance and a group entity instance.
-    """
+    """The type of the relation between an entity instance and a group entity instance."""
 
     def __init__(self, description, entity):
         self.entity = entity
@@ -16,4 +14,4 @@ class Role:
         self.subroles = None
 
     def __repr__(self) -> str:
-        return "Role({})".format(self.key)
+        return f"Role({self.key})"

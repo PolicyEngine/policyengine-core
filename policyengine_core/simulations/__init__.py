@@ -1,20 +1,28 @@
 from policyengine_core.errors import CycleError, NaNCreationError, SpiralError
 
+from .current_law_values import (
+    CurrentLawValues,
+    PeriodKey,
+    export_current_law_values,
+)
 from .helpers import (
     calculate_output_add,
     calculate_output_divide,
     check_type,
     transform_to_strict_syntax,
 )
-from .current_law_values import (
-    CurrentLawValues,
-    PeriodKey,
-    export_current_law_values,
-)
 from .microsimulation import Microsimulation
 from .simulation import Simulation
 from .simulation_builder import SimulationBuilder
-from .individual_sim import IndividualSim
+
+# individual_sim imports reforms, which imports parameters, and parameters'
+# Parameter imports commons, whose formulas import parameters back. Importing
+# simulation first loads commons before parameters, so the individual_sim
+# import must stay after it; the split stops import sorting from moving the
+# imports below it above the ones before it.
+# isort: split
+from policyengine_core.tracers.dependency_recorder import order_only_check
+
 from .dependency_record import (
     CurrentLawCallRecord,
     DependencyKey,
@@ -24,4 +32,4 @@ from .dependency_record import (
     StoreMark,
     SystemChange,
 )
-from policyengine_core.tracers.dependency_recorder import order_only_check
+from .individual_sim import IndividualSim

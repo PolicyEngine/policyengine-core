@@ -40,9 +40,10 @@ from __future__ import annotations
 
 import itertools
 import weakref
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -74,7 +75,7 @@ __all__ = ["DependencyRecorder", "RecordingTracer", "order_only_check"]
 
 # The calculation running when the innermost ``order_only_check`` block began:
 # the reads it makes itself in the block are order-only.
-_order_only: ContextVar[Optional["_Frame"]] = ContextVar(
+_order_only: ContextVar[_Frame | None] = ContextVar(
     "dependency_recorder_order_only", default=None
 )
 
@@ -105,12 +106,13 @@ _frame_numbers = itertools.count()
 
 # Recorders whose ``record_dependencies`` block is open, for the
 # store-history marks, which reach no simulation (see ``_note_store_mark``).
-_open_recorders: List["DependencyRecorder"] = []
+_open_recorders: list[DependencyRecorder] = []
 
 
-def _innermost_frame() -> Optional["_Frame"]:
+def _innermost_frame() -> _Frame | None:
     """The calculation running now, in any open recorder: the innermost
-    open calculation that began last."""
+    open calculation that began last.
+    """
     innermost = None
     for recorder in _open_recorders:
         frames = recorder._frames
@@ -119,30 +121,31 @@ def _innermost_frame() -> Optional["_Frame"]:
     return innermost
 
 
-def _note_store_mark(kind: str, variable: Optional[str]) -> None:
+def _note_store_mark(kind: str, variable: str | None) -> None:
     """File a store-history mark on the calculation running now."""
     frame = _innermost_frame()
     if frame is not None:
         frame.data.store_marks[StoreMark(kind, variable)] = None
 
 
-def _start_recording(recorder: "DependencyRecorder") -> None:
+def _start_recording(recorder: DependencyRecorder) -> None:
     _open_recorders.append(recorder)
     store_history_module._mark_listener = _note_store_mark
 
 
-def _stop_recording(recorder: "DependencyRecorder") -> None:
+def _stop_recording(recorder: DependencyRecorder) -> None:
     if recorder in _open_recorders:
         _open_recorders.remove(recorder)
     if not _open_recorders:
         store_history_module._mark_listener = None
 
 
-def _storing_path(simulation: "Simulation", branch_name: str) -> BranchPath:
+def _storing_path(simulation: Simulation, branch_name: str) -> BranchPath:
     """The branch path of the simulation whose values ``simulation``'s
     holders store under ``branch_name``: ``simulation`` itself or the
     nearest simulation it was branched from with that name, as
-    ``Holder.get_array`` looks them up."""
+    ``Holder.get_array`` looks them up.
+    """
     current = simulation
     seen = set()
     while current is not None and id(current) not in seen:
@@ -177,32 +180,33 @@ def _same_array(first: Any, second: Any) -> bool:
 
 class _Data:
     """What a calculation, or a key, read and noted. Each field is an
-    ordered set (a dict whose values are ``None``)."""
+    ordered set (a dict whose values are ``None``).
+    """
 
     __slots__ = (
-        "reads",
-        "parameter_paths",
-        "known_periods_reads",
         "branch_inputs",
-        "current_law_calls",
-        "store_marks",
         "created_simulation",
-        "order_only_reads",
+        "current_law_calls",
+        "known_periods_reads",
         "order_only_known_periods",
+        "order_only_reads",
+        "parameter_paths",
+        "reads",
+        "store_marks",
     )
 
     def __init__(self) -> None:
-        self.reads: Dict[DependencyKey, None] = {}
-        self.parameter_paths: Dict[str, None] = {}
-        self.known_periods_reads: Dict[KnownPeriodsRead, None] = {}
-        self.branch_inputs: Dict[DependencyKey, None] = {}
-        self.current_law_calls: Dict[CurrentLawCallRecord, None] = {}
-        self.store_marks: Dict[StoreMark, None] = {}
+        self.reads: dict[DependencyKey, None] = {}
+        self.parameter_paths: dict[str, None] = {}
+        self.known_periods_reads: dict[KnownPeriodsRead, None] = {}
+        self.branch_inputs: dict[DependencyKey, None] = {}
+        self.current_law_calls: dict[CurrentLawCallRecord, None] = {}
+        self.store_marks: dict[StoreMark, None] = {}
         self.created_simulation = False
-        self.order_only_reads: Dict[DependencyKey, None] = {}
-        self.order_only_known_periods: Dict[KnownPeriodsRead, None] = {}
+        self.order_only_reads: dict[DependencyKey, None] = {}
+        self.order_only_known_periods: dict[KnownPeriodsRead, None] = {}
 
-    def take(self, other: "_Data", key: Optional[DependencyKey] = None) -> None:
+    def take(self, other: _Data, key: DependencyKey | None = None) -> None:
         """Add everything ``other`` holds, leaving out reads of ``key``."""
         for read in other.reads:
             if read != key:
@@ -218,7 +222,7 @@ class _Data:
                 self.order_only_reads[read] = None
         self.order_only_known_periods.update(other.order_only_known_periods)
 
-    def take_reads_so_far(self, other: "_Data", key: DependencyKey) -> None:
+    def take_reads_so_far(self, other: _Data, key: DependencyKey) -> None:
         """What a value stored by ``other``'s calculation was calculated from."""
         for read in other.reads:
             if read != key:
@@ -229,25 +233,26 @@ class _Data:
 
 class _Frame:
     """A calculation running: its simulation, variable and period, the key
-    it stored its value under (once stored), and what it read."""
+    it stored its value under (once stored), and what it read.
+    """
 
     __slots__ = (
-        "simulation",
-        "variable",
-        "period",
-        "own_key",
-        "number",
-        "key",
+        "_storage_period",
         "data",
+        "key",
+        "number",
+        "own_key",
+        "period",
+        "simulation",
         "stores_made",
         "system_changes",
-        "_storage_period",
+        "variable",
     )
 
     _UNKNOWN = object()
 
     def __init__(
-        self, simulation: "Simulation", variable: str, period: Any, own_key: bool
+        self, simulation: Simulation, variable: str, period: Any, own_key: bool
     ) -> None:
         self.simulation = simulation
         self.variable = variable
@@ -257,15 +262,15 @@ class _Frame:
         # left unstored (``calculate_add``, ``calculate_divide``).
         self.own_key = own_key
         self.number = next(_frame_numbers)
-        self.key: Optional[DependencyKey] = None
+        self.key: DependencyKey | None = None
         self.data = _Data()
         # Keys this calculation stored for something else, and branch paths
         # whose system it replaced: they get its key when it ends.
-        self.stores_made: List[DependencyKey] = []
-        self.system_changes: List[BranchPath] = []
+        self.stores_made: list[DependencyKey] = []
+        self.system_changes: list[BranchPath] = []
         self._storage_period: Any = _Frame._UNKNOWN
 
-    def storage_period(self, holder: "Holder") -> Optional[periods.Period]:
+    def storage_period(self, holder: Holder) -> periods.Period | None:
         if self._storage_period is _Frame._UNKNOWN:
             try:
                 self._storage_period = holder._storage_period(self.period)
@@ -275,7 +280,7 @@ class _Frame:
 
 
 class _KeyState:
-    __slots__ = ("data", "stored", "is_input", "stores", "stored_twice")
+    __slots__ = ("data", "is_input", "stored", "stored_twice", "stores")
 
     def __init__(self) -> None:
         self.data = _Data()
@@ -289,7 +294,7 @@ class _SystemChangeState:
     __slots__ = ("changed_by", "data")
 
     def __init__(self) -> None:
-        self.changed_by: Dict[DependencyKey, None] = {}
+        self.changed_by: dict[DependencyKey, None] = {}
         self.data = _Data()
 
 
@@ -307,10 +312,10 @@ class RecordingTracer(SimpleTracer):
     on a simulation while it is recorded.
     """
 
-    def __init__(self, recorder: "DependencyRecorder") -> None:
+    def __init__(self, recorder: DependencyRecorder) -> None:
         super().__init__()
         self.recorder = recorder
-        self._requests: Dict[str, int] = {}
+        self._requests: dict[str, int] = {}
 
     def record_calculation_start(
         self, variable: str, period: Any, branch_name: str = "default"
@@ -320,7 +325,8 @@ class RecordingTracer(SimpleTracer):
 
     def get_nb_requests(self, variable: str) -> int:
         """How many calculations of ``variable`` began here while recorded
-        (``Holder.get_memory_usage`` reads it of any traced simulation)."""
+        (``Holder.get_memory_usage`` reads it of any traced simulation).
+        """
         return self._requests.get(variable, 0)
 
     def record_parameter_access(
@@ -331,8 +337,8 @@ class RecordingTracer(SimpleTracer):
     def record_current_law_call(
         self,
         call: str,
-        variable: Optional[str],
-        period: Optional[periods.Period],
+        variable: str | None,
+        period: periods.Period | None,
         branch_name: str = "default",
     ) -> None:
         self.recorder.record_current_law_call(call, variable, period, branch_name)
@@ -346,7 +352,7 @@ class RecordingTracer(SimpleTracer):
 
 def _no_recorder() -> None:
     """What a copied or unpickled :class:`DependencyRecorder` becomes."""
-    return None
+    return
 
 
 class DependencyRecorder:
@@ -366,25 +372,25 @@ class DependencyRecorder:
         return (_no_recorder, ())
 
     def __init__(self) -> None:
-        self._frames: List[_Frame] = []
-        self._keys: Dict[DependencyKey, _KeyState] = {}
-        self._branch_creations: Dict[BranchPath, int] = {}
-        self._system_changes: Dict[BranchPath, _SystemChangeState] = {}
+        self._frames: list[_Frame] = []
+        self._keys: dict[DependencyKey, _KeyState] = {}
+        self._branch_creations: dict[BranchPath, int] = {}
+        self._system_changes: dict[BranchPath, _SystemChangeState] = {}
         # The holder whose ``_set`` is storing a value: its store-history
         # record is filed when the value is (``_note_value_stored``).
-        self._setting: Optional["Holder"] = None
+        self._setting: Holder | None = None
         # Set while a holder records its inputs again (``_record_inputs``).
         self._replaying = 0
         # Branches core made for its current-law copy, whose system
         # assignment that follows is not a formula's change.
-        self._current_law_copies: Dict[int, weakref.ref] = {}
+        self._current_law_copies: dict[int, weakref.ref] = {}
         # Each recorded simulation, with whether it was traced and its tracer
         # before the block (none for a branch made during it), in the order
         # recording reached it (see ``Simulation.record_dependencies``).
-        self._recorded: Dict[int, Tuple[weakref.ref, bool, Any]] = {}
+        self._recorded: dict[int, tuple[weakref.ref, bool, Any]] = {}
         # The recording tracer that stands in for each tracer a recorded
         # simulation had, so simulations sharing one share a stack.
-        self._stand_ins: Dict[int, Tuple[Any, RecordingTracer]] = {}
+        self._stand_ins: dict[int, tuple[Any, RecordingTracer]] = {}
 
     # ----- What recorded simulations' tracers pass on ----- #
 
@@ -397,8 +403,8 @@ class DependencyRecorder:
     def record_current_law_call(
         self,
         call: str,
-        variable: Optional[str],
-        period: Optional[periods.Period],
+        variable: str | None,
+        period: periods.Period | None,
         branch_name: str = "default",
     ) -> None:
         if not self._frames:
@@ -451,7 +457,7 @@ class DependencyRecorder:
 
     def _open(
         self,
-        simulation: "Simulation",
+        simulation: Simulation,
         variable: str,
         period: Any,
         own_key: bool = True,
@@ -508,7 +514,7 @@ class DependencyRecorder:
         if parent is not None:
             parent.data.reads[key] = None
 
-    def _own_key(self, frame: _Frame) -> Optional[DependencyKey]:
+    def _own_key(self, frame: _Frame) -> DependencyKey | None:
         try:
             holder = frame.simulation.get_holder(frame.variable)
         except Exception:
@@ -531,10 +537,11 @@ class DependencyRecorder:
     # ----- Stores (called by ``Holder``) ----- #
 
     def _calculation_storing(
-        self, holder: "Holder", stored_period: periods.Period
-    ) -> Optional[_Frame]:
+        self, holder: Holder, stored_period: periods.Period
+    ) -> _Frame | None:
         """The innermost open calculation of ``holder``'s variable, in its
-        simulation, whose value is stored at ``stored_period``."""
+        simulation, whose value is stored at ``stored_period``.
+        """
         simulation = holder.simulation
         variable = holder.variable.name
         for frame in reversed(self._frames):
@@ -546,7 +553,7 @@ class DependencyRecorder:
                 return frame
         return None
 
-    def _note_store(self, holder: "Holder", period: Any) -> None:
+    def _note_store(self, holder: Holder, period: Any) -> None:
         """A store-history record for ``holder``'s variable at ``period``
         (``Holder._record_store``).
 
@@ -558,7 +565,8 @@ class DependencyRecorder:
         which is that calculation's key, with no value; or a record for
         anything else (a country package's record for another variable, so
         that a value is calculated again when an input appears there), a
-        ``store_record`` mark on the calculation running."""
+        ``store_record`` mark on the calculation running.
+        """
         if self._setting is holder:
             self._setting = None
             return
@@ -581,7 +589,7 @@ class DependencyRecorder:
 
     def _note_value_stored(
         self,
-        holder: "Holder",
+        holder: Holder,
         period: Any,
         branch_name: str,
         value: Any,
@@ -590,7 +598,8 @@ class DependencyRecorder:
     ) -> None:
         """``Holder._set`` kept ``value`` under ``branch_name``
         (``previous`` is what was stored under the same key before, if
-        anything). ``Holder._set`` has already set ``_setting`` back."""
+        anything). ``Holder._set`` has already set ``_setting`` back.
+        """
         simulation = holder.simulation
         stored_period = holder._storage_period(period)
         key = DependencyKey(
@@ -627,11 +636,10 @@ class DependencyRecorder:
 
     # ----- Reads (called by ``Holder``) ----- #
 
-    def _note_stored_read(
-        self, holder: "Holder", period: Any, branch_name: str
-    ) -> None:
+    def _note_stored_read(self, holder: Holder, period: Any, branch_name: str) -> None:
         """``Holder.get_array(period, branch_name)``: a read of the value it
-        returns, if any."""
+        returns, if any.
+        """
         if not self._frames:
             return
         try:
@@ -652,9 +660,10 @@ class DependencyRecorder:
         else:
             frame.data.reads[key] = None
 
-    def _note_known_periods_read(self, holder: "Holder") -> None:
+    def _note_known_periods_read(self, holder: Holder) -> None:
         """A list of the periods for which ``holder``'s variable holds a value
-        (or an input)."""
+        (or an input).
+        """
         if not self._frames:
             return
         read = KnownPeriodsRead(_branch_path(holder.simulation), holder.variable.name)
@@ -668,8 +677,8 @@ class DependencyRecorder:
 
     def _branch_created(
         self,
-        parent: "Simulation",
-        branch: "Simulation",
+        parent: Simulation,
+        branch: Simulation,
         clone_system: bool,
         current_law_copy: bool,
     ) -> None:
@@ -688,7 +697,7 @@ class DependencyRecorder:
         if clone_system:
             self._system_changed(path)
 
-    def _system_assigned(self, simulation: "Simulation") -> None:
+    def _system_assigned(self, simulation: Simulation) -> None:
         """``tax_benefit_system`` was assigned on a recorded simulation."""
         copy = self._current_law_copies.pop(id(simulation), None)
         if copy is not None and copy() is simulation:
@@ -706,35 +715,36 @@ class DependencyRecorder:
         change.data.take_reads_so_far(frame.data, None)
         frame.system_changes.append(path)
 
-    def _note_recorded(
-        self, simulation: "Simulation", traced: bool, tracer: Any
-    ) -> None:
+    def _note_recorded(self, simulation: Simulation, traced: bool, tracer: Any) -> None:
         """Remember, weakly, that ``simulation`` is recorded, whether it was
         traced before, and the tracer it had (``None`` for a branch made
-        while recording)."""
+        while recording).
+        """
         # Last in order (a simulation freed earlier may have had its id).
         self._recorded.pop(id(simulation), None)
         self._recorded[id(simulation)] = (weakref.ref(simulation), traced, tracer)
 
-    def _traced_before(self, simulation: "Simulation") -> bool:
+    def _traced_before(self, simulation: Simulation) -> bool:
         entry = self._recorded.get(id(simulation))
         return entry is not None and entry[0]() is simulation and entry[1]
 
-    def _recorded_simulations(self) -> Iterator[Tuple["Simulation", bool, Any]]:
+    def _recorded_simulations(self) -> Iterator[tuple[Simulation, bool, Any]]:
         """The recorded simulations still alive, in the order recording
         reached them, each with whether it was traced and its tracer before
-        the block."""
+        the block.
+        """
         for reference, traced, tracer in list(self._recorded.values()):
             simulation = reference()
             if simulation is not None:
                 yield simulation, traced, tracer
 
-    def _tracer_for(self, simulation: "Simulation") -> RecordingTracer:
+    def _tracer_for(self, simulation: Simulation) -> RecordingTracer:
         """The tracer ``simulation`` has while recorded: the one it has
         already, or, for a simulation recorded from the block's start, the
         one standing in for the tracer it had then, shared with the other
         simulations that had that tracer. A branch made during the block
-        gets its tracer from ``get_branch`` and ``_branch_created``."""
+        gets its tracer from ``get_branch`` and ``_branch_created``.
+        """
         current = simulation.__dict__.get("tracer")
         if isinstance(current, RecordingTracer) and current.recorder is self:
             return current
@@ -751,7 +761,8 @@ class DependencyRecorder:
 
     def _forget_simulations(self) -> None:
         """Drop every reference to a simulation or its tracers: the block
-        has ended."""
+        has ended.
+        """
         self._recorded.clear()
         self._stand_ins.clear()
         self._current_law_copies.clear()
@@ -759,14 +770,16 @@ class DependencyRecorder:
 
     def _note_outside_simulation(self) -> None:
         """A formula built or calculated a simulation this recorder does not
-        record."""
+        record.
+        """
         if self._frames:
             self._frames[-1].data.created_simulation = True
 
 
-def _abolition_switch(simulation: "Simulation", variable: str) -> Optional[str]:
+def _abolition_switch(simulation: Simulation, variable: str) -> str | None:
     """The path of ``variable``'s abolition switch, if the simulation's
-    system has one."""
+    system has one.
+    """
     try:
         node = simulation.tax_benefit_system.parameters
         for name in ("gov", "abolitions"):

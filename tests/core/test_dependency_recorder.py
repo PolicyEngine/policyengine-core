@@ -140,10 +140,9 @@ def test_recorded_run_matches_an_unrecorded_run_and_leaves_nothing_behind():
 
 def test_recording_refuses_a_simulation_already_recorded():
     simulation = _simulation()
-    with _recording(simulation):
-        with pytest.raises(RuntimeError):
-            with simulation.record_dependencies():
-                pass
+    with _recording(simulation), pytest.raises(RuntimeError):
+        with simulation.record_dependencies():
+            pass
 
 
 def test_trace_set_true_inside_the_block_keeps_the_recorder():
@@ -158,7 +157,8 @@ def test_trace_set_true_inside_the_block_keeps_the_recorder():
 def test_simulation_copied_or_pickled_while_recorded_is_not_recorded():
     """A copy or pickle of a simulation made during the block is not
     recorded, as a clone is not: it pickles, and afterwards it can be
-    untraced and recorded by a recorder of its own."""
+    untraced and recorded by a recorder of its own.
+    """
     simulation = _simulation()
     with _recording(simulation) as recorder:
         simulation.calculate("income_tax", JANUARY)
@@ -177,7 +177,8 @@ def test_simulation_copied_or_pickled_while_recorded_is_not_recorded():
 def test_recorder_keeps_no_simulation_alive():
     """The recorder keeps keys and edges only: a branch dropped during the
     block, and the simulation once the block has ended, can be freed while
-    the recorder is still held."""
+    the recorder is still held.
+    """
     simulation = _simulation()
     with _recording(simulation) as recorder:
         branch = simulation.get_branch("temporary")
@@ -198,7 +199,8 @@ def test_recorder_keeps_no_simulation_alive():
 
 def test_tracers_after_the_block_are_shared_as_in_an_unrecorded_run():
     """An untraced simulation's current-law copy shares its tracer, and a
-    branch ``get_branch`` makes has its own: after the block too."""
+    branch ``get_branch`` makes has its own: after the block too.
+    """
     reform = {"taxes.income_tax_rate": {"2022-01-01": 0.4}}
 
     def sharing(simulation):
@@ -361,7 +363,8 @@ def test_add_and_divide_results_keyed():
 def test_inputs_recorded_again_after_a_branch_drop_get_no_keys():
     """Setting an input on a branch drops what the branch calculated and
     records again the inputs its storage holds, those of its parent
-    included (``Holder._record_inputs``). No value is stored: no key."""
+    included (``Holder._record_inputs``). No value is stored: no key.
+    """
 
     def branching(person, period, parameters):
         branch = person.simulation.get_branch("raised")
@@ -388,7 +391,8 @@ def test_inputs_recorded_again_after_a_branch_drop_get_no_keys():
 def test_store_history_record_for_another_variable_gets_no_key():
     """A formula may record a store for another variable without storing a
     value (policyengine-us does, so that a monthly budget is calculated
-    again when an annual input appears). No value is stored: no key."""
+    again when an annual input appears). No value is stored: no key.
+    """
 
     def notes_presence(person, period, parameters):
         holder = person.simulation.get_holder("disposable_income")
@@ -418,7 +422,8 @@ def test_store_history_record_for_another_variable_gets_no_key():
 def test_value_stored_under_another_branch_name_gets_one_key_with_the_formula_reads():
     """A value a formula stores under a name that is not its simulation's
     (policyengine-us stores Social Security sources under such names) has
-    one key, under that name, reading what the formula had read."""
+    one key, under that name, reading what the formula had read.
+    """
 
     def stores_aside(person, period, parameters):
         salary = person("salary", period)
@@ -445,7 +450,8 @@ def test_value_stored_under_another_branch_name_gets_one_key_with_the_formula_re
 def test_record_store_replacement_that_stores_first_leaves_no_mark(monkeypatch):
     """A replacement of ``Holder._record_store`` that stores another value
     before calling core's leaves no ``store_record`` mark for the value
-    ``_set`` stores: that value's own record is filed with it."""
+    ``_set`` stores: that value's own record is filed with it.
+    """
     original_record_store = Holder._record_store
 
     def stores_first(holder, period, sequence_number):
@@ -648,7 +654,8 @@ def test_simulation_created_in_formula_flagged():
 
 def test_calculation_in_a_simulation_another_recorder_records_is_flagged():
     """A formula that calculates in a simulation recorded by another
-    recorder used a simulation its own recorder does not record."""
+    recorder used a simulation its own recorder does not record.
+    """
     other = _simulation()
 
     def from_other(person, period, parameters):
@@ -656,9 +663,8 @@ def test_calculation_in_a_simulation_another_recorder_records_is_flagged():
 
     system = _system_with(_person_variable("from_other", from_other))
     simulation = _simulation(system)
-    with _recording(other):
-        with _recording(simulation) as recorder:
-            simulation.calculate("from_other", JANUARY)
+    with _recording(other), _recording(simulation) as recorder:
+        simulation.calculate("from_other", JANUARY)
     assert _record_of(recorder, ROOT, "from_other", JANUARY).created_simulation
 
 
@@ -666,7 +672,8 @@ def test_result_another_simulation_already_calculated_is_flagged():
     """A formula that reads a result an unrecorded simulation already
     calculated (served without calculating again, before the block or
     during it, alone or through ``calculate_add``) used a simulation its
-    recorder does not record."""
+    recorder does not record.
+    """
     other = _simulation()
     other.calculate("income_tax", JANUARY)
 
@@ -749,7 +756,8 @@ def test_stored_value_read_recorded_and_order_only_marker():
 
 def test_calculation_inside_order_only_check_records_its_own_reads():
     """Only the reads the code inside ``order_only_check`` makes itself are
-    order-only: a calculation it starts is recorded as usual."""
+    order-only: a calculation it starts is recorded as usual.
+    """
     order_only_check = _recorder_module().order_only_check
 
     def checker(person, period, parameters):
@@ -948,7 +956,8 @@ def test_tracer_stack_kept():
 
 def test_memory_usage_while_recording():
     """A traced simulation reports how often each variable was requested;
-    a recorded one too."""
+    a recorded one too.
+    """
     simulation = _simulation()
     with _recording(simulation):
         simulation.calculate("income_tax", JANUARY)
@@ -959,7 +968,8 @@ def test_memory_usage_while_recording():
 def test_recorded_run_keeps_each_untraced_branch_stack_apart():
     """Each branch ``get_branch`` makes of an untraced simulation has its own
     tracer stack, so a branch named as one it was made under, calculating
-    the same variable, is no cycle. Recording must not change that."""
+    the same variable, is no cycle. Recording must not change that.
+    """
 
     def outer(person, period, parameters):
         return person.simulation.get_branch("b").calculate("inner", period)
@@ -985,7 +995,8 @@ def test_recorded_run_keeps_each_untraced_branch_stack_apart():
 
 def test_repeated_runs_after_input_change():
     """A calculation run again after its formula changed an input keeps
-    every run's reads, and the result kept has a key."""
+    every run's reads, and the result kept has a key.
+    """
 
     def result(person, period, parameters):
         source = person("source", period)
@@ -1025,7 +1036,8 @@ def test_repeated_runs_after_input_change():
 def test_values_stored_through_method_replacements_get_keys(monkeypatch):
     """A country package may replace core's methods with wrappers that call
     them, and store values through a wrapper of its own that never enters
-    core's ``_calculate`` (policyengine-us does both)."""
+    core's ``_calculate`` (policyengine-us does both).
+    """
     physical = {
         "calculate": Simulation._calculate,
         "cache_result": Simulation._cache_result,
@@ -1147,7 +1159,8 @@ def test_parameter_reads_through_a_traced_root_reach_the_recorder():
     """A country package may trace reads made on its parameter tree's root,
     giving the root the tracer its ``trace`` setter sees (policyengine-us's
     per-simulation root tracing, which leaves the root as it is when
-    ``trace`` is set false): the root's tracer must pass them on."""
+    ``trace`` is set false): the root's tracer must pass them on.
+    """
 
     class RootTracingSimulation(TemplateSimulation):
         @property

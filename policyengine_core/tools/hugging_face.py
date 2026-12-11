@@ -1,22 +1,22 @@
+import os
+import traceback
+import warnings
+from getpass import getpass
+from pathlib import Path
+
 from huggingface_hub import (
+    ModelInfo,
     hf_hub_download,
     model_info,
-    ModelInfo,
 )
 from huggingface_hub.errors import RepositoryNotFoundError
-from getpass import getpass
-import os
-from pathlib import Path
-import warnings
-import traceback
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
 
 
 def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
-    """
-    Parse a Hugging Face URL into components.
+    """Parse a Hugging Face URL into components.
 
     Args:
         url: URL in format hf://owner/repo/path/to/file[@version]
@@ -24,6 +24,7 @@ def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
     Returns:
         Tuple of (owner, repo, file_path, version)
         version is None if not specified
+
     """
     parts = url.split("/")[2:]
 
@@ -50,8 +51,7 @@ def download_huggingface_dataset(
     version: str | None = None,
     local_dir: str | Path | None = None,
 ) -> str:
-    """
-    Download a PolicyEngine dataset file from the Hugging Face Hub.
+    """Download a PolicyEngine dataset file from the Hugging Face Hub.
 
     Private repos and public-but-gated repos both require authentication,
     so for either the token is resolved by get_or_prompt_hf_token()
@@ -83,6 +83,7 @@ def download_huggingface_dataset(
             one, unless HF_HUB_DISABLE_IMPLICIT_TOKEN is set; the warning
             explains a 401 that follows when there is no such token, or a
             403 when a gated repo has not approved it.
+
     """
     # Attempt connection to Hugging Face model_info endpoint
     # (https://huggingface.co/docs/huggingface_hub/v0.26.5/en/package_reference/hf_api#huggingface_hub.HfApi.model_info)
@@ -100,15 +101,14 @@ def download_huggingface_dataset(
         requires_authentication: bool = bool(fetched_model_info.private) or bool(
             fetched_model_info.gated
         )
-    except RepositoryNotFoundError as e:
+    except RepositoryNotFoundError:
         # If this error type arises, it's likely the repo is private; see docs above
         requires_authentication = True
-        pass
-    except Exception as e:
+    except Exception:
         # Otherwise, there probably is just a download error
         raise Exception(
             f"Unable to download dataset {repo_filename} from Hugging Face. This may be because the repo "
-            + f"is private, the URL is malformed, or the dataset does not exist. The full error is {traceback.format_exc()}"
+            f"is private, the URL is malformed, or the dataset does not exist. The full error is {traceback.format_exc()}"
         )
 
     authentication_token: str | None = None
@@ -145,15 +145,14 @@ def download_huggingface_dataset(
 
 
 def get_or_prompt_hf_token() -> str | None:
-    """
-    Either get the Hugging Face token from the environment,
+    """Either get the Hugging Face token from the environment,
     or prompt the user for it and store it in the environment.
 
     Returns:
         str | None: The Hugging Face token, or None if not available
         and running non-interactively (e.g., in CI without secrets).
-    """
 
+    """
     token = os.environ.get("HUGGING_FACE_TOKEN")
     # Treat empty string same as None (handles CI with missing secrets)
     if not token:

@@ -3,8 +3,7 @@ from __future__ import annotations
 import importlib.metadata
 import json
 
-from policyengine_core import get_runtime_metadata
-from policyengine_core import build_metadata
+from policyengine_core import build_metadata, get_runtime_metadata
 
 
 def test_runtime_metadata_has_core_identity():

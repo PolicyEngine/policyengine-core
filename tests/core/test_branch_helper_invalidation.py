@@ -1,7 +1,7 @@
 """Branch dependency invalidation composes with input-helper overlap cleanup."""
 
-from collections import Counter
 import warnings
+from collections import Counter
 
 import numpy as np
 import pytest

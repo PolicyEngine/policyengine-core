@@ -13,7 +13,8 @@ changes a parameter path that decides it.
 from __future__ import annotations
 
 import dataclasses
-from typing import FrozenSet, Iterable
+from collections.abc import Iterable
+from typing import FrozenSet
 
 
 @dataclasses.dataclass(frozen=True)
@@ -34,9 +35,9 @@ class StructuralReformReport:
     Each field takes any iterable of strings and keeps a frozenset.
     """
 
-    applied: FrozenSet[str] = frozenset()
-    detection_paths: FrozenSet[str] = frozenset()
-    paths_without_seeds: FrozenSet[str] = frozenset()
+    applied: frozenset[str] = frozenset()
+    detection_paths: frozenset[str] = frozenset()
+    paths_without_seeds: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         for field in dataclasses.fields(self):

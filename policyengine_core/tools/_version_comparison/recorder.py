@@ -78,7 +78,8 @@ def canonical(value):
 
 def canonical_text(value) -> str:
     """The text two canonical values are compared by: 1 and 1.0, or 0.0 and
-    -0.0, differ here though Python's ``==`` calls them equal."""
+    -0.0, differ here though Python's ``==`` calls them equal.
+    """
     return json.dumps(value, sort_keys=True)
 
 
@@ -189,7 +190,8 @@ def _parameter_leaves(node, path: str):
     Parameters are named by their path in the tree, not their ``name``: a
     country package may keep a copy of a node under another path whose
     parameters keep the original names. Nodes are told apart by class, since
-    a node may have a child named ``brackets`` or ``values_list``."""
+    a node may have a child named ``brackets`` or ``values_list``.
+    """
     from policyengine_core.parameters import Parameter, ParameterNode, ParameterScale
 
     if isinstance(node, ParameterScale):
@@ -204,7 +206,8 @@ def _parameter_leaves(node, path: str):
 
 def _system_parameter_leaves(system):
     """Every parameter of a system, without the ``baseline`` copy of the
-    unreformed parameters that core adds at the root."""
+    unreformed parameters that core adds at the root.
+    """
     for name, child in list(system.parameters.children.items()):
         if name != "baseline":
             yield from _parameter_leaves(child, name)
@@ -212,7 +215,8 @@ def _system_parameter_leaves(system):
 
 def record_parameters(system) -> dict:
     """Each parameter's dated values (latest first, as core keeps them), its
-    uprating, and its other metadata."""
+    uprating, and its other metadata.
+    """
     record = {}
     for path, parameter in _system_parameter_leaves(system):
         metadata = dict(getattr(parameter, "metadata", None) or {})
@@ -269,7 +273,8 @@ def _formula_source_digest(formula):
 def record_variables(system) -> dict:
     """Each variable's definition, split into what decides its values
     (``definition``) and what only describes it (``description``) or is its
-    code (``formula_source``)."""
+    code (``formula_source``).
+    """
     record = {}
     for name, variable in system.variables.items():
         possible_values = getattr(variable, "possible_values", None)
@@ -325,7 +330,8 @@ def record_variables(system) -> dict:
 def _changes_from(baseline: dict, other: dict) -> dict:
     """What ``other`` changes from ``baseline``: its entries that differ, and
     the keys it lacks. A reformed system is recorded this way, so a record
-    holds one full tree per side."""
+    holds one full tree per side.
+    """
     return {
         "changed": {
             key: value
@@ -347,7 +353,8 @@ def _system_changes(parameters: dict, variables: dict, system) -> dict:
 def _record_built_system(parameters: dict, variables: dict, build) -> dict:
     """What the system ``build()`` returns changes from the baseline's
     records, or the error building it raised. The system is dropped before
-    this returns, so a job holds one reformed system at a time."""
+    this returns, so a job holds one reformed system at a time.
+    """
     try:
         recorded = _system_changes(parameters, variables, build())
     except Exception as error:
@@ -362,7 +369,8 @@ def record_systems(baseline_system, reform_systems=None, switch_systems=None) ->
     """The baseline system's parameters and variables in full, and for each
     reformed system what it changes from the baseline. A value in
     ``reform_systems`` or ``switch_systems`` may be the exception raised while
-    building that system."""
+    building that system.
+    """
     parameters = record_parameters(baseline_system)
     variables = record_variables(baseline_system)
 
@@ -397,7 +405,8 @@ def write_record(directory, name: str, data: dict) -> Path:
 
 class _CloneLog:
     """Keeps each simulation ``Simulation.clone`` makes while installed, so
-    branches a formula makes and drops are recorded too."""
+    branches a formula makes and drops are recorded too.
+    """
 
     def __init__(self):
         from policyengine_core.simulations import Simulation
@@ -433,7 +442,8 @@ def _same_array(left, right) -> bool:
     For fixed-size data types, equal type, shape and bytes is exactly what
     equal digests mean; enum arrays of one enum class have equal member names
     exactly when their indices are equal. Anything else falls back to the
-    digests, so this can only be stricter than ``describe_array``."""
+    digests, so this can only be stricter than ``describe_array``.
+    """
     if left is right:
         return True
     if type(left) is not type(right) or getattr(
@@ -456,7 +466,8 @@ def _record_holders(
     period; an equal array is not recorded again (see
     ``record_simulation_arrays``), but its key is listed under
     ``EQUAL_TO_FIRST``, so which arrays a simulation stores is still
-    compared."""
+    compared.
+    """
     stored_here: dict = {}
     equal_to_first: list = []
     for population in simulation.populations.values():
@@ -517,7 +528,8 @@ def record_simulation_arrays(root, clones=(), keep_values: bool = False) -> dict
     the first simulation visited (the root, as a rule) stored for the same
     variable, branch and period is not recorded again. A difference between
     two versions still shows: as a changed array, or as an array recorded on
-    one side only, where the other side's equals the root's."""
+    one side only, where the other side's equals the root's.
+    """
     arrays: dict = {}
     seen: set = set()
     first_seen: dict = {}
@@ -604,7 +616,8 @@ def situation_for_year(situation: dict, system, year: int) -> dict:
 
 def situation_for_years(situation: dict, system, years) -> dict:
     """Date each value in a households file's situation for every year in
-    ``years``, as ``situation_for_year`` dates it for one."""
+    ``years``, as ``situation_for_year`` dates it for one.
+    """
     merged: dict = {}
     for year in years:
         for plural, instances in situation_for_year(situation, system, year).items():
@@ -626,7 +639,8 @@ def situation_for_years(situation: dict, system, years) -> dict:
 
 def _child(node, name: str):
     """A node's child, looked up among its children: a child named like a
-    node attribute, such as ``parent``, is not reachable as an attribute."""
+    node attribute, such as ``parent``, is not reachable as an attribute.
+    """
     children = getattr(node, "children", None)
     if isinstance(children, dict):
         if name not in children:
@@ -650,7 +664,8 @@ def _parameter_at_path(root, path: str):
 def reform_changes(reform: dict, baseline_parameters, years) -> dict:
     """The parameter changes a reform makes, in the form ``Reform.from_dict``
     reads. A ``scale`` entry sets each compared year to that year's baseline
-    value, read at 1 January, times its factor."""
+    value, read at 1 January, times its factor.
+    """
     changes = dict(reform.get("parameters") or {})
     for path, factor in (reform.get("scale") or {}).items():
         parameter = _parameter_at_path(baseline_parameters, path)
@@ -690,7 +705,8 @@ def _run_households(plan: dict, package, reform_name, names=None) -> dict:
     """Run each household (or each one in ``names``) in one simulation that
     holds its values for every compared year, calculating each year in turn.
     Building a country package's simulation can take longer than its
-    calculations, so one simulation serves all the years."""
+    calculations, so one simulation serves all the years.
+    """
     system = _default_system(package)
     record = {"kind": "households", "reform": reform_name, "runs": {}, "error": None}
     try:
@@ -747,7 +763,8 @@ def household_id_column(frame) -> str:
 
 def _household_id_text(household_id) -> str:
     """The same text for 7, 7.0 and numpy's 7, so a change of the ID column's
-    data type does not change which households are chosen."""
+    data type does not change which households are chosen.
+    """
     if isinstance(household_id, np.generic):
         household_id = household_id.item()
     if isinstance(household_id, float) and household_id.is_integer():
@@ -764,7 +781,8 @@ def _household_order_key(seed: str, household_id) -> str:
 def select_households(frame, size: int, seed: str):
     """The rows of ``size`` households, chosen by a hash of the seed and each
     household's ID, so the choice depends on neither row order nor a random
-    draw."""
+    draw.
+    """
     column = household_id_column(frame)
     household_ids = sorted(
         set(frame[column].tolist()),
@@ -779,7 +797,8 @@ def with_person_ids(frame, person_key: str):
 
     Core sets person IDs while building a simulation rather than as inputs,
     so some country packages export no person ID column, and core cannot
-    build a simulation from a frame without one."""
+    build a simulation from a frame without one.
+    """
     id_column = f"{person_key}_id"
     if any(str(column).split("__")[0] == id_column for column in frame.columns):
         return frame
@@ -822,7 +841,8 @@ def _population_sample(plan: dict, package):
 def describe_export(frame, system) -> dict:
     """Describe each column of an input frame. A column of an enum variable
     holds member indices; it is described by member name, as stored arrays
-    are, so reordering an enum's members does not read as changed inputs."""
+    are, so reordering an enum's members does not read as changed inputs.
+    """
     descriptions = {}
     for column in frame.columns:
         values = frame[column].to_numpy()
@@ -838,7 +858,8 @@ def describe_export(frame, system) -> dict:
 
 def weighted_total(values, weights):
     """The weighted sum of a numeric array, or ``None`` for an enum, text or
-    other array, which has none."""
+    other array, which has none.
+    """
     if getattr(values, "possible_values", None) is not None:
         return None
     array = np.asarray(values)
@@ -958,7 +979,8 @@ def _boolean_leaves(system, path: str) -> list:
 def _system_under(package, plan: dict, changes: dict):
     """The system a simulation runs on under ``changes``, built the way the
     country package builds one for a household, so reforms a package derives
-    from switched-on parameters apply too."""
+    from switched-on parameters apply too.
+    """
     households = (plan.get("households") or {}).get("households") or []
     if not households:
         raise LookupError(
@@ -1024,7 +1046,8 @@ def _load_yaml_tests(path: Path) -> list:
 def _checked_names(output, entity_keys) -> set:
     """Each name a test's ``output`` block checks: its keys, and the keys one
     and two levels inside an entity's key (``household: {x: …}`` and
-    ``households: {home: {x: …}}``)."""
+    ``households: {home: {x: …}}``).
+    """
     names = set()
     if not isinstance(output, dict):
         return names
@@ -1041,7 +1064,8 @@ def _checked_names(output, entity_keys) -> set:
 
 def find_test_cases(tests_root, variables, entity_keys) -> list:
     """The YAML test cases under ``tests_root`` whose output checks one of
-    ``variables``, as ``{"file", "index", "name"}``, in file order."""
+    ``variables``, as ``{"file", "index", "name"}``, in file order.
+    """
     tests_root = Path(tests_root)
     variables = set(variables)
     entity_keys = set(entity_keys)
@@ -1076,7 +1100,8 @@ def find_test_cases(tests_root, variables, entity_keys) -> list:
 
 def _output_variables(output, system):
     """``(variable, period or None)`` for each variable a test's output
-    checks, read as core's YAML runner reads it."""
+    checks, read as core's YAML runner reads it.
+    """
     singular_keys = {entity.key for entity in system.entities}
     plural_keys = {entity.plural for entity in system.entities}
 
@@ -1106,7 +1131,8 @@ def _output_variables(output, system):
 
 def _test_system(baseline, test: dict, systems: dict):
     """The system core's YAML runner builds for a test: its named reforms,
-    then its inline parameter values (dotted input keys), then extensions."""
+    then its inline parameter values (dotted input keys), then extensions.
+    """
     from policyengine_core.reforms import Reform, set_parameter
 
     inline = [
@@ -1150,7 +1176,8 @@ _test_case_systems: dict = {}
 
 def run_test_cases(package, tests_root, cases) -> dict:
     """Build each case as core's YAML runner does and calculate each output
-    it checks, keeping the values. Expected values are not checked."""
+    it checks, keeping the values. Expected values are not checked.
+    """
     from policyengine_core.simulations import SimulationBuilder
 
     tests_root = Path(tests_root)
@@ -1227,7 +1254,7 @@ def _versions(country_package: str) -> dict:
                 continue
         return None
 
-    top_level = country_package.split(".")[0]
+    top_level = country_package.split(".", maxsplit=1)[0]
     return {
         "python": platform.python_version(),
         "platform": platform.platform(),
@@ -1240,7 +1267,8 @@ def _versions(country_package: str) -> dict:
 
 def run_jobs(plan: dict, job_ids, output_dir, worker: int = 0) -> None:
     """Run the plan's jobs named in ``job_ids``, writing one record each, and
-    ``meta-<worker>.json`` with the versions imported and each job's time."""
+    ``meta-<worker>.json`` with the versions imported and each job's time.
+    """
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     package = importlib.import_module(plan["country_package"])

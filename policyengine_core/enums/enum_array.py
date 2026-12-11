@@ -81,7 +81,8 @@ class EnumArray(numpy.ndarray):
     def __eq__(self, other: Any) -> bool:
         # When comparing to an item of self.possible_values, use the item index
         # to speed up the comparison.
-        if other.__class__.__name__ is self.possible_values.__name__:
+        enum = getattr(self, "possible_values", None)
+        if enum is not None and other.__class__.__name__ is enum.__name__:
             # Use view(ndarray) so that the result is a classic ndarray, not an
             # EnumArray.
             return self.view(numpy.ndarray) == other.index

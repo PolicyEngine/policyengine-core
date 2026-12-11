@@ -305,6 +305,17 @@ def test_enum_array_whose_enum_cannot_be_found_unpickles_without_it(
     assert restored.tolist() == [1, 0, 1]
 
 
+def test_pickle_without_enum_supports_code_comparison():
+    class Local(Enum):
+        A = 1
+
+    restored = pickle.loads(pickle.dumps(Local.encode(np.array([0]))))
+
+    assert restored.possible_values is None
+    assert (restored == 0).tolist() == [True]
+    assert (restored != 0).tolist() == [False]
+
+
 @pytest.mark.parametrize("protocol", range(6))
 @pytest.mark.parametrize("array_class", [EnumArray, ChildEnumArray])
 def test_enum_array_pickled_by_an_earlier_release_still_loads(protocol, array_class):
@@ -328,6 +339,9 @@ def test_enum_array_pickled_by_an_earlier_release_still_loads(protocol, array_cl
     assert type(restored) is array_class
     assert restored.tolist() == status.tolist()
     assert not hasattr(restored, "possible_values")
+    code = status.item()
+    assert (restored == code).tolist() == [True]
+    assert (restored != code).tolist() == [False]
 
     repickled = pickle.loads(pickle.dumps(restored, protocol=protocol))
 

@@ -1,3 +1,6 @@
+import sys
+from types import ModuleType
+
 import pytest
 import numpy as np
 from policyengine_core.enums.enum import Enum
@@ -35,6 +38,25 @@ def test_enum_creation():
     assert len(encoded_array) == 3
     assert isinstance(encoded_array, EnumArray)
     assert encoded_array.dtype.kind == "i"
+
+
+def test_enum_equality_uses_definition_and_member(monkeypatch):
+    def define_enum(module_name, filename, members):
+        module = ModuleType(module_name)
+        module.__file__ = filename
+        module.Shared = Enum("Shared", members, module=module_name)
+        monkeypatch.setitem(sys.modules, module_name, module)
+        return module.Shared
+
+    own = define_enum("_enum_original", "categories.py", {"A": 1, "B": 2})
+    copied = define_enum("_enum_copy", "categories.py", {"B": 2, "A": 1})
+    foreign = define_enum("_enum_foreign", "other.py", {"B": 2, "A": 1})
+    array = own.encode(np.array([0, 1]))
+
+    assert (array == own.A).tolist() == [True, False]
+    assert (array == foreign.B).tolist() == [False, False]
+    assert (array != foreign.B).tolist() == [True, True]
+    assert (array == copied.A).tolist() == [True, False]
 
 
 def test_enum_encode_invalid_values_raises_error():

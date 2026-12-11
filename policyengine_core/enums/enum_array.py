@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import importlib
 import operator
+import sys
 import typing
+from enum import Enum as PythonEnum
 from typing import Any, NoReturn, Optional, Tuple, Type
 
 import numpy
@@ -79,14 +81,28 @@ class EnumArray(numpy.ndarray):
         return _restore_enum_array, (self.view(numpy.ndarray), name, type(self))
 
     def __eq__(self, other: Any) -> bool:
-        # When comparing to an item of self.possible_values, use the item index
-        # to speed up the comparison.
-        if other.__class__.__name__ is self.possible_values.__name__:
-            # Use view(ndarray) so that the result is a classic ndarray, not an
-            # EnumArray.
-            return self.view(numpy.ndarray) == other.index
+        codes = self.view(numpy.ndarray)
+        enum = self.possible_values
+        other_type = type(other)
+        if other_type is enum:
+            return codes == other.index
 
-        return self.view(numpy.ndarray) == other
+        # Core can load the same variable file under another module name.
+        if (
+            enum.__qualname__ == other_type.__qualname__
+            and isinstance(other, PythonEnum)
+            and enum.__module__ != other_type.__module__
+        ):
+            source = getattr(sys.modules.get(enum.__module__), "__file__", None)
+            other_source = getattr(
+                sys.modules.get(other_type.__module__), "__file__", None
+            )
+            if source is not None and source == other_source:
+                member = enum.__members__.get(other.name)
+                if member is not None:
+                    return codes == member.index
+
+        return codes == other
 
     def __ne__(self, other: Any) -> bool:
         return numpy.logical_not(self == other)

@@ -1,0 +1,64 @@
+# Ruff's flake8-simplify findings (SIM) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/commons/formulas.py: SIM108
+policyengine_core/data/dataset.py: SIM118
+policyengine_core/data/dataset.py: SIM118
+policyengine_core/data/dataset.py: SIM118
+policyengine_core/data/dataset.py: SIM118
+policyengine_core/data_storage/storage_directory.py: SIM105
+policyengine_core/holders/holder.py: SIM102
+policyengine_core/parameters/at_instant_like.py: SIM101
+policyengine_core/parameters/helpers.py: SIM118
+policyengine_core/parameters/helpers.py: SIM118
+policyengine_core/parameters/operations/interpolate_parameters.py: SIM102
+policyengine_core/parameters/parameter_node.py: SIM101
+policyengine_core/parameters/parameter_scale.py: SIM108
+policyengine_core/parameters/parameter_scale.py: SIM108
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: SIM101
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: SIM101
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: SIM201
+policyengine_core/simulations/individual_sim.py: SIM105
+policyengine_core/simulations/individual_sim.py: SIM105
+policyengine_core/simulations/simulation.py: SIM102
+policyengine_core/simulations/simulation_builder.py: SIM118
+policyengine_core/simulations/simulation_builder.py: SIM118
+policyengine_core/simulations/simulation_builder.py: SIM118
+policyengine_core/simulations/simulation_builder.py: SIM118
+policyengine_core/tools/_version_comparison/recorder.py: SIM118
+policyengine_core/tracers/variable_graph.py: SIM105
+policyengine_core/tracers/variable_graph.py: SIM115
+policyengine_core/variables/formula_randomness.py: SIM103
+tests/core/test_calculation_counts.py: SIM117
+tests/core/test_calculation_counts.py: SIM117
+tests/core/test_calculation_counts.py: SIM117
+tests/core/test_calculation_counts.py: SIM117
+tests/core/test_clone_reform_baseline_property.py: SIM102
+tests/core/test_current_law_values.py: SIM117
+tests/core/test_dataset_default_role_property.py: SIM102
+tests/core/test_parameters.py: SIM115
+tests/core/test_step_timings.py: SIM117
+tests/core/test_tax_benefit_system_cache_identity.py: SIM118
+tests/core/test_temporary_branch.py: SIM117
+tests/core/test_temporary_branch.py: SIM117
+tests/core/test_temporary_branch.py: SIM117
+tests/core/test_temporary_branch.py: SIM117
+tests/core/test_temporary_branch.py: SIM117
+tests/core/test_yaml.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/core/tools/test_hugging_face.py: SIM117
+tests/fixtures/microsimulation_internal_calls.py: SIM105
+tests/fixtures/parameter_metadata_clones.py: SIM102

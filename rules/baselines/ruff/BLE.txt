@@ -1,0 +1,44 @@
+# Ruff's flake8-blind-except findings (BLE) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/_step_timings.py: BLE001
+policyengine_core/holders/holder.py: BLE001
+policyengine_core/parameters/helpers.py: BLE001
+policyengine_core/simulations/helpers.py: BLE001
+policyengine_core/simulations/simulation.py: BLE001
+policyengine_core/tools/_version_comparison/command.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/_version_comparison/recorder.py: BLE001
+policyengine_core/tools/dependency_map.py: BLE001
+policyengine_core/tools/dependency_map.py: BLE001
+policyengine_core/tools/dependency_map.py: BLE001
+policyengine_core/tools/hugging_face.py: BLE001
+scripts/template_values.py: BLE001
+scripts/template_values.py: BLE001
+tests/core/parameters/test_parameter_node_at_instant_copies.py: BLE001
+tests/core/test_branch_input_fixed_point.py: BLE001
+tests/core/test_branch_input_invalidation.py: BLE001
+tests/core/test_branch_shared_arrays_differential.py: BLE001
+tests/core/test_calculation_counts.py: BLE001
+tests/core/test_current_law_values.py: BLE001
+tests/core/test_disk_storage_differential.py: BLE001
+tests/core/test_dump_restore_property.py: BLE001
+tests/core/test_fast_cache_contained_periods_property.py: BLE001
+tests/core/test_holder_write_fast_cache_property.py: BLE001
+tests/core/test_restore_input_registry_property.py: BLE001
+tests/core/test_stale_frame_cache.py: BLE001
+tests/core/test_variable_code_sharing.py: BLE001
+tests/fixtures/microsimulation_option_reads.py: BLE001

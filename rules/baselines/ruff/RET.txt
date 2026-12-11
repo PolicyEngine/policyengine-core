@@ -1,0 +1,47 @@
+# Ruff's flake8-return findings (RET) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/country_template/reforms/add_dynamic_variable.py: RET504
+policyengine_core/country_template/variables/benefits.py: RET504
+policyengine_core/data/dataset.py: RET504
+policyengine_core/data/dataset.py: RET504
+policyengine_core/data/dataset.py: RET504
+policyengine_core/holders/holder.py: RET503
+policyengine_core/parameters/helpers.py: RET503
+policyengine_core/parameters/operations/uprate_parameters.py: RET504
+policyengine_core/parameters/parameter_node.py: RET504
+policyengine_core/parameters/parameter_node_at_instant.py: RET504
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: RET503
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: RET503
+policyengine_core/periods/helpers.py: RET503
+policyengine_core/periods/period_.py: RET503
+policyengine_core/projectors/helpers.py: RET503
+policyengine_core/reforms/reform.py: RET503
+policyengine_core/scripts/policyengine_command.py: RET503
+policyengine_core/simulations/individual_sim.py: RET503
+policyengine_core/simulations/individual_sim.py: RET504
+policyengine_core/simulations/individual_sim.py: RET504
+policyengine_core/simulations/individual_sim.py: RET504
+policyengine_core/simulations/simulation.py: RET503
+policyengine_core/tools/__init__.py: RET503
+policyengine_core/tools/__init__.py: RET504
+policyengine_core/tools/test_runner.py: RET503
+policyengine_core/tools/test_runner.py: RET503
+policyengine_core/tracers/flat_trace.py: RET504
+policyengine_core/tracers/variable_graph.py: RET504
+policyengine_core/tracers/variable_graph.py: RET504
+policyengine_core/variables/variable.py: RET503
+policyengine_core/variables/variable.py: RET503
+policyengine_core/variables/variable.py: RET503
+policyengine_core/variables/variable.py: RET503
+policyengine_core/variables/variable.py: RET503
+tests/core/test_branch_input_fixed_point.py: RET503
+tests/core/test_branch_input_fixed_point.py: RET503
+tests/core/test_disk_storage_differential.py: RET503
+tests/core/test_formulas.py: RET504
+tests/core/test_formulas.py: RET504
+tests/core/test_yaml.py: RET504
+tests/core/variables/test_formula_randomness.py: RET504
+tests/fixtures/simulations.py: RET504

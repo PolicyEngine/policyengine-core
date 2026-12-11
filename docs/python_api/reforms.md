@@ -32,10 +32,16 @@ Core's default returns `None`: the package does not report its structural reform
 
 - **recomputed:** the key read a changed parameter path, or depends, directly or through other keys, on a key that did. A path read matches a changed path when it is the same path, lies above it or lies under it, with bracket indices as path components: a change to `scale[2].rate` matches a read recorded at the scale's own path. A changed `gov.abolitions.<variable>` changes every key of that variable.
 - **flagged:** the key's formula made a declared current-law call; it is never reusable.
-- **reusable:** every other key, except keys on a branch created more than once while recording, keys stored twice, keys on a branch whose system a formula replaced, and keys with no stored value.
+- **reusable:** every other key, except keys on a branch created more than once while recording or under one, keys stored twice, keys on a branch whose system a formula replaced or under one, and keys with no stored value. A key whose value came from an unknown source (a macro-cache read) is recomputed whenever the reform changes any parameter path.
 - **conditional:** the reusable keys that depend on flagged keys, each with those flagged keys.
 
-It refuses, giving the reason in `refusal`, when there is no current-law system to compare with; when either system's `structural_reform_report()` is `None`; when the two systems applied different structural reforms; when the reform changes a path that is, lies above or lies under a reported detection path or path without seeds; when the reform adds a parameter path; when the reform adds, removes, replaces, neutralises or restores a variable (compared by name, neutralisation and where the variable's class was defined); and when a recorded formula built or calculated a simulation not recorded with it. `parameter_tree_digest(parameters)` gives a SHA-256 digest of a parameter tree, equal for two trees that give every formula the same values at every date.
+It refuses, giving the reason in `refusal`, when there is no current-law system to compare with; when either system's `structural_reform_report()` is `None`; when the two systems applied different structural reforms; when the reform changes a path that is, lies above or lies under a reported detection path or path without seeds; when the reform adds a parameter path; when the reform adds, removes, replaces, neutralises or restores a variable (compared by name, neutralisation and where the variable's class was defined); and when a recorded formula built or calculated a simulation not recorded with it. `parameter_tree_digest(parameters)` gives a SHA-256 digest of a parameter tree: two builds of the same system give the same digest, and any change of a value at any date, or of the set of paths, changes it (it also tells `1` from `1.0`, which the comparison treats as one value).
+
+What the comparison cannot see:
+
+- The record must come from a run under the current-law system the reform is compared with. Nothing in the record says which system that was, so the caller checks it, for example by saving the current-law tree's digest with the record and comparing it before reusing values.
+- Variables are compared by name, neutralisation and where their class was defined, so a variable whose object a reform changes in place counts as unchanged.
+- A `Reform` reports the structural reforms of the system it was built on.
 
 ```{eval-rst}
 .. automodule:: policyengine_core.simulations.reform_matching

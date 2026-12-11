@@ -9,9 +9,10 @@ recorded keys into:
 - **recomputed:** the key read a parameter path the reform changes, at any
   date, or depends, directly or through other keys, on a key that did;
 - **flagged:** the key's formula made a declared current-law call
-  (``current_law``, ``compares_with_current_law``, ``current_law_system`` or
-  the deprecated ``baseline``), so its value may differ in a run that
-  compares with current law even when nothing it read changed;
+  (``current_law_simulation``, ``compares_with_current_law``,
+  ``current_law_system`` or the deprecated ``baseline``), so its value may
+  differ in a run that compares with current law even when nothing it read
+  changed;
 - **reusable:** a key the reform cannot change, whose value a seeded reform
   run may take from the baseline run;
 - **conditional:** the reusable keys that depend on flagged keys, each with
@@ -20,6 +21,12 @@ recorded keys into:
 
 When it cannot compare the reform this way, it refuses: every set is empty
 and ``refusal`` says why. The reform then runs without seeds.
+
+The record must come from a run under the current-law system the reform is
+compared with: nothing in the record says which system it was made under,
+so the caller checks it (for example, by saving the current-law tree's
+:func:`parameter_tree_digest` with the record and comparing it before
+reusing values).
 
 Parameter paths are compared by components (:func:`path_components`), with
 bracket indices as components, so a change to ``scale[2].rate`` matches a
@@ -120,13 +127,13 @@ def _canonical_value(value: Any) -> Any:
         number = float(value)
         if number != number:
             return ("nan",)
-        if number.is_integer() and abs(number) < 2**53:
+        if number.is_integer():
             return ("number", int(number))
         return ("number", number)
     if isinstance(value, str):
         return ("str", value)
     if isinstance(value, np.ndarray):
-        value = value.tolist()
+        return _canonical_value(value.tolist())
     if isinstance(value, (list, tuple)):
         return ("list", tuple(_canonical_value(item) for item in value))
     if isinstance(value, dict):
@@ -135,10 +142,10 @@ def _canonical_value(value: Any) -> Any:
             tuple(
                 sorted(
                     (
-                        (str(name), _canonical_value(item))
+                        (_canonical_value(name), _canonical_value(item))
                         for name, item in value.items()
                     ),
-                    key=lambda entry: (entry[0], repr(entry[1])),
+                    key=repr,
                 )
             ),
         )
@@ -148,22 +155,21 @@ def _canonical_value(value: Any) -> Any:
 def _parameter_values(parameter: Parameter) -> Tuple[Tuple[str, Any], ...]:
     """The parameter's value at every date, as ``(start date, value)`` pairs
     in date order: two parameters with equal pairs give the same value at
-    any date. Core looks a value up as the latest entry starting on or
-    before the date (``Parameter._get_at_instant``), and ``None`` before the
-    first, so an entry repeating the value before it, or a ``None`` before
-    any value, changes nothing and is left out."""
-    latest_first: Dict[str, Any] = {}
-    for value_at_instant in sorted(
-        parameter.values_list,
-        key=lambda entry: entry.instant_str,
-        reverse=True,
-    ):
-        latest_first.setdefault(
-            value_at_instant.instant_str, _canonical_value(value_at_instant.value)
-        )
+    any date. Core reads a value as the first entry in the list that starts
+    on or before the date (``Parameter._get_at_instant``), and ``None``
+    before every entry, so an entry is read only if it starts before every
+    entry ahead of it in the list; an entry repeating the value before it,
+    or a ``None`` before any value, changes nothing and is left out."""
+    reachable: List[Tuple[str, Any]] = []
+    earliest_ahead = None
+    for value_at_instant in parameter.values_list:
+        if earliest_ahead is None or value_at_instant.instant_str < earliest_ahead:
+            reachable.append(
+                (value_at_instant.instant_str, _canonical_value(value_at_instant.value))
+            )
+            earliest_ahead = value_at_instant.instant_str
     pairs: List[Tuple[str, Any]] = []
-    for instant_str in sorted(latest_first):
-        value = latest_first[instant_str]
+    for instant_str, value in reversed(reachable):
         previous = pairs[-1][1] if pairs else None
         if value != previous:
             pairs.append((instant_str, value))
@@ -330,7 +336,8 @@ def parameter_tree_digest(parameters: ParameterNode) -> str:
 
 class _PathMatcher:
     """Whether a path is one of a set of paths, lies above one or lies
-    under one, by components."""
+    under one, by components. Every path lies under the root's path,
+    ``""``."""
 
     def __init__(self, paths: Iterable[str]):
         self._paths = {path_components(path) for path in paths}
@@ -353,7 +360,7 @@ class _PathMatcher:
                 or components in self._above
                 or any(
                     components[:length] in self._paths
-                    for length in range(1, len(components))
+                    for length in range(len(components))
                 )
             )
             self._found[path] = found
@@ -495,6 +502,15 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     a formula replaced, or under one; and keys with no stored value. A key
     whose calculation read values from an unknown source (a macro-cache
     read) is recomputed whenever the reform changes any parameter path.
+
+    What it cannot see: ``record`` must come from a run under the
+    current-law system it compares with (see the module's documentation);
+    a variable changed in place (its object's attributes set by a reform)
+    is the same variable, since variables are compared by name,
+    neutralisation and where their class was defined; and a ``Reform``
+    reports the structural reforms of the system it was built on, so a
+    country package whose structural reforms follow parameter values must
+    apply them to a reform's system and report them there.
     """
     current_law_system = _current_law_system_of(reform_simulation)
     if current_law_system is None:

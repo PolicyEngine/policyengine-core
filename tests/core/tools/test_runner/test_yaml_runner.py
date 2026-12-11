@@ -531,8 +531,7 @@ class salary_as_masked_array(Variable):
             id="boolean-vector-mismatch-with-margin",
         ),
         pytest.param(
-            "{persons: {A: {goes_to_school: true}}, "
-            "households: {H: {parents: [A]}}}",
+            "{persons: {A: {goes_to_school: true}}, households: {H: {parents: [A]}}}",
             "{persons: {A: {goes_to_school: {2017-01: false}}}}",
             "absolute_error_margin: 1",
             "goes_to_school@2017-01:",
@@ -669,6 +668,61 @@ class salary_as_masked_array(Variable):
             "",
             None,
             id="named-object-cell-keeps-mixed-array-comparison",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: '00501'}, "
+            "B: {person_household_role: 2}}, "
+            "households: {H: {parents: [A, B]}}}",
+            "{person_household_role: ['00501', 2], "
+            "persons: {A: {person_household_role: '00501'}}}",
+            "",
+            None,
+            id="named-mixed-object-leading-zero-expectation-is-data",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: '2*3'}, "
+            "B: {person_household_role: 2}}, "
+            "households: {H: {parents: [A, B]}}}",
+            "{persons: {A: {person_household_role: '2*3'}}}",
+            "",
+            None,
+            id="named-mixed-object-expression-like-expectation-is-data",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: [first, second]}}, "
+            "households: {H: {parents: [A]}}}",
+            "{persons: {A: {person_household_role: [first, second]}}}",
+            "",
+            None,
+            id="named-object-array-matches-list",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: [first, second]}}, "
+            "households: {H: {parents: [A]}}}",
+            "{persons: {A: {person_household_role: [first]}}}",
+            "",
+            r"person_household_role@2017-01: expected shape \(1,\) "
+            r"does not match actual shape \(2,\)",
+            id="named-object-array-rejects-wrong-list-length",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: [first, second]}}, "
+            "households: {H: {parents: [A]}}}",
+            "{person_household_role: [first, second]}",
+            "",
+            r"person_household_role@2017-01: expected shape \(2,\) "
+            r"does not match actual shape \(1,\)",
+            id="whole-object-array-keeps-outer-shape",
+        ),
+        pytest.param(
+            "{persons: {A: {person_household_role: '00501'}, "
+            "B: {person_household_role: 2}}, "
+            "households: {H: {parents: [A, B]}}}",
+            "{persons: {B: {person_household_role: "
+            "{2017-01: 2.0005, 2017-02: [2.0005]}}}}",
+            "absolute_error_margin: 0.001",
+            None,
+            id="named-mixed-object-number-keeps-scalar-and-list-margins",
         ),
         pytest.param(
             "{persons: {A: {person_household_role: '00501'}}, "

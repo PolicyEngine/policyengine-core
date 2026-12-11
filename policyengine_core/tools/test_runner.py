@@ -369,13 +369,12 @@ class YamlItem(pytest.Item):
                 actual_value = actual_value[[entity_index]]
             else:
                 # Index the underlying data even when this cell is masked.
-                actual_value = np.asarray(actual_value)
-                if actual_value.dtype.kind == "O":
-                    # Keep the whole array's comparison rule and the exact cell object.
-                    text_comparison = _is_text_array(actual_value)
-                    actual_value = actual_value[[entity_index]]
-                else:
-                    actual_value = actual_value[entity_index]
+                data = np.asarray(actual_value)
+                actual_value = data[entity_index]
+                if data.dtype.kind == "O" and not isinstance(actual_value, np.ndarray):
+                    # Preserve the scalar object and the outer array's comparison rule.
+                    text_comparison = _is_text_array(data)
+                    actual_value = data[[entity_index]]
         return assert_near(
             actual_value,
             expected_value,
@@ -664,7 +663,7 @@ def assert_near(
     :param message: Error message to be displayed if the test fails
     :param relative_error_margin: Relative error margin authorized
     :param named_enum: Whether the assertion selects one named enum entity
-    :param text_comparison: Text classification of an object array before named selection
+    :param text_comparison: Text classification inherited by a named scalar object
 
     Limit : This function cannot be used to assert near periods.
 
@@ -699,9 +698,7 @@ def assert_near(
         )
 
     # Text is literal: do not evaluate it as an expression or coerce to numbers.
-    if text_comparison is None:
-        text_comparison = _is_text_array(value)
-    if text_comparison:
+    if text_comparison is True or (text_comparison is None and _is_text_array(value)):
         np.testing.assert_array_equal(
             _decode_text(value),
             _decode_text(np.broadcast_to(target, value.shape)),
@@ -723,7 +720,10 @@ def assert_near(
         )
 
     # Keep the legacy comparison for non-text object arrays and other dtypes.
-    if isinstance(target_value, str):
+    # A named text cell in a mixed array takes its expectation as data.
+    if isinstance(target_value, str) and not (
+        text_comparison is False and _is_text_array(value)
+    ):
         target_value = eval_expression(target_value)
     try:
         numeric_target = np.array(target_value).astype(np.float64)

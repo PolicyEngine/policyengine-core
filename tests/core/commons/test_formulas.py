@@ -56,6 +56,28 @@ def test_concat_when_that_is_array_not_str():
     assert_array_equal(result, ["ho1", "cha2"])
 
 
+@pytest.mark.parametrize(
+    ("this", "that", "expected"),
+    [
+        (
+            numpy.array(["CA"], dtype=numpy.dtypes.StringDType()),
+            numpy.array([1]),
+            "CA1",
+        ),
+        (
+            numpy.array([1]),
+            numpy.array(["CA"], dtype=numpy.dtypes.StringDType()),
+            "1CA",
+        ),
+    ],
+)
+def test_concat_variable_length_strings(this, that, expected):
+    result = commons.concat(this, that)
+
+    assert_array_equal(result, [expected])
+    assert result.dtype == numpy.dtypes.StringDType()
+
+
 def test_concat_when_args_not_str_array_like():
     """Raises a TypeError when args are not a string array-like object."""
     this = (1, 2)

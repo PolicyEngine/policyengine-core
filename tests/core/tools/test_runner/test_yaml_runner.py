@@ -269,6 +269,24 @@ def test_yaml_runner_rejects_scalar_keywords(tmp_path):
         list(invalid_yaml_file.collect())
 
 
+@pytest.mark.parametrize("filter_key", ["ignore_variables", "only_variables"])
+@pytest.mark.parametrize("filter_value", ["[salary]", "[]", "null"])
+def test_yaml_runner_rejects_per_case_filters(
+    tmp_path, request, filter_key, filter_value
+):
+    yaml_path = tmp_path / "per-case-filter.yaml"
+    yaml_path.write_text(
+        f"period: 2017-01\ninput: {{salary: 12}}\noutput: {{salary: 12}}\n"
+        f"{filter_key}: {filter_value}\n",
+        encoding="utf-8",
+    )
+    yaml_file = make_yaml_file(request.session, yaml_path)
+    (test_item,) = yaml_file.collect()
+
+    with pytest.raises(ValueError, match=rf"Unexpected keys .*{filter_key}"):
+        test_item.runtest()
+
+
 def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
     yaml_path = tmp_path / "anchors.yaml"
     yaml_path.write_text(

@@ -459,7 +459,7 @@ def _is_partial_input(value: ArrayLike | None) -> bool:
 
 
 def _supplied_rows(value: ArrayLike | None) -> numpy.ndarray | bool:
-    if _is_partial_input(value):
+    if isinstance(value, _JointInput):
         return ~numpy.ma.getmaskarray(value)
     return value is not None
 

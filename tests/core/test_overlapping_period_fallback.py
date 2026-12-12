@@ -107,9 +107,13 @@ def test_spiral_cleanup_preserves_partial_inputs(
         assert holder.get_array(month.last_month, simulation.branch_name) is None
 
 
-@pytest.mark.parametrize("uprate", [False, True], ids=["carry", "uprate"])
+@pytest.mark.parametrize(
+    ("uprate", "reverse"),
+    [(False, False), (True, False), (False, True), (True, True)],
+    ids=["carry", "uprate", "carry-reversed", "uprate-reversed"],
+)
 def test_each_omitted_row_uses_its_latest_supplied_input(
-    isolated_tax_benefit_system, uprate
+    isolated_tax_benefit_system, uprate, reverse
 ):
     system = isolated_tax_benefit_system
     system.auto_carry_over_input_variables = not uprate
@@ -122,10 +126,27 @@ def test_each_omitted_row_uses_its_latest_supplied_input(
             ),
         )
         system.get_variable("rent").uprating = "overlap_index"
+    inputs = [("2022-03", 0), ("2022", 11)]
+    if reverse:
+        inputs.reverse()
     simulation = SimulationBuilder().build_from_entities(
         system,
-        _household_inputs("rent", {"2022-03": 0, "2022": 11}, {"2022-02": 5}),
+        _household_inputs("rent", dict(inputs), {"2022-02": 5}),
     )
+
+    year = periods.period("2022")
+    assert year is not None
+    holder = simulation.get_holder("rent")
+    stored_a = []
+    for month in year.get_subperiods(periods.MONTH):
+        values = holder.get_array(month, simulation.branch_name)
+        assert isinstance(values, np.ndarray)
+        stored_a.append(values[0])
+        february = month.start.month == 2
+        np.testing.assert_array_equal(np.ma.getmaskarray(values), [False, not february])
+        if february:
+            assert values[1] == 5
+    np.testing.assert_array_equal(stored_a, [1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 
     march = periods.period("2022-03")
     april = periods.period("2022-04")

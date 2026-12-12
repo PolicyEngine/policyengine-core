@@ -266,7 +266,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/B.txt"
-count = 214
+count = 213
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-bugbear rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -338,7 +338,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/C90.txt"
-count = 66
+count = 65
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its mccabe rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -362,7 +362,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/D.txt"
-count = 1482
+count = 1480
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -410,7 +410,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/E.txt"
-count = 643
+count = 639
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle errors rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -434,7 +434,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/EM.txt"
-count = 312
+count = 311
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-errmsg rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -506,7 +506,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 554
+count = 514
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -554,7 +554,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/FIX.txt"
-count = 10
+count = 8
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-fixme rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1034,7 +1034,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/SIM.txt"
-count = 62
+count = 60
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-simplify rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1130,7 +1130,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TC.txt"
-count = 31
+count = 29
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-type-checking rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1154,7 +1154,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TD.txt"
-count = 21
+count = 18
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-todos rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1202,7 +1202,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TRY.txt"
-count = 320
+count = 319
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its tryceratops rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1226,7 +1226,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/UP.txt"
-count = 110
+count = 108
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pyupgrade rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1306,6 +1306,65 @@ kind = "workflow-job"
 workflow = ".github/workflows/pr.yaml"
 job = "rules"
 invocation = "unittest discover -s scripts/ruff_baselines/tests"
+
+# --- Type checking ------------------------------------------------------------
+
+[[rule]]
+id = "core.quality.every-package-type-checked"
+category = "quality"
+statement = "Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it."
+rationale = "docs/engineering/skills/type-checking.md#rules"
+scope = ["pyproject.toml", "rules/registry.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "pyright-coverage"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/pyright_coverage/bad"
+good_fixture = "scripts/rules/tests/fixtures/pyright_coverage/good"
+test = "scripts/rules/tests/test_pyright.py::TestCoverageProof::test_rule_proof_every_package_type_checked"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# Ratcheted: every Pyright error is listed, and the list may only shrink.
+[[rule]]
+id = "core.quality.pyright"
+category = "quality"
+statement = "policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs."
+rationale = "docs/engineering/skills/type-checking.md#rules"
+scope = [
+  "policyengine_core/**/*.py",
+  "tests/**/*.py",
+  "rules/baselines/pyright-policyengine-core.txt",
+  "pyproject.toml",
+  "uv.lock",
+  ".python-version",
+  ".github/workflows/pr.yaml",
+  "scripts/rules/pyright.py",
+]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "pyright"
+projects = ["."]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "pyright"
+invocation = "python -m scripts.rules pyright"
+[rule.baseline]
+file = "rules/baselines/pyright-policyengine-core.txt"
+count = 8487
+[rule.downgrade]
+reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
+issue = 698
 
 # --- CI workflows and scripts ----------------------------------------------------
 
@@ -1475,3 +1534,65 @@ invocation = "country_main_tests.py run"
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSCompare"
 invocation = "country_main_tests.py compare"
+
+# Inline suppressions: the total may not grow, and each new one names its
+# codes and gives a reason.
+[[rule]]
+id = "core.quality.inline-suppressions-only-shrink"
+category = "quality"
+statement = "The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment."
+rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
+scope = ["**/*.py", "rules/baselines/noqa-comments.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "noqa-comments"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/noqa-comments.txt"
+count = 24
+[rule.downgrade]
+reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
+issue = 699
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/noqa_comments/bad.toml"
+good_fixture = "scripts/rules/tests/fixtures/noqa_comments/good.toml"
+test = "scripts/rules/tests/test_noqa_comments.py::TestNoqaCommentsProof::test_rule_proof_inline_suppressions_only_shrink"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.suppressions-explained"
+category = "quality"
+statement = "Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists."
+rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
+scope = ["**/*.py", "rules/baselines/suppressions.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "suppressions"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/suppressions.txt"
+count = 21
+[rule.downgrade]
+reason = "The rule starts ratcheted with the suppressions core had that named no code or gave no reason when the check was added, rather than enforced at zero; the issue tracks explaining or removing them."
+issue = 699
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/suppressions/rejected_module.txt"
+good_fixture = "scripts/rules/tests/fixtures/suppressions/accepted_module.txt"
+test = "scripts/rules/tests/test_suppressions.py::TestSuppressionsProof::test_rule_proof_suppressions_explained"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"

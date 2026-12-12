@@ -804,7 +804,7 @@ class Holder:
     def set_prepared_inputs(
         self, inputs: "Mapping[Period, ArrayLike]", branch_name: str = "default"
     ) -> None:
-        """Publish prepared elementary inputs and invalidate overlapping calculations once.
+        """Publish prepared inputs and invalidate overlapping calculations once.
 
         The builder supplies inputs it has already typed and checked for a
         joint allocation. A replacement of ``set_input`` still receives the

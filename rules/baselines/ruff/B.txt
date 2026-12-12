@@ -32,7 +32,6 @@ policyengine_core/simulations/simulation.py: B904
 policyengine_core/simulations/simulation.py: B904
 policyengine_core/simulations/simulation.py: B904
 policyengine_core/simulations/simulation.py: B904
-policyengine_core/simulations/simulation.py: B904
 policyengine_core/simulations/simulation_builder.py: B904
 policyengine_core/simulations/simulation_builder.py: B904
 policyengine_core/simulations/simulation_builder.py: B904

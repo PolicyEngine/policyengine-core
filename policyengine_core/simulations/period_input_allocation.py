@@ -6,7 +6,6 @@ from itertools import pairwise
 
 import numpy as np
 
-
 _FLOAT_PAIR_WIDTH = 2
 
 
@@ -124,6 +123,28 @@ def _balanced_offsets(changes: list[_Change], count: int) -> list[int]:
     except np.linalg.LinAlgError:
         return [0] * count
     return [round(Fraction(float(offset)) * scale) for offset in offsets]
+
+
+def _uniform_float_offsets(
+    changes: list[_Change], count: int, grid: _FloatGrid
+) -> list[int] | None:
+    # The spans visit the components in boundary order. Offsets cancel along
+    # a closed walk, so divide the exact remainder before approximating in
+    # binary64. Revisiting a component must assign it the same offset.
+    free = [change for change in changes if change.left != change.right]
+    if not free or free[0].left != free[-1].right:
+        return None
+    total = sum(change.fixed for change in free)
+    width = sum(change.width for change in free)
+    share, remainder = divmod(total, width)
+    if remainder or abs(share) > grid.limit or share % grid.spacing(abs(share)):
+        return None
+    offsets = {free[0].left: 0}
+    for change in free:
+        target = offsets[change.left] + share * change.width - change.fixed
+        if offsets.setdefault(change.right, target) != target:
+            return None
+    return [offsets[component] for component in range(count)]
 
 
 def _bounded_offsets(
@@ -329,7 +350,9 @@ def _finite_amounts(
     if graph is None:
         return None
     changes, count = graph
-    offsets = _balanced_offsets(changes, count)
+    offsets = None if grid is None else _uniform_float_offsets(changes, count, grid)
+    if offsets is None:
+        offsets = _balanced_offsets(changes, count)
     if grid is None:
         amounts = _integer_amounts(changes, offsets, totals.dtype)
         return None if amounts is None else np.array(amounts, dtype=totals.dtype)

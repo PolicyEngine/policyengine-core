@@ -118,6 +118,7 @@ SYNTHETIC_VARIABLES = [
     _yearly(
         "p_spiral", lambda person, period: person("p_spiral", period.last_year) + 1
     ),
+    _yearly("p_spiral_consumer", lambda person, period: person("p_spiral", period)),
 ]
 
 

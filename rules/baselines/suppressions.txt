@@ -1,0 +1,27 @@
+# Tolerated inline suppressions that name no code or give no reason, for
+# core.quality.suppressions-explained: one "<path> :: <source line>" per
+# occurrence, so a file with two identical lines lists the entry twice.
+# Comments go on lines of their own. This list may only shrink: give a
+# suppression its codes and reason (or remove it), then remove its line and
+# lower the rule's baseline count.
+policyengine_core/_step_timings.py :: return timed  # type: ignore[return-value]
+policyengine_core/parameters/config.py :: )  # type: ignore # (see https://github.com/python/mypy/issues/1153#issuecomment-455802270)
+policyengine_core/tools/test_runner.py :: print("Computation log:")  # noqa T001
+scripts/benchmark_country_packages.py :: import yaml  # type: ignore[import-untyped]
+tests/core/parameters/operations/test_base_uprating_property.py :: except Exception as error:  # noqa: BLE001 - the error is the outcome
+tests/core/parameters/test_parameter_node_at_instant_lazy.py :: except Exception as error:  # noqa: BLE001 - recorded for the assertion
+tests/core/simulations/test_formula_randomness_concurrency.py :: except Exception as exc:  # noqa: BLE001 - captured for the assertion
+tests/core/test_carry_over_order_property.py :: from datetime import date  # noqa: E402
+tests/core/test_carry_over_order_property.py :: from policyengine_core.simulations.simulation import _end_order  # noqa: E402
+tests/core/test_storage_shared_index.py :: except Exception as error:  # noqa: BLE001
+tests/core/test_uprating_order_property.py :: from datetime import date  # noqa: E402
+tests/core/test_uprating_order_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
+tests/core/test_uprating_order_property.py :: from hypothesis import strategies as st  # noqa: E402
+tests/core/test_uprating_order_property.py :: from policyengine_core import periods  # noqa: E402
+tests/core/test_uprating_order_property.py :: from policyengine_core.experimental import MemoryConfig  # noqa: E402
+tests/core/test_uprating_order_property.py :: from policyengine_core.reforms import Reform  # noqa: E402
+tests/core/test_uprating_order_property.py :: from policyengine_core.simulations import SimulationBuilder  # noqa: E402
+tests/core/test_uprating_order_property.py :: from policyengine_core.simulations.simulation import _end_order  # noqa: E402
+tests/core/test_uprating_order_property.py :: from tests.fixtures.uprating_order import (  # noqa: E402
+tests/core/test_uprating_order_property.py :: import numpy as np  # noqa: E402
+tests/fixtures/chained_uprating_reference.py :: # ruff: noqa

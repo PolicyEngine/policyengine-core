@@ -4,10 +4,11 @@ import numpy as np
 import pytest
 
 from policyengine_core import periods
+from policyengine_core.data import Dataset
 from policyengine_core.holders import Holder
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation
-from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.tools.simulation_dumper import (
     dump_simulation,
     restore_simulation,
@@ -87,7 +88,7 @@ def test_uncovered_rows_use_formula_after_joint_inputs(
         label = "Monthly formula flow"
         formula = rent_plus_seven
 
-    system.add_variable(monthly_formula_flow)
+    system.add_variable(MonthlyFormulaFlow)
     simulation = SimulationBuilder().build_from_dict(
         system,
         {
@@ -144,6 +145,48 @@ def test_input_dict_round_trip_preserves_omitted_rows(tax_benefit_system):
     )
 
 
+def test_input_dataframe_round_trip_preserves_omitted_rows(tax_benefit_system):
+    simulation = SimulationBuilder().build_from_dict(
+        tax_benefit_system,
+        {
+            "persons": {"A": {}, "B": {}},
+            "households": {
+                "A": {
+                    "parents": ["A"],
+                    "rent": {"2022-01": 10, "2022-02": 0, "2022": 120},
+                },
+                "B": {"parents": ["B"]},
+            },
+        },
+    )
+    frame = simulation.to_input_dataframe()
+    frame["person_id__ETERNITY"] = [0, 1]
+    frame["household_id__ETERNITY"] = [0, 1]
+    frame["person_household_id__ETERNITY"] = [0, 1]
+    frame["person_household_role__ETERNITY"] = ["first_parent", "first_parent"]
+    frame = frame.iloc[::-1].reset_index(drop=True)
+    january_column = "rent__2022-01"
+    assert frame[january_column].isna().tolist() == [True, False]
+
+    rebuilt = Simulation(
+        tax_benefit_system=tax_benefit_system,
+        dataset=Dataset.from_dataframe(frame, "2022-01"),
+    )
+    rents = rebuilt.to_input_dict()["rent"]
+    assert rents["2022-01"] == [None, 10]
+    assert rents["2022-02"] == [None, 0]
+    np.testing.assert_array_equal(
+        rebuilt.calculate("rent", as_period("2022-01")), [10, 0]
+    )
+
+    frame.loc[1, january_column] = np.nan
+    with pytest.raises(ValueError, match="input contains NaN values"):
+        Simulation(
+            tax_benefit_system=tax_benefit_system,
+            dataset=Dataset.from_dataframe(frame, "2022-01"),
+        )
+
+
 def test_joint_allocation_stops_at_variable_end(tax_benefit_system):
     simulation = SimulationBuilder().build_from_dict(
         tax_benefit_system,
@@ -172,9 +215,13 @@ def test_existing_holder_subclass_keeps_declared_windows(tax_benefit_system):
             super().__init__(variable, population)
             self.windows = []
 
-        def set_input(self, period, array, branch_name="default"):
+        def set_input(
+            self, period, array, branch_name="default", *, _written_periods=None
+        ):
             self.windows.append(period)
-            return super().set_input(period, array, branch_name)
+            super().set_input(
+                period, array, branch_name, _written_periods=_written_periods
+            )
 
     simulation = SimulationBuilder().build_from_dict(
         tax_benefit_system, {"persons": {"A": {}}}

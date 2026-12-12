@@ -534,21 +534,31 @@ def test_value_a_holder_does_not_keep_is_tracked():
 
 def test_value_a_spiral_defaults_is_tracked():
     """The default a spiral returns is not stored, but what reads it is."""
+    year = periods.period("2015")
+    deepest = periods.period("2005")
+    assert year is not None
+    assert deepest is not None
+
     simulation = synthetic_simulation(ROOT_INPUTS)
     branch = simulation.get_branch("branch")
-    branch.calculate("p_spiral", "2015")
-    deepest = min(
-        periods.period(key.split(":", 1)[1])
-        for key in branch.get_holder("p_spiral")._memory_storage._arrays
-    ).last_year
+    branch.max_spiral_loops = 10
+    assert np.array_equal(branch.calculate("p_spiral_consumer", year), [10.0] * 3)
+    assert np.array_equal(branch.get_array("p_spiral_consumer", year), [10.0] * 3)
+    assert not _stored_keys(branch, "p_spiral")
+    history = branch._get_store_history()
+    assert history.earliest_dependency("p_spiral", deepest) is not None
 
     branch.set_input("p_spiral", deepest, np.array([100.0, 100.0, 100.0]))
+    assert branch.get_array("p_spiral_consumer", year) is None
 
     fresh = synthetic_simulation(
         {**ROOT_INPUTS, ("p_spiral", str(deepest)): (100.0,) * 3}
     )
+    expected = fresh.calculate("p_spiral_consumer", year)
+    assert np.array_equal(expected, [110.0] * 3)
+    assert np.array_equal(branch.calculate("p_spiral_consumer", year), expected)
     assert np.array_equal(
-        branch.calculate("p_spiral", "2015"), fresh.calculate("p_spiral", "2015")
+        branch.calculate("p_spiral", year), fresh.calculate("p_spiral", year)
     )
 
 

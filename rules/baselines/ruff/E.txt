@@ -141,7 +141,6 @@ policyengine_core/holders/helpers.py: E501
 policyengine_core/holders/helpers.py: E501
 policyengine_core/holders/helpers.py: E501
 policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
 policyengine_core/holders/holder.py: E501
 policyengine_core/holders/holder.py: E501
 policyengine_core/holders/holder.py: E501
@@ -364,9 +363,6 @@ policyengine_core/simulations/simulation.py: E722
 policyengine_core/simulations/simulation.py: E722
 policyengine_core/simulations/simulation.py: E722
 policyengine_core/simulations/simulation.py: E722
-policyengine_core/simulations/simulation.py: E722
-policyengine_core/simulations/simulation_builder.py: E402
-policyengine_core/simulations/simulation_builder.py: E501
 policyengine_core/simulations/simulation_builder.py: E501
 policyengine_core/simulations/simulation_builder.py: E501
 policyengine_core/simulations/simulation_builder.py: E501

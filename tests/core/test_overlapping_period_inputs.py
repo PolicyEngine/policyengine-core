@@ -122,6 +122,27 @@ def test_explicit_zero_and_omitted_month_are_distinct(tax_benefit_system):
     assert rent_total(simulation, "2022", household=1) == pytest.approx(120)
 
 
+def test_exact_uniform_split_revisits_year_boundaries(tax_benefit_system, monkeypatch):
+    def unexpected_approximation(*args):
+        pytest.fail("An exact uniform split is available for both years")
+
+    monkeypatch.setattr(
+        period_input_allocation, "_balanced_offsets", unexpected_approximation
+    )
+    inputs = [
+        ("2022", 11),
+        ("2023", 11),
+        ("year:2022:2", 22),
+        ("2022-03", 0),
+        ("2023-03", 0),
+    ]
+    simulation = build_households(tax_benefit_system, {"A": inputs})
+    months = as_period("year:2022:2").get_subperiods(periods.MONTH)
+    expected_year = [1, 1, 0, *([1] * 9)]
+    stored = [stored_amount(simulation, "rent", month) for month in months]
+    assert stored == expected_year * 2
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("stock", [False, True], ids=["flow", "stock"])
 def test_overlapping_month_spans_for_yearly_housing_tax(
@@ -230,7 +251,7 @@ def test_crossing_float_totals_can_require_a_nonzero_shared_month(
 
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize(
-    ("variable", "spans", "buckets"),
+    "case",
     [
         (
             "housing_tax",
@@ -243,10 +264,12 @@ def test_crossing_float_totals_can_require_a_nonzero_shared_month(
             ("2022-01", "2022-02", "2022-03"),
         ),
     ],
+    ids=["yearly", "monthly"],
 )
 def test_crossing_float_totals_do_not_search_each_float32_step(
-    tax_benefit_system, monkeypatch, reverse, variable, spans, buckets
+    tax_benefit_system, monkeypatch, reverse, case
 ):
+    variable, spans, buckets = case
     bounded_offsets = period_input_allocation._bounded_offsets
     search_nodes = 0
 

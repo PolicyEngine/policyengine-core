@@ -168,7 +168,6 @@ policyengine_core/data_storage/in_memory_storage.py: D100
 policyengine_core/data_storage/in_memory_storage.py: D102
 policyengine_core/data_storage/in_memory_storage.py: D102
 policyengine_core/data_storage/in_memory_storage.py: D102
-policyengine_core/data_storage/in_memory_storage.py: D102
 policyengine_core/data_storage/in_memory_storage.py: D105
 policyengine_core/data_storage/in_memory_storage.py: D105
 policyengine_core/data_storage/in_memory_storage.py: D107
@@ -184,7 +183,6 @@ policyengine_core/data_storage/in_memory_storage.py: D404
 policyengine_core/data_storage/in_memory_storage.py: D415
 policyengine_core/data_storage/non_writable.py: D100
 policyengine_core/data_storage/on_disk_storage.py: D100
-policyengine_core/data_storage/on_disk_storage.py: D102
 policyengine_core/data_storage/on_disk_storage.py: D102
 policyengine_core/data_storage/on_disk_storage.py: D102
 policyengine_core/data_storage/on_disk_storage.py: D102

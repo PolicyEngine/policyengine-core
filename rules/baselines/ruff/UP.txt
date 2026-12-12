@@ -40,7 +40,6 @@ policyengine_core/enums/enum.py: UP035
 policyengine_core/enums/enum_array.py: UP035
 policyengine_core/enums/enum_array.py: UP035
 policyengine_core/experimental/memory_config.py: UP035
-policyengine_core/holders/helpers.py: UP035
 policyengine_core/holders/holder.py: UP035
 policyengine_core/holders/holder.py: UP035
 policyengine_core/parameters/operations/homogenize_parameters.py: UP035
@@ -75,7 +74,6 @@ policyengine_core/simulations/simulation.py: UP035
 policyengine_core/simulations/simulation.py: UP035
 policyengine_core/simulations/simulation.py: UP035
 policyengine_core/simulations/simulation.py: UP035
-policyengine_core/simulations/simulation_builder.py: UP035
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: UP035
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: UP035
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: UP035

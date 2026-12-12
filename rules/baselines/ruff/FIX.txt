@@ -5,8 +5,6 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/country_template/entities.py: FIX002
 policyengine_core/simulations/simulation_builder.py: FIX002
-policyengine_core/simulations/simulation_builder.py: FIX002
-policyengine_core/simulations/simulation_builder.py: FIX004
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: FIX002
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: FIX002
 tests/core/tax_scales/test_marginal_amount_tax_scale.py: FIX002

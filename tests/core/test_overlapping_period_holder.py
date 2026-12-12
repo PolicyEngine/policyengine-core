@@ -39,7 +39,9 @@ def test_joint_publication_scans_holder_keys_once(tax_benefit_system, monkeypatc
     assert visits == month_count
     assert len(input_periods) == month_count
     assert total == month_count
-    np.testing.assert_array_equal(simulation.calculate("rent", "2000-02"), [1])
+    february = periods.period("2000-02")
+    assert february is not None
+    np.testing.assert_array_equal(simulation.calculate("rent", february), [1])
 
 
 def test_joint_publication_keeps_class_level_holder_setter(
@@ -62,7 +64,9 @@ def test_joint_publication_keeps_class_level_holder_setter(
             },
         },
     )
-    assert written == periods.period("2022").get_subperiods(periods.MONTH)
+    year = periods.period("2022")
+    assert year is not None
+    assert written == year.get_subperiods(periods.MONTH)
 
 
 def test_incremental_divide_fills_vacancies_per_household(tax_benefit_system):
@@ -76,13 +80,15 @@ def test_incremental_divide_fills_vacancies_per_household(tax_benefit_system):
             },
         },
     )
-    months = periods.period("2022").get_subperiods(periods.MONTH)
+    year = periods.period("2022")
+    assert year is not None
+    months = year.get_subperiods(periods.MONTH)
     with pytest.raises(ValueError, match=r"Inconsistent input: variable rent"):
-        simulation.set_input("rent", "2022", [121, 240])
+        simulation.set_input("rent", year, [121, 240])
     for month in months:
         np.testing.assert_array_equal(simulation.calculate("rent", month), [10, 0])
 
-    simulation.set_input("rent", "2022", [120, 240])
+    simulation.set_input("rent", year, [120, 240])
 
     holder = simulation.get_holder("rent")
     for month in months:

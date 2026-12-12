@@ -79,6 +79,8 @@ from policyengine_core.tracers import (
     TracingParameterNodeAtInstant,
 )
 
+_DATAFRAME_PARTIAL_INPUT_COLUMNS = "policyengine_partial_input_columns"
+
 
 class _BranchClone:
     """The simulation ``get_branch`` is cloning into a new branch.
@@ -1779,7 +1781,7 @@ class Simulation:
         # calculation ends, as a spiral in this simulation queues.
         copy._requested_variables = set()
         copy.invalidated_caches = set()
-        copy._spiral_invalidations = set()
+        copy.__dict__["_spiral_invalidations"] = set()
         return copy
 
     def apply_reform(self, reform: tuple | Reform):
@@ -1984,6 +1986,11 @@ class Simulation:
                 "Make sure you have downloaded or built it using the `policyengine-core data` command."
             ) from e
 
+        partial_input_columns = (
+            set(data.attrs.get(_DATAFRAME_PARTIAL_INPUT_COLUMNS, ()))
+            if isinstance(data, pd.DataFrame)
+            else set()
+        )
         if self.dataset.data_format == Dataset.FLAT_FILE:
             data_copy = {col: data[col].values for col in data.copy().columns}
             data = {col: data[col].values for col in data.columns}
@@ -2142,6 +2149,22 @@ class Simulation:
                     )
                 else:
                     entity_level_data = data[variable]
+
+                if variable in partial_input_columns and isinstance(
+                    entity_level_data, np.ndarray
+                ):
+                    # Export marks omitted rows with pd.NA in an object column.
+                    # Float NaNs remain supplied values for the holder to reject.
+                    missing = np.fromiter(
+                        (value is pd.NA for value in entity_level_data), dtype=bool
+                    )
+                    if missing.any():
+                        if missing.all():
+                            continue
+                        data_values = np.where(
+                            missing, variable_meta.default_value, entity_level_data
+                        )
+                        entity_level_data = _JointInput(data_values, mask=missing)
 
                 self.set_input(variable_name, time_period, entity_level_data)
 
@@ -2711,35 +2734,24 @@ class Simulation:
                 raise ValueError(
                     f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
                 )
-        alternate_period_handling = False
-        if variable.definition_period == MONTH and period.unit == YEAR:
+        if (variable.definition_period, period.unit) in ((MONTH, YEAR), (YEAR, MONTH)):
             if variable.quantity_type == QuantityType.STOCK:
-                contained_months = period.get_subperiods(MONTH)
-                source = contained_months[-1]
+                source = (
+                    period.get_subperiods(MONTH)[-1]
+                    if period.unit == YEAR
+                    else period.this_year
+                )
                 values = self._calculate(variable_name, source)
                 self._set_fallback_cache_status(
                     variable_name,
                     period,
                     uncached=self._fallback_is_uncached(variable_name, source),
                 )
-            else:
+            elif period.unit == YEAR:
                 values = self.calculate_add(variable_name, period)
-            alternate_period_handling = True
-        elif variable.definition_period == YEAR and period.unit == MONTH:
-            alternate_period_handling = True
-            if variable.quantity_type == QuantityType.STOCK:
-                values = self._calculate(variable_name, period.this_year)
-                self._set_fallback_cache_status(
-                    variable_name,
-                    period,
-                    uncached=self._fallback_is_uncached(
-                        variable_name, period.this_year
-                    ),
-                )
             else:
                 values = self.calculate_divide(variable_name, period)
 
-        if alternate_period_handling:
             # A formula for the source period can supply the requested
             # period itself, including during STOCK selection. That input
             # wins even when the converted fallback must stay uncached.
@@ -4184,7 +4196,7 @@ class Simulation:
         if getattr(self, "invalidated_caches", None) is not None:
             new.invalidated_caches = set(self.invalidated_caches)
         if hasattr(self, "_spiral_invalidations"):
-            new._spiral_invalidations = set(self._spiral_invalidations)
+            new_dict["_spiral_invalidations"] = set(self._spiral_invalidations)
 
         # Only pass ``share_arrays`` when sharing, so a population or holder
         # ``clone`` override with the earlier signature still deep-copies.
@@ -4944,6 +4956,9 @@ class Simulation:
         avoids serializing pseudo-inputs and stale calculated values that
         would override formulas when reloaded.
 
+        Partially supplied columns use ``pd.NA`` for omitted rows and record
+        their column names in the DataFrame attributes for ``Dataset.from_dataframe``.
+
         Args:
             include_computed_variables: If ``True``, export every variable with
                 a known period, matching the historical unsafe behavior.
@@ -4979,8 +4994,20 @@ class Simulation:
                         values = self.map_result(
                             values, variable_meta.entity.key, self.persons.entity.key
                         )
-                if values is not None:
-                    df[f"{variable}__{period}"] = values
+                if values is None:
+                    continue
+                column = f"{variable}__{period}"
+                if isinstance(values, _JointInput):
+                    # Object dtype keeps the omission marker distinct from a
+                    # supplied float NaN, even after rows are reordered.
+                    df[column] = pd.Series(
+                        values.astype(object).filled(pd.NA), dtype=object
+                    )
+                    df.attrs.setdefault(_DATAFRAME_PARTIAL_INPUT_COLUMNS, []).append(
+                        column
+                    )
+                else:
+                    df[column] = values
 
         return df
 

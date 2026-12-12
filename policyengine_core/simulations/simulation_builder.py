@@ -3,7 +3,7 @@ import operator
 import typing
 from collections.abc import Iterator
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import dpath.util
 import numpy as np
@@ -20,7 +20,7 @@ from policyengine_core.errors import (
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import set_input_divide_by_period
 from policyengine_core.holders.holder import Holder
-from policyengine_core.periods import Period
+from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
     _get_person_count,
@@ -146,9 +146,7 @@ def _divided_subperiods(period: Period, unit: str) -> Iterator[Period]:
     subperiod = period.start.period(unit)
     while subperiod.start < end:
         # Monthly and yearly storage keys ignore the day of the start.
-        yield periods.instant((subperiod.start.year, subperiod.start.month, 1)).period(
-            unit
-        )
+        yield Instant((subperiod.start.year, subperiod.start.month, 1)).period(unit)
         subperiod = subperiod.offset(1)
 
 
@@ -540,11 +538,11 @@ class SimulationBuilder:
         self,
         simulation: Simulation,
         variable_name: str,
-        period_value: Any,
+        period_value: str | int | Period | Instant,
         value: list,
-    ) -> list | _JointInput | None:
+    ) -> list | np.ndarray | None:
         """Restore the missing rows exported as nulls by ``to_input_dict``."""
-        period = typing.cast(Period, periods.period(period_value))
+        period = typing.cast("Period", periods.period(period_value))
         variable = simulation.tax_benefit_system.get_variable(variable_name)
         if (
             variable is None
@@ -981,7 +979,7 @@ class SimulationBuilder:
             map(periods.period, buffer), key=periods.key_period_size
         )
         for parsed_period in sorted_periods:
-            period = typing.cast(Period, parsed_period)
+            period = typing.cast("Period", parsed_period)
             if variable.end is not None and period.start.date > variable.end:
                 continue
             period_key = str(period)
@@ -1005,7 +1003,7 @@ class SimulationBuilder:
             population.count = self.get_count(plural_key)
             population.ids = self.get_ids(plural_key)
         if plural_key in self.memberships:
-            group = typing.cast(GroupPopulation, population)
+            group = typing.cast("GroupPopulation", population)
             group.members_entity_id = np.array(self.get_memberships(plural_key))
             group.members_role = np.array(self.get_roles(plural_key))
         for variable_name, (ordinary, elementary) in plan.items():

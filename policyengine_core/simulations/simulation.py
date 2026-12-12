@@ -46,6 +46,7 @@ from policyengine_core.data_storage.storage_directory import (
     TemporaryStorageDirectory,
     directory_containing,
 )
+from policyengine_core.data_storage.storage_keys import check_branch_name
 from policyengine_core.data_storage.store_history import (
     StoreHistory,
     next_sequence_number,
@@ -4206,6 +4207,9 @@ class Simulation:
         Returns:
             Simulation: The cloned simulation.
 
+        Raises:
+            ValueError: A new branch name contains ``:``.
+
         """
         if name == self.branch_name:
             return self
@@ -4229,6 +4233,7 @@ class Simulation:
                 # name, so retain the registration actually resolved.
                 frames[-1].registrations.add((self, name, branch))
             return branch
+        check_branch_name(name)
         request = _BranchClone(self)
         token = _branch_clone.set(request)
         try:

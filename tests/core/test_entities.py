@@ -383,6 +383,7 @@ def test_partner(tax_benefit_system):
     persons = simulation.persons
 
     salary = persons("salary", period=MONTH)
+    assert isinstance(salary, np.ndarray)
 
     salary_second_parent = persons.value_from_partner(salary, persons.household, PARENT)
 

@@ -251,12 +251,12 @@ def test_numpy_comparison_delegates_to_peer_ufunc(categories, enum_first):
 
 def test_numpy_comparison_wrap_receives_original_operand(categories):
     class Tagged(EnumArray):
-        def __array_wrap__(self, array, context=None, return_scalar=False):
+        def __array_wrap__(self, array, context=None, return_scalar=None):
             assert context is not None
             operand = context[1][0]
             assert operand is self
             assert operand.possible_values is Choice
-            return super().__array_wrap__(array, context, return_scalar)
+            return super().__array_wrap__(array, context, bool(return_scalar))
 
     result = np.equal(categories.view(Tagged), 0)
     assert isinstance(result, Tagged)
@@ -283,7 +283,8 @@ def test_numpy_outer_comparison_wraps_result(categories):
 
 def test_numpy_multiple_outputs_preserve_provided_output(categories):
     out = np.empty(2)
-    fractional, integral = np.modf(categories, out=(out, None))
+    # Supply the first output positionally and let NumPy allocate the second.
+    fractional, integral = np.modf(categories, out)
     assert fractional is out
     np.testing.assert_array_equal(fractional, [0.0, 0.0])
     np.testing.assert_array_equal(np.asarray(integral), [0.0, 1.0])

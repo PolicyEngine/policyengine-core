@@ -186,18 +186,8 @@ class EnumArray(numpy.ndarray):
         """Reject unary negation."""
         self._forbidden_operation(None)
 
-    def __sub__(self, other: object, /) -> numpy.ndarray:
-        """Reject subtraction on category codes."""
-        if self.dtype.kind != "b":
-            self._forbidden_operation(other)
-        return super().__sub__(other)
-
-    def __rsub__(self, other: object, /) -> numpy.ndarray:
-        """Reject reflected subtraction on category codes."""
-        if self.dtype.kind != "b":
-            self._forbidden_operation(other)
-        return super().__rsub__(other)
-
+    # Inherit ndarray's subtraction overloads. Both operand orders reach
+    # the numpy.subtract guard in __array_ufunc__ above.
     def __isub__(self, other: object, /) -> typing.Self:
         """Reject in-place subtraction on category codes."""
         if self.dtype.kind != "b":

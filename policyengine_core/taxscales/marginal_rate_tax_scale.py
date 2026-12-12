@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import bisect
 import itertools
+import math
 import typing
+from fractions import Fraction
 
 import numpy
 
@@ -11,6 +13,70 @@ from policyengine_core.taxscales.rate_tax_scale_like import RateTaxScaleLike
 
 if typing.TYPE_CHECKING:
     NumericalArray = typing.Union[numpy.int_, numpy.float64]
+
+
+_FLOAT64_INTEGER_LIMIT = 2**53
+_WIDE_INTEGER_BYTES = numpy.dtype(numpy.int64).itemsize
+
+
+def _split_large_integer_bases(
+    bases: numpy.ndarray,
+) -> tuple[numpy.ndarray, dict[int, int]]:
+    if bases.ndim != 1 or numpy.ma.isMaskedArray(bases):
+        return bases, {}
+
+    kind = bases.dtype.kind
+    if kind == "O":
+        if not all(isinstance(base, (int, float, numpy.integer)) for base in bases):
+            return bases, {}
+        exact = {
+            index: int(base)
+            for index, base in enumerate(bases)
+            if isinstance(base, (int, numpy.integer))
+            and abs(int(base)) > _FLOAT64_INTEGER_LIMIT
+        }
+    elif kind in "iu" and bases.dtype.itemsize >= _WIDE_INTEGER_BYTES:
+        outside_range = bases > _FLOAT64_INTEGER_LIMIT
+        if kind == "i":
+            outside_range |= bases < -_FLOAT64_INTEGER_LIMIT
+        exact = {
+            int(index): int(bases[index]) for index in numpy.flatnonzero(outside_range)
+        }
+    else:
+        return bases, {}
+
+    if exact:
+        # Leave these rows out of the floating-point calculation.
+        bases = bases.copy()
+        bases[list(exact)] = 0
+    if kind == "O":
+        bases = bases.astype(numpy.float64)
+    return bases, exact
+
+
+def _tax_on_large_integer_base(
+    base: int, thresholds: numpy.ndarray, rates: list[float], decimals: int | None
+) -> float:
+    total: Fraction | float = Fraction(0)
+    for (lower_threshold, upper_threshold), bracket_rate in zip(
+        itertools.pairwise(thresholds), rates, strict=True
+    ):
+        lower = float(lower_threshold)
+        upper = min(float(upper_threshold), base)
+        rate = float(bracket_rate)
+        if math.isfinite(lower) and upper > -math.inf and math.isfinite(rate):
+            # Keep the widths and products exact through decimal rounding.
+            width = max(Fraction(upper) - Fraction(lower), Fraction(0))
+            if decimals is not None:
+                width = round(width, decimals)
+            tax = width * Fraction(rate)
+        else:
+            width_float = max(float(upper) - lower, 0.0)
+            if decimals is not None:
+                width_float = round(width_float, decimals)
+            tax = width_float * rate
+        total += round(tax, decimals) if decimals is not None else tax
+    return float(total)
 
 
 class MarginalRateTaxScale(RateTaxScaleLike):
@@ -45,6 +111,9 @@ class MarginalRateTaxScale(RateTaxScaleLike):
 
         :returns: Float array with tax amount for the given tax bases.
 
+        Large integer bases use exact arithmetic with the scaled thresholds
+        and rates before conversion to the floating-point result.
+
         For instance:
 
         >>> tax_scale = MarginalRateTaxScale()
@@ -54,7 +123,8 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         >>> tax_scale.calc(tax_base)
         [0.0, 5.0]
         """
-        base1 = numpy.tile(tax_base, (len(self.thresholds), 1)).T
+        bases, exact_bases = _split_large_integer_bases(numpy.asanyarray(tax_base))
+        base1 = numpy.tile(bases, (len(self.thresholds), 1)).T
         factor = numpy.ones(len(tax_base)) * factor
 
         # To avoid the creation of:
@@ -77,11 +147,16 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         )
 
         if round_base_decimals is None:
-            return numpy.dot(self.rates, a.T)
-
-        r = numpy.tile(self.rates, (len(tax_base), 1))
-        b = numpy.round(a, round_base_decimals)
-        return numpy.round(r * b, round_base_decimals).sum(axis=1)
+            result = numpy.dot(self.rates, a.T)
+        else:
+            r = numpy.tile(self.rates, (len(tax_base), 1))
+            b = numpy.round(a, round_base_decimals)
+            result = numpy.round(r * b, round_base_decimals).sum(axis=1)
+        for index, base in exact_bases.items():
+            result[index] = _tax_on_large_integer_base(
+                base, thresholds1[index], self.rates, round_base_decimals
+            )
+        return result
 
     def combine_bracket(
         self,

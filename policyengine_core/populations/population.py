@@ -6,7 +6,7 @@ import numpy
 import pandas as pd
 from numpy.typing import ArrayLike
 
-from policyengine_core import projectors
+from policyengine_core import populations, projectors
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
     _ByteCounter,
@@ -313,8 +313,21 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
     @projectors.projectable
     def value_from_partner(
-        self, array: ArrayLike, entity: Entity, role: Role
+        self,
+        array: ArrayLike,
+        entity: "populations.GroupPopulation | populations.EntityToPersonProjector",
+        role: Role,
     ) -> ArrayLike:
+        """Return each person's partner value in person order.
+
+        Supply one value per person in person order. Pass the group population
+        in the same simulation that contains these people and whose entity
+        defines ``role``. You can also pass its direct
+        ``EntityToPersonProjector`` with no parent, such as ``person.household``.
+        The role must have exactly two subroles. Each person in one subrole
+        receives the value of the person in the other subrole in their group.
+        People without a partner or outside both subroles receive zero.
+        """
         self.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
 
@@ -322,6 +335,9 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             raise Exception(
                 "Projection to partner is only implemented for roles having exactly two subroles."
             )
+
+        if isinstance(entity, Population):
+            entity = populations.EntityToPersonProjector(entity)
 
         [subrole_1, subrole_2] = role.subroles
         value_subrole_1 = entity.value_from_person(array, subrole_1)

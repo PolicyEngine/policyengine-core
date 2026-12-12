@@ -1,8 +1,13 @@
 from copy import deepcopy
-from typing import Any
+from typing import Any, get_type_hints
+
+import numpy as np
+import pytest
 
 from policyengine_core import tools
 from policyengine_core.country_template import entities, situation_examples
+from policyengine_core.populations import GroupPopulation, Population
+from policyengine_core.projectors import EntityToPersonProjector
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import test_runner
 
@@ -382,6 +387,90 @@ def test_partner(tax_benefit_system):
     salary_second_parent = persons.value_from_partner(salary, persons.household, PARENT)
 
     tools.assert_near(salary_second_parent, [1500, 1000, 0, 0, 0, 0])
+
+
+@pytest.mark.parametrize(
+    ("person_ids", "households", "values", "expected"),
+    [
+        pytest.param(
+            ["p", "q"],
+            {"empty": {}, "couple": {"parents": ["p", "q"]}},
+            [10, 30],
+            [30, 10],
+            id="empty-household-first",
+        ),
+        pytest.param(
+            ["p", "c", "q"],
+            {"couple": {"parents": ["p", "q"]}, "single": {"children": ["c"]}},
+            [10, 20, 30],
+            [30, 0, 10],
+            id="more-people-than-households",
+        ),
+        pytest.param(
+            ["p"],
+            {"empty": {}, "solo": {"parents": ["p"]}},
+            [10],
+            [0],
+            id="one-person-two-households",
+        ),
+        pytest.param(
+            ["b2", "c", "a2", "s", "b1", "a1"],
+            {
+                "empty": {},
+                "a": {"parents": ["a1", "a2"], "children": ["c"]},
+                "b": {"parents": ["b1", "b2"]},
+                "solo": {"parents": ["s"]},
+            },
+            np.array([60, 50, 20, 99, 40, 10], dtype=np.float32),
+            [40, 0, 10, 0, 60, 20],
+            id="interleaved-float32",
+        ),
+    ],
+)
+def test_partner_group_projection(
+    tax_benefit_system, person_ids, households, values, expected
+):
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": {person_id: {} for person_id in person_ids},
+            "households": households,
+        },
+    )
+    persons = simulation.persons
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    values = np.array(values)
+    expected = np.array(expected, dtype=values.dtype)
+
+    for group in (persons.household, household):
+        result = persons.value_from_partner(values, group, PARENT)
+        np.testing.assert_array_equal(
+            result, expected, err_msg=type(group).__name__, strict=True
+        )
+
+
+def test_partner_group_projection_no_people(tax_benefit_system):
+    builder = SimulationBuilder()
+    builder.create_entities(tax_benefit_system)
+    builder.declare_person_entity("person", [])
+    household = builder.declare_entity("household", ["a", "b"])
+    assert isinstance(household, GroupPopulation)
+    household.members_entity_id = []
+    household.members_role = np.empty(0, dtype=object)
+    persons = builder.build(tax_benefit_system).persons
+    values = np.empty(0, dtype=np.float32)
+
+    for group in (persons.household, household):
+        result = persons.value_from_partner(values, group, PARENT)
+        np.testing.assert_array_equal(
+            result, values, err_msg=type(group).__name__, strict=True
+        )
+
+
+def test_partner_group_type_hint_resolves():
+    hints = get_type_hints(Population.value_from_partner)
+    assert hints["entity"] == GroupPopulation | EntityToPersonProjector
 
 
 def test_value_from_first_person(tax_benefit_system):

@@ -554,8 +554,6 @@ policyengine_core/populations/population.py :: reportAssignmentType :: Type "Ent
 policyengine_core/populations/population.py :: reportAttributeAccessIssue :: Cannot access attribute "count" for class "Entity"
 policyengine_core/populations/population.py :: reportAttributeAccessIssue :: Cannot access attribute "members_entity_id" for class "Entity"
 policyengine_core/populations/population.py :: reportAttributeAccessIssue :: Cannot access attribute "members_position" for class "Entity"
-policyengine_core/populations/population.py :: reportAttributeAccessIssue :: Cannot access attribute "value_from_person" for class "Entity"
-policyengine_core/populations/population.py :: reportAttributeAccessIssue :: Cannot access attribute "value_from_person" for class "Entity"
 policyengine_core/populations/population.py :: reportAttributeAccessIssue :: Cannot access attribute "value_nth_person" for class "Entity"
 policyengine_core/populations/population.py :: reportAttributeAccessIssue :: Cannot assign to attribute "simulation" for class "Population*"
 policyengine_core/populations/population.py :: reportCallIssue :: No overloads for "select" match the provided arguments

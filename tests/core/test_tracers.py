@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 import csv
 import itertools
 import json
@@ -351,7 +349,7 @@ def test_flat_trace_calc_time(tracer_calc_time):
 def test_generate_performance_tables(tracer_calc_time, tmpdir):
     tracer_calc_time.generate_performance_tables(tmpdir)
 
-    with open(os.path.join(tmpdir, "performance_table.csv"), "r") as csv_file:
+    with open(os.path.join(tmpdir, "performance_table.csv")) as csv_file:
         per_calculation_rows = list(csv.DictReader(csv_file))
     assert len(per_calculation_rows) == 4
     a_2019_row = next(
@@ -360,9 +358,7 @@ def test_generate_performance_tables(tracer_calc_time, tmpdir):
     assert float(a_2019_row["calculation_time"]) == 1000
     assert float(a_2019_row["formula_time"]) == 190
 
-    with open(
-        os.path.join(tmpdir, "aggregated_performance_table.csv"), "r"
-    ) as csv_file:
+    with open(os.path.join(tmpdir, "aggregated_performance_table.csv")) as csv_file:
         aggregated_reader = csv.DictReader(csv_file)
         aggregated_rows = list(aggregated_reader)
     assert aggregated_reader.fieldnames == [

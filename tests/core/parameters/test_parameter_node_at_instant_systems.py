@@ -172,7 +172,8 @@ def test_systems_sharing_one_cache_read_the_same_nodes(
 
 def path_copy(node, parent=None):
     """Copy the parameter nodes and share the dated values, as policyengine-us's
-    ``copy_parameter_nodes`` does."""
+    ``copy_parameter_nodes`` does.
+    """
     copied = object.__new__(type(node))
     copied.__dict__.update(node.__dict__)
     copied.metadata = dict(node.metadata)

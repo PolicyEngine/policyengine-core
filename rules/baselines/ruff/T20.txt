@@ -1,0 +1,34 @@
+# Ruff's flake8-print findings (T20) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+docs/usage/reforms.ipynb: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/dependency_map.py: T201
+policyengine_core/tracers/computation_log.py: T201

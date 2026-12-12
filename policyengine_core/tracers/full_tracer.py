@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import time
 import typing
-from typing import Dict, Iterator, List, Optional, Union
+from collections.abc import Iterator
+from typing import Dict, List, Optional, Union
 
 from .. import tracers
 
@@ -11,13 +12,13 @@ if typing.TYPE_CHECKING:
 
     from policyengine_core.periods import Period
 
-    Stack = List[Dict[str, Union[str, Period]]]
+    Stack = list[dict[str, str | Period]]
 
 
 class FullTracer:
     _simple_tracer: tracers.SimpleTracer
     _trees: list
-    _current_node: Optional[tracers.TraceNode]
+    _current_node: tracers.TraceNode | None
 
     def __init__(self) -> None:
         self._simple_tracer = tracers.SimpleTracer()
@@ -79,13 +80,14 @@ class FullTracer:
     def record_current_law_call(
         self,
         call: str,
-        variable: Optional[str],
-        period: Optional[Period],
+        variable: str | None,
+        period: Period | None,
         branch_name: str,
     ) -> None:
         """Note on the calculation running now a declared current-law call
         its formula made (see ``tracers.CurrentLawCall``). A call made outside
-        any calculation is not recorded."""
+        any calculation is not recorded.
+        """
         if self._current_node is not None:
             self._current_node.current_law_calls.append(
                 tracers.CurrentLawCall(
@@ -98,7 +100,7 @@ class FullTracer:
 
     def _record_start_time(
         self,
-        time_in_s: Optional[float] = None,
+        time_in_s: float | None = None,
     ) -> None:
         if time_in_s is None:
             time_in_s = self._get_time_in_sec()
@@ -117,7 +119,7 @@ class FullTracer:
 
     def _record_end_time(
         self,
-        time_in_s: Optional[float] = None,
+        time_in_s: float | None = None,
     ) -> None:
         if time_in_s is None:
             time_in_s = self._get_time_in_sec()
@@ -134,7 +136,7 @@ class FullTracer:
         return self._simple_tracer.stack
 
     @property
-    def trees(self) -> List[tracers.TraceNode]:
+    def trees(self) -> list[tracers.TraceNode]:
         return self._trees
 
     @property

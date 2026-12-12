@@ -1,9 +1,10 @@
 from contextvars import ContextVar, Token
 from typing import Dict, Optional, Tuple, Type
 
-from microdf import MicroDataFrame, MicroSeries
 import numpy as np
 import pandas as pd
+from microdf import MicroDataFrame, MicroSeries
+
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.enums import EnumArray
 from policyengine_core.periods import Period
@@ -20,7 +21,7 @@ class _RunningCall:
     when this one started, if any.
     """
 
-    __slots__ = ("running", "enclosing")
+    __slots__ = ("enclosing", "running")
 
     def __init__(self, enclosing: Optional["_RunningCall"]):
         self.running = True
@@ -42,7 +43,7 @@ class _RunningCall:
 # starts with an empty context, so its calls come from outside, unless Python
 # gives new threads a copy of the starting thread's context
 # (``-X thread_inherit_context=1``, the default on free-threaded builds).
-_running_call: ContextVar[Optional[_RunningCall]] = ContextVar(
+_running_call: ContextVar[_RunningCall | None] = ContextVar(
     "_microsimulation_running_call", default=None
 )
 
@@ -56,13 +57,13 @@ def _inside_a_calculation() -> bool:
     return call is not None
 
 
-def _start_call() -> Tuple[_RunningCall, Token]:
+def _start_call() -> tuple[_RunningCall, Token]:
     """Record a call as running; return what ``_end_call`` needs."""
     call = _RunningCall(_running_call.get())
     return call, _running_call.set(call)
 
 
-def _end_call(started: Tuple[_RunningCall, Token]) -> None:
+def _end_call(started: tuple[_RunningCall, Token]) -> None:
     call, token = started
     call.running = False
     _running_call.reset(token)
@@ -148,8 +149,8 @@ class Microsimulation(Simulation):
         variable_name: str,
         period: Period = None,
         map_to: str = None,
-        use_weights: Optional[bool] = None,
-        decode_enums: Optional[bool] = None,
+        use_weights: bool | None = None,
+        decode_enums: bool | None = None,
     ) -> MicroSeries:
         """Calculate ``variable_name`` for ``period``.
 
@@ -182,8 +183,8 @@ class Microsimulation(Simulation):
         variable_name: str,
         period: Period = None,
         map_to: str = None,
-        use_weights: Optional[bool] = None,
-        decode_enums: Optional[bool] = None,
+        use_weights: bool | None = None,
+        decode_enums: bool | None = None,
     ) -> MicroSeries:
         """Sum ``variable_name`` over the subperiods of ``period``.
 
@@ -222,8 +223,8 @@ class Microsimulation(Simulation):
         variable_name: str,
         period: Period = None,
         map_to: str = None,
-        use_weights: Optional[bool] = None,
-        decode_enums: Optional[bool] = None,
+        use_weights: bool | None = None,
+        decode_enums: bool | None = None,
     ) -> MicroSeries:
         """Divide the yearly value of ``variable_name`` to match ``period``.
 

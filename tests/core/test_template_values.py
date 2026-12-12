@@ -52,7 +52,7 @@ def load_template_values_script():
     return module
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def calculated_document():
     return load_template_values_script().calculate_template_values()
 

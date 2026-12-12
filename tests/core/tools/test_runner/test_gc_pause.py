@@ -39,7 +39,8 @@ class BuildFailed(Exception):
 
 class RecordingSystem:
     """A stand-in system that records whether collection was enabled at each
-    build step, and can be told to raise at one of them."""
+    build step, and can be told to raise at one of them.
+    """
 
     def __init__(self, log, fail_at=None, reforms=(), extensions=()):
         self.log = log
@@ -87,7 +88,8 @@ def restore_gc():
 @pytest.fixture(autouse=True)
 def empty_cache(monkeypatch):
     """Give each test its own empty system cache, so systems other tests
-    cached do not count toward the full-collection bound."""
+    cached do not count toward the full-collection bound.
+    """
     monkeypatch.setattr(
         test_runner, "_tax_benefit_system_cache", weakref.WeakKeyDictionary()
     )
@@ -103,7 +105,8 @@ def gc_calls(restore_gc, monkeypatch):
     """Every call to gc.disable, gc.enable and gc.collect, in order, with the
     generation each collection asked for: ``FULL`` for ``gc.collect()``.
     Disabling and enabling take effect; a recorded collection does not run,
-    to keep hundreds of builds fast."""
+    to keep hundreds of builds fast.
+    """
     calls = []
     for name in ("disable", "enable"):
 
@@ -208,10 +211,9 @@ def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):
     for enabled_before in (True, False):
         set_gc(enabled_before)
         del gc_calls[:]
-        with pytest.raises(BuildFailed):
-            with _automatic_gc_paused():
-                assert not gc.isenabled()
-                raise BuildFailed("body")
+        with pytest.raises(BuildFailed), _automatic_gc_paused():
+            assert not gc.isenabled()
+            raise BuildFailed("body")
         assert gc.isenabled() is enabled_before
         assert collections(gc_calls) == []
 

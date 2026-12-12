@@ -1,16 +1,19 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from functools import reduce
 from math import ldexp
 from operator import add
 from typing import TypeGuard, cast
 
 import numpy as np
-from numpy.typing import NDArray
-
+from numpy.typing import ArrayLike, NDArray
 
 _Float32Value = NDArray[np.float32] | np.float32
 _Float64Value = NDArray[np.float64] | np.float64
 _ExactCells = tuple[NDArray[np.object_], NDArray[np.bool_] | np.bool_]
+
+# Simulation calculations return ArrayLike. Python's addition dispatch decides
+# which operand pairs can be added, including reflected subclass addition.
+_add_arraylike = cast("Callable[[ArrayLike, ArrayLike], ArrayLike]", add)
 
 
 def _float32_units(value: np.float32 | np.float64) -> int:
@@ -70,33 +73,66 @@ def _track_exact_cells(
     before_cells = np.broadcast_to(before, data.shape).flat
     value_cells = np.broadcast_to(value, data.shape).flat
     for index in indices:
-        subtotal = exact_cells[index]
+        subtotal = cast("int | None", exact_cells[index])
         if subtotal is None:
             subtotal = _float32_units(before_cells[index])
         exact_cells[index] = subtotal + _float32_units(value_cells[index])
     return exact, lost
 
 
-def sum_float32(terms: Iterator[object]) -> object:
+def _add_to_legacy_prefix(
+    left: ArrayLike,
+    right: _Float32Value,
+    pending_overflows: list[Callable[[], None]],
+) -> ArrayLike:
+    overflow = np.geterr()["over"]
+    handler = np.geterrcall()
+
+    def defer_overflow(message: str, flags: int) -> None:
+        if overflow == "ignore":
+            return
+        scalar = type(left) is np.float32 and type(right) is np.float32
+
+        def report_overflow() -> None:
+            with np.errstate(over=overflow, call=handler):
+                if overflow == "call" and callable(handler):
+                    handler(message, flags)
+                    return
+                # Let NumPy signal the overflow using fixed native operands.
+                # The pending event does not retain either original operand.
+                maximum = np.finfo(np.float32).max
+                if scalar:
+                    add(maximum, maximum)
+                else:
+                    np.add(maximum, maximum)
+
+        pending_overflows.append(report_overflow)
+
+    with np.errstate(over="call", invalid="ignore", call=defer_overflow):
+        return _add_arraylike(left, right)
+
+
+def sum_float32(terms: Iterator[ArrayLike]) -> ArrayLike:
     """Sum nonempty terms, rounding native float32 totals once.
 
-    Other terms use the original addition order and may return custom objects.
+    Other terms use the original addition order and preserve custom dispatch.
     """
     first = next(terms)
     if not _is_native_float32(first):
-        return reduce(add, terms, add(0, first))
+        return reduce(_add_arraylike, terms, _add_arraylike(0, first))
 
     result = np.float64(0) + first
-    # Keep the original prefix in case a later term uses custom arithmetic.
-    # A speculative float32 overflow must not interrupt the widened sum.
-    with np.errstate(over="ignore", invalid="ignore"):
-        legacy = 0 + first
+    # Keep the original prefix and defer its overflow until a custom result
+    # makes that prefix part of the returned calculation.
+    pending_overflows: list[Callable[[], None]] = []
+    legacy = _add_to_legacy_prefix(0, first, pending_overflows)
     tracked = None
     for term in terms:
         if not _is_native_float32(term):
-            return reduce(add, terms, add(legacy, term))
-        with np.errstate(over="ignore", invalid="ignore"):
-            legacy = legacy + term
+            for report_overflow in pending_overflows:
+                report_overflow()
+            return reduce(_add_arraylike, terms, _add_arraylike(legacy, term))
+        legacy = _add_to_legacy_prefix(legacy, term, pending_overflows)
         previous, result = result, result + term
         tracked = _track_exact_cells(previous, term, result, tracked)
 
@@ -106,7 +142,7 @@ def sum_float32(terms: Iterator[object]) -> object:
         exact_cells = exact.flat
         result_cells = data.flat
         for index in np.flatnonzero(active):
-            result_cells[index] = _round_float32_units(exact_cells[index])
+            result_cells[index] = _round_float32_units(cast(int, exact_cells[index]))
         if np.isscalar(result):
             result = data[()]
     return result.astype(np.float32)

@@ -1,30 +1,28 @@
-# -*- coding: utf-8 -*-
-
 import gc
 import logging
-import sys
 import os
-import traceback
+import sys
 import textwrap
+import traceback
 from contextlib import contextmanager
 from typing import Dict, List
 
 import pytest
 
 from policyengine_core.enums import EnumArray
-from policyengine_core.tools import (
-    assert_enum_equals,
-    assert_datetime_equals,
-    eval_expression,
-)
-from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.errors import (
     SituationParsingError,
     VariableNotFoundError,
 )
-from policyengine_core.scripts import build_tax_benefit_system
-from policyengine_core.reforms import Reform, set_parameter
 from policyengine_core.populations import ADD, DIVIDE
+from policyengine_core.reforms import Reform, set_parameter
+from policyengine_core.scripts import build_tax_benefit_system
+from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.tools import (
+    assert_datetime_equals,
+    assert_enum_equals,
+    eval_expression,
+)
 
 log = logging.getLogger(__name__)
 
@@ -74,8 +72,7 @@ _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictiona
 
 
 def run_tests(tax_benefit_system, paths, options=None):
-    """
-    Runs all the YAML tests contained in a file or a directory.
+    """Runs all the YAML tests contained in a file or a directory.
 
     If `path` is a directory, subdirectories will be recursively explored.
 
@@ -98,7 +95,6 @@ def run_tests(tax_benefit_system, paths, options=None):
     +-------------------------------+-----------+-------------------------------------------+
 
     """
-
     # Add PyTest config arguments here. We use the tb (traceback) option of "no"
     # to avoid printing tons of traceback lines. Remove it to use the openfisca default.
 
@@ -121,7 +117,7 @@ def run_tests(tax_benefit_system, paths, options=None):
 
 class YamlFile(pytest.File):
     def __init__(self, *, tax_benefit_system, options, **kwargs):
-        super(YamlFile, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
@@ -138,7 +134,7 @@ class YamlFile(pytest.File):
             raise ValueError(message)
 
         if not isinstance(tests, list):
-            tests: List[Dict] = [tests]
+            tests: list[dict] = [tests]
 
         for test in tests:
             if not isinstance(test, dict):
@@ -174,12 +170,10 @@ class YamlFile(pytest.File):
 
 
 class YamlItem(pytest.Item):
-    """
-    Terminal nodes of the test collection tree.
-    """
+    """Terminal nodes of the test collection tree."""
 
     def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
-        super(YamlItem, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system
         self.options = options
         self.test = test
@@ -190,17 +184,13 @@ class YamlItem(pytest.Item):
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
             raise ValueError(
-                "Missing key 'output' in test '{}' in file '{}'".format(
-                    self.name, self.fspath
-                )
+                f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
             )
 
         if not TEST_KEYWORDS.issuperset(self.test.keys()):
             unexpected_keys = set(self.test.keys()).difference(TEST_KEYWORDS)
             raise ValueError(
-                "Unexpected keys {} in test '{}' in file '{}'".format(
-                    unexpected_keys, self.name, self.fspath
-                )
+                f"Unexpected keys {unexpected_keys} in test '{self.name}' in file '{self.fspath}'"
             )
 
         builder = SimulationBuilder()
@@ -218,7 +208,7 @@ class YamlItem(pytest.Item):
                         key,
                         value,
                         return_modifier=True,
-                        period=f"year:2000:40",
+                        period="year:2000:40",
                     )
                 ]
                 parametric_reform_items.append((key, value))
@@ -344,7 +334,7 @@ class YamlItem(pytest.Item):
 
     def check_variable(self, variable_name, expected_value, period, entity_index=None):
         if self.should_ignore_variable(variable_name):
-            return
+            return None
         if isinstance(expected_value, dict):
             for (
                 requested_period,
@@ -356,7 +346,7 @@ class YamlItem(pytest.Item):
                     requested_period,
                     entity_index,
                 )
-            return
+            return None
 
         actual_value = self.simulation.calculate(variable_name, period)
 
@@ -387,7 +377,7 @@ class YamlItem(pytest.Item):
             excinfo.value,
             (AssertionError, VariableNotFoundError, SituationParsingError),
         ):
-            return super(YamlItem, self).repr_failure(excinfo)
+            return super().repr_failure(excinfo)
 
         message = excinfo.value.args[0]
         if isinstance(excinfo.value, SituationParsingError):
@@ -395,21 +385,20 @@ class YamlItem(pytest.Item):
 
         return os.linesep.join(
             [
-                f"{str(self.fspath)}:",
-                f"  Test '{str(self.name)}':",
+                f"{self.fspath!s}:",
+                f"  Test '{self.name!s}':",
                 textwrap.indent(message, "    "),
             ]
         )
 
 
-class OpenFiscaPlugin(object):
+class OpenFiscaPlugin:
     def __init__(self, tax_benefit_system, options):
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
     def pytest_collect_file(self, parent, file_path):
-        """
-        Called by pytest for all plugins.
+        """Called by pytest for all plugins.
         :return: The collector for test methods.
         """
         if file_path.suffix in [".yaml", ".yml"]:
@@ -527,9 +516,7 @@ def assert_near(
     message="",
     relative_error_margin=None,
 ):
-    """
-
-    :param value: Value returned by the test
+    """:param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized
     :param message: Error message to be displayed if the test fails
@@ -538,7 +525,6 @@ def assert_near(
     Limit : This function cannot be used to assert near periods.
 
     """
-
     import numpy as np
 
     if absolute_error_margin is None and relative_error_margin is None:
@@ -575,25 +561,17 @@ def assert_near(
         value = _value_array.astype(_compare_dtype)
     except ValueError:
         # Data type not translatable to floating point, assert complete equality
-        assert np.array(value) == np.array(target_value), "{}{} differs from {}".format(
-            message, value, target_value
+        assert np.array(value) == np.array(target_value), (
+            f"{message}{value} differs from {target_value}"
         )
-        return
+        return None
 
     diff = abs(target_value - value)
     if absolute_error_margin is not None:
         assert (diff <= absolute_error_margin).all(), (
-            "{}{} differs from {} with an absolute margin {} > {}".format(
-                message, value, target_value, diff, absolute_error_margin
-            )
+            f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
         )
     if relative_error_margin is not None:
         assert (diff <= abs(relative_error_margin * target_value)).all(), (
-            "{}{} differs from {} with a relative margin {} > {}".format(
-                message,
-                value,
-                target_value,
-                diff,
-                abs(relative_error_margin * target_value),
-            )
+            f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
         )

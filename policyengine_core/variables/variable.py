@@ -2,7 +2,8 @@ import datetime
 import inspect
 import re
 import textwrap
-from typing import Callable, List, Type
+from collections.abc import Callable
+from typing import List, Type
 
 import numpy
 import sortedcontainers
@@ -11,12 +12,11 @@ from policyengine_core import periods, tools
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.entities import Entity
 from policyengine_core.enums import Enum, EnumArray
-from policyengine_core.periods import Period
 from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
 )
-from policyengine_core.periods import DAY, ETERNITY
+from policyengine_core.periods import DAY, ETERNITY, Period
 
 from . import config, helpers
 from .formula_randomness import check_formula_determinism
@@ -58,9 +58,7 @@ def _value_type_name(value_type: type) -> str:
 
 
 class Variable:
-    """
-    A `variable <https://openfisca.org/doc/key-concepts/variables.html>`_ of the legislation.
-    """
+    """A `variable <https://openfisca.org/doc/key-concepts/variables.html>`_ of the legislation."""
 
     name: str
     """Name of the variable"""
@@ -74,7 +72,7 @@ class Variable:
     definition_period: str
     """`Period <https://openfisca.org/doc/coding-the-legislation/35_periods.html>`_ the variable is defined for. Possible value: ``MONTH``, ``YEAR``, ``ETERNITY``."""
 
-    formulas: List[Callable]
+    formulas: list[Callable]
     """Formulas used to calculate the variable"""
 
     label: str
@@ -131,10 +129,10 @@ class Variable:
     index_in_module: int = None
     """Index of the variable in the module it is defined in."""
 
-    adds: List[str] = None
+    adds: list[str] = None
     """List of variables that are added to the variable. Alternatively, can be a parameter name."""
 
-    subtracts: List[str] = None
+    subtracts: list[str] = None
     """List of variables that are subtracted from the variable. Alternatively, can be a parameter name."""
 
     uprating: str = None
@@ -149,7 +147,7 @@ class Variable:
     requires_computation_after: str = None
     """Name of a variable that must be computed before this variable."""
 
-    exhaustive_parameter_dependencies: List[str] = None
+    exhaustive_parameter_dependencies: list[str] = None
     """If these parameters (plus the dataset, branch and period) haven't changed, Core will use caching on this variable."""
 
     min_value: (float, int) = None
@@ -194,7 +192,7 @@ class Variable:
         self.dtype = config.VALUE_TYPES[self.value_type]["dtype"]
         self.json_type = config.VALUE_TYPES[self.value_type]["json_type"]
         if self.value_type == Enum:
-            self.possible_values: Type[Enum] = self.set(
+            self.possible_values: type[Enum] = self.set(
                 attr,
                 "possible_values",
                 required=True,
@@ -203,7 +201,7 @@ class Variable:
         if self.value_type == str:
             self.max_length = self.set(attr, "max_length", allowed_type=int)
             if self.max_length:
-                self.dtype = "|S{}".format(self.max_length)
+                self.dtype = f"|S{self.max_length}"
         if self.value_type == Enum:
             self.default_value = self.set(
                 attr,
@@ -233,7 +231,7 @@ class Variable:
         self.label = self.set(attr, "label", allowed_type=str, setter=self.set_label)
 
         if self.label is None:
-            raise ValueError('Variable "{name}" has no label'.format(name=self.name))
+            raise ValueError(f'Variable "{self.name}" has no label')
 
         self.end = self.set(attr, "end", allowed_type=str, setter=self.set_end)
         self.reference = self.set(attr, "reference", setter=self.set_reference)
@@ -506,15 +504,11 @@ class Variable:
             return getattr(self.baseline_variable, attribute_name)
         if required and value is None:
             raise ValueError(
-                "Missing attribute '{}' in definition of variable '{}'.".format(
-                    attribute_name, self.name
-                )
+                f"Missing attribute '{attribute_name}' in definition of variable '{self.name}'."
             )
         if required and allowed_values is not None and value not in allowed_values:
             raise ValueError(
-                "Invalid value '{}' for attribute '{}' in variable '{}'. Allowed values are '{}'.".format(
-                    value, attribute_name, self.name, allowed_values
-                )
+                f"Invalid value '{value}' for attribute '{attribute_name}' in variable '{self.name}'. Allowed values are '{allowed_values}'."
             )
         if (
             allowed_type is not None
@@ -525,9 +519,7 @@ class Variable:
                 value = float(value)
             else:
                 raise ValueError(
-                    "Invalid value '{}' for attribute '{}' in variable '{}'. Must be of type '{}'.".format(
-                        value, attribute_name, self.name, allowed_type
-                    )
+                    f"Invalid value '{value}' for attribute '{attribute_name}' in variable '{self.name}'. Must be of type '{allowed_type}'."
                 )
         if setter is not None:
             value = setter(value)
@@ -545,9 +537,7 @@ class Variable:
     def set_possible_values(self, possible_values):
         if not issubclass(possible_values, Enum):
             raise ValueError(
-                "Invalid value '{}' for attribute 'possible_values' in variable '{}'. Must be a subclass of {}.".format(
-                    possible_values, self.name, Enum
-                )
+                f"Invalid value '{possible_values}' for attribute 'possible_values' in variable '{self.name}'. Must be a subclass of {Enum}."
             )
         return possible_values
 
@@ -561,9 +551,7 @@ class Variable:
                 return datetime.datetime.strptime(end, "%Y-%m-%d").date()
             except ValueError:
                 raise ValueError(
-                    "Incorrect 'end' attribute format in '{}'. 'YYYY-MM-DD' expected where YYYY, MM and DD are year, month and day. Found: {}".format(
-                        self.name, end
-                    )
+                    f"Incorrect 'end' attribute format in '{self.name}'. 'YYYY-MM-DD' expected where YYYY, MM and DD are year, month and day. Found: {end}"
                 )
 
     def set_reference(self, reference):
@@ -600,9 +588,7 @@ class Variable:
 
             if self.end is not None and starting_date > self.end:
                 raise ValueError(
-                    'You declared that "{}" ends on "{}", but you wrote a formula to calculate it from "{}" ({}). The "end" attribute of a variable must be posterior to the start dates of all its formulas.'.format(
-                        self.name, self.end, starting_date, formula_name
-                    )
+                    f'You declared that "{self.name}" ends on "{self.end}", but you wrote a formula to calculate it from "{starting_date}" ({formula_name}). The "end" attribute of a variable must be posterior to the start dates of all its formulas.'
                 )
 
             formulas[str(starting_date)] = formula
@@ -639,8 +625,7 @@ class Variable:
             return max_value
 
     def parse_formula_name(self, attribute_name):
-        """
-        Returns the starting date of a formula based on its name.
+        """Returns the starting date of a formula based on its name.
 
         Valid dated name formats are : 'formula', 'formula_YYYY', 'formula_YYYY_MM' and 'formula_YYYY_MM_DD' where YYYY, MM and DD are a year, month and day.
 
@@ -652,9 +637,7 @@ class Variable:
 
         def raise_error():
             raise ValueError(
-                'Unrecognized formula name in variable "{}". Expecting "formula_YYYY" or "formula_YYYY_MM" or "formula_YYYY_MM_DD where YYYY, MM and DD are year, month and day. Found: "{}".'.format(
-                    self.name, attribute_name
-                )
+                f'Unrecognized formula name in variable "{self.name}". Expecting "formula_YYYY" or "formula_YYYY_MM" or "formula_YYYY_MM_DD where YYYY, MM and DD are year, month and day. Found: "{attribute_name}".'
             )
 
         if attribute_name == config.FORMULA_NAME_PREFIX:
@@ -677,17 +660,14 @@ class Variable:
     # ----- Methods ----- #
 
     def is_input_variable(self):
-        """
-        Returns True if the variable is an input variable.
-        """
+        """Returns True if the variable is an input variable."""
         no_specified_formulas = len(self.formulas) == 0
         no_adds_or_subtracts = self.adds is None and self.subtracts is None
         return no_specified_formulas and no_adds_or_subtracts
 
     @classmethod
     def get_introspection_data(cls, tax_benefit_system):
-        """
-        Get instrospection data about the code of the variable.
+        """Get instrospection data about the code of the variable.
 
         :returns: (comments, source file path, source code, start line number)
         :rtype: tuple
@@ -707,21 +687,19 @@ class Variable:
         try:
             source_lines, start_line_number = inspect.getsourcelines(cls)
             source_code = textwrap.dedent("".join(source_lines))
-        except (IOError, TypeError):
+        except (OSError, TypeError):
             source_code, start_line_number = None, None
 
         return comments, source_file_path, source_code, start_line_number
 
     def get_formula(self, period=None):
-        """
-        Returns the formula used to compute the variable at the given period.
+        """Returns the formula used to compute the variable at the given period.
 
         If no period is given and the variable has several formula, return the oldest formula.
 
         :returns: Formula used to compute the variable
 
         """
-
         if not self.formulas:
             return None
 
@@ -784,29 +762,19 @@ class Variable:
                 value = tools.eval_expression(value)
             except SyntaxError:
                 raise ValueError(
-                    "I couldn't understand '{}' as a value for '{}'".format(
-                        value, self.name
-                    )
+                    f"I couldn't understand '{value}' as a value for '{self.name}'"
                 )
 
         try:
             value = numpy.array([value], dtype=self.dtype)[0]
         except (TypeError, ValueError):
             if self.value_type == datetime.date:
-                error_message = "Can't deal with date: '{}'.".format(value)
+                error_message = f"Can't deal with date: '{value}'."
             else:
-                error_message = (
-                    "Can't deal with value: expected type {}, received '{}'.".format(
-                        self.json_type, value
-                    )
-                )
+                error_message = f"Can't deal with value: expected type {self.json_type}, received '{value}'."
             raise ValueError(error_message)
         except OverflowError:
-            error_message = (
-                "Can't deal with value: '{}', it's too large for type '{}'.".format(
-                    value, self.json_type
-                )
-            )
+            error_message = f"Can't deal with value: '{value}', it's too large for type '{self.json_type}'."
             raise ValueError(error_message)
 
         return value

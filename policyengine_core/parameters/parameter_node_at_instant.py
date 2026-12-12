@@ -1,7 +1,8 @@
 import os
 import sys
 import threading
-from typing import TYPE_CHECKING, Iterable, Union
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Union
 
 import numpy
 
@@ -15,7 +16,6 @@ if TYPE_CHECKING:
 from policyengine_core.parameters.vectorial_parameter_node_at_instant import (
     VectorialParameterNodeAtInstant,
 )
-
 
 # The one instance attribute a node keeps for itself; a parameter of this
 # name is rejected.
@@ -35,7 +35,8 @@ def _replace_resolution_lock() -> None:
     """Give a forked process a lock that no thread holds. A thread that held
     the lock when another thread forked does not exist in the forked process,
     so nothing there would release it, and the first resolution would wait for
-    ever."""
+    ever.
+    """
     global _RESOLUTION_LOCK
     _RESOLUTION_LOCK = threading.RLock()
 
@@ -81,9 +82,10 @@ def _is_date(instant_str) -> bool:
 class _LazyChildren:
     """What a node at instant knows about its children. A shallow copy of the
     node shares it, as copies of a node that built every child up front shared
-    their ``_children`` mapping."""
+    their ``_children`` mapping.
+    """
 
-    __slots__ = ("instant", "source", "resolved", "absent", "added", "children")
+    __slots__ = ("absent", "added", "children", "instant", "resolved", "source")
 
     def __init__(self, instant: str, source: dict):
         self.instant = instant
@@ -123,8 +125,7 @@ class _LazyChildren:
 
 
 class ParameterNodeAtInstant:
-    """
-    Parameter node of the legislation, at a given instant.
+    """Parameter node of the legislation, at a given instant.
 
     Children resolve on first read and are kept from then on. Building every
     descendant up front made each instant a model is asked about cost a copy of
@@ -150,12 +151,10 @@ class ParameterNodeAtInstant:
     """
 
     def __init__(self, name: str, node: "ParameterNode", instant_str: str):
-        """
-        :param name: Name of the node.
+        """:param name: Name of the node.
         :param node: Original :any:`ParameterNode` instance.
         :param instant_str: A date in the format `YYYY-MM-DD`.
         """
-
         # The "technical" attributes are hidden, so that the node children can be easily browsed with auto-completion without pollution
         self._name = name
         self._instant_str = instant_str
@@ -300,7 +299,8 @@ class ParameterNodeAtInstant:
 def _resolve(state: _LazyChildren, child_name):
     """A child as the parameters give it, resolving it if no read has yet;
     ``_MISSING`` if the node has no such child or it has no value at the
-    instant."""
+    instant.
+    """
     with _RESOLUTION_LOCK:
         child_at_instant = state.resolved.get(child_name, _MISSING)
         if child_at_instant is not _MISSING or child_name in state.absent:
@@ -330,7 +330,8 @@ def _resolve(state: _LazyChildren, child_name):
 
 def _complete(state: _LazyChildren):
     """Order every child once all of ``source`` is resolved; let go of the
-    parameter nodes. The caller holds ``_RESOLUTION_LOCK``."""
+    parameter nodes. The caller holds ``_RESOLUTION_LOCK``.
+    """
     resolved, added = state.resolved, state.added
     children = {
         name: added.get(name, resolved[name])

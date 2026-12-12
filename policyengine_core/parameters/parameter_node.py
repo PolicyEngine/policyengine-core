@@ -2,7 +2,8 @@ import copy
 import functools
 import os
 import typing
-from typing import Iterable, List, Type, Union
+from collections.abc import Iterable
+from typing import List, Type, Union
 
 from policyengine_core import _calculation_counts, commons, parameters, tools
 from policyengine_core._step_timings import _returned_tree, _timed_step
@@ -11,16 +12,16 @@ from policyengine_core.periods.instant_ import Instant
 from policyengine_core.tracers import TracingParameterNodeAtInstant
 
 from .at_instant_like import AtInstantLike
-from .parameter import Parameter
-from .parameter_node_at_instant import ParameterNodeAtInstant
 from .config import COMMON_KEYS, FILE_EXTENSIONS
 from .helpers import (
-    load_parameter_file,
     _compose_name,
-    _validate_parameter,
-    _parse_child,
     _load_yaml_file,
+    _parse_child,
+    _validate_parameter,
+    load_parameter_file,
 )
+from .parameter import Parameter
+from .parameter_node_at_instant import ParameterNodeAtInstant
 
 EXCLUDED_PARAMETER_CHILD_NAMES = ["reference", "__pycache__"]
 
@@ -46,7 +47,7 @@ NODE_OWN_ATTRIBUTE_NAMES = frozenset(
 )
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _names_blocked_as_child_attributes(node_class: type) -> frozenset:
     # The node's own attributes, plus the methods and class attributes of its
     # classes (including subclasses such as ParameterScaleBracket). Metaclass
@@ -69,9 +70,7 @@ def _check_child_type(child) -> None:
         or isinstance(child, parameters.ParameterScale)
     ):
         raise TypeError(
-            "child must be of type ParameterNode, Parameter, or Scale. Instead got {}".format(
-                type(child)
-            )
+            f"child must be of type ParameterNode, Parameter, or Scale. Instead got {type(child)}"
         )
 
 
@@ -150,11 +149,9 @@ class _AtInstantCache(dict):
 
 
 class ParameterNode(AtInstantLike):
-    """
-    A node in the legislation `parameter tree <https://openfisca.org/doc/coding-the-legislation/legislation_parameters.html>`_.
-    """
+    """A node in the legislation `parameter tree <https://openfisca.org/doc/coding-the-legislation/legislation_parameters.html>`_."""
 
-    _allowed_keys: typing.Optional[typing.Iterable[str]] = (
+    _allowed_keys: typing.Iterable[str] | None = (
         None  # By default, no restriction on the keys
     )
 
@@ -178,8 +175,7 @@ class ParameterNode(AtInstantLike):
         data: dict = None,
         file_path: str = None,
     ):
-        """
-        Instantiate a ParameterNode either from a dict, (using `data`), or from a directory containing YAML files (using `directory_path`).
+        """Instantiate a ParameterNode either from a dict, (using `data`), or from a directory containing YAML files (using `directory_path`).
 
         :param str name: Name of the node, eg "taxes.some_tax".
         :param str directory_path: Directory containing YAML files describing the node.
@@ -209,9 +205,9 @@ class ParameterNode(AtInstantLike):
         >>> node = ParameterNode('benefits', directory_path = '/path/to/country_package/parameters/benefits')
         """
         self.name: str = name
-        self.children: typing.Dict[
+        self.children: dict[
             str,
-            typing.Union[ParameterNode, Parameter, parameters.ParameterScale],
+            ParameterNode | Parameter | parameters.ParameterScale,
         ] = {}
         self.description: str = None
         self.documentation: str = None
@@ -220,7 +216,7 @@ class ParameterNode(AtInstantLike):
         self.trace: bool = False
         self.tracer = None
         self.branch_name = None
-        self._at_instant_cache: typing.Dict[Instant, ParameterNodeAtInstant] = (
+        self._at_instant_cache: dict[Instant, ParameterNodeAtInstant] = (
             _AtInstantCache()
         )
         self.parent = None
@@ -237,7 +233,7 @@ class ParameterNode(AtInstantLike):
                         data = {}
                         metadata = {}
 
-                        with open(child_path, "r") as f:
+                        with open(child_path) as f:
                             # Get the header as the label (making sure to remove the leading hash), and the rest as the description
                             lines = f.readlines()
                             metadata["label"] = lines[0].replace("# ", "").strip()
@@ -290,8 +286,7 @@ class ParameterNode(AtInstantLike):
         self.modified: bool = False
 
     def merge(self, other: "ParameterNode") -> None:
-        """
-        Merges another ParameterNode into the current node.
+        """Merges another ParameterNode into the current node.
 
         In case of child name conflict, the other node child will replace the current node child.
         """
@@ -299,8 +294,7 @@ class ParameterNode(AtInstantLike):
             self.add_child(child_name, child)
 
     def add_child(self, name: str, child: Union["ParameterNode", Parameter]):
-        """
-        Add a new child to the node.
+        """Add a new child to the node.
 
         :param name: Name of the child that must be used to access that child. Should not contain anything that could interfere with the operator `.` (dot). The child is also set as an attribute of the node, unless the name matches one of the node's own attributes (such as ``parent`` or ``children``) or a method or class attribute of its class; it then stays reachable through ``children`` and at-instant lookups.
         :param child: The new child, an instance of :class:`.ParameterScale` or :class:`.Parameter` or :class:`.ParameterNode`.
@@ -309,7 +303,7 @@ class ParameterNode(AtInstantLike):
         built without the new child, so they are cleared.
         """
         if name in self.children:
-            raise ValueError("{} has already a child named {}".format(self.name, name))
+            raise ValueError(f"{self.name} has already a child named {name}")
         _check_child_type(child)
         # Nodes at instant cached here and above were built without the child.
         _clear_at_instant_caches_upward(self)
@@ -320,8 +314,7 @@ class ParameterNode(AtInstantLike):
         name: str,
         child: Union["ParameterNode", Parameter, "parameters.ParameterScale"],
     ) -> None:
-        """
-        Replace an existing child and link the replacement to this node.
+        """Replace an existing child and link the replacement to this node.
 
         Internal: homogenization uses it to replace a placeholder Parameter
         with the ParameterNode it builds for a further breakdown level.
@@ -336,20 +329,16 @@ class ParameterNode(AtInstantLike):
         # Check every argument before changing anything, so a rejected call
         # leaves the tree as it was.
         if name not in self.children:
-            raise KeyError(
-                "{} has no child named {} to replace".format(self.name, name)
-            )
+            raise KeyError(f"{self.name} has no child named {name} to replace")
         if not isinstance(name, str):
-            raise TypeError(
-                "Child names must be strings. {} got {!r}".format(self.name, name)
-            )
+            raise TypeError(f"Child names must be strings. {self.name} got {name!r}")
         _check_child_type(child)
         node_or_ancestor = self
         while node_or_ancestor is not None:
             if node_or_ancestor is child:
                 raise ValueError(
-                    "{} cannot hold itself or one of its ancestors ({}) as a "
-                    "child".format(self.name, child.name)
+                    f"{self.name} cannot hold itself or one of its ancestors ({child.name}) as a "
+                    "child"
                 )
             node_or_ancestor = getattr(node_or_ancestor, "parent", None)
 
@@ -377,9 +366,7 @@ class ParameterNode(AtInstantLike):
         return result
 
     def get_descendants(self) -> Iterable[Union["ParameterNode", Parameter]]:
-        """
-        Return a generator containing all the parameters and nodes recursively contained in this `ParameterNode`
-        """
+        """Return a generator containing all the parameters and nodes recursively contained in this `ParameterNode`"""
         for child in self.children.values():
             yield child
             yield from child.get_descendants()

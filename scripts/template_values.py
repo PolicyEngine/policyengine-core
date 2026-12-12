@@ -54,9 +54,10 @@ import sys
 import tarfile
 import tempfile
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 FORMAT_VERSION = 1
 
@@ -109,11 +110,11 @@ class Difference:
     """One entry whose values differ, or that one side does not have."""
 
     key: str
-    before: Optional[Dict[str, Any]]
-    after: Optional[Dict[str, Any]]
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
 
 
-def encode_values(array: Any) -> Dict[str, Any]:
+def encode_values(array: Any) -> dict[str, Any]:
     """Return a calculation result as JSON-ready data that keeps its exact value.
 
     Floats are converted to Python floats, which hold every float32 and
@@ -155,7 +156,7 @@ def _text(item: Any) -> str:
     return str(item)
 
 
-def calculate_entry(simulation: Any, variable_name: str, period: str) -> Dict[str, Any]:
+def calculate_entry(simulation: Any, variable_name: str, period: str) -> dict[str, Any]:
     """Calculate one variable for one period, or record which error it raised.
 
     Only the error's type is recorded: its message can name objects by their
@@ -166,7 +167,7 @@ def calculate_entry(simulation: Any, variable_name: str, period: str) -> Dict[st
     )
 
 
-def _encode_calculation(calculate: Callable[[], Any]) -> Dict[str, Any]:
+def _encode_calculation(calculate: Callable[[], Any]) -> dict[str, Any]:
     try:
         result = calculate()
     except Exception as error:
@@ -174,7 +175,7 @@ def _encode_calculation(calculate: Callable[[], Any]) -> Dict[str, Any]:
     return encode_values(result)
 
 
-def _situation(file_name: str) -> Dict[str, Any]:
+def _situation(file_name: str) -> dict[str, Any]:
     from policyengine_core.country_template import situation_examples
 
     # Read each time, so that nothing another caller did to a parsed copy
@@ -196,11 +197,11 @@ def _reform(name: str) -> Any:
 
 
 def record_scenario(
-    values: Dict[str, Dict[str, Any]],
+    values: dict[str, dict[str, Any]],
     scenario: str,
     build: Callable[[], Any],
-    periods: List[str],
-    calculate: Callable[[Any, str, str], Dict[str, Any]] = calculate_entry,
+    periods: list[str],
+    calculate: Callable[[Any, str, str], dict[str, Any]] = calculate_entry,
 ) -> None:
     """Record every variable of one scenario's simulation for each period.
 
@@ -226,7 +227,7 @@ def record_scenario(
 
 def _calculate_microsimulation_entry(
     simulation: Any, variable_name: str, period: str
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return _encode_calculation(
         lambda: simulation.calculate(
             variable_name, period, use_weights=False, decode_enums=False
@@ -234,7 +235,7 @@ def _calculate_microsimulation_entry(
     )
 
 
-def calculate_template_values() -> Dict[str, Any]:
+def calculate_template_values() -> dict[str, Any]:
     """Calculate every scenario's values with the core installed here."""
     import numpy
 
@@ -276,7 +277,7 @@ def calculate_template_values() -> Dict[str, Any]:
 
         return build
 
-    branch_parents: List[Any] = []
+    branch_parents: list[Any] = []
 
     def couple_branch() -> Any:
         parent = household("couple.json")()
@@ -296,7 +297,7 @@ def calculate_template_values() -> Dict[str, Any]:
     def template_dataset() -> Any:
         return Microsimulation(tax_benefit_system=CountryTaxBenefitSystem())
 
-    values: Dict[str, Dict[str, Any]] = {}
+    values: dict[str, dict[str, Any]] = {}
     with warnings.catch_warnings():
         # Deprecation and other warnings are not values; they would only
         # clutter the report.
@@ -349,7 +350,7 @@ def calculate_template_values() -> Dict[str, Any]:
     }
 
 
-def _installed_version(distribution: str) -> Optional[str]:
+def _installed_version(distribution: str) -> str | None:
     from importlib import metadata
 
     try:
@@ -358,15 +359,15 @@ def _installed_version(distribution: str) -> Optional[str]:
         return None
 
 
-def _canonical(entry: Optional[Dict[str, Any]]) -> str:
+def _canonical(entry: dict[str, Any] | None) -> str:
     # JSON text compares NaN equal to NaN and tells -0.0 from 0.0, which
     # comparing Python objects would not.
     return json.dumps(entry, sort_keys=True)
 
 
 def compare_documents(
-    before: Dict[str, Any], after: Dict[str, Any]
-) -> List[Difference]:
+    before: dict[str, Any], after: dict[str, Any]
+) -> list[Difference]:
     """Return every entry whose values differ, in key order."""
     before_values = before["values"]
     after_values = after["values"]
@@ -380,10 +381,10 @@ def compare_documents(
 
 
 def format_report(
-    before: Dict[str, Any],
-    after: Dict[str, Any],
-    differences: List[Difference],
-    package_differences: Optional[List[str]] = None,
+    before: dict[str, Any],
+    after: dict[str, Any],
+    differences: list[Difference],
+    package_differences: list[str] | None = None,
 ) -> str:
     """Describe both sides and every difference.
 
@@ -414,20 +415,20 @@ def format_report(
     return "\n".join(lines)
 
 
-def _describe(entry: Optional[Dict[str, Any]]) -> str:
+def _describe(entry: dict[str, Any] | None) -> str:
     if entry is None:
         return "(no entry)"
     return json.dumps(entry, sort_keys=True)
 
 
-def write_document(document: Dict[str, Any], path: Path) -> None:
+def write_document(document: dict[str, Any], path: Path) -> None:
     try:
         path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
     except OSError as error:
         raise CommandError(f"Could not write {path}: {error}") from error
 
 
-def read_document(path: Path) -> Dict[str, Any]:
+def read_document(path: Path) -> dict[str, Any]:
     try:
         document = json.loads(path.read_text())
     except (OSError, ValueError) as error:
@@ -472,7 +473,7 @@ def _environment_python(environment: Path) -> Path:
     return environment / "bin" / "python"
 
 
-def _run_command(arguments: List[str], cwd: Optional[Path] = None) -> str:
+def _run_command(arguments: list[str], cwd: Path | None = None) -> str:
     result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True)
     if result.returncode != 0:
         raise CommandError(
@@ -530,7 +531,7 @@ def export_working_tree(source_root: Path, destination: Path) -> None:
         shutil.copy2(source, target)
 
 
-def _requirements_other_than_core(frozen: str) -> List[str]:
+def _requirements_other_than_core(frozen: str) -> list[str]:
     return [
         requirement.strip()
         for requirement in frozen.splitlines()
@@ -548,7 +549,7 @@ def constraints_from_freeze(frozen: str) -> str:
     )
 
 
-def _versions_by_package(frozen: str) -> Dict[str, str]:
+def _versions_by_package(frozen: str) -> dict[str, str]:
     versions = {}
     for requirement in _requirements_other_than_core(frozen):
         name, separator, version = requirement.partition("==")
@@ -562,7 +563,7 @@ def _versions_by_package(frozen: str) -> Dict[str, str]:
 
 def package_version_differences(
     base_freeze: str, working_tree_freeze: str
-) -> List[str]:
+) -> list[str]:
     """List each package other than core whose version differs, by name.
 
     Each is written as ``name: <base version> -> <working tree version>``,
@@ -580,11 +581,11 @@ def package_version_differences(
 
 
 def install_base(
-    install: Callable[[Path, Path, Optional[Path]], Path],
+    install: Callable[[Path, Path, Path | None], Path],
     source: Path,
     environment: Path,
     constraints: Path,
-) -> Tuple[Path, bool]:
+) -> tuple[Path, bool]:
     """Install the base with the working tree's package versions if it accepts them.
 
     An older base can require versions of other packages that the working
@@ -605,9 +606,7 @@ def install_base(
     return install(source, environment, None), False
 
 
-def _install(
-    source: Path, environment: Path, constraints: Optional[Path] = None
-) -> Path:
+def _install(source: Path, environment: Path, constraints: Path | None = None) -> Path:
     _run_command(
         ["uv", "venv", "--quiet", "--python", sys.executable, str(environment)]
     )
@@ -648,7 +647,7 @@ def working_tree_label(repository: Path) -> str:
     return head
 
 
-def run(base: Optional[str], output_directory: Optional[Path]) -> int:
+def run(base: str | None, output_directory: Path | None) -> int:
     """Install the base and this working tree, calculate in each, compare."""
     if shutil.which("uv") is None:
         raise CommandError(
@@ -718,7 +717,7 @@ def run(base: Optional[str], output_directory: Optional[Path]) -> int:
     return 1 if differences else 0
 
 
-def main(arguments: Optional[List[str]] = None) -> int:
+def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Compare the country template's calculated values between two "

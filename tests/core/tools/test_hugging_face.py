@@ -1,13 +1,15 @@
 import itertools
 import os
 import warnings
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import patch, MagicMock
 from huggingface_hub import ModelInfo
 from huggingface_hub.errors import RepositoryNotFoundError
+
 from policyengine_core.tools.hugging_face import (
-    get_or_prompt_hf_token,
     download_huggingface_dataset,
+    get_or_prompt_hf_token,
     parse_hf_url,
 )
 
@@ -20,28 +22,28 @@ class TestHuggingFaceDownload:
         test_version = "test_version"
         test_dir = "test_dir"
 
-        with patch(
-            "policyengine_core.tools.hugging_face.hf_hub_download"
-        ) as mock_download:
-            with patch(
-                "policyengine_core.tools.hugging_face.model_info"
-            ) as mock_model_info:
-                # Create mock ModelInfo object emulating public repo
-                test_id = 0
-                mock_model_info.return_value = ModelInfo(id=test_id, private=False)
+        with (
+            patch(
+                "policyengine_core.tools.hugging_face.hf_hub_download"
+            ) as mock_download,
+            patch("policyengine_core.tools.hugging_face.model_info") as mock_model_info,
+        ):
+            # Create mock ModelInfo object emulating public repo
+            test_id = 0
+            mock_model_info.return_value = ModelInfo(id=test_id, private=False)
 
-                download_huggingface_dataset(
-                    test_repo, test_filename, test_version, test_dir
-                )
+            download_huggingface_dataset(
+                test_repo, test_filename, test_version, test_dir
+            )
 
-                mock_download.assert_called_with(
-                    repo_id=test_repo,
-                    repo_type="model",
-                    filename=test_filename,
-                    revision=test_version,
-                    local_dir=test_dir,
-                    token=None,
-                )
+            mock_download.assert_called_with(
+                repo_id=test_repo,
+                repo_type="model",
+                filename=test_filename,
+                revision=test_version,
+                local_dir=test_dir,
+                token=None,
+            )
 
     def test_download_private_repo(self):
         """Test downloading from a private repo"""
@@ -50,34 +52,34 @@ class TestHuggingFaceDownload:
         test_version = "test_version"
         test_dir = "test_dir"
 
-        with patch(
-            "policyengine_core.tools.hugging_face.hf_hub_download"
-        ) as mock_download:
+        with (
+            patch(
+                "policyengine_core.tools.hugging_face.hf_hub_download"
+            ) as mock_download,
+            patch("policyengine_core.tools.hugging_face.model_info") as mock_model_info,
+        ):
+            mock_response = MagicMock()
+            mock_response.status_code = 404
+            mock_response.headers = {}
+            mock_model_info.side_effect = RepositoryNotFoundError(
+                "Test error", response=mock_response
+            )
             with patch(
-                "policyengine_core.tools.hugging_face.model_info"
-            ) as mock_model_info:
-                mock_response = MagicMock()
-                mock_response.status_code = 404
-                mock_response.headers = {}
-                mock_model_info.side_effect = RepositoryNotFoundError(
-                    "Test error", response=mock_response
-                )
-                with patch(
-                    "policyengine_core.tools.hugging_face.get_or_prompt_hf_token"
-                ) as mock_token:
-                    mock_token.return_value = "test_token"
+                "policyengine_core.tools.hugging_face.get_or_prompt_hf_token"
+            ) as mock_token:
+                mock_token.return_value = "test_token"
 
-                    download_huggingface_dataset(
-                        test_repo, test_filename, test_version, test_dir
-                    )
-                    mock_download.assert_called_with(
-                        repo_id=test_repo,
-                        repo_type="model",
-                        filename=test_filename,
-                        revision=test_version,
-                        token=mock_token.return_value,
-                        local_dir=test_dir,
-                    )
+                download_huggingface_dataset(
+                    test_repo, test_filename, test_version, test_dir
+                )
+                mock_download.assert_called_with(
+                    repo_id=test_repo,
+                    repo_type="model",
+                    filename=test_filename,
+                    revision=test_version,
+                    token=mock_token.return_value,
+                    local_dir=test_dir,
+                )
 
     @pytest.mark.parametrize(
         "environ",
@@ -115,36 +117,36 @@ class TestHuggingFaceDownload:
                     "policyengine_core.tools.hugging_face.getpass"
                 ) as mock_getpass:
                     mock_getpass.return_value = "prompted_token"
-                    with patch(
-                        "policyengine_core.tools.hugging_face.hf_hub_download"
-                    ) as mock_download:
-                        with patch(
+                    with (
+                        patch(
+                            "policyengine_core.tools.hugging_face.hf_hub_download"
+                        ) as mock_download,
+                        patch(
                             "policyengine_core.tools.hugging_face.model_info"
-                        ) as mock_model_info:
-                            mock_response = MagicMock()
-                            mock_response.status_code = 404
-                            mock_response.headers = {}
-                            mock_model_info.side_effect = RepositoryNotFoundError(
-                                "Test error", response=mock_response
+                        ) as mock_model_info,
+                    ):
+                        mock_response = MagicMock()
+                        mock_response.status_code = 404
+                        mock_response.headers = {}
+                        mock_model_info.side_effect = RepositoryNotFoundError(
+                            "Test error", response=mock_response
+                        )
+
+                        with pytest.warns(UserWarning, match="no HUGGING_FACE_TOKEN"):
+                            result = download_huggingface_dataset(
+                                test_repo, test_filename, test_version, test_dir
                             )
 
-                            with pytest.warns(
-                                UserWarning, match="no HUGGING_FACE_TOKEN"
-                            ):
-                                result = download_huggingface_dataset(
-                                    test_repo, test_filename, test_version, test_dir
-                                )
-
-                            assert result is mock_download.return_value
-                            mock_getpass.assert_not_called()
-                            mock_download.assert_called_once_with(
-                                repo_id=test_repo,
-                                repo_type="model",
-                                filename=test_filename,
-                                revision=test_version,
-                                token=None,
-                                local_dir=test_dir,
-                            )
+                        assert result is mock_download.return_value
+                        mock_getpass.assert_not_called()
+                        mock_download.assert_called_once_with(
+                            repo_id=test_repo,
+                            repo_type="model",
+                            filename=test_filename,
+                            revision=test_version,
+                            token=None,
+                            local_dir=test_dir,
+                        )
 
     @pytest.mark.parametrize("gated", ["manual", "auto"])
     def test_download_gated_public_repo_passes_env_token(self, gated):
@@ -276,29 +278,31 @@ class TestHuggingFaceDownload:
                     # assert_not_called() below rather than on storing a
                     # MagicMock in os.environ.
                     mock_getpass.return_value = "prompted_token"
-                    with patch(
-                        "policyengine_core.tools.hugging_face.hf_hub_download"
-                    ) as mock_download:
-                        with patch(
+                    with (
+                        patch(
+                            "policyengine_core.tools.hugging_face.hf_hub_download"
+                        ) as mock_download,
+                        patch(
                             "policyengine_core.tools.hugging_face.model_info"
-                        ) as mock_model_info:
-                            mock_model_info.return_value = ModelInfo(
-                                id=test_repo, private=False, gated=gated
-                            )
+                        ) as mock_model_info,
+                    ):
+                        mock_model_info.return_value = ModelInfo(
+                            id=test_repo, private=False, gated=gated
+                        )
 
-                            download_huggingface_dataset(
-                                test_repo, test_filename, test_version, test_dir
-                            )
+                        download_huggingface_dataset(
+                            test_repo, test_filename, test_version, test_dir
+                        )
 
-                            mock_getpass.assert_not_called()
-                            mock_download.assert_called_once_with(
-                                repo_id=test_repo,
-                                repo_type="model",
-                                filename=test_filename,
-                                revision=test_version,
-                                token=None,
-                                local_dir=test_dir,
-                            )
+                        mock_getpass.assert_not_called()
+                        mock_download.assert_called_once_with(
+                            repo_id=test_repo,
+                            repo_type="model",
+                            filename=test_filename,
+                            revision=test_version,
+                            token=None,
+                            local_dir=test_dir,
+                        )
 
 
 class TestGetOrPromptHfToken:
@@ -366,12 +370,14 @@ class TestGetOrPromptHfToken:
 
         # First call with no environment variable (interactive mode)
         with patch.dict(os.environ, {}, clear=True):
-            with patch("os.isatty", return_value=True):
-                with patch(
+            with (
+                patch("os.isatty", return_value=True),
+                patch(
                     "policyengine_core.tools.hugging_face.getpass",
                     return_value=test_token,
-                ):
-                    first_result = get_or_prompt_hf_token()
+                ),
+            ):
+                first_result = get_or_prompt_hf_token()
 
             # Second call should use environment variable
             second_result = get_or_prompt_hf_token()
@@ -499,17 +505,19 @@ class TestNoTokenWarning:
                     "policyengine_core.tools.hugging_face.getpass"
                 ) as mock_getpass:
                     mock_getpass.return_value = "prompted_token"
-                    with patch(
-                        "policyengine_core.tools.hugging_face.hf_hub_download"
-                    ) as mock_download:
-                        with patch(
+                    with (
+                        patch(
+                            "policyengine_core.tools.hugging_face.hf_hub_download"
+                        ) as mock_download,
+                        patch(
                             "policyengine_core.tools.hugging_face.model_info",
                             **model_info_config,
-                        ):
-                            with pytest.warns(
-                                UserWarning, match="no HUGGING_FACE_TOKEN"
-                            ) as record:
-                                result = self._download()
+                        ),
+                        pytest.warns(
+                            UserWarning, match="no HUGGING_FACE_TOKEN"
+                        ) as record,
+                    ):
+                        result = self._download()
 
         # Behaviour is unchanged: no prompt, no raise, token=None passed on.
         assert result is mock_download.return_value
@@ -605,7 +613,8 @@ class TestNoTokenWarning:
         self, lookup, environ, isatty, prompted, expected_token
     ):
         """Public repos pass token=None without warning; a resolved token
-        never warns. Guards against warning on every public download."""
+        never warns. Guards against warning on every public download.
+        """
         with patch.dict(os.environ, environ, clear=True):
             with patch("os.isatty", return_value=isatty):
                 with patch(

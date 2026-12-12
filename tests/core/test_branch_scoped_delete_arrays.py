@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import gc
 import os
-
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +11,6 @@ import numpy as np
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.data_storage import OnDiskStorage
 from policyengine_core.simulations import SimulationBuilder
-
 
 PERIOD = "2017-01"
 

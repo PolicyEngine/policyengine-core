@@ -25,8 +25,8 @@ class CurrentLawCall:
     """
 
     call: str
-    variable: typing.Optional[str] = None
-    period: typing.Optional[Period] = None
+    variable: str | None = None
+    period: Period | None = None
     branch_name: str = "default"
 
 
@@ -35,10 +35,10 @@ class TraceNode:
     name: str
     period: str
     branch_name: str = "default"
-    parent: typing.Optional[TraceNode] = None
-    children: typing.List[TraceNode] = dataclasses.field(default_factory=list)
-    parameters: typing.List[TraceNode] = dataclasses.field(default_factory=list)
-    value: typing.Optional[Array] = None
+    parent: TraceNode | None = None
+    children: list[TraceNode] = dataclasses.field(default_factory=list)
+    parameters: list[TraceNode] = dataclasses.field(default_factory=list)
+    value: Array | None = None
     # Readings of the tracer's monotonic clock, in seconds from an arbitrary
     # starting point: only differences between them mean anything.
     start: float = 0
@@ -51,9 +51,7 @@ class TraceNode:
     # in order. The values those calls read are children, as other reads are,
     # when the simulation that calculates them shares this tracer (core's
     # current-law copy does; a simulation assigned to ``baseline`` may not).
-    current_law_calls: typing.List[CurrentLawCall] = dataclasses.field(
-        default_factory=list
-    )
+    current_law_calls: list[CurrentLawCall] = dataclasses.field(default_factory=list)
 
     def calculation_time(self, round_: bool = True) -> Time:
         result = self.end - self.start

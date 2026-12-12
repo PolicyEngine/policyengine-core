@@ -1,0 +1,10 @@
+# Ruff's flake8-slots findings (SLOT) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/data_structures/parameter_metadata.py: SLOT000
+policyengine_core/data_structures/parameter_node_metadata.py: SLOT000
+policyengine_core/data_structures/parameter_node_metadata.py: SLOT000
+policyengine_core/periods/instant_.py: SLOT001
+policyengine_core/periods/period_.py: SLOT001

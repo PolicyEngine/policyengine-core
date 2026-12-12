@@ -1,8 +1,8 @@
-import datetime
 import copy
+import datetime
+from collections.abc import Iterable
 from decimal import Decimal
 from fractions import Fraction
-from typing import Iterable
 
 import numpy as np
 import pandas as pd

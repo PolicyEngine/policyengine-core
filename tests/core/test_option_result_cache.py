@@ -13,6 +13,7 @@ from fractions import Fraction
 
 import numpy as np
 import pytest
+from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem
@@ -88,6 +89,17 @@ def test_flow_add_is_still_cached_as_the_plain_annual_value():
     assert simulation.calculate(PROBE, "2012").tolist() == total.tolist()
 
 
+def _parse_period(value: str) -> periods.Period:
+    period = periods.period(value)
+    assert isinstance(period, periods.Period)
+    return period
+
+
+def _require_array(value: ArrayLike | None) -> np.ndarray:
+    assert isinstance(value, np.ndarray)
+    return value
+
+
 @pytest.mark.parametrize("route", ["calculate_add", "calculate"])
 @pytest.mark.parametrize(
     ("native_prefix", "custom_values", "expected"),
@@ -101,12 +113,14 @@ def test_add_preserves_custom_monthly_results(
     monkeypatch, route, native_prefix, custom_values, expected
 ):
     class CustomArray(np.ndarray):
-        __array_priority__ = 1
+        @property
+        def __array_priority__(self) -> int:
+            return 1
 
     simulation = SimulationBuilder().build_default_simulation(
         CountryTaxBenefitSystem(), count=2
     )
-    span = periods.period("2024")
+    span = _parse_period("2024")
     months = span.get_subperiods(MONTH)
     for month, values in zip(months, native_prefix, strict=False):
         simulation.set_input("salary", month, values)
@@ -132,6 +146,88 @@ def test_add_preserves_custom_monthly_results(
     assert ("salary", span) not in simulation._fast_cache
 
 
+@pytest.mark.parametrize("route", ["calculate_add", "calculate"])
+@pytest.mark.parametrize("overflow", ["raise", "warn", "ignore", "call"])
+def test_add_honors_native_prefix_overflow_before_custom_months(
+    monkeypatch, recwarn, route, overflow
+):
+    calculated_months: list[periods.Period] = []
+    reflected_operands: list[np.ndarray] = []
+    overflow_calls: list[tuple[str, int]] = []
+
+    class CustomArray(np.ndarray):
+        def __radd__(self, left: object, /) -> "CustomArray":
+            assert isinstance(left, np.ndarray)
+            assert len(overflow_calls) == int(overflow == "call")
+            assert len(recwarn) == int(overflow == "warn")
+            reflected_operands.append(left)
+            return np.add(left, self.view(np.ndarray)).view(type(self))
+
+    simulation = SimulationBuilder().build_default_simulation(
+        CountryTaxBenefitSystem(), count=2
+    )
+    span = _parse_period("2024")
+    months = span.get_subperiods(MONTH)
+    maximum = np.finfo(np.float32).max
+    simulation.set_input("salary", months[0], [maximum, 1])
+    simulation.set_input("salary", months[1], [maximum, 0])
+    custom = np.array([-maximum, 0], dtype=np.float64).view(CustomArray)
+    zero = np.zeros(2, dtype=np.float64).view(CustomArray)
+    calculate = simulation.calculate
+
+    def record_overflow(message: str, flags: int) -> None:
+        overflow_calls.append((message, flags))
+
+    with np.errstate(over=overflow, call=record_overflow):
+        settings = np.geterr()
+
+        def calculate_with_custom_months(variable_name, period):
+            if variable_name == "salary" and period in months:
+                assert np.geterr() == settings
+                assert np.geterrcall() is record_overflow
+                calculated_months.append(period)
+                if period == months[2]:
+                    assert not overflow_calls
+                    assert len(recwarn) == 0
+                    return custom
+                if period in months[3:]:
+                    return zero
+            return calculate(variable_name, period)
+
+        monkeypatch.setattr(simulation, "calculate", calculate_with_custom_months)
+        recwarn.clear()
+        method = getattr(simulation, route)
+        if overflow == "raise":
+            with pytest.raises(FloatingPointError, match="overflow encountered in add"):
+                method("salary", span)
+            assert calculated_months == months[:3]
+            assert reflected_operands == []
+        else:
+            result = method("salary", span)
+            assert isinstance(result, CustomArray)
+            assert calculated_months == months
+            (prefix,) = reflected_operands
+            np.testing.assert_array_equal(
+                prefix, np.array([np.inf, 1], dtype=np.float32), strict=True
+            )
+            np.testing.assert_array_equal(
+                result, np.array([np.inf, 1], dtype=np.float64), strict=True
+            )
+
+        assert np.geterr() == settings
+        assert np.geterrcall() is record_overflow
+
+    if overflow == "warn":
+        warning = recwarn.pop(RuntimeWarning)
+        assert "overflow encountered in add" in str(warning.message)
+    assert len(recwarn) == 0
+    assert overflow_calls == ([("overflow", 2)] if overflow == "call" else [])
+    assert simulation._calculations_in_flight == 0
+    assert not simulation.tracer.stack
+    assert simulation.get_holder("salary").get_array(span) is None
+    assert ("salary", span) not in simulation._fast_cache
+
+
 @pytest.mark.parametrize("span", ["2024", "year:2024-04"])
 @pytest.mark.parametrize(
     ("amounts", "expected"),
@@ -152,29 +248,32 @@ def test_add_preserves_custom_monthly_results(
 def test_add_preserves_exactly_representable_monthly_totals(
     span, amounts, expected, route
 ):
-    months = periods.period(span).get_subperiods(MONTH)
+    period = _parse_period(span)
+    months = period.get_subperiods(MONTH)
     padded_amounts = amounts + [0] * (len(months) - len(amounts))
-    inputs = dict(zip(months, padded_amounts, strict=True))
+    inputs = dict(zip(map(str, months), padded_amounts, strict=True))
     simulation = build(make_probe(MONTH, FLOW), inputs)
     holder = simulation.get_holder(PROBE)
-    exact = sum(Fraction(holder.get_array(month).item()) for month in months)
+    exact = sum(
+        Fraction(_require_array(holder.get_array(month)).item()) for month in months
+    )
     assert exact == expected
 
     def get():
         if route == "add":
-            return simulation.calculate_add(PROBE, span)
+            return simulation.calculate_add(PROBE, period)
         if route == "calculate":
-            return simulation.calculate(PROBE, span)
-        return simulation.persons(PROBE, span, options=[config.ADD])
+            return simulation.calculate(PROBE, period)
+        return simulation.persons(PROBE, period, options=[config.ADD])
 
-    result = get()
+    result = _require_array(get())
     assert result.item() == exact
     assert result.dtype == np.float32
-    np.testing.assert_array_equal(holder.get_array(span), result, strict=True)
-    assert holder.is_derived(periods.period(span))
-    assert periods.period(span) not in holder.get_input_periods()
-    assert get().item() == exact
-    assert simulation.calculate(PROBE, span).item() == exact
+    np.testing.assert_array_equal(holder.get_array(period), result, strict=True)
+    assert holder.is_derived(period)
+    assert period not in holder.get_input_periods()
+    assert _require_array(get()).item() == exact
+    assert _require_array(simulation.calculate(PROBE, period)).item() == exact
 
 
 @pytest.mark.parametrize("route", ["calculate_add", "calculate"])
@@ -182,7 +281,7 @@ def test_float32_add_rounds_above_a_midpoint_and_retains_masks(route):
     simulation = SimulationBuilder().build_default_simulation(
         CountryTaxBenefitSystem(), count=3
     )
-    span = periods.period("2024")
+    span = _parse_period("2024")
     months = span.get_subperiods(MONTH)[:3]
     for month, values in zip(
         months,
@@ -196,7 +295,9 @@ def test_float32_add_rounds_above_a_midpoint_and_retains_masks(route):
         simulation.set_input("salary", month, values)
 
     holder = simulation.get_holder("salary")
-    exact = sum(Fraction(holder.get_array(month)[0].item()) for month in months)
+    exact = sum(
+        Fraction(_require_array(holder.get_array(month))[0].item()) for month in months
+    )
     upper = np.nextafter(np.float32(1), np.float32(np.inf))
     upper_fraction = Fraction(upper.item())
     midpoint = (1 + upper_fraction) / 2
@@ -219,7 +320,7 @@ def test_float32_add_rounds_ties_and_recovers_range_boundaries(route):
     simulation = SimulationBuilder().build_default_simulation(
         CountryTaxBenefitSystem(), count=4
     )
-    span = periods.period("2024")
+    span = _parse_period("2024")
     maximum = np.finfo(np.float32).max
     for month, values in zip(
         span.get_subperiods(MONTH),
@@ -248,14 +349,15 @@ def test_empty_annual_flow_returns_uncached_scalar_zero_for_two_people(route):
     simulation = SimulationBuilder().build_default_simulation(
         CountryTaxBenefitSystem(), count=2
     )
-    simulation.set_input("salary", "2024-01", [1, 2])
-    span = periods.period("year:2024:0")
+    month = _parse_period("2024-01")
+    simulation.set_input("salary", month, [1, 2])
+    span = _parse_period("year:2024:0")
     holder = simulation.get_holder("salary")
     assert span.get_subperiods(MONTH) == []
-    np.testing.assert_array_equal(holder.get_array("2024-01"), [1.0, 2.0])
+    np.testing.assert_array_equal(holder.get_array(month), [1.0, 2.0])
 
     for method in (getattr(simulation, route), simulation.calculate):
-        result = method("salary", "year:2024:0")
+        result = method("salary", span)
         assert type(result) is int
         assert result == 0
         assert ("salary", span) not in simulation._fast_cache
@@ -279,13 +381,16 @@ def test_empty_annual_flow_returns_uncached_scalar_zero_for_two_people(route):
     ],
 )
 def test_float32_add_preserves_special_values_and_overflow(route, amounts, expected):
-    span = periods.period("2024")
+    span = _parse_period("2024")
     months = span.get_subperiods(MONTH)
-    inputs = dict(zip(months, amounts, strict=False))
+    inputs = dict(zip(map(str, months), amounts, strict=False))
     simulation = build(make_probe(MONTH, FLOW), inputs)
     holder = simulation.get_holder(PROBE)
     if expected == 0:
-        assert all(np.signbit(holder.get_array(month).item()) for month in months)
+        assert all(
+            np.signbit(_require_array(holder.get_array(month)).item())
+            for month in months
+        )
 
     with np.errstate(invalid="ignore", over="ignore"):
         result = getattr(simulation, route)(PROBE, span)
@@ -298,7 +403,7 @@ def test_float32_add_preserves_special_values_and_overflow(route, amounts, expec
     ):
         np.testing.assert_array_equal(value, expected, strict=True)
         if expected.item() == 0:
-            assert not np.signbit(value.item())
+            assert not np.signbit(_require_array(value).item())
 
 
 def test_flow_divide_is_still_cached_as_the_plain_monthly_value():
@@ -465,7 +570,7 @@ def test_an_option_does_not_replace_an_input_restored_from_a_dump(
     restored = restore_simulation(str(tmp_path / "dump"), built.tax_benefit_system)
     assert run(restored, option, stored) == result
     assert run(restored, "calculate", stored) == [7.0]
-    assert not restored.get_holder(PROBE).is_derived(periods.period(stored))
+    assert not restored.get_holder(PROBE).is_derived(_parse_period(stored))
 
 
 @pytest.mark.parametrize(
@@ -483,5 +588,5 @@ def test_an_option_result_does_not_carry_past_a_formula_end(
     fresh = build(probe, carry_over=True)
     used = build(probe, carry_over=True)
     run(used, option, target)
-    assert used.get_holder(PROBE).is_derived(periods.period(target))
+    assert used.get_holder(PROBE).is_derived(_parse_period(target))
     assert run(used, "calculate", later) == run(fresh, "calculate", later) == [0.0]

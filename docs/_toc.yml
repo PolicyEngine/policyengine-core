@@ -14,6 +14,7 @@ parts:
     - file: usage/datasets
     - file: usage/reforms
     - file: usage/compare_versions
+    - file: usage/benchmark_country_packages
     - file: usage/charts
   - caption: Python API
     chapters:

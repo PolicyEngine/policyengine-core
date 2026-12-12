@@ -1,1 +1,1 @@
-Round native float32 ADD totals once across subperiods while preserving the original addition order for custom calculation results and scalar zero for empty spans.
+Round native float32 ADD totals once across subperiods, honor NumPy overflow handling for custom results added in period order, and return scalar zero for empty spans.

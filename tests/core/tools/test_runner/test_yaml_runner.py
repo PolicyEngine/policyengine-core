@@ -1,9 +1,8 @@
 import os
-from typing import List
+from pathlib import Path
 
 import numpy as np
 import pytest
-from pathlib import Path
 
 from policyengine_core.entities import Entity
 from policyengine_core.errors import VariableNotFoundError
@@ -305,7 +304,7 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
     assert len(collected) == 2
 
 
-def clean_performance_files(paths: List[str]):
+def clean_performance_files(paths: list[str]):
     for path in paths:
         if os.path.isfile(path):
             os.remove(path)

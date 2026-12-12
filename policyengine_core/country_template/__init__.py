@@ -10,6 +10,9 @@ from policyengine_core.country_template.data.datasets.country_template_dataset i
 from policyengine_core.country_template.situation_examples import couple
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.populations.population import Population
+from policyengine_core.reforms.structural_reform_report import (
+    StructuralReformReport,
+)
 from policyengine_core.simulations import (
     Microsimulation as CoreMicrosimulation,
 )
@@ -27,6 +30,10 @@ class CountryTaxBenefitSystem(TaxBenefitSystem):
     parameters_dir = COUNTRY_DIR / "parameters"
     auto_carry_over_input_variables = False
     modelled_policies = COUNTRY_DIR / "modelled_policies.yaml"
+
+    def structural_reform_report(self) -> StructuralReformReport:
+        """The country template applies no structural reforms."""
+        return StructuralReformReport()
 
 
 system = CountryTaxBenefitSystem()

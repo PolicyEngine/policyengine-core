@@ -4,6 +4,7 @@ import os
 import sys
 import textwrap
 import traceback
+from collections.abc import ItemsView
 from contextlib import contextmanager
 from typing import Dict, List
 
@@ -169,6 +170,13 @@ class YamlFile(pytest.File):
         )
 
 
+def _output_items(value: object, context: str) -> ItemsView:
+    if not isinstance(value, dict) or not value:
+        message = f"{context} must be a non-empty mapping"
+        raise ValueError(message)
+    return value.items()
+
+
 class YamlItem(pytest.Item):
     """Terminal nodes of the test collection tree."""
 
@@ -311,17 +319,21 @@ class YamlItem(pytest.Item):
 
         if output is None:
             return
-        for key, expected_value in output.items():
+        for key, expected_value in _output_items(output, "output"):
             if self.tax_benefit_system.get_variable(key):  # If key is a variable
                 self.check_variable(key, expected_value, self.test.get("period"))
             elif self.simulation.populations.get(key):  # If key is an entity singular
-                for variable_name, value in expected_value.items():
+                for variable_name, value in _output_items(expected_value, key):
                     self.check_variable(variable_name, value, self.test.get("period"))
             else:
                 population = self.simulation.get_population(plural=key)
                 if population is not None:  # If key is an entity plural
-                    for instance_id, instance_values in expected_value.items():
-                        for variable_name, value in instance_values.items():
+                    for instance_id, instance_values in _output_items(
+                        expected_value, key
+                    ):
+                        for variable_name, value in _output_items(
+                            instance_values, instance_id
+                        ):
                             entity_index = population.get_index(instance_id)
                             self.check_variable(
                                 variable_name,
@@ -339,7 +351,7 @@ class YamlItem(pytest.Item):
             for (
                 requested_period,
                 expected_value_at_period,
-            ) in expected_value.items():
+            ) in _output_items(expected_value, variable_name):
                 self.check_variable(
                     variable_name,
                     expected_value_at_period,
@@ -531,6 +543,11 @@ def assert_near(
         absolute_error_margin = 1e-3
     if not isinstance(value, np.ndarray):
         value = np.array(value)
+    target_shape = np.shape(target_value)
+    actual_shape = np.atleast_1d(value).shape
+    if not value.size or (target_shape and target_shape != actual_shape):
+        detail = f"{message}expected shape {target_shape}, got {actual_shape}"
+        raise AssertionError(detail)
     if isinstance(value, EnumArray):
         return assert_enum_equals(value, target_value, message)
     if np.issubdtype(value.dtype, np.datetime64):

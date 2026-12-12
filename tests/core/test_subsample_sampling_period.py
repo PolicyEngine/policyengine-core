@@ -8,8 +8,8 @@ import pytest
 from policyengine_core.country_template import Microsimulation, Simulation
 from policyengine_core.country_template.entities import Household
 from policyengine_core.data import Dataset
-from policyengine_core.periods import YEAR
-from policyengine_core.variables import Variable
+from policyengine_core.periods import MONTH, YEAR
+from policyengine_core.variables import QuantityType, Variable
 from tests.fixtures.subsample_inputs import DATASET_YEAR, build, dataframe, stored
 
 
@@ -106,3 +106,50 @@ def test_monthly_sampling_uses_existing_annual_flow_conversion():
     monthly = np.asarray(simulation.calculate("household_weight", "2023-07"))
     np.testing.assert_allclose(monthly, annual / 12)
     np.testing.assert_allclose(monthly / monthly.sum(), annual / annual.sum())
+
+
+@pytest.mark.parametrize(
+    ("cutoff", "sampling_period", "probabilities"),
+    [
+        ("2024-06-15", "2022-01", [0.25, 0.75]),
+        ("2024-12-01", "2024", [0.2, 0.8]),
+    ],
+)
+def test_annual_sampling_uses_final_month_for_composed_stock(
+    cutoff: str, sampling_period: str, probabilities: list[float]
+):
+    class weight_component(Variable):
+        value_type = float
+        entity = Household
+        definition_period = MONTH
+        label = "Component of household weight"
+
+    system = build(carry_over=False).tax_benefit_system
+    system.add_variable(weight_component)
+    system.replace_variable(
+        type(
+            "household_weight",
+            (Variable,),
+            {
+                "value_type": float,
+                "entity": Household,
+                "definition_period": MONTH,
+                "quantity_type": QuantityType.STOCK,
+                "label": "Monthly household weight",
+                "default_value": 0.0,
+                "end": cutoff,
+                "adds": ["weight_component"],
+            },
+        )
+    )
+    data = dataframe().iloc[[0, 2]].drop(columns=f"household_weight__{DATASET_YEAR}")
+    data[f"household_weight__{DATASET_YEAR}-01"] = [1.0, 3.0]
+    data["weight_component__2024-12"] = [2.0, 8.0]
+    simulation = Simulation(tax_benefit_system=system)
+    simulation.dataset = Dataset.from_dataframe(data, DATASET_YEAR)
+    simulation.build_from_dataset()
+
+    assert str(simulation._subsample_weight_period("2024")) == sampling_period
+    with patch("numpy.random.choice", wraps=np.random.choice) as choose:
+        simulation.subsample(n=1, seed="stock", time_period="2024")
+    np.testing.assert_allclose(choose.call_args.kwargs["p"], probabilities)

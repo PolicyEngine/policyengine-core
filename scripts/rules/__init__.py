@@ -9,6 +9,11 @@ dependencies.
 
 Copied from PolicyEngine/microcosm-emitter at
 bde3ff03360d7844b1471b3795f9847500c3b9d8; change it there first. The copy
-differs in one place: tests/test_pr_description.py reads the expected rule id's
-prefix from this repository's registry instead of naming the emitter's.
+differs in two places: tests/test_pr_description.py reads the expected rule
+id's prefix from this repository's registry instead of naming the emitter's,
+and noqa_comments.py also counts type checkers' ignore comments (its docstring
+lists the changes).
+
+suppressions.py and its tests come from PolicyEngine/policyengine-api at
+7dfc9029923a. Core's changes to them are listed in the module's docstring.
 """

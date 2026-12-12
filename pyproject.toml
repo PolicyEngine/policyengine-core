@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.49.1"
+version = "3.49.3"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -46,17 +46,12 @@ dev = [
     "hypothesis>=6.62,<7",
     "jupyter-book<1",
     "markupsafe==2.0.1",
-    "mypy==0.991",
     "pytest-cov",
     "pytest-rerunfailures>=16.2,<17",
     "sphinx==5.0.0",
     "sphinx-argparse==0.4.0",
     "sphinx-math-dollar==1.2.1",
     "towncrier>=24.8.0",
-    "types-PyYAML==6.0.12.2",
-    "types-requests==2.28.11.7",
-    "types-setuptools==65.6.0.2",
-    "types-urllib3==1.26.25.4",
 ]
 
 [project.scripts]
@@ -141,3 +136,12 @@ ignore = [
 ".github/**" = ["N999", "S310", "S603", "S607", "T201", "TID253"]
 # Command-line scripts (rule core.quality.command-line-scripts-ruff-exemptions).
 "scripts/**" = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+
+[tool.pyright]
+# The pr.yaml pyright job checks these paths: python -m scripts.rules pyright.
+include = ["policyengine_core", "tests"]
+# Pyright's default level, written out so a Pyright upgrade can't change it.
+typeCheckingMode = "standard"
+# CI runs on Linux: check for Linux everywhere, so a run on macOS reports the
+# errors CI reports.
+pythonPlatform = "Linux"

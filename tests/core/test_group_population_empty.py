@@ -68,6 +68,14 @@ def test_no_members_given_as_a_plain_empty_list():
     assert households.max(np.array([], dtype=float)).tolist() == [-np.inf]
 
 
+def test_rank_nan_in_shorter_group():
+    persons, households = populations([0, 1, 1], 3)
+
+    rank = persons.get_rank(households, [np.nan, -np.inf, np.inf])
+
+    np.testing.assert_array_equal(rank, [0, 0, 1])
+
+
 def test_default_simulation_of_no_one():
     simulation = SimulationBuilder().build_default_simulation(
         TaxBenefitSystem([PERSON, HOUSEHOLD]), count=0
@@ -77,11 +85,13 @@ def test_default_simulation_of_no_one():
     no_values = np.array([], dtype=float)
 
     assert households.ids.dtype.kind == "i"
-    assert persons.get_rank(households, no_values).tolist() == []
     assert households.value_nth_person(0, no_values).tolist() == []
     assert households.project(no_values).tolist() == []
     assert persons.household.max(no_values).tolist() == []
     assert households.all(no_values > 0).tolist() == []
+
+    assert isinstance(households, GroupPopulation)
+    assert persons.get_rank(households, no_values).tolist() == []
 
 
 INTEGER_COUNT_TYPES = [

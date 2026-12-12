@@ -5,9 +5,10 @@ from getpass import getpass
 from pathlib import Path
 
 from huggingface_hub import (
-    ModelInfo,
+    constants,
+    get_token,
     hf_hub_download,
-    model_info,
+    repo_info,
 )
 from huggingface_hub.errors import RepositoryNotFoundError
 
@@ -50,59 +51,40 @@ def download_huggingface_dataset(
     repo_filename: str,
     version: str | None = None,
     local_dir: str | Path | None = None,
+    repo_type: str = "model",
 ) -> str:
     """Download a PolicyEngine dataset file from the Hugging Face Hub.
 
-    Private repos and public-but-gated repos both require authentication,
-    so for either the token is resolved by get_or_prompt_hf_token()
-    (HUGGING_FACE_TOKEN, else an interactive prompt when stdin is a TTY,
-    else None) and passed explicitly to hf_hub_download. Public, ungated
-    repos are requested with token=None and never prompt; huggingface_hub
-    may still apply its own implicitly configured token (HF_TOKEN or the
-    login file) in that case.
+    For private or gated repositories, Core uses HUGGING_FACE_TOKEN first.
+    If the Hub can send its own token, Core leaves token=None and skips the
+    prompt. Otherwise Core prompts on an interactive terminal. Public,
+    ungated repositories always use token=None and never prompt.
 
     Args:
-        repo: Hugging Face model repository identifier in ``owner/name``
-            format.
+        repo: Hugging Face repository identifier in ``owner/name`` format.
         repo_filename: Path to the dataset file within the repository.
         version: Repository revision to download, such as a branch, tag, or
             commit hash. If omitted, Hugging Face uses the repository's
             default revision.
         local_dir: Directory in which to place the downloaded file. If
             omitted, Hugging Face uses its local cache.
+        repo_type: Use ``"dataset"`` for a dataset repository. Existing callers
+            default to ``"model"`` for files in model repositories.
 
     Returns:
         Path to the downloaded local file.
 
     Warns:
-        UserWarning: If the repo requires authentication but no
-            HUGGING_FACE_TOKEN was available. The download still runs with
-            token=None, so huggingface_hub applies its own cached token
-            (HF_TOKEN, or the file written by `hf auth login`, which is
-            `huggingface-cli login` before huggingface_hub 0.34) if it has
-            one, unless HF_HUB_DISABLE_IMPLICIT_TOKEN is set; the warning
-            explains a 401 that follows when there is no such token, or a
-            403 when a gated repo has not approved it.
+        UserWarning: If the repository requires authentication and neither
+            Core nor the Hub can supply a token. Core still tries the download.
 
     """
-    # Attempt connection to Hugging Face model_info endpoint
-    # (https://huggingface.co/docs/huggingface_hub/v0.26.5/en/package_reference/hf_api#huggingface_hub.HfApi.model_info)
-    # Attempt to fetch model info to determine if the repo requires
-    # authentication. Testing `private` alone is not enough: a public but
-    # gated repo still answers model_info() without a token, but the file
-    # download returns 401 unless a gate-approved token is sent.
-    # ModelInfo.gated is False for ungated repos, "auto" or "manual" for
-    # gated repos, and None if the field is absent, so a truthiness test
-    # covers every state (both gate modes need an authenticated request).
-    # A RepositoryNotFoundError & 401 likely means the repo is private,
-    # but this error will also surface for public repos with malformed URL, etc.
+    # Public repositories can still require approval to download files.
     try:
-        fetched_model_info: ModelInfo = model_info(repo)
-        requires_authentication: bool = bool(fetched_model_info.private) or bool(
-            fetched_model_info.gated
-        )
+        info = repo_info(repo, repo_type=repo_type)
+        requires_authentication = bool(info.private or info.gated)
     except RepositoryNotFoundError:
-        # If this error type arises, it's likely the repo is private; see docs above
+        # The Hub can hide private repositories from unauthenticated callers.
         requires_authentication = True
     except Exception:
         # Otherwise, there probably is just a download error
@@ -112,31 +94,31 @@ def download_huggingface_dataset(
         )
 
     authentication_token: str | None = None
-    if requires_authentication:
+    # Leave implicit tokens to the Hub so Core never copies one into the
+    # environment or overrides the user's implicit-token preference.
+    if requires_authentication and (
+        os.environ.get("HUGGING_FACE_TOKEN")
+        or constants.HF_HUB_DISABLE_IMPLICIT_TOKEN
+        or get_token() is None
+    ):
         authentication_token = get_or_prompt_hf_token()
         if authentication_token is None:
-            # Deliberately not an error: huggingface_hub resolves its own
-            # cached token when token=None, so `hf auth login` users still
-            # work. Warn so that the bare 401 huggingface_hub raises when
-            # that fallback is empty too can be traced back here (#529).
             warnings.warn(
                 f"Hugging Face repo '{repo}' requires authentication, but no "
-                "HUGGING_FACE_TOKEN was available (the environment variable "
-                "is unset or empty, and no token was entered at a prompt). "
-                "huggingface_hub normally falls back to its own cached token "
-                "if it has one (the HF_TOKEN environment variable, or the file "
-                "written by `hf auth login`, which is `huggingface-cli login` "
-                "before huggingface_hub 0.34). If the download that follows "
-                "fails with RepositoryNotFoundError or GatedRepoError (a 401 "
-                "when no token was sent, or a 403 when a gated repo has not "
-                "approved the token), set HUGGING_FACE_TOKEN to a token whose "
-                "account has access.",
+                "HUGGING_FACE_TOKEN was available and the Hub cannot send "
+                "an implicit token. Set HUGGING_FACE_TOKEN to a token with "
+                "access. If you allow implicit tokens "
+                "(HF_HUB_DISABLE_IMPLICIT_TOKEN is off), you can also set "
+                "HF_TOKEN or run `hf auth login` (`huggingface-cli login` "
+                "before huggingface_hub 0.34). The download may raise "
+                "RepositoryNotFoundError or GatedRepoError (401 without a "
+                "token, or 403 if the repository owner has not granted access).",
                 stacklevel=2,
             )
 
     return hf_hub_download(
         repo_id=repo,
-        repo_type="model",
+        repo_type=repo_type,
         filename=repo_filename,
         revision=version,
         token=authentication_token,

@@ -289,7 +289,12 @@ def amount_between(
     Returns:
         ArrayLike: The amounts between the thresholds.
 
+    Raises:
+        ValueError: If any lower threshold exceeds the corresponding upper threshold.
+
     """
+    if np.any(np.greater(threshold_1, threshold_2)):
+        raise ValueError("The lower threshold must not exceed the upper threshold.")
     return clip(amount, threshold_1, threshold_2) - threshold_1
 
 

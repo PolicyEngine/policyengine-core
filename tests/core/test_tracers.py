@@ -402,9 +402,12 @@ def test_empty_performance_tables_replace_previous_rows(tracer_calc_time, tmp_pa
     assert (tmp_path / "performance_table.csv").read_text().splitlines() == [
         "name,calculation_time,formula_time"
     ]
-    assert (tmp_path / "aggregated_performance_table.csv").read_text().splitlines() == [
+    aggregate_header = (
         "name,branch,calculation_count,calculation_time,formula_time,"
         "avg_calculation_time,avg_formula_time"
+    )
+    assert (tmp_path / "aggregated_performance_table.csv").read_text().splitlines() == [
+        aggregate_header
     ]
 
 

@@ -176,7 +176,12 @@ def write_entity_output_test(yaml_path, output):
         ),
         pytest.param(
             "households: {nonexistent_id: {salary: 0}}",
-            pytest.raises(ValueError, match="'nonexistent_id' is not in list"),
+            # Population.get_index delegates to list.index. Python 3.14
+            # reports the failed lookup without including the missing ID.
+            pytest.raises(
+                ValueError,
+                match=r"^(?:'nonexistent_id' is|list\.index\(x\): x) not in list$",
+            ),
             id="unknown-id",
         ),
         pytest.param("persons: {A: {salary: 123}}", nullcontext(), id="named-person"),

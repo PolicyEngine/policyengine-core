@@ -65,6 +65,50 @@ def assert_matches_fresh_inputs_before_and_after_replay(simulation, fresh, name)
         assert simulation.to_input_dataframe().equals(fresh.to_input_dataframe())
 
 
+@pytest.mark.parametrize("name", ["flow_m", "dispatched_flow_m"])
+@pytest.mark.parametrize(
+    "span", ["day:2024-03-01:10", "day:2024-03-10:10", "day:2024-03-01:32"]
+)
+def test_input_helpers_reject_partial_months(name, span):
+    simulation = build_simulation()
+
+    with pytest.raises(ValueError, match="whole months"):
+        simulation.set_input(name, span, [10, 20])
+
+    assert simulation.get_holder(name).get_input_periods() == []
+
+
+@pytest.mark.parametrize("name", ["flow_m", "dispatched_flow_m"])
+def test_input_helpers_accept_day_spans_covering_a_whole_month(name):
+    simulation = build_simulation()
+
+    simulation.set_input(name, "day:2024-03-01:31", [10, 20])
+
+    assert simulation.get_holder(name).get_input_periods() == [
+        periods.period("2024-03")
+    ]
+    assert_reads(simulation, name, {"2024-03": [10, 20]})
+
+
+@pytest.mark.parametrize("name", ["flow_y", "count_y"])
+def test_input_helpers_require_whole_years(name):
+    simulation = build_simulation()
+
+    with pytest.raises(ValueError, match="whole years"):
+        simulation.set_input(name, "month:2024-03:2", [10, 20])
+
+    assert simulation.get_holder(name).get_input_periods() == []
+
+    simulation.set_input(name, "month:2024-03:12", [10, 20])
+    simulation.set_input(name, "2025-03", [30, 40])
+
+    assert set(simulation.get_holder(name).get_input_periods()) == {
+        periods.period("year:2024-03"),
+        periods.period("year:2025-03"),
+    }
+    assert_reads(simulation, name, {"year:2024-03": [10, 20], "year:2025-03": [30, 40]})
+
+
 # Divided inputs
 
 

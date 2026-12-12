@@ -8,7 +8,7 @@ from policyengine_core import periods
 from policyengine_core.data_storage.store_history import _period_from_storage_key
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder
-from policyengine_core.periods import Period
+from policyengine_core.periods import Instant, Period
 
 log = logging.getLogger(__name__)
 
@@ -243,10 +243,26 @@ def _is_calculated_overlapping(
     return not _is_input(holder, stored_period, stored_branch_name, storage_name)
 
 
+def _validated_input_period_end(period: Period, unit: str) -> Instant:
+    """Check that the input aligns with the target unit and return its exclusive end."""
+    end = period.start.offset(period.size, period.unit)
+    # A single month can select a rolling year that starts in that month.
+    partial_year = (
+        unit == periods.YEAR
+        and period.start.month != end.month
+        and (period.unit, period.size) != (periods.MONTH, 1)
+    )
+    if period.start.day != 1 or end.day != 1 or partial_year:
+        raise ValueError(f"Period {period} cannot be split into whole {unit}s.")
+    return end
+
+
 def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLike):
     """This function can be declared as a ``set_input`` attribute of a variable.
 
-    In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be applied to all its subperiods.
+    The input span must cover whole periods of the variable's definition unit.
+    For yearly variables, a single month can select the rolling year starting
+    in that month. The value for the span is applied to its sub-periods.
 
     Only inputs count as already known. A sub-period whose value the
     simulation calculated (a formula result, or a default, carried-over or
@@ -268,9 +284,6 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     array = holder._to_array(array, validate_nan=True)
 
-    period_size = period.size
-    period_unit = period.unit
-
     if holder.variable.definition_period == periods.MONTH:
         cached_period_unit = periods.MONTH
     elif holder.variable.definition_period == periods.YEAR:
@@ -280,7 +293,7 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
             "set_input_dispatch_by_period can be used only for yearly or monthly variables."
         )
 
-    after_instant = period.start.offset(period_size, period_unit)
+    after_instant = _validated_input_period_end(period, cached_period_unit)
 
     # Store the input data, skipping the sub-periods that already have an input
     branch_name = get_input_branch(holder)
@@ -300,7 +313,9 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
 def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike):
     """This function can be declared as a ``set_input`` attribute of a variable.
 
-    In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be divided between its subperiods.
+    The input span must cover whole periods of the variable's definition unit.
+    For yearly variables, a single month can select the rolling year starting
+    in that month. The value for the span is divided between its sub-periods.
 
     Sub-periods that already have an input keep it, and what is left of the
     value is divided between the others. Only inputs count as already known.
@@ -316,8 +331,6 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     if not isinstance(array, numpy.ndarray):
         array = numpy.array(array)
     array = holder._to_array(array, validate_nan=True)
-    period_size = period.size
-    period_unit = period.unit
 
     if holder.variable.definition_period == periods.MONTH:
         cached_period_unit = periods.MONTH
@@ -328,7 +341,7 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
             "set_input_divide_by_period can be used only for yearly or monthly variables."
         )
 
-    after_instant = period.start.offset(period_size, period_unit)
+    after_instant = _validated_input_period_end(period, cached_period_unit)
 
     # Find the elementary periods to change, and the difference with the inputs already known.
     branch_name = get_input_branch(holder)

@@ -1,3 +1,4 @@
+import math
 import os
 import traceback
 import warnings
@@ -8,6 +9,9 @@ from policyengine_core import parameters, periods
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters import config
 from policyengine_core.warnings import ParameterKeyWarning
+from policyengine_core.warnings.parameter_bracket_warning import ParameterBracketWarning
+
+_BRACKET_VALUE_KEYS = ("amount", "rate", "average_rate")
 
 
 def contains_nan(vector):
@@ -93,6 +97,11 @@ def _validate_parameter(parameter, data, data_type=None, allowed_keys=None):
     if allowed_keys is not None and isinstance(data, dict):
         _warn_on_unknown_keys(parameter, data, allowed_keys)
 
+    if isinstance(data, dict) and isinstance(
+        parameter, parameters.ParameterScaleBracket
+    ):
+        _warn_on_incomplete_bracket(parameter, data)
+
 
 def _validate_uprating_rounding_metadata(parameter, metadata):
     if not isinstance(metadata, dict):
@@ -147,3 +156,38 @@ def _warn_on_unknown_keys(parameter, data, allowed_keys):
             ParameterKeyWarning,
             stacklevel=3,
         )
+
+
+def _is_infinite_threshold(threshold: object) -> bool:
+    """Recognize a threshold that equals positive infinity at every date."""
+    if not isinstance(threshold, dict):
+        return False
+    values = threshold.get("values", threshold)
+    if not isinstance(values, dict) or not values:
+        return False
+    return all(
+        isinstance(v, float) and math.isinf(v) and v > 0 for v in values.values()
+    )
+
+
+def _warn_on_incomplete_bracket(
+    bracket: "parameters.ParameterScaleBracket", data: dict
+) -> None:
+    """Warn once if the scale cannot use this bracket at any date."""
+    missing = []
+    if "threshold" not in data:
+        missing.append("a threshold")
+    if not any(key in data for key in _BRACKET_VALUE_KEYS):
+        if _is_infinite_threshold(data.get("threshold")):
+            return
+        missing.append("an amount, rate or average_rate")
+    if not missing:
+        return
+
+    location = f" in '{bracket.file_path}'" if bracket.file_path is not None else ""
+    warnings.warn(
+        f"The scale skips bracket '{bracket.name}'{location} because it lacks "
+        f"{' and '.join(missing)}.",
+        ParameterBracketWarning,
+        stacklevel=3,
+    )

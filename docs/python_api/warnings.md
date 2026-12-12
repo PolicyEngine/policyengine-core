@@ -28,3 +28,12 @@ The `policyengine_core.warnings` module contains specific definitions for indivi
     :inherited-members:
     :show-inheritance:
 ```
+
+## ParameterBracketWarning
+
+```{eval-rst}
+.. autoclass:: policyengine_core.warnings.parameter_bracket_warning.ParameterBracketWarning
+    :members:
+    :inherited-members:
+    :show-inheritance:
+```

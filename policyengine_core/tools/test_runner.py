@@ -368,9 +368,13 @@ class YamlItem(pytest.Item):
             return None
 
         message = f"{variable_name}@{period}: "
-        actual_value = np.atleast_1d(self.simulation.calculate(variable_name, period))
+        simulation = self.simulation
+        if simulation is None:
+            detail = f"{message}cannot check a result before building the simulation"
+            raise RuntimeError(detail)
+        actual_value = np.atleast_1d(simulation.calculate(variable_name, period))
         _assert_nonempty_result(actual_value, message)
-        population = self.simulation.get_variable_population(variable_name)
+        population = simulation.get_variable_population(variable_name)
         variable = population.get_holder(variable_name).variable
         # The default array gives the shape of each entity's value.
         expected_shape = (population.count, *variable.default_array(0).shape[1:])

@@ -347,14 +347,25 @@ def test_flat_trace_calc_time(tracer_calc_time):
 
 
 def test_generate_performance_tables(tracer_calc_time, tmpdir):
-    tracer_calc_time.generate_performance_tables(tmpdir)
+    _record_calculation(tracer_calc_time, "a", 2019, 0, 30, "higher_earnings")
+    tracer_calc_time.generate_performance_tables(str(tmpdir))
 
     with open(os.path.join(tmpdir, "performance_table.csv")) as csv_file:
-        per_calculation_rows = list(csv.DictReader(csv_file))
-    assert len(per_calculation_rows) == 4
-    a_2019_row = next(
-        row for row in per_calculation_rows if row["name"] == "a<2019, (default)>"
-    )
+        per_calculation_reader = csv.DictReader(csv_file)
+        per_calculation_rows = list(per_calculation_reader)
+    assert per_calculation_reader.fieldnames == [
+        "name",
+        "calculation_time",
+        "formula_time",
+    ]
+    assert [row["name"] for row in per_calculation_rows] == [
+        "a<2019, (default)>",
+        "b<2019, (default)>",
+        "c<2019, (default)>",
+        "a<2018, (default)>",
+        "a<2019, (higher_earnings)>",
+    ]
+    a_2019_row = per_calculation_rows[0]
     assert float(a_2019_row["calculation_time"]) == 1000
     assert float(a_2019_row["formula_time"]) == 190
 
@@ -372,6 +383,7 @@ def test_generate_performance_tables(tracer_calc_time, tmpdir):
     ]
     assert [(row["name"], row["branch"]) for row in aggregated_rows] == [
         ("a", "default"),
+        ("a", "higher_earnings"),
         ("b", "default"),
         ("c", "default"),
     ]
@@ -379,6 +391,24 @@ def test_generate_performance_tables(tracer_calc_time, tmpdir):
     assert int(a_row["calculation_count"]) == 2
     assert float(a_row["calculation_time"]) == 1000 + 200
     assert float(a_row["formula_time"]) == 190 + 200
+    assert int(aggregated_rows[1]["calculation_count"]) == 1
+    assert float(aggregated_rows[1]["calculation_time"]) == 30
+
+
+def test_empty_performance_tables_replace_previous_rows(tracer_calc_time, tmp_path):
+    tracer_calc_time.generate_performance_tables(str(tmp_path))
+    FullTracer().generate_performance_tables(str(tmp_path))
+
+    assert (tmp_path / "performance_table.csv").read_text().splitlines() == [
+        "name,calculation_time,formula_time"
+    ]
+    aggregate_header = (
+        "name,branch,calculation_count,calculation_time,formula_time,"
+        "avg_calculation_time,avg_formula_time"
+    )
+    assert (tmp_path / "aggregated_performance_table.csv").read_text().splitlines() == [
+        aggregate_header
+    ]
 
 
 def test_aggregate_calculation_times_adds_up_each_variable(tracer_calc_time):

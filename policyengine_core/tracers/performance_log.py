@@ -39,6 +39,7 @@ class PerformanceLog:
         ``aggregated_performance_table.csv`` has one row per variable and
         branch, in separate ``name`` and ``branch`` columns, with the counts
         and totals ``aggregate_calculation_times`` describes.
+        Both files contain their headers even if no calculations were traced.
         """
         flat_trace = self._full_tracer.get_flat_trace()
 
@@ -54,6 +55,7 @@ class PerformanceLog:
         self._write_csv(
             os.path.join(dir_path, "performance_table.csv"),
             csv_rows,
+            fieldnames=["name", "calculation_time", "formula_time"],
         )
 
         aggregated_times = self.aggregate_calculation_times(flat_trace)
@@ -65,6 +67,15 @@ class PerformanceLog:
         self._write_csv(
             os.path.join(dir_path, "aggregated_performance_table.csv"),
             aggregated_csv_rows,
+            fieldnames=[
+                "name",
+                "branch",
+                "calculation_count",
+                "calculation_time",
+                "formula_time",
+                "avg_calculation_time",
+                "avg_formula_time",
+            ],
         )
 
     def aggregate_calculation_times(
@@ -183,12 +194,8 @@ class PerformanceLog:
             "children": children,
         }
 
-    def _write_csv(self, path: str, rows: list[dict]) -> None:
-        fieldnames = list(rows[0].keys())
-
-        with open(path, "w") as csv_file:
+    def _write_csv(self, path: str, rows: list[dict], fieldnames: list[str]) -> None:
+        with open(path, "w", encoding="utf-8", newline="") as csv_file:
             writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
             writer.writeheader()
-
-            for row in rows:
-                writer.writerow(row)
+            writer.writerows(rows)

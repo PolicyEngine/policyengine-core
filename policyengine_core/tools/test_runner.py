@@ -9,6 +9,7 @@ from typing import Dict, List
 
 import pytest
 
+from policyengine_core.entities import Entity
 from policyengine_core.enums import EnumArray
 from policyengine_core.errors import (
     SituationParsingError,
@@ -169,6 +170,10 @@ class YamlFile(pytest.File):
         )
 
 
+class _VariableOwnershipError(ValueError):
+    """An entity-scoped YAML assertion uses a variable owned by another entity."""
+
+
 class YamlItem(pytest.Item):
     """Terminal nodes of the test collection tree."""
 
@@ -314,27 +319,49 @@ class YamlItem(pytest.Item):
         for key, expected_value in output.items():
             if self.tax_benefit_system.get_variable(key):  # If key is a variable
                 self.check_variable(key, expected_value, self.test.get("period"))
-            elif self.simulation.populations.get(key):  # If key is an entity singular
+            elif (population := self.simulation.populations.get(key)) is not None:
                 for variable_name, value in expected_value.items():
-                    self.check_variable(variable_name, value, self.test.get("period"))
+                    self.check_variable(
+                        variable_name,
+                        value,
+                        self.test.get("period"),
+                        scope=(population.entity, f"output.{key}"),
+                    )
             else:
                 population = self.simulation.get_population(plural=key)
                 if population is not None:  # If key is an entity plural
                     for instance_id, instance_values in expected_value.items():
                         for variable_name, value in instance_values.items():
                             entity_index = population.get_index(instance_id)
+                            assertion_path = f"output.{key}.{instance_id}"
                             self.check_variable(
                                 variable_name,
                                 value,
                                 self.test.get("period"),
                                 entity_index,
+                                scope=(population.entity, assertion_path),
                             )
                 else:
                     raise VariableNotFoundError(key, self.tax_benefit_system)
 
-    def check_variable(self, variable_name, expected_value, period, entity_index=None):
+    def check_variable(
+        self,
+        variable_name,
+        expected_value,
+        period,
+        entity_index=None,
+        *,
+        scope: tuple[Entity, str] | None = None,
+    ):
         if self.should_ignore_variable(variable_name):
             return None
+        if scope is not None:
+            entity, assertion_path = scope
+            try:
+                entity.check_variable_defined_for_entity(variable_name)
+            except ValueError as error:
+                message = f"{assertion_path}.{variable_name}: {error}"
+                raise _VariableOwnershipError(message) from error
         if isinstance(expected_value, dict):
             for (
                 requested_period,
@@ -375,7 +402,12 @@ class YamlItem(pytest.Item):
     def repr_failure(self, excinfo):
         if not isinstance(
             excinfo.value,
-            (AssertionError, VariableNotFoundError, SituationParsingError),
+            (
+                AssertionError,
+                VariableNotFoundError,
+                SituationParsingError,
+                _VariableOwnershipError,
+            ),
         ):
             return super().repr_failure(excinfo)
 

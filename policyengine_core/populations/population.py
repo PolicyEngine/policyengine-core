@@ -357,33 +357,24 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         positions = entity.members_position
         biggest_entity_size = numpy.max(positions) + 1 if len(positions) else 0
-        filtered_criteria = numpy.where(condition, criteria, numpy.inf)
         ids = entity.members_entity_id
 
-        # Matrix: the value in line i and column j is the value of criteria for the jth person of the ith entity
-        # (``reshape`` keeps it two-dimensional when there are no persons)
-        matrix = (
-            numpy.asarray(
-                [
-                    entity.value_nth_person(k, filtered_criteria, default=numpy.inf)
-                    for k in range(biggest_entity_size)
-                ]
-            )
-            .reshape(biggest_entity_size, entity.count)
-            .transpose()
+        criteria, included = numpy.broadcast_arrays(
+            criteria, numpy.asarray(condition, dtype=bool)
         )
+        if len(positions):
+            entity.members.check_array_compatible_with_entity(criteria)
 
-        # We double-argsort all lines of the matrix.
-        # Double-argsorting gets the rank of each value once sorted
-        # For instance, if x = [3,1,6,4,0], y =  numpy.argsort(x) is [4, 1, 0, 3, 2] (because the value with index 4 is the smallest one, the value with index 1 the second smallest, etc.) and z =  numpy.argsort(y) is [2, 1, 4, 3, 0], the rank of each value.
+        criteria_by_group = numpy.zeros(
+            (entity.count, biggest_entity_size), dtype=criteria.dtype
+        )
+        excluded = numpy.ones(criteria_by_group.shape, dtype=bool)
+        criteria_by_group[ids, positions] = numpy.where(
+            included, criteria, numpy.zeros((), dtype=criteria.dtype)
+        )
+        excluded[ids, positions] = ~included
 
-        # because of the infinities the first sort creates positional indices
-        # The second argsort converts these positions to ranks, thus fixes the broken sort issue
-        first_argsort = numpy.argsort(matrix, axis=1, kind="stable")
-        sorted_matrix = numpy.argsort(first_argsort, axis=1, kind="stable")
-
-        # Build the result vector by taking for each person the value in the right line (corresponding to its household id) and the right column (corresponding to its position)
-        result = sorted_matrix[ids, positions]
-
-        # Return -1 for the persons who don't respect the condition
-        return numpy.where(condition, result, -1)
+        # Sort excluded members and empty slots last, preserving member order on ties.
+        order = numpy.lexsort((criteria_by_group, excluded), axis=1)
+        ranks = numpy.argsort(order, axis=1)
+        return numpy.where(included, ranks[ids, positions], -1)

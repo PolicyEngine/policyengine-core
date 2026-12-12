@@ -1,6 +1,9 @@
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+import pytest
+
 from policyengine_core import tools
 from policyengine_core.country_template import entities, situation_examples
 from policyengine_core.simulations import SimulationBuilder
@@ -365,6 +368,34 @@ def test_rank(tax_benefit_system):
         condition=person.has_role(entities.Household.CHILD),
     )
     tools.assert_near(rank_in_siblings, [-1, -1, 1, 0, -1, 0])
+
+
+@pytest.mark.parametrize(
+    "criteria, condition, expected",
+    [
+        pytest.param([0.0, np.inf], [False, True], [-1, 0], id="infinity"),
+        pytest.param(
+            np.array([2**53 + 1, 2**53, 0], dtype=np.int64),
+            [True, True, False],
+            [1, 0, -1],
+            id="wide-integers",
+        ),
+        pytest.param([0.0, np.nan], [False, True], [-1, 0], id="nan"),
+    ],
+)
+def test_rank_eligible_members(tax_benefit_system, criteria, condition, expected):
+    ids = [str(index) for index in range(len(criteria))]
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": dict.fromkeys(ids, {}),
+            "households": {"h": {"children": ids}},
+        },
+    )
+
+    rank = simulation.persons.get_rank(simulation.household, criteria, condition)
+
+    assert rank.tolist() == expected
 
 
 def test_partner(tax_benefit_system):

@@ -3,6 +3,7 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from policyengine_core import commons
+from policyengine_core.commons.formulas import amount_between
 
 
 def test_apply_thresholds_when_several_inputs():
@@ -80,3 +81,21 @@ def test_concat_tuple_inputs():
 
     with pytest.raises(TypeError, match="Second argument must not be a tuple."):
         commons.concat(numpy.array(["a", "b"]), ("c", "d"))
+
+
+@pytest.mark.parametrize(
+    ("lower", "upper"),
+    [
+        pytest.param(1, 0, id="scalar"),
+        pytest.param(numpy.array([0, 2]), numpy.array([1, 1]), id="array"),
+    ],
+)
+def test_amount_between_rejects_reversed_thresholds(lower, upper):
+    with pytest.raises(ValueError, match="lower threshold"):
+        amount_between(numpy.array([0.0]), lower, upper)
+
+
+def test_amount_between_with_ordered_thresholds():
+    amounts = numpy.array([-1.0, 0.5, 2.0])
+
+    assert_array_equal(amount_between(amounts, 0, 1), [0.0, 0.5, 1.0])

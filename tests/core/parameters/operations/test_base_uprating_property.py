@@ -48,19 +48,18 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-import copy  # noqa: E402
-import math  # noqa: E402
-import sys  # noqa: E402
-from dataclasses import dataclass, replace  # noqa: E402
-from decimal import Inexact, localcontext  # noqa: E402
-from fractions import Fraction  # noqa: E402
-from typing import Optional  # noqa: E402
+import copy
+import math
+import sys
+from dataclasses import dataclass, replace
+from decimal import Inexact, localcontext
+from fractions import Fraction
 
-from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.parameters import ParameterNode, uprate_parameters  # noqa: E402
-from tests.fixtures.chained_uprating_reference import (  # noqa: E402
+from policyengine_core.parameters import ParameterNode, uprate_parameters
+from tests.fixtures.chained_uprating_reference import (
     reference_uprate_parameters,
 )
 
@@ -131,7 +130,7 @@ class BaseModeCase:
             meta["rounding"] = self.rounding
         return meta
 
-    def uprate(self, values: Optional[dict] = None, index: Optional[dict] = None):
+    def uprate(self, values: dict | None = None, index: dict | None = None):
         root = ParameterNode(
             data={
                 "amount": {
@@ -153,7 +152,7 @@ class BaseModeCase:
 
 
 @st.composite
-def base_mode_cases(draw, rounded: Optional[bool] = None) -> BaseModeCase:
+def base_mode_cases(draw, rounded: bool | None = None) -> BaseModeCase:
     first_year = draw(st.integers(1995, 2010))
     last_year = draw(st.integers(first_year + 1, 2040))
     index = draw(index_paths(first_year, last_year))
@@ -815,7 +814,8 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
 )
 def test_chained_mode_keeps_its_float_rounding(case, expected):
     """Chained mode rounds the float product, so float error and half-to-even
-    stay as they were; only base mode rounds exact decimals."""
+    stay as they were; only base mode rounds exact decimals.
+    """
     root = uprate_parameters(ParameterNode(data=copy.deepcopy(case.data)))
     assert root.amount("2021-01-01") == expected
 

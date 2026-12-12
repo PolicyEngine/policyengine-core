@@ -1,6 +1,3 @@
-# -*- coding: utf-8 -*-
-
-
 import pytest
 
 from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, period

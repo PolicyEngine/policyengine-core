@@ -24,7 +24,8 @@ that refers to it. Every later ``_Figures`` that refers to it adds it to its
 """
 
 import sys
-from typing import Any, Collection, Dict, Iterable, List, Optional, Set
+from collections.abc import Collection, Iterable
+from typing import Any, Dict, List, Optional, Set
 
 import numpy
 
@@ -38,7 +39,7 @@ class _Figures:
     several times (one array stored for several periods, say) is added once.
     """
 
-    __slots__ = ("nb_bytes", "shared_nb_bytes", "reports_shared", "_blocks")
+    __slots__ = ("_blocks", "nb_bytes", "reports_shared", "shared_nb_bytes")
 
     def __init__(self, reports_shared: bool = True) -> None:
         self.nb_bytes = 0
@@ -48,7 +49,7 @@ class _Figures:
         # again: they were all counted with it.
         self.reports_shared = reports_shared
         # The ``id`` of each block already added to these figures.
-        self._blocks: Set[int] = set()
+        self._blocks: set[int] = set()
 
 
 # What ``_ByteCounter._count_block`` returns: the block was counted for the
@@ -63,7 +64,7 @@ class _ByteCounter:
     def __init__(self) -> None:
         # Each block counted so far, by its ``id``. Holding the block keeps
         # any other object from taking the same ``id`` during the call.
-        self._counted: Dict[int, Any] = {}
+        self._counted: dict[int, Any] = {}
 
     def count(self, value: Any, figures: _Figures) -> None:
         """Add the memory ``value`` keeps in use to ``figures``."""
@@ -79,7 +80,8 @@ class _ByteCounter:
 
     def count_new(self, values: Iterable[Any]) -> int:
         """Count ``values``, and return the bytes no block counted before
-        holds. Blocks counted before add nothing."""
+        holds. Blocks counted before add nothing.
+        """
         figures = _Figures(reports_shared=False)
         for value in values:
             self.count(value, figures)
@@ -110,9 +112,7 @@ class _ByteCounter:
         for element in owner.ravel().tolist():
             self._count_block(element, sys.getsizeof(element), figures)
 
-    def _count_block(
-        self, block: Any, nb_bytes: int, figures: _Figures
-    ) -> Optional[str]:
+    def _count_block(self, block: Any, nb_bytes: int, figures: _Figures) -> str | None:
         """Add ``block`` to ``figures`` unless they have it already.
 
         Returns ``None`` if they had it, ``_NEW`` if it is counted for the
@@ -132,11 +132,12 @@ class _ByteCounter:
 
 
 def _fast_cache_arrays(
-    simulation: Any, variable_names: Optional[Collection[str]] = None
-) -> Dict[str, List[Any]]:
+    simulation: Any, variable_names: Collection[str] | None = None
+) -> dict[str, list[Any]]:
     """The arrays ``simulation``'s fast cache holds, by variable name: for
-    the names in ``variable_names``, or for every variable."""
-    by_variable: Dict[str, List[Any]] = {}
+    the names in ``variable_names``, or for every variable.
+    """
+    by_variable: dict[str, list[Any]] = {}
     fast_cache = getattr(simulation, "_fast_cache", None) or {}
     for key, array in fast_cache.items():
         variable_name = key[0]

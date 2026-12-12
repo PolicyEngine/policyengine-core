@@ -17,11 +17,11 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core import periods  # noqa: E402
-from tests.fixtures.carry_over import (  # noqa: E402
+from policyengine_core import periods
+from tests.fixtures.carry_over import (
     COUNT,
     alone,
     build_system,
@@ -56,7 +56,7 @@ VALUES = {
     "carried_count": st.integers(min_value=-100, max_value=100),
     "eligible": st.booleans(),
 }
-INPUT_PERIODS = {variable: YEARS for variable in YEAR_VARIABLES}
+INPUT_PERIODS = dict.fromkeys(YEAR_VARIABLES, YEARS)
 INPUT_PERIODS["carried_monthly"] = MONTHS
 # Variables with no set_input helper store inputs at any period.
 INPUT_PERIODS["year_input_without_helper"] = YEARS + MONTHS + MULTI_YEAR
@@ -275,7 +275,8 @@ def _period(unit, start, size):
 def _numpy_day_after(period):
     """The day after the period's last day, on numpy's calendar, which runs
     past year 9999: an implementation that shares nothing with
-    ``_end_order`` or ``Period.stop``."""
+    ``_end_order`` or ``Period.stop``.
+    """
     unit, (year, month, day), size = period
     if unit == periods.DAY:
         return np.datetime64(f"{year:04d}-{month:02d}-{day:02d}") + np.timedelta64(
@@ -294,7 +295,8 @@ def _numpy_day_after(period):
 @example(unit=periods.MONTH, start=date(9999, 2, 1), size=24)
 def test_end_order_is_the_day_after_the_last_day(unit, start, size):
     """Against two other implementations: ``Period.stop`` where it has a
-    value, and numpy's calendar everywhere."""
+    value, and numpy's calendar everywhere.
+    """
     period = _period(unit, start, size)
     day_one = np.datetime64("0001-01-01")
     expected = int((_numpy_day_after(period) - day_one) / np.timedelta64(1, "D")) + 1

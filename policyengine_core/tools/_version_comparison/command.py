@@ -196,7 +196,8 @@ def _estimated_seconds(job: dict) -> float:
 
 def _job_groups(jobs: list, workers: int) -> list:
     """Share the jobs between at most ``workers`` processes: longest first,
-    each to the process with the least estimated time so far."""
+    each to the process with the least estimated time so far.
+    """
     count = max(1, min(workers, len(jobs)))
     groups = [[] for _ in range(count)]
     loads = [0.0] * count
@@ -305,7 +306,8 @@ def _household_groups(names: list, count: int) -> list:
 
 def _record_jobs(parts, reform_names, household_names, workers) -> list:
     """The record stage's jobs. Each reform's households are split into
-    jobs the workers share."""
+    jobs the workers share.
+    """
     jobs = []
     if "systems" in parts:
         jobs.append({"id": "systems", "kind": "systems"})
@@ -422,7 +424,8 @@ def _run_tests_part(
     arguments, base, comparison, pythons, output, run_side, timings
 ) -> dict:
     """List the baseline's YAML test cases that check a variable whose values
-    differ, run them on both sides and add their differences."""
+    differ, run them on both sides and add their differences.
+    """
     summary = {"variables": [], "tests_root": None, "listed": 0, "run": 0, "cases": []}
     changed = sorted(comparison.changed_variables)
     summary["variables"] = changed
@@ -517,7 +520,8 @@ def _prepare_output(output: Path) -> None:
 
     A folder without this command's marker is used only if it holds nothing
     with a name the command writes, so another program's files are never
-    deleted. An output path that cannot be used is a UsageError."""
+    deleted. An output path that cannot be used is a UsageError.
+    """
     marker = output / OUTPUT_MARKER
     try:
         if output.exists() and not marker.exists():

@@ -35,6 +35,7 @@ from tests.fixtures.set_input_helper_order import (
     Status,
     build_simulation,
     build_system,
+    flag_m,
     read,
 )
 
@@ -107,6 +108,42 @@ def test_divided_input_keeps_month_inputs():
         "flow_m",
         {"2013-01": [300, 600], **dict.fromkeys(MONTHS_2013[1:], rest)},
     )
+
+
+def test_divided_boolean_input_requires_equal_representable_shares():
+    class DividedFlag(flag_m):
+        set_input = set_input_divide_by_period
+
+    system = build_system()
+    system.add_variable(DividedFlag)
+    name = DividedFlag.__name__
+    january = MONTHS_2013[0]
+    simulation = build_simulation(system)
+    simulation.set_input(name, january, [True, False])
+
+    simulation.set_input(name, "2013", [True, False])
+    assert_reads(
+        simulation,
+        name,
+        {january: [True, False], **dict.fromkeys(MONTHS_2013[1:], (False, False))},
+    )
+    simulation.set_input(name, "2013", [True, False])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input(name, "2013", [False, False])
+
+    for january_input in (None, [False, False]):
+        simulation = build_simulation(system)
+        if january_input is not None:
+            simulation.set_input(name, january, january_input)
+        holder = simulation.get_holder(name)
+        old_periods = holder.get_input_periods()
+        with pytest.raises(ValueError, match="equal representable"):
+            simulation.set_input(name, "2013", [True, False])
+        assert holder.get_input_periods() == old_periods
+
+    simulation = build_simulation(system)
+    simulation.set_input(name, "2013", [False, False])
+    assert_reads(simulation, name, dict.fromkeys(MONTHS_2013, (False, False)))
 
 
 def test_divided_input_keeps_month_inputs_and_replaces_calculated_months():

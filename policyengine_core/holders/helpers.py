@@ -309,6 +309,9 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     input like a sub-period with no value, so the result does not depend on
     what was calculated before the input was set.
 
+    For boolean variables, the input specifies a count of true sub-periods
+    (zero or one). An unrepresentable equal allocation raises ``ValueError``.
+
     To read more about ``set_input`` attributes, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
@@ -332,7 +335,10 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
 
     # Find the elementary periods to change, and the difference with the inputs already known.
     branch_name = get_input_branch(holder)
-    remaining_array = array.copy()
+    is_boolean = holder.variable.value_type is bool
+    remaining_array = (
+        numpy.array(array, dtype=numpy.int64) if is_boolean else array.copy()
+    )
     sub_period = period.start.period(cached_period_unit)
     sub_periods_to_set = []
     while sub_period.start < after_instant:
@@ -345,7 +351,16 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
 
     # Store the input data
     if sub_periods_to_set:
-        divided_array = remaining_array / len(sub_periods_to_set)
+        sub_period_count = len(sub_periods_to_set)
+        if is_boolean and numpy.any(
+            (remaining_array != 0) & (remaining_array != sub_period_count)
+        ):
+            message = (
+                f"Cannot divide input for {holder.variable.name} at {period} "
+                "into equal representable boolean shares."
+            )
+            raise ValueError(message)
+        divided_array = remaining_array / sub_period_count
         for sub_period in sub_periods_to_set:
             _store_input(holder, sub_period, divided_array, branch_name)
     elif not (remaining_array == 0).all():

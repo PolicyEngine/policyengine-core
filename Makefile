@@ -15,8 +15,8 @@ install:
 test-country-template:
 	policyengine-core test policyengine_core/country_template/tests -c policyengine_core.country_template
 
-mypy:
-	mypy --config-file mypy.ini policyengine_core tests
+pyright:
+	python -m scripts.rules pyright --sync
 
 test: test-country-template
 	coverage run -a --branch -m pytest tests --disable-pytest-warnings --reruns 2 --reruns-delay 5

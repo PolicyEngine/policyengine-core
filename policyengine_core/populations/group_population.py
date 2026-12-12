@@ -299,6 +299,11 @@ class GroupPopulation(Population):
         If such a person does not exist, return ``default`` instead
 
         The result is a vector which dimension is the number of entities
+
+        Raises:
+            ValueError: If the role's declared maximum differs from one or is
+                unspecified.
+
         """
         self.entity.check_role_validity(role)
         if role.max != 1:

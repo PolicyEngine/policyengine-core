@@ -19,6 +19,7 @@ from policyengine_core.populations import config
 from policyengine_core.projectors import Projector
 
 if TYPE_CHECKING:
+    from policyengine_core.populations.group_population import GroupPopulation
     from policyengine_core.simulations import Simulation
 
 
@@ -313,8 +314,13 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
     @projectors.projectable
     def value_from_partner(
-        self, array: ArrayLike, entity: Entity, role: Role
+        self, array: ArrayLike, entity: "GroupPopulation | Projector", role: Role
     ) -> ArrayLike:
+        """Return each person's partner value, or zero when they have no partner.
+
+        Pass a group population or its person-facing projector, such as
+        ``person.household``. The partner role must have exactly two subroles.
+        """
         self.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
 
@@ -322,6 +328,9 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             raise Exception(
                 "Projection to partner is only implemented for roles having exactly two subroles."
             )
+
+        if isinstance(entity, Population):
+            entity = projectors.EntityToPersonProjector(entity)
 
         [subrole_1, subrole_2] = role.subroles
         value_subrole_1 = entity.value_from_person(array, subrole_1)

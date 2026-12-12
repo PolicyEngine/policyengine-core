@@ -1,6 +1,9 @@
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+import pytest
+
 from policyengine_core import tools
 from policyengine_core.country_template import entities, situation_examples
 from policyengine_core.simulations import SimulationBuilder
@@ -382,6 +385,43 @@ def test_partner(tax_benefit_system):
     salary_second_parent = persons.value_from_partner(salary, persons.household, PARENT)
 
     tools.assert_near(salary_second_parent, [1500, 1000, 0, 0, 0, 0])
+
+
+@pytest.mark.parametrize(
+    ("person_ids", "households", "values", "expected"),
+    [
+        pytest.param(
+            ["p", "q"],
+            {"empty": {}, "couple": {"parents": ["p", "q"]}},
+            [10, 30],
+            [30, 10],
+            id="empty-household-first",
+        ),
+        pytest.param(
+            ["p", "c", "q"],
+            {"couple": {"parents": ["p", "q"]}, "single": {"children": ["c"]}},
+            [10, 20, 30],
+            [30, 0, 10],
+            id="more-people-than-households",
+        ),
+    ],
+)
+def test_partner_group_projection(
+    tax_benefit_system, person_ids, households, values, expected
+):
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": {person_id: {} for person_id in person_ids},
+            "households": households,
+        },
+    )
+    persons = simulation.persons
+    values = np.array(values)
+
+    for group in (persons.household, simulation.household):
+        result = persons.value_from_partner(values, group, PARENT).tolist()
+        assert result == expected, type(group).__name__
 
 
 def test_value_from_first_person(tax_benefit_system):

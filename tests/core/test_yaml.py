@@ -128,3 +128,37 @@ def test_shell_script_with_extension():
     ]
     with open(os.devnull, "wb") as devnull:
         subprocess.check_call(command, stdout=devnull, stderr=devnull)
+
+
+@pytest.mark.parametrize(
+    ("flags", "expected_exit"),
+    [
+        pytest.param([], EXIT_TESTSFAILED, id="unfiltered"),
+        pytest.param(["--ignore-variables", "salary"], EXIT_OK, id="ignore-salary"),
+        pytest.param(["--only-variables", "age"], EXIT_OK, id="only-age"),
+        pytest.param(["--ignore-variables", "age"], EXIT_TESTSFAILED, id="keep-salary"),
+        pytest.param(
+            ["--only-variables", "salary"], EXIT_TESTSFAILED, id="only-salary"
+        ),
+    ],
+)
+def test_cli_variable_filters(tmp_path, flags, expected_exit):
+    yaml_path = tmp_path / "filters.yaml"
+    yaml_path.write_text(
+        "period: 2017-01\n"
+        "input: {salary: 12, age: 40}\n"
+        "output: {salary: 13, age: 40}\n",
+        encoding="utf-8",
+    )
+    command = [
+        "policyengine-core",
+        "test",
+        str(yaml_path),
+        "-c",
+        "policyengine_core.country_template",
+        *flags,
+    ]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert result.returncode == expected_exit, result.stdout + result.stderr
+    if expected_exit == EXIT_TESTSFAILED:
+        assert "salary@2017-01" in result.stdout

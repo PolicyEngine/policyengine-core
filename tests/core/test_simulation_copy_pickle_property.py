@@ -73,7 +73,8 @@ def test_copy_calculates_like_a_fresh_simulation_and_stays_independent(
 ):
     """For any situation and warm cache, a copy matches a freshly built
     simulation on every variable, and writing to the copy leaves the original
-    unchanged."""
+    unchanged.
+    """
     salaries, households, occupancy, warmed, branch_salary = situation
     tax_benefit_system = CountryTaxBenefitSystem()
     original = build_simulation(tax_benefit_system, salaries, households, occupancy)

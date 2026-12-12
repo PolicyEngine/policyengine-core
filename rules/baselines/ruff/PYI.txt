@@ -1,0 +1,8 @@
+# Ruff's flake8-pyi findings (PYI) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/enums/enum_array.py: PYI034
+policyengine_core/parameters/parameter_node_at_instant.py: PYI045
+policyengine_core/simulations/simulation.py: PYI034

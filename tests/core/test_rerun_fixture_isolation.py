@@ -21,7 +21,7 @@ import os
 import subprocess
 import sys
 import textwrap
-import xml.etree.ElementTree as ElementTree
+from xml.etree import ElementTree
 
 import pytest
 

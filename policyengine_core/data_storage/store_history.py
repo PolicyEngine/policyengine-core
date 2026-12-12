@@ -13,12 +13,19 @@ can depend on the input it replaces: see
 
 import itertools
 import weakref
+from collections.abc import Callable
 from typing import Dict, List, Optional, Tuple
 
 from policyengine_core import periods
 from policyengine_core.periods import Period
 
 _sequence = itertools.count(1)
+
+
+# Set while ``Simulation.record_dependencies`` runs: told of each derived and
+# unknown-sources record noted (not those ``merge`` takes in), with its kind
+# and variable (see ``tracers.dependency_recorder``).
+_mark_listener: Callable[[str, str | None], None] | None = None
 
 
 def next_sequence_number() -> int:
@@ -87,20 +94,20 @@ class StoreHistory:
     """
 
     def __init__(self):
-        self._first_stored: Dict[str, Dict[Period, int]] = {}
-        self._first_derived: Dict[str, int] = {}
+        self._first_stored: dict[str, dict[Period, int]] = {}
+        self._first_derived: dict[str, int] = {}
         # Values numbered from here on may have been calculated from anything.
-        self._unknown_sources_since: Optional[int] = None
+        self._unknown_sources_since: int | None = None
         # Every change to the records since this history was created or last
         # pruned, in order, so a merge takes in only what changed since it
         # last read this history (``period`` is None for a derived record,
         # and ``variable_name`` too for an unknown-sources record).
-        self._journal: List[Tuple[Optional[str], Optional[Period], int]] = []
+        self._journal: list[tuple[str | None, Period | None, int]] = []
         self._generation = 0  # changes when a prune empties the journal
         # For each history merged into this one, the generation and journal
         # length read last. Keyed weakly: an entry goes with the history it
         # describes (a formula's temporary branch, say).
-        self._merged: "weakref.WeakKeyDictionary[StoreHistory, Tuple[int, int]]" = (
+        self._merged: weakref.WeakKeyDictionary[StoreHistory, tuple[int, int]] = (
             weakref.WeakKeyDictionary()
         )
 
@@ -145,6 +152,12 @@ class StoreHistory:
             self._journal.append((variable_name, period, sequence_number))
 
     def record_derived(self, variable_name: str, sequence_number: int):
+        listener = _mark_listener
+        if listener is not None:
+            listener("derived", variable_name)
+        self._take_derived(variable_name, sequence_number)
+
+    def _take_derived(self, variable_name: str, sequence_number: int):
         recorded = self._first_derived.get(variable_name)
         if recorded is None or sequence_number < recorded:
             self._first_derived[variable_name] = sequence_number
@@ -152,6 +165,12 @@ class StoreHistory:
 
     def record_unknown_sources(self, sequence_number: int):
         """Values numbered ``sequence_number`` or later may depend on any input."""
+        listener = _mark_listener
+        if listener is not None:
+            listener("unknown_sources", None)
+        self._take_unknown_sources(sequence_number)
+
+    def _take_unknown_sources(self, sequence_number: int):
         recorded = self._unknown_sources_since
         if recorded is None or sequence_number < recorded:
             self._unknown_sources_since = sequence_number
@@ -180,15 +199,16 @@ class StoreHistory:
             if unknown_sources_since is not None:
                 changes.append((None, None, unknown_sources_since))
         for variable_name, period, sequence_number in changes:
+            # Taken in, not noted anew: a dependency recorder is not told.
             if variable_name is None:
-                self.record_unknown_sources(sequence_number)
+                self._take_unknown_sources(sequence_number)
             elif period is None:
-                self.record_derived(variable_name, sequence_number)
+                self._take_derived(variable_name, sequence_number)
             else:
                 self.record_store(variable_name, period, sequence_number)
         self._merged[other] = (generation, end)
 
-    def prune(self, since: Optional[int] = None) -> None:
+    def prune(self, since: int | None = None) -> None:
         """Forget the records numbered ``since`` or later (all, without ``since``).
 
         Called after the simulation drops every value it holds, other than
@@ -222,7 +242,7 @@ class StoreHistory:
         # Merging a history again must restore what was forgotten here.
         self._merged = weakref.WeakKeyDictionary()
 
-    def earliest_dependency(self, variable_name: str, period: Period) -> Optional[int]:
+    def earliest_dependency(self, variable_name: str, period: Period) -> int | None:
         """The first sequence number from which a value may depend on ``variable_name`` at ``period``.
 
         This is the earliest recorded store of the variable for any period

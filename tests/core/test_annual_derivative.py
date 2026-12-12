@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from policyengine_core import periods
@@ -119,6 +120,107 @@ def test_annual_derivative_distributes_delta_across_date_eligible_months(
     assert december_result.tolist() == [0]
 
 
+@pytest.mark.parametrize(
+    ("carry_over", "original_input", "child_input", "expected_gap"),
+    [
+        (True, None, None, 0),
+        (False, None, None, 0),
+        (True, 3, None, 0),
+        (True, 3, 7, 4),
+        (True, 3, 1, -2),
+    ],
+    ids=["carry-over", "no-carry-over", "named-original", "child-write", "same-value"],
+)
+def test_annual_derivative_keeps_december_allowance_across_branches(
+    isolated_tax_benefit_system, carry_over, original_input, child_input, expected_gap
+):
+    class december_branch_gap(Variable):
+        entity = Household
+        label = "December housing allowance difference"
+        definition_period = periods.YEAR
+        value_type = float
+
+        def formula(household, period):
+            sim = household.simulation
+            december = period.first_month.offset(11)
+            with sim.temporary_branch("december") as child:
+                if child_input is not None:
+                    child.calculate("housing_allowance", december)
+                    child.set_input(
+                        "housing_allowance", december.offset(-1), [child_input]
+                    )
+                in_child = child.calculate("housing_allowance", december)
+            direct = household("housing_allowance", december)
+            return np.asanyarray(in_child) - direct
+
+    system = isolated_tax_benefit_system
+    system.auto_carry_over_input_variables = carry_over
+    system.add_variable(december_branch_gap)
+    sim = SimulationBuilder().build_default_simulation(system)
+    annual = periods.period("2016")
+    sim.set_input("rent", annual, [0])
+    if original_input is not None:
+        sim = sim.get_branch("original")
+        sim.set_input("housing_allowance", annual.first_month.offset(9), [original_input])
+
+    np.testing.assert_array_equal(
+        sim.calculate("december_branch_gap", annual), [expected_gap]
+    )
+    result = sim.derivative("december_branch_gap", "housing_allowance", annual, delta=11)
+    np.testing.assert_array_equal(result, [0])
+
+
+def test_nested_annual_derivative_keeps_outer_december_fallback():
+    class outer_flow(Variable):
+        entity = PERSON
+        label = "Monthly outer flow"
+        definition_period = periods.MONTH
+        value_type = float
+        end = "2024-11-30"
+        set_input = set_input_divide_by_period
+
+    class inner_flow(Variable):
+        entity = PERSON
+        label = "Monthly inner flow"
+        definition_period = periods.MONTH
+        value_type = float
+        set_input = set_input_divide_by_period
+
+    class combined(Variable):
+        entity = PERSON
+        label = "Annual flow with December outer flow"
+        definition_period = periods.YEAR
+        value_type = float
+
+        def formula(person, period):
+            return person("inner_flow", period) + 12 * person(
+                "outer_flow", period.first_month.offset(11)
+            )
+
+    class target(Variable):
+        entity = PERSON
+        label = "Annual derivative of combined flow"
+        definition_period = periods.YEAR
+        value_type = float
+
+        def formula(person, period):
+            return person.simulation.derivative(
+                "combined", "inner_flow", period, delta=12
+            )
+
+    system = TaxBenefitSystem([PERSON])
+    system.parameters = ParameterNode("", data={})
+    system.auto_carry_over_input_variables = True
+    system.add_variables(outer_flow, inner_flow, combined, target)
+    sim = SimulationBuilder().build_default_simulation(system)
+    annual = periods.period("2024")
+
+    np.testing.assert_array_equal(sim.calculate("target", annual), [1])
+    np.testing.assert_array_equal(
+        sim.derivative("target", "outer_flow", annual, delta=11), [0]
+    )
+
+
 def test_annual_derivative_keeps_post_end_computed_values():
     class monthly_source(Variable):
         entity = PERSON
@@ -168,7 +270,18 @@ def test_annual_derivative_keeps_post_end_uprating_from_original_inputs():
     assert result.tolist() == [1]
 
 
-def test_annual_derivative_uses_subclass_monthly_calculation():
+@pytest.mark.parametrize(
+    ("core_value", "monthly_values", "delta", "expected"),
+    [
+        (10, [20], 12, [1]),
+        (16_777_216, [16_777_216.25], 1, None),
+        (16_777_216, [16_777_216.25, 20], 1, None),
+    ],
+    ids=["override", "storage-precision", "storage-precision-mixed-rows"],
+)
+def test_annual_derivative_uses_subclass_monthly_calculation(
+    core_value, monthly_values, delta, expected
+):
     class flow(Variable):
         entity = PERSON
         label = "Monthly flow"
@@ -177,7 +290,7 @@ def test_annual_derivative_uses_subclass_monthly_calculation():
         set_input = set_input_divide_by_period
 
         def formula(person, period):
-            return person.filled_array(10)
+            return person.filled_array(core_value)
 
     class SimulationWithMonthlyFallback(Simulation):
         def calculate(
@@ -190,7 +303,7 @@ def test_annual_derivative_uses_subclass_monthly_calculation():
                 and period
                 not in self.get_holder("flow").get_input_periods(self.branch_name)
             ):
-                return self.persons.filled_array(20)
+                return np.array(monthly_values, dtype=np.float64)
             return super().calculate(variable_name, period, map_to, decode_enums)
 
     system = TaxBenefitSystem([PERSON])
@@ -199,11 +312,20 @@ def test_annual_derivative_uses_subclass_monthly_calculation():
     sim = SimulationWithMonthlyFallback(
         tax_benefit_system=system, populations=system.instantiate_entities()
     )
-    SimulationBuilder().build_default_simulation(system, simulation=sim)
+    SimulationBuilder().build_default_simulation(
+        system, count=len(monthly_values), simulation=sim
+    )
 
-    assert sim.calculate("flow", "2024").tolist() == [240]
-    result = sim.derivative("flow", "flow", "2024", delta=12)
-    assert result.tolist() == [1]
+    annual = periods.period("2024")
+    np.testing.assert_array_equal(
+        sim.calculate("flow", annual), [12 * value for value in monthly_values]
+    )
+    if expected is None:
+        with pytest.raises(ValueError, match="storage precision"):
+            sim.derivative("flow", "flow", annual, delta=delta)
+    else:
+        result = sim.derivative("flow", "flow", annual, delta=delta)
+        np.testing.assert_array_equal(result, expected)
 
 
 def test_annual_derivative_rejects_an_empty_date_eligible_partition(

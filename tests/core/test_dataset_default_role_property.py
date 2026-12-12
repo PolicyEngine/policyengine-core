@@ -19,16 +19,16 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.data import Dataset  # noqa: E402
-from policyengine_core.entities import build_entity  # noqa: E402
-from policyengine_core.periods import ETERNITY  # noqa: E402
-from policyengine_core.projectors import UniqueRoleToEntityProjector  # noqa: E402
-from policyengine_core.simulations import SimulationBuilder  # noqa: E402
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem  # noqa: E402
-from tests.core.test_dataset_default_role import (  # noqa: E402
+from policyengine_core.data import Dataset
+from policyengine_core.entities import build_entity
+from policyengine_core.periods import ETERNITY
+from policyengine_core.projectors import UniqueRoleToEntityProjector
+from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from tests.core.test_dataset_default_role import (
     in_memory_dataset,
     simulate,
 )

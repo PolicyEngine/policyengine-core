@@ -1,1 +1,1 @@
-Fix annual derivatives of monthly floating-point flows by distributing the perturbation across date-eligible months, respecting calculation overrides and carry-over, and reporting increments that round away.
+Distribute annual perturbations of monthly floating-point flows across date-eligible months, preserve omitted-month input history through comparison branches and nested derivatives, and reject increments that round away at storage precision.

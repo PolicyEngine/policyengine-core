@@ -181,7 +181,8 @@ def test_an_input_set_on_a_branch_is_not_recorded_for_the_default_value(
 
 def _dump_as_written_before_3_32_16(simulation, directory):
     """A dump as policyengine-core wrote it before 3.32.16: the arrays and
-    nothing else."""
+    nothing else.
+    """
     dump_simulation(simulation, str(directory))
     (directory / DUMP_FORMAT_FILE).unlink(missing_ok=True)
     for variable in os.listdir(directory):

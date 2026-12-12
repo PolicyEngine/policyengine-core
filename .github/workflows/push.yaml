@@ -14,7 +14,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
       - name: Check formatting
-        run: uvx ruff format --check .
+        run: uvx ruff@0.16.10 format --check .
   versioning:
     name: Update versioning
     if: |

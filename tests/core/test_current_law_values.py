@@ -249,7 +249,7 @@ def _values_module():
     return module
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _simulation_classes(band_class=TaxBand):
     system_class = _system_class(band_class)
     current_law_system = system_class()

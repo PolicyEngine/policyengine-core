@@ -450,6 +450,26 @@ def test_partner_group_projection(
         )
 
 
+def test_partner_subrole_named_value_from_person(tax_benefit_system, monkeypatch):
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": {"p": {}, "q": {}},
+            "households": {"couple": {"parents": ["p", "q"]}, "empty": {}},
+        },
+    )
+    persons = simulation.persons
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    monkeypatch.setattr(FIRST_PARENT, "key", "value_from_person")
+    assert household.get_role("value_from_person") is FIRST_PARENT
+
+    values = np.array([0, 30])
+    for group in (household, persons.household):
+        result = persons.value_from_partner(values, group, PARENT)
+        np.testing.assert_array_equal(result, np.array([30, 0]), strict=True)
+
+
 def test_partner_group_projection_no_people(tax_benefit_system):
     builder = SimulationBuilder()
     builder.create_entities(tax_benefit_system)
@@ -470,6 +490,7 @@ def test_partner_group_projection_no_people(tax_benefit_system):
 
 def test_partner_group_type_hint_resolves():
     hints = get_type_hints(Population.value_from_partner)
+    assert hints["array"] is np.ndarray
     assert hints["entity"] == GroupPopulation | EntityToPersonProjector
 
 

@@ -88,8 +88,6 @@ policyengine_core/taxscales/marginal_rate_tax_scale.py: UP007
 policyengine_core/taxscales/rate_tax_scale_like.py: UP007
 policyengine_core/taxscales/single_amount_tax_scale.py: UP007
 policyengine_core/taxscales/tax_scale_like.py: UP007
-policyengine_core/tools/test_runner.py: UP035
-policyengine_core/tools/test_runner.py: UP035
 policyengine_core/tracers/computation_log.py: UP007
 policyengine_core/tracers/computation_log.py: UP035
 policyengine_core/tracers/dependency_recorder.py: UP035

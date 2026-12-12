@@ -853,14 +853,8 @@ policyengine_core/tools/test_runner.py: ANN001
 policyengine_core/tools/test_runner.py: ANN001
 policyengine_core/tools/test_runner.py: ANN001
 policyengine_core/tools/test_runner.py: ANN001
-policyengine_core/tools/test_runner.py: ANN001
-policyengine_core/tools/test_runner.py: ANN001
-policyengine_core/tools/test_runner.py: ANN001
-policyengine_core/tools/test_runner.py: ANN001
-policyengine_core/tools/test_runner.py: ANN001
 policyengine_core/tools/test_runner.py: ANN003
 policyengine_core/tools/test_runner.py: ANN003
-policyengine_core/tools/test_runner.py: ANN201
 policyengine_core/tools/test_runner.py: ANN201
 policyengine_core/tools/test_runner.py: ANN201
 policyengine_core/tools/test_runner.py: ANN201

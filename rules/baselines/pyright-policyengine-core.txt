@@ -1101,9 +1101,6 @@ policyengine_core/tools/google_cloud.py :: reportMissingImports :: Import "googl
 policyengine_core/tools/google_cloud.py :: reportMissingImports :: Import "google.auth" could not be resolved
 policyengine_core/tools/test_runner.py :: reportAttributeAccessIssue :: Cannot assign to attribute "default_calculation_period" for class "Simulation"
 policyengine_core/tools/test_runner.py :: reportIncompatibleMethodOverride :: Method "repr_failure" overrides class "Node" in an incompatible manner
-policyengine_core/tools/test_runner.py :: reportIndexIssue :: "__getitem__" method not defined on type "Buffer"
-policyengine_core/tools/test_runner.py :: reportIndexIssue :: "__getitem__" method not defined on type "_SupportsArray[dtype[Any]]"
-policyengine_core/tools/test_runner.py :: reportIndexIssue :: "__getitem__" method not defined on type "complex"
 policyengine_core/tools/test_runner.py :: reportOptionalMemberAccess :: "calculate" is not a known attribute of "None"
 policyengine_core/tools/test_runner.py :: reportOptionalMemberAccess :: "get_population" is not a known attribute of "None"
 policyengine_core/tools/test_runner.py :: reportOptionalMemberAccess :: "get_variable" is not a known attribute of "None"

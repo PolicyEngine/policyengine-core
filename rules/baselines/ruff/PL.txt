@@ -224,7 +224,6 @@ policyengine_core/tools/hugging_face.py: PLR2004
 policyengine_core/tools/test_runner.py: PLC0415
 policyengine_core/tools/test_runner.py: PLC0415
 policyengine_core/tools/test_runner.py: PLC0415
-policyengine_core/tools/test_runner.py: PLC0415
 policyengine_core/tools/test_runner.py: PLR0912
 policyengine_core/tools/test_runner.py: PLR0915
 policyengine_core/tracers/__init__.py: PLC0415

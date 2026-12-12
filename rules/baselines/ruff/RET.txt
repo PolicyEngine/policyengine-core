@@ -28,7 +28,6 @@ policyengine_core/simulations/simulation.py: RET503
 policyengine_core/tools/__init__.py: RET503
 policyengine_core/tools/__init__.py: RET504
 policyengine_core/tools/test_runner.py: RET503
-policyengine_core/tools/test_runner.py: RET503
 policyengine_core/tracers/flat_trace.py: RET504
 policyengine_core/tracers/variable_graph.py: RET504
 policyengine_core/tracers/variable_graph.py: RET504

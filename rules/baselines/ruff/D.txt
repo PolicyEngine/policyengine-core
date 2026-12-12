@@ -921,7 +921,6 @@ policyengine_core/tools/test_runner.py: D107
 policyengine_core/tools/test_runner.py: D107
 policyengine_core/tools/test_runner.py: D107
 policyengine_core/tools/test_runner.py: D205
-policyengine_core/tools/test_runner.py: D205
 policyengine_core/tools/test_runner.py: D401
 policyengine_core/tools/test_runner.py: D401
 policyengine_core/tools/win_file_manager.py: D100

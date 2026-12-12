@@ -1,12 +1,16 @@
+from __future__ import annotations
+
 import gc
 import logging
 import os
 import sys
 import textwrap
 import traceback
-from contextlib import contextmanager
-from typing import Dict, List
+from contextlib import contextmanager, suppress
+from fractions import Fraction
+from typing import TYPE_CHECKING, NamedTuple
 
+import numpy as np
 import pytest
 
 from policyengine_core.enums import EnumArray
@@ -14,15 +18,16 @@ from policyengine_core.errors import (
     SituationParsingError,
     VariableNotFoundError,
 )
-from policyengine_core.populations import ADD, DIVIDE
 from policyengine_core.reforms import Reform, set_parameter
-from policyengine_core.scripts import build_tax_benefit_system
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import (
     assert_datetime_equals,
     assert_enum_equals,
     eval_expression,
 )
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +73,7 @@ yaml, Loader = import_yaml()
 # completely unrelated new baseline and hit a stale cache entry (bug H9).
 import weakref
 
-_tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_tax_benefit_system_cache: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 def run_tests(tax_benefit_system, paths, options=None):
@@ -348,10 +353,10 @@ class YamlItem(pytest.Item):
                 )
             return None
 
-        actual_value = self.simulation.calculate(variable_name, period)
-
-        if entity_index is not None:
-            actual_value = actual_value[entity_index]
+        result = self.simulation.calculate(variable_name, period)
+        actual_value = (
+            result if entity_index is None else _NamedOutput(result, entity_index)
+        )
         return assert_near(
             actual_value,
             expected_value,
@@ -509,69 +514,274 @@ def _get_tax_benefit_system(
     return current_tax_benefit_system
 
 
-def assert_near(
-    value,
-    target_value,
-    absolute_error_margin=None,
-    message="",
-    relative_error_margin=None,
-):
-    """:param value: Value returned by the test
-    :param target_value: Value that the test should return to pass
-    :param absolute_error_margin: Absolute error margin authorized
-    :param message: Error message to be displayed if the test fails
-    :param relative_error_margin: Relative error margin authorized
+class _NamedOutput(NamedTuple):
+    values: ArrayLike
+    entity_index: int
 
-    Limit : This function cannot be used to assert near periods.
 
-    """
-    import numpy as np
+def _select_named_output(output: _NamedOutput) -> tuple[ArrayLike, bool | None]:
+    values, index = output
+    if isinstance(values, EnumArray):
+        # Keep the enum type and the index bounds check.
+        return values[[index]], None
+    # Index the underlying data even when the cell is masked.
+    data = np.asarray(values)
+    cell = data[index]
+    if data.dtype.kind == "O" and not isinstance(cell, np.ndarray):
+        # Keep the scalar object and the outer array's comparison rule.
+        return data[[index]], _is_text_array(data)
+    return cell, None
 
-    if absolute_error_margin is None and relative_error_margin is None:
-        absolute_error_margin = 1e-3
-    if not isinstance(value, np.ndarray):
-        value = np.array(value)
-    if isinstance(value, EnumArray):
-        return assert_enum_equals(value, target_value, message)
-    if np.issubdtype(value.dtype, np.datetime64):
-        target_value = np.array(target_value, dtype=value.dtype)
-        assert_datetime_equals(value, target_value, message)
-    if isinstance(target_value, str):
-        target_value = eval_expression(target_value)
 
-    try:
-        # Choose comparison dtype:
-        # - Default to float64 so we don't silently lose precision on
-        #   values above ~16M (float32 only carries ~7 decimal digits).
-        #   Under float32, ``25_000_001`` and ``25_000_000`` round to the
-        #   same number and a test expecting one would pass on the other
-        #   (bug H6).
-        # - But if ``value`` is already float32 (because it came out of a
-        #   float-typed Variable, which PolicyEngine stores as float32),
-        #   promoting to float64 would surface the float32 rounding that's
-        #   baked into storage — e.g. ``8.91`` stored as float32 compares
-        #   unequal to the Python-literal ``8.91``. That rounding is not a
-        #   regression; it's a property of the storage dtype. Compare at
-        #   float32 in that case so we keep the H6 fix for real precision
-        #   bugs (float64/int operands) without surfacing pre-existing
-        #   float32 storage artefacts.
-        _value_array = np.asarray(value)
-        _compare_dtype = np.float32 if _value_array.dtype == np.float32 else np.float64
-        target_value = np.array(target_value).astype(_compare_dtype)
-        value = _value_array.astype(_compare_dtype)
-    except ValueError:
-        # Data type not translatable to floating point, assert complete equality
-        assert np.array(value) == np.array(target_value), (
-            f"{message}{value} differs from {target_value}"
+def _is_text_array(value: np.ndarray) -> bool:
+    return value.dtype.kind in "SUT" or (
+        value.dtype.kind == "O"
+        and all(isinstance(item, (str, bytes)) for item in value.flat)
+    )
+
+
+def _decode_text(values: np.ndarray) -> np.ndarray:
+    decoded = values.astype(object)
+    for index, item in enumerate(decoded.flat):
+        if isinstance(item, bytes):
+            # Non-UTF-8 values can still match identical bytes.
+            with suppress(UnicodeDecodeError):
+                decoded.flat[index] = item.decode("utf-8")
+    return decoded
+
+
+def _assert_error_margin(
+    values: tuple[object, object],
+    difference: int | float | Fraction | np.ndarray,
+    limit: int | float | Fraction | np.ndarray,
+    margin_name: str,
+    message: str,
+) -> None:
+    if not np.all(difference <= limit):
+        value, target = values
+        error = (
+            f"{message}{value} differs from {target} with {margin_name} margin "
+            f"{difference} > {limit}"
         )
-        return None
+        raise AssertionError(error)
 
-    diff = abs(target_value - value)
+
+def _numeric_target(target: int | float | str | bytes) -> int | float:
+    if isinstance(target, (int, np.integer)):
+        return int(target)
+    if isinstance(target, (str, bytes)):
+        with suppress(ValueError):
+            return int(target)
+    number = float(target)
+    return int(number) if number.is_integer() else number
+
+
+def _numeric_difference(
+    actual: int | float, expected: int | float
+) -> int | float | Fraction:
+    if not isinstance(expected, int):
+        return abs(float(actual) - expected)
+    if isinstance(actual, int):
+        return abs(actual - expected)
+    if not np.isfinite(actual):
+        return abs(actual)
+    # Use the exact binary ratio even when the actual has a fractional part.
+    numerator, denominator = actual.as_integer_ratio()
+    difference = abs(numerator - denominator * expected)
+    return difference if denominator == 1 else Fraction(difference, denominator)
+
+
+def _numeric_expectations(target: np.ndarray) -> np.ndarray:
+    if target.ndim == 0 and isinstance(target.item(), str):
+        expression = target.item()
+        try:
+            literal = int(expression)
+        except ValueError:
+            literal = eval_expression(expression)
+        return np.asarray(literal, dtype=object)
+    return target
+
+
+def _relative_limit(expected: int | float, margin: float) -> float | Fraction:
+    if not isinstance(expected, int):
+        return abs(margin * expected)
+    # A float threshold can round at large integers.
+    if isinstance(margin, int) or np.isfinite(margin):
+        return abs(Fraction(margin) * expected)
+    return abs(margin * (expected != 0))
+
+
+def _assert_numeric(
+    value: np.ndarray,
+    target: np.ndarray,
+    absolute_error_margin: float | None,
+    relative_error_margin: float | None,
+    message: str,
+) -> None:
+    targets = np.broadcast_to(_numeric_expectations(target), value.shape)
+    check_float32_encoding = value.dtype.type is np.float32 and (
+        absolute_error_margin == 0 or relative_error_margin == 0
+    )
+    for observed, literal in zip(value.flat, targets.flat, strict=True):
+        actual = observed.item()
+        try:
+            expected = _numeric_target(literal)
+        except (TypeError, ValueError, OverflowError):
+            error = f"{message}{actual} differs from {literal}."
+            raise AssertionError(error) from None
+        difference = _numeric_difference(actual, expected)
+        exact_difference = difference
+        if (
+            check_float32_encoding
+            and isinstance(expected, float)
+            and np.isfinite(expected)
+            and np.float32(expected) == observed
+        ):
+            # A fractional literal can match its stored float32 encoding at zero margin.
+            exact_difference = 0
+        if absolute_error_margin is not None:
+            _assert_error_margin(
+                (actual, expected),
+                exact_difference if absolute_error_margin == 0 else difference,
+                absolute_error_margin,
+                "an absolute",
+                message,
+            )
+        if relative_error_margin is not None:
+            _assert_error_margin(
+                (actual, expected),
+                exact_difference if relative_error_margin == 0 else difference,
+                _relative_limit(expected, relative_error_margin),
+                "a relative",
+                message,
+            )
+
+
+def _assert_enum(
+    enum: EnumArray,
+    target: np.ndarray,
+    target_value: ArrayLike,
+    message: str,
+    *,
+    named: bool,
+) -> None:
+    if named:
+        codes = np.atleast_1d(np.asarray(enum))
+        if not (
+            enum.possible_values is not None
+            and codes.dtype.kind in "iu"
+            and ((codes >= 0) & (codes < len(enum.possible_values))).all()
+        ):
+            error = f"{message}invalid enum code {codes}."
+            raise AssertionError(error)
+        if np.asarray(target_value).dtype.kind in "iuf":
+            # Keep exact numeric YAML literals in named assertions.
+            np.testing.assert_array_equal(
+                codes, np.broadcast_to(target, codes.shape), err_msg=message
+            )
+            return
+    assert_enum_equals(enum, target, message)
+
+
+def _assert_boolean(
+    value: np.ndarray, target: np.ndarray, target_value: ArrayLike, message: str
+) -> None:
+    normalized = target.copy()
+    for index, item in enumerate(target.flat):
+        if isinstance(item, str) and item in ("0", "1"):
+            normalized.flat[index] = int(item)
+    if not np.all(value == normalized):
+        error = f"{message}{value} differs from {target_value}."
+        raise AssertionError(error)
+
+
+def _assert_mixed(
+    value: np.ndarray,
+    target_value: ArrayLike,
+    margins: tuple[float | None, float | None],
+    message: str,
+    *,
+    named_text: bool,
+) -> None:
+    # A named text cell in a mixed array takes its expectation as data.
+    if isinstance(target_value, str) and not named_text:
+        target_value = eval_expression(target_value)
+    comparison_target = np.array(target_value, dtype=object if named_text else None)
+    try:
+        numeric_target = comparison_target.astype(np.float64)
+        numeric_value = value.astype(np.float64)
+    except ValueError as exc:
+        # Data that cannot be coerced to a number uses legacy equality.
+        if not bool(value == comparison_target):
+            error = f"{message}{value} differs from {target_value}"
+            raise AssertionError(error) from exc
+        return
+
+    absolute_error_margin, relative_error_margin = margins
+    diff = abs(numeric_target - numeric_value)
+    values = (numeric_value, numeric_target)
     if absolute_error_margin is not None:
-        assert (diff <= absolute_error_margin).all(), (
-            f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
+        _assert_error_margin(
+            values, diff, absolute_error_margin, "an absolute", message
         )
     if relative_error_margin is not None:
-        assert (diff <= abs(relative_error_margin * target_value)).all(), (
-            f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
+        _assert_error_margin(
+            values,
+            diff,
+            abs(relative_error_margin * numeric_target),
+            "a relative",
+            message,
+        )
+
+
+def assert_near(
+    value: ArrayLike | _NamedOutput,
+    target_value: ArrayLike,
+    absolute_error_margin: float | None = None,
+    message: str = "",
+    relative_error_margin: float | None = None,
+) -> None:
+    """Compare a YAML expectation with a simulation result."""
+    if absolute_error_margin is None and relative_error_margin is None:
+        absolute_error_margin = 1e-3
+    if isinstance(value, _NamedOutput):
+        actual, text_comparison = _select_named_output(value)
+        named = True
+    else:
+        actual, text_comparison = value, None
+        named = False
+    data = np.atleast_1d(np.asarray(actual))
+    target = np.asarray(target_value, dtype=object)
+    if target.ndim != 0 and target.shape != data.shape:
+        error = (
+            f"{message}expected shape {target.shape} does not match "
+            f"actual shape {data.shape}."
+        )
+        raise AssertionError(error)
+
+    if isinstance(actual, EnumArray):
+        _assert_enum(actual, target, target_value, message, named=named)
+    elif np.issubdtype(data.dtype, np.datetime64):
+        assert_datetime_equals(
+            data, np.asarray(target_value, dtype=data.dtype), message
+        )
+    elif text_comparison is True or (text_comparison is None and _is_text_array(data)):
+        np.testing.assert_array_equal(
+            _decode_text(data),
+            _decode_text(np.broadcast_to(target, data.shape)),
+            err_msg=message,
+        )
+    elif data.dtype == np.bool_:
+        _assert_boolean(data, target, target_value, message)
+    elif data.dtype.kind in "iuf":
+        _assert_numeric(
+            data, target, absolute_error_margin, relative_error_margin, message
+        )
+    else:
+        _assert_mixed(
+            data,
+            target_value,
+            (absolute_error_margin, relative_error_margin),
+            message,
+            named_text=text_comparison is False and _is_text_array(data),
         )

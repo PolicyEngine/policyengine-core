@@ -38,9 +38,6 @@ policyengine_core/tools/__init__.py: S101
 policyengine_core/tools/_version_comparison/command.py: S603
 policyengine_core/tools/_version_comparison/recorder.py: S112
 policyengine_core/tools/dependency_map.py: S112
-policyengine_core/tools/test_runner.py: S101
-policyengine_core/tools/test_runner.py: S101
-policyengine_core/tools/test_runner.py: S101
 policyengine_core/tracers/dependency_recorder.py: S110
 scripts/benchmark_country_packages.py: S301
 scripts/template_values.py: S202

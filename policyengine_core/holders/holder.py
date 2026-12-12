@@ -1,7 +1,10 @@
 import os
 import tempfile
 import warnings
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
+from weakref import WeakKeyDictionary
 
 import numpy
 import psutil
@@ -22,7 +25,28 @@ from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
     from policyengine_core.populations import Population
+    from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.variables import Variable
+
+
+@dataclass
+class _AnnualDerivativeFallback:
+    original_holder: "Holder"
+    original_branch: str
+    omitted_months: set[Period]
+    first_write: int
+    perturbations: set[int] = field(default_factory=set)
+    # Store the last sequence at which each comparison or clone used this
+    # history. Zero means the simulation has not used it yet.
+    comparisons: WeakKeyDictionary["Simulation", int] = field(
+        default_factory=WeakKeyDictionary
+    )
+
+
+# Still needed by the outer comparison while a nested derivative runs.
+_annual_derivative_fallbacks: ContextVar[tuple[_AnnualDerivativeFallback, ...]] = (
+    ContextVar("_annual_derivative_fallbacks", default=())
+)
 
 
 class Holder:
@@ -460,13 +484,14 @@ class Holder:
         stored_on = self._branch_storing(period, branch_name)
         if stored_on is None or not self._is_input(period, stored_on):
             return False
-        from policyengine_core.simulations.simulation import (
-            _is_annual_derivative_perturbation,
-        )
-
-        # A deliberate write can now carry into omitted months even when it
-        # has the same value as the derivative's synthetic input.
-        if _is_annual_derivative_perturbation(self, period, stored_on):
+        # A deliberate write can carry into omitted months even when it has
+        # the same value as the derivative's synthetic input.
+        if any(
+            self.simulation in layer.comparisons
+            and self.variable.name == layer.original_holder.variable.name
+            and self._stored_sequence_number(period, stored_on) in layer.perturbations
+            for layer in _annual_derivative_fallbacks.get()
+        ):
             return False
         try:
             stored = self._get_array_from_storage(period, stored_on)
@@ -489,6 +514,15 @@ class Holder:
         if number is None and self._disk_storage is not None:
             number = self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
         return number
+
+    def get_input_sequence_number(
+        self, period: Period, branch_name: str = "default"
+    ) -> int | None:
+        """The store sequence of the readable input, if it has one."""
+        storing = self._branch_storing(period, branch_name)
+        if storing is None or self.is_derived(period, branch_name):
+            return None
+        return self._stored_sequence_number(period, storing)
 
     def _mark_derived_except(self, kept) -> None:
         """Mark every stored value derived except those stored for the

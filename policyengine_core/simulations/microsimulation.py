@@ -4,6 +4,7 @@ from typing import Dict, Optional, Tuple, Type
 import numpy as np
 import pandas as pd
 from microdf import MicroDataFrame, MicroSeries
+from numpy.typing import ArrayLike as NumpyArrayLike
 
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.enums import EnumArray
@@ -179,12 +180,14 @@ class Microsimulation(Simulation):
         return MicroSeries(np.array(values), weights=weights)
 
     def _calculate_derivative_input(
-        self, variable_name: str, period: Period
-    ) -> ArrayLike:
+        self, variable_name: str, calculation_period: Period
+    ) -> NumpyArrayLike:
         """Read a derivative input and its dependencies without default weights."""
         started = _start_call()
         try:
-            return super()._calculate_derivative_input(variable_name, period)
+            return super()._calculate_derivative_input(
+                variable_name, calculation_period
+            )
         finally:
             _end_call(started)
 

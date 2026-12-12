@@ -1,0 +1,1 @@
+Distribute annual perturbations of monthly floating-point flows across date-eligible months, honor changes to omitted-month fallback history within each comparison, and reject increments that round away at storage precision.

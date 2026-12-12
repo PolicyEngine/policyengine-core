@@ -54,7 +54,11 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder
+from policyengine_core.holders.holder import (
+    Holder,
+    _annual_derivative_fallbacks,
+    _AnnualDerivativeFallback,
+)
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
@@ -2805,7 +2809,24 @@ class Simulation:
                 # only under a branch this one cannot read must not change
                 # what it calculates or caches (below, a later stored period
                 # leaves the default uncached).
-                known_periods = holder.get_known_periods(self.branch_name)
+                history = (
+                    self._annual_derivative_history(holder, period)
+                    if cross_period_fallback
+                    and variable.end is not None
+                    and _annual_derivative_fallbacks.get()
+                    else None
+                )
+                if history is None:
+                    sources = {}
+                    known_periods = holder.get_known_periods(self.branch_name)
+                    input_periods = (
+                        set(holder.get_input_periods(self.branch_name))
+                        if cross_period_fallback and known_periods
+                        else set()
+                    )
+                else:
+                    sources, input_periods = history
+                    known_periods = list(sources)
                 earlier_known_periods = [
                     known_period
                     for known_period in known_periods
@@ -2824,7 +2845,6 @@ class Simulation:
                 # read would read back as ``None``.
                 earlier_input_periods = []
                 if variable.uprating is not None:
-                    input_periods = set(holder.get_input_periods(self.branch_name))
                     earlier_input_periods = [
                         known_period
                         for known_period in earlier_known_periods
@@ -2882,8 +2902,11 @@ class Simulation:
                     else:
                         uprating_factor = value_in_this_period / value_in_last_period
 
+                    fallback_holder, fallback_branch = sources.get(
+                        latest_known_period, (holder, self.branch_name)
+                    )
                     array = (
-                        holder.get_array(latest_known_period, self.branch_name)
+                        fallback_holder.get_array(latest_known_period, fallback_branch)
                         * uprating_factor
                     )
                 elif (
@@ -2912,19 +2935,21 @@ class Simulation:
                     last_known_period = max(
                         (
                             input_period
-                            for input_period in holder.get_input_periods(
-                                self.branch_name
-                            )
+                            for input_period in input_periods
                             if input_period.start <= period.start
                         ),
                         key=lambda p: _latest_input_key(p, variable.definition_period),
                         default=None,
                     )
                     if last_known_period is not None:
-                        # Pass branch_name through so auto-carry-over respects
-                        # the active branch instead of reaching for the
-                        # "default" branch's cache (bug H2).
-                        array = holder.get_array(last_known_period, self.branch_name)
+                        fallback_holder, fallback_branch = sources.get(
+                            last_known_period, (holder, self.branch_name)
+                        )
+                        array = fallback_holder.get_array(
+                            last_known_period, fallback_branch
+                        )
+                        if fallback_holder is not holder:
+                            array = np.asanyarray(array).copy()
                     elif any(
                         known_period.start > period.start
                         for known_period in known_periods
@@ -2966,6 +2991,8 @@ class Simulation:
             array = holder.default_array()
             # Not stored, but what reads it is (see ``set_input``).
             holder._record_store(period, next_sequence_number())
+            if self._used_annual_derivative_history(input_state[2]):
+                self._set_fallback_cache_status(variable_name, period, uncached=True)
         except RecursionError:
             if isinstance(self.tracer, FullTracer):
                 self.tracer.print_computation_log()
@@ -2999,7 +3026,15 @@ class Simulation:
         if input_state[0] != self._input_epoch or input_state[1] != self._inputs_set:
             return False
         frames = _calculation_frames.get()
-        return not frames or frames[-1].may_keep()
+        return (not frames or frames[-1].may_keep()) and (
+            not self._used_annual_derivative_history(input_state[2])
+        )
+
+    def _used_annual_derivative_history(self, started_at: int) -> bool:
+        fallbacks = _annual_derivative_fallbacks.get()
+        return bool(fallbacks) and any(
+            fallback.comparisons.get(self, 0) > started_at for fallback in fallbacks
+        )
 
     def _calculation_start(self) -> tuple[int, int, int]:
         """When a calculation begins: how many drops ran here (``_input_epoch``)
@@ -3083,15 +3118,21 @@ class Simulation:
             stored_input = self._input_set_meanwhile(holder, period, started_at)
             if stored_input is not None:
                 return stored_input
+        scoped_history = self._used_annual_derivative_history(started_at)
+        if scoped_history:
+            # This result depends on a history that stops applying when the
+            # comparison exits, even if a formula keeps the simulation.
+            self._set_fallback_cache_status(holder.variable.name, period, uncached=True)
         frames = _calculation_frames.get()
         may_keep = not frames or frames[-1].may_keep()
-        if epoch == self._input_epoch and may_keep:
+        if epoch == self._input_epoch and may_keep and not scoped_history:
             holder.put_in_cache(array, period, self.branch_name, derived=True)
         else:
             # Not kept, but whatever reads it is stored after it all the same.
             holder._record_store(period, next_sequence_number())
             if (
-                frames
+                not scoped_history
+                and frames
                 and frames[-1].simulation is self
                 and epoch == self._input_epoch
                 and inputs_set == self._inputs_set
@@ -4147,6 +4188,9 @@ class Simulation:
             # this simulation's values back.
             new.__dict__["_supplied_current_law"] = None
 
+        for fallback in _annual_derivative_fallbacks.get():
+            if self in fallback.comparisons:
+                fallback.comparisons[new] = 0
         if _open_dependency_recordings and not branching:
             _note_unrecorded_simulation(new)
         return new
@@ -4560,6 +4604,112 @@ class Simulation:
             if self.branches.get(name) is branch:
                 del self.branches[name]
 
+    def _calculate_derivative_input(
+        self, variable_name: str, calculation_period: Period
+    ) -> ArrayLike:
+        return self.calculate(variable_name, calculation_period)
+
+    def _annual_derivative_history(
+        self, holder: Holder, calculation_period: Period
+    ) -> tuple[dict[Period, tuple[Holder, str]], set[Period]] | None:
+        fallbacks = [
+            fallback
+            for fallback in _annual_derivative_fallbacks.get()
+            if self in fallback.comparisons
+            and holder.variable.name == fallback.original_holder.variable.name
+            and calculation_period.first_month in fallback.omitted_months
+        ]
+        if not fallbacks:
+            return None
+
+        # A calculation can read this history through a comparison child.
+        # Only calculations in this comparison use its temporary cache rules.
+        read_at = next_sequence_number()
+        readers = {self, *(frame.simulation for frame in _calculation_frames.get())}
+        for fallback in fallbacks:
+            for reader in readers:
+                if reader in fallback.comparisons:
+                    fallback.comparisons[reader] = read_at
+
+        # Start with the comparison's visible slots. Deletion removes a slot;
+        # a deliberate write, including a same-value write, gets its own store
+        # sequence. Only surviving synthetic inputs need their original source.
+        branch_name = self.branch_name
+        sources = dict.fromkeys(
+            holder.get_known_periods(branch_name), (holder, branch_name)
+        )
+        inputs = set(holder.get_input_periods(branch_name))
+        for fallback in reversed(fallbacks):
+            original = fallback.original_holder
+            original_branch = fallback.original_branch
+            original_inputs = set(original.get_input_periods(original_branch))
+            for input_period in tuple(inputs):
+                source, source_branch = sources[input_period]
+                sequence = source.get_input_sequence_number(input_period, source_branch)
+                if sequence not in fallback.perturbations:
+                    continue
+                if input_period in original_inputs:
+                    sources[input_period] = (original, original_branch)
+                else:
+                    inputs.remove(input_period)
+                    del sources[input_period]
+        return sources, inputs
+
+    def _prepare_annual_derivative_comparison(
+        self,
+        alt_sim: "Simulation",
+        wrt: str,
+        annual_period: Period,
+        delta: float,
+        *,
+        wrt_variable: Variable,
+    ) -> _AnnualDerivativeFallback | None:
+        # Use the unit-sized partition when aggregation provides it (#668).
+        get_months = getattr(
+            annual_period, "_get_unit_subperiods", annual_period.get_subperiods
+        )
+        months = [(month, month.first_month) for month in get_months(MONTH)]
+        omitted_months = set()
+        if wrt_variable.end is not None:
+            omitted_months = {
+                slot for _, slot in months if slot.start.date > wrt_variable.end
+            }
+            months = [
+                (month, slot) for month, slot in months if slot not in omitted_months
+            ]
+        if not months:
+            message = f"No date-eligible months for {wrt!r} in {annual_period}."
+            raise ValueError(message)
+        fallback = None
+        if omitted_months:
+            fallback = _AnnualDerivativeFallback(
+                self.get_holder(wrt),
+                self.branch_name,
+                omitted_months,
+                next_sequence_number(),
+            )
+            fallback.comparisons[alt_sim] = 0
+        monthly_delta = delta / len(months)
+        for month, slot in months:
+            values = np.asanyarray(self._calculate_derivative_input(wrt, month))
+            perturbed = np.asanyarray(values + monthly_delta, dtype=wrt_variable.dtype)
+            stored_values = np.asanyarray(values, dtype=wrt_variable.dtype)
+            if np.any((perturbed == stored_values) & (delta != 0)):
+                message = (
+                    f"Monthly perturbation for {wrt!r} in {month} has no "
+                    "effect at the variable's storage precision."
+                )
+                raise ValueError(message)
+            # Rolling calculations read supplied inputs from calendar slots.
+            alt_sim.set_input(wrt, slot, perturbed)
+            if fallback is not None:
+                sequence = alt_sim.get_holder(wrt).get_input_sequence_number(
+                    slot, alt_sim.branch_name
+                )
+                if sequence is not None and sequence > fallback.first_write:
+                    fallback.perturbations.add(sequence)
+        return fallback
+
     def derivative(
         self, variable: str, wrt: str, period: Period = None, delta: float = 1
     ) -> ArrayLike:
@@ -4570,6 +4720,17 @@ class Simulation:
             wrt (str): The variable to differentiate with respect to.
             period (Period): The period for which to compute the derivative.
             delta (float): The infinitesimal to use for the derivative.
+
+        For yearly calculations with respect to a monthly floating-point
+        flow with a period input handler, ``delta`` is divided equally among
+        calendar input slots that start on or before the variable's end date
+        (all slots if it has no end date). Cross-period input fallbacks in
+        omitted months use the visible input history, substituting original
+        inputs for synthetic writes and honoring changes in branches and nested
+        calculations. Raises ``ValueError`` if there are no date-eligible
+        months or a nonzero monthly perturbation rounds away at the variable's
+        storage precision. The holder still warns and ignores attempted writes
+        to neutralized variables.
 
         A simulation that compares with current law compares the changed
         copy with the current law of its own inputs: the current-law copy is
@@ -4592,9 +4753,34 @@ class Simulation:
             current_law.get(make_read_only=False)
         alt_sim = self.clone()
         alt_sim.drop_computed_arrays()
-        alt_sim.set_input(wrt, period, self.calculate(wrt, period) + delta)
+        wrt_variable = self.tax_benefit_system.get_variable(wrt)
+        fallback = None
+        if (
+            period is not None
+            and period.unit == YEAR
+            and wrt_variable is not None
+            and wrt_variable.definition_period == MONTH
+            and wrt_variable.quantity_type == QuantityType.FLOW
+            and wrt_variable.value_type is float
+            and wrt_variable.set_input
+            and callable(wrt_variable.set_input)
+        ):
+            fallback = self._prepare_annual_derivative_comparison(
+                alt_sim, wrt, period, delta, wrt_variable=wrt_variable
+            )
+        else:
+            alt_sim.set_input(wrt, period, self.calculate(wrt, period) + delta)
         original_value = self.calculate(variable, period)
-        new_value = alt_sim.calculate(variable, period)
+        fallback_token = None
+        if fallback is not None:
+            fallback_token = _annual_derivative_fallbacks.set(
+                (*_annual_derivative_fallbacks.get(), fallback)
+            )
+        try:
+            new_value = alt_sim.calculate(variable, period)
+        finally:
+            if fallback_token is not None:
+                _annual_derivative_fallbacks.reset(fallback_token)
         difference = new_value - original_value
         return difference / delta
 

@@ -3,8 +3,7 @@
 from unittest.mock import MagicMock
 
 import numpy as np
-from hypothesis import example, given
-from hypothesis import strategies as st
+import pytest
 
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.simulations.simulation_macro_cache import SimulationMacroCache
@@ -27,10 +26,7 @@ def _cache(tmp_path, value_type, possible_values=None):
     return cache, path
 
 
-@given(names=st.lists(st.sampled_from(["RED", "BLUE"]), max_size=12))
-@example(names=["RED", "BLUE"])
-def test_enum_round_trip(tmp_path_factory, names):
-    tmp_path = tmp_path_factory.mktemp("cache")
+def _assert_enum_round_trip(tmp_path, names):
     cache, path = _cache(tmp_path, Enum, Color)
     original = Color.encode(np.array(names, dtype=str))
     cache.set_cache_value(path, original)
@@ -41,6 +37,21 @@ def test_enum_round_trip(tmp_path_factory, names):
     assert result.possible_values is Color
     np.testing.assert_array_equal(np.asarray(result), np.asarray(original))
     np.testing.assert_array_equal(result.decode_to_str(), original.decode_to_str())
+
+
+def test_enum_round_trip(tmp_path):
+    _assert_enum_round_trip(tmp_path, ["RED", "BLUE"])
+
+
+def test_generated_enum_round_trip(tmp_path_factory):
+    hypothesis = pytest.importorskip("hypothesis")
+    st = hypothesis.strategies
+
+    @hypothesis.given(names=st.lists(st.sampled_from(["RED", "BLUE"]), max_size=12))
+    def check(names):
+        _assert_enum_round_trip(tmp_path_factory.mktemp("cache"), names)
+
+    check()
 
 
 def test_float_round_trip(tmp_path):

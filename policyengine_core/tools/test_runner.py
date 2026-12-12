@@ -9,6 +9,7 @@ from typing import Dict, List
 
 import pytest
 
+from policyengine_core.entities import Entity
 from policyengine_core.enums import EnumArray
 from policyengine_core.errors import (
     SituationParsingError,
@@ -314,9 +315,14 @@ class YamlItem(pytest.Item):
         for key, expected_value in output.items():
             if self.tax_benefit_system.get_variable(key):  # If key is a variable
                 self.check_variable(key, expected_value, self.test.get("period"))
-            elif self.simulation.populations.get(key):  # If key is an entity singular
+            elif (population := self.simulation.populations.get(key)) is not None:
                 for variable_name, value in expected_value.items():
-                    self.check_variable(variable_name, value, self.test.get("period"))
+                    self.check_variable(
+                        variable_name,
+                        value,
+                        self.test.get("period"),
+                        entity=population.entity,
+                    )
             else:
                 population = self.simulation.get_population(plural=key)
                 if population is not None:  # If key is an entity plural
@@ -328,13 +334,24 @@ class YamlItem(pytest.Item):
                                 value,
                                 self.test.get("period"),
                                 entity_index,
+                                entity=population.entity,
                             )
                 else:
                     raise VariableNotFoundError(key, self.tax_benefit_system)
 
-    def check_variable(self, variable_name, expected_value, period, entity_index=None):
+    def check_variable(
+        self,
+        variable_name,
+        expected_value,
+        period,
+        entity_index=None,
+        *,
+        entity: Entity | None = None,
+    ):
         if self.should_ignore_variable(variable_name):
             return None
+        if entity is not None:
+            entity.check_variable_defined_for_entity(variable_name)
         if isinstance(expected_value, dict):
             for (
                 requested_period,

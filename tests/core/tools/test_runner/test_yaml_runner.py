@@ -1,4 +1,5 @@
 import os
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -105,6 +106,46 @@ def test_variable_not_found(request):
         test_item = make_yaml_item(request.session, test)
         test_item.check_output()
     assert excinfo.value.variable_name == "unknown_variable"
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        pytest.param(
+            "households: {H: {salary: 123}}",
+            pytest.raises(ValueError, match="defined for 'persons'"),
+            id="named-household",
+        ),
+        pytest.param(
+            "household: {salary: [123, 234]}",
+            pytest.raises(ValueError, match="defined for 'persons'"),
+            id="singular-household",
+        ),
+        pytest.param("persons: {A: {salary: 123}}", nullcontext(), id="named-person"),
+    ],
+)
+def test_entity_scoped_output_checks_variable_ownership(
+    request, tmp_path, tax_benefit_system, output, expected
+):
+    yaml_path = tmp_path / "entity_output.yaml"
+    yaml_path.write_text(
+        "period: 2017-01\n"
+        "input:\n"
+        "  persons: {A: {salary: 123}, B: {salary: 234}}\n"
+        "  households: {H: {parents: [B]}, J: {parents: [A]}}\n"
+        f"output: {{{output}}}\n",
+        encoding="utf-8",
+    )
+    yaml_file = YamlFile.from_parent(
+        request.session,
+        path=yaml_path,
+        tax_benefit_system=tax_benefit_system,
+        options={},
+    )
+    (test_item,) = yaml_file.collect()
+
+    with expected:
+        test_item.runtest()
 
 
 def test_tax_benefit_systems_with_reform_cache():

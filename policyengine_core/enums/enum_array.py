@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import importlib
 import operator
-import os
-import sys
 import typing
 from enum import Enum as PythonEnum
 from typing import Any, NoReturn, Optional, Tuple, Type
@@ -45,26 +43,13 @@ def _restore_enum_array(
     return restored
 
 
-def _enum_source(enum: type[PythonEnum]) -> str | None:
-    module = sys.modules.get(enum.__module__)
-    source = getattr(module, "__file__", None)
-    if not isinstance(source, str) or not source:
-        return None
-
-    try:
-        loaded_enum = operator.attrgetter(enum.__qualname__)(module)
-    except AttributeError:
-        return None
-    if loaded_enum is enum:
-        return os.path.normcase(os.path.realpath(source))
-    return None
-
-
-def _same_enum_member(first: PythonEnum, second: PythonEnum) -> bool:
+def _same_enum_value(first: PythonEnum, second: PythonEnum) -> bool:
     first_value, second_value = first.value, second.value
-    if first.name != second.name or type(first_value) is not type(second_value):
+    if type(first_value) is not type(second_value):
         return False
-    if first_value is second_value:
+    # A plain object carries only identity, which is fresh on each execution
+    # of the declaration. Its alias relationships are checked separately.
+    if first_value is second_value or type(first_value) is object:
         return True
     try:
         equal = first_value == second_value
@@ -74,21 +59,27 @@ def _same_enum_member(first: PythonEnum, second: PythonEnum) -> bool:
 
 
 def _same_enum_definition(first: type[PythonEnum], second: type[PythonEnum]) -> bool:
-    if (
-        first.__module__ == second.__module__
-        or first.__qualname__ != second.__qualname__
-    ):
+    site = vars(first).get("__enum_definition_site__")
+    if site is None or site != vars(second).get("__enum_definition_site__"):
         return False
-    source = _enum_source(first)
-    if source is None or source != _enum_source(second):
+    if tuple(map(id, first.__bases__)) != tuple(map(id, second.__bases__)):
         return False
 
-    # Compare the loaded members, including aliases. Declaration order can differ.
     first_members, second_members = first.__members__, second.__members__
-    return first_members.keys() == second_members.keys() and all(
-        _same_enum_member(member, second_members[name])
-        for name, member in first_members.items()
-    )
+    if first_members.keys() != second_members.keys():
+        return False
+
+    # Compare alias groups by member identity within each definition. Either
+    # load may choose a different canonical spelling for the same group.
+    for name, first_member in first_members.items():
+        second_member = second_members[name]
+        if (
+            first_members[second_member.name] is not first_member
+            or second_members[first_member.name] is not second_member
+            or not _same_enum_value(first_member, second_member)
+        ):
+            return False
+    return True
 
 
 class EnumArray(numpy.ndarray):
@@ -132,7 +123,7 @@ class EnumArray(numpy.ndarray):
         if enum is None or not isinstance(other, PythonEnum):
             return codes == other
 
-        # Core can load the same variable file under another module name.
+        # Core can execute the same enum declaration in multiple modules.
         if type(other) is enum or _same_enum_definition(enum, type(other)):
             return codes == enum[other.name].index
 

@@ -16,6 +16,16 @@ def test_apply_thresholds_when_several_inputs():
     assert_array_equal(result, [10, 10, 15, 15, 20, 20, 25])
 
 
+@pytest.mark.parametrize(
+    "input_", [numpy.array([1.0, 2.0]), numpy.array([])], ids=["nonempty", "empty"]
+)
+def test_apply_thresholds_constant_schedule_preserves_shape(input_):
+    result = commons.apply_thresholds(input_, [], [5.0])
+
+    assert result.shape == input_.shape
+    assert_array_equal(result, numpy.full(input_.shape, 5.0))
+
+
 def test_apply_thresholds_when_too_many_thresholds():
     """Raises an AssertionError when thresholds > choices."""
     input_ = numpy.array([6])

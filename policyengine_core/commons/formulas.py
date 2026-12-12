@@ -60,7 +60,7 @@ def apply_thresholds(
     if len(condlist) == len(choices) - 1:
         # If a choice is provided for input > highest threshold, last condition
         # must be true to return it.
-        condlist += [True]
+        condlist += [np.broadcast_to(True, np.shape(input))]
 
     assert len(condlist) == len(choices), " ".join(
         [

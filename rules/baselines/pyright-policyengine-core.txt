@@ -932,7 +932,6 @@ policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method dec
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "trace" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "trace" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportReturnType :: Type "ArrayLike | Any | Unknown | None" is not assignable to return type "ArrayLike"
-policyengine_core/simulations/simulation.py :: reportReturnType :: Type "Group | Dataset | Datatype | Unknown" is not assignable to return type "ArrayLike"
 policyengine_core/simulations/simulation.py :: reportReturnType :: Type "Period | None" is not assignable to return type "Period"
 policyengine_core/simulations/simulation.py :: reportReturnType :: Type "Population | None" is not assignable to return type "Population"
 policyengine_core/simulations/simulation.py :: reportReturnType :: Type "Unknown | complex | Any | Literal[0] | None" is not assignable to return type "ArrayLike"
@@ -7076,7 +7075,6 @@ tests/core/test_simulations.py :: reportArgumentType :: Argument of type "Datase
 tests/core/test_simulations.py :: reportArgumentType :: Argument of type "Dataset" cannot be assigned to parameter "dataset" of type "str | type[Dataset]" in function "__init__"
 tests/core/test_simulations.py :: reportArgumentType :: Argument of type "Dataset" cannot be assigned to parameter "dataset" of type "str | type[Dataset]" in function "__init__"
 tests/core/test_simulations.py :: reportArgumentType :: Argument of type "Dataset" cannot be assigned to parameter "dataset" of type "str | type[Dataset]" in function "__init__"
-tests/core/test_simulations.py :: reportArgumentType :: Argument of type "Group | Dataset | Datatype | Unknown | None" cannot be assigned to parameter "a1" of type "ArrayLike" in function "array_equal"
 tests/core/test_simulations.py :: reportArgumentType :: Argument of type "Literal['2017-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_simulations.py :: reportArgumentType :: Argument of type "Literal['2017-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_simulations.py :: reportArgumentType :: Argument of type "Literal['2017-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"

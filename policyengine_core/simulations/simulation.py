@@ -217,6 +217,15 @@ from policyengine_core.simulations.simulation_macro_cache import (
 )
 from policyengine_core.variables import QuantityType, Variable
 
+
+def _has_ending_eternity_composition(variable: Variable) -> bool:
+    return (
+        variable.definition_period == ETERNITY
+        and variable.end is not None
+        and (variable.adds is not None or variable.subtracts is not None)
+    )
+
+
 # The simulation whose formula is running. When that formula calculates a
 # value in another simulation (a branch it created, say), what the formula
 # returns, and so what its simulation stores, may be calculated from the other
@@ -2628,8 +2637,15 @@ class Simulation:
         except Exception:
             pass
 
-        # First look for a value already cached
-        cached_array = holder.get_array(period, self.branch_name)
+        # Eternal inputs apply to every request. A derived value in the
+        # shared ETERNITY slot cannot tell us which side of the cutoff it
+        # came from.
+        cached_array = (
+            None
+            if _has_ending_eternity_composition(variable)
+            and holder.is_derived(period, self.branch_name)
+            else holder.get_array(period, self.branch_name)
+        )
         if counts is not None:
             counts._count_cache(self, STORED_VALUES, cached_array is not None)
         if cached_array is not None:
@@ -2774,18 +2790,23 @@ class Simulation:
         # First, try to run a formula
         try:
             self._check_for_cycle(variable.name, period)
-            token = _formula_simulation.set(self)
-            formula_run = None
-            try:
-                if counts is not None:
-                    formula_run = counts._start_formula(self, variable, period)
-                array = self._run_formula(variable, population, period)
-            finally:
+            if (
+                variable.end is None
+                or period is None
+                or period.start.date <= variable.end
+            ):
+                token = _formula_simulation.set(self)
+                formula_run = None
                 try:
-                    _formula_simulation.reset(token)
+                    if counts is not None:
+                        formula_run = counts._start_formula(self, variable, period)
+                    array = self._run_formula(variable, population, period)
                 finally:
-                    if formula_run is not None:
-                        counts._end_formula(formula_run, variable_name, period)
+                    try:
+                        _formula_simulation.reset(token)
+                    finally:
+                        if formula_run is not None:
+                            counts._end_formula(formula_run, variable_name, period)
 
             # If no result, carry/uprate an input or use the default value.
             if array is None:
@@ -3085,10 +3106,16 @@ class Simulation:
                 return stored_input
         frames = _calculation_frames.get()
         may_keep = not frames or frames[-1].may_keep()
-        if epoch == self._input_epoch and may_keep:
+        if (
+            epoch == self._input_epoch
+            and may_keep
+            and not _has_ending_eternity_composition(holder.variable)
+        ):
             holder.put_in_cache(array, period, self.branch_name, derived=True)
         else:
-            # Not kept, but whatever reads it is stored after it all the same.
+            # The holder has a single slot for ETERNITY. A composition with
+            # a cutoff can only reuse results in caches keyed by the request
+            # period. Record the store order even when the holder is skipped.
             holder._record_store(period, next_sequence_number())
             if (
                 frames
@@ -4921,11 +4948,14 @@ class Simulation:
             if variable.definition_period == YEAR and requested.unit == MONTH
             else requested
         )
-        calculation_periods = (
-            requested.get_subperiods(MONTH)
-            if variable.definition_period == MONTH and requested.unit == YEAR
-            else [calculation_period]
-        )
+        if variable.definition_period == MONTH and requested.unit == YEAR:
+            calculation_periods = requested.get_subperiods(MONTH)
+            if variable.quantity_type == QuantityType.STOCK:
+                # Annual stock reads use only the final month.
+                calculation_period = calculation_periods[-1]
+                calculation_periods = [calculation_period]
+        else:
+            calculation_periods = [calculation_period]
         input_period = (
             periods.period(ETERNITY)
             if variable.definition_period == ETERNITY
@@ -4934,10 +4964,13 @@ class Simulation:
         inputs = self._get_set_input_periods("household_weight")
         has_formula = (
             any(
-                variable.get_formula(value) is not None for value in calculation_periods
+                variable.get_formula(value) is not None
+                or (
+                    (variable.adds or variable.subtracts)
+                    and (variable.end is None or value.start.date <= variable.end)
+                )
+                for value in calculation_periods
             )
-            or variable.adds
-            or variable.subtracts
             or variable.is_neutralized
         )
         can_uprate = variable.uprating is not None and any(

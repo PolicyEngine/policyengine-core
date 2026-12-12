@@ -3,11 +3,16 @@ import tempfile
 import pytest
 
 from policyengine_core.parameters import (
+    Parameter,
     ParameterNode,
     ParameterNodeAtInstant,
     ParameterNotFoundError,
+    ParameterParsingError,
     load_parameter_file,
 )
+from policyengine_core.periods import instant
+
+FULLWIDTH_YEAR_DATE = "\uff12\uff10\uff12\uff10-01-01"
 
 
 def test_get_at_instant(tax_benefit_system):
@@ -34,6 +39,39 @@ def test_param_values(tax_benefit_system):
             tax_benefit_system.get_parameters_at_instant(date).taxes.income_tax_rate
             == value
         )
+
+
+@pytest.mark.parametrize(
+    "key",
+    [FULLWIDTH_YEAR_DATE, "2020-01-01\n", "2020", "2020-01", "2020-01-01"],
+    ids=["fullwidth", "newline", "year", "month", "canonical"],
+)
+def test_parameter_date_keys_are_canonical(key):
+    parameter = Parameter("p", {"0000-01-01": 0, key: 1, "2021-01-01": 2})
+
+    assert parameter("2020-01-01") == 1
+    assert parameter("2020-01-02") == 1
+    assert parameter("2021-01-01") == 2
+    assert parameter("0001-01-01") == 0
+    assert [entry.instant_str for entry in parameter.values_list] == [
+        "2021-01-01",
+        "2020-01-01",
+        "0000-01-01",
+    ]
+
+    parameter.update(start=instant("2020-01-01"), value=3)
+    assert parameter("2020-01-01") == parameter("2021-01-01") == 3
+
+
+def test_parameter_date_keys_reject_duplicate_instants():
+    with pytest.raises(ParameterParsingError, match="Duplicate instant '2020-01-01'"):
+        Parameter("p", {"2020-01-01": 1, FULLWIDTH_YEAR_DATE: 2})
+
+
+def test_parameter_date_keys_ignore_expected_alias():
+    parameter = Parameter("p", {"2020": "expected", "2020-01-01": 7})
+
+    assert parameter("2020-01-01") == 7
 
 
 def test_param_before_it_is_defined(tax_benefit_system):

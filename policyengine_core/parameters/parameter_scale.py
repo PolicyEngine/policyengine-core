@@ -2,6 +2,7 @@ import copy
 import os
 import typing
 from collections.abc import Iterable
+from math import inf
 from typing import Any
 
 from policyengine_core import commons, parameters, tools
@@ -18,7 +19,11 @@ from policyengine_core.taxscales import (
 
 
 class ParameterScale(AtInstantLike):
-    """A parameter scale (for instance a  marginal scale)."""
+    """A parameter scale with unique finite thresholds at each instant.
+
+    Reading the scale raises ValueError if two brackets share a finite
+    threshold on that date. Retired brackets can share an infinite threshold.
+    """
 
     # 'unit' and 'reference' are only listed here for backward compatibility
     _allowed_keys = config.COMMON_KEYS.union({"brackets"})
@@ -127,8 +132,26 @@ class ParameterScale(AtInstantLike):
 
         return clone
 
+    def _validate_thresholds(
+        self, brackets: list[parameters.ParameterNodeAtInstant], instant: Instant
+    ) -> None:
+        first_index: dict[float, int] = {}
+        for index, bracket in enumerate(brackets):
+            threshold = getattr(bracket, "threshold", None)
+            # A bracket can lack a threshold on this date or retire at infinity.
+            if not isinstance(threshold, int | float) or not -inf < threshold < inf:
+                continue
+            if threshold in first_index:
+                message = (
+                    f"Scale '{self.name}' on {instant} has duplicate threshold "
+                    f"{threshold} in brackets {first_index[threshold]} and {index}."
+                )
+                raise ValueError(message)
+            first_index[threshold] = index
+
     def _get_at_instant(self, instant: Instant) -> TaxScaleLike:
         brackets = [bracket.get_at_instant(instant) for bracket in self.brackets]
+        self._validate_thresholds(brackets, instant)
 
         if self.metadata.get("type") == "single_amount":
             scale = SingleAmountTaxScale()

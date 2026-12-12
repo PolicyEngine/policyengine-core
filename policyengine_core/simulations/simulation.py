@@ -2925,6 +2925,19 @@ class Simulation:
             for frame in _calculation_frames.get()
         )
 
+    def _iter_add_terms(
+        self,
+        variable_name: str,
+        period: Period,
+        sub_periods: list[Period],
+    ) -> Iterator[ArrayLike]:
+        uncached = False
+        for sub_period in sub_periods:
+            yield self.calculate(variable_name, sub_period)
+            # The next calculation can change this term's fallback status.
+            uncached |= self._fallback_is_uncached(variable_name, sub_period)
+        self._set_fallback_cache_status(variable_name, period, uncached=uncached)
+
     def _input_set_meanwhile(
         self, holder: Holder, period: Period, started_at: int
     ) -> Optional[ArrayLike]:
@@ -3045,22 +3058,18 @@ class Simulation:
         sub_periods = list(period.get_subperiods(variable.definition_period))
 
         def total():
-            def terms():
-                uncached = False
-                for sub_period in sub_periods:
-                    yield self.calculate(variable_name, sub_period)
-                    # A later calculation can change an earlier term's status.
-                    uncached |= self._fallback_is_uncached(variable_name, sub_period)
-                self._set_fallback_cache_status(
-                    variable_name, period, uncached=uncached
-                )
-
             if sub_periods and variable.dtype == np.float32:
-                return sum_float32(terms())
+                return sum_float32(
+                    self._iter_add_terms(variable_name, period, sub_periods)
+                )
             # Preserve scalar 0 as the identity for an empty span.
             result = 0
-            for term in terms():
-                result = result + term
+            uncached = False
+            for sub_period in sub_periods:
+                result = result + self.calculate(variable_name, sub_period)
+                # The next calculation can change this term's fallback status.
+                uncached |= self._fallback_is_uncached(variable_name, sub_period)
+            self._set_fallback_cache_status(variable_name, period, uncached=uncached)
             return result
 
         # As in ``calculate``: only an outermost sum runs again, and while it

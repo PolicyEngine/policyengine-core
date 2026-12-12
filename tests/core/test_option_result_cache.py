@@ -90,7 +90,7 @@ def test_flow_add_is_still_cached_as_the_plain_annual_value():
 
 @pytest.mark.parametrize("route", ["calculate_add", "calculate"])
 @pytest.mark.parametrize(
-    "native_prefix, custom_values, expected",
+    ("native_prefix", "custom_values", "expected"),
     [
         ([], [2**24 + 1, 1], [2**24 + 1, 1]),
         ([[2**24, 1], [1, 0]], [-(2**24), 0], [0, 1]),
@@ -108,7 +108,7 @@ def test_add_preserves_custom_monthly_results(
     )
     span = periods.period("2024")
     months = span.get_subperiods(MONTH)
-    for month, values in zip(months, native_prefix):
+    for month, values in zip(months, native_prefix, strict=False):
         simulation.set_input("salary", month, values)
 
     custom_months = months[len(native_prefix) :]
@@ -134,7 +134,7 @@ def test_add_preserves_custom_monthly_results(
 
 @pytest.mark.parametrize("span", ["2024", "year:2024-04"])
 @pytest.mark.parametrize(
-    "amounts, expected",
+    ("amounts", "expected"),
     [
         ([1e6, 0.015625, -1e6], 0.015625),
         ([504.93, 260.22, 515.44, 339.41], 1620.0),
@@ -153,10 +153,11 @@ def test_add_preserves_exactly_representable_monthly_totals(
     span, amounts, expected, route
 ):
     months = periods.period(span).get_subperiods(MONTH)
-    inputs = dict(zip(months, amounts + [0] * (len(months) - len(amounts))))
+    padded_amounts = amounts + [0] * (len(months) - len(amounts))
+    inputs = dict(zip(months, padded_amounts, strict=True))
     simulation = build(make_probe(MONTH, FLOW), inputs)
     holder = simulation.get_holder(PROBE)
-    exact = sum(Fraction.from_float(holder.get_array(month).item()) for month in months)
+    exact = sum(Fraction(holder.get_array(month).item()) for month in months)
     assert exact == expected
 
     def get():
@@ -190,16 +191,16 @@ def test_float32_add_rounds_above_a_midpoint_and_retains_masks(route):
             np.ma.array([2**-24, 3, 100], mask=[False, False, True]),
             [2**-54, 4, 11],
         ],
+        strict=True,
     ):
         simulation.set_input("salary", month, values)
 
     holder = simulation.get_holder("salary")
-    exact = sum(
-        Fraction.from_float(holder.get_array(month)[0].item()) for month in months
-    )
+    exact = sum(Fraction(holder.get_array(month)[0].item()) for month in months)
     upper = np.nextafter(np.float32(1), np.float32(np.inf))
-    midpoint = (1 + Fraction.from_float(upper.item())) / 2
-    assert midpoint < exact < Fraction.from_float(upper.item())
+    upper_fraction = Fraction(upper.item())
+    midpoint = (1 + upper_fraction) / 2
+    assert midpoint < exact < upper_fraction
 
     result = getattr(simulation, route)("salary", span)
     expected = np.array([upper, 9], dtype=np.float32)
@@ -228,6 +229,7 @@ def test_float32_add_rounds_ties_and_recovers_range_boundaries(route):
             [-(2**54), -(2**54), -maximum, -(2**-149)],
             [2**-24, 2**-24, 0, 0],
         ],
+        strict=False,
     ):
         simulation.set_input("salary", month, values)
 
@@ -262,7 +264,7 @@ def test_empty_annual_flow_returns_uncached_scalar_zero_for_two_people(route):
 
 @pytest.mark.parametrize("route", ["calculate_add", "calculate"])
 @pytest.mark.parametrize(
-    "amounts, expected",
+    ("amounts", "expected"),
     [
         ([np.inf, -np.inf], np.nan),
         ([-0.0] * 12, 0.0),
@@ -279,7 +281,8 @@ def test_empty_annual_flow_returns_uncached_scalar_zero_for_two_people(route):
 def test_float32_add_preserves_special_values_and_overflow(route, amounts, expected):
     span = periods.period("2024")
     months = span.get_subperiods(MONTH)
-    simulation = build(make_probe(MONTH, FLOW), dict(zip(months, amounts)))
+    inputs = dict(zip(months, amounts, strict=False))
+    simulation = build(make_probe(MONTH, FLOW), inputs)
     holder = simulation.get_holder(PROBE)
     if expected == 0:
         assert all(np.signbit(holder.get_array(month).item()) for month in months)

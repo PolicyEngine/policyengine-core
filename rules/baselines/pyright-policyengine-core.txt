@@ -19,7 +19,6 @@ policyengine_core/charts/formatting.py :: reportReturnType :: Type "str" is not 
 policyengine_core/charts/formatting.py :: reportReturnType :: Type "str" is not assignable to return type "int"
 policyengine_core/commons/formulas.py :: reportArgumentType :: Argument of type "ArrayLike[Unknown]" cannot be assigned to parameter "index" of type "slice[int | None, int | None, int | None]" in function "__getitem__"
 policyengine_core/commons/formulas.py :: reportArgumentType :: Argument of type "ArrayLike[Unknown]" cannot be assigned to parameter "index" of type "slice[int | None, int | None, int | None]" in function "__getitem__"
-policyengine_core/commons/formulas.py :: reportArgumentType :: Argument of type "dict_values[float, T@switch]" cannot be assigned to parameter "choicelist" of type "Sequence[ArrayLike]" in function "select"
 policyengine_core/commons/formulas.py :: reportArgumentType :: Argument of type "str" cannot be assigned to parameter "inclusive" of type "Literal['both', 'neither', 'left', 'right']" in function "between"
 policyengine_core/commons/formulas.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "list[str]"
 policyengine_core/commons/formulas.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "list[str]"
@@ -34,7 +33,6 @@ policyengine_core/commons/formulas.py :: reportAttributeAccessIssue :: Cannot ac
 policyengine_core/commons/formulas.py :: reportAttributeAccessIssue :: Cannot access attribute "sum" for class "ArrayLike[Unknown]"
 policyengine_core/commons/formulas.py :: reportCallIssue :: No overloads for "__getitem__" match the provided arguments
 policyengine_core/commons/formulas.py :: reportCallIssue :: No overloads for "__getitem__" match the provided arguments
-policyengine_core/commons/formulas.py :: reportCallIssue :: No overloads for "select" match the provided arguments
 policyengine_core/commons/formulas.py :: reportCallIssue :: Object of type "str" is not callable
 policyengine_core/commons/formulas.py :: reportCallIssue :: Object of type "str" is not callable
 policyengine_core/commons/formulas.py :: reportIndexIssue :: "__getitem__" method not defined on type "ParameterNode"

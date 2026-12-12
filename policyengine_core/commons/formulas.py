@@ -12,6 +12,7 @@ from numpy import maximum as max_
 from numpy import minimum as min_
 from numpy import round as round_
 from numpy import select, where
+from numpy.typing import ArrayLike as _NumpyArrayLike
 
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
@@ -19,7 +20,7 @@ from policyengine_core.populations.population import Population
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
 
-T = TypeVar("T")
+T = TypeVar("T", bound=_NumpyArrayLike)
 
 
 def apply_thresholds(
@@ -109,21 +110,29 @@ def switch(
     conditions: ArrayType[Any],
     value_by_condition: dict[float, T],
 ) -> ArrayType[T]:
-    """Mimicks a switch statement.
-
-    Given an array of conditions, returns an array of the same size,
-    replacing each condition item with the matching given value.
+    """Select a value for each condition using a mapping.
 
     Args:
         conditions: An array of conditions.
-        value_by_condition: Values to replace for each condition.
+        value_by_condition: Mapping from condition values to scalar or
+            array-like choices. Choices must be broadcastable with the
+            conditions and each other.
 
     Returns:
         :obj:`numpy.ndarray`:
-        An array with the replaced values.
+        The selected values in the common broadcast shape. NumPy resolves a
+        common dtype across the choices and the default before selection.
+        The default supplied to NumPy is ``"0"`` when all choices have a
+        fixed-width Unicode dtype after conversion to arrays, and ``0``
+        otherwise. Unmatched positions receive the default cast to the
+        result dtype.
 
     Raises:
         :exc:`AssertionError`: When ``value_by_condition`` is empty.
+        :exc:`TypeError`: When NumPy cannot resolve a common dtype for the
+            choices and the default.
+        :exc:`ValueError`: When the conditions and choices cannot broadcast
+            to a common shape.
 
     Examples:
         >>> conditions = numpy.array([1, 1, 1, 2])
@@ -138,7 +147,11 @@ def switch(
 
     condlist = [conditions == condition for condition in value_by_condition]
 
-    return numpy.select(condlist, value_by_condition.values())
+    choices = list(value_by_condition.values())
+    default = (
+        "0" if all(np.asarray(choice).dtype.kind == "U" for choice in choices) else 0
+    )
+    return numpy.select(condlist, choices, default=default)
 
 
 def for_each_variable(

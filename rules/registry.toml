@@ -1,0 +1,1598 @@
+# Rules registry for policyengine-core.
+#
+# Every rule that governs this repository is declared here: what it says, how
+# mechanically it is enforced, where it runs in CI, and whether a checker has
+# been proven to reject a bad example. `python -m scripts.rules guard` keeps this
+# file honest; `python -m scripts.rules render` regenerates
+# docs/generated/rules.md and the Rules section in AGENTS.md.
+#
+# How to add or change a rule: docs/engineering/skills/rules-registry.md
+
+schema_version = 1
+repo = "policyengine-core"
+# Each [rule.downgrade] names an open issue here that tracks restoring the rule.
+issue_repository = "PolicyEngine/policyengine-core"
+
+# Where this repository keeps what the checks read.
+[repository]
+rule_prefix = "core"
+pr_workflow = ".github/workflows/pr.yaml"
+# Where the scripts the workflows call live: .github/bump_version.py,
+# .github/country_main_tests.py and the .github/*.sh scripts. The rules tool's
+# runner, scripts/run_quality_guards.py, is left out, as in the emitter.
+script_directories = [".github"]
+test_directories = ["tests"]
+packages = ["."]
+file_exception_directories = ["tests", ".github", "scripts"]
+
+[[category]]
+id = "quality"
+title = "Code quality"
+
+[[category]]
+id = "ci"
+title = "CI workflows and scripts"
+
+[[category]]
+id = "process"
+title = "Process and repository hygiene"
+
+[[category]]
+id = "distributions"
+title = "Distributions and releases"
+
+[[category]]
+id = "docs"
+title = "Documentation"
+
+[[category]]
+id = "compatibility"
+title = "Country package compatibility"
+
+[discovery]
+# Every job of the pull-request workflow needs a rule. push.yaml stays out: its
+# jobs run after merging.
+workflows = [".github/workflows/pr.yaml"]
+# No structure tests are registered yet. The structure tests in tests/core
+# (test_release_tagging.py, test_docs_deployment.py and
+# test_country_main_tests.py) run under the tests rule.
+guard_test_globs = []
+extra_guard_tests = []
+
+[agents]
+instructions = "AGENTS.md"
+adapters = ["CLAUDE.md"]
+
+# --- Code quality --------------------------------------------------------------
+
+# The guard requires a rule for every rule family Ruff selects.
+[[rule]]
+id = "core.quality.ruff-lint"
+category = "quality"
+statement = "All Python files and Jupyter notebooks pass ruff check with Ruff 0.16.10 and every Ruff rule selected (ALL), except the ignores in pyproject.toml: COM812 and ISC001, which conflict with ruff format; D203 and D213, which conflict with the kept D211 and D212; CPY001 (copyright notices); the registered per-file exemptions; and the rule families whose findings rules/baselines/ruff/ lists, each under its own core.quality.ruff-baseline-* rule."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "enforced"
+autofix = true
+[rule.enforcer]
+kind = "ruff"
+mode = "lint"
+codes = ["ALL"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff@0.16.10 check ."
+
+[[rule]]
+id = "core.quality.ruff-format"
+category = "quality"
+statement = "All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format."
+rationale = "README.md#development"
+scope = ["**/*.py", "**/*.ipynb", "**/*.md"]
+tier = "mechanical"
+status = "enforced"
+autofix = true
+[rule.enforcer]
+kind = "ruff"
+mode = "format"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff@0.16.10 format --check"
+
+[[rule]]
+id = "core.quality.tests-ruff-exemptions"
+category = "quality"
+statement = "Test files may use pytest's bare assert, need no docstrings, annotations or named constants for magic numbers, and may reach into private members, live outside packages and import inside a test (S101, D1, ANN, PLR2004, SLF001, INP001, PLC0415). Their fakes may name methods after the interface they replace (N802). They may also use fake credentials, naive datetimes, subprocess calls to repository scripts, SQL built from strings and prints (S105, S106, DTZ001, DTZ011, S603, S607, S608, T201), may import the lazily loaded packages at module level (TID253), and may leave a stand-in's arguments unused (ARG001, ARG002, ARG005). Every other Ruff rule applies to tests. These are API v1's exemptions."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.py", "scripts/*/tests/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "**/tests/**"
+codes = ["ANN", "ARG001", "ARG002", "ARG005", "D1", "DTZ001", "DTZ011", "INP001", "N802", "PLC0415", "PLR2004", "S101", "S105", "S106", "S603", "S607", "S608", "SLF001", "T201", "TID253"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff@0.16.10 check ."
+
+[[rule]]
+id = "core.quality.unittest-ruff-exemptions"
+category = "quality"
+statement = "The tests of the tools under scripts/ (the rules tool and the Ruff baseline check) use unittest, because the tools need only the standard library, so Ruff's pytest-style rules (PT) don't apply to them."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["scripts/*/tests/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "scripts/*/tests/**"
+codes = ["PT"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff@0.16.10 check ."
+
+[[rule]]
+id = "core.quality.ci-cd-scripts-ruff-exemptions"
+category = "quality"
+statement = "CI/CD scripts under .github may print their results, run other programs, fetch fixed URLs, have hyphenated file names and import the lazily loaded packages at module level (T201, S603, S607, S310, N999, TID253); every other Ruff rule applies to them."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = [".github/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = ".github/**"
+codes = ["N999", "S310", "S603", "S607", "T201", "TID253"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff@0.16.10 check ."
+
+[[rule]]
+id = "core.quality.command-line-scripts-ruff-exemptions"
+category = "quality"
+statement = "Command-line scripts under scripts/ may print their output, run other programs, fetch fixed URLs, stamp today's date and pick random samples (T201, S603, S607, S310, DTZ011, S311); every other Ruff rule applies to them."
+rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
+scope = ["scripts/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "ruff"
+mode = "per-file-ignore"
+pattern = "scripts/**"
+codes = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "ruff@0.16.10 check ."
+
+# One ratcheted rule per Ruff rule family that pyproject.toml ignores: its
+# baseline lists the family's findings, and the ruff-baselines guard fails on
+# any change to them. See docs/engineering/skills/rules-registry.md#ruff-baselines.
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-builtins"
+category = "quality"
+statement = "Ruff's flake8-builtins rules (A) are ignored by ruff check only while rules/baselines/ruff/A.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/A.txt"
+count = 15
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-builtins rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-annotations"
+category = "quality"
+statement = "Ruff's flake8-annotations rules (ANN) are ignored by ruff check only while rules/baselines/ruff/ANN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/ANN.txt"
+count = 1105
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-annotations rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-unused-arguments"
+category = "quality"
+statement = "Ruff's flake8-unused-arguments rules (ARG) are ignored by ruff check only while rules/baselines/ruff/ARG.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/ARG.txt"
+count = 31
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-unused-arguments rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-bugbear"
+category = "quality"
+statement = "Ruff's flake8-bugbear rules (B) are ignored by ruff check only while rules/baselines/ruff/B.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/B.txt"
+count = 214
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-bugbear rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-blind-except"
+category = "quality"
+statement = "Ruff's flake8-blind-except rules (BLE) are ignored by ruff check only while rules/baselines/ruff/BLE.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/BLE.txt"
+count = 52
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-blind-except rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-comprehensions"
+category = "quality"
+statement = "Ruff's flake8-comprehensions rules (C4) are ignored by ruff check only while rules/baselines/ruff/C4.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/C4.txt"
+count = 63
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-comprehensions rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-mccabe"
+category = "quality"
+statement = "Ruff's mccabe rules (C90) are ignored by ruff check only while rules/baselines/ruff/C90.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/C90.txt"
+count = 66
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its mccabe rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pydocstyle"
+category = "quality"
+statement = "Ruff's pydocstyle rules (D) are ignored by ruff check only while rules/baselines/ruff/D.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/D.txt"
+count = 1482
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-datetimez"
+category = "quality"
+statement = "Ruff's flake8-datetimez rules (DTZ) are ignored by ruff check only while rules/baselines/ruff/DTZ.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/DTZ.txt"
+count = 6
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-datetimez rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pycodestyle-errors"
+category = "quality"
+statement = "Ruff's pycodestyle errors rules (E) are ignored by ruff check only while rules/baselines/ruff/E.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/E.txt"
+count = 643
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle errors rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-errmsg"
+category = "quality"
+statement = "Ruff's flake8-errmsg rules (EM) are ignored by ruff check only while rules/baselines/ruff/EM.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/EM.txt"
+count = 312
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-errmsg rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-eradicate"
+category = "quality"
+statement = "Ruff's eradicate rules (ERA) are ignored by ruff check only while rules/baselines/ruff/ERA.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/ERA.txt"
+count = 10
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its eradicate rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-executable"
+category = "quality"
+statement = "Ruff's flake8-executable rules (EXE) are ignored by ruff check only while rules/baselines/ruff/EXE.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/EXE.txt"
+count = 1
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-executable rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pyflakes"
+category = "quality"
+statement = "Ruff's Pyflakes rules (F) are ignored by ruff check only while rules/baselines/ruff/F.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/F.txt"
+count = 554
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-boolean-trap"
+category = "quality"
+statement = "Ruff's flake8-boolean-trap rules (FBT) are ignored by ruff check only while rules/baselines/ruff/FBT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/FBT.txt"
+count = 287
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-boolean-trap rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-fixme"
+category = "quality"
+statement = "Ruff's flake8-fixme rules (FIX) are ignored by ruff check only while rules/baselines/ruff/FIX.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/FIX.txt"
+count = 10
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-fixme rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flynt"
+category = "quality"
+statement = "Ruff's flynt rules (FLY) are ignored by ruff check only while rules/baselines/ruff/FLY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/FLY.txt"
+count = 14
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flynt rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-logging-format"
+category = "quality"
+statement = "Ruff's flake8-logging-format rules (G) are ignored by ruff check only while rules/baselines/ruff/G.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/G.txt"
+count = 10
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-logging-format rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-import-conventions"
+category = "quality"
+statement = "Ruff's flake8-import-conventions rules (ICN) are ignored by ruff check only while rules/baselines/ruff/ICN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/ICN.txt"
+count = 51
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-import-conventions rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-no-pep420"
+category = "quality"
+statement = "Ruff's flake8-no-pep420 rules (INP) are ignored by ruff check only while rules/baselines/ruff/INP.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/INP.txt"
+count = 1
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-no-pep420 rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-implicit-str-concat"
+category = "quality"
+statement = "Ruff's flake8-implicit-str-concat rules (ISC) are ignored by ruff check only while rules/baselines/ruff/ISC.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/ISC.txt"
+count = 8
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-implicit-str-concat rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-logging"
+category = "quality"
+statement = "Ruff's flake8-logging rules (LOG) are ignored by ruff check only while rules/baselines/ruff/LOG.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/LOG.txt"
+count = 5
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-logging rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pep8-naming"
+category = "quality"
+statement = "Ruff's pep8-naming rules (N) are ignored by ruff check only while rules/baselines/ruff/N.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/N.txt"
+count = 604
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pep8-naming rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-numpy-specific-rules"
+category = "quality"
+statement = "Ruff's NumPy-specific rules (NPY) are ignored by ruff check only while rules/baselines/ruff/NPY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/NPY.txt"
+count = 16
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its NumPy-specific rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pandas-vet"
+category = "quality"
+statement = "Ruff's pandas-vet rules (PD) are ignored by ruff check only while rules/baselines/ruff/PD.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PD.txt"
+count = 12
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pandas-vet rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-perflint"
+category = "quality"
+statement = "Ruff's Perflint rules (PERF) are ignored by ruff check only while rules/baselines/ruff/PERF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PERF.txt"
+count = 10
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Perflint rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pygrep-hooks"
+category = "quality"
+statement = "Ruff's pygrep-hooks rules (PGH) are ignored by ruff check only while rules/baselines/ruff/PGH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PGH.txt"
+count = 3
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pygrep-hooks rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-pie"
+category = "quality"
+statement = "Ruff's flake8-pie rules (PIE) are ignored by ruff check only while rules/baselines/ruff/PIE.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PIE.txt"
+count = 4
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-pie rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pylint"
+category = "quality"
+statement = "Ruff's Pylint rules (PL) are ignored by ruff check only while rules/baselines/ruff/PL.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PL.txt"
+count = 342
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pylint rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-pytest-style"
+category = "quality"
+statement = "Ruff's flake8-pytest-style rules (PT) are ignored by ruff check only while rules/baselines/ruff/PT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PT.txt"
+count = 181
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-pytest-style rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-use-pathlib"
+category = "quality"
+statement = "Ruff's flake8-use-pathlib rules (PTH) are ignored by ruff check only while rules/baselines/ruff/PTH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PTH.txt"
+count = 218
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-use-pathlib rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-pyi"
+category = "quality"
+statement = "Ruff's flake8-pyi rules (PYI) are ignored by ruff check only while rules/baselines/ruff/PYI.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/PYI.txt"
+count = 3
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-pyi rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-return"
+category = "quality"
+statement = "Ruff's flake8-return rules (RET) are ignored by ruff check only while rules/baselines/ruff/RET.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/RET.txt"
+count = 43
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-return rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-ruff-specific-rules"
+category = "quality"
+statement = "Ruff's Ruff-specific rules (RUF) are ignored by ruff check only while rules/baselines/ruff/RUF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/RUF.txt"
+count = 187
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Ruff-specific rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-bandit"
+category = "quality"
+statement = "Ruff's flake8-bandit rules (S) are ignored by ruff check only while rules/baselines/ruff/S.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/S.txt"
+count = 87
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-bandit rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-simplify"
+category = "quality"
+statement = "Ruff's flake8-simplify rules (SIM) are ignored by ruff check only while rules/baselines/ruff/SIM.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/SIM.txt"
+count = 62
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-simplify rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-self"
+category = "quality"
+statement = "Ruff's flake8-self rules (SLF) are ignored by ruff check only while rules/baselines/ruff/SLF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/SLF.txt"
+count = 289
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-self rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-slots"
+category = "quality"
+statement = "Ruff's flake8-slots rules (SLOT) are ignored by ruff check only while rules/baselines/ruff/SLOT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/SLOT.txt"
+count = 5
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-slots rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-print"
+category = "quality"
+statement = "Ruff's flake8-print rules (T20) are ignored by ruff check only while rules/baselines/ruff/T20.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/T20.txt"
+count = 29
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-print rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-type-checking"
+category = "quality"
+statement = "Ruff's flake8-type-checking rules (TC) are ignored by ruff check only while rules/baselines/ruff/TC.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/TC.txt"
+count = 31
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-type-checking rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-todos"
+category = "quality"
+statement = "Ruff's flake8-todos rules (TD) are ignored by ruff check only while rules/baselines/ruff/TD.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/TD.txt"
+count = 21
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-todos rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-flake8-tidy-imports"
+category = "quality"
+statement = "Ruff's flake8-tidy-imports rules (TID) are ignored by ruff check only while rules/baselines/ruff/TID.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/TID.txt"
+count = 6
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-tidy-imports rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-tryceratops"
+category = "quality"
+statement = "Ruff's tryceratops rules (TRY) are ignored by ruff check only while rules/baselines/ruff/TRY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/TRY.txt"
+count = 320
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its tryceratops rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pyupgrade"
+category = "quality"
+statement = "Ruff's pyupgrade rules (UP) are ignored by ruff check only while rules/baselines/ruff/UP.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/UP.txt"
+count = 110
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pyupgrade rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+
+[[rule]]
+id = "core.quality.ruff-baseline-pycodestyle-warnings"
+category = "quality"
+statement = "Ruff's pycodestyle warnings rules (W) are ignored by ruff check only while rules/baselines/ruff/W.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["**/*.py", "**/*.ipynb"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ruff-baselines"
+[rule.baseline]
+file = "rules/baselines/ruff/W.txt"
+count = 1
+[rule.downgrade]
+reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle warnings rules, listed so they can be fixed in later pull requests"
+issue = 732
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+[[rule]]
+id = "core.quality.tests-pass"
+category = "quality"
+statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
+rationale = "docs/engineering/skills/testing.md#commands"
+scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml", "policyengine_core/country_template/tests/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.quality.rules-tool-tests-pass"
+category = "quality"
+statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library."
+rationale = "docs/engineering/skills/rules-registry.md#commands"
+scope = ["scripts/rules/tests/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.ruff-baselines-tests-pass"
+category = "quality"
+statement = "The Ruff baseline check's own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13, the standard library and the pinned Ruff."
+rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
+scope = ["scripts/ruff_baselines/tests/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/ruff_baselines/tests"
+
+# --- Type checking ------------------------------------------------------------
+
+[[rule]]
+id = "core.quality.every-package-type-checked"
+category = "quality"
+statement = "Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it."
+rationale = "docs/engineering/skills/type-checking.md#rules"
+scope = ["pyproject.toml", "rules/registry.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "pyright-coverage"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/pyright_coverage/bad"
+good_fixture = "scripts/rules/tests/fixtures/pyright_coverage/good"
+test = "scripts/rules/tests/test_pyright.py::TestCoverageProof::test_rule_proof_every_package_type_checked"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# Ratcheted: every Pyright error is listed, and the list may only shrink.
+[[rule]]
+id = "core.quality.pyright"
+category = "quality"
+statement = "policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs."
+rationale = "docs/engineering/skills/type-checking.md#rules"
+scope = [
+  "policyengine_core/**/*.py",
+  "tests/**/*.py",
+  "rules/baselines/pyright-policyengine-core.txt",
+  "pyproject.toml",
+  "uv.lock",
+  ".python-version",
+  ".github/workflows/pr.yaml",
+  "scripts/rules/pyright.py",
+]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "pyright"
+projects = ["."]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "pyright"
+invocation = "python -m scripts.rules pyright"
+[rule.baseline]
+file = "rules/baselines/pyright-policyengine-core.txt"
+count = 8508
+[rule.downgrade]
+reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
+issue = 698
+
+# --- CI workflows and scripts ----------------------------------------------------
+
+[[rule]]
+id = "core.ci.workflows-pass-actionlint"
+category = "ci"
+statement = "Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step."
+rationale = "README.md#development"
+scope = [".github/workflows/*.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "lint-workflows"
+invocation = "rhysd/actionlint"
+
+# --- Process and repository hygiene --------------------------------------------
+
+[[rule]]
+id = "core.process.rules-registry"
+category = "process"
+statement = "Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current."
+rationale = "docs/engineering/skills/rules-registry.md"
+scope = ["rules/registry.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "rules-registry"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+
+[[rule]]
+id = "core.agents.adapters-point-to-agents-md"
+category = "process"
+statement = "CLAUDE.md only points to AGENTS.md: it names no other document, holds no generated rules block and has at most 20 non-empty lines. Guidance goes in AGENTS.md and the skills it points to, and rules in rules/registry.toml."
+rationale = "AGENTS.md"
+scope = ["CLAUDE.md"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "rules-registry"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/adapters/bad_CLAUDE.md"
+good_fixture = "scripts/rules/tests/fixtures/adapters/good_CLAUDE.md"
+test = "scripts/rules/tests/test_adapters.py::TestAdaptersProof::test_rule_proof_adapters"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.process.changelog-fragment"
+category = "process"
+statement = "Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep."
+rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
+scope = ["changelog.d/.gitkeep"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "check-changelog"
+invocation = "find changelog.d"
+
+# --- Distributions and releases --------------------------------------------------
+
+[[rule]]
+id = "core.distributions.package-builds"
+category = "distributions"
+statement = "The wheel and the source archive build with python -m build (make build) in every run of pr.yaml's Test job."
+rationale = "pyproject.toml"
+scope = ["pyproject.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make build"
+
+# --- Documentation ---------------------------------------------------------------
+
+[[rule]]
+id = "core.docs.documentation-builds"
+category = "docs"
+statement = "The Jupyter Book documentation under docs/ builds with make documentation in every run of pr.yaml's Test job."
+rationale = "docs/engineering/skills/testing.md#commands"
+scope = ["docs/_config.yml", "docs/_toc.yml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make documentation"
+
+# --- Country package compatibility -------------------------------------------
+
+[[rule]]
+id = "core.compatibility.country-smoke-tests"
+category = "compatibility"
+statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
+rationale = "tests/smoke/test_country_init.py"
+scope = ["tests/smoke/*.py", ".github/requirements/legacy-country-smoke.txt"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "SmokeTestForMultipleVersions"
+invocation = "pytest -m smoke"
+
+# Advisory: a test this core breaks is reported, not failed, since the break may
+# be intended. The jobs fail only when the comparison can't be trusted.
+[[rule]]
+id = "core.compatibility.policyengine-us-main-python-tests"
+category = "compatibility"
+statement = "On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
+rationale = "docs/engineering/skills/github-prs.md#policyengine-us-compatibility"
+scope = [".github/country_main_tests.py", ".github/actions/policyengine-us-main/action.yaml"]
+tier = "mechanical"
+status = "advisory"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSPlan"
+invocation = "rest_python_shards.py plan"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSRest"
+invocation = "rest_python_shards.py run"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSMicrosimulation"
+invocation = "make test-microsimulation"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSSPM"
+invocation = "make test-other-python-spm"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSContrib"
+invocation = "country_main_tests.py run"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUSCompare"
+invocation = "country_main_tests.py compare"
+
+# Inline suppressions: the total may not grow, and each new one names its
+# codes and gives a reason.
+[[rule]]
+id = "core.quality.inline-suppressions-only-shrink"
+category = "quality"
+statement = "The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment."
+rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
+scope = ["**/*.py", "rules/baselines/noqa-comments.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "noqa-comments"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/noqa-comments.txt"
+count = 24
+[rule.downgrade]
+reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
+issue = 699
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/noqa_comments/bad.toml"
+good_fixture = "scripts/rules/tests/fixtures/noqa_comments/good.toml"
+test = "scripts/rules/tests/test_noqa_comments.py::TestNoqaCommentsProof::test_rule_proof_inline_suppressions_only_shrink"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.suppressions-explained"
+category = "quality"
+statement = "Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists."
+rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
+scope = ["**/*.py", "rules/baselines/suppressions.txt"]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "suppressions"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/suppressions.txt"
+count = 21
+[rule.downgrade]
+reason = "The rule starts ratcheted with the suppressions core had that named no code or gave no reason when the check was added, rather than enforced at zero; the issue tracks explaining or removing them."
+issue = 699
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/suppressions/rejected_module.txt"
+good_fixture = "scripts/rules/tests/fixtures/suppressions/accepted_module.txt"
+test = "scripts/rules/tests/test_suppressions.py::TestSuppressionsProof::test_rule_proof_suppressions_explained"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"

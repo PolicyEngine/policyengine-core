@@ -1,5 +1,4 @@
-"""
-This file defines a reform.
+"""This file defines a reform.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system to carry out experiments.
 
@@ -13,8 +12,7 @@ from policyengine_core.reforms import Reform
 
 class modify_social_security_taxation(Reform):
     def apply(self):
-        """
-        Apply reform.
+        """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax and benefit system from the reference one.
         See https://openfisca.org/doc/coding-the-legislation/reforms.html#writing-a-reform
@@ -28,8 +26,7 @@ class modify_social_security_taxation(Reform):
 
     @staticmethod
     def modify_brackets(parameters):
-        """
-        Social security taxation reform.
+        """Social security taxation reform.
 
         This function takes an argument `parameters` which is a in-memory representation
         of the YAML parameters. It can be modified and must be returned.

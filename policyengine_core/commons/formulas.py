@@ -1,5 +1,8 @@
+import json
 import logging
-from typing import Any, Callable, Dict, List, Sequence, Type, TypeVar, Union
+from collections.abc import Callable, Sequence
+from typing import Any, Dict, List, Type, TypeVar, Union
+from warnings import warn
 
 import numpy
 import numpy as np
@@ -9,8 +12,7 @@ from numpy import maximum as max_
 from numpy import minimum as min_
 from numpy import round as round_
 from numpy import select, where
-
-from warnings import warn
+from numpy.typing import ArrayLike as _NumpyArrayLike
 
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
@@ -18,9 +20,7 @@ from policyengine_core.populations.population import Population
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
 
-import json
-
-T = TypeVar("T")
+T = TypeVar("T", bound=_NumpyArrayLike)
 
 
 def apply_thresholds(
@@ -55,7 +55,6 @@ def apply_thresholds(
         array([10, 10, 15, 15, 20])
 
     """
-
     condlist: Sequence[ArrayType[bool]]
     condlist = [input <= threshold for threshold in thresholds]
 
@@ -109,7 +108,7 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
 
 def switch(
     conditions: ArrayType[Any],
-    value_by_condition: Dict[float, T],
+    value_by_condition: dict[float, T],
 ) -> ArrayType[T]:
     """Select a value for each condition using a mapping.
 
@@ -142,12 +141,11 @@ def switch(
         array([80, 80, 80, 90])
 
     """
-
     assert len(value_by_condition) > 0, (
         "'switch' must be called with at least one value."
     )
 
-    condlist = [conditions == condition for condition in value_by_condition.keys()]
+    condlist = [conditions == condition for condition in value_by_condition]
 
     choices = list(value_by_condition.values())
     default = (
@@ -159,10 +157,10 @@ def switch(
 def for_each_variable(
     entity: Population,
     period: Period,
-    variables: List[str],
+    variables: list[str],
     agg_func: str = "add",
     group_agg_func: str = "add",
-    options: List[str] = None,
+    options: list[str] = None,
 ) -> ArrayLike:
     """Applies operations to lists of variables.
 
@@ -179,6 +177,7 @@ def for_each_variable(
 
     Returns:
         ArrayLike: The result of the operation.
+
     """
     result = None
     agg_func = dict(
@@ -214,8 +213,8 @@ def for_each_variable(
 def add(
     entity: Population,
     period: Period,
-    variables: List[str],
-    options: List[str] = None,
+    variables: list[str],
+    options: list[str] = None,
 ):
     """Sums a list of variables.
 
@@ -230,6 +229,7 @@ def add(
 
     Returns:
         ArrayLike: The result of the operation.
+
     """
     return for_each_variable(entity, period, variables, agg_func="add", options=options)
 
@@ -237,8 +237,8 @@ def add(
 def and_(
     entity: Population,
     period: Period,
-    variables: List[str],
-    options: List[str] = None,
+    variables: list[str],
+    options: list[str] = None,
 ):
     """Performs a logical and operation on a list of variables.
 
@@ -253,6 +253,7 @@ def and_(
 
     Returns:
         ArrayLike: The result of the operation.
+
     """
     return for_each_variable(
         entity, period, variables, agg_func="multiply", options=options
@@ -282,6 +283,7 @@ def amount_over(amount: ArrayLike, threshold: float) -> ArrayLike:
 
     Returns:
         ArrayLike: The amounts over the threshold.
+
     """
     logging.debug("amount_over(x, y) is deprecated, use max_(x - y, 0) instead.")
     return max_(0, amount - threshold)
@@ -299,13 +301,13 @@ def amount_between(
 
     Returns:
         ArrayLike: The amounts between the thresholds.
+
     """
     return clip(amount, threshold_1, threshold_2) - threshold_1
 
 
 def random(population):
-    """
-    Raise an error for formula-time randomness.
+    """Raise an error for formula-time randomness.
 
     Random values should be created during data construction and exposed to
     formulas as ordinary input variables, so simulations remain reproducible and
@@ -326,6 +328,7 @@ def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
 
     Returns:
         ArrayLike: True if the value is in the list of targets.
+
     """
     if (len(targets) == 1) and isinstance(targets[0], list):
         targets = targets[0]
@@ -345,6 +348,7 @@ def between(
 
     Returns:
         ArrayLike: The resulting array.
+
     """
     return pd.Series(values).between(lower, upper, inclusive=inclusive)
 
@@ -357,9 +361,10 @@ def uprated(by: str = None, start_year: int = 2015) -> Callable:
 
     Returns:
         Callable: A class decorator.
+
     """
 
-    def uprater(variable: Type[Variable]) -> type:
+    def uprater(variable: type[Variable]) -> type:
         formula_names = [
             name for name in variable.__dict__ if name.startswith("formula")
         ]
@@ -390,15 +395,14 @@ def uprated(by: str = None, start_year: int = 2015) -> Callable:
         def formula_start_year(entity, period, parameters):
             if by is None:
                 return entity(variable.__name__, period.last_year)
-            else:
-                current_parameter = parameters(period)
-                last_year_parameter = parameters(period.last_year)
-                for name in by.split("."):
-                    current_parameter = getattr(current_parameter, name)
-                    last_year_parameter = getattr(last_year_parameter, name)
-                uprating = current_parameter / last_year_parameter
-                old = entity(variable.__name__, period.last_year)
-                return uprating * old
+            current_parameter = parameters(period)
+            last_year_parameter = parameters(period.last_year)
+            for name in by.split("."):
+                current_parameter = getattr(current_parameter, name)
+                last_year_parameter = getattr(last_year_parameter, name)
+            uprating = current_parameter / last_year_parameter
+            old = entity(variable.__name__, period.last_year)
+            return uprating * old
 
         formula_start_year.__name__ = f"formula_{start_year}"
         setattr(variable, formula_start_year.__name__, formula_start_year)
@@ -411,7 +415,7 @@ def carried_over(variable: type) -> type:
     return uprated()(variable)
 
 
-def sum_of_variables(variables: Union[List[str], str]) -> Callable:
+def sum_of_variables(variables: list[str] | str) -> Callable:
     """Returns a function that sums the values of a list of variables.
 
     Args:
@@ -419,10 +423,10 @@ def sum_of_variables(variables: Union[List[str], str]) -> Callable:
 
     Returns:
         Callable: A function that sums the values of the variables.
-    """
 
+    """
     warn(
-        f"Sum-of-variables formulas are deprecated- please use `adds` or `subtracts` instead."
+        "Sum-of-variables formulas are deprecated- please use `adds` or `subtracts` instead."
     )
 
     def sum_of_variables(entity, period, parameters):
@@ -444,7 +448,7 @@ any_of_variables = sum_of_variables
 
 def index_(
     into: ParameterNode,
-    indices: Union[ArrayLike, List[ArrayLike]],
+    indices: ArrayLike | list[ArrayLike],
     where: ArrayLike,
     fill: float = 0,
 ) -> ArrayLike:
@@ -460,6 +464,7 @@ def index_(
 
     Returns:
         ArrayLike: The indexed result.
+
     """
     if where.sum() == 0:
         return np.ones(where.shape) * fill

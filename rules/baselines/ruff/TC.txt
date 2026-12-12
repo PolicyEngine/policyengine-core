@@ -1,0 +1,36 @@
+# Ruff's flake8-type-checking findings (TC) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/periods/period_.py: TC001
+policyengine_core/reforms/reform.py: TC003
+policyengine_core/reforms/structural_reform_report.py: TC003
+policyengine_core/simulations/current_law_values.py: TC003
+policyengine_core/simulations/dependency_record.py: TC001
+policyengine_core/simulations/dependency_record.py: TC003
+policyengine_core/simulations/dependency_record.py: TC003
+policyengine_core/simulations/reform_matching.py: TC003
+policyengine_core/simulations/reform_matching.py: TC003
+policyengine_core/simulations/simulation.py: TC001
+policyengine_core/simulations/simulation_builder.py: TC001
+policyengine_core/simulations/simulation_builder.py: TC001
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC001
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC003
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC003
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC003
+policyengine_core/taxscales/tax_scale_like.py: TC002
+policyengine_core/tools/_version_comparison/command.py: TC003
+policyengine_core/tools/dependency_map.py: TC003
+policyengine_core/tracers/computation_log.py: TC001
+policyengine_core/tracers/dependency_recorder.py: TC003
+policyengine_core/tracers/flat_trace.py: TC001
+policyengine_core/tracers/full_tracer.py: TC003
+policyengine_core/tracers/tracing_parameter_node_at_instant.py: TC001
+policyengine_core/tracers/variable_graph.py: TC001
+policyengine_core/variables/helpers.py: TC001
+policyengine_core/variables/helpers.py: TC001
+scripts/template_values.py: TC003
+tests/core/test_bincount_minlength.py: TC003
+tests/core/test_disk_storage_differential.py: TC001
+tests/core/test_simulation_builder.py: TC003

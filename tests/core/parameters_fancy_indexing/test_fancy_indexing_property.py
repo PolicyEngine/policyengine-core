@@ -20,10 +20,10 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.parameters import (  # noqa: E402
+from policyengine_core.parameters import (
     ParameterNode,
     ParameterNotFoundError,
 )

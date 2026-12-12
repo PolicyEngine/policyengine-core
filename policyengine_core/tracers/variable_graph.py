@@ -6,13 +6,12 @@ import typing
 from typing import Optional, Union
 
 import numpy
+from pyvis.network import Network
 from pyvis.node import Node
 
 from policyengine_core.enums import EnumArray
 
 from .. import tracers
-
-from pyvis.network import Network
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
@@ -46,7 +45,7 @@ class VariableGraph:
     def tree(
         self,
         aggregate: bool = False,
-        max_depth: Optional[int] = None,
+        max_depth: int | None = None,
         output_vars: list[str] = [],
     ) -> VisualizeNode:
         depth = 1
@@ -64,13 +63,10 @@ class VariableGraph:
         name: str,
         output_vars: list[str] = [],
         aggregate=False,
-        max_depth: Optional[int] = None,
+        max_depth: int | None = None,
         dir="_variable_graphs",
     ) -> None:
-        """
-        Visualize the computation log of a simulation as a relationship graph in the web browser.
-        """
-
+        """Visualize the computation log of a simulation as a relationship graph in the web browser."""
         try:
             os.mkdir(dir)
         except FileExistsError:
@@ -142,7 +138,7 @@ class VariableGraph:
         node: tracers.TraceNode,
         depth: int,
         aggregate: bool,
-        max_depth: Optional[int],
+        max_depth: int | None,
         output_vars: list[str],
     ) -> VisualizeNode:
         if max_depth is not None and depth > max_depth:
@@ -190,7 +186,7 @@ class VisualizeNode:
 
     def _display(
         self,
-        value: Optional[Array],
+        value: Array | None,
     ) -> str:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()

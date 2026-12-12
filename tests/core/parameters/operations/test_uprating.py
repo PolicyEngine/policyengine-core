@@ -710,11 +710,9 @@ def test_cadence_rounding_rejects_zero_starting_index():
 
 
 def test_parameter_uprating_two_year_cadence():
-    """
-    Test that cadence-based uprating can handle two-year
+    """Test that cadence-based uprating can handle two-year
     cadence, assessed every year
     """
-
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -763,11 +761,9 @@ def test_parameter_uprating_two_year_cadence():
 
 
 def test_parameter_uprating_two_year_offset():
-    """
-    Test that cadence-based uprating can handle a
+    """Test that cadence-based uprating can handle a
     cadence, assessed every year, with a two-year offset
     """
-
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -816,10 +812,7 @@ def test_parameter_uprating_two_year_offset():
 
 
 def test_parameter_uprating_cadence_custom_effective():
-    """
-    Test custom effective date for uprating
-    """
-
+    """Test custom effective date for uprating"""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -869,10 +862,7 @@ def test_parameter_uprating_cadence_custom_effective():
 
 
 def test_parameter_uprating_cadence_custom_interval():
-    """
-    Test custom uprating interval
-    """
-
+    """Test custom uprating interval"""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -922,8 +912,7 @@ def test_parameter_uprating_cadence_custom_interval():
 
 
 def test_parameter_uprating_custom_cadence_tight():
-    """
-    Test custom monthly uprating when applied within a
+    """Test custom monthly uprating when applied within a
     tighter timeframe
     """
     from policyengine_core.parameters import ParameterNode
@@ -978,10 +967,7 @@ def test_parameter_uprating_custom_cadence_tight():
 
 
 def test_parameter_uprating_cadence_custom_effective_malformed():
-    """
-    Test that malformed custom effective date for uprating raises error
-    """
-
+    """Test that malformed custom effective date for uprating raises error"""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1027,10 +1013,7 @@ def test_parameter_uprating_cadence_custom_effective_malformed():
 
 
 def test_parameter_uprating_cadence_date_malformed():
-    """
-    Test that malformed cadence start/end date for uprating raises error
-    """
-
+    """Test that malformed cadence start/end date for uprating raises error"""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1075,10 +1058,7 @@ def test_parameter_uprating_cadence_date_malformed():
 
 
 def test_parameter_uprating_cadence_interval_malformed():
-    """
-    Test that malformed uprating cadence interval raises error
-    """
-
+    """Test that malformed uprating cadence interval raises error"""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1124,8 +1104,7 @@ def test_parameter_uprating_cadence_interval_malformed():
 
 
 def test_parameter_uprating_missing_data():
-    """
-    Test that, if missing a cadence start value,
+    """Test that, if missing a cadence start value,
     an error is properly raised; this test should raise
     a SyntaxError, as the value at uprating start (2016-10-01)
     is not present within the uprater
@@ -1170,9 +1149,7 @@ def test_parameter_uprating_missing_data():
 
 
 def test_parameter_uprating_with_cadence_malformed_syntax():
-    """
-    Ensure that uprating properly fails if cadence options are malformed
-    """
+    """Ensure that uprating properly fails if cadence options are malformed"""
     from policyengine_core.parameters import ParameterNode
 
     # Create the parameter
@@ -1214,8 +1191,7 @@ def test_parameter_uprating_with_cadence_malformed_syntax():
 
 
 def test_parameter_uprating_cadence_minimal_data():
-    """
-    Test that cadence-based uprating works when:
+    """Test that cadence-based uprating works when:
     1. There are only two uprating values
     2. There is only one value given against which to uprate
     """

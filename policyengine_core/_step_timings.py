@@ -40,13 +40,14 @@ import contextvars
 import functools
 import threading
 import time
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, TypeVar
+from typing import Any, Dict, List, Optional, Tuple, TypeVar
 
 _Function = TypeVar("_Function", bound=Callable[..., Any])
 # Given a step's positional arguments and its result, the parameter tree whose
 # size the step records, or None.
-_CountedTree = Callable[[Tuple[Any, ...], Any], Any]
+_CountedTree = Callable[[tuple[Any, ...], Any], Any]
 
 
 @dataclass(frozen=True)
@@ -76,15 +77,16 @@ class StepTiming:
             values). None for other steps, for a step that raised, and for a
             tree that could not be counted. Because it is a dictionary, a
             ``StepTiming`` with counts cannot be hashed.
+
     """
 
     index: int
     name: str
-    parent_index: Optional[int]
+    parent_index: int | None
     wall_seconds: float
     cpu_seconds: float
     completed: bool
-    counts: Optional[Dict[str, int]]
+    counts: dict[str, int] | None
 
 
 class StepTimings:
@@ -101,22 +103,23 @@ class StepTimings:
             same counting.
         counting_wall_seconds: Elapsed seconds spent counting parameter trees,
             left out of every other figure.
+
     """
 
     def __init__(self) -> None:
         # Each step's place is taken when it starts and filled when it ends.
-        self._entries: List[Optional[StepTiming]] = []
-        self.wall_seconds: Optional[float] = None
-        self.cpu_seconds: Optional[float] = None
+        self._entries: list[StepTiming | None] = []
+        self.wall_seconds: float | None = None
+        self.cpu_seconds: float | None = None
         self.counting_wall_seconds: float = 0.0
 
     @property
-    def steps(self) -> Tuple[StepTiming, ...]:
+    def steps(self) -> tuple[StepTiming, ...]:
         """The steps that have ended, in the order they started."""
         return tuple(entry for entry in self._entries if entry is not None)
 
     @property
-    def untimed_wall_seconds(self) -> Optional[float]:
+    def untimed_wall_seconds(self) -> float | None:
         """Elapsed seconds of the block spent outside every timed step.
 
         For a country package's constructor, this includes the package's own
@@ -128,7 +131,7 @@ class StepTimings:
             step.wall_seconds for step in self.steps if step.parent_index is None
         )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """The record as plain values, ready to write as JSON."""
         return {
             "wall_seconds": self.wall_seconds,
@@ -143,16 +146,16 @@ class _OpenStep:
     """A step that has started and not yet ended, in one block."""
 
     __slots__ = (
+        "cpu_start",
+        "excluded_cpu",
+        "excluded_wall",
         "index",
         "name",
         "parent_index",
         "wall_start",
-        "cpu_start",
-        "excluded_wall",
-        "excluded_cpu",
     )
 
-    def __init__(self, index: int, name: str, parent_index: Optional[int]) -> None:
+    def __init__(self, index: int, name: str, parent_index: int | None) -> None:
         self.index = index
         self.name = name
         self.parent_index = parent_index
@@ -173,13 +176,13 @@ class _Recorder:
         # this recorder.
         self.thread_id = threading.get_ident()
         self.closed = False
-        self.open_steps: List[_OpenStep] = []
+        self.open_steps: list[_OpenStep] = []
         self.excluded_wall = 0.0
         self.excluded_cpu = 0.0
         self.wall_start = time.perf_counter()
         self.cpu_start = time.process_time()
 
-    def begin(self, name: str) -> Optional[_OpenStep]:
+    def begin(self, name: str) -> _OpenStep | None:
         """Open a step, or return None for a step calling itself.
 
         A step that calls itself (``add_variables_from_directory`` for each
@@ -200,7 +203,7 @@ class _Recorder:
         wall_end: float,
         cpu_end: float,
         completed: bool,
-        counts: Optional[Dict[str, int]],
+        counts: dict[str, int] | None,
     ) -> None:
         # One thread's steps end in the reverse order they began; remove()
         # keeps the record whole should one not.
@@ -238,12 +241,12 @@ class _Recorder:
 
 
 # The recorders of the blocks open in this context, outermost first.
-_active_recorders: contextvars.ContextVar[Tuple[_Recorder, ...]] = (
+_active_recorders: contextvars.ContextVar[tuple[_Recorder, ...]] = (
     contextvars.ContextVar("policyengine_core_step_recorders", default=())
 )
 
 
-def _count_parameter_tree(root: Any) -> Optional[Dict[str, int]]:
+def _count_parameter_tree(root: Any) -> dict[str, int] | None:
     """The size of a parameter tree, or None for anything else."""
     # Imported here: the parameters package imports this module.
     from policyengine_core.parameters import Parameter, ParameterNode
@@ -262,12 +265,12 @@ def _count_parameter_tree(root: Any) -> Optional[Dict[str, int]]:
     return {"parameter_nodes": nodes, "parameters": parameters, "values": values}
 
 
-def _returned_tree(arguments: Tuple[Any, ...], result: Any) -> Any:
+def _returned_tree(arguments: tuple[Any, ...], result: Any) -> Any:
     """The tree a step returns."""
     return result
 
 
-def _system_tree(arguments: Tuple[Any, ...], result: Any) -> Any:
+def _system_tree(arguments: tuple[Any, ...], result: Any) -> Any:
     """The parameters of the system a method step ran on, after the step."""
     return getattr(arguments[0], "parameters", None)
 
@@ -275,9 +278,9 @@ def _system_tree(arguments: Tuple[Any, ...], result: Any) -> Any:
 def _run_step(
     name: str,
     function: Callable[..., Any],
-    arguments: Tuple[Any, ...],
-    keyword_arguments: Dict[str, Any],
-    counted_tree: Optional[_CountedTree],
+    arguments: tuple[Any, ...],
+    keyword_arguments: dict[str, Any],
+    counted_tree: _CountedTree | None,
 ) -> Any:
     recorders = _active_recorders.get()
     if not recorders:
@@ -344,8 +347,8 @@ def _run_step(
 
 
 def _timed_step(
-    name: Optional[str] = None,
-    counted_tree: Optional[_CountedTree] = None,
+    name: str | None = None,
+    counted_tree: _CountedTree | None = None,
 ) -> Callable[[_Function], _Function]:
     """Time each call of the decorated function as a step.
 
@@ -371,7 +374,7 @@ def _timed_step(
 def _call_step(
     name: str,
     function: Callable[[], Any],
-    counted_tree: Optional[_CountedTree] = None,
+    counted_tree: _CountedTree | None = None,
 ) -> Any:
     """Call ``function`` with no arguments, timed as a step named ``name``.
 

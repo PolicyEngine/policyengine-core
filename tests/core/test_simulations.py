@@ -93,10 +93,9 @@ def test_macro_cache(tax_benefit_system):
     assert cache.get_cache_path() == Path(
         "tests/core/test_dataset_variable_cache/test_variable_2020_test_branch.h5"
     )
-    assert np.array_equal(
-        cache.get_cache_value(cache.cache_file_path),
-        np.array([1, 2, 3], dtype=np.float32),
-    )
+    cached = cache.get_cache_value(cache.cache_file_path)
+    assert cached is not None
+    assert np.array_equal(cached, np.array([1, 2, 3], dtype=np.float32))
     cache.clear_cache(cache.cache_folder_path)
     assert not cache.cache_folder_path.exists()
 

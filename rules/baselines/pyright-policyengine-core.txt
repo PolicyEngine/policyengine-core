@@ -234,7 +234,6 @@ policyengine_core/enums/enum_array.py :: reportIncompatibleMethodOverride :: Met
 policyengine_core/enums/enum_array.py :: reportOptionalIterable :: Object of type "None" cannot be used as iterable value
 policyengine_core/enums/enum_array.py :: reportOptionalIterable :: Object of type "None" cannot be used as iterable value
 policyengine_core/enums/enum_array.py :: reportOptionalIterable :: Object of type "None" cannot be used as iterable value
-policyengine_core/enums/enum_array.py :: reportOptionalMemberAccess :: "__name__" is not a known attribute of "None"
 policyengine_core/enums/enum_array.py :: reportReturnType :: Type "ndarray[_AnyShape, dtype[Any]]" is not assignable to return type "str_"
 policyengine_core/experimental/memory_config.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "list[str]"
 policyengine_core/experimental/memory_config.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "list[str]"

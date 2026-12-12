@@ -303,16 +303,20 @@ def test_enum_array_whose_enum_cannot_be_found_unpickles_without_it(
     assert type(restored) is EnumArray
     assert restored.possible_values is None
     assert restored.tolist() == [1, 0, 1]
+    np.testing.assert_array_equal(restored == 0, [False, True, False])
+    np.testing.assert_array_equal(restored != 0, [True, False, True])
 
 
 @pytest.mark.parametrize("protocol", range(6))
 @pytest.mark.parametrize("array_class", [EnumArray, ChildEnumArray])
 def test_enum_array_pickled_by_an_earlier_release_still_loads(protocol, array_class):
     """Earlier releases pickled an EnumArray as numpy pickles any ndarray."""
-    status = build_simulation(occupancy=["owner"]).household(
-        "housing_occupancy_status", JAN
+    simulation = build_simulation(
+        salaries=(1000, 1000),
+        households=[[0], [1]],
+        occupancy=["owner", "free_lodger"],
     )
-    status = status.view(array_class)
+    status = simulation.household("housing_occupancy_status", JAN).view(array_class)
 
     class EarlierPickler(pickle.Pickler):
         def reducer_override(self, obj):
@@ -328,6 +332,11 @@ def test_enum_array_pickled_by_an_earlier_release_still_loads(protocol, array_cl
     assert type(restored) is array_class
     assert restored.tolist() == status.tolist()
     assert not hasattr(restored, "possible_values")
+    code = status.item(0)
+    np.testing.assert_array_equal(restored == code, [True, False])
+    np.testing.assert_array_equal(restored != code, [False, True])
+    np.testing.assert_array_equal(code == restored, [True, False])
+    np.testing.assert_array_equal(code != restored, [False, True])
 
     repickled = pickle.loads(pickle.dumps(restored, protocol=protocol))
 

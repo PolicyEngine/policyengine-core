@@ -13,8 +13,8 @@ if typing.TYPE_CHECKING:
 
 def _restore_enum_array(
     array: numpy.ndarray,
-    enum_name: Optional[Tuple[str, str]],
-    array_type: Optional[Type[EnumArray]] = None,
+    enum_name: tuple[str, str] | None,
+    array_type: type[EnumArray] | None = None,
 ) -> EnumArray:
     """Rebuild a pickled EnumArray, with its enum if this process can find it.
 
@@ -43,8 +43,7 @@ def _restore_enum_array(
 
 
 class EnumArray(numpy.ndarray):
-    """
-    Numpy array subclass representing an array of enum items.
+    """Numpy array subclass representing an array of enum items.
 
     EnumArrays are encoded as ``int`` arrays to improve performance
     """
@@ -55,14 +54,14 @@ class EnumArray(numpy.ndarray):
     def __new__(
         cls,
         input_array: numpy.int_,
-        possible_values: Optional[Type[Enum]] = None,
+        possible_values: type[Enum] | None = None,
     ) -> EnumArray:
         obj = numpy.asarray(input_array).view(cls)
         obj.possible_values = possible_values
         return obj
 
     # See previous comment
-    def __array_finalize__(self, obj: Optional[numpy.int_]) -> None:
+    def __array_finalize__(self, obj: numpy.int_ | None) -> None:
         if obj is None:
             return
 
@@ -78,7 +77,7 @@ class EnumArray(numpy.ndarray):
         name = None if enum is None else (enum.__module__, enum.__qualname__)
         return _restore_enum_array, (self.view(numpy.ndarray), name, type(self))
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> bool:
         # When comparing to an item of self.possible_values, use the item index
         # to speed up the comparison.
         enum = getattr(self, "possible_values", None)
@@ -89,7 +88,7 @@ class EnumArray(numpy.ndarray):
 
         return self.view(numpy.ndarray) == other
 
-    def __ne__(self, other: Any) -> bool:
+    def __ne__(self, other: object) -> bool:
         return numpy.logical_not(self == other)
 
     def _forbidden_operation(self, other: Any) -> NoReturn:
@@ -108,8 +107,7 @@ class EnumArray(numpy.ndarray):
     __or__ = _forbidden_operation
 
     def decode(self) -> numpy.object_:
-        """
-        Return the array of enum items corresponding to self.
+        """Return the array of enum items corresponding to self.
 
         For instance:
 
@@ -127,8 +125,7 @@ class EnumArray(numpy.ndarray):
         )
 
     def decode_to_str(self) -> numpy.str_:
-        """
-        Return the array of string identifiers corresponding to self.
+        """Return the array of string identifiers corresponding to self.
 
         For instance:
 
@@ -145,7 +142,7 @@ class EnumArray(numpy.ndarray):
         )
 
     def __repr__(self) -> str:
-        return f"{self.__class__.__name__}({str(self.decode())})"
+        return f"{self.__class__.__name__}({self.decode()!s})"
 
     def __str__(self) -> str:
         return str(self.decode_to_str())

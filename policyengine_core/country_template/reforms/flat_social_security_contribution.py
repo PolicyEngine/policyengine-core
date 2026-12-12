@@ -1,5 +1,4 @@
-"""
-This file defines a reform.
+"""This file defines a reform.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system to carry out experiments.
 
@@ -15,8 +14,7 @@ class social_security_contribution(Variable):
     # Variable metadata don't need to be redefined. By default, the reference variable metadatas will be used.
 
     def formula(person, period, _parameters):
-        """
-        Social security contribution reform.
+        """Social security contribution reform.
 
         Our reform replaces `social_security_contribution` (the "reference" variable) by the following variable.
         """
@@ -25,8 +23,7 @@ class social_security_contribution(Variable):
 
 class flat_social_security_contribution(Reform):
     def apply(self):
-        """
-        Apply reform.
+        """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax and benefit system from the reference one.
         See https://openfisca.org/doc/coding-the-legislation/reforms.html#writing-a-reform

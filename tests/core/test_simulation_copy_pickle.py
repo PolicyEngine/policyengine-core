@@ -303,19 +303,8 @@ def test_enum_array_whose_enum_cannot_be_found_unpickles_without_it(
     assert type(restored) is EnumArray
     assert restored.possible_values is None
     assert restored.tolist() == [1, 0, 1]
-
-
-def test_pickle_without_enum_supports_code_comparison():
-    class Local(Enum):
-        A = 1
-        B = 2
-
-    stored = Local.encode(np.array(["A", "B", "A"]))
-    restored = pickle.loads(pickle.dumps(stored))
-
-    assert restored.possible_values is None
-    np.testing.assert_array_equal(restored == 0, [True, False, True])
-    np.testing.assert_array_equal(restored != 0, [False, True, False])
+    np.testing.assert_array_equal(restored == 0, [False, True, False])
+    np.testing.assert_array_equal(restored != 0, [True, False, True])
 
 
 @pytest.mark.parametrize("protocol", range(6))

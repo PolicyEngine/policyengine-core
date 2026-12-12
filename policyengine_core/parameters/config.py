@@ -20,7 +20,7 @@ except ImportError:
         SafeLoader as Loader,
     )  # type: ignore # (see https://github.com/python/mypy/issues/1153#issuecomment-455802270)
 
-ALLOWED_PARAM_TYPES = (float, int, bool, type(None), typing.List)
+ALLOWED_PARAM_TYPES = (float, int, bool, type(None), list)
 COMMON_KEYS = {"description", "metadata", "documentation"}
 # Keys tolerated beside ``values:``/``value:`` for backward compatibility with
 # older OpenFisca-heritage parameter files. They are recognized (not flagged by

@@ -4,22 +4,20 @@ import importlib.metadata
 import json
 from typing import Any, Dict, Optional
 
-
 PACKAGE_NAME = "policyengine-core"
 
 __all__ = ["get_runtime_metadata"]
 
 
-def get_runtime_metadata() -> Dict[str, Any]:
+def get_runtime_metadata() -> dict[str, Any]:
     """Return JSON-compatible metadata describing this core runtime.
 
     The payload intentionally avoids importing the bundle orchestrator. It is
     shaped to be validated by policyengine-bundles when that package is
     available in release or integration-test workflows.
     """
-
     distribution = importlib.metadata.distribution(PACKAGE_NAME)
-    metadata: Dict[str, Any] = {
+    metadata: dict[str, Any] = {
         "name": PACKAGE_NAME,
         "version": distribution.version,
     }
@@ -33,7 +31,7 @@ def get_runtime_metadata() -> Dict[str, Any]:
 
 def _get_direct_url_git_sha(
     distribution: importlib.metadata.Distribution,
-) -> Optional[str]:
+) -> str | None:
     direct_url = _read_direct_url(distribution)
     if direct_url is None:
         return None
@@ -51,7 +49,7 @@ def _get_direct_url_git_sha(
 
 def _read_direct_url(
     distribution: importlib.metadata.Distribution,
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     direct_url_text = distribution.read_text("direct_url.json")
     if direct_url_text is None:
         return None

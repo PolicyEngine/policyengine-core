@@ -4569,7 +4569,7 @@ class Simulation:
             variable (str): The variable to differentiate.
             wrt (str): The variable to differentiate with respect to.
             period (Period): The period for which to compute the derivative.
-            delta (float): The step size. Integer-valued inputs require a
+            delta (float): The scalar step size. Integer-valued inputs require a
                 whole number.
 
         A simulation that compares with current law compares the changed
@@ -4586,11 +4586,20 @@ class Simulation:
         elif period is None and self.default_calculation_period is not None:
             period = periods.period(self.default_calculation_period)
 
-        wrt_variable = self.tax_benefit_system.get_variable(wrt, check_existence=True)
-        if wrt_variable.value_type is int and not float(delta).is_integer():
-            raise ValueError(
-                f"Derivative with respect to {wrt!r} requires an integer delta"
-            )
+        wrt_variable = self.tax_benefit_system.get_variable(wrt)
+        if wrt_variable is None:
+            message = f"Variable {wrt} does not exist."
+            raise ValueError(message)
+        if wrt_variable.value_type is int:
+            if isinstance(delta, np.floating):
+                is_integer = np.isfinite(delta) and delta == np.trunc(delta)
+            else:
+                is_integer = float(delta).is_integer()
+            if not is_integer:
+                message = (
+                    f"Derivative with respect to {wrt!r} requires an integer delta"
+                )
+                raise ValueError(message)
 
         current_law = self._current_law_source()
         if current_law.compares and current_law.owner is self:

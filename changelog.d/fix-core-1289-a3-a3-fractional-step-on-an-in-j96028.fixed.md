@@ -1,1 +1,1 @@
-Raise a `ValueError` when `Simulation.derivative` is called with a fractional step for an integer-valued input.
+Reject fractional steps for integer-valued inputs in `Simulation.derivative`, including steps represented at extended NumPy precision.

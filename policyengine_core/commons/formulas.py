@@ -319,6 +319,9 @@ def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
     """
     if (len(targets) == 1) and isinstance(targets[0], list):
         targets = targets[0]
+    if not targets:
+        shape = np.shape(values)
+        return np.zeros(shape, dtype=bool) if shape else np.bool_(False)
     return np.any([values == target for target in targets], axis=0)
 
 

@@ -1,6 +1,8 @@
 import pytest
 
-from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, period
+from policyengine_core.errors import ParameterParsingError
+from policyengine_core.parameters import Parameter
+from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, instant, period
 
 first_jan = Instant((2014, 1, 1))
 first_march = Instant((2014, 3, 1))
@@ -150,6 +152,17 @@ def test_2_years_size_in_days():
 
 
 # Misc
+
+
+@pytest.mark.parametrize("text", ["2015\n", "2015-02\n", "2015-02-28\n"])
+def test_instant_rejects_trailing_line_feed(text):
+    with pytest.raises(ValueError):
+        instant(text)
+
+
+def test_parameter_rejects_trailing_line_feed_in_date_key():
+    with pytest.raises(ParameterParsingError):
+        Parameter("flag", {"values": {"2020-01-01": 0, "2021-01-01\n": 1}})
 
 
 def test_wrong_date():

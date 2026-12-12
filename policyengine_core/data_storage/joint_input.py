@@ -1,3 +1,5 @@
+"""Storage representation for partially supplied numeric inputs."""
+
 import numpy as np
 
 

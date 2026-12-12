@@ -7,6 +7,9 @@ from itertools import pairwise
 import numpy as np
 
 
+_FLOAT_PAIR_WIDTH = 2
+
+
 @dataclass(frozen=True)
 class _FloatGrid:
     """Express binary floats as integers in units of the smallest subnormal."""
@@ -186,7 +189,7 @@ def _split_float_span(total: int, width: int, grid: _FloatGrid) -> list[int] | N
         remaining -= part
     if remaining == 0:
         return parts
-    return _two_float_parts(total, grid) if width == 2 else None
+    return _two_float_parts(total, grid) if width == _FLOAT_PAIR_WIDTH else None
 
 
 def _float_bands(grid: _FloatGrid) -> list[tuple[int, int, int]]:
@@ -237,6 +240,23 @@ def _split_float_spans(
     return result
 
 
+def _crossing_float_amounts(
+    windows: list[tuple[int, int]], totals: list[int]
+) -> list[int] | None:
+    # A pair of crossing windows has a private bucket at each end. When the
+    # balanced proposal does not fit, put each total in its private bucket and
+    # leave the intersection at zero. Both totals already fit the storage dtype.
+    match windows:
+        case [(left, overlap_end), (overlap_start, right)] if (
+            left < overlap_start < overlap_end < right
+        ):
+            amounts = [0] * (right - left)
+            amounts[0], amounts[-1] = totals
+            return amounts
+        case _:
+            return None
+
+
 def _elementary_changes(changes: list[_Change], count: int) -> list[_Change]:
     result = []
     for change in changes:
@@ -249,14 +269,14 @@ def _elementary_changes(changes: list[_Change], count: int) -> list[_Change]:
     return result
 
 
-def _float_gap(
+def _off_grid_edge(
     changes: list[_Change], offsets: list[int], grid: _FloatGrid
-) -> tuple[int, int, int] | None:
+) -> int | None:
     for index, change in enumerate(changes):
         amount = change.amount(offsets)
         low, high = grid.neighbours(amount)
         if low != high:
-            return index, low, high
+            return index
     return None
 
 
@@ -264,32 +284,38 @@ def _search_float_amounts(
     changes: list[_Change], count: int, grid: _FloatGrid
 ) -> list[int] | None:
     # Bounded difference constraints give exact integer feasibility at each
-    # node. If its witness falls in a gap of the float grid, split that edge
-    # into two disjoint intervals containing all representable possibilities.
-    # Each split shrinks a finite domain, so exhaustion proves impossibility.
+    # node. Bisect the domain of an off-grid edge instead of splitting at the
+    # witness. A path through the search now halves that edge's tick range at
+    # every refinement, even if successive witnesses are one float apart.
     edges = _elementary_changes(changes, count)
     size = count + sum(change.width - 1 for change in changes)
-    pending = [([(-grid.limit, grid.limit)] * len(edges), [0] * size)]
+    bounds = [(-grid.limit, grid.limit)] * len(edges)
+    start = [0] * size
+    # Each stack entry changes one bound. A restore entry runs after both
+    # children have been tried, so descendants need no copy of the bounds.
+    pending = [(0, bounds[0], True)]
     while pending:
-        bounds, start = pending.pop()
+        index, interval, visit = pending.pop()
+        bounds[index] = interval
+        if not visit:
+            continue
         offsets = _bounded_offsets(edges, bounds, start)
         if offsets is None:
             continue
-        gap = _float_gap(edges, offsets, grid)
-        if gap is None:
+        start = offsets
+        index = _off_grid_edge(edges, offsets, grid)
+        if index is None:
             return [edge.amount(offsets) for edge in edges]
-        index, low, high = gap
         minimum, maximum = bounds[index]
+        midpoint = (minimum + maximum) // 2
+        low, _ = grid.neighbours(midpoint)
+        _, high = grid.neighbours(midpoint + 1)
         children = [(minimum, low), (high, maximum)]
         # Try the interval nearest zero first; cancellation often leaves
         # one small term alongside several large ones.
-        for child in sorted(
-            children, key=lambda item: min(map(abs, item)), reverse=True
-        ):
-            if child[0] <= child[1]:
-                refined = bounds.copy()
-                refined[index] = child
-                pending.append((refined, offsets))
+        pending.append((index, (minimum, maximum), False))
+        children.sort(key=lambda item: min(map(abs, item)), reverse=True)
+        pending.extend((index, child, True) for child in children)
     return None
 
 
@@ -310,13 +336,15 @@ def _finite_amounts(
     for change in changes:
         if (
             change.left == change.right
-            and change.width <= 2
+            and change.width <= _FLOAT_PAIR_WIDTH
             and _split_float_span(change.fixed, change.width, grid) is None
         ):
             return None
     amounts = _split_float_spans(changes, offsets, grid)
     if amounts is None and count > 1:
         amounts = _split_float_spans(changes, [0] * count, grid)
+    if amounts is None:
+        amounts = _crossing_float_amounts(windows, exact)
     if amounts is None:
         amounts = _search_float_amounts(changes, count, grid)
     if amounts is None:
@@ -377,7 +405,7 @@ def _conserves(
     # which allocation path proposed it.
     for (left, right), total in zip(windows, totals, strict=True):
         span = amounts[left:right]
-        if integer:
+        if grid is None:
             matches = sum(map(int, span)) == int(total)
         elif np.isfinite(total):
             matches = np.isfinite(span).all() and sum(

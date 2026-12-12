@@ -1,10 +1,9 @@
 import copy
 import operator
 import typing
-from collections import Counter
 from collections.abc import Iterator
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, List
+from typing import TYPE_CHECKING, Any
 
 import dpath.util
 import numpy as np
@@ -38,6 +37,9 @@ if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
+
+_PeriodInputs = dict[Period, np.ndarray]
+_PreparedInputs = tuple[_PeriodInputs, _PeriodInputs]
 
 
 def group_positions(
@@ -137,19 +139,6 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     )
 
 
-def _has_default_input(holder: Holder, period: Period) -> bool:
-    """Whether preflight must leave this bucket to the incremental helper."""
-    period = holder._storage_period(period)
-    keys = getattr(holder.simulation, "_user_input_keys", None)
-    if keys is not None:
-        return (holder.variable.name, "default", period) in keys and (
-            holder._stores_user_input(period, "default")
-        )
-    return holder._memory_storage.has(period) or (
-        holder._disk_storage is not None and holder._disk_storage.has(period)
-    )
-
-
 def _divided_subperiods(period: Period, unit: str) -> Iterator[Period]:
     # Match the divide helper's start-anchored buckets, including when a shorter
     # input to a yearly variable occupies one whole yearly bucket.
@@ -163,26 +152,20 @@ def _divided_subperiods(period: Period, unit: str) -> Iterator[Period]:
         subperiod = subperiod.offset(1)
 
 
-def _allocate_overlapping_inputs(
-    variable: Variable,
-    inputs: dict[Period, np.ndarray],
-    supplied: dict[Period, np.ndarray],
-    size: int,
-    holder: Holder | None = None,
-) -> dict[Period, np.ndarray]:
-    """Replace overlapping divide-helper calls with elementary inputs."""
-    unit = variable.definition_period
-    if (
-        variable.set_input is not set_input_divide_by_period
-        or variable.value_type not in (float, int)
-        or variable.is_neutralized
-        or unit not in (periods.MONTH, periods.YEAR)
-        or len(inputs) < 2
-        or any(period.unit == periods.ETERNITY for period in inputs)
-        or all(period.unit == unit for period in inputs)
-    ):
-        return inputs
+def _uses_joint_divide(variable: Variable) -> bool:
+    return (
+        variable.set_input is set_input_divide_by_period
+        and variable.value_type in (float, int)
+        and not variable.is_neutralized
+        and variable.definition_period in (periods.MONTH, periods.YEAR)
+    )
 
+
+def _joint_windows(
+    variable: Variable, inputs: _PeriodInputs, holder: Holder | None
+) -> tuple[list[Period], dict[Period, tuple[int, int]]]:
+    """Find overlapping groups with no existing input on any of their buckets."""
+    unit = variable.definition_period
     # Same-unit multi-period inputs currently go straight to holder storage.
     buckets = {
         period: tuple(
@@ -193,27 +176,101 @@ def _allocate_overlapping_inputs(
         for period in inputs
         if period.unit != unit or period.size == 1
     }
-    coverage = Counter(bucket for span in buckets.values() for bucket in span)
-    overlapping = sorted(
-        period for period, span in buckets.items() if any(coverage[b] > 1 for b in span)
-    )
-    if not overlapping:
-        return inputs
-
     subperiods = sorted(
-        {bucket for period in overlapping for bucket in buckets[period]},
+        {bucket for span in buckets.values() for bucket in span},
         # Rolling yearly buckets only intersect other buckets starting in the
         # same month. Keep each such sequence contiguous.
         key=lambda bucket: (bucket.start.month if unit == periods.YEAR else 0, bucket),
     )
-    # An existing simulation can already have stored inputs. Its holder
-    # preserves those inputs when applying larger periods incrementally.
-    if holder is not None and any(_has_default_input(holder, p) for p in subperiods):
-        return inputs
     positions = {period: index for index, period in enumerate(subperiods)}
-    windows = [
-        (positions[buckets[p][0]], positions[buckets[p][-1]] + 1) for p in overlapping
-    ]
+    windows_by_period = {
+        period: (positions[span[0]], positions[span[-1]] + 1)
+        for period, span in buckets.items()
+        if span
+    }
+    ordered = sorted(windows_by_period, key=windows_by_period.__getitem__)
+    windows = [windows_by_period[period] for period in ordered]
+    selected_buckets = []
+    selected_windows = {}
+    for start, end, group in _overlapping_runs(windows, list(range(len(windows)))):
+        if len(group) == 1:
+            continue
+        span = subperiods[start:end]
+        # The incremental helper preserves existing inputs in this group.
+        if holder is not None and any(
+            holder.has_stored_input(bucket) for bucket in span
+        ):
+            continue
+        shift = start - len(selected_buckets)
+        selected_buckets.extend(span)
+        for index in group:
+            left, right = windows[index]
+            selected_windows[ordered[index]] = (left - shift, right - shift)
+    return selected_buckets, selected_windows
+
+
+def _allocate_overlapping_inputs(
+    variable: Variable,
+    inputs: _PeriodInputs,
+    supplied: _PeriodInputs,
+    size: int,
+    holder: Holder | None,
+) -> _PreparedInputs:
+    """Prepare ordinary declarations and jointly allocated elementary inputs."""
+    if (
+        not _uses_joint_divide(variable)
+        or len(inputs) <= 1
+        or any(period.unit == periods.ETERNITY for period in inputs)
+        or all(period.unit == variable.definition_period for period in inputs)
+    ):
+        return inputs, {}
+
+    subperiods, window_by_period = _joint_windows(variable, inputs, holder)
+    if not window_by_period:
+        return inputs, {}
+
+    ordinary = {
+        period: array
+        for period, array in inputs.items()
+        if period not in window_by_period
+    }
+    ordered = sorted(
+        window_by_period,
+        # Native elementary inputs take precedence for signed zeros.
+        key=lambda period: (
+            window_by_period[period],
+            period.unit == variable.definition_period,
+            period,
+        ),
+    )
+    windows = [window_by_period[period] for period in ordered]
+    totals, masks = _joint_totals(variable, inputs, supplied, size, ordered)
+    divided = np.stack([variable.default_array(size) for _ in subperiods])
+    missing = np.ones(divided.shape, dtype=bool)
+    for row in range(size):
+        selected = np.flatnonzero(masks[row]).tolist()
+        for start, end, group in _overlapping_runs(windows, selected):
+            divided[start:end, row] = allocate_period_amounts(
+                variable.name, [windows[i] for i in group], totals[group, row]
+            )
+            missing[start:end, row] = False
+
+    elementary = {}
+    for period, values, mask in zip(subperiods, divided, missing, strict=True):
+        if not mask.any():
+            elementary[period] = values.copy()
+        elif not mask.all():
+            elementary[period] = _JointInput(values.copy(), mask=mask.copy())
+    return ordinary, elementary
+
+
+def _joint_totals(
+    variable: Variable,
+    inputs: _PeriodInputs,
+    supplied: _PeriodInputs,
+    size: int,
+    overlapping: list[Period],
+) -> tuple[np.ndarray, np.ndarray]:
     arrays = [np.atleast_1d(inputs[period]) for period in overlapping]
     if any(array.shape != (size,) for array in arrays):
         message = f"Expected one {variable.name} input per entity for {size} entities."
@@ -236,33 +293,7 @@ def _allocate_overlapping_inputs(
         )
         raise ValueError(message)
 
-    result = {
-        period: array for period, array in inputs.items() if period not in overlapping
-    }
-    divided = np.stack([variable.default_array(size) for _ in subperiods])
-    missing = np.ones(divided.shape, dtype=bool)
-    # Put native elementary inputs last among equal bucket windows, so their
-    # signed zeros take priority over alternate-unit declarations of the sum.
-    ordered = sorted(
-        range(len(windows)),
-        key=lambda i: (windows[i], overlapping[i].unit == unit),
-    )
-    for row in range(size):
-        selected = [i for i in ordered if masks[row, i]]
-        for start, end, group in _overlapping_runs(windows, selected):
-            divided[start:end, row] = allocate_period_amounts(
-                variable.name, [windows[i] for i in group], totals[group, row]
-            )
-            missing[start:end, row] = False
-
-    for period, values, mask in zip(subperiods, divided, missing, strict=True):
-        if not mask.any():
-            result[period] = values.copy()
-        elif not mask.all():
-            result[period] = np.ma.array(values.copy(), mask=mask.copy()).view(
-                _JointInput
-            )
-    return result
+    return totals, masks
 
 
 def _overlapping_runs(
@@ -289,7 +320,7 @@ class SimulationBuilder:
         )
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
-        self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
+        self.input_buffer: dict[str, dict[str, np.ndarray]] = {}
         self._supplied_divide_inputs: dict[str, dict[str, np.ndarray]] = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
@@ -443,6 +474,12 @@ class SimulationBuilder:
             simulation.populations[entity.key]
             for entity in tax_benefit_system.group_entities
         )
+        self._finalize_populations(populations, input_dict)
+        return simulation
+
+    def _finalize_populations(
+        self, populations: list[Population], input_dict: dict
+    ) -> None:
         # Resolve all joint allocations before changing the simulation. Keep
         # the legacy write order for holders on their usual input paths.
         plans = [self._plan_population_inputs(population) for population in populations]
@@ -453,8 +490,6 @@ class SimulationBuilder:
                 self.raise_period_mismatch(
                     population.entity, input_dict.get(population.entity.plural, {}), e
                 )
-
-        return simulation
 
     def build_from_variables(
         self,
@@ -478,17 +513,52 @@ class SimulationBuilder:
             tax_benefit_system, count, simulation
         )
         for variable, value in input_dict.items():
-            if not isinstance(value, dict):
+            if isinstance(value, dict):
+                dated_inputs = value
+            else:
                 if self.default_period is None:
                     raise SituationParsingError(
                         [variable],
                         "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
                     )
-                simulation.set_input(variable, self.default_period, value)
-            else:
-                for period_str, dated_value in value.items():
-                    simulation.set_input(variable, period_str, dated_value)
+                dated_inputs = {self.default_period: value}
+            for period_value, input_value in dated_inputs.items():
+                if isinstance(input_value, list) and any(
+                    row is None for row in input_value
+                ):
+                    prepared = self._mask_variable_input(
+                        simulation, variable, period_value, input_value
+                    )
+                    if prepared is None:
+                        continue
+                else:
+                    prepared = input_value
+                simulation.set_input(variable, period_value, prepared)
         return simulation
+
+    def _mask_variable_input(
+        self,
+        simulation: Simulation,
+        variable_name: str,
+        period_value: Any,
+        value: list,
+    ) -> list | _JointInput | None:
+        """Restore the missing rows exported as nulls by ``to_input_dict``."""
+        period = typing.cast(Period, periods.period(period_value))
+        variable = simulation.tax_benefit_system.get_variable(variable_name)
+        if (
+            variable is None
+            or not _uses_joint_divide(variable)
+            or period.unit != variable.definition_period
+            or period.size != 1
+        ):
+            return value
+        missing = [row is None for row in value]
+        population = simulation.get_variable_population(variable_name)
+        if all(missing) and len(value) == population.count:
+            return None
+        data = [variable.default_value if row is None else row for row in value]
+        return _JointInput(data, mask=missing)
 
     def build_default_simulation(
         self,
@@ -870,7 +940,7 @@ class SimulationBuilder:
 
     def _plan_population_inputs(
         self, population: Population
-    ) -> dict[str, dict[Period, np.ndarray]]:
+    ) -> dict[str, _PreparedInputs]:
         """Resolve the population's buffered inputs without changing its holders."""
         plural_key = population.entity.plural
         prototype_size = self.entity_counts.get(plural_key, population.count)
@@ -880,41 +950,54 @@ class SimulationBuilder:
             repeated_rows = np.tile(np.arange(prototype_size), size // prototype_size)
         plan = {}
         for variable_name, buffer in self.input_buffer.items():
-            variable = population.entity.get_variable(
-                variable_name, check_existence=True
-            )
-            if variable.entity.key != population.entity.key:
+            try:
+                population.entity.check_variable_defined_for_entity(variable_name)
+            except ValueError:  # A variable defined on another entity.
                 continue
-            inputs = {}
-            supplied = {}
-            masks = self._supplied_divide_inputs.get(variable_name, {})
-            sorted_periods = sorted(
-                map(periods.period, buffer), key=periods.key_period_size
+            variable = population.entity.get_variable(variable_name)
+            inputs, supplied = self._prepare_variable_arrays(
+                variable, buffer, prototype_size, repeated_rows
             )
-            for period_value in sorted_periods:
-                # Match the input cutoff in Simulation.set_input.
-                if variable.end is not None and period_value.start.date > variable.end:
-                    continue
-                period_key = str(period_value)
-                values = buffer[period_key]
-                if repeated_rows is not None and len(values) == prototype_size:
-                    values = values[repeated_rows]
-                inputs[period_value] = values
-                if period_key in masks:
-                    mask = masks[period_key]
-                    if repeated_rows is not None and len(mask) == prototype_size:
-                        mask = mask[repeated_rows]
-                    supplied[period_value] = mask
-            holder = population._holders.get(variable_name)
+            holder = population.get_existing_holder(variable_name)
             if holder is None or type(holder) is Holder:
-                inputs = _allocate_overlapping_inputs(
+                plan[variable_name] = _allocate_overlapping_inputs(
                     variable, inputs, supplied, size, holder
                 )
-            plan[variable_name] = inputs
+            else:
+                plan[variable_name] = (inputs, {})
         return plan
 
+    def _prepare_variable_arrays(
+        self,
+        variable: Variable,
+        buffer: dict[str, np.ndarray],
+        prototype_size: int,
+        repeated_rows: np.ndarray | None,
+    ) -> tuple[_PeriodInputs, _PeriodInputs]:
+        inputs = {}
+        supplied = {}
+        masks = self._supplied_divide_inputs.get(variable.name, {})
+        sorted_periods = sorted(
+            map(periods.period, buffer), key=periods.key_period_size
+        )
+        for parsed_period in sorted_periods:
+            period = typing.cast(Period, parsed_period)
+            if variable.end is not None and period.start.date > variable.end:
+                continue
+            period_key = str(period)
+            values = buffer[period_key]
+            if repeated_rows is not None and len(values) == prototype_size:
+                values = values[repeated_rows]
+            inputs[period] = values
+            if period_key in masks:
+                mask = masks[period_key]
+                if repeated_rows is not None and len(mask) == prototype_size:
+                    mask = mask[repeated_rows]
+                supplied[period] = mask
+        return inputs, supplied
+
     def _apply_population_inputs(
-        self, population: Population, plan: dict[str, dict[Period, np.ndarray]]
+        self, population: Population, plan: dict[str, _PreparedInputs]
     ) -> None:
         """Publish the population metadata and write its prepared inputs."""
         plural_key = population.entity.plural
@@ -922,12 +1005,15 @@ class SimulationBuilder:
             population.count = self.get_count(plural_key)
             population.ids = self.get_ids(plural_key)
         if plural_key in self.memberships:
-            population.members_entity_id = np.array(self.get_memberships(plural_key))
-            population.members_role = np.array(self.get_roles(plural_key))
-        for variable_name, inputs in plan.items():
+            group = typing.cast(GroupPopulation, population)
+            group.members_entity_id = np.array(self.get_memberships(plural_key))
+            group.members_role = np.array(self.get_roles(plural_key))
+        for variable_name, (ordinary, elementary) in plan.items():
             holder = population.get_holder(variable_name)
-            for period_value, array in inputs.items():
+            for period_value, array in ordinary.items():
                 holder.set_input(period_value, array)
+            if elementary:
+                holder.set_prepared_inputs(elementary)
 
     def raise_period_mismatch(self, entity, json, e):
         # This error happens when we try to set a variable value for a period that doesn't match its definition period

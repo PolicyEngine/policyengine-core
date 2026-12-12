@@ -394,7 +394,14 @@ class InMemoryStorage:
                 key: number for key, number in numbers.items() if key in self._arrays
             }
 
-    def delete(self, period: Period = None, branch_name: str = "default") -> None:
+    def delete(
+        self,
+        period: Period = None,
+        branch_name: str = "default",
+        *,
+        derived_only: bool = False,
+    ) -> None:
+        """Delete contained values for a branch, optionally keeping inputs."""
         if period is None:
             # Only wipe arrays belonging to the requested branch (previously
             # this wiped every branch regardless of ``branch_name`` — bug C2).
@@ -403,6 +410,7 @@ class InMemoryStorage:
                 period_item: value
                 for period_item, value in self._arrays.items()
                 if not period_item.startswith(branch_prefix)
+                or (derived_only and period_item in self._inputs)
             }
             self._stop_sharing_dropped_keys()
             self._unmark_dropped_keys()
@@ -421,6 +429,7 @@ class InMemoryStorage:
             for period_item, value in self._arrays.items()
             if not (
                 period_item.startswith(f"{branch_name}:")
+                and (not derived_only or period_item not in self._inputs)
                 and period.contains(periods.period(period_item.split(":", 1)[1]))
             )
         }

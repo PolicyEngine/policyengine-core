@@ -1,1 +1,1 @@
-Conserve overlapping flow totals exactly in the storage dtype for each entity, reject impossible totals, and keep omitted rows available for calculation.
+Allocate overlapping flow totals exactly per entity and preserve omitted rows through calculation, incremental inputs, and dictionary round trips.

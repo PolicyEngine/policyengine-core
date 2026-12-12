@@ -493,7 +493,14 @@ class OnDiskStorage:
         os.close(descriptor)
         return path
 
-    def delete(self, period: Period = None, branch_name: str = "default") -> None:
+    def delete(
+        self,
+        period: Period = None,
+        branch_name: str = "default",
+        *,
+        derived_only: bool = False,
+    ) -> None:
+        """Delete contained values for a branch, optionally keeping inputs."""
         if period is None:
             # Only wipe files belonging to the requested branch (previously
             # this wiped every branch regardless of ``branch_name`` — same
@@ -504,6 +511,7 @@ class OnDiskStorage:
                 period_item: value
                 for period_item, value in self._files.items()
                 if _split_key(period_item)[0] != branch_name
+                or (derived_only and period_item not in self._derived)
             }
             self._forget_dropped_keys()
             return
@@ -521,6 +529,7 @@ class OnDiskStorage:
                 period_item: value
                 for period_item, value in self._files.items()
                 if not _is_within(period_item, branch_name, period)
+                or (derived_only and period_item not in self._derived)
             }
             self._forget_dropped_keys()
 

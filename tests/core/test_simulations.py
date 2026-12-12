@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
@@ -62,6 +63,35 @@ def test_clone(tax_benefit_system):
     assert salary_holder != salary_holder_clone
     assert salary_holder_clone.simulation == simulation_clone
     assert salary_holder_clone.population == simulation_clone.persons
+
+
+def test_integer_input_requires_whole_delta(isolated_tax_benefit_system):
+    class units(Variable):
+        entity = Person
+        label = "Units"
+        definition_period = MONTH
+        value_type = int
+
+    class amount(Variable):
+        entity = Person
+        label = "Amount"
+        definition_period = MONTH
+        value_type = float
+
+        def formula(person, period):
+            return person("units", period).astype(np.float32)
+
+    isolated_tax_benefit_system.add_variables(units, amount)
+    simulation = SimulationBuilder().build_default_simulation(
+        isolated_tax_benefit_system
+    )
+    period = "2024-01"
+    simulation.set_input("units", period, [1])
+
+    with pytest.raises(ValueError, match="'units' requires an integer delta"):
+        simulation.derivative("amount", "units", period, delta=0.5)
+
+    assert simulation.derivative("amount", "units", period, delta=1).tolist() == [1.0]
 
 
 def test_get_memory_usage(tax_benefit_system):

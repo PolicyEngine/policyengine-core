@@ -6,7 +6,7 @@ import numpy
 import pandas as pd
 from numpy.typing import ArrayLike
 
-from policyengine_core import projectors
+from policyengine_core import populations, projectors
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
     _ByteCounter,
@@ -313,8 +313,21 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
     @projectors.projectable
     def value_from_partner(
-        self, array: ArrayLike, entity: Entity, role: Role
+        self,
+        array: numpy.ndarray,
+        entity: "populations.GroupPopulation | populations.EntityToPersonProjector",
+        role: Role,
     ) -> ArrayLike:
+        """Return each person's partner value in person order.
+
+        Supply a one-dimensional NumPy array in person order. Pass the group
+        population that defines ``role`` in the same simulation as these people.
+        You can also pass its direct
+        ``EntityToPersonProjector`` with no parent, such as ``person.household``.
+        The role must have exactly two subroles. Each person in one subrole
+        receives the value of the person in the other subrole in their group.
+        People without a partner or outside both subroles receive zero.
+        """
         self.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
 
@@ -323,9 +336,18 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 "Projection to partner is only implemented for roles having exactly two subroles."
             )
 
+        # A role shortcut on a projector can shadow value_from_person.
+        # Always resolve the method on the group itself.
+        if isinstance(entity, populations.EntityToPersonProjector):
+            group = entity.reference_entity
+            project = entity.transform_and_bubble_up
+        else:
+            group = entity
+            project = group.project
+
         [subrole_1, subrole_2] = role.subroles
-        value_subrole_1 = entity.value_from_person(array, subrole_1)
-        value_subrole_2 = entity.value_from_person(array, subrole_2)
+        value_subrole_1 = project(group.value_from_person(array, subrole_1))
+        value_subrole_2 = project(group.value_from_person(array, subrole_2))
 
         return numpy.select(
             [self.has_role(subrole_1), self.has_role(subrole_2)],

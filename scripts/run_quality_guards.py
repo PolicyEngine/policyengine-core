@@ -14,20 +14,22 @@ from scripts import ruff_baselines  # noqa: E402  # needs the sys.path entry abo
 from scripts.rules import (  # noqa: E402  # needs the sys.path entry above
     guard,
     noqa_comments,
+    pyright,
     suppressions,
 )
 
 Guard = tuple[str, Callable[[], list[str]]]
 
 # Each guard needs a quality-guard rule in rules/registry.toml. The other
-# checkers in scripts/rules (file length, locked installs, the uv version,
-# workflow scripts and Pyright coverage) are added here, each together with
-# the rule that registers it.
+# checkers in scripts/rules (file length, locked installs, the uv version and
+# workflow scripts) are added here, each together with the rule that registers
+# it.
 GUARDS: tuple[Guard, ...] = (
     ("rules-registry", guard.check),
     ("ruff-baselines", ruff_baselines.check),
     ("noqa-comments", noqa_comments.check),
     ("suppressions", suppressions.check),
+    ("pyright-coverage", pyright.check_coverage),
 )
 
 

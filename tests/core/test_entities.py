@@ -1,11 +1,14 @@
 from copy import deepcopy
-from typing import Any
+from typing import Any, assert_type
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from policyengine_core import tools
 from policyengine_core.country_template import entities, situation_examples
+from policyengine_core.populations import GroupPopulation
+from policyengine_core.projectors import EntityToPersonProjector
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import test_runner
 
@@ -371,7 +374,7 @@ def test_rank(tax_benefit_system):
 
 
 @pytest.mark.parametrize(
-    "criteria, condition, expected",
+    ("criteria", "condition", "expected"),
     [
         pytest.param([0.0, np.inf], [False, True], [-1, 0], id="infinity"),
         pytest.param(
@@ -381,6 +384,18 @@ def test_rank(tax_benefit_system):
             id="wide-integers",
         ),
         pytest.param([0.0, np.nan], [False, True], [-1, 0], id="nan"),
+        pytest.param(
+            np.array([2**64 - 1, 2**64 - 2], dtype=np.uint64),
+            True,
+            [1, 0],
+            id="unsigned-integers",
+        ),
+        pytest.param(
+            np.array([None, 2], dtype=object),
+            [False, True],
+            [-1, 0],
+            id="excluded-none",
+        ),
     ],
 )
 def test_rank_eligible_members(tax_benefit_system, criteria, condition, expected):
@@ -388,14 +403,54 @@ def test_rank_eligible_members(tax_benefit_system, criteria, condition, expected
     simulation = new_simulation(
         tax_benefit_system,
         {
-            "persons": dict.fromkeys(ids, {}),
+            "persons": {person_id: {} for person_id in ids},
             "households": {"h": {"children": ids}},
         },
     )
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
 
-    rank = simulation.persons.get_rank(simulation.household, criteria, condition)
+    rank = simulation.persons.get_rank(household, criteria, condition)
 
-    assert rank.tolist() == expected
+    assert_type(rank, NDArray[np.intp])
+    np.testing.assert_array_equal(rank, expected)
+
+
+@pytest.mark.parametrize(
+    ("order", "expected"),
+    [
+        pytest.param(
+            [0, 1, 2, 3, 4, 5, 6, 7], [-1, 0, 1, 1, 0, 2, -1, 2], id="original"
+        ),
+        pytest.param(
+            [7, 3, 0, 4, 2, 5, 6, 1], [1, 0, -1, 0, 2, 2, -1, 1], id="permuted"
+        ),
+    ],
+)
+def test_rank_eligible_members_across_households(tax_benefit_system, order, expected):
+    criteria = np.array([123, 5, np.nan, 5, np.inf, np.nan, 7, np.nan])
+    eligible = np.array([False, True, True, True, True, True, False, True])
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": {str(index): {} for index in order},
+            "households": {
+                "0": {"children": ["1", "3", "5"]},
+                "1": {},
+                "2": {"children": ["0", "2", "4", "7"]},
+                "3": {"children": ["6"]},
+            },
+        },
+    )
+    households = simulation.populations["household"]
+    assert isinstance(households, GroupPopulation)
+    np.testing.assert_array_equal(households.nb_persons(), [3, 0, 4, 1])
+
+    rank = simulation.persons.get_rank(
+        EntityToPersonProjector(households), criteria[order], eligible[order]
+    )
+
+    np.testing.assert_array_equal(rank, expected)
 
 
 def test_partner(tax_benefit_system):

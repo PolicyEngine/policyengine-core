@@ -1,10 +1,10 @@
 import traceback
 from collections.abc import Container
-from typing import TYPE_CHECKING, Any, List, Optional
+from typing import TYPE_CHECKING, Any, List, Optional, cast
 
 import numpy
 import pandas as pd
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from policyengine_core import projectors
 from policyengine_core.data_storage._memory_usage import (
@@ -19,6 +19,7 @@ from policyengine_core.populations import config
 from policyengine_core.projectors import Projector
 
 if TYPE_CHECKING:
+    from policyengine_core.populations import GroupPopulation
     from policyengine_core.simulations import Simulation
 
 
@@ -334,8 +335,11 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
     @projectors.projectable
     def get_rank(
-        self, entity: Entity, criteria: ArrayLike, condition: ArrayLike = True
-    ) -> ArrayLike:
+        self,
+        entity: "GroupPopulation | Projector",
+        criteria: ArrayLike,
+        condition: ArrayLike = True,
+    ) -> NDArray[numpy.intp]:
         """Get the rank of a person within an entity according to a criteria.
         The person with rank 0 has the minimum value of criteria.
         If condition is specified, then the persons who don't respect it are not taken into account and their rank is -1.
@@ -343,30 +347,32 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         Example:
         >>> age = person('age', period)  # e.g [32, 34, 2, 8, 1]
         >>> person.get_rank(household, age)
-        >>> [3, 4, 0, 2, 1]
+        >>> [3, 4, 1, 2, 0]
 
         >>> is_child = person.has_role(Household.CHILD)  # [False, False, True, True, True]
         >>> person.get_rank(household, - age, condition = is_child)  # Sort in reverse order so that the eldest child gets the rank 0.
         >>> [-1, -1, 1, 0, 2]
 
         """
-        # If entity is for instance 'person.household', we get the reference entity 'household' behind the projector
-        entity = (
-            entity if not isinstance(entity, Projector) else entity.reference_entity
+        # Group shortcuts such as person.household reference a group population.
+        group = (
+            cast("GroupPopulation", entity.reference_entity)
+            if isinstance(entity, Projector)
+            else entity
         )
 
-        positions = entity.members_position
+        positions = numpy.asarray(group.members_position)
         biggest_entity_size = numpy.max(positions) + 1 if len(positions) else 0
-        ids = entity.members_entity_id
+        ids = numpy.asarray(group.members_entity_id)
 
         criteria, included = numpy.broadcast_arrays(
             criteria, numpy.asarray(condition, dtype=bool)
         )
         if len(positions):
-            entity.members.check_array_compatible_with_entity(criteria)
+            group.members.check_array_compatible_with_entity(criteria)
 
         criteria_by_group = numpy.zeros(
-            (entity.count, biggest_entity_size), dtype=criteria.dtype
+            (group.count, biggest_entity_size), dtype=criteria.dtype
         )
         excluded = numpy.ones(criteria_by_group.shape, dtype=bool)
         criteria_by_group[ids, positions] = numpy.where(

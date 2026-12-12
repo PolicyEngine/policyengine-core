@@ -106,6 +106,7 @@ def test_map_result_through_person_shares():
     values = np.array([2**53, 0], dtype=np.int64)
 
     aggregated = simulation.map_result(values, "person", "tax_unit")
+    assert aggregated is not None
     assert np.asarray(aggregated).tolist() == [2**53]
     remapped = simulation.map_result(aggregated, "tax_unit", "household")
     assert np.asarray(remapped).tolist() == [2**53]

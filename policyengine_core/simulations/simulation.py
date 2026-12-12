@@ -921,6 +921,25 @@ class PreservedUserInput:
     disk_key: str | None = None
     disk_file: str | None = None
     disk_enum: object = None
+    sequence_number: int | None = None
+
+    def replay(self, holder: Holder) -> int:
+        """Restore the supplied input to its tier and return its new store number."""
+        sequence_number = next_sequence_number()
+        if self.storage == "disk" and holder._disk_storage is not None:
+            holder._disk_storage._files[self.disk_key] = self.disk_file
+            holder._disk_storage._sequence_numbers[self.disk_key] = sequence_number
+            if self.disk_enum is not None:
+                holder._disk_storage._enums[self.disk_file] = self.disk_enum
+        else:
+            holder._memory_storage.put(
+                self.value,
+                self.period,
+                self.branch_name,
+                sequence_number=sequence_number,
+            )
+        holder._record_input_storage(self.period, self.branch_name, self.storage)
+        return sequence_number
 
 
 def _untraced(parameters_at_instant: object) -> object:
@@ -1831,6 +1850,7 @@ class Simulation:
         user_input_keys = getattr(self, "_user_input_keys", None) or set()
         for variable_name, branch_name, period in user_input_keys:
             holder = self.get_holder(variable_name)
+            allocations = getattr(holder, "float32_input_allocations", None)
             holder._seed_input_storage(period, branch_name)
             locations = holder._user_input_storage[(branch_name, str(period))][1]
             # Carry-over marks also include external cache writes. Replay
@@ -1849,6 +1869,13 @@ class Simulation:
                         period=period,
                         value=stored_value,
                         storage="memory",
+                        sequence_number=(
+                            holder.stored_sequence_number_for_tier(
+                                period, branch_name, "memory"
+                            )
+                            if allocations
+                            else None
+                        ),
                     )
                 )
                 continue
@@ -1875,6 +1902,13 @@ class Simulation:
                             disk_key=disk_key,
                             disk_file=disk_file,
                             disk_enum=holder._disk_storage._enums.get(disk_file),
+                            sequence_number=(
+                                holder.stored_sequence_number_for_tier(
+                                    period, branch_name, "disk"
+                                )
+                                if allocations
+                                else None
+                            ),
                         )
                     )
         self._user_input_keys = {
@@ -1903,29 +1937,18 @@ class Simulation:
             frame.untracked_changes = True
         self._drop_computed()
         # Replay preserved user inputs so ``calculate`` still sees them.
+        replayed_numbers = {}
         for user_input in preserved:
-            holder = self.get_holder(user_input.variable_name)
-            if user_input.storage == "disk" and holder._disk_storage is not None:
-                holder._disk_storage._files[user_input.disk_key] = user_input.disk_file
-                holder._disk_storage._sequence_numbers[user_input.disk_key] = (
-                    next_sequence_number()
-                )
-                if user_input.disk_enum is not None:
-                    holder._disk_storage._enums[user_input.disk_file] = (
-                        user_input.disk_enum
-                    )
-            else:
-                holder._memory_storage.put(
-                    user_input.value,
-                    user_input.period,
-                    user_input.branch_name,
-                )
-            holder._record_input_storage(
-                user_input.period, user_input.branch_name, user_input.storage
+            sequence_number = user_input.replay(
+                self.get_holder(user_input.variable_name)
             )
+            if user_input.sequence_number is not None:
+                replayed_numbers[user_input.sequence_number] = sequence_number
         for population in self.populations.values():
             for holder in population._holders.values():
                 holder._record_inputs(None)
+                if getattr(holder, "float32_input_allocations", None):
+                    holder.remap_float32_input_allocations(replayed_numbers)
         for branch in self.branches.values():
             branch._invalidate_all_caches()
 

@@ -14,6 +14,7 @@ sequences.
 from __future__ import annotations
 
 import tempfile
+from math import fsum
 
 import numpy as np
 import pytest
@@ -38,6 +39,14 @@ from tests.fixtures.set_input_helper_order import (
     read,
 )
 
+
+def _period(value: str) -> periods.Period:
+    parsed = periods.period(value)
+    assert parsed is not None
+    return parsed
+
+
+YEAR_2013 = _period("2013")
 MONTHS_2013 = MONTHS[:12]
 YEARLY_INPUT = np.array([1200.0, 2400.0], dtype=np.float32)
 MONTHLY_SHARE = np.array([100.0, 200.0], dtype=np.float32)
@@ -145,6 +154,224 @@ def test_divided_input_that_contradicts_the_inputs_is_refused():
 
     simulation.set_input("flow_m", "2013", YEARLY_INPUT)
     assert_reads(simulation, "flow_m", {"2013-06": MONTHLY_SHARE, "2013": YEARLY_INPUT})
+
+
+@pytest.mark.parametrize(
+    ("amounts", "total", "december"),
+    [
+        ([1e6, -1e6], 0.015625, 0.015625),
+        ([2**60, -(2**60)], 0.015625, 0.015625),
+        ([2**55, -(2**55), 2**25, 1, -(2**25)], 1.0, 0.0),
+        ([-(2.0**-24), -(2.0**-100)], 1.0, 1.0 + 2.0**-23),
+    ],
+)
+def test_divided_input_preserves_float32_remainder(amounts, total, december):
+    supplied_months = MONTHS_2013[:-1]
+    month_values = dict.fromkeys(supplied_months, 0.0)
+    month_values.update(zip(supplied_months[: len(amounts)], amounts, strict=True))
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+
+    simulation.set_input("flow_m", "2013", [total])
+
+    assert_reads(simulation, "flow_m", {"2013-12": [december]})
+
+
+def test_divided_input_preserves_float32_shape_and_mask():
+    simulation = build_simulation()
+    holder = simulation.get_holder("flow_m")
+    amounts = [2**60, -(2**60)] + [0] * 9
+    for month, amount in zip(MONTHS_2013[:-1], amounts, strict=True):
+        holder.set_input(_period(month), [[amount], [0]])
+    total = np.ma.array(
+        [[0.015625, -0.015625], [0.015625, 1.0]],
+        mask=[[False, False], [True, False]],
+        dtype=np.float32,
+    )
+
+    holder.set_input("2013", total)
+
+    december = holder.get_array(_period("2013-12"))
+    assert isinstance(december, np.ma.MaskedArray)
+    assert december.dtype == np.float32
+    np.testing.assert_array_equal(np.ma.getmaskarray(december), total.mask)
+    np.testing.assert_array_equal(december.compressed(), total.compressed())
+    holder.set_input("2013", total)
+
+
+@pytest.mark.parametrize(
+    ("amounts", "total"),
+    [
+        ([1e6, -1e6, 0.015625], 0.015625),
+        ([2**60, -(2**60), 0.015625], 0.015625),
+        ([2**55, -(2**55), 2**25, 1, -(2**25)], 1.0),
+        ([504.93, 260.22, 515.44, 339.41], 1620.0),
+    ],
+)
+def test_divided_input_accepts_consistent_float32_total(amounts, total):
+    month_values = dict.fromkeys(MONTHS_2013, 0.0)
+    month_values.update(zip(MONTHS_2013[: len(amounts)], amounts, strict=True))
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    before = [read(simulation, "flow_m", month).item() for month in MONTHS_2013]
+    # The sum of the stored float32 values is exactly representable.
+    assert fsum(before) == total
+
+    simulation.set_input("flow_m", "2013", [total])
+
+    assert [read(simulation, "flow_m", month).item() for month in MONTHS_2013] == before
+    built = SimulationBuilder().build_from_entities(
+        build_system(),
+        {"persons": {"a": {"flow_m": {**month_values, "2013": total}}}},
+    )
+    assert [read(built, "flow_m", month).item() for month in MONTHS_2013] == before
+
+
+@pytest.mark.parametrize(
+    "amounts",
+    [
+        [1e6, 0.015625, -1e6],
+        [1e6, -1e6, 0.015625],
+        [2**60, 0.015625, -(2**60)],
+    ],
+)
+def test_divided_input_rejects_inconsistent_float32_total(amounts):
+    month_values = dict.fromkeys(MONTHS_2013, 0.0)
+    month_values.update(zip(MONTHS_2013[: len(amounts)], amounts, strict=True))
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    before = [read(simulation, "flow_m", month).item() for month in MONTHS_2013]
+    assert fsum(before) == 0.015625
+
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [0.0])
+
+    assert [read(simulation, "flow_m", month).item() for month in MONTHS_2013] == before
+
+
+def test_divided_input_accepts_a_float32_total_after_rounding_the_last_month():
+    month_values = dict.fromkeys(MONTHS_2013[:-1], 0.0)
+    month_values["2013-01"] = 0.01
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    simulation.set_input("flow_m", "2013", [1.0])
+    expected = {"2013-12": [0.9900000095367432], "2013": [1.0]}
+    assert_reads(simulation, "flow_m", expected)
+
+    simulation.set_input("flow_m", "2013", [1.0])
+    assert_reads(simulation, "flow_m", expected)
+    all_months = {**month_values, "2013-12": expected["2013-12"][0], "2013": 1.0}
+    built = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": all_months}}}
+    )
+    assert_reads(built, "flow_m", expected)
+
+
+@pytest.mark.parametrize(
+    ("month_values", "total", "december", "rounded_total"),
+    [
+        ({}, 1.5 + 2.0**-23, 0.125 + 2.0**-26, 1.5 + 2.0**-22),
+        (
+            {**dict.fromkeys(MONTHS_2013[:-1], 0.0), "2013-01": 2**60},
+            1.0,
+            -(2**60),
+            0.0,
+        ),
+    ],
+)
+def test_divided_input_accepts_retry_when_equal_shares_round_away_from_total(
+    month_values, total, december, rounded_total
+):
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    simulation.set_input("flow_m", "2013", [total])
+    assert_reads(simulation, "flow_m", {"2013-12": [december]})
+    simulation.set_input("flow_m", "2013", [rounded_total])
+    simulation._invalidate_all_caches()
+    simulation.set_input("flow_m", "2013", [total])
+
+    # With cancellation, both replacements preserve the exact sum of zero.
+    if month_values:
+        simulation.set_input("flow_m", _period("2013-01"), [0.0])
+    simulation.set_input("flow_m", _period("2013-12"), [0.0])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [total])
+
+
+@pytest.mark.parametrize("delete_all", [True, False], ids=["delete", "overwrite"])
+@pytest.mark.parametrize("replay", [False, True], ids=["live", "replayed"])
+def test_divided_input_rejects_retry_after_identical_shares_are_written(
+    delete_all, replay
+):
+    total = 1.5 + 2.0**-23
+    share = 0.125 + 2.0**-26
+    rounded_total = 1.5 + 2.0**-22
+    simulation = SimulationBuilder().build_default_simulation(build_system(), count=1)
+    simulation.set_input("flow_m", "2013", [total])
+    simulation.set_input("flow_m", "2013", [total])
+
+    months_to_write = MONTHS_2013[-1:]
+    if delete_all:
+        simulation.delete_arrays("flow_m")
+        months_to_write = MONTHS_2013
+    for month in months_to_write:
+        simulation.set_input("flow_m", _period(month), [share])
+    if replay:
+        simulation._invalidate_all_caches()
+
+    assert_reads(simulation, "flow_m", dict.fromkeys(MONTHS_2013, (share,)))
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [total])
+    simulation.set_input("flow_m", "2013", [rounded_total])
+
+
+def test_divided_input_accepts_retry_for_equivalent_period():
+    month_values = dict.fromkeys(MONTHS_2013[:-1], 0.0)
+    month_values["2013-01"] = 2**60
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+
+    simulation.set_input("flow_m", "2013", [1.0])
+    simulation.set_input("flow_m", "2013", [1.0])
+    simulation.set_input("flow_m", _period("day:2013-01-01:365"), [1.0])
+    simulation.set_input("flow_m", _period("day:2013-01-02:364"), [1.0])
+    assert_reads(simulation, "flow_m", {"2013-12": [-(2**60)], "2013": [0.0]})
+
+    # The extra day adds January 2014 to the visited months without changing the sum.
+    simulation.set_input("flow_m", _period("2014-01"), [0.0])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", _period("day:2013-01-01:366"), [1.0])
+
+    # January contributed to the allocation even though the helper wrote December.
+    simulation.set_input("flow_m", _period("2013-01"), [2**60])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [1.0])
+
+    # Explicit months with the same values and sum have no prior allocation.
+    month_values["2013-12"] = -(2**60)
+    fresh = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": month_values}}}
+    )
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        fresh.set_input("flow_m", _period("day:2013-01-01:365"), [1.0])
+
+
+def test_divided_input_retry_requires_the_allocation_shape():
+    total = 1.5 + 2.0**-23
+    simulation = SimulationBuilder().build_default_simulation(build_system(), count=1)
+    simulation.set_input("flow_m", "2013", [total])
+
+    # The same shares broadcast to this shape, so consistency still runs.
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", "2013", [[total]])
+    simulation.set_input("flow_m", "2013", [[1.5 + 2.0**-22]])
+    simulation.set_input("flow_m", "2013", [total])
 
 
 def test_divided_input_replaces_formula_results():
@@ -258,7 +485,7 @@ def test_dispatched_input_replaces_calculated_booleans_and_enums():
     assert_reads(simulation, "status_m", {"2013-01": [STATUS_INDEX["none"]] * 2})
 
     simulation.set_input("flag_m", "2013", np.array([True, False]))
-    simulation.set_input("status_m", "2013", np.array(["all", "some"]))
+    simulation.set_input("status_m", YEAR_2013, np.array(["all", "some"]))
 
     assert_reads(
         simulation, "flag_m", {"2013-01": [True, False], "2013-08": [True, False]}
@@ -293,7 +520,7 @@ def test_values_calculated_outside_the_input_period_are_kept():
     assert_reads(simulation, "flow_m", {"2012-12": [0, 0], "2012": [0, 0]})
     holder = simulation.get_holder("flow_m")
 
-    simulation.set_input("flow_m", "2013", YEARLY_INPUT)
+    simulation.set_input("flow_m", YEAR_2013, YEARLY_INPUT)
 
     for period in ("2012-12", "2012", "2014-03", "2014"):
         assert holder.get_array(period) is not None, period
@@ -344,7 +571,7 @@ def test_a_replaced_value_is_recorded_as_an_input():
     simulation = build_simulation()
     assert_reads(simulation, "flow_m", {"2013-01": [0, 0]})
 
-    simulation.set_input("flow_m", "2013", YEARLY_INPUT)
+    simulation.set_input("flow_m", YEAR_2013, YEARLY_INPUT)
 
     january = periods.period("2013-01")
     assert ("flow_m", "default", january) in simulation._user_input_keys
@@ -363,8 +590,8 @@ def test_calculate_returns_the_input_after_a_repeated_read():
     assert_reads(simulation, "count_m", {"2013-01": [0, 0]})
     assert_reads(simulation, "count_m", {"2013-01": [0, 0]})
 
-    simulation.set_input("flow_m", "2013", YEARLY_INPUT)
-    simulation.set_input("count_m", "2013", np.array([7, 9]))
+    simulation.set_input("flow_m", YEAR_2013, YEARLY_INPUT)
+    simulation.set_input("count_m", YEAR_2013, np.array([7, 9]))
 
     assert_reads(simulation, "flow_m", {"2013-01": MONTHLY_SHARE})
     assert_reads(simulation, "count_m", {"2013-01": [7, 9]})
@@ -469,8 +696,8 @@ def test_helper_ignores_unregistered_carry_over_cache(
     read(simulation, name, "2013")
     fresh = build_simulation()
 
-    simulation.set_input(name, "2013", np.array(year_value))
-    fresh.set_input(name, "2013", np.array(year_value))
+    simulation.set_input(name, YEAR_2013, np.array(year_value))
+    fresh.set_input(name, YEAR_2013, np.array(year_value))
 
     assert_matches_fresh_inputs_before_and_after_replay(simulation, fresh, name)
 
@@ -504,8 +731,8 @@ def test_helper_ignores_a_record_after_cache_replaced_the_only_input(
     # The replaced input no longer survives in either tier.
     fresh = build_simulation()
 
-    simulation.set_input(name, "2013", np.array(year_value))
-    fresh.set_input(name, "2013", np.array(year_value))
+    simulation.set_input(name, YEAR_2013, np.array(year_value))
+    fresh.set_input(name, YEAR_2013, np.array(year_value))
 
     assert_matches_fresh_inputs_before_and_after_replay(simulation, fresh, name)
 
@@ -547,8 +774,8 @@ def test_helper_keeps_disk_input_hidden_by_memory_cache(
     fresh = build_simulation()
     fresh.set_input(name, march, np.array(month_value))
 
-    simulation.set_input(name, "2013", np.array(year_value))
-    fresh.set_input(name, "2013", np.array(year_value))
+    simulation.set_input(name, YEAR_2013, np.array(year_value))
+    fresh.set_input(name, YEAR_2013, np.array(year_value))
 
     np.testing.assert_array_equal(holder._disk_storage.get(march), month_value)
     assert holder._memory_storage.get(march) is None
@@ -565,7 +792,7 @@ def test_repeated_helper_clears_cache_shadow_when_every_month_has_a_disk_input(
     simulation = build_simulation(on_disk=True)
     fresh = build_simulation()
     for candidate in (simulation, fresh):
-        candidate.set_input(name, "2013", np.array(year_value))
+        candidate.set_input(name, YEAR_2013, np.array(year_value))
     holder = simulation.get_holder(name)
     january = periods.period("2013-01")
     simulation.memory_config.max_memory_occupation_pc = 101
@@ -574,7 +801,7 @@ def test_repeated_helper_clears_cache_shadow_when_every_month_has_a_disk_input(
 
     # The repeated helper writes no new months, but the cache shadow still
     # must be removed so reads agree with the supplied disk inputs.
-    simulation.set_input(name, "2013", np.array(year_value))
+    simulation.set_input(name, YEAR_2013, np.array(year_value))
 
     assert holder._memory_storage.get(january) is None
     assert_matches_fresh_inputs_before_and_after_replay(simulation, fresh, name)
@@ -624,7 +851,7 @@ def test_input_on_a_branch_drops_the_sum_its_parent_calculated():
     assert_reads(simulation, "flow_m", {"2013": [0, 0]})
     branch = simulation.get_branch(BRANCH_NAME)
 
-    branch.set_input("flow_m", "2013", YEARLY_INPUT)
+    branch.set_input("flow_m", YEAR_2013, YEARLY_INPUT)
 
     assert_reads(branch, "flow_m", {"2013-01": MONTHLY_SHARE, "2013": YEARLY_INPUT})
     # The simulation the branch came from keeps what it calculated.
@@ -638,8 +865,8 @@ def test_input_on_a_branch_replaces_what_the_branch_calculated():
     assert_reads(branch, "flow_m", {"2013-01": [0, 0], "2013": [0, 0]})
     assert_reads(branch, "count_m", {"2013-06": [0, 0]})
 
-    branch.set_input("flow_m", "2013", YEARLY_INPUT)
-    branch.set_input("count_m", "2013", np.array([7, 9]))
+    branch.set_input("flow_m", YEAR_2013, YEARLY_INPUT)
+    branch.set_input("count_m", YEAR_2013, np.array([7, 9]))
 
     assert_reads(branch, "flow_m", {"2013-01": MONTHLY_SHARE, "2013": YEARLY_INPUT})
     assert_reads(branch, "count_m", {"2013-06": [7, 9], "2013-12": [7, 9]})
@@ -668,10 +895,32 @@ def test_input_on_a_nested_branch_drops_the_sum_its_parent_branch_calculated():
     assert_reads(parent, "flow_m", {"2013": [0, 0]})
     nested = parent.get_branch("nested")
 
-    nested.set_input("flow_m", "2013", YEARLY_INPUT)
+    nested.set_input("flow_m", YEAR_2013, YEARLY_INPUT)
 
     assert_reads(nested, "flow_m", {"2013-01": MONTHLY_SHARE, "2013": YEARLY_INPUT})
     assert_reads(parent, "flow_m", {"2013": [0, 0]})
+
+
+def test_divided_input_retry_stays_with_its_branch_and_cloned_slots():
+    total = [1.5 + 2.0**-23] * 2
+    share = [0.125 + 2.0**-26] * 2
+    simulation = build_simulation()
+    simulation.set_input("flow_m", YEAR_2013, total)
+    branch = simulation.get_branch(BRANCH_NAME)
+    holder = branch.get_holder("flow_m")
+
+    # The copied allocation belongs to the default branch's slots.
+    for month in MONTHS_2013:
+        branch.set_input("flow_m", _period(month), share)
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        branch.set_input("flow_m", YEAR_2013, total)
+    holder.set_input(YEAR_2013, total)
+
+    # Replacing one default slot in the clone invalidates only its own retry.
+    holder.set_input(_period("2013-12"), share)
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        holder.set_input(YEAR_2013, total)
+    simulation.set_input("flow_m", YEAR_2013, total)
 
 
 # Restored simulations
@@ -694,7 +943,7 @@ def test_a_restored_month_keeps_its_value_under_a_yearly_input(
         restored = restore_simulation(directory, simulation.tax_benefit_system)
 
     # The dump restores the month as an input, so the yearly helper keeps it.
-    restored.set_input(name, "2013", np.array(year_value))
+    restored.set_input(name, YEAR_2013, np.array(year_value))
 
     if later_value is None:
         rest = np.array(year_value, dtype=np.float32) - np.array(
@@ -702,6 +951,19 @@ def test_a_restored_month_keeps_its_value_under_a_yearly_input(
         )
         later_value = (rest / 11).astype(np.float32)
     assert_reads(restored, name, {month: month_value, later: later_value})
+
+
+def test_restored_divided_inputs_validate_against_the_rounded_total(tmp_path):
+    total = [1.5 + 2.0**-23] * 2
+    simulation = build_simulation()
+    simulation.set_input("flow_m", YEAR_2013, total)
+    dump_simulation(simulation, str(tmp_path))
+    restored = restore_simulation(str(tmp_path), simulation.tax_benefit_system)
+
+    assert_reads(restored, "flow_m", {"2013-12": [0.125 + 2.0**-26] * 2})
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        restored.set_input("flow_m", YEAR_2013, total)
+    restored.set_input("flow_m", YEAR_2013, [1.5 + 2.0**-22] * 2)
 
 
 def test_a_restored_calculated_value_is_recalculated_after_a_reform():
@@ -721,13 +983,34 @@ def test_a_restored_calculated_value_is_recalculated_after_a_reform():
 # Values stored on disk
 
 
+def test_divided_input_retry_follows_the_supplied_storage_tier():
+    total = [1.5 + 2.0**-23] * 2
+    share = [0.125 + 2.0**-26] * 2
+    simulation = build_simulation(on_disk=True)
+    simulation.set_input("flow_m", YEAR_2013, total)
+    holder = simulation.get_holder("flow_m")
+    december = _period("2013-12")
+
+    # An unregistered memory value can hide a disk input from normal reads.
+    simulation.memory_config.max_memory_occupation_pc = 101
+    holder.put_in_cache(share, december)
+    simulation.set_input("flow_m", YEAR_2013, total)
+    simulation._invalidate_all_caches()
+    simulation.set_input("flow_m", YEAR_2013, total)
+
+    # A supplied memory value takes precedence over the original disk input.
+    simulation.set_input("flow_m", december, share)
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        simulation.set_input("flow_m", YEAR_2013, total)
+
+
 def test_divided_input_replaces_values_calculated_and_stored_on_disk():
     simulation = build_simulation(on_disk=True)
     assert_reads(simulation, "flow_m", {"2013-01": [0, 0], "2013": [0, 0]})
     holder = simulation.get_holder("flow_m")
     assert holder._disk_storage.get(periods.period("2013")) is not None
 
-    simulation.set_input("flow_m", "2013", YEARLY_INPUT)
+    simulation.set_input("flow_m", YEAR_2013, YEARLY_INPUT)
 
     assert_reads(simulation, "flow_m", {"2013-01": MONTHLY_SHARE, "2013": YEARLY_INPUT})
 
@@ -737,8 +1020,8 @@ def test_dispatched_input_replaces_values_calculated_and_stored_on_disk():
     assert_reads(simulation, "count_m", {"2013-05": [0, 0]})
     assert_reads(simulation, "dispatched_flow_m", {"2013": [0, 0]})
 
-    simulation.set_input("count_m", "2013", np.array([7, 9]))
-    simulation.set_input("dispatched_flow_m", "2013", np.array([5.0, 6.0]))
+    simulation.set_input("count_m", YEAR_2013, np.array([7, 9]))
+    simulation.set_input("dispatched_flow_m", YEAR_2013, np.array([5.0, 6.0]))
 
     assert_reads(simulation, "count_m", {"2013-05": [7, 9], "2013-09": [7, 9]})
     assert_reads(simulation, "dispatched_flow_m", {"2013-04": [5, 6], "2013": [60, 72]})
@@ -757,7 +1040,7 @@ def test_input_on_a_branch_drops_a_sum_stored_on_disk_under_its_name():
         np.array([5.0, 5.0], dtype=np.float32), year, BRANCH_NAME, derived=True
     )
 
-    branch.set_input("flow_m", "2013", YEARLY_INPUT)
+    branch.set_input("flow_m", YEAR_2013, YEARLY_INPUT)
 
     assert holder._disk_storage.get(year, BRANCH_NAME) is None
     np.testing.assert_array_equal(

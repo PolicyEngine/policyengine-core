@@ -1,16 +1,25 @@
 import logging
+from collections.abc import Iterator
+from math import copysign, inf, isfinite, isnan, ldexp
 from typing import List
 
 import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
 from policyengine_core.data_storage.store_history import _period_from_storage_key
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder
+from policyengine_core.holders.holder import (
+    Float32InputAllocationKey,
+    Float32InputRetry,
+    Holder,
+)
 from policyengine_core.periods import Period
 
 log = logging.getLogger(__name__)
+
+_Float32Value = float | numpy.floating | numpy.integer
 
 
 def get_input_branch(holder: Holder) -> str:
@@ -23,6 +32,10 @@ def get_input_branch(holder: Holder) -> str:
 
 def get_stored_array(holder: Holder, period: Period, branch_name: str) -> ArrayLike:
     return holder._get_array_from_storage(period, branch_name)
+
+
+def _input_slot(holder: Holder, period: Period) -> Period:
+    return holder._storage_period(period)
 
 
 def _is_input(
@@ -42,7 +55,7 @@ def _is_input(
     input_keys = getattr(simulation, "_user_input_keys", None)
     if input_keys is None:
         return True
-    period = holder._storage_period(period)
+    period = _input_slot(holder, period)
     if (holder.variable.name, branch_name, period) not in input_keys:
         return False
     holder._seed_input_storage(period, branch_name)
@@ -55,28 +68,47 @@ def get_stored_input(holder: Holder, period: Period, branch_name: str) -> ArrayL
     A surviving disk input is still known when a non-input memory cache
     hides it; overlap cleanup removes that cache after the helper succeeds.
     """
-    # Checked before reading, so that a calculated value a branch still
-    # shares with its parent is not copied only to be replaced.
+    for _, storage in _input_storages(holder, period, branch_name):
+        value = storage.get(period, branch_name)
+        if value is not None:
+            return value
+    return None
+
+
+def _input_storages(
+    holder: Holder, period: Period, branch_name: str
+) -> Iterator[tuple[str, InMemoryStorage | OnDiskStorage]]:
+    # Check input status before reading so a branch need not copy a shared
+    # calculated value about to be replaced.
     for storage_name, storage in (
         ("memory", holder._memory_storage),
         ("disk", holder._disk_storage),
     ):
         if storage is not None and _is_input(holder, period, branch_name, storage_name):
-            value = storage.get(period, branch_name)
-            if value is not None:
-                return value
+            yield storage_name, storage
+
+
+def _stored_input_number(
+    holder: Holder, period: Period, branch_name: str
+) -> int | None:
+    for storage_name, storage in _input_storages(holder, period, branch_name):
+        if storage.has(period, branch_name):
+            return holder.stored_sequence_number_for_tier(
+                period, branch_name, storage_name
+            )
     return None
 
 
 def _store_input(
     holder: Holder, period: Period, array: ArrayLike, branch_name: str
-) -> None:
+) -> int:
     """Store ``array`` as the input for ``period``, replacing any value the
     simulation calculated for it.
 
     The value is added to the simulation's record of inputs even when the
     helper is called directly instead of through ``Holder.set_input``, and
-    ``calculate``'s fast cache drops the value it held for the period.
+    ``calculate``'s fast cache drops the value it held for the period. Return
+    the sequence number assigned to this write.
     Raises ``ReadOnlySimulationError`` for a read-only simulation's holder.
     """
     simulation = getattr(holder, "simulation", None)
@@ -85,7 +117,7 @@ def _store_input(
     # Let the holder normalize and record the supplied-input tier, including
     # direct helper calls. Keep a legacy holder without an input record in
     # that mode for the whole call, rather than creating a partial record.
-    holder._set(period, array, branch_name, is_input=input_keys is not None)
+    return holder._set(period, array, branch_name, is_input=input_keys is not None)
 
 
 def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None:
@@ -297,6 +329,253 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
     _drop_calculated_overlapping(holder, period, branch_name)
 
 
+def _float32_units(value: _Float32Value) -> int | float:
+    # Every finite float32 is an integer multiple of the smallest subnormal.
+    return int(ldexp(value, 149)) if isfinite(value) else float(value)
+
+
+def _round_float32_units(units: float, divisor: int) -> float:
+    if not isinstance(units, int):
+        return units  # An infinity or NaN from a nonfinite stored value.
+    magnitude = abs(units)
+    shift = max(0, (magnitude // divisor).bit_length() - 24)
+    quantum = divisor << shift
+    significand, remainder = divmod(magnitude, quantum)
+    if 2 * remainder > quantum or (2 * remainder == quantum and significand % 2):
+        significand += 1
+    rounded = ldexp(significand, shift - 149)
+    if rounded >= 2.0**128:
+        rounded = inf
+    return -rounded if units < 0 else rounded
+
+
+def _divide_float32_without_known_inputs(
+    array: numpy.ndarray, missing: int
+) -> tuple[numpy.ndarray, dict[int, Float32InputRetry]]:
+    # With one float32 numerator and an exactly representable period count,
+    # NumPy can round the quotient directly to float32.
+    share = array / numpy.float32(missing)
+    # Multiplying a float32 share by the period count (bounded by the
+    # calendar) is exact in float64. Compare only after rounding the total.
+    stored = numpy.asarray(share, dtype=numpy.float64) * missing
+    with numpy.errstate(over="ignore"):
+        changed = numpy.asarray(array) != stored.astype(numpy.float32)
+    changed &= ~numpy.ma.getmask(share)
+    retries = {
+        int(index): (
+            float(array.flat[index]),
+            _float32_units(share.flat[index]) * missing,
+            float(share.flat[index]),
+        )
+        for index in numpy.flatnonzero(changed)
+    }
+    return share, retries
+
+
+def _float32_input_mask(
+    array: numpy.ndarray, known_inputs: dict[Period, numpy.ndarray]
+) -> numpy.ndarray:
+    mask = numpy.ma.getmaskarray(array)
+    for value in known_inputs.values():
+        mask = mask | numpy.broadcast_to(numpy.ma.getmask(value), array.shape)
+    return mask
+
+
+def _float32_share(
+    value: _Float32Value, terms: list[_Float32Value], remainder: float, missing: int
+) -> float:
+    if (
+        remainder == 0
+        and value == 0
+        and copysign(1, value) < 0
+        and all(term == 0 and copysign(1, term) > 0 for term in terms)
+    ):
+        return -0.0
+    return _round_float32_units(remainder, missing)
+
+
+def _matches_float32_retry(
+    value: _Float32Value,
+    total: float,
+    terms: list[_Float32Value],
+    allocated_indices: list[int],
+    retry: Float32InputRetry | None,
+) -> bool | numpy.bool_:
+    if retry is None:
+        return False
+    previous_value, previous_total, previous_share = retry
+    return (
+        value == previous_value
+        and total == previous_total
+        and all(terms[entry] == previous_share for entry in allocated_indices)
+    )
+
+
+def _divide_float32_input(
+    array: numpy.ndarray,
+    known_inputs: dict[Period, numpy.ndarray],
+    missing: int,
+    previous_allocation: tuple[frozenset[Period], dict[int, Float32InputRetry]],
+) -> tuple[
+    numpy.ndarray,
+    bool | numpy.bool_ | numpy.ma.MaskedArray,
+    dict[int, Float32InputRetry],
+]:
+    """Return the share or rounded total, consistency, and any retry records."""
+    if missing and not known_inputs:
+        share, retries = _divide_float32_without_known_inputs(array, missing)
+        return share, True, retries
+
+    result = array.copy()
+    data = numpy.asarray(result)
+    known = [numpy.broadcast_to(value, array.shape) for value in known_inputs.values()]
+    allocated_periods, retry_values = previous_allocation
+    allocated_indices = [
+        index
+        for index, period in enumerate(known_inputs)
+        if period in allocated_periods
+    ]
+    masked = isinstance(result, numpy.ma.MaskedArray)
+    mask = (
+        _float32_input_mask(array, known_inputs)
+        if masked
+        else numpy.zeros(array.shape, dtype=bool)
+    )
+
+    matches = numpy.ones(array.shape, dtype=bool)
+    retries = {}
+    # Each known value and the mask have been broadcast to the request shape.
+    for index, (value, skip, *terms) in enumerate(
+        zip(
+            numpy.asarray(array).flat,
+            mask.flat,
+            *(value.flat for value in known),
+            strict=True,
+        )
+    ):
+        if skip:
+            continue
+        total = sum(map(_float32_units, terms))
+        if missing:
+            remainder = _float32_units(value) - total
+            if masked and not isfinite(remainder):
+                mask.flat[index] = True
+                continue
+            share = _float32_share(value, terms, remainder, missing)
+            data.flat[index] = share
+            stored = total + _float32_units(share) * missing
+            if not isnan(stored) and _round_float32_units(stored, 1) != value:
+                retries[index] = (float(value), stored, share)
+        else:
+            rounded = _round_float32_units(total, 1)
+            data.flat[index] = rounded
+            matches.flat[index] = value == rounded or _matches_float32_retry(
+                value, total, terms, allocated_indices, retry_values.get(index)
+            )
+    if masked:
+        result.mask = mask
+        matches = numpy.ma.array(matches, mask=mask, copy=False)
+    return result, matches.all(), retries
+
+
+def _divide_subperiods(period: Period, unit: str) -> Iterator[Period]:
+    after_instant = period.start.offset(period.size, period.unit)
+    sub_period = period.start.period(unit)
+    while sub_period.start < after_instant:
+        yield sub_period
+        sub_period = sub_period.offset(1)
+
+
+def _divide_input(
+    holder: Holder, subperiods: Iterator[Period], array: numpy.ndarray, branch_name: str
+) -> numpy.ndarray | None:
+    remaining = array.copy()
+    missing = []
+    for sub_period in subperiods:
+        existing_input = get_stored_input(holder, sub_period, branch_name)
+        if existing_input is None:
+            missing.append(sub_period)
+        else:
+            remaining -= existing_input
+    if missing:
+        share = remaining / len(missing)
+        for sub_period in missing:
+            _store_input(holder, sub_period, share, branch_name)
+    elif not (remaining == 0).all():
+        return array - remaining
+    return None
+
+
+def _get_float32_retry(
+    holder: Holder, key: Float32InputAllocationKey
+) -> tuple[frozenset[Period], dict[int, Float32InputRetry]]:
+    allocations = getattr(holder, "float32_input_allocations", {})
+    numbers, allocated, retries = allocations.get(key, ({}, frozenset(), {}))
+    branch_name, _, _ = key
+    if any(
+        _stored_input_number(holder, slot, branch_name) != number
+        for slot, number in numbers.items()
+    ):
+        return frozenset(), {}
+    return allocated, retries
+
+
+def _store_float32_shares(
+    holder: Holder,
+    key: Float32InputAllocationKey,
+    missing: list[tuple[Period, Period]],
+    share: numpy.ndarray,
+    retries: dict[int, Float32InputRetry],
+) -> None:
+    branch_name, slots, _ = key
+    numbers = {}
+    allocated = frozenset(slot for _, slot in missing)
+    if retries:
+        for slot in slots:
+            if slot not in allocated:
+                number = _stored_input_number(holder, slot, branch_name)
+                if number is not None:
+                    numbers[slot] = number
+    for sub_period, slot in missing:
+        number = _store_input(holder, sub_period, share, branch_name)
+        if retries:
+            numbers[slot] = number
+    if retries:
+        # Publish only after every share is stored. Clones can share this
+        # record because later allocations and cache replay replace it.
+        allocations = getattr(holder, "float32_input_allocations", {})
+        holder.float32_input_allocations = allocations | {
+            key: (numbers, allocated, retries)
+        }
+
+
+def _divide_float32_periods(
+    holder: Holder, subperiods: Iterator[Period], array: numpy.ndarray, branch_name: str
+) -> numpy.ndarray | None:
+    slots = []
+    known_inputs = {}
+    missing = []
+    for sub_period in subperiods:
+        slot = _input_slot(holder, sub_period)
+        slots.append(slot)
+        existing_input = get_stored_input(holder, sub_period, branch_name)
+        if existing_input is None:
+            missing.append((sub_period, slot))
+        else:
+            known_inputs[slot] = existing_input
+
+    key = (branch_name, tuple(slots), array.shape)
+    previous = (frozenset(), {}) if missing else _get_float32_retry(holder, key)
+    result, consistent, retries = _divide_float32_input(
+        array, known_inputs, len(missing), previous
+    )
+    if missing:
+        _store_float32_shares(holder, key, missing, result, retries)
+    elif not consistent:
+        return result
+    return None
+
+
 def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike):
     """This function can be declared as a ``set_input`` attribute of a variable.
 
@@ -304,6 +583,10 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
 
     Sub-periods that already have an input keep it, and what is left of the
     value is divided between the others. Only inputs count as already known.
+    For float32 inputs, an exact remainder is divided and rounded to float32
+    for storage. If every sub-period already has an input, the total is
+    checked after rounding to float32. A repeated total also succeeds when
+    it still matches the allocation in the same elementary storage slots.
     A sub-period whose value the simulation calculated (a formula result, or
     a default, carried-over or uprated value) takes its share of the new
     input like a sub-period with no value, so the result does not depend on
@@ -316,9 +599,6 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     if not isinstance(array, numpy.ndarray):
         array = numpy.array(array)
     array = holder._to_array(array, validate_nan=True)
-    period_size = period.size
-    period_unit = period.unit
-
     if holder.variable.definition_period == periods.MONTH:
         cached_period_unit = periods.MONTH
     elif holder.variable.definition_period == periods.YEAR:
@@ -328,28 +608,14 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
             "set_input_divide_by_period can be used only for yearly or monthly variables."
         )
 
-    after_instant = period.start.offset(period_size, period_unit)
-
-    # Find the elementary periods to change, and the difference with the inputs already known.
+    subperiods = _divide_subperiods(period, cached_period_unit)
     branch_name = get_input_branch(holder)
-    remaining_array = array.copy()
-    sub_period = period.start.period(cached_period_unit)
-    sub_periods_to_set = []
-    while sub_period.start < after_instant:
-        existing_input = get_stored_input(holder, sub_period, branch_name)
-        if existing_input is not None:
-            remaining_array -= existing_input
-        else:
-            sub_periods_to_set.append(sub_period)
-        sub_period = sub_period.offset(1)
-
-    # Store the input data
-    if sub_periods_to_set:
-        divided_array = remaining_array / len(sub_periods_to_set)
-        for sub_period in sub_periods_to_set:
-            _store_input(holder, sub_period, divided_array, branch_name)
-    elif not (remaining_array == 0).all():
+    if array.dtype == numpy.float32:
+        total = _divide_float32_periods(holder, subperiods, array, branch_name)
+    else:
+        total = _divide_input(holder, subperiods, array, branch_name)
+    if total is not None:
         raise ValueError(
-            f"Inconsistent input: variable {holder.variable.name} has already been set for all months contained in period {period}, and value {array} provided for {period} doesn't match the total ({array - remaining_array}). This error may also be thrown if you try to call set_input twice for the same variable and period."
+            f"Inconsistent input: variable {holder.variable.name} has already been set for all months contained in period {period}, and value {array} provided for {period} doesn't match the total ({total}). This error may also be thrown if you try to call set_input twice for the same variable and period."
         )
     _drop_calculated_overlapping(holder, period, branch_name)

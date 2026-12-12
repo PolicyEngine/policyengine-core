@@ -39,6 +39,7 @@ from tests.fixtures.set_input_helper_order import (
     DIVIDED,
     FLOWS,
     HELPER_PERIODS,
+    MONTHS,
     NAMES,
     OTHER_READS,
     OWN_PERIODS,
@@ -68,9 +69,7 @@ def _values(name):
     elif name in ("count_m", "count_y"):
         element = st.integers(-50, 50)
     else:
-        # Whole numbers, so that every stored float32 is the same on any
-        # platform; the shares of a divided input are not whole.
-        element = st.integers(-1200, 1200).map(float)
+        element = st.floats(min_value=-1200.0, max_value=1200.0, width=32)
     return st.lists(element, min_size=COUNT, max_size=COUNT)
 
 
@@ -133,6 +132,26 @@ def _run(first_inputs, requests_by_level, later_inputs, on_disk, depth):
     return simulation, outcomes, expected, reference, branch_name
 
 
+def _month_example(amounts, annual_writes):
+    months = MONTHS[:12]
+    return hypothesis.example(
+        first_inputs=[
+            ("flow_m", month, [amount, -amount])
+            for month, amount in zip(months[: len(amounts)], amounts, strict=True)
+            if amount is not None
+        ],
+        requests_by_level=[[("flow_m", "2013")], [], []],
+        later_inputs=[("flow_m", "2013", [value, -value]) for value in annual_writes],
+        on_disk=False,
+        depth=0,
+    )
+
+
+def test_month_example_rejects_amounts_beyond_the_input_year():
+    with pytest.raises(ValueError, match="argument 2 is longer than argument 1"):
+        _month_example([0.0] * 13, [1.0])
+
+
 @hypothesis.settings(max_examples=500, **SETTINGS)
 @hypothesis.given(
     first_inputs=st.lists(any_input, max_size=4),
@@ -141,6 +160,16 @@ def _run(first_inputs, requests_by_level, later_inputs, on_disk, depth):
     on_disk=st.booleans(),
     depth=st.integers(0, 2),
 )
+@_month_example([2**60, -(2**60)] + [0] * 9, [0.015625])
+@_month_example([2**60, -(2**60), 0.015625] + [0] * 9, [0.015625])
+@_month_example([2**60, 0.015625, -(2**60)] + [0] * 9, [0.0])
+@_month_example([2**55, -(2**55), 2**25, 1, -(2**25)] + [0] * 7, [1.0])
+@_month_example([2**55, -(2**55), 2**25, 1, -(2**25)] + [0] * 6, [1.0])
+@_month_example([0.01] + [0] * 10, [1.0, 1.0])
+@_month_example([0.01] + [0] * 10 + [0.9900000095367432], [1.0])
+@_month_example([-(2.0**-24), -(2.0**-100)] + [0] * 9, [1.0])
+@_month_example([2**60] + [0] * 10, [1.0, 0.0, 1.0])
+@_month_example([], [1.5 + 2.0**-23, 1.5 + 2.0**-22, 1.5 + 2.0**-23])
 def test_inputs_do_not_depend_on_what_was_calculated_before(
     first_inputs, requests_by_level, later_inputs, on_disk, depth
 ):

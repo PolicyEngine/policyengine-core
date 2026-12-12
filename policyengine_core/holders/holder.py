@@ -25,10 +25,19 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+Float32InputAllocationKey = tuple[str, tuple[Period, ...], tuple[int, ...]]
+Float32InputRetry = tuple[float, int | float, float]
+_Float32InputAllocations = dict[
+    Float32InputAllocationKey,
+    tuple[dict[Period, int], frozenset[Period], dict[int, Float32InputRetry]],
+]
+
+
 class Holder:
     """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
 
     _user_input_storage: dict[tuple[str, str], tuple[Period, frozenset[str]]]
+    _float32_input_allocations: _Float32InputAllocations
 
     def __init__(self, variable: "Variable", population: "Population"):
         self.population = population
@@ -471,16 +480,54 @@ class Holder:
             return False
 
     def _stored_sequence_number(
-        self, period: Period, branch_name: str = "default"
+        self,
+        period: Period,
+        branch_name: str = "default",
+        storage_name: str | None = None,
     ) -> int | None:
-        """The sequence number of the value stored for ``period`` on ``branch_name``."""
+        """The store number for a slot, optionally in a specified tier."""
         if self.variable.definition_period == periods.ETERNITY:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)
-        number = self._memory_storage._sequence_numbers.get(f"{branch_name}:{period}")
-        if number is None and self._disk_storage is not None:
-            number = self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
-        return number
+        if storage_name != "disk":
+            number = self._memory_storage._sequence_numbers.get(
+                f"{branch_name}:{period}"
+            )
+            if number is not None:
+                return number
+        if storage_name != "memory" and self._disk_storage is not None:
+            return self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
+        return None
+
+    def stored_sequence_number_for_tier(
+        self, period: Period, branch_name: str, storage_name: str
+    ) -> int | None:
+        """Return the store number for a slot in the selected tier."""
+        return self._stored_sequence_number(period, branch_name, storage_name)
+
+    @property
+    def float32_input_allocations(self) -> _Float32InputAllocations:
+        """Return the float32 allocation origins, if this holder has any."""
+        return getattr(self, "_float32_input_allocations", {})
+
+    @float32_input_allocations.setter
+    def float32_input_allocations(self, allocations: _Float32InputAllocations) -> None:
+        """Replace the float32 allocation origins for this holder."""
+        self._float32_input_allocations = allocations
+
+    def remap_float32_input_allocations(self, replayed_numbers: dict[int, int]) -> None:
+        """Keep allocation origins only when replay preserved every store."""
+        allocations = self.float32_input_allocations
+        if allocations:
+            self.float32_input_allocations = {
+                key: (
+                    {slot: replayed_numbers[n] for slot, n in numbers.items()},
+                    allocated,
+                    retries,
+                )
+                for key, (numbers, allocated, retries) in allocations.items()
+                if set(numbers.values()) <= replayed_numbers.keys()
+            }
 
     def _mark_derived_except(self, kept) -> None:
         """Mark every stored value derived except those stored for the
@@ -779,7 +826,7 @@ class Holder:
                 f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
             )
 
-    def _to_array(self, value: Any, validate_nan: bool = False) -> ArrayLike:
+    def _to_array(self, value: Any, validate_nan: bool = False) -> numpy.ndarray:
         if not isinstance(value, numpy.ndarray):
             value = numpy.asarray(value)
         if value.ndim == 0:
@@ -816,7 +863,7 @@ class Holder:
         derived: bool = False,
         is_input: bool | None = None,
         sequence_number: int | None = None,
-    ) -> None:
+    ) -> int:
         simulation = getattr(self, "simulation", None)
         user_input_contexts = (
             None if derived else getattr(simulation, "_user_input_contexts", None)
@@ -913,6 +960,7 @@ class Holder:
             recorder._note_value_stored(
                 self, period, branch_name, value, previous, is_input
             )
+        return sequence_number
 
     def _stored_value(self, period: Period, branch_name: str) -> ArrayLike | None:
         """The value stored for ``period`` under ``branch_name`` itself, in

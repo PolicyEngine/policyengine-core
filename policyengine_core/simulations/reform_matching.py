@@ -40,18 +40,17 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import gc
-import operator
 import hashlib
+import operator
 import re
 import threading
 import types
+from collections.abc import Iterable, Mapping
 from typing import (
     Any,
     Dict,
     FrozenSet,
-    Iterable,
     List,
-    Mapping,
     Optional,
     Set,
     Tuple,
@@ -83,11 +82,12 @@ _LISTED_IN_A_REASON = 10
 _PATH_COMPONENT = re.compile(r"\[[^\]]*\]|[^.\[\]]+")
 
 
-def path_components(path: str) -> Tuple[str, ...]:
+def path_components(path: str) -> tuple[str, ...]:
     """Split a parameter path into its components, with each bracket index
     a component of its own: ``"gov.tax.rates.single[9].rate"`` gives
     ``("gov", "tax", "rates", "single", "[9]", "rate")``. The root's path,
-    ``""``, has no components."""
+    ``""``, has no components.
+    """
     return tuple(_PATH_COMPONENT.findall(path))
 
 
@@ -109,16 +109,17 @@ class ParameterChanges:
       ``gov.abolitions.<variable>`` switch changed.
     """
 
-    changed_paths: FrozenSet[str] = frozenset()
-    added_paths: FrozenSet[str] = frozenset()
-    abolished_variables: FrozenSet[str] = frozenset()
+    changed_paths: frozenset[str] = frozenset()
+    added_paths: frozenset[str] = frozenset()
+    abolished_variables: frozenset[str] = frozenset()
 
 
 def _canonical_value(value: Any) -> Any:
     """A form of a parameter value that compares and prints the same for
     equal values, whatever their Python or numpy type: ``1``, ``1.0`` and
     ``numpy.float64(1)`` are one value, ``True`` is not ``1``, and every NaN
-    equals every other."""
+    equals every other.
+    """
     if value is None:
         return None
     if isinstance(value, (bool, np.bool_)):
@@ -154,14 +155,15 @@ def _canonical_value(value: Any) -> Any:
     return ("other", type(value).__name__, repr(value))
 
 
-def _read_entries(stored_values) -> List[Tuple[Any, ...]]:
+def _read_entries(stored_values) -> list[tuple[Any, ...]]:
     """The entries of a parameter's values (each ``(start date, value,
     ...)``, in list order) that core ever reads, oldest first. Core reads a
     value as the first entry in the list that starts on or before the date
     (``Parameter._get_at_instant``), and ``None`` before every entry, so an
     entry is read only if it starts before every entry ahead of it in the
     list. Callers then leave out an entry repeating the value before it, or
-    a ``None`` before any value: neither changes what a formula reads."""
+    a ``None`` before any value: neither changes what a formula reads.
+    """
     read = []
     earliest_ahead = None
     for entry in stored_values:
@@ -172,11 +174,12 @@ def _read_entries(stored_values) -> List[Tuple[Any, ...]]:
     return read
 
 
-def _parameter_values(parameter: Parameter) -> Tuple[Tuple[str, Any], ...]:
+def _parameter_values(parameter: Parameter) -> tuple[tuple[str, Any], ...]:
     """The parameter's value at every date, as ``(start date, canonical
     value)`` pairs in date order (see :func:`_read_entries`): two parameters
-    with equal pairs give the same value at any date."""
-    pairs: List[Tuple[str, Any]] = []
+    with equal pairs give the same value at any date.
+    """
+    pairs: list[tuple[str, Any]] = []
     previous = None
     for instant_str, value in _read_entries(
         [
@@ -202,7 +205,8 @@ def _garbage_collection_paused():
     tuples that hold no reference cycles, and on policyengine-us's tree the
     collections they set off took up to a second more. Pauses that overlap
     (in two threads) keep it paused until the last ends, which turns it back
-    on only if it ran before the first began."""
+    on only if it ran before the first began.
+    """
     global _pauses_running, _enable_after_pauses
     with _pause_lock:
         if _pauses_running == 0:
@@ -230,7 +234,8 @@ def _typed_form(value: Any) -> Any:
     """A form of a value that records the type of the value and of every
     item in it, so that ``==`` on two forms holds only for values of the same
     types with equal items: ``[1]``, ``[1.0]`` and ``[True]`` all differ.
-    NaN items are equal to each other."""
+    NaN items are equal to each other.
+    """
     if isinstance(value, np.ndarray):
         return ("ndarray", value.dtype.str, value.shape, _typed_form(value.tolist()))
     if isinstance(value, (list, tuple)):
@@ -253,15 +258,16 @@ def _typed_form(value: Any) -> Any:
     return (type(value).__name__, value)
 
 
-def _tree_entries(parameters: ParameterNode) -> Dict[str, Tuple[Any, str, Any]]:
+def _tree_entries(parameters: ParameterNode) -> dict[str, tuple[Any, str, Any]]:
     """Every path in the tree below its root, with what a formula reading it
     gets (a parameter's dated values in list order, each with its type, and
     lists, tuples, dictionaries and arrays in a form that records each
     item's type; a scale's
     type; for a node or bracket, only that it exists), the object's own
-    name and the object."""
-    entries: Dict[str, Tuple[Any, str, Any]] = {}
-    pending: List[Tuple[str, Any]] = [("", parameters)]
+    name and the object.
+    """
+    entries: dict[str, tuple[Any, str, Any]] = {}
+    pending: list[tuple[str, Any]] = [("", parameters)]
     with _garbage_collection_paused():
         while pending:
             path, node = pending.pop()
@@ -302,12 +308,13 @@ def _tree_entries(parameters: ParameterNode) -> Dict[str, Tuple[Any, str, Any]]:
     return entries
 
 
-def _same_reading(first: Tuple[Any, str, Any], second: Tuple[Any, str, Any]) -> bool:
+def _same_reading(first: tuple[Any, str, Any], second: tuple[Any, str, Any]) -> bool:
     """Whether two entries give a formula reading them the same. Equal
     stored values (with equal types) do; otherwise two parameters are
     compared by their values at every date (:func:`_parameter_values`), so
     ``1`` against ``1.0`` or an entry repeating the value before it is no
-    change."""
+    change.
+    """
     try:
         if first[0] == second[0]:
             return True
@@ -325,13 +332,14 @@ def compare_parameter_trees(
     """Compare a reform's built parameter tree with current law's, path by
     path, at every date: as the trees stand after construction, with every
     reform, backdating and uprating applied. Core's ``modified`` flags play
-    no part."""
+    no part.
+    """
     if reform_parameters is current_law_parameters:
         return ParameterChanges()
     reform_entries = _tree_entries(reform_parameters)
     current_law_entries = _tree_entries(current_law_parameters)
-    changed: Set[str] = set()
-    added: Set[str] = set()
+    changed: set[str] = set()
+    added: set[str] = set()
 
     def note_change(path: str, *names: str) -> None:
         changed.add(path)
@@ -373,12 +381,13 @@ def _equal(first: Any, second: Any) -> bool:
 
 
 def _digest_values(
-    stored_values: Tuple[Tuple[str, Any, type], ...],
-) -> List[Tuple[str, Any]]:
+    stored_values: tuple[tuple[str, Any, type], ...],
+) -> list[tuple[str, Any]]:
     """A parameter's values as core reads them, oldest first (see
     :func:`_read_entries`), an entry repeating the value before it being
-    one with the same type and an equal value (NaN equal to NaN)."""
-    kept: List[Tuple[str, Any]] = []
+    one with the same type and an equal value (NaN equal to NaN).
+    """
+    kept: list[tuple[str, Any]] = []
     previous_value: Any = None
     previous_class: Any = None
     for instant_str, value, value_class in _read_entries(stored_values):
@@ -402,7 +411,8 @@ def parameter_tree_digest(parameters: ParameterNode) -> str:
     same digest, setting a value a parameter already has changes nothing,
     and any other change of a value at any date, or of the set of paths,
     changes it. It is stricter than :func:`compare_parameter_trees`, which
-    treats ``1`` and ``1.0`` as the same value."""
+    treats ``1`` and ``1.0`` as the same value.
+    """
     entries = _tree_entries(parameters)
     digest = hashlib.sha256(b"policyengine-core parameter tree, version 1\n")
     with _garbage_collection_paused():
@@ -410,14 +420,15 @@ def parameter_tree_digest(parameters: ParameterNode) -> str:
             reading = entries[path][0]
             if reading[0] == "values":
                 reading = ("values", _digest_values(reading[1]))
-            digest.update(f"{path}\t{reading!r}\n".encode("utf-8"))
+            digest.update(f"{path}\t{reading!r}\n".encode())
     return digest.hexdigest()
 
 
 class _PathMatcher:
     """Whether a path is one of a set of paths, lies above one or lies
     under one, by components. Every path lies under the root's path,
-    ``""``."""
+    ``""``.
+    """
 
     def __init__(self, paths: Iterable[str]):
         self._paths = {path_components(path) for path in paths}
@@ -426,7 +437,7 @@ class _PathMatcher:
             for components in self._paths
             for length in range(len(components))
         }
-        self._found: Dict[str, bool] = {}
+        self._found: dict[str, bool] = {}
 
     def __bool__(self) -> bool:
         return bool(self._paths)
@@ -446,7 +457,7 @@ class _PathMatcher:
             self._found[path] = found
         return found
 
-    def matching(self, paths: Iterable[str]) -> List[str]:
+    def matching(self, paths: Iterable[str]) -> list[str]:
         return sorted(path for path in paths if self.matches(path))
 
 
@@ -459,15 +470,16 @@ class KeyClassification:
     the baseline run, and why it may take none (see the module's
     documentation). ``flagged`` keys may also be ``recomputed``; neither
     is ever ``reusable``. Each ``conditional`` key is ``reusable``. With a
-    ``refusal``, every set is empty."""
+    ``refusal``, every set is empty.
+    """
 
-    recomputed: FrozenSet[DependencyKey] = frozenset()
-    flagged: FrozenSet[DependencyKey] = frozenset()
-    reusable: FrozenSet[DependencyKey] = frozenset()
-    conditional: Mapping[DependencyKey, FrozenSet[DependencyKey]] = dataclasses.field(
+    recomputed: frozenset[DependencyKey] = frozenset()
+    flagged: frozenset[DependencyKey] = frozenset()
+    reusable: frozenset[DependencyKey] = frozenset()
+    conditional: Mapping[DependencyKey, frozenset[DependencyKey]] = dataclasses.field(
         default_factory=lambda: types.MappingProxyType({})
     )
-    refusal: Optional[str] = None
+    refusal: str | None = None
 
 
 def _listed(items: Iterable[Any]) -> str:
@@ -486,18 +498,20 @@ def _current_law_system_of(simulation):
     """The system current law's values come from: the one the simulation
     compares with, or, for a simulation that does not compare with current
     law, its class's ``default_tax_benefit_system_instance``. Read without
-    a declared current-law call, and without building the current-law copy."""
+    a declared current-law call, and without building the current-law copy.
+    """
     if simulation._current_law_source().compares:
         return simulation._current_law_system()
     return getattr(simulation, "default_tax_benefit_system_instance", None)
 
 
-def _definition_origin(variable) -> Tuple[str, ...]:
+def _definition_origin(variable) -> tuple[str, ...]:
     """Where a variable's class was defined. Each system build loads every
     file of a country package's variables folder as a new module, so a
     class from that folder is named by the file's path in the folder
     (``module_name``, which the loader sets on the class) and its qualified
-    name; any other class by its module and qualified name."""
+    name; any other class by its module and qualified name.
+    """
     variable_class = type(variable)
     file_in_variables_folder = variable_class.__dict__.get("module_name")
     if isinstance(file_in_variables_folder, str):
@@ -509,11 +523,12 @@ def _definition_origin(variable) -> Tuple[str, ...]:
     return ("module", variable_class.__module__, variable_class.__qualname__)
 
 
-def _variable_differences(reform_system, current_law_system) -> List[str]:
+def _variable_differences(reform_system, current_law_system) -> list[str]:
     """How the reform's variables differ from current law's, compared by
-    name, neutralisation and where each class was defined."""
+    name, neutralisation and where each class was defined.
+    """
 
-    def definitions(system) -> Dict[str, Tuple[bool, Tuple[str, ...]]]:
+    def definitions(system) -> dict[str, tuple[bool, tuple[str, ...]]]:
         return {
             name: (
                 bool(getattr(variable, "is_neutralized", False)),
@@ -681,7 +696,7 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
         )
 
     changed = _PathMatcher(changes.changed_paths)
-    affected: Set[DependencyKey] = set()
+    affected: set[DependencyKey] = set()
     for key, key_record in record.keys.items():
         if (
             key.variable in changes.abolished_variables
@@ -696,11 +711,11 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     # A formula that replaced a branch's system built it from what it had
     # read then: when any of that changes, every key on the branch, or on a
     # branch under it, may change.
-    keys_by_branch_path: Dict[BranchPath, List[DependencyKey]] = {}
+    keys_by_branch_path: dict[BranchPath, list[DependencyKey]] = {}
     for key in record.keys:
         keys_by_branch_path.setdefault(key.branch_path, []).append(key)
-    under_changed_systems: Set[DependencyKey] = set()
-    system_edges: Dict[DependencyKey, Set[DependencyKey]] = {}
+    under_changed_systems: set[DependencyKey] = set()
+    system_edges: dict[DependencyKey, set[DependencyKey]] = {}
     for changed_branch_path, change in record.system_changes.items():
         keys_on_branch = [
             key
@@ -753,7 +768,7 @@ def classify_keys(record: DependencyRecord, reform_simulation) -> KeyClassificat
     # Which flagged keys each key depends on, through keys not recomputed
     # (a recomputed key's readers are recomputed whatever it read).
     flagged_sources = sorted((key for key in flagged if key not in recomputed), key=str)
-    depends_on: Dict[DependencyKey, int] = {}
+    depends_on: dict[DependencyKey, int] = {}
     for index, key in enumerate(flagged_sources):
         depends_on[key] = depends_on.get(key, 0) | (1 << index)
     pending = list(flagged_sources)

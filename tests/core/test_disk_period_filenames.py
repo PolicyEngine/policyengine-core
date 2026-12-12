@@ -11,7 +11,6 @@ import pytest
 from policyengine_core import periods
 from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
 
-
 COMPOUND_PERIODS = [
     periods.period("day:2025-03-17:2"),
     periods.period("month:2025-03:2"),

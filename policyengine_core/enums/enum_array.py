@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import operator
+import os
 import sys
 import typing
 from enum import Enum as PythonEnum
@@ -15,8 +16,8 @@ if typing.TYPE_CHECKING:
 
 def _restore_enum_array(
     array: numpy.ndarray,
-    enum_name: Optional[Tuple[str, str]],
-    array_type: Optional[Type[EnumArray]] = None,
+    enum_name: tuple[str, str] | None,
+    array_type: type[EnumArray] | None = None,
 ) -> EnumArray:
     """Rebuild a pickled EnumArray, with its enum if this process can find it.
 
@@ -44,9 +45,54 @@ def _restore_enum_array(
     return restored
 
 
+def _enum_source(enum: type[PythonEnum]) -> str | None:
+    module = sys.modules.get(enum.__module__)
+    source = getattr(module, "__file__", None)
+    if not isinstance(source, str) or not source:
+        return None
+
+    try:
+        loaded_enum = operator.attrgetter(enum.__qualname__)(module)
+    except AttributeError:
+        return None
+    if loaded_enum is enum:
+        return os.path.normcase(os.path.realpath(source))
+    return None
+
+
+def _same_enum_member(first: PythonEnum, second: PythonEnum) -> bool:
+    first_value, second_value = first.value, second.value
+    if first.name != second.name or type(first_value) is not type(second_value):
+        return False
+    if first_value is second_value:
+        return True
+    try:
+        equal = first_value == second_value
+    except (TypeError, ValueError):
+        return False
+    return isinstance(equal, (bool, numpy.bool_)) and bool(equal)
+
+
+def _same_enum_definition(first: type[PythonEnum], second: type[PythonEnum]) -> bool:
+    if (
+        first.__module__ == second.__module__
+        or first.__qualname__ != second.__qualname__
+    ):
+        return False
+    source = _enum_source(first)
+    if source is None or source != _enum_source(second):
+        return False
+
+    # Compare the loaded members, including aliases. Declaration order can differ.
+    first_members, second_members = first.__members__, second.__members__
+    return first_members.keys() == second_members.keys() and all(
+        _same_enum_member(member, second_members[name])
+        for name, member in first_members.items()
+    )
+
+
 class EnumArray(numpy.ndarray):
-    """
-    Numpy array subclass representing an array of enum items.
+    """Numpy array subclass representing an array of enum items.
 
     EnumArrays are encoded as ``int`` arrays to improve performance
     """
@@ -57,14 +103,14 @@ class EnumArray(numpy.ndarray):
     def __new__(
         cls,
         input_array: numpy.int_,
-        possible_values: Optional[Type[Enum]] = None,
+        possible_values: type[Enum] | None = None,
     ) -> EnumArray:
         obj = numpy.asarray(input_array).view(cls)
         obj.possible_values = possible_values
         return obj
 
     # See previous comment
-    def __array_finalize__(self, obj: Optional[numpy.int_]) -> None:
+    def __array_finalize__(self, obj: numpy.int_ | None) -> None:
         if obj is None:
             return
 
@@ -80,31 +126,20 @@ class EnumArray(numpy.ndarray):
         name = None if enum is None else (enum.__module__, enum.__qualname__)
         return _restore_enum_array, (self.view(numpy.ndarray), name, type(self))
 
-    def __eq__(self, other: Any) -> bool:
+    def __eq__(self, other: object) -> numpy.ndarray | numpy.bool_:
         codes = self.view(numpy.ndarray)
-        enum = self.possible_values
-        other_type = type(other)
-        if other_type is enum:
-            return codes == other.index
+        enum: type[Enum] | None = getattr(self, "possible_values", None)
+        if enum is None or not isinstance(other, PythonEnum):
+            return codes == other
 
         # Core can load the same variable file under another module name.
-        if (
-            enum.__qualname__ == other_type.__qualname__
-            and isinstance(other, PythonEnum)
-            and enum.__module__ != other_type.__module__
-        ):
-            source = getattr(sys.modules.get(enum.__module__), "__file__", None)
-            other_source = getattr(
-                sys.modules.get(other_type.__module__), "__file__", None
-            )
-            if source is not None and source == other_source:
-                member = enum.__members__.get(other.name)
-                if member is not None:
-                    return codes == member.index
+        if type(other) is enum or _same_enum_definition(enum, type(other)):
+            return codes == enum[other.name].index
 
-        return codes == other
+        # NumPy can treat an enum with an integer or string mixin as a raw value.
+        return numpy.zeros(codes.shape, dtype=bool)
 
-    def __ne__(self, other: Any) -> bool:
+    def __ne__(self, other: object) -> numpy.ndarray | numpy.bool_:
         return numpy.logical_not(self == other)
 
     def _forbidden_operation(self, other: Any) -> NoReturn:
@@ -123,8 +158,7 @@ class EnumArray(numpy.ndarray):
     __or__ = _forbidden_operation
 
     def decode(self) -> numpy.object_:
-        """
-        Return the array of enum items corresponding to self.
+        """Return the array of enum items corresponding to self.
 
         For instance:
 
@@ -142,8 +176,7 @@ class EnumArray(numpy.ndarray):
         )
 
     def decode_to_str(self) -> numpy.str_:
-        """
-        Return the array of string identifiers corresponding to self.
+        """Return the array of string identifiers corresponding to self.
 
         For instance:
 
@@ -160,7 +193,7 @@ class EnumArray(numpy.ndarray):
         )
 
     def __repr__(self) -> str:
-        return f"{self.__class__.__name__}({str(self.decode())})"
+        return f"{self.__class__.__name__}({self.decode()!s})"
 
     def __str__(self) -> str:
         return str(self.decode_to_str())

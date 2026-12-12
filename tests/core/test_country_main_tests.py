@@ -234,7 +234,7 @@ def test_the_summary_lists_at_most_a_set_number_of_tests_per_kind():
     tests = [f"t::{index:04}" for index in range(country.SUMMARY_LISTED + 5)]
     result = {key: [] for key in ("broken", "uncollected", "skipped", "unsure")}
     result.update(missing=tests, both=[])
-    text = country.summary({test: "passed" for test in tests}, {}, result)
+    text = country.summary(dict.fromkeys(tests, "passed"), {}, result)
     assert f"- `{tests[country.SUMMARY_LISTED - 1]}`" in text
     assert f"- `{tests[country.SUMMARY_LISTED]}`" not in text
     assert "- ...and 5 more in the compare step's log." in text

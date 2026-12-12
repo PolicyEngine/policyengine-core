@@ -95,7 +95,8 @@ def test_clone_scale_parent_references(tax_benefit_system):
 def test_clone_update_invalidates_cloned_cache(tax_benefit_system):
     """parameter.update() on a cloned tree should invalidate the clone's cache,
     not the original's. This is the bug that caused NJ reform calculations to
-    silently return null on the API (PolicyEngine/policyengine-us#7742)."""
+    silently return null on the API (PolicyEngine/policyengine-us#7742).
+    """
     parameters = tax_benefit_system.parameters
     clone = parameters.clone()
 

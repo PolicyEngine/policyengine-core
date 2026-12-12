@@ -18,8 +18,8 @@ class CurrentLawValuesMismatchError(ValueError):
     def __init__(
         self,
         message: str,
-        entity: Optional[str] = None,
-        variable: Optional[str] = None,
+        entity: str | None = None,
+        variable: str | None = None,
     ):
         super().__init__(message)
         self.entity = entity

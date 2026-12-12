@@ -1,3 +1,24 @@
+## [3.49.3] - 2026-12-12
+
+### Changed
+
+- Replaced the mypy setup, which no CI job ran, with a Pyright check in pull-request CI on `policyengine_core` and `tests`, whose list of tolerated errors may only shrink. The `dev` extra no longer installs mypy or the `types-PyYAML`, `types-requests`, `types-setuptools` and `types-urllib3` stubs.
+
+
+## [3.49.2] - 2026-12-11
+
+### Changed
+
+- CI counts inline suppressions (`noqa`, `type: ignore` and `pyright: ignore`), fails when their total rises, and requires each new one to name its codes and give a reason.
+
+
+## [3.49.1] - 2026-12-11
+
+### Changed
+
+- Run `ruff check` in PR CI with every Ruff rule selected, API v1's ignores and test exemptions, and Ruff pinned to 0.16.10. The rule families core doesn't meet yet are listed under `rules/baselines/ruff/`, one file per family, each with a ratcheted rule in `rules/registry.toml`, and the `ruff-baselines` quality guard (`python -m scripts.ruff_baselines`) fails on a finding a file doesn't list or a listed finding that is gone, so each family's findings can only fall. Ruff's safe fixes are applied across the package and tests, with no change to calculated values.
+
+
 ## [3.49.0] - 2026-12-11
 
 ### Added

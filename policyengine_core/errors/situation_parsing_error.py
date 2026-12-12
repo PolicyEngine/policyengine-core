@@ -4,9 +4,7 @@ import dpath.util
 
 
 class SituationParsingError(Exception):
-    """
-    Exception raised when the situation provided as an input for a simulation cannot be parsed
-    """
+    """Exception raised when the situation provided as an input for a simulation cannot be parsed"""
 
     def __init__(self, path, message, code=None):
         self.error = {}

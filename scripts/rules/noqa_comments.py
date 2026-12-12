@@ -1,7 +1,8 @@
 """The noqa-comments quality guard: the number of inline suppressions may not grow.
 
-Every suppression directive Ruff 0.16.10 applies in a tracked Python file is
-one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
+Every suppression directive Ruff 0.16.10 applies in a tracked Python file
+(``.py`` or ``.pyi``), and every ignore comment Pyright 1.1.414 applies there,
+is one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
 ``<path>: (all)`` for a blanket one:
 
 - an inline ``noqa`` directive, with no label;
@@ -12,7 +13,20 @@ one entry, ``<path>: <codes>``, with the codes sorted and joined by ", ", or
   ``(ruff: noqa)`` or ``(flake8: noqa)``;
 - the isort comments that switch off import sorting, as code ``I001``: a
   whole ``skip_file`` or ``off`` comment, with or without ``ruff:``, and a
-  comment containing the skip marker after an import on the same line.
+  comment containing the skip marker after an import on the same line;
+- a type checker's ``type: ignore`` or ``pyright: ignore`` comment, labelled
+  ``(type: ignore)`` or ``(pyright: ignore)``, with the bracketed names as its
+  codes, read as Pyright 1.1.414 reads it: the directive at the start of the
+  comment or after another hash sign in it, in lowercase, with no space before
+  the colon, then ``ignore`` followed by the end of the comment, by spaces or
+  tabs that no bracket follows, or by bracketed names (letters, digits,
+  underscores, hyphens, commas, spaces and tabs, and colons for
+  ``type: ignore``). Brackets holding any other character, after ``ignore``
+  or after spaces or tabs, mean Pyright doesn't read the directive there.
+  Each comment has at most one of each, the first Pyright reads. A
+  ``type: ignore`` before any code (a byte-order mark is not code), which
+  Pyright applies to the whole file, is labelled
+  ``(file-level type: ignore)``.
 
 Codes are read as Ruff reads them: uppercase letters then digits, with or
 without commas or spaces between codes, a comma allowed before the first, and
@@ -31,6 +45,14 @@ ratcheted rule: a pull request may add a suppression only by removing another.
 That comparison counts directives only, so swapping one for another at the
 same total, renaming a file or adding a code to an existing comment passes,
 once the baseline lists the result.
+
+policyengine-core's copy differs from PolicyEngine/microcosm-emitter's at
+bde3ff03360d7844b1471b3795f9847500c3b9d8 only in counting the type checker's
+``type: ignore`` and ``pyright: ignore`` comments (``_IGNORE_ENDING``,
+``TYPE_CHECKER_IGNORES``, ``_NOT_CODE``, ``_type_checker_entries`` and
+``comment_entries``), in dropping a byte-order mark at the start of a file
+before reading it (``comment_entries``), and in reading ``.pyi`` files as
+well as ``.py`` files (``find_entries``).
 """
 
 from __future__ import annotations
@@ -83,6 +105,29 @@ ISORT_ON = frozenset({"# isort: on", "# ruff: isort: on"})
 ISORT_SKIP_MARKERS = ("isort: skip", "isort:skip")
 ISORT_CODE = "I001"
 RULE_CODE = re.compile(r"[A-Z]+[0-9]+")
+# A type checker's ignore comments, as Pyright 1.1.414's tokenizer reads them:
+# after a hash sign and optional spaces or tabs, the directive in lowercase and
+# a colon, optional spaces or tabs, then ignore followed by the end of the
+# comment, by spaces or tabs that no bracket follows, or by bracketed names.
+# Brackets holding any other character are not read, so the comment is not
+# one. Only type: ignore allows a colon among its names.
+_IGNORE_ENDING = r"ignore(?:[ \t]*\[(?P<names>{characters}*)\]|[ \t]+(?![ \t\[])|$)"
+TYPE_CHECKER_IGNORES = (
+    (
+        "type: ignore",
+        re.compile(
+            r"#[ \t]*type:[ \t]*"
+            + _IGNORE_ENDING.format(characters=r"[A-Za-z0-9_ \t,:-]")
+        ),
+    ),
+    (
+        "pyright: ignore",
+        re.compile(
+            r"#[ \t]*pyright:[ \t]*"
+            + _IGNORE_ENDING.format(characters=r"[A-Za-z0-9_ \t,-]")
+        ),
+    ),
+)
 CODE_SEPARATOR = re.compile(r"[\s,]*")
 NEW_SUPPRESSION_FIX = (
     "fix the finding instead of suppressing it, or remove another suppression and "
@@ -179,6 +224,41 @@ def _import_lines(source: str) -> set[int]:
     }
 
 
+# Tokens that come before code without being code.
+_NOT_CODE = frozenset(
+    (
+        tokenize.ENCODING,
+        tokenize.COMMENT,
+        tokenize.NL,
+        tokenize.NEWLINE,
+        tokenize.INDENT,
+        tokenize.DEDENT,
+    )
+)
+
+
+def _type_checker_entries(path: str, comment: str, *, before_code: bool) -> list[str]:
+    """Return the entries for the type checker's ignore comments in ``comment``.
+
+    A type: ignore in a comment ``before_code`` applies to the whole file.
+    """
+    entries = []
+    for checker_label, pattern in TYPE_CHECKER_IGNORES:
+        label = checker_label
+        if before_code and checker_label == "type: ignore":
+            label = "file-level type: ignore"
+        directive = pattern.search(comment)
+        if directive is None:
+            continue
+        names = [
+            name.strip()
+            for name in (directive.group("names") or "").split(",")
+            if name.strip()
+        ]
+        entries.append(_entry(path, names, label))
+    return entries
+
+
 def _directive_entries(path: str, comment: str, *, own_line: bool) -> list[str]:
     """Return the entries for the suppression directives in one comment.
 
@@ -202,23 +282,31 @@ def _directive_entries(path: str, comment: str, *, own_line: bool) -> list[str]:
 
 
 def comment_entries(path: str, source: str) -> list[str]:
-    """Return one entry for each suppression directive Ruff applies in ``source``."""
+    """Return one entry for each suppression Ruff or Pyright applies in ``source``."""
+    # Ruff and Pyright skip a byte-order mark; tokenize reads it as a name.
+    source = source.removeprefix("\ufeff")
     entries = []
     isort = _IsortReader(_import_lines(source))
+    before_code = True
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        if token.type not in _NOT_CODE:
+            before_code = False
         if token.type != tokenize.COMMENT:
             continue
         own_line = not token.line[: token.start[1]].strip()
         entries.extend(isort.entries(path, token.string, token.start[0]))
         entries.extend(_directive_entries(path, token.string, own_line=own_line))
+        entries.extend(
+            _type_checker_entries(path, token.string, before_code=before_code)
+        )
     return entries
 
 
 def find_entries(root: Path, paths: Iterable[str]) -> Counter[str]:
-    """Count the suppression entries in the Python files among ``paths``."""
+    """Count the suppression entries in the ``.py`` and ``.pyi`` files in ``paths``."""
     found: Counter[str] = Counter()
     for path in sorted(paths):
-        if path.endswith(".py"):
+        if path.endswith((".py", ".pyi")):
             source = (root / path).read_text(encoding="utf-8")
             found.update(comment_entries(path, source))
     return found

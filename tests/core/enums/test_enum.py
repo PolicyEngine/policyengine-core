@@ -1,19 +1,27 @@
+import importlib.util
 import sys
 from types import ModuleType
 
-import pytest
 import numpy as np
+import pytest
+
 from policyengine_core.enums.enum import Enum
 from policyengine_core.enums.enum_array import EnumArray
 
+SHARED_ENUM_SOURCE = """\
+from policyengine_core.enums import Enum
+
+class Shared(Enum):
+    A = "a"
+    B = "b"
+"""
+
 
 def test_enum_creation():
-    """
-    Test to make sure that various types of numpy arrays
+    """Test to make sure that various types of numpy arrays
     are correctly encoded to int-typed EnumArray instances;
     check enum_array.py to see why int-typed
     """
-
     test_simple_array = ["MAXWELL", "DWORKIN", "MAXWELL"]
 
     class Sample(Enum):
@@ -44,19 +52,152 @@ def test_enum_equality_uses_definition_and_member(monkeypatch):
     def define_enum(module_name, filename, members):
         module = ModuleType(module_name)
         module.__file__ = filename
-        module.Shared = Enum("Shared", members, module=module_name)
+        enum = Enum("Shared", members, module=module_name)
+        module.__dict__["Shared"] = enum
         monkeypatch.setitem(sys.modules, module_name, module)
-        return module.Shared
+        return enum
 
     own = define_enum("_enum_original", "categories.py", {"A": 1, "B": 2})
     copied = define_enum("_enum_copy", "categories.py", {"B": 2, "A": 1})
     foreign = define_enum("_enum_foreign", "other.py", {"B": 2, "A": 1})
     array = own.encode(np.array([0, 1]))
 
-    assert (array == own.A).tolist() == [True, False]
-    assert (array == foreign.B).tolist() == [False, False]
-    assert (array != foreign.B).tolist() == [True, True]
-    assert (array == copied.A).tolist() == [True, False]
+    np.testing.assert_array_equal(array == own["A"], [True, False])
+    np.testing.assert_array_equal(array == foreign["B"], [False, False])
+    np.testing.assert_array_equal(array != foreign["B"], [True, True])
+    np.testing.assert_array_equal(array == copied["A"], [True, False])
+
+    array = own.encode(np.array([0, 1, 0, -1, 99], dtype=np.int16))
+    view = array[1:]
+    assert isinstance(view, EnumArray)
+    assert view.dtype == np.dtype(np.int16)
+    assert view.possible_values is own
+    np.testing.assert_array_equal(view == copied["A"], [False, True, False, False])
+    np.testing.assert_array_equal(view == -1, [False, False, True, False])
+    np.testing.assert_array_equal(view == 99, [False, False, False, True])
+    empty = array[:0]
+    mask = empty == copied["A"]
+    assert type(mask) is np.ndarray
+    assert mask.dtype == np.dtype(bool)
+    assert mask.shape == (0,)
+    assert copied["A"] not in empty
+
+
+def _load_shared_enum(path, module_name, monkeypatch):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    assert spec is not None
+    loader = spec.loader
+    assert loader is not None
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, module_name, module)
+    loader.exec_module(module)
+    return module.__dict__["Shared"]
+
+
+def test_foreign_integer_backed_enum_does_not_compare_as_a_code(tmp_path, monkeypatch):
+    original_path = tmp_path / "categories.py"
+    original_path.write_text(SHARED_ENUM_SOURCE, encoding="utf-8")
+    foreign_path = tmp_path / "other.py"
+    foreign_path.write_text(
+        """\
+from policyengine_core.enums import Enum
+
+class Shared(int, Enum):
+    B = 1
+    A = 2
+""",
+        encoding="utf-8",
+    )
+    own = _load_shared_enum(original_path, "_enum_original", monkeypatch)
+    foreign = _load_shared_enum(foreign_path, "_enum_foreign", monkeypatch)
+    array = own.encode(np.array([0, 1]))
+
+    np.testing.assert_array_equal(array == foreign.B, [False, False])
+    np.testing.assert_array_equal(array != foreign.B, [True, True])
+    assert foreign.B not in array
+    np.testing.assert_array_equal(array == 1, [False, True])
+    np.testing.assert_array_equal(array != np.int16(1), [True, False])
+    np.testing.assert_array_equal(array == own.A, [True, False])
+    integer_array = foreign.encode(np.array([0, 1]))
+    np.testing.assert_array_equal(integer_array == foreign.B, [True, False])
+
+
+def test_same_enum_loaded_through_a_symlink_matches(tmp_path, monkeypatch):
+    model = tmp_path / "model"
+    variables = model / "variables"
+    variables.mkdir(parents=True)
+    source = variables / "categories.py"
+    source.write_text(SHARED_ENUM_SOURCE, encoding="utf-8")
+    link = tmp_path / "linked-model"
+    try:
+        link.symlink_to(model, target_is_directory=True)
+    except (OSError, NotImplementedError) as error:
+        pytest.skip(f"Cannot create directory symlinks: {error}")
+    own = _load_shared_enum(source, "_enum_original", monkeypatch)
+    alias = _load_shared_enum(
+        link / "variables" / source.name, "_enum_alias", monkeypatch
+    )
+    array = own.encode(np.array([0, 1]))
+
+    assert own is not alias
+    np.testing.assert_array_equal(array == alias.A, [True, False])
+    np.testing.assert_array_equal(array != alias.A, [False, True])
+    assert alias.A in array
+
+
+def test_distinct_enum_definitions_in_one_file_do_not_match(tmp_path, monkeypatch):
+    source = tmp_path / "categories.py"
+    source.write_text(
+        """\
+from policyengine_core.enums import Enum
+
+if __name__ == "_enum_original":
+    class Shared(Enum):
+        A = "original"
+        B = "shared"
+else:
+    class Shared(Enum):
+        B = "shared"
+        A = "unrelated"
+""",
+        encoding="utf-8",
+    )
+    own = _load_shared_enum(source, "_enum_original", monkeypatch)
+    foreign = _load_shared_enum(source, "_enum_foreign", monkeypatch)
+    array = own.encode(np.array([0, 1]))
+
+    np.testing.assert_array_equal(array[:1] == foreign.A, [False])
+    np.testing.assert_array_equal(array[:1] != foreign.A, [True])
+    assert foreign.A not in array
+    np.testing.assert_array_equal(array == foreign.B, [False, False])
+    np.testing.assert_array_equal(array == own.A, [True, False])
+
+
+@pytest.mark.parametrize("has_metadata", [True, False], ids=["none", "absent"])
+@pytest.mark.parametrize(
+    ("codes", "scalar", "equal", "unequal"),
+    [
+        ([1, 0, 1], 0, [False, True, False], [True, False, True]),
+        ([0, 2], 0, [True, False], [False, True]),
+        ([-1, 0, 99], 0, [False, True, False], [True, False, True]),
+        ([-1, 0, 99], -1, [True, False, False], [False, True, True]),
+        ([-1, 0, 99], 99, [False, False, True], [True, True, False]),
+        ([-1, 0, 99], "A", [False, False, False], [True, True, True]),
+    ],
+)
+def test_enum_array_without_metadata_compares_as_codes(
+    has_metadata, codes, scalar, equal, unequal
+):
+    array = np.array(codes, dtype=np.int16).view(EnumArray)
+    assert array.possible_values is None
+    if not has_metadata:
+        del array.possible_values
+        assert not hasattr(array, "possible_values")
+
+    np.testing.assert_array_equal(array == scalar, equal)
+    np.testing.assert_array_equal(scalar == array, equal)
+    np.testing.assert_array_equal(array != scalar, unequal)
+    np.testing.assert_array_equal(scalar != array, unequal)
 
 
 def test_enum_encode_invalid_values_raises_error():
@@ -97,8 +238,7 @@ def test_enum_encode_all_invalid_raises_error():
 
 
 def test_enum_encode_utf8_byte_string_array():
-    """
-    Test that HDF5-style UTF-8 byte strings encode as enum names.
+    """Test that HDF5-style UTF-8 byte strings encode as enum names.
 
     The ñ mirrors values like DOÑA_ANA_COUNTY_NM. It is a non-ASCII
     character, so NumPy's default byte-string conversion cannot decode it
@@ -110,7 +250,7 @@ def test_enum_encode_utf8_byte_string_array():
         DWORKIN = "dworkin"
 
     byte_string_array = np.array(
-        ["DOÑA_ANA".encode("utf-8"), b"DWORKIN"],
+        ["DOÑA_ANA".encode(), b"DWORKIN"],
         dtype="S10",
     )
 
@@ -137,8 +277,7 @@ def test_enum_encode_empty_string_raises_error():
 
 
 def test_enum_encode_pandas_series_with_enum_items():
-    """
-    Test that encoding a pandas Series containing Enum items works.
+    """Test that encoding a pandas Series containing Enum items works.
 
     In pandas 3.0, Series may have StringDtype index. The encode() method
     uses array[0] to check if items are Enum instances, but this fails
@@ -168,8 +307,7 @@ def test_enum_encode_pandas_series_with_enum_items():
 
 
 def test_enum_encode_pandas_series_with_string_index():
-    """
-    Test that encoding a pandas Series with a string index works.
+    """Test that encoding a pandas Series with a string index works.
 
     This specifically tests the pandas 3.0 case where StringDtype is used
     and array[0] does label-based lookup instead of positional access.

@@ -3,10 +3,10 @@
 import pytest
 
 pytest.importorskip("hypothesis")
-from hypothesis import example, given, settings, strategies as st
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 
 from policyengine_core import periods
-
 from tests.core.test_branch_input_fixed_point import (
     _assert_settled,
     _fallback_simulation,

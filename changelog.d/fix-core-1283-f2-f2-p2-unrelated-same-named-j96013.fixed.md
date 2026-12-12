@@ -1,1 +1,1 @@
-Fix false matches between enum arrays and members of unrelated enum classes that share a name.
+Fix enum array comparisons with unrelated enum members, symlinked imports, and missing enum metadata.

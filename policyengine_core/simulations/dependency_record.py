@@ -24,8 +24,9 @@ from __future__ import annotations
 import dataclasses
 import gzip
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Tuple, Union
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
 
 from policyengine_core import periods
 from policyengine_core.periods import Period
@@ -35,7 +36,7 @@ FORMAT_VERSION = 1
 """The version of the record's JSON form. :meth:`DependencyRecord.from_json`
 refuses any other."""
 
-BranchPath = Tuple[str, ...]
+BranchPath = tuple[str, ...]
 
 DERIVED = "derived"
 """A :class:`StoreMark` kind: the calculation noted that a value of
@@ -58,7 +59,7 @@ value is calculated again when an input appears there later;
 ``StoreHistory.record_store``)."""
 
 
-def _period_key(period: Union[Period, PeriodKey, str]) -> PeriodKey:
+def _period_key(period: Period | PeriodKey | str) -> PeriodKey:
     if isinstance(period, PeriodKey):
         return period
     return PeriodKey.from_period(periods.period(period))
@@ -67,7 +68,8 @@ def _period_key(period: Union[Period, PeriodKey, str]) -> PeriodKey:
 @dataclasses.dataclass(frozen=True)
 class DependencyKey:
     """One stored value: the branch path of the simulation that stored it,
-    the variable, and the period storage keys it under."""
+    the variable, and the period storage keys it under.
+    """
 
     branch_path: BranchPath
     variable: str
@@ -78,10 +80,11 @@ class DependencyKey:
         cls,
         branch_path: BranchPath,
         variable: str,
-        period: Union[Period, PeriodKey, str],
-    ) -> "DependencyKey":
+        period: Period | PeriodKey | str,
+    ) -> DependencyKey:
         """The key for ``variable`` at ``period`` (a ``Period``, a period
-        string or a ``PeriodKey``) stored on ``branch_path``."""
+        string or a ``PeriodKey``) stored on ``branch_path``.
+        """
         return cls(tuple(branch_path), variable, _period_key(period))
 
     def to_json(self) -> dict:
@@ -92,7 +95,7 @@ class DependencyKey:
         }
 
     @classmethod
-    def from_json(cls, data: Mapping) -> "DependencyKey":
+    def from_json(cls, data: Mapping) -> DependencyKey:
         return cls(
             tuple(str(name) for name in data["branch_path"]),
             str(data["variable"]),
@@ -108,7 +111,8 @@ class DependencyKey:
 class KnownPeriodsRead:
     """A calculation listed the periods for which ``variable`` holds a value
     (or an input) as the simulation at ``branch_path`` reads them: its own
-    values and those of the simulations it was branched from."""
+    values and those of the simulations it was branched from.
+    """
 
     branch_path: BranchPath
     variable: str
@@ -117,7 +121,7 @@ class KnownPeriodsRead:
         return {"branch_path": list(self.branch_path), "variable": self.variable}
 
     @classmethod
-    def from_json(cls, data: Mapping) -> "KnownPeriodsRead":
+    def from_json(cls, data: Mapping) -> KnownPeriodsRead:
         return cls(
             tuple(str(name) for name in data["branch_path"]), str(data["variable"])
         )
@@ -128,11 +132,12 @@ class StoreMark:
     """A store-history record a calculation wrote besides storing values:
     ``kind`` is :data:`DERIVED` (with the ``variable`` derived),
     :data:`UNKNOWN_SOURCES`, :data:`NO_VALUE` or :data:`STORE_RECORD` (with
-    the ``key`` the record was written for)."""
+    the ``key`` the record was written for).
+    """
 
     kind: str
-    variable: Optional[str] = None
-    key: Optional[DependencyKey] = None
+    variable: str | None = None
+    key: DependencyKey | None = None
 
     def to_json(self) -> dict:
         data = {"kind": self.kind, "variable": self.variable}
@@ -141,7 +146,7 @@ class StoreMark:
         return data
 
     @classmethod
-    def from_json(cls, data: Mapping) -> "StoreMark":
+    def from_json(cls, data: Mapping) -> StoreMark:
         variable = data.get("variable")
         key = data.get("key")
         return cls(
@@ -157,11 +162,12 @@ class CurrentLawCallRecord:
     without the branch name): ``call`` is ``current_law``,
     ``compares_with_current_law``, ``current_law_system``,
     ``current_law_simulation`` or ``baseline``; ``variable`` and ``period``
-    are the value a ``current_law`` call read, ``None`` otherwise."""
+    are the value a ``current_law`` call read, ``None`` otherwise.
+    """
 
     call: str
-    variable: Optional[str] = None
-    period: Optional[PeriodKey] = None
+    variable: str | None = None
+    period: PeriodKey | None = None
 
     def to_json(self) -> dict:
         return {
@@ -171,7 +177,7 @@ class CurrentLawCallRecord:
         }
 
     @classmethod
-    def from_json(cls, data: Mapping) -> "CurrentLawCallRecord":
+    def from_json(cls, data: Mapping) -> CurrentLawCallRecord:
         variable = data.get("variable")
         period = data.get("period")
         return cls(
@@ -213,17 +219,17 @@ class KeyRecord:
       calculations, not the value.
     """
 
-    reads: Tuple[DependencyKey, ...] = ()
-    parameter_paths: Tuple[str, ...] = ()
-    known_periods_reads: Tuple[KnownPeriodsRead, ...] = ()
-    branch_inputs: Tuple[DependencyKey, ...] = ()
-    current_law_calls: Tuple[CurrentLawCallRecord, ...] = ()
-    store_marks: Tuple[StoreMark, ...] = ()
+    reads: tuple[DependencyKey, ...] = ()
+    parameter_paths: tuple[str, ...] = ()
+    known_periods_reads: tuple[KnownPeriodsRead, ...] = ()
+    branch_inputs: tuple[DependencyKey, ...] = ()
+    current_law_calls: tuple[CurrentLawCallRecord, ...] = ()
+    store_marks: tuple[StoreMark, ...] = ()
     is_input: bool = False
     stored_twice: bool = False
     created_simulation: bool = False
-    order_only_reads: Tuple[DependencyKey, ...] = ()
-    order_only_known_periods: Tuple[KnownPeriodsRead, ...] = ()
+    order_only_reads: tuple[DependencyKey, ...] = ()
+    order_only_known_periods: tuple[KnownPeriodsRead, ...] = ()
 
     @property
     def flagged(self) -> bool:
@@ -241,11 +247,12 @@ class SystemChange:
     """A formula replaced the tax-benefit system of the simulation at a
     branch path (``get_branch(..., clone_system=True)``, or an assignment to
     ``tax_benefit_system``): ``changed_by`` are the keys of the formulas
-    that did, and ``reads`` and ``parameter_paths`` what they had read then."""
+    that did, and ``reads`` and ``parameter_paths`` what they had read then.
+    """
 
-    changed_by: Tuple[DependencyKey, ...] = ()
-    reads: Tuple[DependencyKey, ...] = ()
-    parameter_paths: Tuple[str, ...] = ()
+    changed_by: tuple[DependencyKey, ...] = ()
+    reads: tuple[DependencyKey, ...] = ()
+    parameter_paths: tuple[str, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -253,7 +260,8 @@ class DependencyRecord:
     """The keys stored while a recorder ran, each with its :class:`KeyRecord`;
     how many times each branch path was created (``branch_creations``); and
     the branch paths whose tax-benefit system a formula replaced
-    (``system_changes``)."""
+    (``system_changes``).
+    """
 
     keys: Mapping[DependencyKey, KeyRecord]
     branch_creations: Mapping[BranchPath, int] = dataclasses.field(default_factory=dict)
@@ -262,11 +270,11 @@ class DependencyRecord:
     )
     format_version: int = FORMAT_VERSION
 
-    def flagged_keys(self) -> FrozenSet[DependencyKey]:
+    def flagged_keys(self) -> frozenset[DependencyKey]:
         """The keys whose formula made a declared current-law call."""
         return frozenset(key for key, record in self.keys.items() if record.flagged)
 
-    def dependents(self) -> Dict[DependencyKey, FrozenSet[DependencyKey]]:
+    def dependents(self) -> dict[DependencyKey, frozenset[DependencyKey]]:
         """For each key read, the recorded keys that read it.
 
         A key's ``reads`` are its edges. A known-periods read of a variable on
@@ -278,10 +286,10 @@ class DependencyRecord:
         reads the formula's key, and the formula reads what the branch
         calculated from it).
         """
-        by_variable: Dict[Tuple[BranchPath, str], List[DependencyKey]] = {}
+        by_variable: dict[tuple[BranchPath, str], list[DependencyKey]] = {}
         for key in self.keys:
             by_variable.setdefault((key.branch_path, key.variable), []).append(key)
-        found: Dict[DependencyKey, set] = {}
+        found: dict[DependencyKey, set] = {}
         for key, record in self.keys.items():
             for read in record.reads:
                 if read != key:
@@ -299,7 +307,8 @@ class DependencyRecord:
     def to_json(self) -> dict:
         """The record as JSON-ready data. Keys are listed once, sorted, in
         ``keys``, and referred to by position elsewhere; branch paths and
-        parameter paths likewise."""
+        parameter paths likewise.
+        """
         all_keys = set(self.keys)
         paths = set(self.branch_creations) | set(self.system_changes)
         parameter_paths = set()
@@ -339,7 +348,7 @@ class DependencyRecord:
             record = self.keys.get(key)
             if record is None:
                 continue
-            item: Dict[str, Any] = {"key": key_index[key]}
+            item: dict[str, Any] = {"key": key_index[key]}
             if record.reads:
                 item["reads"] = [key_index[read] for read in record.reads]
             if record.parameter_paths:
@@ -397,9 +406,10 @@ class DependencyRecord:
         }
 
     @classmethod
-    def from_json(cls, data: Mapping) -> "DependencyRecord":
+    def from_json(cls, data: Mapping) -> DependencyRecord:
         """The record :meth:`to_json` gave. Raises ``ValueError`` for another
-        format version."""
+        format version.
+        """
         version = data.get("format_version")
         if version != FORMAT_VERSION:
             raise ValueError(
@@ -466,15 +476,16 @@ class DependencyRecord:
             format_version=FORMAT_VERSION,
         )
 
-    def save(self, path: Union[str, Path]) -> None:
+    def save(self, path: str | Path) -> None:
         """Write the record to ``path`` as gzipped JSON (see :meth:`to_json`)."""
         text = json.dumps(self.to_json(), sort_keys=True, separators=(",", ":"))
         with gzip.open(path, "wt", encoding="utf-8") as file:
             file.write(text)
 
     @classmethod
-    def load(cls, path: Union[str, Path]) -> "DependencyRecord":
+    def load(cls, path: str | Path) -> DependencyRecord:
         """Read a record :meth:`save` wrote. Raises ``ValueError`` for another
-        format version."""
+        format version.
+        """
         with gzip.open(path, "rt", encoding="utf-8") as file:
             return cls.from_json(json.load(file))

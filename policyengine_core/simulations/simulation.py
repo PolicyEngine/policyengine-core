@@ -108,6 +108,13 @@ _branch_clone: ContextVar[_BranchClone | None] = ContextVar(
 )
 
 
+def _is_whole_derivative_step(delta: float) -> bool:
+    """Check the step without rounding extended-precision NumPy scalars."""
+    if isinstance(delta, np.floating):
+        return bool(np.isfinite(delta) and delta == np.trunc(delta))
+    return float(delta).is_integer()
+
+
 def _stable_hash_to_seed(value: str) -> int:
     """Deterministically hash a string to an int suitable for numpy.random.seed.
 
@@ -4590,16 +4597,9 @@ class Simulation:
         if wrt_variable is None:
             message = f"Variable {wrt} does not exist."
             raise ValueError(message)
-        if wrt_variable.value_type is int:
-            if isinstance(delta, np.floating):
-                is_integer = np.isfinite(delta) and delta == np.trunc(delta)
-            else:
-                is_integer = float(delta).is_integer()
-            if not is_integer:
-                message = (
-                    f"Derivative with respect to {wrt!r} requires an integer delta"
-                )
-                raise ValueError(message)
+        if wrt_variable.value_type is int and not _is_whole_derivative_step(delta):
+            message = f"Derivative with respect to {wrt!r} requires an integer delta"
+            raise ValueError(message)
 
         current_law = self._current_law_source()
         if current_law.compares and current_law.owner is self:

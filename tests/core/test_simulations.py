@@ -71,6 +71,7 @@ def test_integer_input_requires_whole_delta(
 ):
     simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
     month = period("2017-01")
+    assert month is not None
     simulation.set_input("age", month, [1])
 
     with pytest.raises(ValueError, match="'age' requires an integer delta"):
@@ -92,6 +93,7 @@ def test_integer_input_requires_whole_delta(
 def test_integer_input_rejects_fractional_longdouble(tax_benefit_system, delta):
     simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
     month = period("2017-01")
+    assert month is not None
     simulation.set_input("age", month, [1])
 
     with pytest.raises(ValueError, match="'age' requires an integer delta"):

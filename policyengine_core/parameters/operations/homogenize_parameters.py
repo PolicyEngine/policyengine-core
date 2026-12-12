@@ -55,6 +55,23 @@ def get_breakdown_variables(node: ParameterNode) -> list[str]:
     return None
 
 
+def _check_breakdown_variable_type(
+    parameter_name: str, entry: str, variables: dict[str, Variable]
+) -> None:
+    if isinstance(entry, list) or entry not in variables:
+        return
+    value_type = variables[entry].value_type
+    if value_type not in (Enum, bool):
+        type_name = getattr(value_type, "__name__", str(value_type))
+        msg = (
+            f"Parameter {parameter_name} uses breakdown variable '{entry}' "
+            f"with unsupported value type '{type_name}'. "
+            "Use an Enum or bool variable, a literal list, or a range(...) "
+            "expression."
+        )
+        raise ValueError(msg)
+
+
 def homogenize_parameter_node(
     node: ParameterNode,
     breakdown: list[str],
@@ -64,6 +81,7 @@ def homogenize_parameter_node(
     if breakdown is None:
         return node
     first_breakdown = breakdown[0]
+    _check_breakdown_variable_type(node.name, first_breakdown, variables)
     if isinstance(first_breakdown, list):
         possible_values = first_breakdown
     elif first_breakdown in variables:

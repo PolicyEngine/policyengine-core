@@ -1150,10 +1150,21 @@ def _test_system(baseline, test: dict, systems: dict):
         system = system.apply_reform(reform_path)
         system._parameters_at_instant_cache = {}
     if inline:
-        modifiers = [
-            set_parameter(path, value, return_modifier=True, period="year:2000:40")
-            for path, value in inline
-        ]
+        try:
+            runner = importlib.import_module("policyengine_core.tools.test_runner")
+        except ImportError:
+            make_modifiers = None
+        else:
+            make_modifiers = getattr(runner, "_inline_parameter_modifiers", None)
+
+        if make_modifiers is None:
+            # Older Core releases restrict inline overrides to 2000 through 2039.
+            modifiers = [
+                set_parameter(path, value, return_modifier=True, period="year:2000:40")
+                for path, value in inline
+            ]
+        else:
+            modifiers = make_modifiers(inline)
 
         class InlineReform(Reform):
             def apply(self):

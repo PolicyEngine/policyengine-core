@@ -8,6 +8,7 @@ import pytest
 
 from policyengine_core.country_template.entities import Person
 from policyengine_core.entities import Entity
+from policyengine_core.enums import Enum
 from policyengine_core.errors import VariableNotFoundError
 from policyengine_core.periods import ETERNITY, MONTH
 from policyengine_core.populations import Population
@@ -471,6 +472,10 @@ def array_output_default(count):
     return np.zeros((count, 2), dtype=np.float32)
 
 
+def population_sized_default(count):
+    return np.zeros((count, count), dtype=np.float32)
+
+
 class UnusedArrayOutput(Variable):
     """Synthetic variable with a two-value result per person."""
 
@@ -497,6 +502,9 @@ class UnusedArrayOutput(Variable):
         ),
         pytest.param(
             array_output_default, nullcontext(), id="preserve-one-array-per-person"
+        ),
+        pytest.param(
+            population_sized_default, nullcontext(), id="population-dependent-width"
         ),
     ],
 )
@@ -525,6 +533,17 @@ def test_yaml_named_array_output(
 
     with expectation:
         next(yaml_file.collect()).runtest()
+
+
+def test_assert_near_checks_enum_shape_before_comparing_names():
+    class Status(Enum):
+        ACTIVE = "Active"
+
+    values = Status.encode(np.array(["ACTIVE", "ACTIVE"]))
+    assert_near(values, "ACTIVE")
+    assert_near(values, ["ACTIVE", "ACTIVE"])
+    with pytest.raises(AssertionError, match=r"expected shape \(1,\), got \(2,\)"):
+        assert_near(values, ["ACTIVE"])
 
 
 def test_assert_near_reports_empty_actual_values():

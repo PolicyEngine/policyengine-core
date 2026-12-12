@@ -376,8 +376,9 @@ class YamlItem(pytest.Item):
         _assert_nonempty_result(actual_value, message)
         population = simulation.get_variable_population(variable_name)
         variable = population.get_holder(variable_name).variable
-        # The default array gives the shape of each entity's value.
-        expected_shape = (population.count, *variable.default_array(0).shape[1:])
+        # A per-member dimension can itself depend on the population size.
+        member_shape = variable.default_array(population.count).shape[1:]
+        expected_shape = (population.count, *member_shape)
         if actual_value.shape != expected_shape:
             detail = (
                 f"{message}expected result shape {expected_shape} for the "

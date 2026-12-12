@@ -259,11 +259,11 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p>mechanical</p></td>
-<td class="text-right"><p>16</p></td>
-<td class="text-right"><p>47</p></td>
+<td class="text-right"><p>17</p></td>
+<td class="text-right"><p>48</p></td>
 <td class="text-right"><p>1</p></td>
 <td class="text-right"><p>0</p></td>
-<td class="text-right"><p>64</p></td>
+<td class="text-right"><p>66</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>0</p></td>
@@ -282,7 +282,7 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 63 of 64 rules.</p>
+<p><strong>Blocking:</strong> 65 of 66 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
@@ -353,6 +353,7 @@
 <h3>Ratcheted (existing violations still tolerated)<a class="headerlink" href="#ratcheted-existing-violations-still-tolerated" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code>: 24 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/noqa-comments.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: 8510 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code>: 10 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ERA.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code>: 1105 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ANN.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code>: 87 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/S.txt</span></code></p></li>
@@ -442,7 +443,16 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.every-package-type-checked</span></code></p></td>
+<td><p>Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code></p></td>
 <td><p>The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff’s ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;:</span> <span class="pre">&lt;codes&gt;</span></code>, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -450,6 +460,15 @@
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code></p></td>
+<td><p>policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright’s standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync –frozen –all-extras makes from uv.lock. The list may only shrink: an error it doesn’t list fails, and so does a listed error that no longer occurs.</p></td>
+<td><p>mechanical</p></td>
+<td><p>ratcheted</p></td>
+<td><p>yes</p></td>
+<td><p>pyright in <code class="docutils literal notranslate"><span class="pre">.</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:pyright</span></code></p></td>
+<td><p>—</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code></p></td>
 <td><p>Ruff’s eradicate rules (ERA) are ignored by ruff check only while rules/baselines/ruff/ERA.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
@@ -937,9 +956,14 @@
   j_CI_pr_yaml_Lint["CI pr.yaml:Lint"]
   r_core_quality_command_line_scripts_ruff_exemptions("core.quality.command-line-scripts-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___["ruff per-file ignore of DTZ011, S310, S311, S603, S607, T201 for scripts/**"]
+  r_core_quality_every_package_type_checked("core.quality.every-package-type-checked (enforced)")
+  e_quality_guard_pyright_coverage["quality guard pyright-coverage"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
   r_core_quality_inline_suppressions_only_shrink("core.quality.inline-suppressions-only-shrink (ratcheted)")
   e_quality_guard_noqa_comments["quality guard noqa-comments"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_pyright("core.quality.pyright (ratcheted)")
+  e_pyright_in__["pyright in ."]
+  j_CI_pr_yaml_pyright["CI pr.yaml:pyright"]
   r_core_quality_ruff_baseline_eradicate("core.quality.ruff-baseline-eradicate (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   r_core_quality_ruff_baseline_flake8_annotations("core.quality.ruff-baseline-flake8-annotations (ratcheted)")
@@ -951,14 +975,16 @@
   r_core_quality_ruff_baseline_flake8_comprehensions("core.quality.ruff-baseline-flake8-comprehensions (ratcheted)")
   r_core_quality_ruff_baseline_flake8_datetimez("core.quality.ruff-baseline-flake8-datetimez (ratcheted)")
   r_core_quality_ruff_baseline_flake8_errmsg("core.quality.ruff-baseline-flake8-errmsg (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_executable("core.quality.ruff-baseline-flake8-executable (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_fixme("core.quality.ruff-baseline-flake8-fixme (ratcheted)")
   r_core_quality_ci_cd_scripts_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___
   e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___ --&gt; j_CI_pr_yaml_Lint
   r_core_quality_command_line_scripts_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___
   e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___ --&gt; j_CI_pr_yaml_Lint
+  r_core_quality_every_package_type_checked --&gt; e_quality_guard_pyright_coverage
+  e_quality_guard_pyright_coverage --&gt; j_CI_pr_yaml_rules
   r_core_quality_inline_suppressions_only_shrink --&gt; e_quality_guard_noqa_comments
   e_quality_guard_noqa_comments --&gt; j_CI_pr_yaml_rules
+  r_core_quality_pyright --&gt; e_pyright_in__
+  e_pyright_in__ --&gt; j_CI_pr_yaml_pyright
   r_core_quality_ruff_baseline_eradicate --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_flake8_annotations --&gt; e_quality_guard_ruff_baselines
@@ -970,14 +996,14 @@
   r_core_quality_ruff_baseline_flake8_comprehensions --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_datetimez --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_errmsg --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_executable --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_fixme --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_flake8_implicit_str_concat("core.quality.ruff-baseline-flake8-implicit-str-concat (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_executable("core.quality.ruff-baseline-flake8-executable (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_flake8_fixme("core.quality.ruff-baseline-flake8-fixme (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_implicit_str_concat("core.quality.ruff-baseline-flake8-implicit-str-concat (ratcheted)")
   r_core_quality_ruff_baseline_flake8_import_conventions("core.quality.ruff-baseline-flake8-import-conventions (ratcheted)")
   r_core_quality_ruff_baseline_flake8_logging("core.quality.ruff-baseline-flake8-logging (ratcheted)")
   r_core_quality_ruff_baseline_flake8_logging_format("core.quality.ruff-baseline-flake8-logging-format (ratcheted)")
@@ -990,10 +1016,10 @@
   r_core_quality_ruff_baseline_flake8_self("core.quality.ruff-baseline-flake8-self (ratcheted)")
   r_core_quality_ruff_baseline_flake8_simplify("core.quality.ruff-baseline-flake8-simplify (ratcheted)")
   r_core_quality_ruff_baseline_flake8_slots("core.quality.ruff-baseline-flake8-slots (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_tidy_imports("core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_todos("core.quality.ruff-baseline-flake8-todos (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_implicit_str_concat --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_executable --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_flake8_fixme --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_implicit_str_concat --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_import_conventions --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_logging --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_logging_format --&gt; e_quality_guard_ruff_baselines
@@ -1006,14 +1032,14 @@
   r_core_quality_ruff_baseline_flake8_self --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_simplify --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_slots --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_tidy_imports --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_todos --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_flake8_type_checking("core.quality.ruff-baseline-flake8-type-checking (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_tidy_imports("core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_flake8_todos("core.quality.ruff-baseline-flake8-todos (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_type_checking("core.quality.ruff-baseline-flake8-type-checking (ratcheted)")
   r_core_quality_ruff_baseline_flake8_unused_arguments("core.quality.ruff-baseline-flake8-unused-arguments (ratcheted)")
   r_core_quality_ruff_baseline_flake8_use_pathlib("core.quality.ruff-baseline-flake8-use-pathlib (ratcheted)")
   r_core_quality_ruff_baseline_flynt("core.quality.ruff-baseline-flynt (ratcheted)")
@@ -1026,10 +1052,10 @@
   r_core_quality_ruff_baseline_pycodestyle_warnings("core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)")
   r_core_quality_ruff_baseline_pydocstyle("core.quality.ruff-baseline-pydocstyle (ratcheted)")
   r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
-  r_core_quality_ruff_baseline_pygrep_hooks("core.quality.ruff-baseline-pygrep-hooks (ratcheted)")
-  r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_type_checking --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_tidy_imports --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_flake8_todos --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_type_checking --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_unused_arguments --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_use_pathlib --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flynt --&gt; e_quality_guard_ruff_baselines
@@ -1042,14 +1068,14 @@
   r_core_quality_ruff_baseline_pycodestyle_warnings --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pydocstyle --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pyflakes --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pygrep_hooks --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pylint --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
+  r_core_quality_ruff_baseline_pygrep_hooks("core.quality.ruff-baseline-pygrep-hooks (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
+  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
   r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
   r_core_quality_ruff_baseline_tryceratops("core.quality.ruff-baseline-tryceratops (ratcheted)")
   r_core_quality_ruff_baselines_tests_pass("core.quality.ruff-baselines-tests-pass (enforced)")
@@ -1069,8 +1095,10 @@
   e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
   r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
-  r_core_quality_ruff_baseline_pyupgrade --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pygrep_hooks --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_pylint --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pyupgrade --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_ruff_specific_rules --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_tryceratops --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baselines_tests_pass --&gt; e_CI_job_rules

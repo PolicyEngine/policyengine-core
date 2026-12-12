@@ -1,0 +1,556 @@
+<!doctype html>
+<html class="no-js" lang="en">
+  <head><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script><meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <meta name="color-scheme" content="light dark"><meta name="generator" content="Docutils 0.18.1: http://docutils.sourceforge.net/" />
+<link rel="index" title="Index" href="../../genindex.html" /><link rel="search" title="Search" href="../../search.html" />
+
+    <!-- Generated with Sphinx 5.0.0 and Furo 2023.03.27 -->
+        <title>Type checking - PolicyEngine Core</title>
+      <link rel="stylesheet" type="text/css" href="../../_static/pygments.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo.css?digest=fad236701ea90a88636c2a8c73b44ae642ed2a53" />
+    <link rel="stylesheet" type="text/css" href="../../_static/togglebutton.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.4510f1fc1dee50b3e5859aac5469c37c29e427902b24a333a5f9fcb2f0b3ac41.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-thebe.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/design-style.4045f2051d55cab465a707391d5b2007.min.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/furo-extensions.css?digest=30d1aed668e5c3a91c3e3bf6a60b675221979f0e" />
+    <link rel="stylesheet" type="text/css" href="../../_static/style.css" />
+    <link rel="stylesheet" type="text/css" href="../../_static/style.css" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f8f8f8;
+  --color-code-foreground: black;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-half" viewBox="0 0 24 24">
+    <title>Auto light/dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-shadow">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M13 12h5" />
+      <path d="M13 15h4" />
+      <path d="M13 18h1" />
+      <path d="M13 9h4" />
+      <path d="M13 6h1" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc">
+<label class="overlay sidebar-overlay" for="__navigation">
+  <div class="visually-hidden">Hide navigation sidebar</div>
+</label>
+<label class="overlay toc-overlay" for="__toc">
+  <div class="visually-hidden">Hide table of contents sidebar</div>
+</label>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <div class="visually-hidden">Toggle site navigation sidebar</div>
+        <i class="icon"><svg><use href="#svg-menu"></use></svg></i>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../intro.html"><div class="brand">PolicyEngine Core</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle">
+          <div class="visually-hidden">Toggle Light / Dark / Auto color theme</div>
+          <svg class="theme-icon-when-auto"><use href="#svg-sun-half"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <div class="visually-hidden">Toggle table of contents sidebar</div>
+        <i class="icon"><svg><use href="#svg-toc"></use></svg></i>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand centered" href="../../intro.html">
+  
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../../_static/logo.png" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">PolicyEngine Core</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Contributing</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing/intro.html">How to contribute</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Using PolicyEngine Core</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/simulation.html">Simulating policy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/branches.html">Branches</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/country.html">Creating a country package</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/parameters.html">Writing parameters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/datasets.html">Writing datasets</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/reforms.html">Reforms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/compare_versions.html">Comparing two versions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../usage/benchmark_country_packages.html">Benchmarking a country package under two versions</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Python API</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/commons.html">Commons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/country_template.html">Country template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/data.html">Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/data_storage.html">Data storage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/entities.html">Entities</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/enums.html">Enums</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/errors.html">Errors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/experimental.html">Experimental features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/extension_template.html">Extension template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/holders.html">Holders</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/parameters.html">Parameters</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/periods.html">Periods</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/populations.html">Populations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/projectors.html">Projectors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/reforms.html">Reforms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/scripts.html">Scripts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/simulations.html">Simulations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/step_timings.html">Step timings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/taxbenefitsystems.html">Tax-benefit systems</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/taxscales.html">Tax scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/tools.html">Tools</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/tracers.html">Tracers</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/types.html">Types</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/variables.html">Variables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../python_api/warnings.html">Warnings</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle">
+              <div class="visually-hidden">Toggle Light / Dark / Auto color theme</div>
+              <svg class="theme-icon-when-auto"><use href="#svg-sun-half"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <div class="visually-hidden">Toggle table of contents sidebar</div>
+            <i class="icon"><svg><use href="#svg-toc"></use></svg></i>
+          </label>
+        </div>
+        <article role="main">
+          <section class="tex2jax_ignore mathjax_ignore" id="type-checking">
+<h1>Type checking<a class="headerlink" href="#type-checking" title="Permalink to this heading">#</a></h1>
+<p>Read this before changing the Pyright settings, the Pyright baseline or the
+pinned Pyright version, and when the Pyright check fails.</p>
+<section id="rules">
+<h2>Rules<a class="headerlink" href="#rules" title="Permalink to this heading">#</a></h2>
+<p>Pyright type-checks core on every pull request, in the <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job of
+<code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code> and <code class="docutils literal notranslate"><span class="pre">tests</span></code> have no Pyright
+errors other than those <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code>
+lists, and the list may only shrink. The rule’s status is <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code>: core
+had these errors when the check was added, and issue #698 tracks bringing
+them to zero. The rule’s <code class="docutils literal notranslate"><span class="pre">[rule.baseline]</span> <span class="pre">count</span></code> in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code>
+says how many are left.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.every-package-type-checked</span></code>: a Pyright rule lists every
+package that <code class="docutils literal notranslate"><span class="pre">[repository].packages</span></code> in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> names. Today
+that is only policyengine-core, at the repository root (<code class="docutils literal notranslate"><span class="pre">.</span></code>). The
+<code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code> check, which <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> runs in the
+<code class="docutils literal notranslate"><span class="pre">rules</span></code> job, checks it.</p></li>
+</ul>
+</section>
+<section id="running-the-check">
+<h2>Running the check<a class="headerlink" href="#running-the-check" title="Permalink to this heading">#</a></h2>
+<p>From the repository root, on Linux or macOS:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>pyright<span class="w">                                 </span><span class="c1"># the same as the next command</span>
+python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>pyright<span class="w"> </span>--sync
+python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>pyright<span class="w"> </span>--list-packages
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">--sync</span></code> first runs <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>, which creates or updates
+<code class="docutils literal notranslate"><span class="pre">.venv</span></code> from <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>, and removes from it any package <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> doesn’t list
+(a country package installed into <code class="docutils literal notranslate"><span class="pre">.venv</span></code> by hand, for example). Leave
+<code class="docutils literal notranslate"><span class="pre">--sync</span></code> out to check <code class="docutils literal notranslate"><span class="pre">.venv</span></code> as it is.</p>
+<p>The check:</p>
+<ul class="simple">
+<li><p>runs one pinned Pyright version, <code class="docutils literal notranslate"><span class="pre">PYRIGHT_VERSION</span></code> in
+<code class="docutils literal notranslate"><span class="pre">scripts/rules/pyright.py</span></code>, through <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">tool</span> <span class="pre">run</span></code>;</p></li>
+<li><p>points it at the interpreter of the locked environment (<code class="docutils literal notranslate"><span class="pre">.venv/bin/python</span></code>),
+so imports resolve against the locked dependencies. On Windows, uv puts that
+interpreter at <code class="docutils literal notranslate"><span class="pre">.venv\Scripts\python.exe</span></code>, which the check doesn’t look for,
+so it doesn’t run there;</p></li>
+<li><p>checks the paths in <code class="docutils literal notranslate"><span class="pre">[tool.pyright]</span> <span class="pre">include</span></code> in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>
+(<code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code> and <code class="docutils literal notranslate"><span class="pre">tests</span></code>), at the level <code class="docutils literal notranslate"><span class="pre">typeCheckingMode</span></code> sets
+(<code class="docutils literal notranslate"><span class="pre">standard</span></code>, Pyright’s default) and for the platform <code class="docutils literal notranslate"><span class="pre">pythonPlatform</span></code> sets
+(<code class="docutils literal notranslate"><span class="pre">Linux</span></code>, as in CI, so a run on macOS reports the same errors). Without an
+<code class="docutils literal notranslate"><span class="pre">include</span></code>, Pyright would check the whole repository. The rules guard fails
+when a package a Pyright rule lists has no <code class="docutils literal notranslate"><span class="pre">include</span></code> or has a
+<code class="docutils literal notranslate"><span class="pre">pyrightconfig.json</span></code>, which Pyright would read instead.</p></li>
+</ul>
+<p>The list quotes Pyright’s English messages, and Pyright prints its messages in
+the language the environment names (<code class="docutils literal notranslate"><span class="pre">LC_ALL</span></code> or <code class="docutils literal notranslate"><span class="pre">LANG</span></code> set to <code class="docutils literal notranslate"><span class="pre">de</span></code> or
+<code class="docutils literal notranslate"><span class="pre">de-DE</span></code>, for example, or <code class="docutils literal notranslate"><span class="pre">VSCODE_NLS_CONFIG</span></code>, which VS Code passes to the
+processes it starts). If the check’s output isn’t in English, every listed
+error reads as new: run it again with <code class="docutils literal notranslate"><span class="pre">LC_ALL=C.UTF-8</span></code> and without
+<code class="docutils literal notranslate"><span class="pre">VSCODE_NLS_CONFIG</span></code>.</p>
+<p>Pyright checks for the Python version of <code class="docutils literal notranslate"><span class="pre">.venv</span></code>, which <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> takes from
+<code class="docutils literal notranslate"><span class="pre">.python-version</span></code> unless <code class="docutils literal notranslate"><span class="pre">UV_PYTHON</span></code>, or the <code class="docutils literal notranslate"><span class="pre">python-version</span></code> input of
+<code class="docutils literal notranslate"><span class="pre">astral-sh/setup-uv</span></code> in a CI job, names another. Another Python version can
+report different errors, so the <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job names none.</p>
+<p>Other settings can weaken the check without failing anything:</p>
+<ul class="simple">
+<li><p>in <code class="docutils literal notranslate"><span class="pre">[tool.pyright]</span></code>: narrowing <code class="docutils literal notranslate"><span class="pre">include</span></code> (the errors in the paths it drops
+then read as fixed), <code class="docutils literal notranslate"><span class="pre">exclude</span></code>, <code class="docutils literal notranslate"><span class="pre">ignore</span></code>, a lower <code class="docutils literal notranslate"><span class="pre">typeCheckingMode</span></code> or a
+rule set to <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;information&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;warning&quot;</span></code> (the check counts only
+errors);</p></li>
+<li><p>in a Python file: a <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">pyright:</span> <span class="pre">basic</span></code> comment or one that turns a rule off
+or below error (<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">pyright:</span> <span class="pre">reportOptionalMemberAccess=false</span></code>), and a
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">type:</span> <span class="pre">ignore</span></code> comment before the file’s first statement, which hides
+every error in the file.</p></li>
+</ul>
+<p>Review a change to them as you would a rule change.</p>
+<section id="why-one-pinned-version">
+<h3>Why one pinned version<a class="headerlink" href="#why-one-pinned-version" title="Permalink to this heading">#</a></h3>
+<p>Pyright’s messages and checks change between releases, and the baseline quotes
+messages, so a new release can report a listed error with different text. A
+pinned version means a new Pyright release can’t change the check’s result.</p>
+<p>To upgrade Pyright, change <code class="docutils literal notranslate"><span class="pre">PYRIGHT_VERSION</span></code> in its own pull request (it is part
+of the rules tool, copied from PolicyEngine/microcosm-emitter, so change it
+there first). The new version may report listed errors with different text,
+which a person rewrites the list for (see “When errors stay but their entries
+change” below), and may report errors that are new: fix them, or stop and
+report them.</p>
+</section>
+</section>
+<section id="baselines">
+<h2>Baselines<a class="headerlink" href="#baselines" title="Permalink to this heading">#</a></h2>
+<section id="how-the-baseline-works">
+<h3>How the baseline works<a class="headerlink" href="#how-the-baseline-works" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code> lists the errors core may still
+have, one line per error, sorted:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>&lt;path&gt; :: &lt;Pyright rule&gt; :: &lt;first line of the message&gt;
+</pre></div>
+</div>
+<p>Entries carry no line numbers, so editing elsewhere in a file doesn’t change
+them. The check fails on an error the baseline doesn’t list, and on an entry
+for an error that no longer occurs, so a pull request that fixes an error
+removes its entry in the same commit, and the baseline only shrinks.</p>
+<p>After fixing errors, or when the check reports entries that no longer occur:</p>
+<ol class="arabic simple">
+<li><p>run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">pyright</span> <span class="pre">--sync</span> <span class="pre">--write-baseline</span></code>. It rewrites
+the baseline as the errors that occur now, and refuses when one of them
+isn’t already listed;</p></li>
+<li><p>set <code class="docutils literal notranslate"><span class="pre">count</span></code> under the rule’s <code class="docutils literal notranslate"><span class="pre">[rule.baseline]</span></code> in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> to
+the number of entries left;</p></li>
+<li><p>run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code>. <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> shows the
+count, and the <code class="docutils literal notranslate"><span class="pre">rules</span></code> job fails when that page is out of date.</p></li>
+</ol>
+<p>What stops the baseline growing is the rules guard (<code class="docutils literal notranslate"><span class="pre">rules</span></code> job), which
+compares the registry with the base branch. It fails when:</p>
+<ul class="simple">
+<li><p>the rule’s baseline count doesn’t match its file, or is higher than on the
+base branch (to compare with <code class="docutils literal notranslate"><span class="pre">master</span></code> locally, run
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">guard</span> <span class="pre">--base-ref</span> <span class="pre">origin/master</span></code>);</p></li>
+<li><p>the rule becomes weaker than on the base branch (<code class="docutils literal notranslate"><span class="pre">enforced</span></code> to <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code>,
+or <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code> to <code class="docutils literal notranslate"><span class="pre">advisory</span></code>) without a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section that
+gives a <code class="docutils literal notranslate"><span class="pre">reason</span></code> and the number of an open issue that tracks restoring the
+rule;</p></li>
+<li><p>a package that an enforced or ratcheted Pyright rule listed on the base
+branch is listed by none, whether or not a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section is
+present. Deleting the package’s <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> allows it, and so does an
+earlier pull request that made the rule <code class="docutils literal notranslate"><span class="pre">advisory</span></code>;</p></li>
+<li><p>a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section’s <code class="docutils literal notranslate"><span class="pre">issue</span></code> isn’t an open issue in this
+repository. In CI the guard looks it up with the job’s token; locally,
+without a token, it prints a note instead. To check it locally, run it with
+<code class="docutils literal notranslate"><span class="pre">GH_TOKEN=&quot;$(gh</span> <span class="pre">auth</span> <span class="pre">token)&quot;</span></code>.</p></li>
+</ul>
+<p>The guard doesn’t catch every weakening of this rule. <code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>
+already has a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section, naming issue #698, so the guard
+accepts a further weakening of its status with only a note. And a rule with a
+new id (the rule renamed, or replaced by another) has no count on the base
+branch to compare with, so its count may start higher. Review changes to the
+rule in the registry’s diff.</p>
+<p>Neither check looks at which entries changed. A pull request that fixes one
+listed error, adds a new one and swaps the two entries in the list keeps the
+count and passes both the <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job and the rules guard. Only a review of
+the list’s diff catches it: a pull request should only remove entries, apart
+from the rewrite below.</p>
+</section>
+<section id="when-errors-stay-but-their-entries-change">
+<h3>When errors stay but their entries change<a class="headerlink" href="#when-errors-stay-but-their-entries-change" title="Permalink to this heading">#</a></h3>
+<p>Some changes make the check report listed errors as new errors, together with
+as many listed entries that no longer occur, although no error was added:</p>
+<ul class="simple">
+<li><p>moving code to another file, since each entry names its file;</p></li>
+<li><p>editing a type or name that an entry quotes, for example rewriting
+<code class="docutils literal notranslate"><span class="pre">List[int]</span></code> as <code class="docutils literal notranslate"><span class="pre">list[int]</span></code>;</p></li>
+<li><p>a change to <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> that changes the text of a message, since many entries
+quote numpy or pandas types;</p></li>
+<li><p>a new Pyright version.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">--write-baseline</span></code> refuses these, because the new text isn’t listed. Rewriting
+the list is a decision for a person, as is any change that adds entries: an
+agent stops and reports the errors, as below. A person rewrites the list from
+the repository root:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">baseline</span><span class="o">=</span>rules/baselines/pyright-policyengine-core.txt
+grep<span class="w"> </span><span class="s1">'^#'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$baseline</span><span class="s2">"</span><span class="w"> </span>&gt;<span class="w"> </span>baseline-header.txt<span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">  </span>rm<span class="w"> </span><span class="s2">"</span><span class="nv">$baseline</span><span class="s2">"</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">  </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>pyright<span class="w"> </span>--sync<span class="w"> </span>--write-baseline<span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">  </span><span class="o">{</span><span class="w"> </span>cat<span class="w"> </span>baseline-header.txt<span class="p">;</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span><span class="s1">'^#'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$baseline</span><span class="s2">"</span><span class="p">;</span><span class="w"> </span><span class="o">}</span><span class="w"> </span>&gt;<span class="w"> </span>baseline-new.txt<span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">  </span>mv<span class="w"> </span>baseline-new.txt<span class="w"> </span><span class="s2">"</span><span class="nv">$baseline</span><span class="s2">"</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">  </span>rm<span class="w"> </span>baseline-header.txt
+</pre></div>
+</div>
+<p>Without a list, <code class="docutils literal notranslate"><span class="pre">--write-baseline</span></code> writes every error and a header of its own;
+the commands after it put the old header back. If a command fails, the rest
+don’t run; restore the list with <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">checkout</span> <span class="pre">--</span> <span class="pre">&quot;$baseline&quot;</span></code>. Then set the
+count and render as above, check that the count is no higher than on <code class="docutils literal notranslate"><span class="pre">master</span></code>
+(<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">guard</span> <span class="pre">--base-ref</span> <span class="pre">origin/master</span></code>), and read the list’s
+diff: each added entry should replace a removed entry for the same error.</p>
+</section>
+<section id="when-you-can-t-fix-pyright-errors">
+<h3>When you can’t fix Pyright errors<a class="headerlink" href="#when-you-can-t-fix-pyright-errors" title="Permalink to this heading">#</a></h3>
+<p>Weakening the Pyright rule is a decision for a person, not an agent. If Pyright
+reports errors you can’t fix in your pull request, including after a Pyright
+upgrade, stop and report them: list the errors and say what you tried. Don’t:</p>
+<ul class="simple">
+<li><p>add entries to the baseline, or raise its count;</p></li>
+<li><p>change the rule’s <code class="docutils literal notranslate"><span class="pre">status</span></code>, or add or change a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section;</p></li>
+<li><p>rename, replace or remove the rule;</p></li>
+<li><p>remove the package from the rule’s <code class="docutils literal notranslate"><span class="pre">enforcer.projects</span></code>;</p></li>
+<li><p>weaken the settings above, in <code class="docutils literal notranslate"><span class="pre">[tool.pyright]</span></code> or in a file’s comments.</p></li>
+</ul>
+<p>Fixing errors and shrinking the baseline is fine.</p>
+<p>Once the baseline is empty, delete it, make the rule <code class="docutils literal notranslate"><span class="pre">enforced</span></code> and remove its
+<code class="docutils literal notranslate"><span class="pre">[rule.baseline]</span></code> and <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> sections, which an enforced rule can’t
+have. That pull request then closes issue #698. Closing the issue while the
+section still names it fails the guard on every pull request.</p>
+</section>
+</section>
+<section id="fixing-errors">
+<h2>Fixing errors<a class="headerlink" href="#fixing-errors" title="Permalink to this heading">#</a></h2>
+<ul class="simple">
+<li><p>Prefer narrowing a type (an <code class="docutils literal notranslate"><span class="pre">isinstance</span></code> check, an early return) or
+correcting an annotation to <code class="docutils literal notranslate"><span class="pre">cast</span></code>.</p></li>
+<li><p>If an error shows a real bug, first write a test that demonstrates it, then
+fix it.</p></li>
+<li><p>Suppressing an error is a decision for a person, as adding an entry to the
+list is: the comment hides the error without fixing it. Two registry rules
+cover it. <code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code> counts every
+<code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">ignore</span></code> and <code class="docutils literal notranslate"><span class="pre">pyright:</span> <span class="pre">ignore</span></code> comment with the repository’s other
+suppressions, and the total may not grow, so a new one is allowed only in
+place of one removed. <code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code> requires each to
+name the rule in brackets and give a reason after it:
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">pyright:</span> <span class="pre">ignore[reportAttributeAccessIssue]</span>&#160; <span class="pre">#</span> <span class="pre">&lt;reason&gt;</span></code>. If suppressing
+is the only way, stop and report it, as above.</p></li>
+</ul>
+</section>
+</section>
+
+    <script type="text/x-thebe-config">
+    {
+        requestKernel: true,
+        binderOptions: {
+            repo: "binder-examples/jupyter-stacks-datascience",
+            ref: "master",
+        },
+        codeMirrorConfig: {
+            theme: "abcdef",
+            mode: "python"
+        },
+        kernelOptions: {
+            name: "python3",
+            path: "./engineering/skills"
+        },
+        predefinedOutput: true
+    }
+    </script>
+    <script>kernelName = 'python3'</script>
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          
+          
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2022
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Type checking</a><ul>
+<li><a class="reference internal" href="#rules">Rules</a></li>
+<li><a class="reference internal" href="#running-the-check">Running the check</a><ul>
+<li><a class="reference internal" href="#why-one-pinned-version">Why one pinned version</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#baselines">Baselines</a><ul>
+<li><a class="reference internal" href="#how-the-baseline-works">How the baseline works</a></li>
+<li><a class="reference internal" href="#when-errors-stay-but-their-entries-change">When errors stay but their entries change</a></li>
+<li><a class="reference internal" href="#when-you-can-t-fix-pyright-errors">When you can’t fix Pyright errors</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#fixing-errors">Fixing errors</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script data-url_root="../../" id="documentation_options" src="../../_static/documentation_options.js"></script>
+    <script src="../../_static/jquery.js"></script>
+    <script src="../../_static/underscore.js"></script>
+    <script src="../../_static/_sphinx_javascript_frameworks_compat.js"></script>
+    <script src="../../_static/doctools.js"></script>
+    <script src="../../_static/clipboard.min.js"></script>
+    <script src="../../_static/copybutton.js"></script>
+    <script src="../../_static/scripts/sphinx-book-theme.js?digest=5a5c038af52cf7bc1a1ec88eea08e6366ee68824"></script>
+    <script>let toggleHintShow = 'Click to show';</script>
+    <script>let toggleHintHide = 'Click to hide';</script>
+    <script>let toggleOpenOnPrint = 'true';</script>
+    <script src="../../_static/togglebutton.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.js"></script>
+    <script>var togglebuttonSelector = '.toggle, .admonition.dropdown';</script>
+    <script src="../../_static/design-tabs.js"></script>
+    <script src="../../_static/scripts/furo.js"></script>
+    <script>const THEBE_JS_URL = "https://unpkg.com/thebe@0.8.2/lib/index.js"
+const thebe_selector = ".thebe,.cell"
+const thebe_selector_input = "pre"
+const thebe_selector_output = ".output, .cell_output"
+</script>
+    <script async="async" src="../../_static/sphinx-thebe.js"></script>
+    </body>
+</html>

@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.47.0"
+version = "3.49.3"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -40,23 +40,18 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "build",
-    "ruff>=0.9.0",
+    "ruff==0.16.10",
     "coverage",
     "furo",
     "hypothesis>=6.62,<7",
     "jupyter-book<1",
     "markupsafe==2.0.1",
-    "mypy==0.991",
     "pytest-cov",
     "pytest-rerunfailures>=16.2,<17",
     "sphinx==5.0.0",
     "sphinx-argparse==0.4.0",
     "sphinx-math-dollar==1.2.1",
     "towncrier>=24.8.0",
-    "types-PyYAML==6.0.12.2",
-    "types-requests==2.28.11.7",
-    "types-setuptools==65.6.0.2",
-    "types-urllib3==1.26.25.4",
 ]
 
 [project.scripts]
@@ -105,6 +100,48 @@ directory = "removed"
 name = "Removed"
 showcontent = true
 
+[tool.ruff]
+# .github and scripts hold scripts, not packages, so they have no __init__.py.
+namespace-packages = [".github", "scripts"]
+
 [tool.ruff.lint]
-select = ["E", "F"]
-ignore = ["E402", "E501", "E712", "E713", "E721", "E722", "E741", "F401", "F402", "F403", "F405", "F541", "F811", "F821", "F841"]
+# Every Ruff rule, as API v1 selects them (rule core.quality.ruff-lint).
+select = ["ALL"]
+ignore = [
+    # They conflict with ruff format.
+    "COM812", "ISC001",
+    # They conflict with D211 and D212, which are kept.
+    "D203", "D213",
+    # Copyright notices, which core doesn't use.
+    "CPY001",
+    # Rule families core doesn't meet yet. Each stays here only while
+    # rules/baselines/ruff/<prefix>.txt lists its findings, which the
+    # ruff-baselines check compares with Ruff's (python -m scripts.ruff_baselines).
+    "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "D", "DTZ", "E", "EM", "ERA",
+    "EXE", "F", "FBT", "FIX", "FLY", "G", "ICN", "INP", "ISC", "LOG", "N",
+    "NPY", "PD", "PERF", "PGH", "PIE", "PL", "PT", "PTH", "PYI", "RET", "RUF",
+    "S", "SIM", "SLF", "SLOT", "T20", "TC", "TD", "TID", "TRY", "UP", "W",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# API v1's exemptions for tests (rule core.quality.tests-ruff-exemptions).
+"**/tests/**" = [
+    "ANN", "ARG001", "ARG002", "ARG005", "D1", "DTZ001", "DTZ011", "INP001",
+    "N802", "PLC0415", "PLR2004", "S101", "S105", "S106", "S603", "S607",
+    "S608", "SLF001", "T201", "TID253",
+]
+# unittest tests use self.assert* (rule core.quality.unittest-ruff-exemptions).
+"scripts/*/tests/**" = ["PT"]
+# CI scripts (rule core.quality.ci-cd-scripts-ruff-exemptions).
+".github/**" = ["N999", "S310", "S603", "S607", "T201", "TID253"]
+# Command-line scripts (rule core.quality.command-line-scripts-ruff-exemptions).
+"scripts/**" = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
+
+[tool.pyright]
+# The pr.yaml pyright job checks these paths: python -m scripts.rules pyright.
+include = ["policyengine_core", "tests"]
+# Pyright's default level, written out so a Pyright upgrade can't change it.
+typeCheckingMode = "standard"
+# CI runs on Linux: check for Linux everywhere, so a run on macOS reports the
+# errors CI reports.
+pythonPlatform = "Linux"

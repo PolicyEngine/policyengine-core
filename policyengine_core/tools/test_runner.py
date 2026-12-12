@@ -1,32 +1,33 @@
-# -*- coding: utf-8 -*-
+from __future__ import annotations
 
 import gc
 import logging
-import sys
 import os
-import traceback
+import sys
 import textwrap
-from contextlib import contextmanager
+import traceback
+from contextlib import contextmanager, suppress
 from fractions import Fraction
-from typing import Dict, List
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 import pytest
 
 from policyengine_core.enums import EnumArray
-from policyengine_core.tools import (
-    assert_enum_equals,
-    assert_datetime_equals,
-    eval_expression,
-)
-from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.errors import (
     SituationParsingError,
     VariableNotFoundError,
 )
-from policyengine_core.scripts import build_tax_benefit_system
 from policyengine_core.reforms import Reform, set_parameter
-from policyengine_core.populations import ADD, DIVIDE
+from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.tools import (
+    assert_datetime_equals,
+    assert_enum_equals,
+    eval_expression,
+)
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
 log = logging.getLogger(__name__)
 
@@ -72,12 +73,11 @@ yaml, Loader = import_yaml()
 # completely unrelated new baseline and hit a stale cache entry (bug H9).
 import weakref
 
-_tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_tax_benefit_system_cache: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 def run_tests(tax_benefit_system, paths, options=None):
-    """
-    Runs all the YAML tests contained in a file or a directory.
+    """Runs all the YAML tests contained in a file or a directory.
 
     If `path` is a directory, subdirectories will be recursively explored.
 
@@ -100,7 +100,6 @@ def run_tests(tax_benefit_system, paths, options=None):
     +-------------------------------+-----------+-------------------------------------------+
 
     """
-
     # Add PyTest config arguments here. We use the tb (traceback) option of "no"
     # to avoid printing tons of traceback lines. Remove it to use the openfisca default.
 
@@ -123,7 +122,7 @@ def run_tests(tax_benefit_system, paths, options=None):
 
 class YamlFile(pytest.File):
     def __init__(self, *, tax_benefit_system, options, **kwargs):
-        super(YamlFile, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
@@ -140,7 +139,7 @@ class YamlFile(pytest.File):
             raise ValueError(message)
 
         if not isinstance(tests, list):
-            tests: List[Dict] = [tests]
+            tests: list[dict] = [tests]
 
         for test in tests:
             if not isinstance(test, dict):
@@ -176,12 +175,10 @@ class YamlFile(pytest.File):
 
 
 class YamlItem(pytest.Item):
-    """
-    Terminal nodes of the test collection tree.
-    """
+    """Terminal nodes of the test collection tree."""
 
     def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
-        super(YamlItem, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system
         self.options = options
         self.test = test
@@ -192,17 +189,13 @@ class YamlItem(pytest.Item):
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
             raise ValueError(
-                "Missing key 'output' in test '{}' in file '{}'".format(
-                    self.name, self.fspath
-                )
+                f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
             )
 
         if not TEST_KEYWORDS.issuperset(self.test.keys()):
             unexpected_keys = set(self.test.keys()).difference(TEST_KEYWORDS)
             raise ValueError(
-                "Unexpected keys {} in test '{}' in file '{}'".format(
-                    unexpected_keys, self.name, self.fspath
-                )
+                f"Unexpected keys {unexpected_keys} in test '{self.name}' in file '{self.fspath}'"
             )
 
         builder = SimulationBuilder()
@@ -220,7 +213,7 @@ class YamlItem(pytest.Item):
                         key,
                         value,
                         return_modifier=True,
-                        period=f"year:2000:40",
+                        period="year:2000:40",
                     )
                 ]
                 parametric_reform_items.append((key, value))
@@ -346,7 +339,7 @@ class YamlItem(pytest.Item):
 
     def check_variable(self, variable_name, expected_value, period, entity_index=None):
         if self.should_ignore_variable(variable_name):
-            return
+            return None
         if isinstance(expected_value, dict):
             for (
                 requested_period,
@@ -358,31 +351,18 @@ class YamlItem(pytest.Item):
                     requested_period,
                     entity_index,
                 )
-            return
+            return None
 
-        actual_value = self.simulation.calculate(variable_name, period)
-
-        text_comparison = None
-        if entity_index is not None:
-            if isinstance(actual_value, EnumArray):
-                # Select one element without losing the enum type or index bounds check.
-                actual_value = actual_value[[entity_index]]
-            else:
-                # Index the underlying data even when this cell is masked.
-                data = np.asarray(actual_value)
-                actual_value = data[entity_index]
-                if data.dtype.kind == "O" and not isinstance(actual_value, np.ndarray):
-                    # Preserve the scalar object and the outer array's comparison rule.
-                    text_comparison = _is_text_array(data)
-                    actual_value = data[[entity_index]]
+        result = self.simulation.calculate(variable_name, period)
+        actual_value = (
+            result if entity_index is None else _NamedOutput(result, entity_index)
+        )
         return assert_near(
             actual_value,
             expected_value,
             absolute_error_margin=self.test.get("absolute_error_margin"),
             message=f"{variable_name}@{period}: ",
             relative_error_margin=self.test.get("relative_error_margin"),
-            named_enum=entity_index is not None,
-            text_comparison=text_comparison,
         )
 
     def should_ignore_variable(self, variable_name):
@@ -402,7 +382,7 @@ class YamlItem(pytest.Item):
             excinfo.value,
             (AssertionError, VariableNotFoundError, SituationParsingError),
         ):
-            return super(YamlItem, self).repr_failure(excinfo)
+            return super().repr_failure(excinfo)
 
         message = excinfo.value.args[0]
         if isinstance(excinfo.value, SituationParsingError):
@@ -410,21 +390,20 @@ class YamlItem(pytest.Item):
 
         return os.linesep.join(
             [
-                f"{str(self.fspath)}:",
-                f"  Test '{str(self.name)}':",
+                f"{self.fspath!s}:",
+                f"  Test '{self.name!s}':",
                 textwrap.indent(message, "    "),
             ]
         )
 
 
-class OpenFiscaPlugin(object):
+class OpenFiscaPlugin:
     def __init__(self, tax_benefit_system, options):
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
     def pytest_collect_file(self, parent, file_path):
-        """
-        Called by pytest for all plugins.
+        """Called by pytest for all plugins.
         :return: The collector for test methods.
         """
         if file_path.suffix in [".yaml", ".yml"]:
@@ -535,45 +514,71 @@ def _get_tax_benefit_system(
     return current_tax_benefit_system
 
 
-def _is_text_array(value):
+class _NamedOutput(NamedTuple):
+    values: ArrayLike
+    entity_index: int
+
+
+def _select_named_output(output: _NamedOutput) -> tuple[ArrayLike, bool | None]:
+    values, index = output
+    if isinstance(values, EnumArray):
+        # Keep the enum type and the index bounds check.
+        return values[[index]], None
+    # Index the underlying data even when the cell is masked.
+    data = np.asarray(values)
+    cell = data[index]
+    if data.dtype.kind == "O" and not isinstance(cell, np.ndarray):
+        # Keep the scalar object and the outer array's comparison rule.
+        return data[[index]], _is_text_array(data)
+    return cell, None
+
+
+def _is_text_array(value: np.ndarray) -> bool:
     return value.dtype.kind in "SUT" or (
         value.dtype.kind == "O"
         and all(isinstance(item, (str, bytes)) for item in value.flat)
     )
 
 
-def _decode_text(values):
+def _decode_text(values: np.ndarray) -> np.ndarray:
     decoded = values.astype(object)
     for index, item in enumerate(decoded.flat):
         if isinstance(item, bytes):
-            try:
+            # Non-UTF-8 values can still match identical bytes.
+            with suppress(UnicodeDecodeError):
                 decoded.flat[index] = item.decode("utf-8")
-            except UnicodeDecodeError:
-                # Non-UTF-8 values can still match identical bytes.
-                pass
     return decoded
 
 
-def _assert_error_margin(value, target, difference, limit, margin_name, message):
-    assert np.all(difference <= limit), (
-        f"{message}{value} differs from {target} with {margin_name} margin "
-        f"{difference} > {limit}"
-    )
+def _assert_error_margin(
+    values: tuple[object, object],
+    difference: int | float | Fraction | np.ndarray,
+    limit: int | float | Fraction | np.ndarray,
+    margin_name: str,
+    message: str,
+) -> None:
+    if not np.all(difference <= limit):
+        value, target = values
+        error = (
+            f"{message}{value} differs from {target} with {margin_name} margin "
+            f"{difference} > {limit}"
+        )
+        raise AssertionError(error)
 
 
-def _numeric_target(target):
+def _numeric_target(target: int | float | str | bytes) -> int | float:
     if isinstance(target, (int, np.integer)):
         return int(target)
     if isinstance(target, (str, bytes)):
-        try:
+        with suppress(ValueError):
             return int(target)
-        except ValueError:
-            pass
     number = float(target)
     return int(number) if number.is_integer() else number
 
 
-def _numeric_difference(actual, expected):
+def _numeric_difference(
+    actual: int | float, expected: int | float
+) -> int | float | Fraction:
     if not isinstance(expected, int):
         return abs(float(actual) - expected)
     if isinstance(actual, int):
@@ -586,25 +591,44 @@ def _numeric_difference(actual, expected):
     return difference if denominator == 1 else Fraction(difference, denominator)
 
 
-def _assert_numeric(
-    value, target, absolute_error_margin, relative_error_margin, message
-):
+def _numeric_expectations(target: np.ndarray) -> np.ndarray:
     if target.ndim == 0 and isinstance(target.item(), str):
         expression = target.item()
         try:
-            target = np.asarray(int(expression), dtype=object)
+            literal = int(expression)
         except ValueError:
-            target = np.asarray(eval_expression(expression), dtype=object)
-    targets = np.broadcast_to(target, value.shape)
+            literal = eval_expression(expression)
+        return np.asarray(literal, dtype=object)
+    return target
+
+
+def _relative_limit(expected: int | float, margin: float) -> float | Fraction:
+    if not isinstance(expected, int):
+        return abs(margin * expected)
+    # A float threshold can round at large integers.
+    if isinstance(margin, int) or np.isfinite(margin):
+        return abs(Fraction(margin) * expected)
+    return abs(margin * (expected != 0))
+
+
+def _assert_numeric(
+    value: np.ndarray,
+    target: np.ndarray,
+    absolute_error_margin: float | None,
+    relative_error_margin: float | None,
+    message: str,
+) -> None:
+    targets = np.broadcast_to(_numeric_expectations(target), value.shape)
     check_float32_encoding = value.dtype.type is np.float32 and (
         absolute_error_margin == 0 or relative_error_margin == 0
     )
-    for observed, literal in zip(value.flat, targets.flat):
+    for observed, literal in zip(value.flat, targets.flat, strict=True):
         actual = observed.item()
         try:
             expected = _numeric_target(literal)
         except (TypeError, ValueError, OverflowError):
-            raise AssertionError(f"{message}{actual} differs from {literal}.") from None
+            error = f"{message}{actual} differs from {literal}."
+            raise AssertionError(error) from None
         difference = _numeric_difference(actual, expected)
         exact_difference = difference
         if (
@@ -617,139 +641,147 @@ def _assert_numeric(
             exact_difference = 0
         if absolute_error_margin is not None:
             _assert_error_margin(
-                actual,
-                expected,
+                (actual, expected),
                 exact_difference if absolute_error_margin == 0 else difference,
                 absolute_error_margin,
                 "an absolute",
                 message,
             )
         if relative_error_margin is not None:
-            if isinstance(expected, int):
-                # Multiplying by a float can round the threshold at large integers.
-                if isinstance(relative_error_margin, int) or np.isfinite(
-                    relative_error_margin
-                ):
-                    limit = abs(Fraction(relative_error_margin) * expected)
-                else:
-                    limit = abs(relative_error_margin * (expected != 0))
-            else:
-                limit = abs(relative_error_margin * expected)
             _assert_error_margin(
-                actual,
-                expected,
+                (actual, expected),
                 exact_difference if relative_error_margin == 0 else difference,
-                limit,
+                _relative_limit(expected, relative_error_margin),
                 "a relative",
                 message,
             )
 
 
-def assert_near(
-    value,
-    target_value,
-    absolute_error_margin=None,
-    message="",
-    relative_error_margin=None,
+def _assert_enum(
+    enum: EnumArray,
+    target: np.ndarray,
+    target_value: ArrayLike,
+    message: str,
     *,
-    named_enum=False,
-    text_comparison=None,
-):
-    """
+    named: bool,
+) -> None:
+    if named:
+        codes = np.atleast_1d(np.asarray(enum))
+        if not (
+            enum.possible_values is not None
+            and codes.dtype.kind in "iu"
+            and ((codes >= 0) & (codes < len(enum.possible_values))).all()
+        ):
+            error = f"{message}invalid enum code {codes}."
+            raise AssertionError(error)
+        if np.asarray(target_value).dtype.kind in "iuf":
+            # Keep exact numeric YAML literals in named assertions.
+            np.testing.assert_array_equal(
+                codes, np.broadcast_to(target, codes.shape), err_msg=message
+            )
+            return
+    assert_enum_equals(enum, target, message)
 
-    :param value: Value returned by the test
-    :param target_value: Value that the test should return to pass
-    :param absolute_error_margin: Absolute error margin authorized
-    :param message: Error message to be displayed if the test fails
-    :param relative_error_margin: Relative error margin authorized
-    :param named_enum: Whether the assertion selects one named enum entity
-    :param text_comparison: Text classification inherited by a named scalar object
 
-    Limit : This function cannot be used to assert near periods.
+def _assert_boolean(
+    value: np.ndarray, target: np.ndarray, target_value: ArrayLike, message: str
+) -> None:
+    normalized = target.copy()
+    for index, item in enumerate(target.flat):
+        if isinstance(item, str) and item in ("0", "1"):
+            normalized.flat[index] = int(item)
+    if not np.all(value == normalized):
+        error = f"{message}{value} differs from {target_value}."
+        raise AssertionError(error)
 
-    """
 
-    if absolute_error_margin is None and relative_error_margin is None:
-        absolute_error_margin = 1e-3
-    enum = value if isinstance(value, EnumArray) else None
-    value = np.atleast_1d(np.asarray(value))
-    target = np.asarray(target_value, dtype=object)
-    assert target.ndim == 0 or target.shape == value.shape, (
-        f"{message}expected shape {target.shape} does not match "
-        f"actual shape {value.shape}."
-    )
-    if enum is not None:
-        if named_enum:
-            assert (
-                enum.possible_values is not None
-                and value.dtype.kind in "iu"
-                and ((value >= 0) & (value < len(enum.possible_values))).all()
-            ), f"{message}invalid enum code {value}."
-            if np.asarray(target_value).dtype.kind in "iuf":
-                # Preserve numeric YAML literals in existing named assertions.
-                np.testing.assert_array_equal(
-                    value, np.broadcast_to(target, value.shape), err_msg=message
-                )
-                return
-        return assert_enum_equals(enum, target, message)
-    if np.issubdtype(value.dtype, np.datetime64):
-        return assert_datetime_equals(
-            value, np.asarray(target_value, dtype=value.dtype), message
-        )
-
-    # Text is literal: do not evaluate it as an expression or coerce to numbers.
-    if text_comparison is True or (text_comparison is None and _is_text_array(value)):
-        np.testing.assert_array_equal(
-            _decode_text(value),
-            _decode_text(np.broadcast_to(target, value.shape)),
-            err_msg=message,
-        )
-        return
-
-    if value.dtype == np.bool_:
-        target = target.copy()
-        for index, item in enumerate(target.flat):
-            if isinstance(item, str) and item in ("0", "1"):
-                target.flat[index] = int(item)
-        assert np.all(value == target), f"{message}{value} differs from {target_value}."
-        return
-
-    if value.dtype.kind in "iuf":
-        return _assert_numeric(
-            value, target, absolute_error_margin, relative_error_margin, message
-        )
-
-    # Keep the legacy comparison for non-text object arrays and other dtypes.
+def _assert_mixed(
+    value: np.ndarray,
+    target_value: ArrayLike,
+    margins: tuple[float | None, float | None],
+    message: str,
+    *,
+    named_text: bool,
+) -> None:
     # A named text cell in a mixed array takes its expectation as data.
-    named_text = text_comparison is False and _is_text_array(value)
     if isinstance(target_value, str) and not named_text:
         target_value = eval_expression(target_value)
-    comparison_target = target if named_text else np.array(target_value)
+    comparison_target = np.array(target_value, dtype=object if named_text else None)
     try:
         numeric_target = comparison_target.astype(np.float64)
         numeric_value = value.astype(np.float64)
-    except ValueError:
-        assert np.array(value) == comparison_target, "{}{} differs from {}".format(
-            message, value, target_value
-        )
+    except ValueError as exc:
+        # Data that cannot be coerced to a number uses legacy equality.
+        if not bool(value == comparison_target):
+            error = f"{message}{value} differs from {target_value}"
+            raise AssertionError(error) from exc
         return
 
+    absolute_error_margin, relative_error_margin = margins
     diff = abs(numeric_target - numeric_value)
+    values = (numeric_value, numeric_target)
     if absolute_error_margin is not None:
         _assert_error_margin(
-            numeric_value,
-            numeric_target,
-            diff,
-            absolute_error_margin,
-            "an absolute",
-            message,
+            values, diff, absolute_error_margin, "an absolute", message
         )
     if relative_error_margin is not None:
         _assert_error_margin(
-            numeric_value,
-            numeric_target,
+            values,
             diff,
             abs(relative_error_margin * numeric_target),
             "a relative",
             message,
+        )
+
+
+def assert_near(
+    value: ArrayLike | _NamedOutput,
+    target_value: ArrayLike,
+    absolute_error_margin: float | None = None,
+    message: str = "",
+    relative_error_margin: float | None = None,
+) -> None:
+    """Compare a YAML expectation with a simulation result."""
+    if absolute_error_margin is None and relative_error_margin is None:
+        absolute_error_margin = 1e-3
+    if isinstance(value, _NamedOutput):
+        actual, text_comparison = _select_named_output(value)
+        named = True
+    else:
+        actual, text_comparison = value, None
+        named = False
+    data = np.atleast_1d(np.asarray(actual))
+    target = np.asarray(target_value, dtype=object)
+    if target.ndim != 0 and target.shape != data.shape:
+        error = (
+            f"{message}expected shape {target.shape} does not match "
+            f"actual shape {data.shape}."
+        )
+        raise AssertionError(error)
+
+    if isinstance(actual, EnumArray):
+        _assert_enum(actual, target, target_value, message, named=named)
+    elif np.issubdtype(data.dtype, np.datetime64):
+        assert_datetime_equals(
+            data, np.asarray(target_value, dtype=data.dtype), message
+        )
+    elif text_comparison is True or (text_comparison is None and _is_text_array(data)):
+        np.testing.assert_array_equal(
+            _decode_text(data),
+            _decode_text(np.broadcast_to(target, data.shape)),
+            err_msg=message,
+        )
+    elif data.dtype == np.bool_:
+        _assert_boolean(data, target, target_value, message)
+    elif data.dtype.kind in "iuf":
+        _assert_numeric(
+            data, target, absolute_error_margin, relative_error_margin, message
+        )
+    else:
+        _assert_mixed(
+            data,
+            target_value,
+            (absolute_error_margin, relative_error_margin),
+            message,
+            named_text=text_comparison is False and _is_text_array(data),
         )

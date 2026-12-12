@@ -1,0 +1,21 @@
+# Ruff's NumPy-specific rules findings (NPY) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+policyengine_core/simulations/simulation.py: NPY002
+policyengine_core/simulations/simulation.py: NPY002
+policyengine_core/simulations/simulation.py: NPY002
+policyengine_core/simulations/simulation.py: NPY002
+policyengine_core/simulations/simulation.py: NPY002
+tests/core/simulations/test_formula_randomness_concurrency.py: NPY002
+tests/core/test_formulas.py: NPY002
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_variable_formula_determinism.py: NPY002
+tests/core/variables/test_variable_formula_determinism.py: NPY002
+tests/core/variables/test_variable_formula_determinism.py: NPY002
+tests/core/variables/test_variable_formula_determinism.py: NPY002

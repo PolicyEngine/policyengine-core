@@ -1,12 +1,12 @@
-from typing import Iterable, Optional
+from collections.abc import Iterable
+from typing import Optional
+
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.parameters.config import COMMON_KEYS
 
 
 class ParameterScaleBracket(ParameterNode):
-    """
-    A parameter scale bracket.
-    """
+    """A parameter scale bracket."""
 
     # The tax-scale components a bracket can hold as children.
     _component_keys = ("amount", "threshold", "rate", "average_rate", "base")
@@ -36,7 +36,7 @@ class ParameterScaleBracket(ParameterNode):
         self,
         uprating: str,
         threshold: bool = False,
-        threshold_uprating: Optional[str] = None,
+        threshold_uprating: str | None = None,
     ) -> None:
         """Route uprating metadata down onto the bracket's component leaves.
 
@@ -66,6 +66,7 @@ class ParameterScaleBracket(ParameterNode):
                 thresholds (the scale's ``uprate_thresholds`` flag).
             threshold_uprating: Scale-level uprating dedicated to thresholds (may
                 be ``None``).
+
         """
         bracket_meta = self.metadata
 

@@ -2,7 +2,6 @@
 
 import contextlib
 import sys
-from typing import List
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.experimental import MemoryConfig
@@ -27,7 +26,7 @@ def build_simulation(on_disk: bool = True, count: int = 1) -> Simulation:
 @contextlib.contextmanager
 def unraisable_exceptions():
     """Collect exceptions Python can only print, such as those in finalizers."""
-    errors: List[str] = []
+    errors: list[str] = []
     previous_hook = sys.unraisablehook
     sys.unraisablehook = lambda unraisable: errors.append(repr(unraisable.exc_value))
     try:

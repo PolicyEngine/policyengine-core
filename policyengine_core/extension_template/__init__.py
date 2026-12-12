@@ -1,5 +1,4 @@
-"""
-This package defines a country package extension.
+"""This package defines a country package extension.
 
 Extensions allow you to define new variables or parameters for a tax and
 benefit system, while keeping their code separated from the main country

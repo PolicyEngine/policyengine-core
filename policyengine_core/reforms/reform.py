@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import copy
-from typing import Callable, Union, TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Union
 
 from policyengine_core._step_timings import (
     _call_step,
@@ -9,15 +10,19 @@ from policyengine_core._step_timings import (
     _system_tree,
     _timed_step,
 )
-from policyengine_core.parameters import ParameterNode, Parameter
+from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
 from policyengine_core.periods import (
-    period as period_,
-    instant as instant_,
     Period,
+)
+from policyengine_core.periods import (
+    instant as instant_,
+)
+from policyengine_core.periods import (
+    period as period_,
 )
 
 # ---------------------------------------------------------------------------
@@ -46,13 +51,15 @@ def _range_update_kwargs(period_key: str, value) -> dict:
 
 def _bounded_period_update_kwargs(period_key: str, value) -> dict:
     """Compound period (``"year:2026:5"``, ``"month:2026-01:3"``) -> that
-    bounded period only."""
+    bounded period only.
+    """
     return {"period": period_(period_key), "value": value}
 
 
 def _from_instant_update_kwargs(period_key: str, value) -> dict:
     """Bare ISO instant (``"2026"`` / ``"2026-01"`` / ``"2026-01-01"``) -> the
-    value applies from that instant onward (``stop`` omitted)."""
+    value applies from that instant onward (``stop`` omitted).
+    """
     return {"start": instant_(period_key), "value": value}
 
 
@@ -75,7 +82,8 @@ def _period_key_update_kwargs(period_key, value) -> dict:
 def _update_start_instant(update_kwargs: dict):
     """Instant an update begins at, used to order application so a
     later-starting key can't clobber an earlier one via ``stop=None``.
-    Value-only (``ETERNITY``) updates sort first, as the all-time base."""
+    Value-only (``ETERNITY``) updates sort first, as the all-time base.
+    """
     if "start" in update_kwargs:
         return update_kwargs["start"]
     if "period" in update_kwargs:
@@ -90,8 +98,7 @@ class Reform(TaxBenefitSystem):
 
     In this method, the reform can add or replace variables and call `modify_parameters` to modify the parameters of the legislation.
 
-        Example:
-
+    Example:
         >>> from policyengine_core import reforms
         >>> from policyengine_core.parameters import load_parameter_file
         >>>
@@ -110,6 +117,7 @@ class Reform(TaxBenefitSystem):
         >>>        self.add_variable(some_variable)
         >>>        self.update_variable(some_other_variable)
         >>>        self.modify_parameters(modifier_function = modify_my_parameters)
+
     """
 
     name: str = None
@@ -121,13 +129,11 @@ class Reform(TaxBenefitSystem):
     parameter_values: dict = None
     """The parameter values a reform created by :meth:`Reform.from_dict` applies."""
 
-    simulation: "Simulation" = None
+    simulation: Simulation = None
 
     @_timed_step()
     def __init__(self, baseline: TaxBenefitSystem):
-        """
-        :param baseline: Baseline TaxBenefitSystem.
-        """
+        """:param baseline: Baseline TaxBenefitSystem."""
         super().__init__(baseline.entities)
         self.baseline = baseline
         # Clone the parameter tree so in-place mutations inside ``apply()``
@@ -146,9 +152,7 @@ class Reform(TaxBenefitSystem):
         self.decomposition_file_path = baseline.decomposition_file_path
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
-            raise Exception(
-                "Reform {} must define an `apply` function".format(self.key)
-            )
+            raise Exception(f"Reform {self.key} must define an `apply` function")
         _call_step(
             "Reform.apply",
             self.apply,
@@ -157,6 +161,13 @@ class Reform(TaxBenefitSystem):
 
     def __getattr__(self, attribute):
         return getattr(self.baseline, attribute)
+
+    def structural_reform_report(self):
+        """The structural reforms of the system this reform was built on.
+        ``TaxBenefitSystem`` defines the hook, so ``__getattr__`` never
+        reaches the country's override.
+        """
+        return self.baseline.structural_reform_report()
 
     def preprocess_situation(self, situation: dict, default_period=None) -> dict:
         # TaxBenefitSystem defines a no-op hook, so ``__getattr__`` never
@@ -177,8 +188,8 @@ class Reform(TaxBenefitSystem):
     @property
     def full_key(self) -> str:
         key = self.key
-        assert key is not None, "key was not set for reform {} (name: {!r})".format(
-            self, self.name
+        assert key is not None, (
+            f"key was not set for reform {self} (name: {self.name!r})"
         )
         if self.baseline is not None and hasattr(self.baseline, "key"):
             baseline_full_key = self.baseline.full_key
@@ -195,6 +206,7 @@ class Reform(TaxBenefitSystem):
 
         Args:
             modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
+
         """
         baseline_parameters = self.baseline.parameters
         baseline_parameters_copy = _call_step(
@@ -205,10 +217,7 @@ class Reform(TaxBenefitSystem):
         reform_parameters = modifier_function(baseline_parameters_copy)
         if not isinstance(reform_parameters, ParameterNode):
             return ValueError(
-                "modifier_function {} in module {} must return a ParameterNode".format(
-                    modifier_function.__name__,
-                    modifier_function.__module__,
-                )
+                f"modifier_function {modifier_function.__name__} in module {modifier_function.__module__} must return a ParameterNode"
             )
         self.parameters = reform_parameters
         self._parameters_at_instant_cache = {}
@@ -254,6 +263,7 @@ class Reform(TaxBenefitSystem):
 
         Returns:
             A reform.
+
         """
 
         class reform(Reform):
@@ -287,7 +297,7 @@ class Reform(TaxBenefitSystem):
 
 
 def set_parameter(
-    path: Union[Parameter, str],
+    path: Parameter | str,
     value: float,
     period: str = None,
     start: str = None,

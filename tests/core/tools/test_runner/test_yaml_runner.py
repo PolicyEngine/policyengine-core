@@ -1,9 +1,8 @@
 import os
-from typing import List
+from pathlib import Path
 
 import numpy as np
 import pytest
-from pathlib import Path
 
 from policyengine_core.country_template.entities import Person
 from policyengine_core.entities import Entity
@@ -109,6 +108,25 @@ def test_variable_not_found(request):
     assert excinfo.value.variable_name == "unknown_variable"
 
 
+@pytest.fixture
+def collect_yaml_item(request, tmp_path, isolated_tax_benefit_system):
+    def collect(contents: str, variable: type[Variable] | None = None):
+        if variable is not None:
+            isolated_tax_benefit_system.add_variable(variable)
+        yaml_path = tmp_path / "comparison.yaml"
+        yaml_path.write_text(contents, encoding="utf-8")
+        yaml_file = YamlFile.from_parent(
+            request.session,
+            path=yaml_path,
+            tax_benefit_system=isolated_tax_benefit_system,
+            options={},
+        )
+        (item,) = yaml_file.collect()
+        return item
+
+    return collect
+
+
 @pytest.mark.parametrize(
     ("salary", "expected", "margins", "passes"),
     [
@@ -134,21 +152,12 @@ def test_variable_not_found(request):
     ],
 )
 def test_yaml_float32_comparison_precision(
-    tmp_path, request, isolated_tax_benefit_system, salary, expected, margins, passes
+    collect_yaml_item, salary, expected, margins, passes
 ):
-    yaml_path = tmp_path / "salary.yaml"
-    yaml_path.write_text(
+    item = collect_yaml_item(
         f"period: 2017-01\ninput: {{salary: {salary}}}\n"
-        f"output: {{salary: {expected}}}\n{margins}\n",
-        encoding="utf-8",
+        f"output: {{salary: {expected}}}\n{margins}\n"
     )
-    yaml_file = YamlFile.from_parent(
-        request.session,
-        path=yaml_path,
-        tax_benefit_system=isolated_tax_benefit_system,
-        options={},
-    )
-    (item,) = yaml_file.collect()
     if passes:
         item.runtest()
     else:
@@ -158,34 +167,25 @@ def test_yaml_float32_comparison_precision(
 
 @pytest.mark.parametrize("margin", ["absolute_error_margin", "relative_error_margin"])
 @pytest.mark.parametrize(
-    "actual, expected",
+    ("actual", "expected"),
     [("true", "false"), ("false", "true"), ("true", "true"), ("false", "false")],
 )
 def test_yaml_runner_boolean_assertions_ignore_numeric_margins(
-    request, tmp_path, isolated_tax_benefit_system, margin, actual, expected
+    collect_yaml_item, margin, actual, expected
 ):
-    yaml_path = tmp_path / "boolean_margin.yaml"
-    yaml_path.write_text(
-        f"""
-period: 2017-01
-reforms: policyengine_core.country_template.reforms.add_dynamic_variable.add_dynamic_variable
-{margin}: 1
+    item = collect_yaml_item(
+        "period: 2017-01\n"
+        "reforms: policyengine_core.country_template.reforms."
+        "add_dynamic_variable.add_dynamic_variable\n"
+        f"""{margin}: 1
 input:
   salary: 100
   goes_to_school: {actual}
 output:
   salary: 101
   goes_to_school: {expected}
-""",
-        encoding="utf-8",
+"""
     )
-    yaml_file = YamlFile.from_parent(
-        request.session,
-        path=yaml_path,
-        tax_benefit_system=isolated_tax_benefit_system,
-        options={},
-    )
-    (item,) = yaml_file.collect()
     if actual == expected:
         item.runtest()
     else:
@@ -391,7 +391,7 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
 
 
 @pytest.mark.parametrize(
-    "inputs, outputs, matches",
+    ("inputs", "outputs", "matches"),
     [
         ("{postal_code: '00001'}", "{postal_code: '1'}", False),
         ("{postal_code: '00001'}", "{postal_code: '00001'}", True),
@@ -410,21 +410,8 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
         ("{salary: 6}", "{salary: '2*3'}", True),
     ],
 )
-def test_yaml_runner_text_comparison(
-    tmp_path, request, tax_benefit_system, inputs, outputs, matches
-):
-    yaml_path = tmp_path / "text.yaml"
-    yaml_path.write_text(
-        f"period: 2017-01\ninput: {inputs}\noutput: {outputs}\n",
-        encoding="utf-8",
-    )
-    yaml_file = YamlFile.from_parent(
-        request.session,
-        path=yaml_path,
-        tax_benefit_system=tax_benefit_system,
-        options={},
-    )
-    (item,) = yaml_file.collect()
+def test_yaml_runner_text_comparison(collect_yaml_item, inputs, outputs, matches):
+    item = collect_yaml_item(f"period: 2017-01\ninput: {inputs}\noutput: {outputs}\n")
 
     if matches:
         item.runtest()
@@ -433,30 +420,33 @@ def test_yaml_runner_text_comparison(
             item.runtest()
 
 
-class salary_as_masked_array(Variable):
+def _salary_with_mask(person, period):
+    salary = person("salary", period)
+    return np.ma.masked_array(salary, mask=salary == 20)
+
+
+class SalaryAsMaskedArray(Variable):
     label = "Salary as a masked array"
     value_type = float
     entity = Person
     definition_period = MONTH
 
-    def formula(person, period):
-        salary = person("salary", period)
-        return np.ma.masked_array(salary, mask=salary == 20)
+    formula = _salary_with_mask
 
 
 @pytest.mark.parametrize(
-    "inputs, outputs, margins, expected_error",
+    ("inputs", "outputs", "margins", "expected_error"),
     [
         pytest.param(
             "{salary: [10, 20]}",
-            "{salary_as_masked_array: [10, 21]}",
+            "{SalaryAsMaskedArray: [10, 21]}",
             "",
-            "salary_as_masked_array@2017-01:",
+            "SalaryAsMaskedArray@2017-01:",
             id="masked-array-mismatch",
         ),
         pytest.param(
             "{persons: {A: {salary: 20}}, households: {H: {parents: [A]}}}",
-            "{persons: {A: {salary_as_masked_array: 20}}}",
+            "{persons: {A: {SalaryAsMaskedArray: 20}}}",
             "",
             None,
             id="named-masked-value-matches-underlying-data",
@@ -690,14 +680,16 @@ class salary_as_masked_array(Variable):
             id="named-mixed-object-expression-like-expectation-is-data",
         ),
         pytest.param(
-            '{persons: {A: {person_household_role: "2*3"}, B: {person_household_role: 2}}, households: {H: {parents: [A, B]}}}',
+            '{persons: {A: {person_household_role: "2*3"}, '
+            "B: {person_household_role: 2}}, households: {H: {parents: [A, B]}}}",
             '{persons: {A: {person_household_role: "2*3\\0"}}}',
             "",
             "person_household_role@2017-01:",
             id="named-mixed-object-rejects-different-trailing-nul",
         ),
         pytest.param(
-            '{persons: {A: {person_household_role: "2*3\\0"}, B: {person_household_role: 2}}, households: {H: {parents: [A, B]}}}',
+            '{persons: {A: {person_household_role: "2*3\\0"}, '
+            "B: {person_household_role: 2}}, households: {H: {parents: [A, B]}}}",
             '{persons: {A: {person_household_role: "2*3\\0"}}}',
             "",
             None,
@@ -855,30 +847,15 @@ class salary_as_masked_array(Variable):
     ],
 )
 def test_yaml_runner_comparison_types_and_shapes(
-    request,
-    tmp_path,
-    isolated_tax_benefit_system,
-    inputs,
-    outputs,
-    margins,
-    expected_error,
+    collect_yaml_item, inputs, outputs, margins, expected_error
 ):
-    isolated_tax_benefit_system.add_variable(salary_as_masked_array)
-    yaml_path = tmp_path / "comparison.yaml"
-    yaml_path.write_text(
+    item = collect_yaml_item(
         "period: 2017-01\n"
         "reforms: policyengine_core.country_template.reforms."
         "add_dynamic_variable.add_dynamic_variable\n"
         f"input: {inputs}\noutput: {outputs}\n{margins}\n",
-        encoding="utf-8",
+        SalaryAsMaskedArray,
     )
-    yaml_file = YamlFile.from_parent(
-        request.session,
-        path=yaml_path,
-        tax_benefit_system=isolated_tax_benefit_system,
-        options={},
-    )
-    (item,) = yaml_file.collect()
     if expected_error is None:
         item.runtest()
     else:
@@ -886,7 +863,7 @@ def test_yaml_runner_comparison_types_and_shapes(
             item.runtest()
 
 
-def clean_performance_files(paths: List[str]):
+def clean_performance_files(paths: list[str]):
     for path in paths:
         if os.path.isfile(path):
             os.remove(path)

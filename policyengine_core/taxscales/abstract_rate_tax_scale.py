@@ -8,18 +8,17 @@ from policyengine_core.taxscales.rate_tax_scale_like import RateTaxScaleLike
 if typing.TYPE_CHECKING:
     import numpy
 
-    NumericalArray = typing.Union[numpy.int_, numpy.float_]
+    NumericalArray = typing.Union[numpy.int_, numpy.float64]
 
 
 class AbstractRateTaxScale(RateTaxScaleLike):
-    """
-    Base class for various types of rate-based tax scales: marginal rate,
+    """Base class for various types of rate-based tax scales: marginal rate,
     linear average rate...
     """
 
     def __init__(
         self,
-        name: typing.Optional[str] = None,
+        name: str | None = None,
         option: typing.Any = None,
         unit: typing.Any = None,
     ) -> None:

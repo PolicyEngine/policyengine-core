@@ -12,7 +12,6 @@ from policyengine_core.reforms.reform import (
     _update_start_instant,
 )
 
-
 # ---- individual per-format builders ---------------------------------------
 
 

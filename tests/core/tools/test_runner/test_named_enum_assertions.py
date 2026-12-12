@@ -4,7 +4,7 @@ from policyengine_core.tools.test_runner import YamlFile
 
 
 @pytest.mark.parametrize(
-    "output, options, should_pass",
+    "case",
     [
         ("{households: {H: {housing_occupancy_status: tenant}}}", "", True),
         ("{households: {H: {housing_occupancy_status: [tenant]}}}", "", True),
@@ -28,9 +28,8 @@ from policyengine_core.tools.test_runner import YamlFile
         "unqualified-code",
     ],
 )
-def test_yaml_enum_assertion(
-    request, tmp_path, tax_benefit_system, output, options, should_pass
-):
+def test_yaml_enum_assertion(request, tmp_path, tax_benefit_system, case):
+    output, options, should_pass = case
     yaml_path = tmp_path / "enum.yaml"
     yaml_path.write_text(
         "period: 2017-01\n"
@@ -46,7 +45,7 @@ def test_yaml_enum_assertion(
         tax_benefit_system=tax_benefit_system,
         options={},
     )
-    (item,) = list(yaml_file.collect())
+    (item,) = yaml_file.collect()
 
     if should_pass:
         item.runtest()

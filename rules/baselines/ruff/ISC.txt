@@ -1,0 +1,13 @@
+# Ruff's flake8-implicit-str-concat findings (ISC) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+.github/country_main_tests.py: ISC004
+.github/country_main_tests.py: ISC004
+policyengine_core/errors/empty_argument_error.py: ISC004
+policyengine_core/tools/_version_comparison/report.py: ISC004
+policyengine_core/tools/_version_comparison/report.py: ISC004
+policyengine_core/tools/_version_comparison/report.py: ISC004
+scripts/benchmark_country_packages.py: ISC004
+scripts/benchmark_country_packages.py: ISC004

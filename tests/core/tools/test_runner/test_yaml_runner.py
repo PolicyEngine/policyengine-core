@@ -1,4 +1,7 @@
+import csv
 import os
+import subprocess
+import sys
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -108,6 +111,22 @@ def test_variable_not_found(request):
     assert excinfo.value.variable_name == "unknown_variable"
 
 
+def write_entity_output_test(yaml_path, output):
+    yaml_path.write_text(
+        "name: entity output\n"
+        "period: 2017-01\n"
+        "input:\n"
+        "  persons:\n"
+        "    A: {salary: {2017-01: 123, 2017-02: 321}}\n"
+        "    B: {salary: 234}\n"
+        "  households:\n"
+        "    H: {parents: [B], household_weight: {2017: 10}}\n"
+        "    J: {parents: [A], household_weight: {2017: 20}}\n"
+        f"output: {{{output}}}\n",
+        encoding="utf-8",
+    )
+
+
 @pytest.mark.parametrize(
     ("output", "expected"),
     [
@@ -118,24 +137,65 @@ def test_variable_not_found(request):
         ),
         pytest.param(
             "household: {salary: [123, 234]}",
-            pytest.raises(ValueError, match="defined for 'persons'"),
+            pytest.raises(
+                ValueError,
+                match=r"(?s)output\.household\.salary: .*defined for 'persons'",
+            ),
             id="singular-household",
         ),
+        pytest.param(
+            "households: {H: {salary: 123}, J: {salary: 234}}",
+            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            id="named-first-h",
+        ),
+        pytest.param(
+            "households: {J: {salary: 234}, H: {salary: 123}}",
+            pytest.raises(ValueError, match=r"output\.households\.J\.salary:"),
+            id="named-first-j",
+        ),
+        pytest.param(
+            "households: {H: {salary: [123, 123]}}",
+            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            id="ownership-before-shape",
+        ),
+        pytest.param(
+            "households: {H: {salary: {not-a-period: 123}}}",
+            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            id="ownership-before-period",
+        ),
+        pytest.param(
+            "persons: {A: &salary_assertion {salary: 123}}, "
+            "households: {H: *salary_assertion}",
+            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            id="aliased-assertion",
+        ),
+        pytest.param(
+            "households: {H: {nonexistent_variable: 0}}",
+            pytest.raises(VariableNotFoundError, match="nonexistent_variable"),
+            id="unknown-variable",
+        ),
+        pytest.param(
+            "households: {nonexistent_id: {salary: 0}}",
+            pytest.raises(ValueError, match="'nonexistent_id' is not in list"),
+            id="unknown-id",
+        ),
         pytest.param("persons: {A: {salary: 123}}", nullcontext(), id="named-person"),
+        pytest.param(
+            "salary: [123, 234], "
+            "households: {H: {household_income: 234}, J: {household_income: 123}}, "
+            "household: {household_income: [234, 123]}, "
+            "persons: {A: {salary: {2017-02: 321}, person_weight: {2017: 20}}}, "
+            "person: {person_weight: {2017: [20, 10]}}",
+            nullcontext(),
+            id="periods-and-projections",
+        ),
     ],
 )
 def test_entity_scoped_output_checks_variable_ownership(
     request, tmp_path, tax_benefit_system, output, expected
 ):
     yaml_path = tmp_path / "entity_output.yaml"
-    yaml_path.write_text(
-        "period: 2017-01\n"
-        "input:\n"
-        "  persons: {A: {salary: 123}, B: {salary: 234}}\n"
-        "  households: {H: {parents: [B]}, J: {parents: [A]}}\n"
-        f"output: {{{output}}}\n",
-        encoding="utf-8",
-    )
+    write_entity_output_test(yaml_path, output)
     yaml_file = YamlFile.from_parent(
         request.session,
         path=yaml_path,
@@ -146,6 +206,91 @@ def test_entity_scoped_output_checks_variable_ownership(
 
     with expected:
         test_item.runtest()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param({"ignore_variables": ["salary"]}, id="ignore-salary"),
+        pytest.param({"only_variables": ["household_income"]}, id="only-income"),
+    ],
+)
+def test_variable_filters_skip_ownership_check(
+    request, tmp_path, tax_benefit_system, options
+):
+    yaml_path = tmp_path / "entity_output.yaml"
+    write_entity_output_test(
+        yaml_path,
+        "households: {H: {salary: {not-a-period: 123}, household_income: 234}}",
+    )
+    yaml_file = YamlFile.from_parent(
+        request.session,
+        path=yaml_path,
+        tax_benefit_system=tax_benefit_system,
+        options=options,
+    )
+    (test_item,) = yaml_file.collect()
+    test_item.runtest()
+
+
+@pytest.mark.parametrize(
+    ("output", "performance_tables", "exit_code"),
+    [
+        pytest.param("households: {H: {salary: 123}}", True, 1, id="empty-trace"),
+        pytest.param("households: {H: {salary: 123}}", False, 1, id="no-trace"),
+        pytest.param("persons: {A: {salary: 123}}", True, 0, id="named-control"),
+        pytest.param("person: {salary: [123, 234]}", True, 0, id="singular-control"),
+    ],
+)
+def test_entity_scoped_output_with_performance_tables(
+    tmp_path, output, performance_tables, exit_code
+):
+    yaml_path = tmp_path / "entity_output.yaml"
+    write_entity_output_test(yaml_path, output)
+    command = [
+        sys.executable,
+        "-m",
+        "policyengine_core.scripts.policyengine_command",
+        "test",
+        "--country-package",
+        "policyengine_core.country_template",
+        str(yaml_path),
+    ]
+    if performance_tables:
+        command.append("--performance-tables")
+    result = subprocess.run(
+        command, cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    diagnostic = result.stdout + result.stderr
+    assert result.returncode == exit_code, diagnostic
+    if exit_code:
+        assert "entity_output.yaml:" in diagnostic
+        assert "Test 'entity output':" in diagnostic
+        assert "output.households.H.salary:" in diagnostic
+        assert "entity 'households'" in diagnostic
+        assert "defined for 'persons'" in diagnostic
+        assert "IndexError" not in diagnostic
+
+    detail_path = tmp_path / "performance_table.csv"
+    aggregate_path = tmp_path / "aggregated_performance_table.csv"
+    if not performance_tables:
+        assert not detail_path.exists()
+        assert not aggregate_path.exists()
+        return
+
+    with detail_path.open(newline="") as detail_file:
+        detail_rows = list(csv.DictReader(detail_file))
+    with aggregate_path.open(newline="") as aggregate_file:
+        aggregate_rows = list(csv.DictReader(aggregate_file))
+    if exit_code:
+        assert detail_rows == []
+        assert aggregate_rows == []
+    else:
+        assert [row["name"] for row in detail_rows] == ["salary<2017-01, (default)>"]
+        assert [(row["name"], row["branch"]) for row in aggregate_rows] == [
+            ("salary", "default")
+        ]
+        assert aggregate_rows[0]["calculation_count"] == "1"
 
 
 def test_tax_benefit_systems_with_reform_cache():
@@ -223,7 +368,8 @@ def test_performance_graph_option_output(request):
     clean_performance_files(paths)
 
 
-def test_performance_tables_option_output(request):
+def test_performance_tables_option_output(request, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     test = {
         "input": {"salary": {"2017-01": 2000}},
         "output": {"salary": {"2017-01": 2000}},

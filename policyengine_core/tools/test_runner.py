@@ -170,6 +170,10 @@ class YamlFile(pytest.File):
         )
 
 
+class _VariableOwnershipError(ValueError):
+    """An entity-scoped YAML assertion uses a variable owned by another entity."""
+
+
 class YamlItem(pytest.Item):
     """Terminal nodes of the test collection tree."""
 
@@ -321,7 +325,7 @@ class YamlItem(pytest.Item):
                         variable_name,
                         value,
                         self.test.get("period"),
-                        entity=population.entity,
+                        scope=(population.entity, f"output.{key}"),
                     )
             else:
                 population = self.simulation.get_population(plural=key)
@@ -329,12 +333,13 @@ class YamlItem(pytest.Item):
                     for instance_id, instance_values in expected_value.items():
                         for variable_name, value in instance_values.items():
                             entity_index = population.get_index(instance_id)
+                            assertion_path = f"output.{key}.{instance_id}"
                             self.check_variable(
                                 variable_name,
                                 value,
                                 self.test.get("period"),
                                 entity_index,
-                                entity=population.entity,
+                                scope=(population.entity, assertion_path),
                             )
                 else:
                     raise VariableNotFoundError(key, self.tax_benefit_system)
@@ -346,12 +351,17 @@ class YamlItem(pytest.Item):
         period,
         entity_index=None,
         *,
-        entity: Entity | None = None,
+        scope: tuple[Entity, str] | None = None,
     ):
         if self.should_ignore_variable(variable_name):
             return None
-        if entity is not None:
-            entity.check_variable_defined_for_entity(variable_name)
+        if scope is not None:
+            entity, assertion_path = scope
+            try:
+                entity.check_variable_defined_for_entity(variable_name)
+            except ValueError as error:
+                message = f"{assertion_path}.{variable_name}: {error}"
+                raise _VariableOwnershipError(message) from error
         if isinstance(expected_value, dict):
             for (
                 requested_period,
@@ -392,7 +402,12 @@ class YamlItem(pytest.Item):
     def repr_failure(self, excinfo):
         if not isinstance(
             excinfo.value,
-            (AssertionError, VariableNotFoundError, SituationParsingError),
+            (
+                AssertionError,
+                VariableNotFoundError,
+                SituationParsingError,
+                _VariableOwnershipError,
+            ),
         ):
             return super().repr_failure(excinfo)
 

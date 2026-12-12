@@ -1307,6 +1307,65 @@ workflow = ".github/workflows/pr.yaml"
 job = "rules"
 invocation = "unittest discover -s scripts/ruff_baselines/tests"
 
+# --- Type checking ------------------------------------------------------------
+
+[[rule]]
+id = "core.quality.every-package-type-checked"
+category = "quality"
+statement = "Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it."
+rationale = "docs/engineering/skills/type-checking.md#rules"
+scope = ["pyproject.toml", "rules/registry.toml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "pyright-coverage"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/pyright_coverage/bad"
+good_fixture = "scripts/rules/tests/fixtures/pyright_coverage/good"
+test = "scripts/rules/tests/test_pyright.py::TestCoverageProof::test_rule_proof_every_package_type_checked"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# Ratcheted: every Pyright error is listed, and the list may only shrink.
+[[rule]]
+id = "core.quality.pyright"
+category = "quality"
+statement = "policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs."
+rationale = "docs/engineering/skills/type-checking.md#rules"
+scope = [
+  "policyengine_core/**/*.py",
+  "tests/**/*.py",
+  "rules/baselines/pyright-policyengine-core.txt",
+  "pyproject.toml",
+  "uv.lock",
+  ".python-version",
+  ".github/workflows/pr.yaml",
+  "scripts/rules/pyright.py",
+]
+tier = "mechanical"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "pyright"
+projects = ["."]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "pyright"
+invocation = "python -m scripts.rules pyright"
+[rule.baseline]
+file = "rules/baselines/pyright-policyengine-core.txt"
+count = 8510
+[rule.downgrade]
+reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
+issue = 698
+
 # --- CI workflows and scripts ----------------------------------------------------
 
 [[rule]]

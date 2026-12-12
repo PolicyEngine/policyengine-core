@@ -142,20 +142,32 @@ class GroupPopulation(Population):
         """
         self.entity.check_role_validity(role)
         self.members.check_array_compatible_with_entity(array)
+        indexes = numpy.asarray(self.members_entity_id)
         if role is not None:
             role_filter = self.members.has_role(role)
-            return numpy.bincount(
-                self.members_entity_id[role_filter],
-                weights=array[role_filter],
-                minlength=self.count,
-            )
+            indexes = indexes[role_filter]
+            array = array[role_filter]
+
+        weights = numpy.asarray(array)
+        exact_limit = 2**53
+        if weights.ndim == 1 and weights.size and weights.dtype.kind in "iu":
+            info = numpy.iinfo(weights.dtype)
+            dtype_bound = max(abs(info.min), info.max)
+            if dtype_bound * weights.size > exact_limit:
+                magnitude = max(abs(int(weights.min())), abs(int(weights.max())))
+                if magnitude * weights.size > exact_limit:
+                    group_size = int(numpy.bincount(indexes).max())
+                    if magnitude * group_size > exact_limit:
+                        # Python integers keep intermediate sums exact without overflow.
+                        result = self.filled_array(0, dtype=object)
+                        numpy.add.at(result, indexes, weights.astype(object))
+                        return result
+
         # Pass ``minlength=self.count`` so the result has one cell per
         # entity even when the highest-indexed entity has zero members.
         # Without it, ``bincount`` returns a shorter array that
         # misaligns downstream broadcasting (bug H4).
-        return numpy.bincount(
-            self.members_entity_id, weights=array, minlength=self.count
-        )
+        return numpy.bincount(indexes, weights=weights, minlength=self.count)
 
     @projectors.projectable
     def any(self, array: ArrayLike, role: Role = None) -> ArrayLike:
@@ -184,8 +196,31 @@ class GroupPopulation(Population):
     ) -> ArrayLike:
         self.members.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
-        position_in_entity = self.members_position
         role_filter = self.members.has_role(role) if role is not None else True
+        if (
+            (reducer is numpy.maximum or reducer is numpy.minimum)
+            and isinstance(neutral_element, (float, numpy.floating))
+            and numpy.isinf(neutral_element)
+        ):
+            values = numpy.asarray(array)
+            if (
+                values.ndim == 1
+                and values.dtype.kind in "iu"
+                and values.dtype.itemsize >= 8
+            ):
+                selected = values if role is None else values[role_filter]
+                if selected.size and (
+                    int(selected.min()) < -(2**53) or int(selected.max()) > 2**53
+                ):
+                    indexes = numpy.asarray(self.members_entity_id)
+                    if role is not None:
+                        indexes = indexes[role_filter]
+                    # Keep exact integers alongside infinity for groups with no match.
+                    result = self.filled_array(neutral_element, dtype=object)
+                    reducer.at(result, indexes, selected.astype(object))
+                    return result
+
+        position_in_entity = self.members_position
         filtered_array = numpy.where(role_filter, array, neutral_element)
 
         result = self.filled_array(

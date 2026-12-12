@@ -4579,7 +4579,17 @@ class Simulation:
         Returns:
             ArrayLike: The derivative.
 
+        Raises:
+            TypeError: If the target variable is Boolean or an Enum.
+
         """
+        target = self.tax_benefit_system.get_variable(variable)
+        if target is not None and target.value_type in (bool, Enum):
+            message = (
+                f"Cannot compute a derivative of categorical variable {variable!r}"
+            )
+            raise TypeError(message)
+
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
         elif period is None and self.default_calculation_period is not None:

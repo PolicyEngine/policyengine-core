@@ -1,0 +1,79 @@
+import numpy as np
+import pytest
+
+from policyengine_core.entities import Entity
+from policyengine_core.enums import Enum
+from policyengine_core.parameters import ParameterNode
+from policyengine_core.periods import MONTH, period
+from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.variables import Variable
+
+PERSON = Entity("person", "persons", "Person", "")
+
+
+def amount_formula(person, month):
+    return person("Units", month).astype(np.float32)
+
+
+def flag_formula(person, month):
+    return person("Units", month) > 1
+
+
+def category_formula(person, month):
+    return np.where(person("Units", month) > 1, "START", "END")
+
+
+class Units(Variable):
+    entity = PERSON
+    label = "Units"
+    definition_period = MONTH
+    value_type = int
+
+
+class Amount(Variable):
+    entity = PERSON
+    label = "Amount"
+    definition_period = MONTH
+    value_type = float
+    formula = amount_formula
+
+
+class Flag(Variable):
+    entity = PERSON
+    label = "Flag"
+    definition_period = MONTH
+    value_type = bool
+    formula = flag_formula
+
+
+class Status(Enum):
+    START = "Start"
+    END = "End"
+
+
+class Category(Variable):
+    entity = PERSON
+    label = "Status"
+    definition_period = MONTH
+    value_type = Enum
+    possible_values = Status
+    default_value = Status.END
+    formula = category_formula
+
+
+@pytest.mark.parametrize("target", ["Flag", "Category"])
+def test_derivative_rejects_categorical_target(target):
+    month = period("2024-01")
+    system = TaxBenefitSystem([PERSON])
+    system.parameters = ParameterNode("", data={})
+    system.add_variables(Units, Amount, Flag, Category)
+    simulation = SimulationBuilder().build_default_simulation(system)
+    simulation.set_input("Units", month, [1])
+
+    with pytest.raises(TypeError, match=f"categorical variable '{target}'"):
+        simulation.derivative(target, "Units", month)
+
+    np.testing.assert_array_equal(
+        simulation.derivative("Amount", "Units", month), [1.0]
+    )

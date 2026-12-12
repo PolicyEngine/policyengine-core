@@ -4,9 +4,12 @@ import pytest
 from policyengine_core import holders, periods, tools
 from policyengine_core.country_template import situation_examples
 from policyengine_core.country_template.variables import housing
+from policyengine_core.entities import build_entity
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders import Holder
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.variables import Variable
 
 
 @pytest.fixture
@@ -254,6 +257,57 @@ def test__given_nan_yearly_input__then_set_input_divide_by_period_raises_value_e
             periods.period(2017),
             numpy.asarray([numpy.nan]),
         )
+
+
+@pytest.fixture
+def integer_divide_simulation():
+    person = build_entity("person", "persons", "Person", is_person=True)
+
+    class MonthlyCount(Variable):
+        value_type = int
+        label = "Monthly count"
+        entity = person
+        definition_period = periods.MONTH
+        set_input = holders.set_input_divide_by_period
+
+    system = TaxBenefitSystem([person])
+    system.add_variable(MonthlyCount)
+    return SimulationBuilder().build_from_dict(system, {"persons": {"p": {}}})
+
+
+@pytest.mark.parametrize("amount", [100, 1, -100])
+def test_integer_divide_rejects_indivisible_input(integer_divide_simulation, amount):
+    simulation = integer_divide_simulation
+
+    with pytest.raises(ValueError, match="equal representable"):
+        simulation.set_input("MonthlyCount", "2024", [amount])
+
+    assert not simulation.get_holder("MonthlyCount").get_input_periods()
+
+
+@pytest.mark.parametrize(("amount", "share"), [(120, 10), (-120, -10)])
+def test_integer_divide_preserves_divisible_input(
+    integer_divide_simulation, amount, share
+):
+    simulation = integer_divide_simulation
+    simulation.set_input("MonthlyCount", "2024", [amount])
+
+    for month in range(1, 13):
+        assert simulation.calculate("MonthlyCount", f"2024-{month:02d}").item() == share
+
+
+def test_integer_divide_rejects_out_of_range_share(integer_divide_simulation):
+    simulation = integer_divide_simulation
+    simulation.set_input("MonthlyCount", "2024-01", [-(2**31)])
+    holder = simulation.get_holder("MonthlyCount")
+    input_period = periods.period("month:2024-01:2")
+    assert input_period is not None
+
+    with pytest.raises(ValueError, match="equal representable"):
+        holders.set_input_divide_by_period(holder, input_period, [2**31 - 1])
+
+    assert list(map(str, holder.get_input_periods())) == ["2024-01"]
+    assert simulation.calculate("MonthlyCount", "2024-01").item() == -(2**31)
 
 
 def test__given_nan_period_dispatch_input__then_helper_raises_value_error(

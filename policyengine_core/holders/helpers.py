@@ -309,13 +309,17 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     input like a sub-period with no value, so the result does not depend on
     what was calculated before the input was set.
 
+    Integer inputs raise ``ValueError`` if the remaining value cannot be split
+    into equal shares that fit the variable's dtype.
+
     To read more about ``set_input`` attributes, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
-    if not isinstance(array, numpy.ndarray):
-        array = numpy.array(array)
-    array = holder._to_array(array, validate_nan=True)
+    array = holder._to_array(
+        array if isinstance(array, numpy.ndarray) else numpy.array(array),
+        validate_nan=True,
+    )
     period_size = period.size
     period_unit = period.unit
 
@@ -332,7 +336,11 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
 
     # Find the elementary periods to change, and the difference with the inputs already known.
     branch_name = get_input_branch(holder)
-    remaining_array = array.copy()
+    integer_input = holder.variable.value_type is int
+    # Subtracting already-set int32 inputs can exceed the storage dtype's range.
+    remaining_array = (
+        numpy.array(array, dtype=numpy.int64) if integer_input else array.copy()
+    )
     sub_period = period.start.period(cached_period_unit)
     sub_periods_to_set = []
     while sub_period.start < after_instant:
@@ -345,7 +353,23 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
 
     # Store the input data
     if sub_periods_to_set:
-        divided_array = remaining_array / len(sub_periods_to_set)
+        share_count = len(sub_periods_to_set)
+        if integer_input:
+            divided_array, remainder = numpy.divmod(remaining_array, share_count)
+            bounds = numpy.iinfo(holder.variable.dtype)
+            if (
+                remainder.any()
+                or (divided_array < bounds.min).any()
+                or (divided_array > bounds.max).any()
+            ):
+                message = (
+                    f"Cannot divide input for {holder.variable.name} at {period} "
+                    "into equal representable subperiods."
+                )
+                raise ValueError(message)
+            divided_array = divided_array.astype(holder.variable.dtype)
+        else:
+            divided_array = remaining_array / share_count
         for sub_period in sub_periods_to_set:
             _store_input(holder, sub_period, divided_array, branch_name)
     elif not (remaining_array == 0).all():

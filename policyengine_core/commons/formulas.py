@@ -111,23 +111,29 @@ def switch(
     conditions: ArrayType[Any],
     value_by_condition: Dict[float, T],
 ) -> ArrayType[T]:
-    """Mimicks a switch statement.
-
-    Given an array of conditions, returns an array of the same size,
-    replacing each condition item with the matching given value.
+    """Select a value for each condition using a mapping.
 
     Args:
         conditions: An array of conditions.
-        value_by_condition: Values to replace for each condition. Unmatched
-            conditions receive ``"0"`` when all choices are fixed-width Unicode
-            strings, and ``0`` otherwise.
+        value_by_condition: Mapping from condition values to scalar or
+            array-like choices. Choices must be broadcastable with the
+            conditions and each other.
 
     Returns:
         :obj:`numpy.ndarray`:
-        An array with the replaced values.
+        The selected values in the common broadcast shape. NumPy resolves a
+        common dtype across the choices and the default before selection.
+        The default supplied to NumPy is ``"0"`` when all choices have a
+        fixed-width Unicode dtype after conversion to arrays, and ``0``
+        otherwise. Unmatched positions receive the default cast to the
+        result dtype.
 
     Raises:
         :exc:`AssertionError`: When ``value_by_condition`` is empty.
+        :exc:`TypeError`: When NumPy cannot resolve a common dtype for the
+            choices and the default.
+        :exc:`ValueError`: When the conditions and choices cannot broadcast
+            to a common shape.
 
     Examples:
         >>> conditions = numpy.array([1, 1, 1, 2])

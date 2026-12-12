@@ -82,9 +82,26 @@ def test_switch_when_values_are_empty():
 
 
 def test_switch_string_choices():
-    assert_array_equal(commons.switch(numpy.array([1]), {1: "A"}), ["A"])
+    result = commons.switch(numpy.array([1]), {1: "A"})
+    assert_array_equal(result, numpy.array(["A"], dtype="U1"), strict=True)
     assert_array_equal(commons.switch(numpy.array([9]), {1: "A"}), ["0"])
     assert_array_equal(commons.switch(numpy.array([1, 9]), {1: 0.25}), [0.25, 0.0])
+
+
+def test_switch_unicode_array_choices():
+    conditions = numpy.array([[1], [2], [9]])
+    choices = {1: numpy.array(["é", "猫"], dtype="U4"), 2: "B"}
+
+    result = commons.switch(conditions, choices)
+
+    expected = numpy.array([["é", "猫"], ["B", "B"], ["0", "0"]], dtype="U4")
+    assert_array_equal(result, expected, strict=True)
+
+
+@pytest.mark.parametrize("condition", [1, 9])
+def test_switch_bytes_choice_requires_common_dtype(condition):
+    with pytest.raises(TypeError):
+        commons.switch(numpy.array([condition]), {1: b"A"})
 
 
 def test_concat_tuple_inputs():

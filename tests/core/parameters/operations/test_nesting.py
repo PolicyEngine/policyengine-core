@@ -187,3 +187,62 @@ def test_breakdown_partial_coverage_is_ok():
     homogenize_parameter_structures(
         system.parameters, system.variables, default_value=0
     )
+
+
+@pytest.mark.parametrize("kind", [int, float, str])
+def test_breakdown_rejects_unsupported_variable_type(kind: type) -> None:
+    from policyengine_core.entities import Entity
+    from policyengine_core.model_api import ETERNITY, Variable
+    from policyengine_core.parameters import (
+        ParameterNode,
+        homogenize_parameter_structures,
+    )
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
+    person = Entity("person", "people", "Person", "A person")
+
+    class HouseholdSize(Variable):
+        value_type = kind
+        entity = person
+        definition_period = ETERNITY
+        label = "Household size"
+
+    system = TaxBenefitSystem([person])
+    system.add_variables(HouseholdSize)
+    system.parameters = ParameterNode(
+        data={"value_by_size": {"metadata": {"breakdown": ["HouseholdSize"]}}}
+    )
+
+    with pytest.raises(
+        ValueError, match=rf"value_by_size.*HouseholdSize.*{kind.__name__}"
+    ):
+        homogenize_parameter_structures(system.parameters, system.variables)
+
+
+def test_bool_breakdown_adds_both_children() -> None:
+    from policyengine_core.entities import Entity
+    from policyengine_core.model_api import ETERNITY, Variable
+    from policyengine_core.parameters import (
+        ParameterNode,
+        homogenize_parameter_structures,
+    )
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
+    person = Entity("person", "people", "Person", "A person")
+
+    class Eligible(Variable):
+        value_type = bool
+        entity = person
+        definition_period = ETERNITY
+        label = "Eligible"
+
+    system = TaxBenefitSystem([person])
+    system.add_variables(Eligible)
+    system.parameters = ParameterNode(
+        data={"value_by_eligibility": {"metadata": {"breakdown": ["Eligible"]}}}
+    )
+
+    homogenize_parameter_structures(system.parameters, system.variables)
+
+    node = system.parameters.get_child("value_by_eligibility")
+    assert set(node.children) == {"True", "False"}

@@ -131,23 +131,25 @@ def test_shell_script_with_extension():
 
 
 @pytest.mark.parametrize(
-    ("flags", "expected_exit"),
+    ("flags", "age", "failure"),
     [
-        pytest.param([], EXIT_TESTSFAILED, id="unfiltered"),
-        pytest.param(["--ignore-variables", "salary"], EXIT_OK, id="ignore-salary"),
-        pytest.param(["--only-variables", "age"], EXIT_OK, id="only-age"),
-        pytest.param(["--ignore-variables", "age"], EXIT_TESTSFAILED, id="keep-salary"),
+        pytest.param([], 40, "salary", id="unfiltered"),
+        pytest.param(["--ignore-variables", "salary"], 40, None, id="ignore-salary"),
+        pytest.param(["--only-variables", "age"], 40, None, id="only-age"),
+        pytest.param(["--ignore-variables", "age"], 40, "salary", id="keep-salary"),
+        pytest.param(["--only-variables", "salary"], 40, "salary", id="only-salary"),
         pytest.param(
-            ["--only-variables", "salary"], EXIT_TESTSFAILED, id="only-salary"
+            ["--ignore-variables", "salary"], 41, "age", id="ignore-salary-check-age"
         ),
+        pytest.param(["--only-variables", "age"], 41, "age", id="only-age-mismatch"),
     ],
 )
-def test_cli_variable_filters(tmp_path, flags, expected_exit):
+def test_cli_variable_filters(tmp_path, flags, age, failure):
     yaml_path = tmp_path / "filters.yaml"
     yaml_path.write_text(
         "period: 2017-01\n"
         "input: {salary: 12, age: 40}\n"
-        "output: {salary: 13, age: 40}\n",
+        f"output: {{salary: 13, age: {age}}}\n",
         encoding="utf-8",
     )
     command = [
@@ -159,6 +161,7 @@ def test_cli_variable_filters(tmp_path, flags, expected_exit):
         *flags,
     ]
     result = subprocess.run(command, capture_output=True, text=True, check=False)
+    expected_exit = EXIT_TESTSFAILED if failure else EXIT_OK
     assert result.returncode == expected_exit, result.stdout + result.stderr
-    if expected_exit == EXIT_TESTSFAILED:
-        assert "salary@2017-01" in result.stdout
+    if failure:
+        assert f"{failure}@2017-01" in result.stdout

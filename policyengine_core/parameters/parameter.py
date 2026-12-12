@@ -1,10 +1,11 @@
 import copy
 import os
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, cast
 
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.periods import INSTANT_PATTERN
+from policyengine_core.periods import instant as get_instant
 from policyengine_core.periods import period as get_period
 
 from .at_instant_like import AtInstantLike
@@ -75,25 +76,34 @@ class Parameter(AtInstantLike):
         else:  # Simplified parameter declaration: only values are provided
             values = data
 
-        instants = sorted(
-            values.keys(), reverse=True
-        )  # sort in reverse chronological order
-
         values_list = []
-        for instant_str in instants:
-            if not INSTANT_PATTERN.match(instant_str):
+        seen_instants = set()
+        full_date_length = len("YYYY-MM-DD")
+        max_date_separators = "YYYY-MM-DD".count("-")
+        for date_key, instant_info in values.items():
+            if not INSTANT_PATTERN.match(date_key):
                 raise ParameterParsingError(
-                    f"Invalid property '{instant_str}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.",
+                    f"Invalid property '{date_key}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.",
                     file_path,
                 )
-
-            instant_info = values[instant_str]
 
             #  Ignore expected values, as they are just metadata
             if instant_info == "expected" or (
                 isinstance(instant_info, dict) and instant_info.get("expected")
             ):
                 continue
+
+            instant_str = date_key
+            is_canonical = len(date_key) == full_date_length and date_key.isascii()
+            # The pattern can match extra components that instant() cannot parse.
+            if not is_canonical and date_key.count("-") <= max_date_separators:
+                year, month, day = cast("tuple[int, int, int]", get_instant(date_key))
+                # Format the components directly to preserve year-zero dates.
+                instant_str = f"{year:04d}-{month:02d}-{day:02d}"
+            if instant_str in seen_instants:
+                message = f"Duplicate instant '{instant_str}' in '{self.name}'."
+                raise ParameterParsingError(message, file_path)
+            seen_instants.add(instant_str)
 
             value_name = _compose_name(name, item_name=instant_str)
             value_at_instant = ParameterAtInstant(
@@ -105,6 +115,7 @@ class Parameter(AtInstantLike):
             )
             values_list.append(value_at_instant)
 
+        values_list.sort(key=lambda entry: entry.instant_str, reverse=True)
         self.values_list: list[ParameterAtInstant] = values_list
 
         self.modified: bool = False

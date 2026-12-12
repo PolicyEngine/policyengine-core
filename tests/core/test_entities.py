@@ -1,6 +1,9 @@
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+import pytest
+
 from policyengine_core import tools
 from policyengine_core.country_template import entities, situation_examples
 from policyengine_core.simulations import SimulationBuilder
@@ -398,6 +401,18 @@ def test_value_from_first_person(tax_benefit_system):
     salary_first_person = household.value_from_first_person(salaries)
 
     tools.assert_near(salary_first_person, [1000, 3000])
+
+
+def test_value_from_person_rejects_nonunique_role(tax_benefit_system):
+    situation = {"persons": {"p": {}}, "households": {"h": {"parents": ["p"]}}}
+    household = new_simulation(tax_benefit_system, situation).household
+    values = np.array([7])
+
+    with pytest.raises(
+        ValueError, match=r"unique in household\. Role parent is not unique\."
+    ):
+        household.value_from_person(values, PARENT)
+    assert household.value_from_person(values, FIRST_PARENT).tolist() == [7]
 
 
 def test_projectors_methods(tax_benefit_system):

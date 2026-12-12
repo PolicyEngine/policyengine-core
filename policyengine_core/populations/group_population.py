@@ -302,8 +302,8 @@ class GroupPopulation(Population):
         """
         self.entity.check_role_validity(role)
         if role.max != 1:
-            raise Exception(
-                f"You can only use value_from_person with a role that is unique in {self.key}. Role {role.key} is not unique."
+            raise ValueError(
+                f"You can only use value_from_person with a role that is unique in {self.entity.key}. Role {role.key} is not unique."
             )
         self.members.check_array_compatible_with_entity(array)
         members_map = self.ordered_members_map

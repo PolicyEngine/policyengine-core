@@ -10,10 +10,6 @@ import numpy
 if typing.TYPE_CHECKING:
     from policyengine_core.enums import Enum
 
-_UfuncMethod = typing.Literal[
-    "__call__", "reduce", "reduceat", "accumulate", "outer", "at"
-]
-
 
 def _restore_enum_array(
     array: numpy.ndarray,
@@ -44,6 +40,45 @@ def _restore_enum_array(
     restored = array.view(EnumArray if array_type is None else array_type)
     restored.possible_values = possible_values
     return restored
+
+
+def _category_storage(array: object) -> numpy.ndarray | None:
+    """Find category storage exposed by an enum operand or its view."""
+    boolean_view = None
+    reinterpreted_storage = None
+    while isinstance(array, (numpy.ndarray, memoryview)):
+        if isinstance(array, memoryview):
+            array = array.obj
+            continue
+        if array.dtype.kind == "b":
+            if isinstance(array, EnumArray):
+                boolean_view = array
+        elif isinstance(array, EnumArray):
+            return array
+        elif reinterpreted_storage is None:
+            # A plain owner identifies the reinterpreted bytes, but may also
+            # back unrelated views. Prefer any categorical owner we can find.
+            reinterpreted_storage = boolean_view
+        array = array.base
+    return reinterpreted_storage
+
+
+def _writes_category_storage(target: object, sources: tuple[object, ...]) -> bool:
+    """Check the destination and any category storage visible to the ufunc."""
+    if not isinstance(target, numpy.ndarray):
+        return False
+    target_storage = _category_storage(target)
+    target_view = numpy.asarray(target)
+    if target_storage is not None and (
+        isinstance(target, EnumArray)
+        or numpy.shares_memory(target_view, numpy.asarray(target_storage))
+    ):
+        return True
+    return any(
+        numpy.shares_memory(target_view, numpy.asarray(storage))
+        for source in sources
+        if (storage := _category_storage(source)) is not None
+    )
 
 
 class EnumArray(numpy.ndarray):
@@ -105,6 +140,7 @@ class EnumArray(numpy.ndarray):
     ) -> object:
         """Guard category codes and let NumPy dispatch supported operations."""
         outputs = typing.cast("tuple[object, ...]", kwargs.get("out") or ())
+        where = kwargs.get("where")
         if ufunc in (numpy.invert, numpy.negative, numpy.subtract):
             operands = inputs
             targets = outputs
@@ -117,32 +153,26 @@ class EnumArray(numpy.ndarray):
                 isinstance(operand, EnumArray) and operand.dtype.kind != "b"
                 for operand in (*operands, *outputs)
             ) or any(
-                isinstance(target, EnumArray) and target._has_non_boolean_storage()
-                for target in targets
+                _writes_category_storage(target, (*inputs, where)) for target in targets
             ):
                 self._forbidden_operation(None)
 
-        # The views use ndarray's ufunc dispatch and preserve its subclass
-        # wrapping rules, including when a MaskedArray takes precedence.
+        # Views keep NumPy's wrapping rules while letting other operands'
+        # __array_ufunc__ implementations delegate back to ndarray.
         arguments = tuple(
-            _EnumArrayUfuncView.from_enum_array(value)
-            if isinstance(value, EnumArray)
-            else value
+            value.view(_EnumArrayUfuncView) if isinstance(value, EnumArray) else value
             for value in inputs
         )
         if outputs:
             kwargs["out"] = tuple(
-                out.view(numpy.ndarray) if isinstance(out, EnumArray) else out
+                out.view(_EnumArrayUfuncView) if isinstance(out, EnumArray) else out
                 for out in outputs
             )
-        where = kwargs.get("where")
         if isinstance(where, EnumArray):
             kwargs["where"] = where.view(numpy.ndarray)
 
-        result = super().__array_ufunc__(
-            ufunc, typing.cast("_UfuncMethod", method), *arguments, **kwargs
-        )
-        if result is NotImplemented or not outputs:
+        result = getattr(ufunc, method)(*arguments, **kwargs)
+        if not outputs:
             return result
 
         results = (result,) if ufunc.nout == 1 else result
@@ -152,30 +182,27 @@ class EnumArray(numpy.ndarray):
         )
         return results[0] if ufunc.nout == 1 else results
 
-    def _has_non_boolean_storage(self) -> bool:
-        # A dtype view of category codes can expose their bytes as booleans.
-        array: object = self
-        while isinstance(array, numpy.ndarray):
-            if array.dtype.kind != "b":
-                return True
-            array = array.base
-        return False
-
     def __neg__(self) -> NoReturn:
         """Reject unary negation."""
         self._forbidden_operation(None)
 
-    def __sub__(self, other: object, /) -> NoReturn:
-        """Reject subtraction."""
-        self._forbidden_operation(other)
+    def __sub__(self, other: object, /) -> numpy.ndarray:
+        """Reject subtraction on category codes."""
+        if self.dtype.kind != "b":
+            self._forbidden_operation(other)
+        return super().__sub__(other)
 
-    def __rsub__(self, other: object, /) -> NoReturn:
-        """Reject reflected subtraction."""
-        self._forbidden_operation(other)
+    def __rsub__(self, other: object, /) -> numpy.ndarray:
+        """Reject reflected subtraction on category codes."""
+        if self.dtype.kind != "b":
+            self._forbidden_operation(other)
+        return super().__rsub__(other)
 
-    def __isub__(self, other: object, /) -> NoReturn:
-        """Reject in-place subtraction."""
-        self._forbidden_operation(other)
+    def __isub__(self, other: object, /) -> typing.Self:
+        """Reject in-place subtraction on category codes."""
+        if self.dtype.kind != "b":
+            self._forbidden_operation(other)
+        return typing.cast("typing.Self", super().__isub__(other))
 
     __add__ = _forbidden_operation
     __mul__ = _forbidden_operation
@@ -233,12 +260,12 @@ class _EnumArrayUfuncView(numpy.ndarray):
 
     original: EnumArray
 
-    @classmethod
-    def from_enum_array(cls, array: EnumArray) -> _EnumArrayUfuncView:
-        """Share the operand's storage and keep its result template."""
-        view = array.view(cls)
-        view.original = array
-        return view
+    def __array_finalize__(self, obj: object) -> None:
+        """Keep the original operand through NumPy's intermediate views."""
+        if isinstance(obj, EnumArray):
+            self.original = obj
+        elif isinstance(obj, _EnumArrayUfuncView):
+            self.original = obj.original
 
     @property
     def __array_priority__(self) -> float:
@@ -252,4 +279,17 @@ class _EnumArrayUfuncView(numpy.ndarray):
         return_scalar: object = None,
     ) -> numpy.ndarray:
         """Let the original operand wrap newly allocated ufunc results."""
+        if context is not None:
+            ufunc, arguments, index = context
+            context = (
+                ufunc,
+                tuple(
+                    arg.original if isinstance(arg, _EnumArrayUfuncView) else arg
+                    for arg in arguments
+                ),
+                index,
+            )
+        if return_scalar is None:
+            # NumPy retries legacy hooks with two arguments after a TypeError.
+            return self.original.__array_wrap__(array, context)
         return self.original.__array_wrap__(array, context, bool(return_scalar))

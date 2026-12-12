@@ -1,6 +1,7 @@
 """Test the is_in function from commons.formulas."""
 
 import numpy as np
+import pytest
 
 from policyengine_core.commons.formulas import is_in
 
@@ -44,12 +45,13 @@ class TestIsInFunction:
         assert is_in(value, 1, 2, 3) == False
         assert is_in(value, [1, 2, 3, 4, 5]) == True
 
-    def test_is_in_empty_targets(self):
-        """Test is_in with empty targets."""
-        values = np.array([1, 2, 3])
-        result = is_in(values, [])
-        expected = np.array([False, False, False])
-        np.testing.assert_array_equal(result, expected)
+    @pytest.mark.parametrize("targets", [(), ([],)], ids=["omitted", "empty_list"])
+    def test_is_in_empty_targets(self, targets):
+        """Empty targets produce a boolean mask with the input shape."""
+        values = np.array([1, 2])
+        result = is_in(values, *targets)
+        np.testing.assert_array_equal(result, [False, False], strict=True)
+        assert values[result].shape == (0,)
 
     def test_is_in_empty_values(self):
         """Test is_in with empty values array."""

@@ -157,7 +157,6 @@ policyengine_core/simulations/simulation.py: EM102
 policyengine_core/simulations/simulation.py: EM102
 policyengine_core/simulations/simulation.py: EM102
 policyengine_core/simulations/simulation.py: EM102
-policyengine_core/simulations/simulation.py: EM102
 policyengine_core/simulations/simulation.py: EM103
 policyengine_core/simulations/simulation_builder.py: EM102
 policyengine_core/simulations/simulation_builder.py: EM102

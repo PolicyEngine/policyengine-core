@@ -40,7 +40,6 @@ policyengine_core/simulations/simulation.py: C901
 policyengine_core/simulations/simulation.py: C901
 policyengine_core/simulations/simulation.py: C901
 policyengine_core/simulations/simulation_builder.py: C901
-policyengine_core/simulations/simulation_builder.py: C901
 policyengine_core/tools/_version_comparison/recorder.py: C901
 policyengine_core/tools/_version_comparison/recorder.py: C901
 policyengine_core/tools/_version_comparison/report.py: C901

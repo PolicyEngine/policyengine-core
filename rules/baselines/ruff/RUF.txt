@@ -82,7 +82,6 @@ policyengine_core/simulations/simulation.py: RUF013
 policyengine_core/simulations/simulation.py: RUF013
 policyengine_core/simulations/simulation.py: RUF013
 policyengine_core/simulations/simulation.py: RUF013
-policyengine_core/simulations/simulation.py: RUF013
 policyengine_core/simulations/simulation.py: RUF015
 policyengine_core/simulations/simulation_builder.py: RUF005
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: RUF013

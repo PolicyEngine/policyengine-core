@@ -238,6 +238,10 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             variable_name, period, options
         )
 
+    def get_existing_holder(self, variable_name: str) -> Holder | None:
+        """Return the existing holder without creating or rebinding it."""
+        return self._holders.get(variable_name)
+
     def get_holder(self, variable_name: str) -> Holder:
         self.entity.check_variable_defined_for_entity(variable_name)
         variable = self.entity.get_variable(variable_name)

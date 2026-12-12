@@ -14,13 +14,17 @@ from policyengine_core.data_storage._memory_usage import (
     _ByteCounter,
     _fast_cache_arrays,
 )
+from policyengine_core.data_storage.joint_input import _JointInput
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders.helpers import _drop_calculated_over_own_periods
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
 
@@ -167,16 +171,17 @@ class Holder:
         self._delete_arrays(period, branch_name)
 
     def _delete_arrays(
-        self, period: Period = None, branch_name: str = "default"
+        self,
+        period: Period = None,
+        branch_name: str = "default",
+        *,
+        derived_only: bool = False,
     ) -> None:
-        """:meth:`delete_arrays`, for a read-only simulation too.
-
-        Core calls this when the deletion is part of a calculation: after a
-        spiral, it deletes the values calculated from the default the spiral
-        returned (``Simulation.purge_cache_of_invalid_values``).
-        """
+        """:meth:`delete_arrays`, for a read-only simulation too."""
         simulation = getattr(self, "simulation", None)
-        user_input_keys = getattr(simulation, "_user_input_keys", None)
+        user_input_keys = (
+            None if derived_only else getattr(simulation, "_user_input_keys", None)
+        )
         stored_before = self._stored_keys() if user_input_keys else None
 
         if self.simulation is not None:
@@ -185,13 +190,18 @@ class Holder:
             _note_input_change(
                 self.simulation, "delete", self.variable.name, period, branch_name
             )
-        self._memory_storage.delete(period, branch_name)
+        options = {"derived_only": True} if derived_only else {}
+        self._memory_storage.delete(period, branch_name, **options)
         if self._disk_storage:
-            self._disk_storage.delete(period, branch_name)
+            self._disk_storage.delete(period, branch_name, **options)
         self._evict_fast_cache(period, branch_name, contained=True)
 
         if user_input_keys:
             self._forget_deleted_inputs(user_input_keys, stored_before)
+
+    def delete_spiral_results(self, period: Period, branch_name: str) -> None:
+        """Drop calculated values that can depend on a spiral's default."""
+        self._delete_arrays(period, branch_name, derived_only=True)
 
     def _stored_keys(self) -> tuple[set, set]:
         """The keys memory and disk storage hold values under."""
@@ -345,6 +355,16 @@ class Holder:
                 return True
         return False
 
+    def has_stored_input(self, period: Period, branch_name: str = "default") -> bool:
+        """Check for an input in this exact branch without loading the value."""
+        period = self._storage_period(period)
+        keys = getattr(self.simulation, "_user_input_keys", None)
+        if keys is None:
+            return self._stores(period, branch_name)
+        return (self.variable.name, branch_name, period) in keys and (
+            self._stores_user_input(period, branch_name)
+        )
+
     def _storage_period(self, period: Period) -> Period:
         """The period storage keys a value for ``period`` under.
 
@@ -462,6 +482,21 @@ class Holder:
             return False
         try:
             stored = self._get_array_from_storage(period, stored_on)
+            stored_partial = numpy.ma.isMaskedArray(stored) and isinstance(
+                stored, _JointInput
+            )
+            given_partial = numpy.ma.isMaskedArray(array) and isinstance(
+                array, _JointInput
+            )
+            if stored_partial or given_partial:
+                # A change in which rows were supplied changes the result even
+                # if defaults happen to equal the supplied values.
+                if not isinstance(stored, _JointInput) or not isinstance(
+                    array, _JointInput
+                ):
+                    return False
+                if not numpy.array_equal(stored.mask, array.mask):
+                    return False
             given = numpy.asarray(array)
             return bool(
                 numpy.array_equal(stored, given)
@@ -660,7 +695,13 @@ class Holder:
         )
 
     def set_input(
-        self, period: Period, array: ArrayLike, branch_name: str = "default"
+        self,
+        period: Period,
+        array: ArrayLike,
+        branch_name: str = "default",
+        *,
+        _written_periods: list[Period] | None = None,
+        _batch_calculations_started: int | None = None,
     ) -> None:
         """Set a variable's value (``array``) for a given period (``period``)
 
@@ -707,26 +748,21 @@ class Holder:
             return warnings.warn(warning_message, Warning)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
-        self._raise_if_input_contains_nan(numpy.asarray(array))
+        self._raise_if_input_contains_nan(numpy.asanyarray(array))
         simulation = getattr(self, "simulation", None)
         if simulation is not None:
-            # On a branch, drop what may have been calculated from the value
-            # this input replaces (see ``Simulation.set_input``), unless it
-            # replaces the same input. Either way the branch stops reading
-            # macro-cache files, which are keyed by branch name and period,
-            # not by inputs: a file for its name (written by this branch, or
-            # by another simulation's branch of the same name) may hold values
-            # calculated without this input, even before the branch read any.
-            if getattr(simulation, "parent_branch", None) is None:
-                simulation._drop_values_that_may_depend_on(self.variable.name, period)
-            else:
+            # Branches invalidate dependants when the input changes and stop
+            # reading macro-cache files, which are keyed by branch and period.
+            is_branch = getattr(simulation, "parent_branch", None) is not None
+            if is_branch:
                 simulation.macro_cache_read = False
-                if not self._input_unchanged(period, array, branch_name):
-                    simulation._drop_values_that_may_depend_on(
-                        self.variable.name, period
-                    )
-            # A calculation running meanwhile looks for inputs set for its own
-            # period (``Simulation._cache_result``).
+            if not is_branch or (
+                getattr(simulation, "_calculations_started", 0)
+                != _batch_calculations_started
+                and not self._input_unchanged(period, array, branch_name)
+            ):
+                simulation._drop_values_that_may_depend_on(self.variable.name, period)
+            # A calculation running meanwhile looks for inputs set for its period.
             simulation._inputs_set += 1
             if not hasattr(simulation, "_user_input_keys"):
                 simulation._user_input_keys = set()
@@ -754,20 +790,86 @@ class Holder:
                         )
             self._set(period, array, branch_name, validate_nan=True)
             if self.variable.definition_period != periods.ETERNITY:
-                # Imported here because the helpers module imports this one.
                 from policyengine_core.holders.helpers import (
                     _drop_calculated_over_own_period,
                 )
 
-                _drop_calculated_over_own_period(self, period, branch_name)
+                _drop_calculated_over_own_period(
+                    self, period, branch_name, _written_periods
+                )
         finally:
             if simulation is not None:
                 simulation._user_input_contexts.pop()
 
+    _original_set_input = set_input
+
+    def set_prepared_inputs(
+        self, inputs: "Mapping[Period, ArrayLike]", branch_name: str = "default"
+    ) -> None:
+        """Publish prepared inputs and invalidate overlapping calculations once.
+
+        The builder supplies inputs it has already typed and checked for a
+        joint allocation. A replacement of ``set_input`` still receives the
+        same elementary calls in order, including their individual cleanup.
+        """
+        setter = self.set_input
+        if getattr(setter, "__func__", None) is not Holder._original_set_input:
+            for period, array in inputs.items():
+                if branch_name == "default":
+                    setter(period, array)
+                else:
+                    setter(period, array, branch_name)
+            return
+        started = self._invalidate_prepared_branch_inputs(inputs, branch_name)
+        written = []
+        try:
+            for period, array in inputs.items():
+                setter(
+                    period,
+                    array,
+                    branch_name,
+                    _written_periods=written,
+                    _batch_calculations_started=started,
+                )
+        finally:
+            if written:
+                _drop_calculated_over_own_periods(self, written, branch_name)
+
+    def _invalidate_prepared_branch_inputs(
+        self, inputs: "Mapping[Period, ArrayLike]", branch_name: str
+    ) -> int | None:
+        """Invalidate dependencies once before publishing elementary inputs."""
+        simulation = self.simulation
+        unit = self.variable.definition_period
+        if (
+            not inputs
+            or getattr(simulation, "parent_branch", None) is None
+            or self.variable.is_neutralized
+            or unit not in (periods.MONTH, periods.YEAR)
+            or any(period.unit != unit or period.size != 1 for period in inputs)
+        ):
+            return None
+        refuse_on_read_only(simulation, "set_input")
+        started = getattr(simulation, "_calculations_started", 0)
+        changed = [
+            period
+            for period, array in inputs.items()
+            if not self._input_unchanged(period, array, branch_name)
+        ]
+        simulation.macro_cache_read = False
+        if changed:
+            simulation._drop_values_that_may_depend_on(self.variable.name, changed)
+        # If a formula ran during publication, subsequent stores go through
+        # regular invalidation so its newly cached values can also be dropped.
+        return started
+
     def _raise_if_input_contains_nan(self, value: ArrayLike) -> None:
         if self.variable.value_type not in (float, int):
             return
-        value = numpy.asarray(value)
+        if numpy.ma.isMaskedArray(value) and isinstance(value, _JointInput):
+            value = value.compressed()
+        else:
+            value = numpy.asarray(value)
         try:
             if value.dtype.kind in ("O", "S", "U"):
                 value = value.astype(float)
@@ -960,6 +1062,10 @@ class Holder:
             return
 
         self._set(period, value, branch_name, is_input=False, derived=derived)
+
+    def record_unstored_result(self, period: Period) -> None:
+        """Record when a result was calculated without storing its array."""
+        self._record_store(period, next_sequence_number())
 
     def _record_store(self, period: Period, sequence_number: int) -> None:
         simulation = getattr(self, "simulation", None)

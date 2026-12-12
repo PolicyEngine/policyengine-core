@@ -1112,6 +1112,8 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
             "reads_multi_year", reads_multi_year, definition_period=periods.YEAR
         ),
         _person_variable("on_branch", on_branch),
+        _person_variable("eligible", value_type=bool),
+        _person_variable("gated_salary", reads_multi_year, defined_for="eligible"),
     )
     situation = {
         "persons": {
@@ -1121,8 +1123,17 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
         "households": {"h": {"parents": ["a", "b"]}},
     }
     simulation = _simulation(system, situation)
+    annual_read = periods.period(YEAR)
+    gated_month = periods.period(JANUARY)
+    assert annual_read is not None
+    assert gated_month is not None
     with _recording(simulation) as recorder:
-        simulation.calculate("reads_multi_year", YEAR)
+        np.testing.assert_array_equal(
+            simulation.calculate("reads_multi_year", annual_read), [3600, 600]
+        )
+        np.testing.assert_array_equal(
+            simulation.calculate("gated_salary", gated_month), [0, 0]
+        )
         simulation.calculate("income_tax", JANUARY)
         simulation.calculate("on_branch", JANUARY)
 

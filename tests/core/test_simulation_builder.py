@@ -16,8 +16,8 @@ from policyengine_core.country_template import (
 )
 from policyengine_core.data import Dataset
 from policyengine_core.enums import Enum
-from policyengine_core.errors import SituationParsingError
-from policyengine_core.populations import Population
+from policyengine_core.errors import SituationParsingError, VariableNotFoundError
+from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.tools import test_runner
@@ -317,6 +317,11 @@ def test_numeric_ids(persons):
     assert simulation_builder.get_ids("persons") == ["1", "2"]
 
 
+def test_builder_reads_unbuffered_period():
+    builder = SimulationBuilder()
+    assert builder.get_input("unregistered_test_variable", "2022-01") is None
+
+
 def test_add_person_entity_with_values(persons):
     persons_json = {"Alicia": {"salary": {"2018-11": 3000}}, "Javier": {}}
     simulation_builder = SimulationBuilder()
@@ -526,6 +531,33 @@ def test_canonicalize_period_keys(persons):
     population = Population(persons)
     simulation_builder.finalize_variables_init(population)
     tools.assert_near(population.get_holder("salary").get_array("2018-12"), [100])
+
+
+def test_finalize_group_with_one_argument_variable_lookup(persons, households):
+    builder = SimulationBuilder()
+    builder.add_group_entity(
+        persons.plural,
+        ["A"],
+        households,
+        {"H": {"parents": ["A"], "sample_input": {"ETERNITY": 30}}},
+    )
+    population = GroupPopulation(households, Population(persons))
+    builder.finalize_variables_init(population)
+
+    eternity = periods.period("ETERNITY")
+    assert eternity is not None
+    np.testing.assert_array_equal(
+        population.get_holder("sample_input").get_array(eternity), [30]
+    )
+
+
+def test_finalize_unknown_buffered_variable_raises(tax_benefit_system):
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.input_buffer["missing_test_variable"] = {"2022": np.array([1])}
+
+    with pytest.raises(VariableNotFoundError, match="missing_test_variable"):
+        builder.finalize_variables_init(simulation.persons)
 
 
 def test_finalize_households(tax_benefit_system):

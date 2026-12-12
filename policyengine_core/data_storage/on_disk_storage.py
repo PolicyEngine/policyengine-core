@@ -9,6 +9,7 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage.joint_input import _JointInput
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.storage_directory import (
     directory_containing,
@@ -28,6 +29,9 @@ from policyengine_core.periods import Period
 # ``restore`` reads only the files directly in the directory, so it never
 # reads these.
 REPLACEMENTS_DIR = "replaced"
+
+_JOINT_VALUE = "__policyengine_joint_input_value__"
+_JOINT_MASK = "__policyengine_joint_input_mask__"
 
 # The storage that removes each storage directory when collected (the last
 # one made without ``preserve_storage_dir`` or set to remove it), by
@@ -310,9 +314,12 @@ class OnDiskStorage:
 
     def _decode_file(self, file: str) -> ArrayLike:
         enum = self._enums.get(file)
+        array = numpy.load(file)
         if enum is not None:
-            return EnumArray(numpy.load(file), enum)
-        return numpy.load(file)
+            return EnumArray(array, enum)
+        if array.dtype.names == (_JOINT_VALUE, _JOINT_MASK):
+            return _JointInput(array[_JOINT_VALUE], mask=array[_JOINT_MASK])
+        return array
 
     def get(self, period: Period, branch_name: str = "default") -> ArrayLike:
         if self.is_eternal:
@@ -377,6 +384,13 @@ class OnDiskStorage:
             value = value.view(numpy.ndarray)
         else:
             self._enums.pop(path, None)
+        if isinstance(value, _JointInput):
+            packed = numpy.empty(
+                value.shape, dtype=[(_JOINT_VALUE, value.dtype), (_JOINT_MASK, bool)]
+            )
+            packed[_JOINT_VALUE] = value.data
+            packed[_JOINT_MASK] = value.mask
+            value = packed
         numpy.save(path, value)
         self._files[filename] = path
         self._own_paths[filename] = path
@@ -479,7 +493,14 @@ class OnDiskStorage:
         os.close(descriptor)
         return path
 
-    def delete(self, period: Period = None, branch_name: str = "default") -> None:
+    def delete(
+        self,
+        period: Period = None,
+        branch_name: str = "default",
+        *,
+        derived_only: bool = False,
+    ) -> None:
+        """Delete contained values for a branch, optionally keeping inputs."""
         if period is None:
             # Only wipe files belonging to the requested branch (previously
             # this wiped every branch regardless of ``branch_name`` — same
@@ -490,6 +511,7 @@ class OnDiskStorage:
                 period_item: value
                 for period_item, value in self._files.items()
                 if _split_key(period_item)[0] != branch_name
+                or (derived_only and period_item not in self._derived)
             }
             self._forget_dropped_keys()
             return
@@ -507,6 +529,7 @@ class OnDiskStorage:
                 period_item: value
                 for period_item, value in self._files.items()
                 if not _is_within(period_item, branch_name, period)
+                or (derived_only and period_item not in self._derived)
             }
             self._forget_dropped_keys()
 

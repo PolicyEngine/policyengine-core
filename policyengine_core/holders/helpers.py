@@ -435,7 +435,7 @@ def _divide_float32_input(
         for index, period in enumerate(known_inputs)
         if period in allocated_periods
     ]
-    masked = numpy.ma.isMaskedArray(array)
+    masked = isinstance(result, numpy.ma.MaskedArray)
     mask = (
         _float32_input_mask(array, known_inputs)
         if masked

@@ -826,7 +826,7 @@ class Holder:
                 f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
             )
 
-    def _to_array(self, value: Any, validate_nan: bool = False) -> ArrayLike:
+    def _to_array(self, value: Any, validate_nan: bool = False) -> numpy.ndarray:
         if not isinstance(value, numpy.ndarray):
             value = numpy.asarray(value)
         if value.ndim == 0:

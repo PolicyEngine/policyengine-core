@@ -305,7 +305,10 @@ class Reference:
             if value is None
         ]
         totals = tuple(
-            sum(Fraction(float(value[index])) for value in known if value is not None)
+            sum(
+                (Fraction(float(value[index])) for value in known if value is not None),
+                Fraction(),
+            )
             for index in range(len(array))
         )
         request = tuple(Fraction(float(value)) for value in array)

@@ -348,6 +348,24 @@ def test_from_dict_range_is_bounded(tax_benefit_system):
     assert _income_tax_rate(reform, 2028) == pytest.approx(0.15)  # restored
 
 
+@pytest.mark.parametrize(
+    ("stop", "value_at_maximum_date"),
+    [("9999-12-31", 0.5), ("9999-12-30", 0.15)],
+)
+def test_from_dict_range_at_maximum_date(
+    tax_benefit_system, stop, value_at_maximum_date
+):
+    reform = Reform.from_dict({"taxes.income_tax_rate": {f"2026-01-01.{stop}": 0.5}})(
+        tax_benefit_system
+    )
+    rate = reform.parameters.taxes.income_tax_rate
+
+    assert rate("2025-12-31") == pytest.approx(0.15)
+    assert rate("2026-01-01") == pytest.approx(0.5)
+    assert rate(stop) == pytest.approx(0.5)
+    assert rate("9999-12-31") == pytest.approx(value_at_maximum_date)
+
+
 def test_from_dict_compound_period_is_bounded(tax_benefit_system):
     # Compound "year:2026:3" stays bounded to 3 years; baseline restored after.
     reform = Reform.from_dict({"taxes.income_tax_rate": {"year:2026:3": 0.5}})(

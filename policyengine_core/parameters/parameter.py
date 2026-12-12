@@ -166,7 +166,10 @@ class Parameter(AtInstantLike):
         if start is None:
             start = "0000-01-01"
         start_str = str(start)
-        stop_str = str(stop.offset(1, "day")) if stop else None
+        # The last representable date has no following day to restore the value.
+        stop_str = (
+            str(stop.offset(1, "day")) if stop and stop != (9999, 12, 31) else None
+        )
 
         old_values = self.values_list
         new_values = []

@@ -317,6 +317,11 @@ def test_numeric_ids(persons):
     assert simulation_builder.get_ids("persons") == ["1", "2"]
 
 
+def test_builder_reads_unbuffered_period():
+    builder = SimulationBuilder()
+    assert builder.get_input("unregistered_test_variable", "2022-01") is None
+
+
 def test_add_person_entity_with_values(persons):
     persons_json = {"Alicia": {"salary": {"2018-11": 3000}}, "Javier": {}}
     simulation_builder = SimulationBuilder()

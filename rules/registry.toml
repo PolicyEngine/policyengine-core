@@ -986,7 +986,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/RUF.txt"
-count = 187
+count = 186
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Ruff-specific rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1361,7 +1361,7 @@ job = "pyright"
 invocation = "python -m scripts.rules pyright"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 8487
+count = 8434
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698

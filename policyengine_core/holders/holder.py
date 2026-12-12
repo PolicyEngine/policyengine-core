@@ -701,6 +701,7 @@ class Holder:
         branch_name: str = "default",
         *,
         _written_periods: list[Period] | None = None,
+        _batch_calculations_started: int | None = None,
     ) -> None:
         """Set a variable's value (``array``) for a given period (``period``)
 
@@ -752,14 +753,15 @@ class Holder:
         if simulation is not None:
             # Branches invalidate dependants when the input changes and stop
             # reading macro-cache files, which are keyed by branch and period.
-            if getattr(simulation, "parent_branch", None) is None:
-                simulation._drop_values_that_may_depend_on(self.variable.name, period)
-            else:
+            is_branch = getattr(simulation, "parent_branch", None) is not None
+            if is_branch:
                 simulation.macro_cache_read = False
-                if not self._input_unchanged(period, array, branch_name):
-                    simulation._drop_values_that_may_depend_on(
-                        self.variable.name, period
-                    )
+            if not is_branch or (
+                getattr(simulation, "_calculations_started", 0)
+                != _batch_calculations_started
+                and not self._input_unchanged(period, array, branch_name)
+            ):
+                simulation._drop_values_that_may_depend_on(self.variable.name, period)
             # A calculation running meanwhile looks for inputs set for its period.
             simulation._inputs_set += 1
             if not hasattr(simulation, "_user_input_keys"):
@@ -818,13 +820,48 @@ class Holder:
                 else:
                     setter(period, array, branch_name)
             return
+        started = self._invalidate_prepared_branch_inputs(inputs, branch_name)
         written = []
         try:
             for period, array in inputs.items():
-                setter(period, array, branch_name, _written_periods=written)
+                setter(
+                    period,
+                    array,
+                    branch_name,
+                    _written_periods=written,
+                    _batch_calculations_started=started,
+                )
         finally:
             if written:
                 _drop_calculated_over_own_periods(self, written, branch_name)
+
+    def _invalidate_prepared_branch_inputs(
+        self, inputs: "Mapping[Period, ArrayLike]", branch_name: str
+    ) -> int | None:
+        """Invalidate dependencies once before publishing elementary inputs."""
+        simulation = self.simulation
+        unit = self.variable.definition_period
+        if (
+            not inputs
+            or getattr(simulation, "parent_branch", None) is None
+            or self.variable.is_neutralized
+            or unit not in (periods.MONTH, periods.YEAR)
+            or any(period.unit != unit or period.size != 1 for period in inputs)
+        ):
+            return None
+        refuse_on_read_only(simulation, "set_input")
+        started = getattr(simulation, "_calculations_started", 0)
+        changed = [
+            period
+            for period, array in inputs.items()
+            if not self._input_unchanged(period, array, branch_name)
+        ]
+        simulation.macro_cache_read = False
+        if changed:
+            simulation._drop_values_that_may_depend_on(self.variable.name, changed)
+        # If a formula ran during publication, subsequent stores go through
+        # regular invalidation so its newly cached values can also be dropped.
+        return started
 
     def _raise_if_input_contains_nan(self, value: ArrayLike) -> None:
         if self.variable.value_type not in (float, int):

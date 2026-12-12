@@ -44,6 +44,74 @@ def test_joint_publication_scans_holder_keys_once(tax_benefit_system, monkeypatc
     np.testing.assert_array_equal(simulation.calculate("rent", february), [1])
 
 
+@pytest.mark.parametrize("warm", [False, True])
+def test_prepared_branch_publication_bounds_history_work(tax_benefit_system, warm):
+    situation = {
+        "persons": {"A": {}},
+        "households": {"A": {"parents": ["A"]}},
+    }
+    parent = SimulationBuilder().build_from_dict(tax_benefit_system, situation)
+    warm_period = periods.period("2010-01")
+    span = periods.period("year:2000:1000")
+    assert warm_period is not None
+    assert span is not None
+    if warm:
+        parent.set_input("rent", warm_period, [4])
+        np.testing.assert_array_equal(
+            parent.calculate("housing_allowance", warm_period), [1]
+        )
+    branch = parent.get_branch("prepared_batch")
+    branch.macro_cache_read = True
+    history = branch._get_store_history()
+    scans = 0
+    visits = 0
+
+    class CountedPeriods(dict):
+        def items(self):
+            nonlocal scans, visits
+            scans += 1
+            visits += len(self)
+            # One cutoff scan and, after a drop, one prune of the original history.
+            if scans > 2:
+                pytest.fail("Prepared publication repeatedly scans branch history")
+            return super().items()
+
+    recorded_periods = history._first_stored
+    recorded_periods["rent"] = CountedPeriods(recorded_periods.get("rent", {}))
+    holder = branch.get_holder("rent")
+    amount = np.array([1], dtype=np.float32)
+    months = span.get_subperiods(periods.MONTH)
+    holder.set_prepared_inputs(dict.fromkeys(months, amount), branch.branch_name)
+
+    assert visits <= 2 * int(warm)
+    assert not branch.macro_cache_read
+    input_periods = holder.get_input_periods(branch.branch_name)
+    assert len(input_periods) == 12_000
+    assert len(holder.get_input_periods("default")) == int(warm)
+    total = sum(
+        np.asarray(holder.get_array(period, branch.branch_name)).item()
+        for period in input_periods
+    )
+    assert total == 12_000
+    assert branch.get_holder("housing_allowance").get_array(warm_period) is None
+
+    fresh = SimulationBuilder().build_from_dict(tax_benefit_system, situation)
+    fresh.set_input("rent", warm_period, [1])
+    np.testing.assert_array_equal(
+        branch.calculate("housing_allowance", warm_period),
+        fresh.calculate("housing_allowance", warm_period),
+    )
+    if warm:
+        np.testing.assert_array_equal(
+            parent.get_holder("rent").get_array(warm_period), [4]
+        )
+        np.testing.assert_array_equal(
+            parent.get_holder("housing_allowance").get_array(warm_period), [1]
+        )
+    else:
+        assert parent.get_holder("rent").get_input_periods() == []
+
+
 def test_joint_publication_keeps_class_level_holder_setter(
     tax_benefit_system, monkeypatch
 ):

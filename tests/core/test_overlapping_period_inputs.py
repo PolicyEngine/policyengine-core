@@ -3,8 +3,6 @@ from math import fsum
 
 import numpy as np
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 from policyengine_core import periods
 from policyengine_core.holders import (
@@ -391,6 +389,58 @@ def test_joint_allocation_preserves_integer_totals(integer_rent_system):
     assert stored_total(simulation, "IntegerRent", months, household=1) == 29
 
 
+@pytest.mark.parametrize(
+    ("annual_amount", "expected"),
+    [(29, [3] * 5 + [2] * 7), (-29, [-2] * 7 + [-3] * 5)],
+)
+def test_incremental_divide_preserves_partial_integer_totals(
+    integer_rent_system, annual_amount, expected
+):
+    simulation = build_households(
+        integer_rent_system,
+        {"A": [("2022-01", 1), ("2022", 29)], "B": []},
+        variable="IntegerRent",
+    )
+    year = as_period("2022")
+    months = year.get_subperiods(periods.MONTH)
+    original = [stored_amount(simulation, "IntegerRent", month) for month in months]
+
+    with pytest.raises(ValueError, match=r"Inconsistent input: variable IntegerRent"):
+        simulation.set_input("IntegerRent", year, [30, annual_amount])
+    holder = simulation.get_holder("IntegerRent")
+    for month, value in zip(months, original, strict=True):
+        stored = get_stored_input(holder, month, "default")
+        assert isinstance(stored, np.ma.MaskedArray)
+        np.testing.assert_array_equal(np.ma.getmaskarray(stored), [False, True])
+        assert stored_amount(simulation, "IntegerRent", month) == value
+
+    simulation.set_input("IntegerRent", year, [29, annual_amount])
+    for month, a, b in zip(months, original, expected, strict=True):
+        np.testing.assert_array_equal(holder.get_array(month), [a, b])
+    assert stored_total(simulation, "IntegerRent", months) == 29
+    assert stored_total(simulation, "IntegerRent", months, household=1) == annual_amount
+
+
+def test_incremental_partial_integer_remainder_must_fit_storage(integer_rent_system):
+    year = as_period("2022")
+    months = year.get_subperiods(periods.MONTH)
+    simulation = build_households(
+        integer_rent_system,
+        {
+            "A": [("2022-01", 1), ("2022", 29)],
+            "B": list(zip(months[:-1], [-1] + [0] * 10, strict=True)),
+        },
+        variable="IntegerRent",
+    )
+    holder = simulation.get_holder("IntegerRent")
+    before = holder.get_array(months[-1])
+    assert isinstance(before, np.ma.MaskedArray)
+    with pytest.raises(ValueError, match="cannot store the remaining amounts"):
+        simulation.set_input("IntegerRent", year, [29, np.iinfo(np.int32).max])
+    assert holder.get_array(months[-1]) is before
+    np.testing.assert_array_equal(np.ma.getmaskarray(before), [False, True])
+
+
 def test_crossing_integer_totals_respect_storage_bounds(integer_rent_system):
     limits = np.iinfo(np.int32)
     inputs = [("day:2022-01-01:59", 0), ("day:2022-02-01:89", limits.min)]
@@ -536,28 +586,34 @@ def test_single_rent_total_keeps_its_equal_shares(tax_benefit_system):
         assert calculated_values(simulation, "rent", month).item() == 1.5
 
 
-@given(
-    annual_amounts=st.tuples(*(st.integers(-300, 300),) * 3),
-    order=st.permutations((0, 1, 2)),
-)
-@settings(max_examples=25, deadline=None, database=None)
-def test_permuted_satisfiable_rent_totals_are_conserved(
-    tax_benefit_system, annual_amounts, order
-):
-    first, middle, last = annual_amounts
-    inputs = [
-        ("year:2022:2", first + middle),
-        ("year:2023:2", middle + last),
-        ("year:2022:3", first + middle + last),
-    ]
-    original = build_households(tax_benefit_system, {"A": inputs})
-    permuted = build_households(tax_benefit_system, {"A": [inputs[i] for i in order]})
+def test_permuted_satisfiable_rent_totals_are_conserved(tax_benefit_system):
+    hypothesis = pytest.importorskip("hypothesis")
+    st = hypothesis.strategies
 
-    for month in as_period("year:2022:3").get_subperiods(periods.MONTH):
-        np.testing.assert_array_equal(
-            calculated_values(original, "rent", month),
-            calculated_values(permuted, "rent", month),
+    @hypothesis.settings(max_examples=25, deadline=None, database=None)
+    @hypothesis.given(
+        annual_amounts=st.tuples(*(st.integers(-300, 300),) * 3),
+        order=st.permutations((0, 1, 2)),
+    )
+    def check(annual_amounts, order):
+        first, middle, last = annual_amounts
+        inputs = [
+            ("year:2022:2", first + middle),
+            ("year:2023:2", middle + last),
+            ("year:2022:3", first + middle + last),
+        ]
+        original = build_households(tax_benefit_system, {"A": inputs})
+        permuted = build_households(
+            tax_benefit_system, {"A": [inputs[i] for i in order]}
         )
-    for span, amount in inputs:
-        months = as_period(span).get_subperiods(periods.MONTH)
-        assert stored_total(original, "rent", months) == amount
+
+        for month in as_period("year:2022:3").get_subperiods(periods.MONTH):
+            np.testing.assert_array_equal(
+                calculated_values(original, "rent", month),
+                calculated_values(permuted, "rent", month),
+            )
+        for span, amount in inputs:
+            months = as_period(span).get_subperiods(periods.MONTH)
+            assert stored_total(original, "rent", months) == amount
+
+    check()

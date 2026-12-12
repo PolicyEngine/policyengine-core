@@ -21,6 +21,7 @@ from typing import (
     Tuple,
     Type,
     Union,
+    cast,
 )
 
 import numpy as np
@@ -55,6 +56,7 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders.helpers import _overlaps_any
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
@@ -1083,7 +1085,7 @@ class Simulation:
         tax_benefit_system: "TaxBenefitSystem" = None,
         populations: dict[str, Population] = None,
         situation: dict = None,
-        dataset: str | type[Dataset] = None,
+        dataset: str | type[Dataset] | Dataset | pd.DataFrame | None = None,
         reform: Reform = None,
         trace: bool = False,
         default_input_period: str = None,
@@ -2111,11 +2113,13 @@ class Simulation:
                             self.set_input(
                                 variable,
                                 time_period,
-                                data[variable][time_period],
+                                cast("ArrayLike", data[variable][time_period]),
                             )
                     else:
                         self.set_input(
-                            variable, self.dataset.time_period, data[variable]
+                            variable,
+                            self.dataset.time_period,
+                            cast("ArrayLike", data[variable]),
                         )
                 else:
                     unknown_columns.append(variable)
@@ -2142,13 +2146,12 @@ class Simulation:
                 # order, when every group had one person.)
                 # With no person rows there are no groups or first members;
                 # pass the empty column through without member extraction.
+                entity_level_data = cast("ArrayLike", data[variable])
                 if not population.entity.is_person and population.count > 0:
                     population: GroupPopulation
                     entity_level_data = population.value_from_first_person(
-                        data[variable]
+                        entity_level_data
                     )
-                else:
-                    entity_level_data = data[variable]
 
                 if variable in partial_input_columns and isinstance(
                     entity_level_data, np.ndarray
@@ -2162,7 +2165,9 @@ class Simulation:
                         if missing.all():
                             continue
                         data_values = np.where(
-                            missing, variable_meta.default_value, entity_level_data
+                            missing,
+                            np.asarray(variable_meta.default_value),
+                            entity_level_data,
                         )
                         entity_level_data = _JointInput(data_values, mask=missing)
 
@@ -2960,7 +2965,7 @@ class Simulation:
                     array = holder.default_array()
 
             if variable.defined_for is not None:
-                array = np.where(mask, array, variable.default_value)
+                array = np.where(mask, array, np.asarray(variable.default_value))
                 if variable.value_type == Enum:
                     array = np.array(
                         [
@@ -4007,19 +4012,27 @@ class Simulation:
             ancestor = getattr(ancestor, "parent_branch", None)
 
     def _drop_values_that_may_depend_on(
-        self, variable_name: str, period: Period
+        self, variable_name: str, period: Period | list[Period]
     ) -> int:
-        """On a branch, drop what may depend on ``variable_name`` at ``period``.
+        """On a branch, drop what may depend on ``variable_name`` at changed dates.
 
-        Called before an input for ``variable_name`` at ``period`` is stored;
-        see :meth:`set_input`. Returns the number of arrays dropped.
+        Called before an input or a batch of prepared inputs for ``variable_name``
+        is stored. Returns the number of arrays dropped.
         """
         if getattr(self, "parent_branch", None) is None:
             return 0
-        # (``Holder.set_input`` has already stopped macro-cache reads here.)
-        since = self._get_store_history().earliest_dependency(
-            variable_name, periods.period(period)
-        )
+        # The holder has already stopped macro-cache reads here.
+        history = self._get_store_history()
+        if isinstance(period, list):
+            if not period:
+                return 0
+            overlaps = _overlaps_any(period)
+            since = history.earliest_matching_dependency(
+                variable_name,
+                lambda stored: stored.unit == ETERNITY or overlaps(stored),
+            )
+        else:
+            since = history.earliest_dependency(variable_name, periods.period(period))
         if self.get_holder(variable_name)._has_unnumbered_values():
             # Written into storage directly, so neither numbered nor recorded:
             # anything may have been calculated from it.
@@ -5001,7 +5014,7 @@ class Simulation:
                     # Object dtype keeps the omission marker distinct from a
                     # supplied float NaN, even after rows are reordered.
                     df[column] = pd.Series(
-                        values.astype(object).filled(pd.NA), dtype=object
+                        np.ma.asarray(values, dtype=object).filled(pd.NA), dtype=object
                     )
                     df.attrs.setdefault(_DATAFRAME_PARTIAL_INPUT_COLUMNS, []).append(
                         column

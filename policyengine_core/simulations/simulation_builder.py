@@ -3,7 +3,7 @@ import operator
 import typing
 from collections.abc import Iterator
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import dpath.util
 import numpy as np

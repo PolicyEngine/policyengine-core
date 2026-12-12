@@ -252,12 +252,20 @@ class StoreHistory:
         ``None`` means no value the simulation holds can depend on the
         variable's value at ``period``.
         """
+        return self.earliest_matching_dependency(
+            variable_name, lambda stored_period: periods_overlap(stored_period, period)
+        )
+
+    def earliest_matching_dependency(
+        self, variable_name: str, overlaps: Callable[[Period], bool]
+    ) -> int | None:
+        """Find the invalidation cutoff for a known set of changed dates."""
         candidates = [
             sequence_number
             for stored_period, sequence_number in self._first_stored.get(
                 variable_name, {}
             ).items()
-            if periods_overlap(stored_period, period)
+            if overlaps(stored_period)
         ]
         derived = self._first_derived.get(variable_name)
         if derived is not None:

@@ -399,7 +399,11 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
         )
     else:
         divided = _divide_full_inputs(
-            holder.variable.name, period, array, remaining, vacant
+            holder.variable.name,
+            period,
+            array,
+            remaining.astype(array.dtype, copy=False),
+            vacant,
         )
     for bucket, value in divided:
         _store_input(holder, bucket, value, branch_name)
@@ -416,7 +420,10 @@ def _divide_balance(
     """Subtract stored rows and keep only the slots with vacancies."""
     incoming_partial = _is_partial_input(array)
     supplied = _supplied_rows(array)
-    remaining = numpy.ma.getdata(array).copy() if incoming_partial else array.copy()
+    data = numpy.ma.getdata(array) if incoming_partial else array
+    # The difference of int32 inputs can exceed int32 even when each share
+    # fits. The dense path casts back before applying its existing split.
+    remaining = data.astype(numpy.int64) if data.dtype == numpy.int32 else data.copy()
     vacant = {}
     after_instant = period.start.offset(period.size, period.unit)
     bucket = period.start.period(bucket_unit)
@@ -480,7 +487,22 @@ def _divide_partial_inputs(
     if numpy.any(supplied & (vacancies == 0) & (remaining != 0)):
         _raise_inconsistent_divide(variable_name, period, data, remaining)
 
-    share = remaining / numpy.maximum(vacancies, 1)
+    divisors = numpy.maximum(vacancies, 1)
+    extras = None
+    if numpy.issubdtype(data.dtype, numpy.integer):
+        share, extras = numpy.divmod(remaining, divisors)
+        bounds = numpy.iinfo(data.dtype)
+        if numpy.any(
+            supplied & ((share < bounds.min) | (share + (extras > 0) > bounds.max))
+        ):
+            message = (
+                f"Inconsistent input: variable {variable_name} cannot store "
+                f"the remaining amounts for {period} in {data.dtype}."
+            )
+            raise ValueError(message)
+    else:
+        share = remaining / divisors
+
     for sub_period, existing in vacant.items():
         known = _supplied_rows(existing)
         fill = numpy.logical_and(supplied, numpy.logical_not(known))
@@ -491,7 +513,14 @@ def _divide_partial_inputs(
             if existing is None
             else numpy.ma.getdata(existing).copy()
         )
-        numpy.copyto(value, share, where=fill, casting="unsafe")
+        if extras is None:
+            numpy.copyto(value, share, where=fill, casting="unsafe")
+        else:
+            # As in the joint allocator, the first vacant periods get the
+            # extra units, including when the quotient is negative.
+            extra = fill & (extras > 0)
+            numpy.copyto(value, share + extra, where=fill, casting="unsafe")
+            extras -= extra
         missing = numpy.logical_not(known | fill)
         yield sub_period, _JointInput(value, mask=missing) if missing.any() else value
 

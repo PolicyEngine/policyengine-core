@@ -1,6 +1,7 @@
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from policyengine_core import periods
@@ -166,6 +167,7 @@ def test_input_dataframe_round_trip_preserves_omitted_rows(tax_benefit_system):
     frame["person_household_role__ETERNITY"] = ["first_parent", "first_parent"]
     frame = frame.iloc[::-1].reset_index(drop=True)
     january_column = "rent__2022-01"
+    february_column = "rent__2022-02"
     assert frame[january_column].isna().tolist() == [True, False]
 
     rebuilt = Simulation(
@@ -178,6 +180,13 @@ def test_input_dataframe_round_trip_preserves_omitted_rows(tax_benefit_system):
     np.testing.assert_array_equal(
         rebuilt.calculate("rent", as_period("2022-01")), [10, 0]
     )
+    reexported = rebuilt.to_input_dataframe()
+    assert reexported[january_column].iloc[0] is pd.NA
+    assert reexported[january_column].iloc[1] == 10
+    assert reexported[february_column].iloc[0] is pd.NA
+    assert reexported[february_column].iloc[1] == 0
+    partial_columns = reexported.attrs["policyengine_partial_input_columns"]
+    assert {january_column, february_column}.issubset(partial_columns)
 
     frame.loc[1, january_column] = np.nan
     with pytest.raises(ValueError, match="input contains NaN values"):

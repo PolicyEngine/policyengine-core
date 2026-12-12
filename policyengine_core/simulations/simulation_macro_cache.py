@@ -1,10 +1,12 @@
 import importlib.metadata
 import shutil
 from pathlib import Path
+from typing import Any
 
 import h5py
 from numpy.typing import ArrayLike
 
+from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
@@ -23,6 +25,8 @@ class SimulationMacroCache:
     """
 
     def __init__(self, tax_benefit_system: TaxBenefitSystem):
+        self._tax_benefit_system: TaxBenefitSystem = tax_benefit_system
+        self._variable_name: str | None = None
         self.core_version = importlib.metadata.version("policyengine-core")
         self.country_package_metadata = tax_benefit_system.get_package_metadata()
         self.country_version = self.country_package_metadata["version"]
@@ -40,6 +44,7 @@ class SimulationMacroCache:
         storage_folder = Path(parent_path) / f"{dataset_name}_variable_cache"
         self.cache_folder_path = storage_folder
         storage_folder.mkdir(exist_ok=True)
+        self._variable_name = variable_name
         self.cache_file_path = (
             storage_folder / f"{variable_name}_{period}_{branch_name}.h5"
         )
@@ -75,7 +80,14 @@ class SimulationMacroCache:
                 f.close()
                 self.clear_cache(self.cache_folder_path)
                 return None
-            return f["values"][()]
+            values: Any = f["values"][()]
+
+        if self._variable_name is None or cache_file_path != self.cache_file_path:
+            return values
+        variable = self._tax_benefit_system.get_variable(self._variable_name)
+        if variable is not None and variable.value_type is Enum:
+            return EnumArray(values, variable.possible_values)
+        return values
 
     def clear_cache(self, cache_folder_path: Path):
         shutil.rmtree(cache_folder_path)

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import enum
+import inspect
 import logging
+import os
 from functools import cache, lru_cache
-from typing import Tuple, Union
+from typing import ClassVar, Tuple, Union
 
 import numpy as np
 
@@ -17,6 +19,30 @@ class Enum(enum.Enum):
     """Enum based on `enum34 <https://pypi.python.org/pypi/enum34/>`_, whose items
     have an index.
     """
+
+    __enum_definition_site__: ClassVar[tuple[str, int, str]]
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        """Record the declaration while the defining module is executing."""
+        super().__init_subclass__(**kwargs)
+        if "<locals>" in cls.__qualname__:
+            return
+
+        # Use the executing module's globals. A second load may replace its
+        # sys.modules entry, and a symlink may later point to another file.
+        frame = inspect.currentframe()
+        while frame is not None:
+            frame = frame.f_back
+            if frame is None or frame.f_globals.get("__name__") != cls.__module__:
+                continue
+            source = frame.f_globals.get("__file__")
+            if isinstance(source, str) and source:
+                cls.__enum_definition_site__ = (
+                    os.path.normcase(os.path.realpath(source)),
+                    frame.f_lineno,
+                    cls.__qualname__,
+                )
+            return
 
     def __init__(self, name: str) -> None:
         """Initialize an Enum item with a name and an index.

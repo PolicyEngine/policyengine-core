@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import operator
 import typing
+from enum import Enum as PythonEnum
 from typing import Any, NoReturn, Optional, Tuple, Type
 
 import numpy
@@ -42,6 +43,45 @@ def _restore_enum_array(
     return restored
 
 
+def _same_enum_value(first: PythonEnum, second: PythonEnum) -> bool:
+    first_value, second_value = first.value, second.value
+    if type(first_value) is not type(second_value):
+        return False
+    # A plain object carries only identity, which is fresh on each execution
+    # of the declaration. Its alias relationships are checked separately.
+    if first_value is second_value or type(first_value) is object:
+        return True
+    try:
+        equal = first_value == second_value
+    except (TypeError, ValueError):
+        return False
+    return isinstance(equal, (bool, numpy.bool_)) and bool(equal)
+
+
+def _same_enum_definition(first: type[PythonEnum], second: type[PythonEnum]) -> bool:
+    site = vars(first).get("__enum_definition_site__")
+    if site is None or site != vars(second).get("__enum_definition_site__"):
+        return False
+    if tuple(map(id, first.__bases__)) != tuple(map(id, second.__bases__)):
+        return False
+
+    first_members, second_members = first.__members__, second.__members__
+    if first_members.keys() != second_members.keys():
+        return False
+
+    # Compare alias groups by member identity within each definition. Either
+    # load may choose a different canonical spelling for the same group.
+    for name, first_member in first_members.items():
+        second_member = second_members[name]
+        if (
+            first_members[second_member.name] is not first_member
+            or second_members[first_member.name] is not second_member
+            or not _same_enum_value(first_member, second_member)
+        ):
+            return False
+    return True
+
+
 class EnumArray(numpy.ndarray):
     """Numpy array subclass representing an array of enum items.
 
@@ -77,17 +117,20 @@ class EnumArray(numpy.ndarray):
         name = None if enum is None else (enum.__module__, enum.__qualname__)
         return _restore_enum_array, (self.view(numpy.ndarray), name, type(self))
 
-    def __eq__(self, other: object) -> bool:
-        # When comparing to an item of self.possible_values, use the item index
-        # to speed up the comparison.
-        if other.__class__.__name__ is self.possible_values.__name__:
-            # Use view(ndarray) so that the result is a classic ndarray, not an
-            # EnumArray.
-            return self.view(numpy.ndarray) == other.index
+    def __eq__(self, other: object) -> numpy.ndarray | numpy.bool_:
+        codes = self.view(numpy.ndarray)
+        enum: type[Enum] | None = getattr(self, "possible_values", None)
+        if enum is None or not isinstance(other, PythonEnum):
+            return codes == other
 
-        return self.view(numpy.ndarray) == other
+        # Core can execute the same enum declaration in multiple modules.
+        if type(other) is enum or _same_enum_definition(enum, type(other)):
+            return codes == enum[other.name].index
 
-    def __ne__(self, other: object) -> bool:
+        # NumPy can treat an enum with an integer or string mixin as a raw value.
+        return numpy.zeros(codes.shape, dtype=bool)
+
+    def __ne__(self, other: object) -> numpy.ndarray | numpy.bool_:
         return numpy.logical_not(self == other)
 
     def _forbidden_operation(self, other: Any) -> NoReturn:

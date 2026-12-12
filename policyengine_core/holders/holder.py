@@ -25,10 +25,19 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+Float32InputAllocationKey = tuple[str, tuple[Period, ...], tuple[int, ...]]
+Float32InputRetry = tuple[float, int | float, float]
+_Float32InputAllocations = dict[
+    Float32InputAllocationKey,
+    tuple[dict[Period, int], frozenset[Period], dict[int, Float32InputRetry]],
+]
+
+
 class Holder:
     """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
 
     _user_input_storage: dict[tuple[str, str], tuple[Period, frozenset[str]]]
+    _float32_input_allocations: _Float32InputAllocations
 
     def __init__(self, variable: "Variable", population: "Population"):
         self.population = population
@@ -489,6 +498,36 @@ class Holder:
         if storage_name != "memory" and self._disk_storage is not None:
             return self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
         return None
+
+    def stored_sequence_number_for_tier(
+        self, period: Period, branch_name: str, storage_name: str
+    ) -> int | None:
+        """Return the store number for a slot in the selected tier."""
+        return self._stored_sequence_number(period, branch_name, storage_name)
+
+    @property
+    def float32_input_allocations(self) -> _Float32InputAllocations:
+        """Return the float32 allocation origins, if this holder has any."""
+        return getattr(self, "_float32_input_allocations", {})
+
+    @float32_input_allocations.setter
+    def float32_input_allocations(self, allocations: _Float32InputAllocations) -> None:
+        """Replace the float32 allocation origins for this holder."""
+        self._float32_input_allocations = allocations
+
+    def remap_float32_input_allocations(self, replayed_numbers: dict[int, int]) -> None:
+        """Keep allocation origins only when replay preserved every store."""
+        allocations = self.float32_input_allocations
+        if allocations:
+            self.float32_input_allocations = {
+                key: (
+                    {slot: replayed_numbers[n] for slot, n in numbers.items()},
+                    allocated,
+                    retries,
+                )
+                for key, (numbers, allocated, retries) in allocations.items()
+                if set(numbers.values()) <= replayed_numbers.keys()
+            }
 
     def _mark_derived_except(self, kept) -> None:
         """Mark every stored value derived except those stored for the

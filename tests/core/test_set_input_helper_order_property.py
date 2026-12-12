@@ -133,10 +133,11 @@ def _run(first_inputs, requests_by_level, later_inputs, on_disk, depth):
 
 
 def _month_example(amounts, annual_writes):
+    months = MONTHS[:12]
     return hypothesis.example(
         first_inputs=[
             ("flow_m", month, [amount, -amount])
-            for month, amount in zip(MONTHS[:12], amounts)
+            for month, amount in zip(months[: len(amounts)], amounts, strict=True)
             if amount is not None
         ],
         requests_by_level=[[("flow_m", "2013")], [], []],
@@ -144,6 +145,11 @@ def _month_example(amounts, annual_writes):
         on_disk=False,
         depth=0,
     )
+
+
+def test_month_example_rejects_amounts_beyond_the_input_year():
+    with pytest.raises(ValueError, match="argument 2 is longer than argument 1"):
+        _month_example([0.0] * 13, [1.0])
 
 
 @hypothesis.settings(max_examples=500, **SETTINGS)

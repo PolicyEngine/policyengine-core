@@ -149,7 +149,7 @@ def test_divided_input_that_contradicts_the_inputs_is_refused():
 
 
 @pytest.mark.parametrize(
-    "amounts, total, december",
+    ("amounts", "total", "december"),
     [
         ([1e6, -1e6], 0.015625, 0.015625),
         ([2**60, -(2**60)], 0.015625, 0.015625),
@@ -158,8 +158,9 @@ def test_divided_input_that_contradicts_the_inputs_is_refused():
     ],
 )
 def test_divided_input_preserves_float32_remainder(amounts, total, december):
-    month_values = dict.fromkeys(MONTHS_2013[:-1], 0.0)
-    month_values.update(zip(MONTHS_2013, amounts))
+    supplied_months = MONTHS_2013[:-1]
+    month_values = dict.fromkeys(supplied_months, 0.0)
+    month_values.update(zip(supplied_months[: len(amounts)], amounts, strict=True))
     simulation = SimulationBuilder().build_from_entities(
         build_system(), {"persons": {"a": {"flow_m": month_values}}}
     )
@@ -173,7 +174,7 @@ def test_divided_input_preserves_float32_shape_and_mask():
     simulation = build_simulation()
     holder = simulation.get_holder("flow_m")
     amounts = [2**60, -(2**60)] + [0] * 9
-    for month, amount in zip(MONTHS_2013, amounts):
+    for month, amount in zip(MONTHS_2013[:-1], amounts, strict=True):
         holder.set_input(month, [[amount], [0]])
     total = np.ma.array(
         [[0.015625, -0.015625], [0.015625, 1.0]],
@@ -191,7 +192,7 @@ def test_divided_input_preserves_float32_shape_and_mask():
 
 
 @pytest.mark.parametrize(
-    "amounts, total",
+    ("amounts", "total"),
     [
         ([1e6, -1e6, 0.015625], 0.015625),
         ([2**60, -(2**60), 0.015625], 0.015625),
@@ -201,7 +202,7 @@ def test_divided_input_preserves_float32_shape_and_mask():
 )
 def test_divided_input_accepts_consistent_float32_total(amounts, total):
     month_values = dict.fromkeys(MONTHS_2013, 0.0)
-    month_values.update(zip(MONTHS_2013, amounts))
+    month_values.update(zip(MONTHS_2013[: len(amounts)], amounts, strict=True))
     simulation = SimulationBuilder().build_from_entities(
         build_system(), {"persons": {"a": {"flow_m": month_values}}}
     )
@@ -229,7 +230,7 @@ def test_divided_input_accepts_consistent_float32_total(amounts, total):
 )
 def test_divided_input_rejects_inconsistent_float32_total(amounts):
     month_values = dict.fromkeys(MONTHS_2013, 0.0)
-    month_values.update(zip(MONTHS_2013, amounts))
+    month_values.update(zip(MONTHS_2013[: len(amounts)], amounts, strict=True))
     simulation = SimulationBuilder().build_from_entities(
         build_system(), {"persons": {"a": {"flow_m": month_values}}}
     )
@@ -262,7 +263,7 @@ def test_divided_input_accepts_a_float32_total_after_rounding_the_last_month():
 
 
 @pytest.mark.parametrize(
-    "month_values, total, december, rounded_total",
+    ("month_values", "total", "december", "rounded_total"),
     [
         ({}, 1.5 + 2.0**-23, 0.125 + 2.0**-26, 1.5 + 2.0**-22),
         (
@@ -314,7 +315,7 @@ def test_divided_input_rejects_retry_after_identical_shares_are_written(
     if replay:
         simulation._invalidate_all_caches()
 
-    assert_reads(simulation, "flow_m", dict.fromkeys(MONTHS_2013, [share]))
+    assert_reads(simulation, "flow_m", dict.fromkeys(MONTHS_2013, (share,)))
     with pytest.raises(ValueError, match="Inconsistent input"):
         simulation.set_input("flow_m", "2013", [total])
     simulation.set_input("flow_m", "2013", [rounded_total])

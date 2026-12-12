@@ -286,62 +286,67 @@ class Reference:
             return None
         own = sub_periods(name, period)
         if name in DIVIDED:
-            known = [self.inputs.get((name, branch, sub_period)) for sub_period in own]
-            free = [
-                sub_period for sub_period, value in zip(own, known) if value is None
-            ]
-            totals = tuple(
-                sum(
-                    Fraction(float(value[index]))
-                    for value in known
-                    if value is not None
-                )
-                for index in range(len(array))
-            )
-            request = tuple(Fraction(float(value)) for value in array)
-            key = (name, branch, tuple(own), array.shape)
-            if free:
-                share = np.array(
-                    [
-                        _round_fraction_to_float32((value - total) / len(free))
-                        for value, total in zip(request, totals)
-                    ],
-                    dtype=np.float32,
-                )
-                for sub_period in free:
-                    self.inputs[(name, branch, sub_period)] = share
-                stored_totals = tuple(
-                    total + len(free) * Fraction(float(value))
-                    for total, value in zip(totals, share)
-                )
-                # Each fixture write creates a fresh array. The snapshot of
-                # references distinguishes equal-value writes from retries.
-                inputs = tuple(
-                    self.inputs[(name, branch, sub_period)] for sub_period in own
-                )
-                self.allocations[key] = (request, stored_totals, inputs)
-            else:
-                prior = self.allocations.get(key)
-                if prior is not None and any(
-                    value is not previous for value, previous in zip(known, prior[2])
-                ):
-                    prior = None
-                for index, (value, total) in enumerate(zip(request, totals)):
-                    rounded = Fraction(float(_round_fraction_to_float32(total)))
-                    if value == rounded:
-                        continue
-                    if prior is None:
-                        return "ValueError"
-                    old_request, old_totals, _ = prior
-                    if (value, total) != (old_request[index], old_totals[index]):
-                        return "ValueError"
-            return None
+            return self._set_divided_input(name, branch, own, array)
         for sub_period in own:
             known = self.inputs.get((name, branch, sub_period))
             if known is None:
                 self.inputs[(name, branch, sub_period)] = array
             else:
                 array = known
+        return None
+
+    def _set_divided_input(
+        self, name: str, branch: str, own: list[str], array: np.ndarray
+    ) -> str | None:
+        known = [self.inputs.get((name, branch, sub_period)) for sub_period in own]
+        free = [
+            sub_period
+            for sub_period, value in zip(own, known, strict=True)
+            if value is None
+        ]
+        totals = tuple(
+            sum(Fraction(float(value[index])) for value in known if value is not None)
+            for index in range(len(array))
+        )
+        request = tuple(Fraction(float(value)) for value in array)
+        key = (name, branch, tuple(own), array.shape)
+        if free:
+            share = np.array(
+                [
+                    _round_fraction_to_float32((value - total) / len(free))
+                    for value, total in zip(request, totals, strict=True)
+                ],
+                dtype=np.float32,
+            )
+            for sub_period in free:
+                self.inputs[(name, branch, sub_period)] = share
+            stored_totals = tuple(
+                total + len(free) * Fraction(float(value))
+                for total, value in zip(totals, share, strict=True)
+            )
+            # Each fixture write creates a fresh array. The snapshot of
+            # references distinguishes equal-value writes from retries.
+            inputs = tuple(
+                self.inputs[(name, branch, sub_period)] for sub_period in own
+            )
+            self.allocations[key] = (request, stored_totals, inputs)
+            return None
+
+        prior = self.allocations.get(key)
+        if prior is not None and any(
+            value is not previous
+            for value, previous in zip(known, prior[2], strict=True)
+        ):
+            prior = None
+        for index, (value, total) in enumerate(zip(request, totals, strict=True)):
+            rounded = Fraction(float(_round_fraction_to_float32(total)))
+            if value == rounded:
+                continue
+            if prior is None:
+                return "ValueError"
+            old_request, old_totals, _ = prior
+            if (value, total) != (old_request[index], old_totals[index]):
+                return "ValueError"
         return None
 
     def value(self, name: str, period: str, branch: str = "default") -> np.ndarray:

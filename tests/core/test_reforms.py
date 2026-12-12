@@ -3,9 +3,11 @@ import warnings
 import pytest
 
 from policyengine_core.country_template.entities import Household, Person
+from policyengine_core.errors import ParameterParsingError
 from policyengine_core.model_api import *
 from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import Instant
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import assert_near
 
 
@@ -473,6 +475,86 @@ def test_from_dict_bad_key_is_atomic(tax_benefit_system):
         Reform.from_dict(
             {"taxes.income_tax_rate": {"2026-01-01": 0.9, "not-a-period": 0.5}}
         )(tax_benefit_system)
+
+
+@pytest.fixture
+def dict_reform_system():
+    system = TaxBenefitSystem([Person])
+    system.parameters = ParameterNode(
+        "",
+        data={
+            "policy": {
+                "rate": {"2000-01-01": 0},
+                "other": {"2000-01-01": 0},
+            }
+        },
+    )
+    return system
+
+
+@pytest.mark.parametrize(
+    ("second_path", "bad_entry", "error", "message"),
+    [
+        ("policy.other", {"not-a-period": 2}, ValueError, "not a valid instant"),
+        (
+            "policy.other",
+            {"2030-01-01": {"bad": 2}},
+            ParameterParsingError,
+            "which is not one of the allowed types",
+        ),
+        ("policy.missing", 2, ValueError, "Could not find the parameter"),
+    ],
+    ids=["invalid-period", "invalid-value", "missing-path"],
+)
+def test_rejected_in_place_dict_reform_preserves_parameters(
+    dict_reform_system, second_path, bad_entry, error, message
+):
+    root = dict_reform_system.parameters
+    rate = root.policy.rate
+    day = Instant((2030, 1, 1))
+    before_history = rate.values_list
+    before_view = root(day)
+    before_count = root._change_count
+
+    with pytest.raises(error, match=message):
+        dict_reform_system.apply_reform_set(
+            {"policy.rate": {"2030-01-01": 1}, second_path: bad_entry}
+        )
+
+    assert rate(day) == 0
+    assert rate.values_list is before_history
+    assert dict_reform_system.parameters is root
+    assert root.policy.rate is rate
+    assert root(day) is before_view
+    assert root._change_count == before_count
+    assert not rate.modified
+
+
+def test_successful_in_place_dict_reform_updates_existing_parameters(
+    dict_reform_system,
+):
+    root = dict_reform_system.parameters
+    rate = root.policy.rate
+    day = Instant((2030, 1, 1))
+    assert root(day).policy.rate == 0
+    before_count = root._change_count
+    baseline_entry = rate.values_list[-1]
+
+    dict_reform_system.apply_reform_set(
+        {
+            "policy.rate": {"2031-01-01.2032-12-31": 2, "2030-01-01": 1},
+            "policy.other": 3,
+        }
+    )
+
+    assert [rate(Instant((year, 1, 1))) for year in (2030, 2031, 2033)] == [1, 2, 1]
+    assert rate.values_list[-1] is baseline_entry
+    assert dict_reform_system.parameters is root
+    assert root.policy.rate is rate
+    assert root(day).policy.rate == 1
+    assert root(day).policy.other == 3
+    assert root._change_count == before_count + 3
+    assert rate.modified
 
 
 def test_attributes_conservation(tax_benefit_system):

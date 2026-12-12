@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Union, cast
 
 from policyengine_core._step_timings import (
     _call_step,
@@ -256,10 +256,9 @@ class Reform(TaxBenefitSystem):
         start instant are applied in their given order (the last wins for any
         overlap). Non-string keys are coerced to ``str``.
 
-        Invalid input raises during construction **before any parameter is
-        modified**: a malformed period key or bad value yields no partial
-        reform, and errors from ``Parameter.update`` propagate rather than
-        being silently swallowed.
+        When applied, the reform validates every path, period key and value
+        before modifying any parameter. Errors from ``Parameter.update``
+        propagate to the caller.
 
         Returns:
             A reform.
@@ -268,26 +267,46 @@ class Reform(TaxBenefitSystem):
 
         class reform(Reform):
             def apply(self):
+                # Stage updates on detached copies. Parameter.update replaces
+                # the history list, so a shallow copy can share existing entries.
+                drafts: dict[int, ParameterNode] = {}
+                commits = []
                 for path, period_values in parameter_values.items():
                     parameter = self.parameters.get_child(path)
-                    if not isinstance(period_values, dict):
-                        # Scalar shorthand: apply across the default window.
-                        parameter.update(
-                            period=_SCALAR_REFORM_PERIOD, value=period_values
-                        )
+                    if isinstance(period_values, dict) and not period_values:
                         continue
-                    # Translate every entry to update kwargs FIRST, so a
-                    # malformed key raises before any parameter is mutated (no
-                    # partial reform). Then apply in ascending start-instant
-                    # order; the stable sort keeps same-start entries in their
-                    # given order (last wins on overlap).
+
+                    # Different paths can resolve to the same parameter.
+                    parameter_id = id(parameter)
+                    draft = drafts.get(parameter_id)
+                    if draft is None:
+                        draft = copy.copy(parameter)
+                        vars(draft)["parent"] = None
+                        drafts[parameter_id] = draft
+                    draft_leaf = cast("Parameter", draft)
+
+                    if not isinstance(period_values, dict):
+                        draft.update(period=_SCALAR_REFORM_PERIOD, value=period_values)
+                        commits.append((parameter, draft_leaf.values_list))
+                        continue
+
                     updates = [
                         _period_key_update_kwargs(period_key, value)
                         for period_key, value in period_values.items()
                     ]
                     updates.sort(key=_update_start_instant)
                     for update_kwargs in updates:
-                        parameter.update(**update_kwargs)
+                        draft.update(**update_kwargs)
+                        commits.append((parameter, draft_leaf.values_list))
+
+                # Notify ancestors once per update, just as Parameter.update does.
+                for original, values_list in commits:
+                    parameter = cast("Parameter", original)
+                    parameter.values_list = values_list
+                    parent = getattr(parameter, "parent", None)
+                    if parent is not None:
+                        parent.clear_parent_cache()
+                    parameter.mark_as_modified()
 
         reform.country_id = country_id
         reform.parameter_values = parameter_values

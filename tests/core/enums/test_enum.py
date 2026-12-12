@@ -7,6 +7,7 @@ from enum import IntEnum
 import numpy as np
 import pytest
 
+from policyengine_core import periods
 from policyengine_core.entities import build_entity
 from policyengine_core.enums.enum import Enum
 from policyengine_core.enums.enum_array import EnumArray
@@ -32,6 +33,7 @@ from policyengine_core.variables import Variable
 Person = build_entity("person", "persons", "Person", is_person=True)
 
 class {variable_name}(Variable):
+    label = "Enum probe category"
     entity = Person
     definition_period = MONTH
     value_type = Enum
@@ -265,6 +267,7 @@ class Shared(Enum):
         return 100 * (person("enum_probe_category", period) == package_enum.A)
 
     class EnumProbeBenefit(Variable):
+        label = "Enum probe benefit"
         entity = category_system.person_entity
         definition_period = MONTH
         value_type = int
@@ -279,12 +282,14 @@ class Shared(Enum):
         }
     }
     simulation = SimulationBuilder().build_from_dict(category_system, situation)
-    array = simulation.calculate("enum_probe_category", period)
+    calculation_period = periods.period(period)
+    assert calculation_period is not None
+    array = simulation.calculate("enum_probe_category", calculation_period)
     _assert_scalar_comparison(array, 0, [True, False])
     _assert_scalar_comparison(array, package_enum.A, [True, False])
     _assert_scalar_comparison(array, package_enum.B, [False, True])
     np.testing.assert_array_equal(
-        simulation.calculate("EnumProbeBenefit", period), [100, 0]
+        simulation.calculate("EnumProbeBenefit", calculation_period), [100, 0]
     )
 
 

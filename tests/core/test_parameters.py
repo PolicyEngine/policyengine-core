@@ -3,11 +3,13 @@ import tempfile
 import pytest
 
 from policyengine_core.parameters import (
+    Parameter,
     ParameterNode,
     ParameterNodeAtInstant,
     ParameterNotFoundError,
     load_parameter_file,
 )
+from policyengine_core.periods import instant
 
 
 def test_get_at_instant(tax_benefit_system):
@@ -68,6 +70,19 @@ def test_stopped_parameter_after_end_value(tax_benefit_system):
 def test_parameter_for_period(tax_benefit_system):
     income_tax_rate = tax_benefit_system.parameters.taxes.income_tax_rate
     assert income_tax_rate("2015") == income_tax_rate("2015-01-01")
+
+
+def test_update_through_maximum_date():
+    parameter = Parameter("rate", {"2000-01-01": 0, "2050-01-01": 3})
+
+    parameter.update(start=instant("2020-01-01"), stop=instant("9999-12-31"), value=1)
+
+    dates = ("2019-12-31", "2020-01-01", "2050-01-01", "9999-12-31")
+    assert [parameter(date) for date in dates] == [0, 1, 1, 1]
+    assert [entry.instant_str for entry in parameter.values_list] == [
+        "2020-01-01",
+        "2000-01-01",
+    ]
 
 
 def test_wrong_value(tax_benefit_system):

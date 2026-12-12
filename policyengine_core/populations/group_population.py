@@ -14,6 +14,84 @@ if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
 
 
+_FLOAT64_INTEGER_LIMIT = 2**53
+_INT64 = numpy.iinfo(numpy.int64)
+_UINT64 = numpy.iinfo(numpy.uint64)
+_WIDE_INTEGER_BYTES = numpy.dtype(numpy.int64).itemsize
+
+
+def _native_integer_sum(
+    indexes: numpy.ndarray, weights: numpy.ndarray, count: int
+) -> numpy.ndarray | None:
+    info = numpy.iinfo(weights.dtype)
+    bound = _FLOAT64_INTEGER_LIMIT // weights.size
+    if max(-info.min, info.max) <= bound:
+        return numpy.bincount(indexes, weights=weights, minlength=count)
+
+    minimum = int(weights.min()) if weights.dtype.kind == "i" else 0
+    if minimum >= 0:
+        result = numpy.bincount(indexes, weights=weights, minlength=count)
+        # Nonnegative partial sums never decrease. A result strictly below
+        # the limit proves no input or partial sum could have rounded.
+        if result.max(initial=0) < _FLOAT64_INTEGER_LIMIT:
+            return result
+    elif minimum >= -bound and int(weights.max()) <= bound:
+        return numpy.bincount(indexes, weights=weights, minlength=count)
+    return None
+
+
+def _numeric_objects(values: numpy.ndarray) -> numpy.ndarray | None:
+    if all(isinstance(value, (int, float)) for value in values):
+        return values
+    if all(isinstance(value, (int, float, numpy.integer)) for value in values):
+        # NumPy integer scalars can overflow even inside an object array.
+        return numpy.array(
+            [
+                int(value) if isinstance(value, numpy.integer) else value
+                for value in values
+            ],
+            dtype=object,
+        )
+    return None
+
+
+def _exact_extrema_values(
+    values: numpy.ndarray, selection: numpy.ndarray | None
+) -> numpy.ndarray | None:
+    where = True if selection is None else selection
+    # Scan in place with the role mask. Gather selected values only if
+    # the infinity sentinel would otherwise coerce them to lossy floats.
+    if (
+        values.dtype.kind != "O"
+        and (
+            values.dtype.kind != "i"
+            or int(values.min(where=where, initial=0)) >= -_FLOAT64_INTEGER_LIMIT
+        )
+        and int(values.max(where=where, initial=0)) <= _FLOAT64_INTEGER_LIMIT
+    ):
+        return None
+    selected = values if selection is None else values[selection]
+    if values.dtype.kind == "O":
+        return _numeric_objects(selected)
+    return selected.astype(object)
+
+
+def _compact_reduction(result: numpy.ndarray) -> numpy.ndarray:
+    integers = [value for value in result if isinstance(value, int)]
+    minimum = min(integers, default=0)
+    maximum = max(integers, default=0)
+    if minimum >= -_FLOAT64_INTEGER_LIMIT and maximum <= _FLOAT64_INTEGER_LIMIT:
+        return result.astype(numpy.float64)
+    if len(integers) == result.size:
+        if minimum >= _INT64.min and maximum <= _INT64.max:
+            return result.astype(numpy.int64)
+        if minimum >= 0 and maximum <= _UINT64.max:
+            return result.astype(numpy.uint64)
+    # No native integer dtype can hold these values together. This includes
+    # extrema that need to retain both large integers and infinity sentinels.
+    return result
+
+
 class GroupPopulation(Population):
     def __init__(self, entity: Entity, members: Population):
         super().__init__(entity)
@@ -134,6 +212,9 @@ class GroupPopulation(Population):
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
 
+        Large integer totals use an integer dtype when possible. Totals beyond
+        the available integer dtypes are returned as Python integers in an object array.
+
         Example:
         >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
         >>> household.sum(salaries)
@@ -142,26 +223,32 @@ class GroupPopulation(Population):
         """
         self.entity.check_role_validity(role)
         self.members.check_array_compatible_with_entity(array)
-        indexes = numpy.asarray(self.members_entity_id)
+        memberships = self.members_entity_id
         if role is not None:
             role_filter = self.members.has_role(role)
-            indexes = indexes[role_filter]
+            memberships = (
+                self.members_entity_id[role_filter]
+                if isinstance(memberships, numpy.ndarray)
+                else numpy.asarray(memberships)[numpy.asarray(role_filter, dtype=bool)]
+            )
             array = array[role_filter]
 
+        indexes = numpy.asarray(memberships)
         weights = numpy.asarray(array)
-        exact_limit = 2**53
-        if weights.ndim == 1 and weights.size and weights.dtype.kind in "iu":
-            info = numpy.iinfo(weights.dtype)
-            dtype_bound = max(abs(info.min), info.max)
-            if dtype_bound * weights.size > exact_limit:
-                magnitude = max(abs(int(weights.min())), abs(int(weights.max())))
-                if magnitude * weights.size > exact_limit:
-                    group_size = int(numpy.bincount(indexes).max())
-                    if magnitude * group_size > exact_limit:
-                        # Python integers keep intermediate sums exact without overflow.
-                        result = self.filled_array(0, dtype=object)
-                        numpy.add.at(result, indexes, weights.astype(object))
-                        return result
+        if weights.ndim == 1 and weights.size:
+            if weights.dtype.kind in "iu":
+                native = _native_integer_sum(indexes, weights, self.count)
+                if native is not None:
+                    return native
+                exact_weights = weights.astype(object)
+            else:
+                exact_weights = (
+                    _numeric_objects(weights) if weights.dtype.kind == "O" else None
+                )
+            if exact_weights is not None:
+                result = self.filled_array(0, dtype=object)
+                numpy.add.at(result, indexes, exact_weights)
+                return _compact_reduction(result)
 
         # Pass ``minlength=self.count`` so the result has one cell per
         # entity even when the highest-indexed entity has zero members.
@@ -203,22 +290,27 @@ class GroupPopulation(Population):
             and numpy.isinf(neutral_element)
         ):
             values = numpy.asarray(array)
-            if (
-                values.ndim == 1
-                and values.dtype.kind in "iu"
-                and values.dtype.itemsize >= 8
+            if values.ndim == 1 and (
+                values.dtype.kind == "O"
+                or (
+                    values.dtype.kind in "iu"
+                    and values.dtype.itemsize >= _WIDE_INTEGER_BYTES
+                )
             ):
-                selected = values if role is None else values[role_filter]
-                if selected.size and (
-                    int(selected.min()) < -(2**53) or int(selected.max()) > 2**53
-                ):
+                selection = (
+                    numpy.asarray(role_filter, dtype=bool) if role is not None else None
+                )
+                selected = _exact_extrema_values(values, selection)
+                if selected is not None:
                     indexes = numpy.asarray(self.members_entity_id)
-                    if role is not None:
-                        indexes = indexes[role_filter]
-                    # Keep exact integers alongside infinity for groups with no match.
-                    result = self.filled_array(neutral_element, dtype=object)
-                    reducer.at(result, indexes, selected.astype(object))
-                    return result
+                    if selection is not None:
+                        indexes = indexes[selection]
+                    result = self.filled_array(float(neutral_element), dtype=object)
+                    extrema = (
+                        numpy.maximum if reducer is numpy.maximum else numpy.minimum
+                    )
+                    extrema.at(result, indexes, selected)
+                    return _compact_reduction(result)
 
         position_in_entity = self.members_position
         filtered_array = numpy.where(role_filter, array, neutral_element)
@@ -266,6 +358,9 @@ class GroupPopulation(Population):
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
 
+        An object array can hold exact large integers alongside ``-inf`` for
+        groups with no matching members or integers outside a common native dtype.
+
         Example:
         >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
         >>> household.max(salaries)
@@ -286,6 +381,9 @@ class GroupPopulation(Population):
         ``array`` must have the dimension of the number of persons in the simulation
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
+
+        An object array can hold exact large integers alongside ``inf`` for
+        groups with no matching members or integers outside a common native dtype.
 
         Example:
         >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]

@@ -1,1 +1,1 @@
-Preserve exact large integer values in group sums, minima, and maxima, including when filtering by role.
+Preserve large integers in group sums and extrema through projection and repeated reductions, and use exact integer bases for marginal tax-scale rounding.

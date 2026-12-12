@@ -424,6 +424,183 @@ class TestCodesAsRuffReadsThem(unittest.TestCase):
         )
 
 
+class TestTypeCheckerComments(unittest.TestCase):
+    """Type checkers' ignore comments are suppressions too, as Pyright reads them.
+
+    Pyright 1.1.414 reads type: ignore and pyright: ignore at the start of a
+    comment or after another hash sign in it, in lowercase, with no space
+    before the colon, and with ignore followed by the end of the comment, by
+    spaces or tabs that no bracket follows, or by bracketed rule names it can
+    read.
+    """
+
+    def test_a_type_ignore_with_codes_is_an_entry(self) -> None:
+        source = "value = run()  # type: ignore[return-value, arg-type]\n"
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            ["pkg/module.py: arg-type, return-value (type: ignore)"],
+        )
+
+    def test_a_bare_type_ignore_is_a_blanket_entry(self) -> None:
+        source = (
+            "value = run()  # type: ignore\n"
+            "other = run()  # type:ignore # see the linked issue\n"
+            "empty = run()  # type: ignore[]\n"
+        )
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            ["pkg/module.py: (all) (type: ignore)"] * 3,
+        )
+
+    def test_a_pyright_ignore_is_an_entry(self) -> None:
+        source = (
+            "value = run()  # pyright: ignore[reportCallIssue]\n"
+            "other = run()  # pyright: ignore\n"
+            "spaced = run()  # pyright:ignore [reportArgumentType, reportCallIssue]\n"
+        )
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            [
+                "pkg/module.py: reportCallIssue (pyright: ignore)",
+                "pkg/module.py: (all) (pyright: ignore)",
+                "pkg/module.py: reportArgumentType, reportCallIssue (pyright: ignore)",
+            ],
+        )
+
+    def test_a_type_ignore_after_another_directive_is_an_entry(self) -> None:
+        source = (
+            "value = run()  # noqa: E501  # type: ignore[misc]\n"
+            "other = run()  # a reason first  # pyright: ignore[reportCallIssue]\n"
+            "both = run()  # type: ignore[misc]  # pyright: ignore[reportCallIssue]\n"
+        )
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            [
+                "pkg/module.py: E501",
+                "pkg/module.py: misc (type: ignore)",
+                "pkg/module.py: reportCallIssue (pyright: ignore)",
+                "pkg/module.py: misc (type: ignore)",
+                "pkg/module.py: reportCallIssue (pyright: ignore)",
+            ],
+        )
+
+    def test_a_type_ignore_before_any_code_is_a_file_level_entry(self) -> None:
+        # Pyright applies a type: ignore that comes before the first token to
+        # the whole file. A pyright: ignore has no file-level form.
+        source = (
+            "#!/usr/bin/env python\n"
+            "# type: ignore\n"
+            "\n"
+            "# type: ignore[misc]  # pyright: ignore[reportCallIssue]\n"
+            "import os  # type: ignore[attr-defined]\n"
+        )
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            [
+                "pkg/module.py: (all) (file-level type: ignore)",
+                "pkg/module.py: misc (file-level type: ignore)",
+                "pkg/module.py: reportCallIssue (pyright: ignore)",
+                "pkg/module.py: attr-defined (type: ignore)",
+            ],
+        )
+
+    def test_a_byte_order_mark_is_not_code(self) -> None:
+        source = "\ufeff# type: ignore[misc]  # generated\nimport os\n"
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            ["pkg/module.py: misc (file-level type: ignore)"],
+        )
+
+    def test_a_type_ignore_after_a_docstring_applies_to_its_line(self) -> None:
+        source = '"""A module."""\n# type: ignore\nimport os\n'
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            ["pkg/module.py: (all) (type: ignore)"],
+        )
+
+    def test_names_count_only_in_brackets_pyright_reads(self) -> None:
+        source = (
+            "a = run()  # type: ignore[misc:sub]\n"
+            "b = run()  # pyright: ignore[report:CallIssue]\n"
+            "c = run()  # type: ignore  [not.a.name]\n"
+            "d = run()  #\ttype: ignore[misc]\n"
+            "e = run()  # type: ignore[not.a.name]  # type: ignore[arg-type]\n"
+        )
+
+        self.assertEqual(
+            comment_entries("pkg/module.py", source),
+            [
+                "pkg/module.py: misc:sub (type: ignore)",
+                "pkg/module.py: misc (type: ignore)",
+                "pkg/module.py: arg-type (type: ignore)",
+            ],
+        )
+
+    def test_suppressions_in_a_stub_file_are_counted(self) -> None:
+        files = {
+            "pkg/module.pyi": (
+                "from os import *  # noqa: F403\n"
+                "def run() -> int: ...  # type: ignore[misc]\n"
+            )
+        }
+
+        self.assertEqual(
+            violations_for(
+                files,
+                ["pkg/module.pyi: F403", "pkg/module.pyi: misc (type: ignore)"],
+            ),
+            [],
+        )
+
+    def test_text_that_only_mentions_type_ignore_is_not_a_suppression(self) -> None:
+        source = (
+            "# Pyright reads type: ignore only after a hash sign.\n"
+            "a = 1  # TYPE: IGNORE\n"
+            "b = 1  # type : ignore\n"
+            "c = 1  # type: ignored on purpose\n"
+            "d = 1  # pyright: basic\n"
+            "e = 1  # pyright: ignore[report.CallIssue]\n"
+            "f = 1  # type: list[int]\n"
+        )
+
+        self.assertEqual(comment_entries("pkg/module.py", source), [])
+
+    def test_a_type_ignore_in_a_string_is_not_a_suppression(self) -> None:
+        source = (
+            'HELP = "add # type: ignore[misc] to silence it"\n'
+            'TEXT = """\n# pyright: ignore\n"""\n'
+        )
+
+        self.assertEqual(comment_entries("pkg/module.py", source), [])
+
+    def test_a_new_type_ignore_fails_against_the_baseline(self) -> None:
+        files = {
+            "pkg/module.py": (
+                "a = run()  # type: ignore[misc]\nb = run()  # pyright: ignore\n"
+            )
+        }
+
+        self.assertEqual(
+            violations_for(files, ["pkg/module.py: misc (type: ignore)"]),
+            [
+                (
+                    "[registry] noqa-comments: inline suppression not in the "
+                    "baseline: pkg/module.py: (all) (pyright: ignore). Fix: fix the "
+                    "finding instead of suppressing it, or remove another "
+                    "suppression and list this one in "
+                    "rules/baselines/noqa-comments.txt: the total may not grow."
+                )
+            ],
+        )
+
+
 class TestTheTotalMayNotGrow(unittest.TestCase):
     """The base branch comparison counts directives only, as Anthony decided.
 

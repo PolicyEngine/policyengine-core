@@ -1,9 +1,12 @@
 from __future__ import annotations
+
 import enum
 import logging
-from functools import lru_cache
+from functools import cache, lru_cache
 from typing import Tuple, Union
+
 import numpy as np
+
 from .config import ENUM_ARRAY_DTYPE
 from .enum_array import EnumArray
 
@@ -11,14 +14,12 @@ log = logging.getLogger(__name__)
 
 
 class Enum(enum.Enum):
-    """
-    Enum based on `enum34 <https://pypi.python.org/pypi/enum34/>`_, whose items
+    """Enum based on `enum34 <https://pypi.python.org/pypi/enum34/>`_, whose items
     have an index.
     """
 
     def __init__(self, name: str) -> None:
-        """
-        Initialize an Enum item with a name and an index.
+        """Initialize an Enum item with a name and an index.
 
         The index is automatically assigned based on the order of the Enum items.
         """
@@ -28,8 +29,8 @@ class Enum(enum.Enum):
     __hash__ = object.__hash__
 
     @classmethod
-    @lru_cache(maxsize=None)
-    def _get_sorted_lookup_arrays(cls) -> Tuple[np.ndarray, np.ndarray]:
+    @cache
+    def _get_sorted_lookup_arrays(cls) -> tuple[np.ndarray, np.ndarray]:
         """Build cached sorted arrays for fast searchsorted-based lookup."""
         name_to_index = {item.name: item.index for item in cls}
         sorted_names = sorted(name_to_index.keys())
@@ -40,9 +41,8 @@ class Enum(enum.Enum):
         return sorted_names_arr, sorted_indices
 
     @classmethod
-    def encode(cls, array: Union[EnumArray, np.ndarray]) -> EnumArray:
-        """
-        Encode an array of enum items or string identifiers into an EnumArray.
+    def encode(cls, array: EnumArray | np.ndarray) -> EnumArray:
+        """Encode an array of enum items or string identifiers into an EnumArray.
 
         Args:
             array: The input array to encode. Can be an EnumArray, a NumPy array
@@ -61,6 +61,7 @@ class Enum(enum.Enum):
             >>> encoded_array = MyEnum.encode(item_array)
             >>> encoded_array
             EnumArray([1, 2, 3], dtype=int8)
+
         """
         if isinstance(array, EnumArray):
             return array

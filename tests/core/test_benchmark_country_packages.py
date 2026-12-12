@@ -58,7 +58,8 @@ def run_script(*arguments, timeout=600):
 
 def measurement(stage, side, repeat, wall_seconds, result_sum=10.0, error=None):
     """A record as ``measure`` writes it, with the figures the summary reads.
-    A failed measurement (``error``) has no figures."""
+    A failed measurement (``error``) has no figures.
+    """
     if error is not None:
         return {
             "stage": stage,
@@ -422,7 +423,7 @@ def test_the_country_packages_version_is_found_without_a_files_list(
     # to its distribution.
     import importlib.metadata
 
-    monkeypatch.setattr(importlib.metadata, "packages_distributions", lambda: {})
+    monkeypatch.setattr(importlib.metadata, "packages_distributions", dict)
     description = benchmark.describe_environment("pytest_rerunfailures")
     assert description["versions"].get("pytest-rerunfailures") == (
         importlib.metadata.version("pytest-rerunfailures")
@@ -920,7 +921,7 @@ def test_a_mapping_file_is_read_as_utf8_whatever_the_platform_encoding(
     # Windows' default encoding (cp1252) reads these UTF-8 bytes without error,
     # as other characters.
     situation_file = tmp_path / "situation.yaml"
-    situation_file.write_bytes("people:\n  zoë: {age: 30}\n".encode("utf-8"))
+    situation_file.write_bytes("people:\n  zoë: {age: 30}\n".encode())
     assert benchmark._read_mapping_file(str(situation_file), "--situation") == {
         "people": {"zoë": {"age": 30}}
     }

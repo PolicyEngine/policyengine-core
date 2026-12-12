@@ -1,4 +1,5 @@
-from typing import TYPE_CHECKING, Any, Callable
+from collections.abc import Callable, Container
+from typing import TYPE_CHECKING, Any, Optional
 
 import numpy
 from numpy.typing import ArrayLike
@@ -6,9 +7,8 @@ from numpy.typing import ArrayLike
 from policyengine_core import projectors
 from policyengine_core.entities import Entity, Role
 from policyengine_core.enums import EnumArray
-from policyengine_core.populations.population import Population
 from policyengine_core.periods.period_ import Period
-from typing import Optional, Container
+from policyengine_core.populations.population import Population
 
 if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
@@ -27,13 +27,12 @@ class GroupPopulation(Population):
         self,
         variable_name: str,
         period: Period = None,
-        options: Optional[Container[str]] = None,
+        options: Container[str] | None = None,
     ):
         variable = self.simulation.tax_benefit_system.variables.get(variable_name)
         if variable.entity.is_person:
             return self.sum(self.members(variable_name, period, options))
-        else:
-            return super().__call__(variable_name, period, options)
+        return super().__call__(variable_name, period, options)
 
     def clone(
         self,
@@ -112,8 +111,7 @@ class GroupPopulation(Population):
 
     @property
     def ordered_members_map(self) -> ArrayLike:
-        """
-        Mask to group the persons by entity
+        """Mask to group the persons by entity
         This function only caches the map value, to see what the map is used for, see value_nth_person method.
         """
         if self._ordered_members_map is None:
@@ -130,18 +128,17 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def sum(self, array: ArrayLike, role: Role = None) -> ArrayLike:
-        """
-        Return the sum of ``array`` for the members of the entity.
+        """Return the sum of ``array`` for the members of the entity.
 
         ``array`` must have the dimension of the number of persons in the simulation
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
 
         Example:
-
         >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
         >>> household.sum(salaries)
         >>> array([3500])
+
         """
         self.entity.check_role_validity(role)
         self.members.check_array_compatible_with_entity(array)
@@ -152,29 +149,27 @@ class GroupPopulation(Population):
                 weights=array[role_filter],
                 minlength=self.count,
             )
-        else:
-            # Pass ``minlength=self.count`` so the result has one cell per
-            # entity even when the highest-indexed entity has zero members.
-            # Without it, ``bincount`` returns a shorter array that
-            # misaligns downstream broadcasting (bug H4).
-            return numpy.bincount(
-                self.members_entity_id, weights=array, minlength=self.count
-            )
+        # Pass ``minlength=self.count`` so the result has one cell per
+        # entity even when the highest-indexed entity has zero members.
+        # Without it, ``bincount`` returns a shorter array that
+        # misaligns downstream broadcasting (bug H4).
+        return numpy.bincount(
+            self.members_entity_id, weights=array, minlength=self.count
+        )
 
     @projectors.projectable
     def any(self, array: ArrayLike, role: Role = None) -> ArrayLike:
-        """
-        Return ``True`` if ``array`` is ``True`` for any members of the entity.
+        """Return ``True`` if ``array`` is ``True`` for any members of the entity.
 
         ``array`` must have the dimension of the number of persons in the simulation
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
 
         Example:
-
         >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
         >>> household.any(salaries >= 1800)
         >>> array([True])
+
         """
         sum_in_entity = self.sum(array, role=role)
         return sum_in_entity > 0
@@ -212,18 +207,17 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def all(self, array: ArrayLike, role: Role = None) -> ArrayLike:
-        """
-        Return ``True`` if ``array`` is ``True`` for all members of the entity.
+        """Return ``True`` if ``array`` is ``True`` for all members of the entity.
 
         ``array`` must have the dimension of the number of persons in the simulation
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
 
         Example:
-
         >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
         >>> household.all(salaries >= 1800)
         >>> array([False])
+
         """
         return self.reduce(
             array, reducer=numpy.logical_and, neutral_element=True, role=role
@@ -231,18 +225,17 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def max(self, array: ArrayLike, role: Role = None) -> ArrayLike:
-        """
-        Return the maximum value of ``array`` for the entity members.
+        """Return the maximum value of ``array`` for the entity members.
 
         ``array`` must have the dimension of the number of persons in the simulation
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
 
         Example:
-
         >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
         >>> household.max(salaries)
         >>> array([2000])
+
         """
         return self.reduce(
             array,
@@ -253,20 +246,19 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def min(self, array: ArrayLike, role: Role = None) -> ArrayLike:
-        """
-        Return the minimum value of ``array`` for the entity members.
+        """Return the minimum value of ``array`` for the entity members.
 
         ``array`` must have the dimension of the number of persons in the simulation
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
 
         Example:
-
         >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
         >>> household.min(salaries)
         >>> array([0])
         >>> household.min(salaries, role = Household.PARENT)  # Assuming the 1st two persons are parents
         >>> array([1500])
+
         """
         return self.reduce(
             array,
@@ -277,8 +269,7 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def nb_persons(self, role: Role = None) -> ArrayLike:
-        """
-        Returns the number of persons contained in the entity.
+        """Returns the number of persons contained in the entity.
 
         If ``role`` is provided, only the entity member with the given role are taken into account.
         """
@@ -290,11 +281,10 @@ class GroupPopulation(Population):
             else:
                 role_condition = self.members_role == role
             return self.sum(role_condition)
-        else:
-            # ``minlength=self.count`` ensures the returned array has one
-            # cell per entity even when the highest-indexed entity has
-            # zero members (bug H4).
-            return numpy.bincount(self.members_entity_id, minlength=self.count)
+        # ``minlength=self.count`` ensures the returned array has one
+        # cell per entity even when the highest-indexed entity has
+        # zero members (bug H4).
+        return numpy.bincount(self.members_entity_id, minlength=self.count)
 
     # Projection person -> entity
 
@@ -302,8 +292,7 @@ class GroupPopulation(Population):
     def value_from_person(
         self, array: ArrayLike, role: Role, default: Any = 0
     ) -> ArrayLike:
-        """
-        Get the value of ``array`` for the person with the unique role ``role``.
+        """Get the value of ``array`` for the person with the unique role ``role``.
 
         ``array`` must have the dimension of the number of persons in the simulation
 
@@ -314,9 +303,7 @@ class GroupPopulation(Population):
         self.entity.check_role_validity(role)
         if role.max != 1:
             raise Exception(
-                "You can only use value_from_person with a role that is unique in {}. Role {} is not unique.".format(
-                    self.key, role.key
-                )
+                f"You can only use value_from_person with a role that is unique in {self.key}. Role {role.key} is not unique."
             )
         self.members.check_array_compatible_with_entity(array)
         members_map = self.ordered_members_map
@@ -332,8 +319,7 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def value_nth_person(self, n: int, array: ArrayLike, default: Any = 0) -> ArrayLike:
-        """
-        Get the value of array for the person whose position in the entity is n.
+        """Get the value of array for the person whose position in the entity is n.
 
         Note that this position is arbitrary, and that members are not sorted.
 
@@ -368,6 +354,5 @@ class GroupPopulation(Population):
         self.entity.check_role_validity(role)
         if role is None:
             return array[self.members_entity_id]
-        else:
-            role_condition = self.members.has_role(role)
-            return numpy.where(role_condition, array[self.members_entity_id], 0)
+        role_condition = self.members.has_role(role)
+        return numpy.where(role_condition, array[self.members_entity_id], 0)

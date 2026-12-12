@@ -1,9 +1,11 @@
+from collections.abc import Callable
+
+import numpy as np
 import pandas as pd
-from .formatting import *
 import plotly.express as px
 from microdf import MicroSeries
-from typing import Callable
-import numpy as np
+
+from .formatting import *
 
 
 def bar_chart(
@@ -29,8 +31,8 @@ def bar_chart(
 
     Returns:
         go.Figure: A plotly figure.
-    """
 
+    """
     hover_text_labels = [
         (hover_text_function(index, value) if hover_text_function is not None else None)
         for index, value in data.items()

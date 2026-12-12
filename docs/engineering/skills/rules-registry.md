@@ -19,6 +19,8 @@ uv run --no-project python -m scripts.rules render       # rewrite rules.md and 
 uv run --no-project python -m scripts.rules guard --base-ref origin/master   # everything CI checks
 GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
 uv run --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
+uv run --no-project python -m scripts.ruff_baselines           # the Ruff baselines alone; needs the pinned Ruff on PATH
+uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them after fixing findings
 ```
 
 All commands use only the standard library (Python 3.11 or later), so they run
@@ -32,7 +34,8 @@ weakened rule. When a rule has a `[rule.downgrade]` section,
 `.github/workflows/pr.yaml`.
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
-that is only `rules-registry`, the registry check itself. The tool also holds
+those are `rules-registry`, the registry check itself, and `ruff-baselines`
+([Ruff baselines](#ruff-baselines)). The tool also holds
 the checks for file length, inline suppressions, locked installs, the uv
 version, workflow scripts and Pyright coverage; each is added to `GUARDS`
 together with the rule that registers it.
@@ -162,7 +165,11 @@ third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
 
 - **Ruff:** every rule family `pyproject.toml` selects is described by a Ruff
   lint rule, and every one applies except those listed in `ignore` and the
-  registered [file-level exceptions](#file-level-exceptions).
+  registered [file-level exceptions](#file-level-exceptions). A whole family
+  in `ignore` has a baseline of its findings; see
+  [Ruff baselines](#ruff-baselines).
+- **Inline suppressions** may not grow in number, and each new one names its
+  codes and gives a reason: see [Inline suppressions](#inline-suppressions).
 - Other enforcers (mypy, Pyright, Import Linter, custom guards) may start
   `ratcheted` with a baseline file of tolerated violations. A new rule that
   starts ratcheted with a count above 0 needs a `[rule.downgrade]` section,
@@ -205,6 +212,145 @@ third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
   baseline is fine. Nothing enforces this today: `master` requires no
   approving review and the repository has no code-owners file, so it is a
   review practice.
+
+## Ruff baselines
+
+`pyproject.toml` selects every Ruff rule (`core.quality.ruff-lint`). The rule
+families core doesn't meet yet are in its `[tool.ruff.lint] ignore` list, so
+`ruff check .` passes, but they aren't unchecked: each has a ratcheted rule,
+`core.quality.ruff-baseline-<family>`, whose baseline file
+`rules/baselines/ruff/<prefix>.txt` lists the family's findings, one
+`<path>: <code>` entry per finding. The `ruff-baselines` guard
+(`python -m scripts.ruff_baselines`, run by `scripts/run_quality_guards.py` in
+the `rules` job) runs Ruff with every rule selected, keeps those families'
+findings and fails on:
+
+- a finding the family's file doesn't list: fix it;
+- a listed finding Ruff no longer reports: remove the entry;
+- a family's file with no findings left, or a file in `rules/baselines/ruff/`
+  that no rule names;
+- a finding with no rule code Ruff knows, such as `invalid-syntax` for a file
+  Ruff can't parse;
+- an entry in `[tool.ruff.lint]`'s `ignore` or `extend-ignore` that is a whole
+  family with no baseline rule, or neither one rule's code nor a whole family
+  (such as `PLR` or `D1`), or a baselined family missing from them;
+- an ignore setting anywhere else: the deprecated top-level `[tool.ruff]`
+  lists, which Ruff applies only when `[tool.ruff.lint]` doesn't set the same
+  key, or `extend-per-file-ignores`, whose patterns the registry doesn't check;
+- a baseline rule whose id isn't `core.quality.ruff-baseline-<family name>`
+  (as the registry spells them): the registry guard compares counts by id, so
+  a renamed rule would start again with any count;
+- a Ruff release other than the one `pyproject.toml` pins, on PATH or in a
+  workflow.
+
+A family is one of Ruff's linters as `ruff linter` lists them (`D`, `ANN`,
+`PL` and so on), except pycodestyle, which is split into `E` and `W`. Ignoring
+a single rule, such as `COM812`, needs no baseline.
+
+**After fixing findings**, run `python -m scripts.ruff_baselines --write`,
+which rewrites each existing family's file and its registry `count` from
+Ruff's findings, then `python -m scripts.rules render`. `--write` never adds a
+family.
+
+**When a family's file is empty**, remove its prefix from the ignore list, its
+rule and its file in one pull request; the check fails on an empty file.
+
+**Before RUF leaves the ignore list**, check its `# noqa` comments: the guard
+runs Ruff with every family enabled, so it counts a comment such as
+`# noqa: E402` as used, but while E is still ignored `ruff check .` reports it
+as RUF100 (a `noqa` naming a rule that isn't enabled), and so does a bare
+`# noqa` that suppresses only baselined findings.
+
+**Raising Ruff:** the baselines are counted with the pinned release, and a
+count may never grow. A pull request that raises the pin in `pyproject.toml`,
+`uv.lock` and the workflows fixes the findings the new release adds, then runs
+`--write`.
+
+## Inline suppressions
+
+Two ratcheted rules keep inline suppressions in check. Both quality guards
+read every tracked `.py` and `.pyi` file with `tokenize`, so only real
+comments count, never text in a string.
+
+### The number of suppressions may not grow
+
+`core.quality.inline-suppressions-only-shrink`: the `noqa-comments` guard
+(`scripts/rules/noqa_comments.py`) lists every suppression directive in
+`rules/baselines/noqa-comments.txt`, one entry per directive as
+`<path>: <codes>`:
+
+- a `# noqa`, read as Ruff 0.16.10 reads it, with its codes sorted, or
+  `(all)` for one that names no code;
+- Ruff's `ruff: ignore`, `ruff: disable` and `ruff: file-ignore` forms, and a
+  file-level `ruff: noqa` or `flake8: noqa` on its own line, each labelled
+  with its form;
+- the isort comments that switch off import sorting, as code `I001`;
+- a type checker's `type: ignore` or `pyright: ignore` comment, labelled
+  `(type: ignore)` or `(pyright: ignore)`, with the rule names in its
+  brackets as its codes, or `(all)` without them, read as Pyright 1.1.414
+  reads it: at the start of the comment or after another `#` in it, in
+  lowercase, with no space before the colon. A `type: ignore` before any
+  code (a byte-order mark is not code) applies to the whole file and is
+  labelled `(file-level type: ignore)`, so moving one there changes its
+  entry.
+
+The guard fails on a directive the baseline doesn't list, and on a listed
+entry with fewer directives left than it lists. The rule's baseline count may
+not grow against the base branch, so a pull request adds a suppression only
+by removing another, and a person approves the new entry in review. The check
+counts directives only: a swap at the same total, a renamed file or a code
+added to an existing comment passes once the baseline lists the result.
+
+### Each suppression names its codes and gives a reason
+
+`core.quality.suppressions-explained`: the `suppressions` guard
+(`scripts/rules/suppressions.py`, copied from API v1) fails on a suppression
+comment that lacks either:
+
+- **codes**: `# noqa` and its file-level forms list Ruff codes
+  (`# noqa: E402`); `# ruff: disable[T201]`, `# ruff: ignore[E501]` and
+  `# ruff: file-ignore[T201]` list them in brackets;
+  `# type: ignore[return-value]` and `# pyright: ignore[reportCallIssue]`
+  list the type checker's rules in brackets. Brackets that hold no name name
+  none.
+- **a reason**: another `#` part of the same comment that is neither a
+  suppression nor another tool's directive (`fmt: skip`, `pragma: no cover`,
+  `nosec`, `mypy: ignore-errors` and the like), as in
+  `# noqa: E402  # hypothesis is imported only when it is installed`. Text
+  after the codes in the same part (`# noqa: BLE001 - the error is the
+  outcome`) doesn't count.
+
+The guard reads `type: ignore` where either type checker reads it: at the
+start of a comment, as mypy does, and in any `#` part, as Pyright does, so
+`# a reason  # type: ignore` needs codes too. Pyright reads names only from
+brackets that follow `ignore` after nothing but spaces or tabs, so a
+`type: ignore` or `pyright: ignore` names its codes only when every reading
+that finds it finds them. The guard reads each `#` part on its own, so it is
+stricter than Pyright for a few unusual comments that Pyright doesn't apply,
+such as `# pyright: ignore#note`, and it also checks a second
+`pyright: ignore` in one comment, which Pyright skips: give those codes and a
+reason too, or rewrite them.
+
+`rules/baselines/suppressions.txt` lists the suppressions that lacked codes
+or a reason when the rule was added, one `<path> :: <source line>` per
+occurrence. The list may only shrink. An entry is the whole source line, so a
+listed line that changes no longer matches its entry: the guard then reports
+the changed line as new and the entry as gone.
+
+### Updating the baselines
+
+- **Removing a suppression:** delete its entry from `noqa-comments.txt`, and
+  from `suppressions.txt` if it is listed there, and lower each rule's
+  `baseline.count` in `rules/registry.toml` by the entries removed.
+- **Explaining one:** give it its codes and a reason, delete its entry from
+  `suppressions.txt` and lower that rule's count. Its entry in
+  `noqa-comments.txt` changes only if its codes change.
+- **Adding one** is a swap: remove another suppression in the same pull
+  request, list the new one in `noqa-comments.txt`, and say in the pull
+  request description why a code change or a setting couldn't remove the
+  finding.
+
+Each guard prints every mismatch, naming the entry to add or remove.
 
 ## File-level exceptions
 

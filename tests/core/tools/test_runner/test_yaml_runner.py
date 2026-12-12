@@ -1,18 +1,21 @@
 import os
+import subprocess
 from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from policyengine_core.country_template.entities import Person
 from policyengine_core.entities import Entity
 from policyengine_core.errors import VariableNotFoundError
-from policyengine_core.periods import ETERNITY
+from policyengine_core.periods import ETERNITY, MONTH
 from policyengine_core.populations import Population
 from policyengine_core.tools.test_runner import (
     YamlFile,
     YamlItem,
     _get_tax_benefit_system,
+    assert_near,
 )
 from policyengine_core.variables import Variable
 
@@ -89,6 +92,7 @@ def make_yaml_item(pytest_session, test):
 
 
 class TestVariable(Variable):
+    default_value = 0
     definition_period = ETERNITY
     value_type = float
 
@@ -310,8 +314,18 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
     [
         pytest.param(
             "input: {salary: 123}\noutput: {salary: []}",
-            pytest.raises(AssertionError, match="expected shape"),
+            pytest.raises(AssertionError, match=r"expected shape \(0,\), got \(1,\)"),
             id="empty-list",
+        ),
+        pytest.param(
+            "input: {salary: []}\noutput: {salary: []}",
+            pytest.raises(AssertionError, match="salary@2017-01: no actual values"),
+            id="empty-result",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {}",
+            pytest.raises(ValueError, match="Missing key 'output'"),
+            id="empty-root",
         ),
         pytest.param(
             "input: {salary: 123}\noutput: {salary: [123, 123]}",
@@ -359,6 +373,26 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
             nullcontext(),
             id="named-entity-singleton-list",
         ),
+        pytest.param(
+            "input:\n"
+            "  persons: {unused_z: {salary: 123}, unused_a: {salary: 456}}\n"
+            "  households: {unused_h: {parents: [unused_z, unused_a], rent: 300}}\n"
+            "output:\n"
+            "  person: {salary: [123, 456]}\n"
+            "  household: {rent: [300]}\n"
+            "  households: {unused_h: {rent: [300]}}\n"
+            "  persons: {unused_a: {salary: {2017-01: [456], 2017-02: 0}}}",
+            nullcontext(),
+            id="two-ordered-people-one-household",
+        ),
+        pytest.param(
+            "input:\n"
+            "  persons: {unused_z: {salary: 123}, unused_a: {salary: 456}}\n"
+            "  households: {unused_h: {parents: [unused_z, unused_a], rent: 300}}\n"
+            "output: {household: {rent: [300, 300]}}",
+            pytest.raises(AssertionError, match=r"expected shape \(2,\), got \(1,\)"),
+            id="household-expectation-uses-person-count",
+        ),
     ],
 )
 def test_yaml_output_assertion_shapes(
@@ -372,6 +406,134 @@ def test_yaml_output_assertion_shapes(
 
     with expectation:
         next(yaml_file.collect()).runtest()
+
+
+@pytest.mark.parametrize(
+    ("case", "options", "exit_code", "diagnostic"),
+    [
+        pytest.param(
+            "input: {salary: [[123, 456]]}\noutput: {salary: [[123, 456]]}",
+            [],
+            1,
+            "salary@2017-01: expected result shape (1,) for the person population, "
+            "got (1, 2)",
+            id="matching-nested-salaries",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: {}}",
+            [],
+            1,
+            "salary must be a non-empty mapping",
+            id="unfiltered-empty-period-map",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: {}}",
+            ["--ignore-variables", "salary"],
+            0,
+            "1 passed",
+            id="ignored-empty-period-map",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: {}}",
+            ["--only-variables", "unused_variable"],
+            0,
+            "1 passed",
+            id="unselected-empty-period-map",
+        ),
+    ],
+)
+def test_yaml_output_cli(tmp_path, case, options, exit_code, diagnostic):
+    path = tmp_path / "assertions.yaml"
+    path.write_text(f"period: 2017-01\n{case}\n", encoding="utf-8")
+    result = subprocess.run(
+        [
+            "policyengine-core",
+            "test",
+            str(path),
+            "-c",
+            "policyengine_core.country_template",
+            *options,
+        ],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert result.returncode == exit_code, result.stdout + result.stderr
+    assert diagnostic in result.stdout
+
+
+def array_output_formula(person, period, _parameters):
+    salary = person("salary", period)
+    return np.stack((salary, salary + np.float32(1)), axis=1)
+
+
+def array_output_default(count):
+    return np.zeros((count, 2), dtype=np.float32)
+
+
+class UnusedArrayOutput(Variable):
+    """Synthetic variable with a two-value result per person."""
+
+    definition_period = MONTH
+    entity = Person
+    label = "Synthetic pair per person"
+    value_type = float
+    formula = array_output_formula
+
+
+@pytest.mark.parametrize(
+    ("default_array", "expectation"),
+    [
+        pytest.param(
+            None,
+            pytest.raises(
+                AssertionError,
+                match=(
+                    r"UnusedArrayOutput@2017-01: expected result shape \(2,\) "
+                    r"for the person population, got \(2, 2\)"
+                ),
+            ),
+            id="reject-scalar-result-before-named-selection",
+        ),
+        pytest.param(
+            array_output_default, nullcontext(), id="preserve-one-array-per-person"
+        ),
+    ],
+)
+def test_yaml_named_array_output(
+    tmp_path, request, isolated_tax_benefit_system, default_array, expectation
+):
+    variable = isolated_tax_benefit_system.add_variable(UnusedArrayOutput)
+    if default_array is not None:
+        variable.default_array = default_array
+
+    path = tmp_path / "named-array.yaml"
+    path.write_text(
+        "period: 2017-01\n"
+        "input: {persons: {unused_z: {salary: 123}, unused_a: {salary: 456}}}\n"
+        "output:\n"
+        "  persons: {unused_a: {UnusedArrayOutput: {2017-01: [456, 457]}}}\n"
+        "  UnusedArrayOutput: [[123, 124], [456, 457]]\n",
+        encoding="utf-8",
+    )
+    yaml_file = YamlFile.from_parent(
+        request.session,
+        path=path,
+        tax_benefit_system=isolated_tax_benefit_system,
+        options={},
+    )
+
+    with expectation:
+        next(yaml_file.collect()).runtest()
+
+
+def test_assert_near_reports_empty_actual_values():
+    with pytest.raises(AssertionError, match="no actual values to compare"):
+        assert_near(np.empty((1, 0)), [[]])
+
+
+def test_assert_near_accepts_matching_multidimensional_arrays():
+    assert_near(np.array([[123, 456]]), [[123, 456]])
 
 
 def clean_performance_files(paths: list[str]):

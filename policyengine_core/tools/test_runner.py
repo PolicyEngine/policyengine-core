@@ -8,6 +8,7 @@ from collections.abc import ItemsView
 from contextlib import contextmanager
 from typing import Dict, List
 
+import numpy as np
 import pytest
 
 from policyengine_core.enums import EnumArray
@@ -175,6 +176,12 @@ def _output_items(value: object, context: str) -> ItemsView:
         message = f"{context} must be a non-empty mapping"
         raise ValueError(message)
     return value.items()
+
+
+def _assert_nonempty_result(value: np.ndarray, message: str) -> None:
+    if not value.size:
+        detail = f"{message}no actual values to compare"
+        raise AssertionError(detail)
 
 
 class YamlItem(pytest.Item):
@@ -360,7 +367,19 @@ class YamlItem(pytest.Item):
                 )
             return None
 
-        actual_value = self.simulation.calculate(variable_name, period)
+        message = f"{variable_name}@{period}: "
+        actual_value = np.atleast_1d(self.simulation.calculate(variable_name, period))
+        _assert_nonempty_result(actual_value, message)
+        population = self.simulation.get_variable_population(variable_name)
+        variable = population.get_holder(variable_name).variable
+        # The default array gives the shape of each entity's value.
+        expected_shape = (population.count, *variable.default_array(0).shape[1:])
+        if actual_value.shape != expected_shape:
+            detail = (
+                f"{message}expected result shape {expected_shape} for the "
+                f"{population.entity.key} population, got {actual_value.shape}"
+            )
+            raise AssertionError(detail)
 
         if entity_index is not None:
             actual_value = actual_value[entity_index]
@@ -368,7 +387,7 @@ class YamlItem(pytest.Item):
             actual_value,
             expected_value,
             absolute_error_margin=self.test.get("absolute_error_margin"),
-            message=f"{variable_name}@{period}: ",
+            message=message,
             relative_error_margin=self.test.get("relative_error_margin"),
         )
 
@@ -537,15 +556,14 @@ def assert_near(
     Limit : This function cannot be used to assert near periods.
 
     """
-    import numpy as np
-
     if absolute_error_margin is None and relative_error_margin is None:
         absolute_error_margin = 1e-3
     if not isinstance(value, np.ndarray):
         value = np.array(value)
+    _assert_nonempty_result(value, message)
     target_shape = np.shape(target_value)
     actual_shape = np.atleast_1d(value).shape
-    if not value.size or (target_shape and target_shape != actual_shape):
+    if target_shape and target_shape != actual_shape:
         detail = f"{message}expected shape {target_shape}, got {actual_shape}"
         raise AssertionError(detail)
     if isinstance(value, EnumArray):

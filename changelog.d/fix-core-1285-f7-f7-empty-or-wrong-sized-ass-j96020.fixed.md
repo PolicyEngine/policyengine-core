@@ -1,1 +1,1 @@
-Reject empty assertion mappings and incorrectly sized expected lists in YAML tests while preserving scalar broadcasting.
+Reject empty YAML assertion mappings and check included variables for empty results and incompatible result or expected-list shapes.

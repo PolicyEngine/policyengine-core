@@ -3837,17 +3837,16 @@ class Simulation:
         """
         refuse_on_read_only(self, "set_input")
         period = periods.period(period)
-        if self.start_instant is None or self.start_instant > period.start:
-            self.start_instant = period.start
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
-        if (variable.end is not None) and (period.start.date > variable.end):
-            return
-        self.get_holder(variable_name).set_input(period, value, self.branch_name)
-        _fast_cache = getattr(self, "_fast_cache", None)
-        if _fast_cache is not None:
-            _fast_cache.pop((variable_name, period), None)
+        if variable.end is None or period.start.date <= variable.end:
+            self.get_holder(variable_name).set_input(period, value, self.branch_name)
+            _fast_cache = getattr(self, "_fast_cache", None)
+            if _fast_cache is not None:
+                _fast_cache.pop((variable_name, period), None)
+        if self.start_instant is None or self.start_instant > period.start:
+            self.start_instant = period.start
 
     def _get_store_history(self) -> StoreHistory:
         history = self._store_history

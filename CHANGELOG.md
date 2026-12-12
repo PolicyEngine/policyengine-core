@@ -1,3 +1,17 @@
+## [3.49.3] - 2026-12-12
+
+### Changed
+
+- Replaced the mypy setup, which no CI job ran, with a Pyright check in pull-request CI on `policyengine_core` and `tests`, whose list of tolerated errors may only shrink. The `dev` extra no longer installs mypy or the `types-PyYAML`, `types-requests`, `types-setuptools` and `types-urllib3` stubs.
+
+
+## [3.49.2] - 2026-12-11
+
+### Changed
+
+- CI counts inline suppressions (`noqa`, `type: ignore` and `pyright: ignore`), fails when their total rises, and requires each new one to name its codes and give a reason.
+
+
 ## [3.49.1] - 2026-12-11
 
 ### Changed

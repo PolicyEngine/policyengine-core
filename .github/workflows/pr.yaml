@@ -62,6 +62,26 @@ jobs:
             echo "Types: added, changed, fixed, removed, breaking"
             exit 1
           fi
+  pyright:
+    name: Pyright
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install uv
+        # No python-version: uv sync then uses .python-version, as it does
+        # locally.
+        uses: astral-sh/setup-uv@v8.1.0
+      - name: Run Pyright in the locked environment
+        # Runs `uv sync --frozen --all-extras`, then the Pyright version pinned
+        # in scripts/rules/pyright.py on the paths in [tool.pyright] include.
+        # rules/baselines/pyright-policyengine-core.txt lists the errors it
+        # tolerates (rule core.quality.pyright).
+        run: uv run --no-project python -m scripts.rules pyright --sync
   rules:
     name: Rules registry
     runs-on: ubuntu-latest

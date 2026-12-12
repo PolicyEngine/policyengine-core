@@ -21,3 +21,5 @@ Current skills:
   tool that checks it, and how to add or change a rule.
 - `testing.md`: test placement, fixture scope, command, and environment
   expectations.
+- `type-checking.md`: the Pyright check in pull-request CI, its pinned version
+  and settings, and how its baseline of tolerated errors only shrinks.

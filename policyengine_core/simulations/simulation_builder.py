@@ -23,6 +23,7 @@ from policyengine_core.simulations.helpers import (
     transform_to_strict_syntax,
 )
 from policyengine_core.simulations.simulation import Simulation
+from policyengine_core.variables.variable import _BooleanInputError
 
 if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
@@ -332,10 +333,14 @@ class SimulationBuilder:
                         [variable],
                         "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
                     )
-                simulation.set_input(variable, self.default_period, value)
-            else:
-                for period_str, dated_value in value.items():
+                value = {self.default_period: value}
+            for period_str, dated_value in value.items():
+                try:
                     simulation.set_input(variable, period_str, dated_value)
+                except _BooleanInputError as error:
+                    raise SituationParsingError(
+                        [variable, period_str], str(error)
+                    ) from error
         return simulation
 
     def build_default_simulation(
@@ -861,13 +866,15 @@ class SimulationBuilder:
                 for axis_count in first_axes_count
             ]
             axes_meshes = np.meshgrid(*axes_linspaces)
-            for parallel_axes, mesh in zip(self.axes, axes_meshes):
+            for dimension_index, (parallel_axes, mesh) in enumerate(
+                zip(self.axes, axes_meshes)
+            ):
                 first_axis = parallel_axes[0]
                 axis_count = first_axis["count"]
                 axis_entity = self.get_variable_entity(first_axis["name"])
                 axis_entity_step_size = self.entity_counts[axis_entity.plural]
                 # Distribute values along the grid
-                for axis in parallel_axes:
+                for parallel_index, axis in enumerate(parallel_axes):
                     axis_index = axis.get("index", 0)
                     axis_period = axis.get("period") or self.default_period
                     axis_name = axis["name"]
@@ -883,7 +890,15 @@ class SimulationBuilder:
                         # Single-point axes: just return the min value for
                         # that axis (previously this divided by zero and
                         # crashed on single-point axes — bug M8).
-                        array[axis_index::axis_entity_step_size] = axis["min"]
+                        minimum = axis["min"]
+                        try:
+                            variable.check_boolean_input(minimum)
+                        except _BooleanInputError as error:
+                            raise SituationParsingError(
+                                ["axes", dimension_index, parallel_index, "min"],
+                                str(error),
+                            ) from error
+                        array[axis_index::axis_entity_step_size] = minimum
                     else:
                         array[axis_index::axis_entity_step_size] = axis[
                             "min"

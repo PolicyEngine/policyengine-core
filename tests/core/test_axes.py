@@ -1,7 +1,12 @@
+import numpy as np
 import pytest
 
+from policyengine_core.country_template import entities
+from policyengine_core.errors import SituationParsingError
+from policyengine_core.periods import MONTH, period
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import test_runner
+from policyengine_core.variables import Variable
 
 # With periods
 
@@ -344,3 +349,52 @@ def test_simulation_with_axes(tax_benefit_system):
         [0, 0, 0, 0, 0, 0]
     )
     assert simulation.get_array("rent", "2018-11") == pytest.approx([0, 0, 3000, 0])
+
+
+def test_single_point_boolean_axis_rejects_text(isolated_tax_benefit_system):
+    flag = type(
+        "flag",
+        (Variable,),
+        {
+            "value_type": bool,
+            "entity": entities.Person,
+            "definition_period": MONTH,
+            "label": "Flag",
+        },
+    )
+    isolated_tax_benefit_system.add_variable(flag)
+    input_period = "2024-01"
+    january = period(input_period)
+    assert january is not None
+    flag_axis = {
+        "name": "flag",
+        "count": 1,
+        "min": "false",
+        "max": 1,
+        "period": input_period,
+    }
+    situation = {
+        "persons": {"p": {}},
+        "axes": [
+            [flag_axis],
+            [
+                {
+                    "name": "salary",
+                    "count": 2,
+                    "min": 0,
+                    "max": 1,
+                    "period": input_period,
+                }
+            ],
+        ],
+    }
+
+    with pytest.raises(SituationParsingError, match="Expected a boolean for 'flag'"):
+        SimulationBuilder().build_from_dict(isolated_tax_benefit_system, situation)
+
+    flag_axis["min"] = False
+    simulation = SimulationBuilder().build_from_dict(
+        isolated_tax_benefit_system, situation
+    )
+    np.testing.assert_array_equal(simulation.get_array("flag", january), [False, False])
+    np.testing.assert_array_equal(simulation.get_array("salary", january), [0, 1])

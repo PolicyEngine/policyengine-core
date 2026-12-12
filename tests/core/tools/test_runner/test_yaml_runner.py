@@ -1,4 +1,5 @@
 import os
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -302,6 +303,75 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
     collected = list(yaml_file.collect())
 
     assert len(collected) == 2
+
+
+@pytest.mark.parametrize(
+    ("case", "expectation"),
+    [
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: []}",
+            pytest.raises(AssertionError, match="expected shape"),
+            id="empty-list",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: [123, 123]}",
+            pytest.raises(AssertionError, match="expected shape"),
+            id="list-too-long",
+        ),
+        pytest.param(
+            "input: {salary: [123, 123]}\noutput: {salary: [123]}",
+            pytest.raises(AssertionError, match="expected shape"),
+            id="list-too-short",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: {}}",
+            pytest.raises(ValueError, match="non-empty mapping"),
+            id="empty-period-mapping",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {person: {}}",
+            pytest.raises(ValueError, match="non-empty mapping"),
+            id="empty-singular-entity",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {persons: {}}",
+            pytest.raises(ValueError, match="non-empty mapping"),
+            id="empty-plural-entity",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {persons: {nobody: {}}}",
+            pytest.raises(ValueError, match="non-empty mapping"),
+            id="empty-named-entity",
+        ),
+        pytest.param(
+            "input: {salary: [123, 123]}\noutput: {salary: [123, 123]}",
+            nullcontext(),
+            id="matching-list",
+        ),
+        pytest.param(
+            "input: {salary: [123, 123]}\noutput: {salary: 123}",
+            nullcontext(),
+            id="scalar-broadcast",
+        ),
+        pytest.param(
+            "input: {persons: {A: {salary: 123}}}\n"
+            "output: {persons: {A: {salary: [123]}}}",
+            nullcontext(),
+            id="named-entity-singleton-list",
+        ),
+    ],
+)
+def test_yaml_output_assertion_shapes(
+    tmp_path, request, tax_benefit_system, case, expectation
+):
+    path = tmp_path / "assertions.yaml"
+    path.write_text(f"period: 2017-01\n{case}\n", encoding="utf-8")
+    yaml_file = YamlFile.from_parent(
+        request.session, path=path, tax_benefit_system=tax_benefit_system, options={}
+    )
+
+    with expectation:
+        next(yaml_file.collect()).runtest()
 
 
 def clean_performance_files(paths: list[str]):

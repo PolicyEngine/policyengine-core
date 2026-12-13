@@ -151,6 +151,10 @@ class SimulationBuilder:
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
         )
+        self._reset_build_state()
+
+    def _reset_build_state(self) -> None:
+        """Discard inputs, entities and axes left by a previous build."""
         self.persons_plural: str = (
             None  # Plural name for person entity in current tax and benefits system
         )
@@ -235,6 +239,7 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
+        self._reset_build_state()
         input_dict = copy.deepcopy(input_dict)
 
         if simulation is None:

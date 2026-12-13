@@ -177,6 +177,7 @@ def test_build_from_entities_checks_households_before_writing_people(
     month = periods.period("2022-01")
     assert month is not None
     builder = SimulationBuilder()
+    builder.set_default_period(str(month))
     simulation = builder.build_default_simulation(tax_benefit_system, count=2)
     simulation.set_input("salary", month, [100, 200])
     situation = {
@@ -191,6 +192,18 @@ def test_build_from_entities_checks_households_before_writing_people(
     np.testing.assert_array_equal(simulation.persons.ids, [0, 1])
     np.testing.assert_array_equal(simulation.get_array("salary", month), [100, 200])
     assert simulation.populations["household"].count == 2
+
+    retry = {
+        "persons": {"Alicia": {"age": 35}, "Javier": {"age": 40}},
+        "households": {
+            "first": {"parents": ["Alicia"]},
+            "second": {"parents": ["Javier"]},
+        },
+    }
+    builder.build_from_entities(tax_benefit_system, retry, simulation=simulation)
+    np.testing.assert_array_equal(simulation.get_array("age", month), [35, 40])
+    np.testing.assert_allclose(simulation.calculate("income_tax", month), [15, 30])
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [100, 200])
 
 
 def test_variable_inputs_cannot_split_a_household_with_a_stored_result(
@@ -230,6 +243,12 @@ def test_axis_expansion_cannot_resize_a_simulation_with_only_a_cached_result(
     with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
         builder.build_from_dict(tax_benefit_system, situation, simulation=simulation)
     assert simulation.calculate("salary", month) is salary
+
+    builder.build_from_dict(
+        tax_benefit_system, {"persons": {"Alicia": {}}}, simulation=simulation
+    )
+    assert simulation.persons.count == 1
+    assert simulation.persons.ids == ["Alicia"]
 
 
 def test_explicit_singular_entities(tax_benefit_system):

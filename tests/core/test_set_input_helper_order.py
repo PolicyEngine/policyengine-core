@@ -23,6 +23,7 @@ from policyengine_core.country_template import entities
 from policyengine_core.entities import build_entity
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.holders import (
+    Holder,
     set_input_dispatch_by_period,
     set_input_divide_by_period,
 )
@@ -293,6 +294,53 @@ def test_rolling_years_and_month_selectors(name: str) -> None:
     np.testing.assert_array_equal(sim.get_array(name, _period("year:2026-03")), [7, 9])
 
 
+@pytest.mark.parametrize("name", ["flow_y", "count_y", "flow_m", "count_m"])
+@pytest.mark.parametrize("in_situation", [True, False])
+def test_a_date_selects_the_period_that_starts_on_it(
+    name: str, *, in_situation: bool
+) -> None:
+    unit = periods.YEAR if name.endswith("_y") else periods.MONTH
+    dates = ["2024-01-01", "2025-01-01"]
+    if in_situation:
+        values = {date: 12 * (place + 1) for place, date in enumerate(dates)}
+        sim = SimulationBuilder().build_from_entities(
+            build_system(), {"persons": {"a": {name: values}, "b": {name: values}}}
+        )
+    else:
+        sim = build_simulation()
+        for place, date in enumerate(dates):
+            sim.set_input(name, _period(date), [12 * (place + 1)] * 2)
+    for place, date in enumerate(dates):
+        stored = sim.get_array(name, _period(date).start.period(unit))
+        np.testing.assert_array_equal(stored, [12 * (place + 1)] * 2)
+    assert sim.get_array(name, _period("2024-02")) is None
+
+
+def test_a_country_can_replace_how_holders_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    core_set = Holder._set
+    stored = []
+
+    def country_set(
+        holder: Holder,
+        period: periods.Period,
+        value: np.ndarray,
+        branch_name: str = "default",
+        *,
+        validate_nan: bool = False,
+    ) -> None:
+        stored.append(holder.variable.name)
+        core_set(holder, period, value, branch_name, validate_nan)
+
+    monkeypatch.setattr(Holder, "_set", country_set)
+    sim = build_simulation()
+    sim.set_input("flow_m", _period("2024-03"), [1, 2])
+    sim.set_input("flow_y", _period("2024"), [3, 4])
+    assert stored == ["flow_m", "flow_y"]
+    np.testing.assert_array_equal(sim.get_array("flow_m", _period("2024-03")), [1, 2])
+
+
 @pytest.mark.parametrize("malformed", ["total", "stored"])
 def test_division_rejects_column_vectors_before_broadcasting(malformed: str) -> None:
     sim = build_simulation()
@@ -353,6 +401,8 @@ def test_partial_month_leaves_branch_untouched(handler):
     for span in (
         "day:2024-02-01:28",
         "day:2024-03-01:32",
+        "day:2024-03-01:2",
+        "2024-03-02",
         "year:2024-03-15",
         "day:2024-03-01:0",
     ):

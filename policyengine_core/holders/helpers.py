@@ -250,12 +250,14 @@ def _period_end(holder: Holder, period: Period) -> periods.Instant:
     unit = holder.variable.definition_period
     start = period.start
     end = start.offset(period.size, period.unit)
-    # A subyear span of months selects the rolling year starting there.
-    selector = period.unit == periods.MONTH and end < start.offset(1, periods.YEAR)
-    whole = unit == periods.MONTH or (
-        unit == periods.YEAR and (selector or end.month == start.month)
+    # A date, or a span of months within a year, selects the period starting there.
+    date = period.unit == periods.DAY and period.size == 1
+    months = period.unit == periods.MONTH and end < start.offset(1, periods.YEAR)
+    whole = end.day == 1 and (
+        unit == periods.MONTH or months or end.month == start.month
     )
-    if not whole or period.size < 1 or start.day != 1 or end.day != 1:
+    known = unit in (periods.MONTH, periods.YEAR)
+    if not known or period.size < 1 or start.day != 1 or not (date or whole):
         name = holder.variable.name
         message = f"{name} needs whole {unit}s, got {period} starting on {start}."
         raise PeriodMismatchError(name, period, unit, message)
@@ -282,7 +284,8 @@ def set_input_dispatch_by_period(
 ) -> None:
     """This function can be declared as a ``set_input`` attribute of a variable.
 
-    Copy across whole periods. A span of months can select a rolling year.
+    Copy across whole periods. A date or a span of months can select the period
+    that starts there.
 
     Only inputs count as already known. A sub-period whose value the
     simulation calculated (a formula result, or a default, carried-over or
@@ -331,7 +334,8 @@ def set_input_divide_by_period(
 ) -> None:
     """This function can be declared as a ``set_input`` attribute of a variable.
 
-    Divide over whole periods. A span of months can select a rolling year.
+    Divide over whole periods. A date or a span of months can select the period
+    that starts there.
     Integers need exact shares. Booleans count as zero or one after
     conversion. Use dispatch to repeat a flag.
 

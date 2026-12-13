@@ -1,7 +1,6 @@
 import os
 import tempfile
 import warnings
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
 import numpy
@@ -778,9 +777,11 @@ class Holder:
                         simulation._drop_values_that_may_depend_on(
                             self.variable.name, period
                         )
-            self._set(
-                period, array, branch_name, validate_nan=True, before_store=invalidate
-            )
+            # Refuse a bad value before anything changes. Countries replace
+            # ``_set``, so it takes the same arguments as ever.
+            value = self._to_array(array, validate_nan=True)
+            invalidate()
+            self._set(period, value, branch_name, validate_nan=True)
             if self.variable.definition_period != periods.ETERNITY:
                 _drop_calculated_over_own_period(self, period, branch_name)
         finally:
@@ -840,8 +841,6 @@ class Holder:
         derived: bool = False,
         is_input: bool | None = None,
         sequence_number: int | None = None,
-        *,
-        before_store: Callable[[], None] | None = None,
     ) -> None:
         simulation = getattr(self, "simulation", None)
         user_input_contexts = (
@@ -861,8 +860,6 @@ class Holder:
                     "A period must be specified to set values, except for variables with periods.ETERNITY as as period_definition."
                 )
 
-        if before_store is not None:
-            before_store()
         recorder = getattr(simulation, "_dependency_recorder", None)
         previous = None if recorder is None else self._stored_value(period, branch_name)
         should_store_on_disk = (

@@ -82,9 +82,9 @@ def test_boolean_text_preserves_shape_and_mask(
     )
     january = periods.period("2024-01")
     assert january is not None
-    values = numpy.ma.array(
-        [["false", "maybe"], [-2, b" 1 "]], dtype=object, mask=[[0, 1], [0, 0]]
-    )
+    text = numpy.array([["false", "maybe"], [-2, b" 1 "]], dtype=object)
+    hidden = numpy.array([[False, True], [False, False]])
+    values = numpy.ma.array(text, mask=hidden)
     simulation.set_input("has_car", january, values)
     stored = simulation.get_array("has_car", january)
     assert isinstance(stored, numpy.ma.MaskedArray)

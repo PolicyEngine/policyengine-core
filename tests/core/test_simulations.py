@@ -1,17 +1,19 @@
 import importlib.metadata
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 import pytest
 
 import policyengine_core.simulations.simulation as simulation_module
+from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
 from policyengine_core.country_template.entities import Person
 from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import MONTH
+from policyengine_core.periods import MONTH, Instant, Period
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
@@ -65,19 +67,45 @@ def test_clone(tax_benefit_system):
     assert salary_holder_clone.population == simulation_clone.persons
 
 
-def test_colon_branch_name_is_rejected_before_registration(tax_benefit_system):
+def test_colon_branch_name_is_rejected_before_registration(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
     simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
-    simulation.set_input("salary", "2024-01", [1])
+    january = Period((MONTH, Instant((2024, 1, 1)), 1))
+    simulation.set_input("salary", january, [1])
     branches_before = simulation.branches.copy()
 
-    with pytest.raises(ValueError, match="may not contain ':'"):
+    with (
+        simulation.record_dependencies() as recorder,
+        patch.object(simulation, "clone", wraps=simulation.clone) as clone,
+        pytest.raises(ValueError, match="may not contain ':'"),
+    ):
         simulation.get_branch("a:b")
 
+    clone.assert_not_called()
     assert simulation.branches == branches_before
+    assert not recorder.record().branch_creations
+
     empty = simulation.get_branch("")
-    empty.set_input("salary", "2024-01", [10])
-    assert empty.calculate("salary", "2024-01").tolist() == [10]
-    assert simulation.calculate("salary", "2024-01").tolist() == [1]
+    empty.set_input("salary", january, [10])
+    np.testing.assert_array_equal(empty.calculate("salary", january), [10])
+    np.testing.assert_array_equal(simulation.calculate("salary", january), [1])
+
+
+def test_get_branch_resolves_existing_names_with_colons(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+    branch = simulation.clone()
+    branch.branch_name = "a:b"
+    simulation.branches["a:b"] = branch
+
+    assert branch.get_branch("a:b") is branch
+    assert simulation.get_branch("a:b") is branch
+
+    del simulation.branches["a:b"]
+    with pytest.raises(ValueError, match="may not contain ':'"):
+        simulation.get_branch("a:b")
 
 
 def test_get_memory_usage(tax_benefit_system):

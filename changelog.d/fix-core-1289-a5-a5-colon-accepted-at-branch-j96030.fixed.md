@@ -1,1 +1,1 @@
-Reject branch names containing a colon when a simulation creates a branch.
+Reject new simulation branch names containing a colon before cloning or registering the branch.

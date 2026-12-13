@@ -11,6 +11,14 @@ branch.set_input("tax_unit_itemizes", 2026, itemizes)
 tax_if_itemizing = branch.calculate("income_tax", 2026)
 ```
 
+New branch names cannot contain a colon (`:`). Core uses the first colon
+in an in-memory storage key to separate the branch name from the period.
+Period strings such as `year:2027-02` remain valid.
+
+`get_branch` and `temporary_branch` raise `ValueError` before cloning or
+registering a new branch whose name contains a colon. `get_branch` still
+returns the current simulation or an existing branch if the name matches.
+
 ## What a branch starts with
 
 The first `get_branch(name)` call returns a new branch holding every value its

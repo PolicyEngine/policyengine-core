@@ -688,7 +688,8 @@ def _give_the_system_a_shallow_copy_of_its_top_node(system):
     """Replace the system's parameter tree's top node with a shallow copy, as
     policyengine-us does for each traced simulation (``isolate_parameter_tracing``).
     The copy shares the original's children, whose ``parent`` is still the
-    original top node."""
+    original top node.
+    """
     private_top_node = copy.copy(system.parameters)
     private_top_node._at_instant_cache = {}
     system.parameters = private_top_node

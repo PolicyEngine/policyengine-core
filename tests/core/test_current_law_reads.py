@@ -211,7 +211,7 @@ def _require_declared_current_law_reads() -> None:
     assert hasattr(tracers.FullTracer, "record_current_law_call")
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _simulation_classes():
     _require_declared_current_law_reads()
     current_law_system = DeclaredSystem()
@@ -846,7 +846,7 @@ def test_assigning_baseline_on_a_read_only_simulation_raises():
 
 def _clone_announced_as_a_branch(simulation):
     """Clone as policyengine-uk's subsample does, sharing arrays like a branch."""
-    from policyengine_core.simulations.simulation import _BranchClone, _branch_clone
+    from policyengine_core.simulations.simulation import _branch_clone, _BranchClone
 
     request = _BranchClone(simulation)
     token = _branch_clone.set(request)

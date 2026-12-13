@@ -1,15 +1,17 @@
 import json
+import pkgutil
 import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType
 
 import pytest
 
-import policyengine_core.country_template as country_template
+from policyengine_core import country_template
 from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     Microsimulation,
 )
+from policyengine_core.country_template.data import CountryTemplateDataset
 from policyengine_core.country_template.entities import Person
 from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import MONTH
@@ -24,7 +26,6 @@ from policyengine_core.tools.dependency_map import (
     trace_yaml_tests,
     write_dependency_map,
 )
-from policyengine_core.tracers import FullTracer
 from policyengine_core.variables import Variable
 
 TESTS_ROOT = Path(country_template.__file__).resolve().parent / "tests"
@@ -180,7 +181,8 @@ def test_formula_reading_another_variables_abolition_switch_keeps_its_edge(
 ):
     """A formula that reads another variable's switch changes with it. Core's
     check of each variable's own switch is not the formula's read, and is not
-    recorded."""
+    recorded.
+    """
     system.parameters.add_child(
         "gov",
         ParameterNode(
@@ -568,7 +570,8 @@ class rate_read_through_the_root(Variable):
 
 class RootTracingMicrosimulation(Microsimulation):
     """Hands its tracer to its own parameter root when tracing is switched on,
-    as policyengine-us's simulations do."""
+    as policyengine-us's simulations do.
+    """
 
     @property
     def trace(self) -> bool:
@@ -749,6 +752,37 @@ def run_command(monkeypatch, *arguments: str) -> int:
     with pytest.raises(SystemExit) as command_exit:
         policyengine_command.main()
     return command_exit.value.code
+
+
+@pytest.mark.parametrize("population", ["microdata", "both"])
+def test_command_needs_microsimulation_only_for_microdata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, population: str
+) -> None:
+    yaml_only = ModuleType("policyengine_yaml")
+    yaml_only.__file__ = country_template.__file__
+    vars(yaml_only)["CountryTaxBenefitSystem"] = CountryTaxBenefitSystem
+    monkeypatch.setitem(sys.modules, yaml_only.__name__, yaml_only)
+    monkeypatch.setitem(sys.modules, "policyengine_full", country_template)
+    names = ["policyengine_core", yaml_only.__name__, "policyengine_full"]
+    monkeypatch.setattr(
+        pkgutil, "iter_modules", lambda: [(None, n, True) for n in names]
+    )
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", tmp_path / "data.h5")
+    output = tmp_path / "map.json"
+    args = (
+        "dependency-map",
+        "--output",
+        str(output),
+        "--households",
+        "1",
+        "--year",
+        "2022",
+    )
+
+    assert run_command(monkeypatch, *args) == 0
+    assert json.loads(output.read_text())["model"]["package"] == yaml_only.__name__
+    assert run_command(monkeypatch, *args, "--population", population) == 0
+    assert json.loads(output.read_text())["model"]["package"] == "policyengine_full"
 
 
 def test_command_says_when_tests_were_skipped(tmp_path: Path, monkeypatch, capsys):

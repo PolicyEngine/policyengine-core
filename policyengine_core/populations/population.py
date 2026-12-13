@@ -1,11 +1,17 @@
 import traceback
-from typing import TYPE_CHECKING, Any, List, Optional, Container
+from collections.abc import Container
+from typing import TYPE_CHECKING, Any, List, Optional
 
 import numpy
 import pandas as pd
 from numpy.typing import ArrayLike
 
 from policyengine_core import projectors
+from policyengine_core.data_storage._memory_usage import (
+    _add_fast_cache_bytes,
+    _ByteCounter,
+    _fast_cache_arrays,
+)
 from policyengine_core.entities import Entity, Role
 from policyengine_core.holders import Holder
 from policyengine_core.periods.period_ import Period
@@ -18,7 +24,7 @@ if TYPE_CHECKING:
 
 class Population:
     def __init__(self, entity: Entity):
-        self.simulation: "Simulation" = None
+        self.simulation: Simulation = None
         self.entity = entity
         self._holders = {}
         self.count = 0
@@ -79,9 +85,7 @@ class Population:
         projector = projectors.get_projector_from_shortcut(self, attribute)
         if not projector:
             raise AttributeError(
-                "You tried to use the '{}' of '{}' but that is not a known attribute.".format(
-                    attribute, self.entity.key
-                )
+                f"You tried to use the '{attribute}' of '{self.entity.key}' but that is not a known attribute."
             )
         return projector
 
@@ -93,9 +97,7 @@ class Population:
     def check_array_compatible_with_entity(self, array: numpy.ndarray) -> None:
         if not self.count == array.size:
             raise ValueError(
-                "Input {} is not a valid value for the entity {} (size = {} != {} = count)".format(
-                    array, self.entity.key, array.size, self.count
-                )
+                f"Input {array} is not a valid value for the entity {self.entity.key} (size = {array.size} != {self.count} = count)"
             )
 
     def check_period_validity(self, variable_name: str, period: Period) -> None:
@@ -103,30 +105,29 @@ class Population:
             stack = traceback.extract_stack()
             filename, line_number, function_name, line_of_code = stack[-3]
             raise ValueError(
-                """
-You requested computation of variable "{}", but you did not specify on which period in "{}:{}":
-    {}
+                f"""
+You requested computation of variable "{variable_name}", but you did not specify on which period in "{filename}:{line_number}":
+    {line_of_code}
 When you request the computation of a variable within a formula, you must always specify the period as the second parameter. The convention is to call this parameter "period". For example:
     computed_salary = person('salary', period).
 See more information at <https://openfisca.org/doc/coding-the-legislation/35_periods.html#periods-in-variable-definition>.
-""".format(variable_name, filename, line_number, line_of_code)
+"""
             )
 
     def __call__(
         self,
         variable_name: str,
         period: Period = None,
-        options: Optional[Container[str]] = None,
+        options: Container[str] | None = None,
     ):
-        """
-        Calculate the variable ``variable_name`` for the entity and the period ``period``, using the variable formula if it exists.
+        """Calculate the variable ``variable_name`` for the entity and the period ``period``, using the variable formula if it exists.
 
         Example:
-
         >>> person('salary', '2017-04')
         >>> array([300.])
 
         :returns: A numpy array containing the result of the calculation
+
         """
         self.entity.check_variable_defined_for_entity(variable_name)
         self.check_period_validity(variable_name, period)
@@ -136,9 +137,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         if config.ADD in options and config.DIVIDE in options:
             raise ValueError(
-                "Options  config.ADD and  config.DIVIDE are incompatible (trying to compute variable {})".format(
-                    variable_name
-                ).encode("utf-8")
+                f"Options  config.ADD and  config.DIVIDE are incompatible (trying to compute variable {variable_name})".encode()
             )
 
         from policyengine_core.simulations.microsimulation import (
@@ -184,7 +183,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self,
         variable_name: str,
         period: Period = None,
-        options: Optional[Container[str]] = None,
+        options: Container[str] | None = None,
     ):
         """Calculate ``variable_name`` under current law, for this entity.
 
@@ -253,29 +252,56 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self._holders[variable_name] = holder = Holder(variable, self)
         return holder
 
-    def get_memory_usage(self, variables: List[str] = None):
-        holders_memory_usage = {
-            variable_name: holder.get_memory_usage()
-            for variable_name, holder in self._holders.items()
-            if variables is None or variable_name in variables
-        }
+    def get_memory_usage(self, variables: list[str] = None):
+        """The memory the population's holders keep in use, by variable.
 
-        total_memory_usage = sum(
-            holder_memory_usage["total_nb_bytes"]
-            for holder_memory_usage in holders_memory_usage.values()
+        Each block of memory is counted once, in the ``total_nb_bytes`` of
+        the first holder (in the order the holders were made) whose values
+        refer to it; each later one reports it in ``shared_nb_bytes``. Then
+        the simulation's fast cache: memory that only it holds for a
+        variable is added to that holder's ``total_nb_bytes`` and
+        ``fast_cache_nb_bytes`` (see :meth:`Holder.get_memory_usage`).
+
+        With ``variables``, only those holders are reported, and
+        ``total_nb_bytes`` is the sum of theirs. Each holder's figures are the
+        ones reported without ``variables``.
+        """
+        counter = _ByteCounter()
+        by_variable = self._memory_usage(counter)
+        for variable_name, arrays in _fast_cache_arrays(
+            self.simulation, by_variable
+        ).items():
+            _add_fast_cache_bytes(by_variable[variable_name], counter, arrays)
+        if variables is not None:
+            by_variable = {
+                variable_name: usage
+                for variable_name, usage in by_variable.items()
+                if variable_name in variables
+            }
+        return dict(
+            total_nb_bytes=sum(
+                usage["total_nb_bytes"] for usage in by_variable.values()
+            ),
+            by_variable=by_variable,
         )
 
-        return dict(total_nb_bytes=total_memory_usage, by_variable=holders_memory_usage)
+    def _memory_usage(self, counter: _ByteCounter) -> dict:
+        """Each holder's stored values' memory usage, by variable, counted
+        with ``counter`` (see :meth:`Holder._memory_usage`).
+        """
+        return {
+            variable_name: holder._memory_usage(counter)
+            for variable_name, holder in self._holders.items()
+        }
 
     @projectors.projectable
     def has_role(self, role: Role) -> ArrayLike:
-        """
-        Check if a person has a given role within its `GroupEntity`
+        """Check if a person has a given role within its `GroupEntity`
 
         Example:
-
         >>> person.has_role(Household.CHILD)
         >>> array([False])
+
         """
         self.entity.check_role_validity(role)
         group_population = self.simulation.get_population(role.entity.plural)
@@ -283,8 +309,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return numpy.logical_or.reduce(
                 [group_population.members_role == subrole for subrole in role.subroles]
             )
-        else:
-            return group_population.members_role == role
+        return group_population.members_role == role
 
     @projectors.projectable
     def value_from_partner(
@@ -311,13 +336,11 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
     def get_rank(
         self, entity: Entity, criteria: ArrayLike, condition: ArrayLike = True
     ) -> ArrayLike:
-        """
-        Get the rank of a person within an entity according to a criteria.
+        """Get the rank of a person within an entity according to a criteria.
         The person with rank 0 has the minimum value of criteria.
         If condition is specified, then the persons who don't respect it are not taken into account and their rank is -1.
 
         Example:
-
         >>> age = person('age', period)  # e.g [32, 34, 2, 8, 1]
         >>> person.get_rank(household, age)
         >>> [3, 4, 0, 2, 1]
@@ -325,8 +348,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         >>> is_child = person.has_role(Household.CHILD)  # [False, False, True, True, True]
         >>> person.get_rank(household, - age, condition = is_child)  # Sort in reverse order so that the eldest child gets the rank 0.
         >>> [-1, -1, 1, 0, 2]
-        """
 
+        """
         # If entity is for instance 'person.household', we get the reference entity 'household' behind the projector
         entity = (
             entity if not isinstance(entity, Projector) else entity.reference_entity

@@ -59,7 +59,6 @@ def stringify_array(array: ArrayType) -> str:
         "[<class 'list'>, {}, <function stringify_array...]"
 
     """
-
     if array is None:
         return "None"
 

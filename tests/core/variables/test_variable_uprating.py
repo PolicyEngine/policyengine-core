@@ -67,7 +67,8 @@ def system():
 @pytest.fixture(scope="module")
 def backdated_system():
     """The same index with its first value explicitly extended back to 2000,
-    the way a country package backdates parameters."""
+    the way a country package backdates parameters.
+    """
     system = build_system(INDEX)
     index = system.parameters.test_uprating.index
     first = f"{INDEX_START}-01-01"
@@ -190,7 +191,8 @@ def test_uprated_value_equals_value_times_flat_index_ratio(system, known, reques
     """For every known year before every requested year, the result is the
     known value times the ratio of the index held flat where undefined. Where
     the index is defined at both years this is the ratio uprating always
-    used; where it is undefined at both the value carries over unchanged."""
+    used; where it is undefined at both the value carries over unchanged.
+    """
     result = calculate(system, {known: VALUE}, requested)
     expected = VALUE * index_at(requested) / index_at(known)
     assert math.isfinite(result)
@@ -203,7 +205,8 @@ def test_uprated_value_equals_value_times_flat_index_ratio(system, known, reques
 def test_matches_explicitly_backdated_index(system, backdated_system, known, requested):
     """Differential: holding the index flat before it starts gives the same
     result as a country package explicitly extending the index's first value
-    backward and uprating through the ordinary defined-index path."""
+    backward and uprating through the ordinary defined-index path.
+    """
     assert calculate(system, {known: VALUE}, requested) == pytest.approx(
         calculate(backdated_system, {known: VALUE}, requested), rel=1e-6
     )
@@ -214,7 +217,8 @@ def test_result_does_not_depend_on_intermediate_years_computed(system, known):
     """Path independence: computing every year in turn first gives exactly
     the value uprated straight from the known year. Each year uprates from
     the input, not from the year before (see test_uprating_order.py); chained
-    from the year before, float32 rounding compounded."""
+    from the year before, float32 rounding compounded.
+    """
     stepwise = simulate(system, {known: VALUE})
     for year in range(known + 1, 2022):
         stepwise.calculate("uprated_income", year)
@@ -229,7 +233,8 @@ def test_latest_earlier_period_wins_regardless_of_storage_order(system, stored_y
     """Order independence: for any insertion order of the known periods, each
     requested year uprates from the latest known year before it. All years
     are inside the index's range, so only the choice of base period is
-    tested here."""
+    tested here.
+    """
     inputs = {year: 1_000.0 * (i + 1) for i, year in enumerate(stored_years)}
     for requested in (2016, 2018, 2020):
         latest = max(year for year in inputs if year < requested)

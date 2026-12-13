@@ -6,16 +6,15 @@ from policyengine_core.simulations import Simulation
 
 
 def make_simulation(tax_benefit_system, nb_persons, nb_groups, **kwargs):
-    """
-    Generate a simulation containing nb_persons persons spread in nb_groups groups.
+    """Generate a simulation containing nb_persons persons spread in nb_groups groups.
 
     Example:
-
     >>> from policyengine_core.scripts.simulation_generator import make_simulation
     >>> from openfisca_france import CountryTaxBenefitSystem
     >>> tbs = CountryTaxBenefitSystem()
     >>> simulation = make_simulation(tbs, 400, 100)  # Create a simulation with 400 persons, spread among 100 families
     >>> simulation.calculate('revenu_disponible', 2017)
+
     """
     simulation = Simulation(tax_benefit_system=tax_benefit_system, **kwargs)
     simulation.persons.ids = np.arange(nb_persons)

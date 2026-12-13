@@ -13,7 +13,7 @@ from policyengine_core.taxscales.rate_tax_scale_like import RateTaxScaleLike
 log = logging.getLogger(__name__)
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[numpy.int_, numpy.float_]
+    NumericalArray = typing.Union[numpy.int_, numpy.float64]
 
 
 class LinearAverageRateTaxScale(RateTaxScaleLike):
@@ -21,9 +21,8 @@ class LinearAverageRateTaxScale(RateTaxScaleLike):
         self,
         tax_base: NumericalArray,
         right: bool = False,
-    ) -> numpy.float_:
-        """
-        Compute the tax amount for the given tax bases by applying a taxscale.
+    ) -> numpy.float64:
+        """Compute the tax amount for the given tax bases by applying a taxscale.
 
         Each bracket's rate is the average rate at its threshold. Between two
         thresholds the average rate moves linearly from one rate to the next.

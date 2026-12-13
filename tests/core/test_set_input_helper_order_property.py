@@ -191,7 +191,8 @@ def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name
     """Conservation: a divided input is accepted while a sub-period is left
     without an input, the variable's inputs over the period then add up to
     it, and a plain read of the period returns that sum, whatever was
-    calculated before."""
+    calculated before.
+    """
     period = data.draw(st.sampled_from(HELPER_PERIODS[name]))
     values = data.draw(_values(name))
     simulation = build_simulation(SYSTEM)
@@ -233,7 +234,8 @@ def test_a_helper_leaves_the_inputs_it_finds_unchanged(
 ):
     """An input already set for one of the variable's own periods is never
     changed by an input set over a longer period, and every sub-period of
-    that longer period holds an input afterwards."""
+    that longer period holds an input afterwards.
+    """
     simulation = build_simulation(SYSTEM)
     for name, period, values in first_inputs:
         assert apply_input(simulation, name, period, values) is None

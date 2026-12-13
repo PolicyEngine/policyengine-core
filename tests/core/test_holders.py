@@ -4,7 +4,6 @@ import pytest
 from policyengine_core import holders, periods, tools
 from policyengine_core.country_template import situation_examples
 from policyengine_core.country_template.variables import housing
-from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders import Holder
 from policyengine_core.simulations import SimulationBuilder
@@ -113,7 +112,8 @@ def test_get_memory_usage(single):
     assert memory_usage["cell_size"] == 4  # float 32
     assert memory_usage["nb_cells_by_array"] == 1  # one person
     assert memory_usage["nb_arrays"] == 12  # 12 months
-    assert memory_usage["total_nb_bytes"] == 4 * 12 * 1
+    # The year's input is divided into one array, stored for each month.
+    assert memory_usage["total_nb_bytes"] == 4 * 1
 
 
 def test_get_memory_usage_with_trace(single):

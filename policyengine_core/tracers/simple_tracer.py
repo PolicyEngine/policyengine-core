@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import typing
-from typing import Dict, List, Union
+from typing import Dict, List, Optional, Union
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
     from policyengine_core.periods import Period
 
-    Stack = List[Dict[str, Union[str, Period]]]
+    Stack = list[dict[str, str | Period]]
 
 
 class SimpleTracer:
@@ -29,6 +29,18 @@ class SimpleTracer:
 
     def record_parameter_access(self, parameter: str, period, branch_name: str, value):
         pass
+
+    def record_formula_run(self) -> None:
+        pass
+
+    def record_current_law_call(
+        self,
+        call: str,
+        variable: str | None,
+        period: Period | None,
+        branch_name: str,
+    ) -> None:
+        pass  # ignore declared current-law calls
 
     def record_calculation_end(self) -> None:
         self.stack.pop()

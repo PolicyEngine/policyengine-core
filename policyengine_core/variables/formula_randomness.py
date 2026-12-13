@@ -106,7 +106,7 @@ def _resolve_load(instruction, global_namespace: dict, freevars: dict) -> object
     return None
 
 
-def _referenced_randomness(formula) -> Optional[str]:
+def _referenced_randomness(formula) -> str | None:
     """Describe the randomness a formula references, or ``None``.
 
     A single pass over the bytecode: each global/closure load is checked by
@@ -133,7 +133,7 @@ def _referenced_randomness(formula) -> Optional[str]:
     return None
 
 
-def formula_uses_randomness(formula) -> Optional[str]:
+def formula_uses_randomness(formula) -> str | None:
     """Return a description of the randomness a formula references, or ``None``.
 
     ``formula`` is a plain function (a ``def formula(...)`` collected from a

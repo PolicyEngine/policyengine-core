@@ -73,9 +73,10 @@ Choose the parts with `--parts` (all four by default):
 `tests`
 : The baseline's YAML test cases whose outputs check a variable whose values
   differ in the households or population parts (at most `--max-test-cases`),
-  run on both sides from the baseline's test files. The report lists them
-  and which calculate a different value; expected values are not checked.
-  It needs the households or population part too.
+  run on both sides from the baseline's test files. Each side applies inline
+  parameter overrides as its installed Core release does. The report lists
+  which cases calculate different values. The comparison uses calculated
+  values and requires the households or population part.
 
 Arrays are equal when they have the same data type, shape and bytes. Enum
 arrays are compared by member name and text arrays element by element. A

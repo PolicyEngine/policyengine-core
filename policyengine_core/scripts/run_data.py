@@ -8,7 +8,7 @@ from policyengine_core.data.dataset import Dataset
 from policyengine_core.scripts import detect_country_package
 
 
-def dataset_summary(datasets: List[Dataset]) -> str:
+def dataset_summary(datasets: list[Dataset]) -> str:
     df = pd.DataFrame(
         {
             "Label": [ds.label for ds in datasets],
@@ -29,7 +29,7 @@ def main(parser: ArgumentParser):
     if country_package is None:
         country_package = detect_country_package()
 
-    datasets: List[Dataset] = importlib.import_module(country_package).DATASETS
+    datasets: list[Dataset] = importlib.import_module(country_package).DATASETS
 
     if args.dataset == "datasets" and args.action == "list":
         print(dataset_summary(datasets))

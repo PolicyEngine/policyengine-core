@@ -10,7 +10,6 @@ from __future__ import annotations
 import gc
 import os
 from dataclasses import dataclass
-from typing import List, Optional
 
 import numpy as np
 import pytest
@@ -53,8 +52,8 @@ def _input_value(variable: str, seed: int) -> np.ndarray:
 @dataclass
 class _Member:
     simulation: Simulation
-    parent: Optional["_Member"]
-    branch_name: Optional[str]
+    parent: _Member | None
+    branch_name: str | None
 
 
 class _Family:
@@ -116,7 +115,7 @@ class _Family:
         del dropped, member
         gc.collect()
 
-    def missing_files(self) -> List[str]:
+    def missing_files(self) -> list[str]:
         return [
             path
             for member in self.members

@@ -73,7 +73,8 @@ def _calculate_then_set_months(holder, period, array):
 
 class quarterly_rent(Variable):
     """Set for a year through a custom handler that calculates income tax
-    first, then stores the first quarter's months under string periods."""
+    first, then stores the first quarter's months under string periods.
+    """
 
     value_type = float
     entity = Household
@@ -250,7 +251,8 @@ class _Family:
     def _assert_export_matches(self, simulation, model):
         """``to_input_dataframe`` exports the inputs of the branches the
         simulation reads (for each period, the first such branch's), for
-        periods of the variable's own unit, and stores nothing."""
+        periods of the variable's own unit, and stores nothing.
+        """
         visible = model.visible_branch_names()
         expected = {}
         for branch in reversed(visible):
@@ -384,7 +386,8 @@ def test_period_normalization_matches_storage_strings(
     unit, year, month, day, size, eternal
 ):
     """Normalization preserves storage keys and agrees with the old parser
-    where it accepts the year, while accepting early and late years too."""
+    where it accepts the year, while accepting early and late years too.
+    """
     from policyengine_core.data_storage import InMemoryStorage
     from policyengine_core.holders import Holder
 

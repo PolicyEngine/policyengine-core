@@ -8,7 +8,7 @@ and ``nb_persons`` without a role were missing ``minlength``.
 
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Iterable
 
 import numpy
 

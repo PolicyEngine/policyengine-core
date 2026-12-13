@@ -75,7 +75,8 @@ def period_strategy(draw):
 def storable(branch_name, period):
     """The model of which keys a storage holds: those whose branch name has no
     ``:`` and whose period's string form names a period starting the same
-    day."""
+    day.
+    """
     try:
         parsed = periods.period(str(period))
     except ValueError:
@@ -87,7 +88,8 @@ def put_both(
     memory, disk, value, period, branch_name, *, derived=False, sequence_number=None
 ):
     """Put ``value`` in both storages; whether both stored it. Both store it,
-    or both raise the same ``ValueError``, as the model says."""
+    or both raise the same ``ValueError``, as the model says.
+    """
     errors = []
     for storage in (memory, disk):
         try:

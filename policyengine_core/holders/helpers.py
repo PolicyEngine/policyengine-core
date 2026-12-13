@@ -6,6 +6,7 @@ from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data_storage.store_history import _period_from_storage_key
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Period
 
@@ -76,8 +77,10 @@ def _store_input(
     The value is added to the simulation's record of inputs even when the
     helper is called directly instead of through ``Holder.set_input``, and
     ``calculate``'s fast cache drops the value it held for the period.
+    Raises ``ReadOnlySimulationError`` for a read-only simulation's holder.
     """
     simulation = getattr(holder, "simulation", None)
+    refuse_on_read_only(simulation, "set_input")
     input_keys = getattr(simulation, "_user_input_keys", None)
     # Let the holder normalize and record the supplied-input tier, including
     # direct helper calls. Keep a legacy holder without an input record in
@@ -106,9 +109,10 @@ def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None
         fast_cache.pop((holder.variable.name, changed_period), None)
 
 
-def _branches_read_with(holder: Holder, branch_name: str) -> List[str]:
+def _branches_read_with(holder: Holder, branch_name: str) -> list[str]:
     """``branch_name`` and the branches whose values the holder's simulation
-    reads when ``branch_name`` stores none: its ancestors, then ``default``."""
+    reads when ``branch_name`` stores none: its ancestors, then ``default``.
+    """
     simulation = getattr(holder, "simulation", None)
     get_visible_branch_names = getattr(simulation, "_get_visible_branch_names", None)
     if get_visible_branch_names is not None:
@@ -240,8 +244,7 @@ def _is_calculated_overlapping(
 
 
 def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLike):
-    """
-    This function can be declared as a ``set_input`` attribute of a variable.
+    """This function can be declared as a ``set_input`` attribute of a variable.
 
     In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be applied to all its subperiods.
 
@@ -261,6 +264,8 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
 
     To read more about ``set_input`` attributes, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
     """
+    # Before anything is dropped or stored (see ``Simulation.make_read_only``).
+    refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     array = holder._to_array(array, validate_nan=True)
 
     period_size = period.size
@@ -293,8 +298,7 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
 
 
 def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike):
-    """
-    This function can be declared as a ``set_input`` attribute of a variable.
+    """This function can be declared as a ``set_input`` attribute of a variable.
 
     In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be divided between its subperiods.
 
@@ -307,6 +311,8 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
 
     To read more about ``set_input`` attributes, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
     """
+    # Before anything is dropped or stored (see ``Simulation.make_read_only``).
+    refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     if not isinstance(array, numpy.ndarray):
         array = numpy.array(array)
     array = holder._to_array(array, validate_nan=True)
@@ -344,8 +350,6 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
             _store_input(holder, sub_period, divided_array, branch_name)
     elif not (remaining_array == 0).all():
         raise ValueError(
-            "Inconsistent input: variable {0} has already been set for all months contained in period {1}, and value {2} provided for {1} doesn't match the total ({3}). This error may also be thrown if you try to call set_input twice for the same variable and period.".format(
-                holder.variable.name, period, array, array - remaining_array
-            )
+            f"Inconsistent input: variable {holder.variable.name} has already been set for all months contained in period {period}, and value {array} provided for {period} doesn't match the total ({array - remaining_array}). This error may also be thrown if you try to call set_input twice for the same variable and period."
         )
     _drop_calculated_overlapping(holder, period, branch_name)

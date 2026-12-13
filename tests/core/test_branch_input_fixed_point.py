@@ -16,11 +16,11 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
+import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.simulations import SimulationBuilder
-import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.variables import QuantityType, Variable
 
 
@@ -322,7 +322,6 @@ def test_divided_fallback_yields_to_input_supplied_during_calculation(method):
 
         def formula(person, period):
             person.simulation.set_input("supplied_during_conversion", "2020-02", [123])
-            return None
 
     system = CountryTaxBenefitSystem()
     system.auto_carry_over_input_variables = True
@@ -357,7 +356,6 @@ def test_summed_fallback_yields_to_input_supplied_during_calculation(method):
         def formula(person, period):
             if period.start.month == 6:
                 person.simulation.set_input("supplied_during_conversion", "2020", [120])
-            return None
 
     system = CountryTaxBenefitSystem()
     system.auto_carry_over_input_variables = True

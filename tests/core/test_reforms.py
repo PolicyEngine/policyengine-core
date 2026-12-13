@@ -2,7 +2,6 @@ import warnings
 
 import pytest
 
-from policyengine_core import periods
 from policyengine_core.country_template.entities import Household, Person
 from policyengine_core.model_api import *
 from policyengine_core.parameters import ParameterNode
@@ -206,7 +205,8 @@ def test_update_variable(make_simulation, tax_benefit_system):
 def test_update_variable_from_formula_to_adds(tax_benefit_system):
     """Updating a formula variable with an adds declaration is not a
     mixed-mode authoring error: the baseline formulas are inherited and
-    keep their runtime precedence."""
+    keep their runtime precedence.
+    """
 
     class disposable_income(Variable):
         adds = ["salary"]
@@ -282,6 +282,7 @@ def test_modify_parameters(tax_benefit_system):
             },
         )
         reference_parameters.children["new_node"] = reform_parameters_subtree
+        reference_parameters._at_instant_cache.clear()
         return reference_parameters
 
     class test_modify_parameters(Reform):

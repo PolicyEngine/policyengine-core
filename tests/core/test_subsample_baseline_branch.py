@@ -16,7 +16,8 @@ def test_subsample_restores_baseline_system_and_branch_wiring():
     simulation = Microsimulation(
         reform={"taxes.income_tax_rate": {INSTANT: REFORM_RATE}}
     )
-    baseline_system_before = simulation.branches["baseline"].tax_benefit_system
+    # The baseline branch is built when first needed; reading it builds it.
+    baseline_system_before = simulation.baseline.tax_benefit_system
 
     simulation.subsample(n=3, seed="fix-522", time_period="2022")
 

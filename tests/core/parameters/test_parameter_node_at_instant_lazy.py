@@ -176,7 +176,8 @@ def test_a_child_read_before_an_update_keeps_what_was_read():
 def test_a_child_not_read_before_an_update_reads_the_update():
     """Intended difference from the up-front build, which held 0.1 here: a
     node held across a change to its parameters reads, for each child, the
-    value at the time that child is first read."""
+    value at the time that child is first read.
+    """
     tree = build_tree()
     held = tree.get_at_instant("2017-03-01")
     tree.flat_rate.update(value=0.5, period="year:2017:1")
@@ -215,7 +216,8 @@ def test_copy_of_a_node_at_instant_reads_the_same_values():
 )
 def test_children_named_like_the_nodes_own_attributes(child_name):
     """Such a child reads as its value whatever the read order, as when every
-    child was set up front, and leaves its siblings readable."""
+    child was set up front, and leaves its siblings readable.
+    """
     tree = ParameterNode(
         "",
         data={
@@ -518,7 +520,8 @@ def test_a_node_pickled_when_every_child_was_built_up_front_loads():
 
 class _AddChildLikeTheUpFrontBuild(ParameterNodeAtInstant):
     """Writes ``_children`` and sets the attribute, as the up-front build's
-    ``add_child`` did, without calling it."""
+    ``add_child`` did, without calling it.
+    """
 
     def add_child(self, child_name, child_at_instant):
         self._children[child_name] = child_at_instant
@@ -587,7 +590,8 @@ def test_children_are_the_ones_children_items_gives_as_before():
 
 class _FallbackAttributes(ParameterNodeAtInstant):
     """Answers names that are not children, as the up-front build let a
-    subclass do: ``__getattr__`` ran only for names that were not children."""
+    subclass do: ``__getattr__`` ran only for names that were not children.
+    """
 
     def __getattr__(self, key):
         if key.startswith("_"):

@@ -9,11 +9,12 @@ through itself until ``RecursionError``. ``copy.deepcopy`` looks
 ``recarray``.
 
 ``ParameterNodeAtInstant`` caches its vectorial node, and
-``Reform.modify_parameters`` deep-copied the baseline's parameter tree, so a
+``Reform.modify_parameters`` deep-copies the baseline's parameter tree, so a
 reform found a ``recarray`` where its cached node should be.
 """
 
 import copy
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
@@ -23,6 +24,7 @@ from policyengine_core.parameters import (
     ParameterNotFoundError,
     VectorialParameterNodeAtInstant,
 )
+from policyengine_core.periods import Instant
 from policyengine_core.reforms import Reform
 from policyengine_core.tools import assert_near
 from tests.fixtures.vectorial_parameter_nodes import (
@@ -33,6 +35,9 @@ from tests.fixtures.vectorial_parameter_nodes import (
     SlottedRecords,
     fancy_indexing_parameters,
 )
+
+if TYPE_CHECKING:
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
 def single_rate_node() -> VectorialParameterNodeAtInstant:
@@ -200,21 +205,23 @@ def test_copied_parameter_tree_keeps_its_cached_vectorial_node(copier):
     assert_near(rate[families][housings].z2, expected)
 
 
-def test_reform_that_modifies_parameters_reads_the_vectorial_node(
-    isolated_tax_benefit_system,
-):
-    system = isolated_tax_benefit_system
+def test_reform_rebuilds_the_cached_vectorial_node(
+    isolated_tax_benefit_system: "TaxBenefitSystem",
+) -> None:
+    parameters = isolated_tax_benefit_system.parameters
+    assert parameters is not None
+    instant = Instant((2017, 1, 1))
     names = np.array(["age_of_retirement", "age_of_majority", "age_of_retirement"])
-    # Caches the vectorial node of ``general`` at this instant.
-    expected = system.get_parameters_at_instant("2017-01-01").general[names]
+    expected = parameters(instant).general[names]
 
     class KeepParameters(Reform):
-        def apply(self):
-            # Gets the reform's own copy of the tree, not the baseline's, which
-            # has cached that node.
+        def apply(self) -> None:
             self.modify_parameters(lambda parameters: parameters)
 
-    general = KeepParameters(system).get_parameters_at_instant("2017-01-01").general
+    copied = KeepParameters(isolated_tax_benefit_system).parameters
+    assert copied is not None
+    general = copied(instant).general
 
+    assert "_vectorial_node" not in vars(general)
     assert_near(general[names], expected)
     assert type(general._vectorial_node) is VectorialParameterNodeAtInstant

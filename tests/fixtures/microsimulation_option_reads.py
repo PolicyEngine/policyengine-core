@@ -200,7 +200,7 @@ class fee_or_all_paid(Variable):
         # projects a group's ADD read to its members and combines the result
         # with a person value.
         person = household.members
-        paid = add(person, period, ["monthly_pay"]) > 0
+        paid = np.asarray(add(person, period, ["monthly_pay"])) > 0
         pays = household("household_monthly_fee", period, options=[ADD]) > 0
         return household.all(paid | household.project(pays))
 

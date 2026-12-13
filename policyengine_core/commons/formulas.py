@@ -1,7 +1,7 @@
 import json
 import logging
-from collections.abc import Callable, Sequence
-from typing import Any, Dict, List, Type, TypeVar, Union
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, Dict, List, Protocol, Type, TypeVar, Union, cast
 from warnings import warn
 
 import numpy
@@ -12,8 +12,12 @@ from numpy import maximum as max_
 from numpy import minimum as min_
 from numpy import round as round_
 from numpy import select, where
+from numpy.typing import ArrayLike as _ArrayLike
 
-from policyengine_core.parameters.parameter_node import ParameterNode
+from policyengine_core.parameters import (
+    ParameterNodeAtInstant,
+    VectorialParameterNodeAtInstant,
+)
 from policyengine_core.periods.period_ import Period
 from policyengine_core.populations.population import Population
 from policyengine_core.types import ArrayLike, ArrayType
@@ -23,24 +27,15 @@ T = TypeVar("T")
 
 
 def apply_thresholds(
-    input: ArrayType[float],
-    thresholds: ArrayLike[float],
-    choices: ArrayLike[float],
-) -> ArrayType[float]:
-    """Makes a choice based on an input and thresholds.
+    input: np.ndarray | float,
+    thresholds: Sequence[float],
+    choices: Sequence[_ArrayLike],
+) -> np.ndarray:
+    """Select the first choice whose threshold equals or exceeds the input.
 
-    From a list of ``choices``, this function selects one of these values
-    based on a list of inputs, depending on the value of each ``input`` within
-    a list of ``thresholds``.
-
-    Args:
-        input: A list of inputs to make a choice from.
-        thresholds: A list of thresholds to choose.
-        choices: A list of the possible values to choose from.
-
-    Returns:
-        :obj:`numpy.ndarray` of :obj:`float`:
-        A list of the values chosen.
+    An extra choice supplies the fallback, otherwise unmatched inputs get zero.
+    With no thresholds, a scalar choice fills the input shape, including empty
+    axes. An array choice keeps its own shape.
 
     Raises:
         :exc:`AssertionError`: When the number of ``thresholds`` (t) and the
@@ -54,22 +49,20 @@ def apply_thresholds(
         array([10, 10, 15, 15, 20])
 
     """
-    condlist: Sequence[ArrayType[bool]]
-    condlist = [input <= threshold for threshold in thresholds]
+    condlist: list[bool | np.bool_ | ArrayType[np.bool_]] = [
+        input <= threshold for threshold in thresholds
+    ]
+    if len(choices) == len(condlist) + 1:
+        condlist.append(np.True_)
 
-    if len(condlist) == len(choices) - 1:
-        # If a choice is provided for input > highest threshold, last condition
-        # must be true to return it.
-        condlist += [True]
-
-    assert len(condlist) == len(choices), " ".join(
-        [
-            "'apply_thresholds' must be called with the same number of",
-            "thresholds than choices, or one more choice.",
-        ]
+    assert len(condlist) == len(choices), (
+        "'apply_thresholds' needs one choice per threshold and at most one fallback."
     )
 
-    return numpy.select(condlist, choices)
+    result = numpy.select(condlist, choices)
+    if len(thresholds) == 0 and result.ndim == 0:
+        return np.full(np.asarray(input).shape, result, dtype=result.dtype)
+    return result
 
 
 def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
@@ -107,23 +100,15 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
 
 def switch(
     conditions: ArrayType[Any],
-    value_by_condition: dict[float, T],
-) -> ArrayType[T]:
-    """Mimicks a switch statement.
+    value_by_condition: Mapping[Any, object],
+) -> np.ndarray:
+    """Select mapped values in the common broadcast shape of keys and choices.
 
-    Given an array of conditions, returns an array of the same size,
-    replacing each condition item with the matching given value.
-
-    Args:
-        conditions: An array of conditions.
-        value_by_condition: Values to replace for each condition.
-
-    Returns:
-        :obj:`numpy.ndarray`:
-        An array with the replaced values.
-
-    Raises:
-        :exc:`AssertionError`: When ``value_by_condition`` is empty.
+    NumPy resolves the result dtype before selection. Unmatched keys receive
+    the string "0" for all-Unicode choices and numeric zero otherwise, cast
+    to that dtype. Incompatible dtypes (including bytes with numeric zero)
+    raise TypeError, incompatible shapes raise ValueError, and an empty
+    mapping raises AssertionError.
 
     Examples:
         >>> conditions = numpy.array([1, 1, 1, 2])
@@ -138,7 +123,16 @@ def switch(
 
     condlist = [conditions == condition for condition in value_by_condition]
 
-    return numpy.select(condlist, value_by_condition.values())
+    # Keep Python numbers weakly typed, just as np.select does. Materialize
+    # other choices once so inspecting the dtype cannot consume them twice.
+    choices = [
+        value if isinstance(value, (int, float, complex)) else np.asarray(value)
+        for value in value_by_condition.values()
+    ]
+    unicode_only = all(
+        isinstance(value, np.ndarray) and value.dtype.kind == "U" for value in choices
+    )
+    return np.select(condlist, choices, default="0" if unicode_only else 0)
 
 
 def for_each_variable(
@@ -147,53 +141,72 @@ def for_each_variable(
     variables: list[str],
     agg_func: str = "add",
     group_agg_func: str = "add",
-    options: list[str] = None,
-) -> ArrayLike:
-    """Applies operations to lists of variables.
+    options: list[str] | None = None,
+) -> np.ndarray | None:
+    """Reduce each variable to the target population, then combine results.
 
-    Args:
-        entity (Population): The entity population, as passed in formulas.
-        period (Period): The period, as pass in formulas.
-        variables (List[str]): A list of variable names.
-        agg_func (str, optional): The operation to apply to combine variable results. Defaults to "add".
-        group_agg_func (str, optional): The operation to apply to transform values to the target entity level. Defaults to "add".
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
+    Pass period options to the source. Between groups only sums divide a
+    value among its members. Minima, maxima and all use the whole value.
 
-    Raises:
-        ValueError: If any target variable is not at or below the target entity level.
-
-    Returns:
-        ArrayLike: The result of the operation.
-
+    A sum of multiple variables promotes each Boolean to a native integer
+    before addition, even when a floating-point variable comes first.
+    Single flags stay Boolean. A non-summing group reducer keeps existing
+    masks unless the sum combines values across groups. Empty lists return None.
     """
-    result = None
-    agg_func = dict(
-        add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
-    )[agg_func]
+    combine = {
+        "add": np.add,
+        "multiply": np.multiply,
+        "max": max_,
+        "min": min_,
+        "logical_and": np.logical_and,
+        "logical_or": np.logical_or,
+    }[agg_func]
+    reduce_group = None
     if not entity.entity.is_person:
-        group_agg_func = dict(
-            add=entity.sum, all=entity.all, max=entity.max, min=entity.min
-        )[group_agg_func]
-    for variable in variables:
-        variable_entity = entity.entity.get_variable(variable).entity
-        if variable_entity.key == entity.entity.key:
-            values = entity(variable, period, options=options)
-        elif variable_entity.is_person:
-            values = group_agg_func(entity.members(variable, period, options=options))
-        elif entity.entity.is_person:
-            raise ValueError(
-                f"You requested to aggregate {variable} (defined for {variable_entity.plural}) to {entity.entity.plural}, but this is not yet implemented."
+        reduce_group = {
+            "add": entity.sum,
+            "all": entity.all,
+            "max": entity.max,
+            "min": entity.min,
+        }[group_agg_func]
+
+    sources = [(name, entity.entity.get_variable(name).entity) for name in variables]
+    count_flags = (
+        agg_func == "add"
+        and len(sources) > 1
+        and (
+            group_agg_func == "add"
+            or any(
+                not source.is_person and source.key != entity.entity.key
+                for _, source in sources
             )
-        else:  # Group-to-group aggregation
-            variable_population = entity.simulation.populations[variable_entity.key]
-            person_shares = variable_population.project(
-                variable_population(variable, period)
-            ) / variable_population.project(variable_population.nb_persons())
-            values = entity.sum(person_shares)
-        if result is None:
-            result = values
+        )
+    )
+    result: np.ndarray | None = None
+    for name, source in sources:
+        if source.key == entity.entity.key:
+            values = entity(name, period, options=options)
+        elif reduce_group is None:
+            message = (
+                f"You requested to aggregate {name} (defined for {source.plural}) "
+                f"to {entity.entity.plural}, but this is not yet implemented."
+            )
+            raise ValueError(message)
+        elif source.is_person:
+            values = reduce_group(entity.members(name, period, options=options))
         else:
-            result = agg_func(result, values)
+            population = entity.simulation.populations[source.key]
+            members = population.project(population(name, period, options=options))
+            if group_agg_func == "add":
+                members = members / population.project(population.nb_persons())
+            values = reduce_group(members)
+
+        operand = np.asanyarray(values)
+        if agg_func in ("logical_or", "logical_and"):
+            operand = operand.astype(bool, copy=False)
+        elif count_flags and operand.dtype.kind == "b":
+            operand = operand.astype(np.intp)
+        result = operand if result is None else combine(result, operand)
     return result
 
 
@@ -201,55 +214,50 @@ def add(
     entity: Population,
     period: Period,
     variables: list[str],
-    options: list[str] = None,
-):
-    """Sums a list of variables.
-
-    Args:
-        entity (Population): The entity population, as passed in formulas.
-        period (Period): The period, as pass in formulas.
-        variables (List[str]): A list of variable names.
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
-
-    Raises:
-        ValueError: If any target variable is not at or below the target entity level.
-
-    Returns:
-        ArrayLike: The result of the operation.
-
-    """
-    return for_each_variable(entity, period, variables, agg_func="add", options=options)
+    options: list[str] | None = None,
+) -> np.ndarray | None:
+    """Sum variable results, counting each true flag in a multi-variable sum."""
+    return for_each_variable(entity, period, variables, options=options)
 
 
 def and_(
     entity: Population,
     period: Period,
     variables: list[str],
-    options: list[str] = None,
-):
-    """Performs a logical and operation on a list of variables.
+    options: list[str] | None = None,
+) -> ArrayType[np.bool_] | None:
+    """Test whether every variable is truthy after aggregation."""
+    return for_each_variable(
+        entity, period, variables, agg_func="logical_and", options=options
+    )
 
-    Args:
-        entity (Population): The entity population, as passed in formulas.
-        period (Period): The period, as pass in formulas.
-        variables (List[str]): A list of variable names.
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
 
-    Raises:
-        ValueError: If any target variable is not at the target entity level.
+def or_(
+    entity: Population,
+    period: Period,
+    variables: list[str],
+    options: list[str] | None = None,
+) -> ArrayType[np.bool_] | None:
+    """Test whether any variable is truthy after aggregation."""
+    return for_each_variable(
+        entity, period, variables, agg_func="logical_or", options=options
+    )
 
-    Returns:
-        ArrayLike: The result of the operation.
 
-    """
+any_ = or_
+
+
+def multiply(
+    entity: Population,
+    period: Period,
+    variables: list[str],
+    options: list[str] | None = None,
+) -> np.ndarray | None:
+    """Multiply variable results after aggregation."""
     return for_each_variable(
         entity, period, variables, agg_func="multiply", options=options
     )
 
-
-or_ = add
-any_ = or_
-multiply = and_
 
 select = np.select
 
@@ -277,20 +285,19 @@ def amount_over(amount: ArrayLike, threshold: float) -> ArrayLike:
 
 
 def amount_between(
-    amount: ArrayLike, threshold_1: float, threshold_2: float
-) -> ArrayLike:
-    """Calculates the amounts between two thresholds.
+    amount: _ArrayLike, threshold_1: _ArrayLike, threshold_2: _ArrayLike | None
+) -> np.ndarray | np.generic:
+    """Return the amount in the interval, with None for an open upper end.
 
-    Args:
-        amount (ArrayLike): The amount to calculate for.
-        threshold_1 (float): The lower threshold.
-        threshold_2 (float): The upper threshold.
-
-    Returns:
-        ArrayLike: The amounts between the thresholds.
-
+    Raise ValueError if any unmasked broadcast pair has a lower threshold
+    above the upper threshold. Validate the bounds even for empty or masked
+    amounts and before any caller filters rows. NaNs propagate through the
+    calculation without hiding reversed pairs elsewhere.
     """
-    return clip(amount, threshold_1, threshold_2) - threshold_1
+    if threshold_2 is not None and np.any(np.greater(threshold_1, threshold_2)):
+        message = "The lower threshold must not exceed the upper threshold."
+        raise ValueError(message)
+    return np.subtract(clip(amount, threshold_1, threshold_2), threshold_1)
 
 
 def random(population):
@@ -307,19 +314,24 @@ def random(population):
     )
 
 
-def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
-    """Returns true if the value is in the list of targets.
+def is_in(values: _ArrayLike, *targets: object) -> ArrayType[np.bool_] | np.bool_:
+    """Test membership against separate targets or a single list.
 
-    Args:
-        values (ArrayLike): The values to test.
-
-    Returns:
-        ArrayLike: True if the value is in the list of targets.
-
+    With no targets, return an all-false Boolean array of the input shape.
+    Scalars, zero-dimensional arrays and ragged sequences get a NumPy
+    Boolean scalar. With targets, use the input's own equality operation.
     """
-    if (len(targets) == 1) and isinstance(targets[0], list):
-        targets = targets[0]
-    return np.any([values == target for target in targets], axis=0)
+    items = (
+        targets[0] if len(targets) == 1 and isinstance(targets[0], list) else targets
+    )
+    comparisons = [values == target for target in items]
+    if comparisons:
+        return np.any(comparisons, axis=0)
+    try:
+        shape = np.asarray(values).shape
+    except ValueError:
+        return np.False_
+    return np.zeros(shape, dtype=bool) if shape else np.False_
 
 
 def between(
@@ -402,68 +414,61 @@ def carried_over(variable: type) -> type:
     return uprated()(variable)
 
 
-def sum_of_variables(variables: list[str] | str) -> Callable:
-    """Returns a function that sums the values of a list of variables.
-
-    Args:
-        variables (Union[List[str], str]): A list of variable names.
-
-    Returns:
-        Callable: A function that sums the values of the variables.
-
-    """
-    warn(
-        "Sum-of-variables formulas are deprecated- please use `adds` or `subtracts` instead."
-    )
-
-    def sum_of_variables(entity, period, parameters):
-        if isinstance(variables, str):
-            # A string parameter name is passed
+def _variable_formula(variables: list[str] | str, aggregate: Callable) -> Callable:
+    def formula(
+        entity: Population, period: Period, parameters: Callable
+    ) -> np.ndarray | None:
+        names = variables
+        if isinstance(names, str):
             node = parameters(period)
-            for name in variables.split("."):
+            for name in names.split("."):
                 node = getattr(node, name)
-            variable_names = node
-        else:
-            variable_names = variables
-        return add(entity, period, variable_names)
+            names = node
+        return aggregate(entity, period, names)
 
-    return sum_of_variables
+    return formula
 
 
-any_of_variables = sum_of_variables
+def sum_of_variables(variables: list[str] | str) -> Callable:
+    """Build a deprecated sum formula from names or a parameter path."""
+    warn(
+        "Sum-of-variables formulas are deprecated, use adds or subtracts instead.",
+        stacklevel=2,
+    )
+    return _variable_formula(variables, add)
+
+
+def any_of_variables(variables: list[str] | str) -> Callable:
+    """Build a deprecated Boolean OR formula from names or a parameter path."""
+    warn("Any-of-variables formulas are deprecated, use or_ instead.", stacklevel=2)
+    return _variable_formula(variables, or_)
+
+
+class _ArrayLookup(Protocol):
+    def __getitem__(self, key: np.ndarray, /) -> "_ArrayLookup | np.ndarray": ...
 
 
 def index_(
-    into: ParameterNode,
-    indices: ArrayLike | list[ArrayLike],
-    where: ArrayLike,
+    into: np.ndarray | ParameterNodeAtInstant | VectorialParameterNodeAtInstant,
+    indices: np.ndarray | Sequence[np.ndarray],
+    where: ArrayType[np.bool_],
     fill: float = 0,
-) -> ArrayLike:
-    """Indexes into a object, but only when a condition is true. This improves
-    performance over `np.where`, which will index all values and then filter the result.
+) -> ArrayType[np.float64]:
+    """Look up active rows through one or more keys, filling the other rows.
 
-    Args:
-        into (Parameter): The parameter to index into.
-        indices (Union[ArrayLike, List[ArrayLike]]): The full, un-filtered index array. Can be a list of arrays
-            for sequential indexing.
-        where (ArrayLike): A filter for indexing.
-        fill (float, optional): The value to fill where `index_where` is False. Defaults to 0.
-
-    Returns:
-        ArrayLike: The indexed result.
-
+    Allocate float64 before assignment. Active lookups keep the first index
+    array's subclass, so a masked index retains masks from the lookup and
+    a plain index gets the underlying data. All-inactive results are plain.
     """
-    if where.sum() == 0:
-        return np.ones(where.shape) * fill
+    if not where.any():
+        return np.full(where.shape, fill, dtype=np.float64)
 
-    if isinstance(indices, list):
-        result = np.empty_like(indices[0])
-        intermediate_result = into
-        for i in range(len(indices)):
-            intermediate_result = intermediate_result[indices[i][where]]
-        result[where] = intermediate_result
-    else:
-        result = np.empty_like(indices)
-        result[where] = into[indices[where]]
+    keys = [indices] if isinstance(indices, np.ndarray) else indices
+    result = np.empty_like(keys[0], dtype=np.float64)
+    # Parameter nodes accept array keys, though their annotations only name str.
+    selected = cast("_ArrayLookup", into)
+    for key in keys:
+        selected = selected[key[where]]
+    result[where] = np.asanyarray(selected)
     result[~where] = fill
-    return result.astype(float)
+    return result

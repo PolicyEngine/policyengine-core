@@ -1,8 +1,10 @@
 """Test the is_in function from commons.formulas."""
 
 import numpy as np
+import pytest
 
 from policyengine_core.commons.formulas import is_in
+from policyengine_core.enums import Enum
 
 
 class TestIsInFunction:
@@ -44,17 +46,68 @@ class TestIsInFunction:
         assert is_in(value, 1, 2, 3) == False
         assert is_in(value, [1, 2, 3, 4, 5]) == True
 
-    def test_is_in_empty_targets(self):
-        """Test is_in with empty targets."""
-        values = np.array([1, 2, 3])
-        result = is_in(values, [])
-        expected = np.array([False, False, False])
-        np.testing.assert_array_equal(result, expected)
+    @pytest.mark.parametrize("targets", [(), ([],)], ids=["omitted", "empty-list"])
+    @pytest.mark.parametrize("shape", [(2,), (2, 2), (0,), (2, 0, 3)])
+    def test_is_in_empty_targets(self, targets, shape):
+        for scalar in (2, np.int64(2), np.array(2)):
+            assert is_in(scalar, *targets) is np.False_
+            assert is_in(scalar, 2) is np.True_
+        values = np.ones(shape)
+        mask = is_in(values, *targets)
+        assert isinstance(mask, np.ndarray)
+        assert mask.dtype == np.bool_
+        assert mask.shape == shape
+        assert values[mask].shape == (0,)
+        assert values[~mask].shape == (values.size,)
+
+    def test_empty_and_populated_target_lists(self):
+        class FalseList(list):
+            def __bool__(self):
+                return False
+
+        values = np.array([1, 2])
+        np.testing.assert_array_equal(
+            is_in(values, FalseList([2])), [False, True], strict=True
+        )
+        matrix = np.array([[1, 2], [3, 4]])
+        for matches in (is_in(matrix, 2, 4), is_in(matrix, [2, 4])):
+            np.testing.assert_array_equal(
+                matches, [[False, True], [False, True]], strict=True
+            )
+        ragged = [[1], [2, 3]]
+        assert is_in(ragged) is np.False_
+        assert is_in(ragged, [ragged]) is np.True_
+        np.testing.assert_array_equal(
+            is_in([[1], [2]], []), [[False], [False]], strict=True
+        )
+
+    def test_empty_targets_on_array_subclasses(self):
+        class NoShapeDispatch(np.ndarray):
+            def __array_function__(self, func, types, args, kwargs):
+                if func is np.shape:
+                    return NotImplemented
+                return super().__array_function__(func, types, args, kwargs)
+
+        class Category(Enum):
+            A = "A"
+            B = "B"
+
+        codes = Category.encode(np.array(["A", "B"]))
+        masked = np.ma.array([1, 2], mask=[False, True])
+        np.testing.assert_array_equal(
+            is_in(codes, Category.B), [False, True], strict=True
+        )
+        np.testing.assert_array_equal(is_in(masked, 1), [True, False], strict=True)
+        for values in (codes, masked, np.arange(2).view(NoShapeDispatch)):
+            mask = is_in(values)
+            assert type(mask) is np.ndarray
+            np.testing.assert_array_equal(mask, [False, False], strict=True)
 
     def test_is_in_empty_values(self):
         """Test is_in with empty values array."""
         values = np.array([])
         result = is_in(values, 1, 2, 3)
+        assert isinstance(result, np.ndarray)
         assert len(result) == 0
 
     def test_is_in_with_none(self):

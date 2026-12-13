@@ -5,7 +5,6 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/charts/bar.py: B006
 policyengine_core/charts/bar.py: B905
-policyengine_core/commons/formulas.py: B028
 policyengine_core/data/dataset.py: B904
 policyengine_core/data/dataset.py: B904
 policyengine_core/experimental/memory_config.py: B028

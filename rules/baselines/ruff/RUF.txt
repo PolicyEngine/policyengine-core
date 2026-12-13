@@ -8,9 +8,6 @@ policyengine_core/charts/bar.py: RUF013
 policyengine_core/charts/bar.py: RUF013
 policyengine_core/charts/bar.py: RUF013
 policyengine_core/commons/formulas.py: RUF013
-policyengine_core/commons/formulas.py: RUF013
-policyengine_core/commons/formulas.py: RUF013
-policyengine_core/commons/formulas.py: RUF013
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/data/dataset.py: RUF013
 policyengine_core/data/dataset.py: RUF013

@@ -9,7 +9,6 @@ policyengine_core/commons/formulas.py: EM101
 policyengine_core/commons/formulas.py: EM102
 policyengine_core/commons/formulas.py: EM102
 policyengine_core/commons/formulas.py: EM102
-policyengine_core/commons/formulas.py: EM102
 policyengine_core/data/dataset.py: EM101
 policyengine_core/data/dataset.py: EM101
 policyengine_core/data/dataset.py: EM102

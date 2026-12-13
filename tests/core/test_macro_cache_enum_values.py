@@ -1,5 +1,6 @@
 """Round trips through the simulation macro cache."""
 
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -26,17 +27,19 @@ def _cache(tmp_path, value_type, possible_values=None):
     return cache, path
 
 
-def _assert_enum_round_trip(tmp_path, names):
-    cache, path = _cache(tmp_path, Enum, Color)
-    original = Color.encode(np.array(names, dtype=str))
-    cache.set_cache_value(path, original)
+def _assert_enum_round_trip(tmp_path: Path, names: list[str]) -> None:
+    writer, write_path = _cache(tmp_path, Enum, Color)
+    expected_names = np.array(names, dtype=str)
+    original = Color.encode(expected_names)
+    writer.set_cache_value(write_path, original)
 
-    result = cache.get_cache_value(path)
+    reader, read_path = _cache(tmp_path, Enum, Color)
+    result = reader.get_cache_value(read_path)
 
     assert isinstance(result, EnumArray)
     assert result.possible_values is Color
     np.testing.assert_array_equal(np.asarray(result), np.asarray(original))
-    np.testing.assert_array_equal(result.decode_to_str(), original.decode_to_str())
+    np.testing.assert_array_equal(result.decode_to_str(), expected_names)
 
 
 def test_enum_round_trip(tmp_path):
@@ -54,12 +57,13 @@ def test_generated_enum_round_trip(tmp_path_factory):
     check()
 
 
-def test_float_round_trip(tmp_path):
-    cache, path = _cache(tmp_path, float)
+def test_float_round_trip(tmp_path: Path) -> None:
+    writer, write_path = _cache(tmp_path, float)
     original = np.array([1.25, -2.5], dtype=np.float32)
-    cache.set_cache_value(path, original)
+    writer.set_cache_value(write_path, original)
 
-    result = cache.get_cache_value(path)
+    reader, read_path = _cache(tmp_path, float)
+    result = reader.get_cache_value(read_path)
 
     assert isinstance(result, np.ndarray)
     assert not isinstance(result, EnumArray)

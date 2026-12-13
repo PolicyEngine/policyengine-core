@@ -258,6 +258,11 @@ stays bound to that instance and reads the baseline's values. Dataset and
 variable-only construction do not call the hook. The default hook returns its
 input unchanged.
 
+`SimulationBuilder.expand_axes` raises `ValueError` before expansion if two
+axes target the same variable, period string and entity index, even across
+groups. An omitted index defaults to zero. An omitted or `None` period uses
+the builder's default period. A year and one of its months have distinct keys.
+
 ```{eval-rst}
 .. autoclass:: policyengine_core.simulations.simulation_builder.SimulationBuilder
     :members:

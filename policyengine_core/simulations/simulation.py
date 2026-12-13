@@ -957,6 +957,9 @@ class Simulation:
     _calculations_started: int = 0  # ``_calculate`` calls begun
     _requested_variables: set | None = None
     _store_history: StoreHistory | None = None  # see ``_get_store_history``
+    # Until the first current-law read, keep the original inputs in order.
+    # A later deletion has no array, and a whole-variable deletion clears the list.
+    _current_law_inputs: dict[str, list[tuple[Period, np.ndarray | None]]] | None = None
     _open_frames: set | None = None  # the ``_Frame``s open here, any thread
     # Set while ``count_calculations`` runs; see ``_calculation_counts.py``.
     _calculation_counts: CalculationCounts | None = None
@@ -1166,8 +1169,10 @@ class Simulation:
                 builder.current_law_variables = current_law.variables
             builder.build_from_dict(self.tax_benefit_system, situation, self)
             if builder.current_law_inputs:
-                self._current_law_inputs = builder.current_law_inputs
-                self._situation_end = next_sequence_number()
+                self._current_law_inputs = {
+                    name: list[tuple[Period, np.ndarray | None]](inputs.items())
+                    for name, inputs in builder.current_law_inputs.items()
+                }
             self.has_axes = builder.has_axes
 
         if populations is not None:
@@ -1788,11 +1793,13 @@ class Simulation:
         copy.drop_computed_arrays()
         # The reform's arrays already include its defaults and omit neutralized
         # inputs. Only those variables need the original situation values.
-        for name, inputs in getattr(self, "_current_law_inputs", {}).items():
+        for name, inputs in (self._current_law_inputs or {}).items():
             holder = copy.get_holder(name)
-            holder.restore_situation_inputs(inputs, self._situation_end)
+            reform_variable = self.tax_benefit_system.variables[name]
+            holder.restore_situation_inputs(inputs, reform_variable.default_value)
             if name not in copy.input_variables and holder.get_input_periods():
                 copy.input_variables.append(name)
+        self._current_law_inputs = None
         copy.macro_cache_read = macro_cache_read
         # Nor has the copy requested what this simulation requested, which
         # ``requires_computation_after`` reads, or anything to delete once a
@@ -4081,6 +4088,11 @@ class Simulation:
         # the other had calculated for that period, as an input.
         if hasattr(self, "_user_input_keys"):
             new._user_input_keys = set(self._user_input_keys)
+        if self._current_law_inputs:
+            # The arrays are snapshots. Only the lists of edits can change.
+            new_dict["_current_law_inputs"] = {
+                name: inputs.copy() for name, inputs in self._current_law_inputs.items()
+            }
         # Each records its own invalidations, too. With one set, a spiral in
         # one (in a branch, say) made the other delete, at its next purge,
         # its own cached values for those variables and periods, inputs
@@ -4260,6 +4272,7 @@ class Simulation:
         # and the values supplied for it.
         branch.__dict__["_current_law"] = self._current_law_source()
         branch.__dict__["_supplied_current_law"] = self._supplied_current_law
+        branch.__dict__.pop("_current_law_inputs", None)
         if not self.read_only:
             self.branches[name] = branch
         branch.branch_name = name

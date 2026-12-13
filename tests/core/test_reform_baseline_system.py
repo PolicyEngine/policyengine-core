@@ -168,6 +168,48 @@ def test_baseline_divides_annual_salary_after_filling_monthly_gaps() -> None:
     np.testing.assert_array_equal(baseline.calculate("salary", february), [1000, -200])
 
 
+def _partial_january_salary() -> Simulation:
+    return _reformed(
+        {"persons": {"a": {"salary": {PERIOD: 3000}}, "b": {}}},
+        change_salary_default,
+    )
+
+
+def test_baseline_divides_a_later_annual_salary_using_its_own_january() -> None:
+    simulation = _partial_january_salary()
+    year = period("2022")
+    assert year is not None
+    simulation.set_input("salary", year, [14000, 12000])
+
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(_salary(baseline), [3000, 0])
+    np.testing.assert_allclose(
+        np.asarray(baseline.calculate_add("salary", year)), [14000, 12000], rtol=1e-6
+    )
+
+
+def test_deleting_january_before_the_first_read_only_changes_the_clone() -> None:
+    simulation = _partial_january_salary()
+    clone = simulation.clone()
+    january = period(PERIOD)
+    assert january is not None
+    clone.delete_arrays("salary", january)
+
+    np.testing.assert_array_equal(_salary(clone.current_law_simulation()), [0, 0])
+    np.testing.assert_array_equal(
+        _salary(simulation.current_law_simulation()), [3000, 0]
+    )
+
+
+def test_reapplying_policy_does_not_turn_a_default_into_an_input() -> None:
+    simulation = _partial_january_salary()
+    simulation.apply_reform(())
+
+    np.testing.assert_array_equal(
+        _salary(simulation.current_law_simulation()), [3000, 0]
+    )
+
+
 def test_baseline_fills_salaries_off_an_axis() -> None:
     simulation = _reformed(
         {
@@ -226,6 +268,7 @@ class ExtendStatus(Reform):
     "situation",
     [
         {"housing_occupancy_status": {PERIOD: ["student", "owner"]}},
+        {"housing_occupancy_status": {PERIOD: [0, 1]}},
         {
             "persons": {"a": {}, "b": {}},
             "households": {
@@ -246,6 +289,24 @@ def test_baseline_keeps_recognized_enum_members(situation: dict) -> None:
     )
     np.testing.assert_array_equal(
         simulation.calculate(name, january, decode_enums=True), ["student", "owner"]
+    )
+
+
+@pytest.mark.parametrize(
+    "values", [["student", "owner"], ExtendedStatus.encode(np.array([0, 1]))]
+)
+def test_baseline_keeps_recognized_members_of_a_later_enum_input(
+    values: list[str] | np.ndarray,
+) -> None:
+    name = "housing_occupancy_status"
+    simulation = _reformed({name: {PERIOD: ["owner", "tenant"]}}, ExtendStatus)
+    january = period(PERIOD)
+    assert january is not None
+    simulation.set_input(name, january, values)
+
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(
+        baseline.calculate(name, january, decode_enums=True), ["tenant", "owner"]
     )
 
 

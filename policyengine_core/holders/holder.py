@@ -165,6 +165,7 @@ class Holder:
         """
         refuse_on_read_only(getattr(self, "simulation", None), "delete_arrays")
         self._delete_arrays(period, branch_name)
+        self._record_situation_change(period, branch_name)
 
     def _delete_arrays(
         self, period: Period = None, branch_name: str = "default"
@@ -659,31 +660,50 @@ class Holder:
             self._disk_storage.get_known_branch_periods() if self._disk_storage else []
         )
 
-    def restore_situation_inputs(
-        self, inputs: dict[Period, numpy.ndarray], since: int
+    def _record_situation_change(
+        self, period: Period | None, branch_name: str, array: ArrayLike | None = None
     ) -> None:
-        """Reapply a situation under current law, keeping inputs set since its build."""
-        later = {
-            when: self.get_array(when)
-            for storage in (self._memory_storage, self._disk_storage)
-            if storage is not None
-            for when, _ in storage.inputs_since(since)
-        }
+        """Keep caller edits, including the full amount a period handler divided."""
+        pending = getattr(self.simulation, "_current_law_inputs", None)
+        if not pending or branch_name != "default":
+            return
+        inputs = pending.get(self.variable.name)
+        if inputs is None or getattr(self.simulation, "_user_input_contexts", None):
+            return
+        if period is None:
+            inputs.clear()
+        else:
+            values = None if array is None else numpy.array(array, ndmin=1)
+            inputs.append((period, values))
+
+    def restore_situation_inputs(
+        self, inputs: list[tuple[Period, numpy.ndarray | None]], reform_default: object
+    ) -> None:
+        """Replay the situation and subsequent edits in order under current law."""
         self.delete_arrays()
         default = self.variable.default_value
         # Fill gaps before the period handler divides a year over the remaining months.
-        for when, values in inputs.items():
+        for when, values in inputs:
+            if values is None:
+                self.delete_arrays(when)
+                continue
             if self.variable.end is not None and when.start.date > self.variable.end:
                 continue
             array = self.variable.default_array(len(values))
             for index, value in enumerate(values):
-                if isinstance(default, Enum) and isinstance(value, str):
-                    array[index] = type(default).__members__.get(value, default).index
-                elif value is not None:
+                if value is None:
+                    continue
+                if isinstance(default, Enum) and isinstance(reform_default, Enum):
+                    # Encoded values use the reform's member order.
+                    if isinstance(value, str):
+                        name = value
+                    else:
+                        encoded = type(reform_default).encode(numpy.array([value]))
+                        name = encoded.decode_to_str().item()
+                    array[index] = type(default).__members__.get(name, default).index
+                else:
                     array[index] = self.variable.check_set_value(value)
             self.set_input(when, numpy.tile(array, self.population.count // len(array)))
-        for when, value in later.items():
-            self.set_input(when, value)
 
     def set_input(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
@@ -759,6 +779,7 @@ class Holder:
             if not hasattr(simulation, "_user_input_contexts"):
                 simulation._user_input_contexts = []
             simulation._user_input_contexts.append(branch_name)
+        result = None
         try:
             if (
                 self.variable.set_input
@@ -766,7 +787,7 @@ class Holder:
             ):
                 started = getattr(simulation, "_calculations_started", 0)
                 try:
-                    return self.variable.set_input(self, period, array)
+                    result = self.variable.set_input(self, period, array)
                 finally:
                     if (
                         simulation is not None
@@ -778,17 +799,20 @@ class Holder:
                         simulation._drop_values_that_may_depend_on(
                             self.variable.name, period
                         )
-            self._set(period, array, branch_name, validate_nan=True)
-            if self.variable.definition_period != periods.ETERNITY:
-                # Imported here because the helpers module imports this one.
-                from policyengine_core.holders.helpers import (
-                    _drop_calculated_over_own_period,
-                )
+            else:
+                self._set(period, array, branch_name, validate_nan=True)
+                if self.variable.definition_period != periods.ETERNITY:
+                    # Imported here because the helpers module imports this one.
+                    from policyengine_core.holders.helpers import (
+                        _drop_calculated_over_own_period,
+                    )
 
-                _drop_calculated_over_own_period(self, period, branch_name)
+                    _drop_calculated_over_own_period(self, period, branch_name)
         finally:
             if simulation is not None:
                 simulation._user_input_contexts.pop()
+        self._record_situation_change(period, branch_name, array)
+        return result
 
     def _raise_if_input_contains_nan(self, value: ArrayLike) -> None:
         if self.variable.value_type not in (float, int):

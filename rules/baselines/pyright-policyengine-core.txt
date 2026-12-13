@@ -8381,7 +8381,6 @@ tests/fixtures/microsimulation_option_reads.py :: reportCallIssue :: Object of t
 tests/fixtures/microsimulation_option_reads.py :: reportCallIssue :: Object of type "pay_added*" is not callable
 tests/fixtures/microsimulation_option_reads.py :: reportCallIssue :: Object of type "pays_fee*" is not callable
 tests/fixtures/microsimulation_option_reads.py :: reportCallIssue :: Object of type "take_home_added*" is not callable
-tests/fixtures/microsimulation_option_reads.py :: reportOperatorIssue :: Operator ">" not supported for types "ArrayLike[Unknown]" and "Literal[0]"
 tests/fixtures/microsimulation_option_reads.py :: reportReturnType :: Type "tuple[Microsimulation | Simulation, ...]" is not assignable to return type "tuple[Simulation, Microsimulation]"
 tests/fixtures/option_caches.py :: reportArgumentType :: Argument of type "(person: Unknown, period: Unknown) -> Unknown" cannot be assigned to parameter "value" of type "type | Entity | str" in function "__setitem__"
 tests/fixtures/option_caches.py :: reportArgumentType :: Argument of type "None" cannot be assigned to parameter "value" of type "type | Entity | str" in function "__setitem__"

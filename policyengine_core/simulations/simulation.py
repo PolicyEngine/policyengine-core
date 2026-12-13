@@ -115,6 +115,15 @@ def _is_whole_derivative_step(delta: float) -> bool:
     return float(delta).is_integer()
 
 
+def _is_categorical(values: ArrayLike) -> bool:
+    """Identify enum and text arrays, including strings stored as objects."""
+    if not isinstance(values, np.ndarray):
+        return False
+    if values.dtype.kind == "O":
+        return all(isinstance(value, (str, bytes)) for value in values)
+    return isinstance(values, EnumArray) or values.dtype.kind in "SU"
+
+
 def _stable_hash_to_seed(value: str) -> int:
     """Deterministically hash a string to an int suitable for numpy.random.seed.
 
@@ -1961,6 +1970,8 @@ class Simulation:
     def build_from_dataset(self) -> None:
         """Build a simulation from a dataset.
 
+        Flat files without person IDs use zero-based row numbers as IDs.
+
         Entity-specific role columns take precedence over a generic ``role``
         column, including period-suffixed entity role columns in flat files.
         Without either, each person receives the literal ``default_role``
@@ -1989,7 +2000,8 @@ class Simulation:
                 "Make sure you have downloaded or built it using the `policyengine-core data` command."
             ) from e
 
-        if self.dataset.data_format == Dataset.FLAT_FILE:
+        flat_rows = len(data) if self.dataset.data_format == Dataset.FLAT_FILE else None
+        if flat_rows is not None:
             data_copy = {col: data[col].values for col in data.copy().columns}
             data = {col: data[col].values for col in data.columns}
 
@@ -2006,12 +2018,12 @@ class Simulation:
                 return data[name][list(data[name].keys())[0]]
             return data[name]
 
-        if self.dataset.data_format != Dataset.FLAT_FILE:
+        if flat_rows is None:
             assert entity_id_field in data, (
                 f"Missing {entity_id_field} column in the dataset. Each person entity must have an ID array defined for ETERNITY."
             )
-        elif entity_id_field not in data:
-            data[entity_id_field] = np.arange(len(get_eternity_array("person_id")))
+        elif not any(str(col).split("__")[0] == entity_id_field for col in data):
+            data[entity_id_field] = np.arange(flat_rows)
 
         entity_ids = get_eternity_array(entity_id_field)
         builder.declare_person_entity(person_entity.key, entity_ids)
@@ -2350,7 +2362,7 @@ class Simulation:
         Args:
             variable_name (str): The name of the variable to calculate.
             period (Period): The period to calculate the variable for.
-            map_to (str): The name of the variable to map the result to. If None, the result is returned as is.
+            map_to (str): Target entity for the result (see ``map_result``).
             decode_enums (bool): If True, the result is decoded from an array of integers to an array of strings.
 
         Returns:
@@ -2470,14 +2482,24 @@ class Simulation:
             if requested is None:
                 requested = self._get_requested_variables()
             requested.add(variable_name)
-            if isinstance(result, EnumArray) and decode_enums:
-                result = result.decode_to_str()
-            self.tracer.record_calculation_result(result)
+            self.tracer.record_calculation_result(
+                result.decode_to_str()
+                if traced and decode_enums and isinstance(result, EnumArray)
+                else result
+            )
             if map_to is not None:
-                source_entity = self.tax_benefit_system.get_variable(
-                    variable_name
-                ).entity.key
-                result = self.map_result(result, source_entity, map_to)
+                variable = self.tax_benefit_system.get_variable(variable_name)
+                # A text column can hold integer codes after CSV type inference.
+                mapper = (
+                    self._map_categorical
+                    if variable.value_type is str
+                    else self.map_result
+                )
+                result = mapper(
+                    result, variable.entity.key, map_to, variable_name=variable_name
+                )
+            if isinstance(result, EnumArray) and decode_enums:
+                return result.decode_to_str()
             return result
         finally:
             try:
@@ -2498,28 +2520,64 @@ class Simulation:
                     if counted is not None:
                         counts._end_calculation(counted, variable_name, period)
 
+    def _map_categorical(
+        self,
+        values: ArrayLike,
+        source_entity: str,
+        target_entity: str,
+        variable_name: str,
+    ) -> ArrayLike:
+        if source_entity == target_entity:
+            return values
+        entity_pop = self.populations[source_entity]
+        target_pop = self.populations[target_entity]
+        if not entity_pop.entity.is_person:
+            values = entity_pop.project(values)
+        if target_pop.entity.is_person:
+            return values
+        default = 0 if isinstance(values, EnumArray) else ""
+        shared = target_pop.value_nth_person(0, values, default=default)
+        if not np.array_equal(target_pop.project(shared), values):
+            message = f"Members of a {target_entity} disagree on {variable_name}."
+            raise ValueError(message)
+        return shared
+
     def map_result(
         self,
         values: ArrayLike,
         source_entity: str,
         target_entity: str,
         how: str = None,
+        *,
+        variable_name: str = "values",
     ):
         """Maps values from one entity to another.
 
+        By default, a group takes its members' shared enum or text value.
+
         Args:
-            arr (np.array): The values in their original position.
+            values (np.array): The values in their original position.
             source_entity (str): The source entity key.
             target_entity (str): The target entity key.
             how (str, optional): A function to use when mapping. Defaults to None.
+            variable_name (str): The variable to name in a mapping error.
 
         Raises:
-            ValueError: If an invalid (dis)aggregation function is passed.
+            ValueError: If the function is invalid or members disagree on a category.
 
         Returns:
             np.array: The mapped values.
 
         """
+        if (
+            how is None
+            and source_entity != target_entity
+            and target_entity in self.tax_benefit_system.group_entity_keys
+            and _is_categorical(values)
+        ):
+            return self._map_categorical(
+                values, source_entity, target_entity, variable_name
+            )
         entity_pop = self.populations[source_entity]
         target_pop = self.populations[target_entity]
         if (
@@ -2759,9 +2817,7 @@ class Simulation:
             # Registration rejects a non-numeric defined_for variable (see
             # ``TaxBenefitSystem._check_defined_for``). This catches one set,
             # or a variable replaced, afterwards. It reads the variable's
-            # type, not the values: mapped to a group entity, an Enum's
-            # indices are summed into numbers, and str or date values fail
-            # inside the mapping.
+            # type before mapping the values to the destination entity.
             defined_for_variable = self.tax_benefit_system.get_variable(
                 variable.defined_for
             )

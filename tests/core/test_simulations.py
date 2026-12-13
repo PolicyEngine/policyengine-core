@@ -6,16 +6,162 @@ import pandas as pd
 import pytest
 
 import policyengine_core.simulations.simulation as simulation_module
+from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
-from policyengine_core.country_template.entities import Person
+from policyengine_core.country_template.entities import Household, Person
 from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
+from policyengine_core.entities import build_entity
+from policyengine_core.enums import EnumArray
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import MONTH, period
+from policyengine_core.periods import MONTH, YEAR, period
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
+from tests.fixtures.microsimulation_option_reads import yearly_tenure
+
+
+def test_flat_file_numbers_people_in_row_order(tmp_path: Path) -> None:
+    path = tmp_path / "people.csv"
+    path.write_text("household_id,salary\n9,100\n7,200\n9,300\n", encoding="utf-8")
+    simulation = CountryTemplateSimulation(dataset=str(path))
+
+    np.testing.assert_array_equal(simulation.persons.ids, [0, 1, 2])
+    month = period("2022-01")
+    assert month is not None
+    totals = simulation.calculate("salary", month, map_to="household")
+    np.testing.assert_array_equal(totals, [200, 400])
+
+
+@pytest.fixture
+def mapping_simulation() -> CountryTemplateSimulation:
+    family = build_entity(
+        "family", "families", "Family", roles=[{"key": "member", "plural": "members"}]
+    )
+    system = CountryTaxBenefitSystem(entities=[Person, Household, family])
+    system.add_variable(yearly_tenure)
+    return CountryTemplateSimulation(
+        tax_benefit_system=system,
+        situation={
+            "persons": {"a": {}, "b": {}, "c": {}},
+            "households": {
+                "first": {"parents": ["a", "c"]},
+                "second": {"parents": ["b"]},
+            },
+            "families": {"one": {"members": ["a", "b"]}, "two": {"members": ["c"]}},
+        },
+    )
+
+
+def test_map_shared_enum_to_households(
+    mapping_simulation: CountryTemplateSimulation,
+) -> None:
+    year = period("2022")
+    assert year is not None
+    sim = mapping_simulation
+    sim.set_input("yearly_tenure", year, np.array(["RENTER", "OWNER", "RENTER"]))
+    mapped = sim.calculate("yearly_tenure", year, map_to="household")
+    assert isinstance(mapped, EnumArray)
+    np.testing.assert_array_equal(mapped.decode_to_str(), ["RENTER", "OWNER"])
+    copied = sim.map_result(mapped, "household", "person")
+    assert isinstance(copied, EnumArray)
+    np.testing.assert_array_equal(copied.decode_to_str(), ["RENTER", "OWNER", "RENTER"])
+
+
+def test_map_enum_between_groups(mapping_simulation: CountryTemplateSimulation) -> None:
+    month = period("2022-01")
+    assert month is not None
+    sim = mapping_simulation
+    name = "housing_occupancy_status"
+    sim.set_input(name, month, np.array(["tenant", "tenant"]))
+    mapped = sim.calculate(name, month, map_to="family")
+    assert isinstance(mapped, EnumArray)
+    np.testing.assert_array_equal(mapped.decode_to_str(), ["tenant", "tenant"])
+    decoded = sim.calculate(name, month, map_to="family", decode_enums=True)
+    np.testing.assert_array_equal(decoded, ["tenant", "tenant"])
+
+
+def test_map_text_to_households(mapping_simulation: CountryTemplateSimulation) -> None:
+    sim = mapping_simulation
+    eternity = period("ETERNITY")
+    assert eternity is not None
+    name = "person_household_role"
+    sim.set_input(name, eternity, np.array(["parent", "child", "parent"], dtype=object))
+    mapped = sim.calculate(name, eternity, map_to="household")
+    np.testing.assert_array_equal(mapped, ["parent", "child"])
+
+
+def test_mapping_numeric_role_indices_reports_conflict(tmp_path: Path) -> None:
+    path = tmp_path / "roles.csv"
+    path.write_text(
+        "person_id,person_household_id,person_household_role__2024\n"
+        "1,10,0\n2,10,2\n3,10,2\n",
+        encoding="utf-8",
+    )
+    sim = CountryTemplateSimulation(dataset=str(path))
+    eternity = period("ETERNITY")
+    assert eternity is not None
+    with pytest.raises(ValueError, match="person_household_role"):
+        sim.calculate("person_household_role", eternity, map_to="household")
+
+
+def test_map_shared_numeric_zip_code_between_groups(
+    mapping_simulation: CountryTemplateSimulation,
+) -> None:
+    class ZipCode(Variable):
+        value_type = str
+        entity = Household
+        label = "ZIP code"
+        definition_period = YEAR
+
+    sim = mapping_simulation
+    sim.tax_benefit_system.add_variable(ZipCode)
+    year = period("2022")
+    assert year is not None
+    sim.set_input("ZipCode", year, np.array([50309, 50309]))
+    mapped = sim.calculate("ZipCode", year, map_to="family")
+    np.testing.assert_array_equal(mapped, [50309, 50309])
+
+
+@pytest.mark.parametrize(
+    ("name", "when", "values"),
+    [
+        ("yearly_tenure", "2022", ["RENTER", "OWNER", "RENTER"]),
+        ("housing_occupancy_status", "2022-01", ["tenant", "owner"]),
+        ("person_household_role", "ETERNITY", ["parent", "child", "parent"]),
+    ],
+)
+def test_mapping_conflict_names_variable(
+    mapping_simulation: CountryTemplateSimulation,
+    name: str,
+    when: str,
+    values: list[str],
+) -> None:
+    at = period(when)
+    assert at is not None
+    mapping_simulation.set_input(name, at, np.array(values))
+    with pytest.raises(ValueError, match=name):
+        mapping_simulation.calculate(name, at, map_to="family")
+
+
+def test_map_result_distinguishes_text_and_numbers(
+    mapping_simulation: CountryTemplateSimulation,
+) -> None:
+    sim = mapping_simulation
+    labels = np.array(["IA", "MO", "IA"])
+    np.testing.assert_array_equal(
+        sim.map_result(labels, "person", "household"), ["IA", "MO"]
+    )
+    np.testing.assert_array_equal(
+        sim.map_result(labels == "IA", "person", "household"), [2, 0]
+    )
+    np.testing.assert_array_equal(
+        sim.map_result(np.array([20, 30]), "household", "family"), [40, 10]
+    )
+    # The existing numeric sum uses bincount, which rejects object weights.
+    with pytest.raises(TypeError, match="cast"):
+        sim.map_result(np.array([1, 2, 3], dtype=object), "person", "household")
 
 
 def test_calculate_full_tracer(tax_benefit_system):

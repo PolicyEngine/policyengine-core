@@ -192,6 +192,58 @@ def test_read_only_lookback_stores_calculations_from_the_latest_input() -> None:
 
 
 @pytest.mark.parametrize("traced", [False, True])
+def test_two_variable_lookback_from_either_variable(
+    simulation: Simulation, reference_period: periods.Period, *, traced: bool
+) -> None:
+    simulation.set_input("variable5", reference_period, [20])
+    july = reference_period.offset(6)
+    january = reference_period.offset(12)
+    for name, july_value, january_value in (
+        ("variable5", 86, 152),
+        ("variable6", 92, 158),
+    ):
+        warm = simulation.clone(trace=traced)
+        cold = simulation.clone(trace=traced)
+        tools.assert_near(warm.calculate(name, july), [july_value])
+        tools.assert_near(warm.calculate(name, january), [january_value])
+        tools.assert_near(cold.calculate(name, january), [january_value])
+
+
+@pytest.mark.parametrize("traced", [False, True])
+@pytest.mark.parametrize("input_on_branch", [False, True])
+def test_lookback_finds_the_other_simulations_input(
+    isolated_tax_benefit_system: CountryTaxBenefitSystem,
+    *,
+    traced: bool,
+    input_on_branch: bool,
+) -> None:
+    def branch_a(person: Population, year: periods.Period) -> np.ndarray:
+        branch = person.simulation.get_branch("recurrence")
+        return np.asarray(branch.calculate("branch_b", year)) + 1
+
+    def branch_b(person: Population, year: periods.Period) -> np.ndarray:
+        parent = person.simulation.parent_branch
+        assert parent is not None
+        return np.asarray(parent.calculate("branch_a", year.last_year)) + 1
+
+    isolated_tax_benefit_system.add_variables(
+        _yearly("branch_a", branch_a), _yearly("branch_b", branch_b)
+    )
+    parent = SimulationBuilder().build_default_simulation(isolated_tax_benefit_system)
+    parent.max_spiral_loops = 1
+    parent.trace = traced
+    branch = parent.get_branch("recurrence")
+    start = periods.Instant((2010, 1, 1)).period(periods.YEAR)
+    target = start.offset(14)
+    if input_on_branch:
+        branch.set_input("branch_b", start, [40])
+        tools.assert_near(parent.calculate("branch_a", target), [69])
+    else:
+        parent.set_input("branch_a", start, [40])
+        tools.assert_near(branch.calculate("branch_b", target), [67])
+
+
+@pytest.mark.parametrize("traced", [False, True])
 def test_two_variable_lookback_finishes_inside_a_temporary_branch(
     simulation: Simulation, reference_period: periods.Period, *, traced: bool
 ) -> None:

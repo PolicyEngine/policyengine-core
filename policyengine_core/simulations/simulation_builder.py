@@ -776,8 +776,8 @@ class SimulationBuilder:
         return self.axes_roles.get(entity_name, self.roles.get(entity_name, []))
 
     def add_parallel_axis(self, axis):
-        # All parallel axes have the same count and entity.
-        # Search for a compatible axis, if none exists, error out
+        # Parallel axes move in step, so they share a count. Each one changes a
+        # variable of its own entity.
         self.axes[0].append(axis)
 
     def add_perpendicular_axis(self, axis):
@@ -810,7 +810,7 @@ class SimulationBuilder:
             self.axes_entity_ids[entity_name] = adjusted_ids
             # Adjust roles
             original_roles = self.get_roles(entity_name)
-            adjusted_roles = np.repeat(original_roles, cell_count)
+            adjusted_roles = np.tile(original_roles, cell_count)
             self.axes_roles[entity_name] = adjusted_roles
             # Adjust memberships, for group entities only
             if entity_name != self.persons_plural:
@@ -832,13 +832,13 @@ class SimulationBuilder:
             parallel_axes = self.axes[0]
             first_axis = parallel_axes[0]
             axis_count: int = first_axis["count"]
-            axis_entity = self.get_variable_entity(first_axis["name"])
-            axis_entity_step_size = self.entity_counts[axis_entity.plural]
             # Distribute values along axes
             for axis in parallel_axes:
                 axis_index = axis.get("index", 0)
                 axis_period = axis.get("period", self.default_period)
                 axis_name = axis["name"]
+                axis_entity = self.get_variable_entity(axis_name)
+                axis_entity_step_size = self.entity_counts[axis_entity.plural]
                 variable = axis_entity.get_variable(axis_name)
                 array = self.get_input(axis_name, str(axis_period))
                 if array is None:
@@ -864,13 +864,13 @@ class SimulationBuilder:
             for parallel_axes, mesh in zip(self.axes, axes_meshes):
                 first_axis = parallel_axes[0]
                 axis_count = first_axis["count"]
-                axis_entity = self.get_variable_entity(first_axis["name"])
-                axis_entity_step_size = self.entity_counts[axis_entity.plural]
                 # Distribute values along the grid
                 for axis in parallel_axes:
                     axis_index = axis.get("index", 0)
                     axis_period = axis.get("period") or self.default_period
                     axis_name = axis["name"]
+                    axis_entity = self.get_variable_entity(axis_name)
+                    axis_entity_step_size = self.entity_counts[axis_entity.plural]
                     variable = axis_entity.get_variable(axis_name)
                     array = self.get_input(axis_name, str(axis_period))
                     if array is None:

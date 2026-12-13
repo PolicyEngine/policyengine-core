@@ -93,6 +93,7 @@ def test_add_two_axes(persons):
     simulation_builder = SimulationBuilder()
     simulation_builder.add_person_entity(persons, {"Alicia": {}})
     simulation_builder.register_variable("salary", persons)
+    simulation_builder.register_variable("pension", persons)
     simulation_builder.add_parallel_axis(
         {
             "count": 3,
@@ -344,3 +345,55 @@ def test_simulation_with_axes(tax_benefit_system):
         [0, 0, 0, 0, 0, 0]
     )
     assert simulation.get_array("rent", "2018-11") == pytest.approx([0, 0, 3000, 0])
+
+
+RENT_AXIS = {"count": 2, "name": "rent", "min": 100, "max": 200, "period": "2018-11"}
+SALARY_AXIS = {"count": 2, "name": "salary", "min": 10, "max": 20, "period": "2018-11"}
+SIZE_AXIS = {
+    "count": 2,
+    "name": "accommodation_size",
+    "min": 50,
+    "max": 60,
+    "period": "2018-11",
+}
+
+
+@pytest.mark.parametrize(
+    "parallel_axes",
+    [[RENT_AXIS, SALARY_AXIS], [SALARY_AXIS, RENT_AXIS]],
+    ids=["household axis first", "person axis first"],
+)
+@pytest.mark.parametrize("other_axes", [[], [[SIZE_AXIS]]], ids=["one group", "grid"])
+def test_parallel_axes_each_use_their_own_entity(
+    tax_benefit_system, parallel_axes, other_axes
+):
+    data = {
+        "persons": {
+            "Alicia": {"salary": {"2018-11": 5000}},
+            "Javier": {"salary": {"2018-11": 6000}},
+        },
+        "households": {"house": {"parents": ["Alicia", "Javier"]}},
+        "axes": [parallel_axes, *other_axes],
+    }
+    simulation_builder = SimulationBuilder()
+    simulation_builder.build_from_dict(tax_benefit_system, data)
+    repeats = 2 ** len(other_axes)
+    assert simulation_builder.get_input("rent", "2018-11") == pytest.approx(
+        [100, 200] * repeats
+    )
+    assert simulation_builder.get_input("salary", "2018-11") == pytest.approx(
+        [10, 6000, 20, 6000] * repeats
+    )
+
+
+def test_axes_keep_each_persons_role(tax_benefit_system):
+    data = {
+        "persons": {"Alicia": {}, "Tom": {}},
+        "households": {"house": {"parents": ["Alicia"], "children": ["Tom"]}},
+        "axes": [[SALARY_AXIS]],
+    }
+    simulation_builder = SimulationBuilder()
+    simulation_builder.build_from_dict(tax_benefit_system, data)
+    roles = [role.key for role in simulation_builder.get_roles("households")]
+    assert simulation_builder.get_memberships("households") == [0, 0, 1, 1]
+    assert roles == ["first_parent", "child", "first_parent", "child"]

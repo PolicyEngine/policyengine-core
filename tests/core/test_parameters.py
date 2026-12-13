@@ -1,13 +1,20 @@
+import json
 import tempfile
+from pathlib import Path
 
 import pytest
 
 from policyengine_core.parameters import (
+    Parameter,
     ParameterNode,
     ParameterNodeAtInstant,
     ParameterNotFoundError,
+    ParameterParsingError,
     load_parameter_file,
 )
+from policyengine_core.periods import MONTH, Instant
+
+FULLWIDTH_2020 = "\uff12\uff10\uff12\uff10"
 
 
 def test_get_at_instant(tax_benefit_system):
@@ -34,6 +41,103 @@ def test_param_values(tax_benefit_system):
             tax_benefit_system.get_parameters_at_instant(date).taxes.income_tax_rate
             == value
         )
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_history_rejects_trailing_newline(*, wrapped: bool) -> None:
+    history = {"2020-01-01\n": 7}
+    data = {"values": history} if wrapped else history
+    error = "Properties must be valid YYYY-MM-DD instants"
+    with pytest.raises(ParameterParsingError, match=error):
+        ParameterNode("tax", data={"rate": data})
+    with pytest.raises(ParameterParsingError, match=error):
+        Parameter("rate", data)
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_yaml_history_rejects_trailing_newline(
+    tmp_path: Path, *, wrapped: bool
+) -> None:
+    history = {"2020-01-01\n": 7}
+    data = {"values": history} if wrapped else history
+    path = tmp_path / "tax.yaml"
+    path.write_text(json.dumps({"rate": data}), encoding="utf-8")
+    with pytest.raises(ParameterParsingError, match="Invalid property") as exc:
+        load_parameter_file(str(path))
+    assert str(path) in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "key", ["2020-02-30", f"{FULLWIDTH_2020}-02-30", "2020-01-02-03", "0000-01-02"]
+)
+def test_invalid_history_dates(key: str) -> None:
+    with pytest.raises(ParameterParsingError, match="Invalid property"):
+        Parameter("rate", {"values": {key: 1}})
+
+
+@pytest.mark.parametrize("key", ["2020", "2020-01", f"{FULLWIDTH_2020}-01-01"])
+def test_history_uses_canonical_dates(key: str) -> None:
+    values = {"0000-01-01": 0, key: 1, "2020-02-29": 2, "2021": "expected"}
+    rate = Parameter("rate", values)
+    assert [entry.instant_str for entry in rate.values_list] == [
+        "2020-02-29",
+        "2020-01-01",
+        "0000-01-01",
+    ]
+    assert rate(Instant((2019, 12, 31))) == 0
+    assert rate(Instant((2020, 1, 1))) == 1
+    assert rate(Instant((2020, 2, 29))) == 2
+
+
+@pytest.mark.parametrize("suffix", ["", "-01-01"])
+def test_relative_change_with_short_dates(suffix: str) -> None:
+    values = {f"2019{suffix}": 100, f"2020{suffix}": 200}
+    rate = Parameter("rate", values)
+    assert rate.relative_change("2019", "2020") == 1.0
+
+
+def test_clone_restores_normalized_date_after_bounded_update() -> None:
+    values = {"2019-01-01": 0, f"{FULLWIDTH_2020}-01-01": 1, "2021-01-01": 2}
+    original = Parameter("rate", {"values": values})
+    changed = original.clone()
+    february = Instant((2020, 2, 1))
+    changed.update(period=february.period(MONTH), value=3)
+    dates = (
+        Instant((2020, 1, 1)),
+        february,
+        Instant((2020, 3, 1)),
+        Instant((2021, 1, 1)),
+    )
+    assert [changed(day) for day in dates] == [1, 3, 1, 2]
+    assert [original(day) for day in dates] == [1, 1, 1, 2]
+
+
+def test_duplicate_effective_date_excludes_placeholders() -> None:
+    values = {"2020": "expected", "2020-01-01": 7}
+    assert Parameter("rate", values)(Instant((2020, 1, 1))) == 7
+    with pytest.raises(ParameterParsingError, match="Duplicate instant '2020-01-01'"):
+        Parameter("rate", {**values, "2020-01": 3})
+
+
+def test_update_rejects_trailing_newline_in_start() -> None:
+    rate = Parameter("rate", {"2019-01-01": 0})
+    with pytest.raises(ValueError, match="not a valid instant"):
+        rate.update(start="2020-01-01\n", value=1)
+    assert rate(Instant((2020, 1, 2))) == 0
+
+
+def test_update_through_last_instant() -> None:
+    rate = Parameter("rate", {"2019-01-01": 0, "2021-01-01": 2})
+    start = Instant((2020, 1, 1))
+    last = (9999, 12, 31)
+    with pytest.raises(AttributeError, match="offset"):
+        rate.update(start=start, stop=last, value=1)
+    assert rate(Instant(last)) == 2
+
+    rate.update(start=start, stop=Instant(last), value=1)
+    assert rate(Instant((2019, 12, 31))) == 0
+    assert rate(start) == rate(Instant(last)) == 1
+    assert len(rate.values_list) == 2
 
 
 def test_param_before_it_is_defined(tax_benefit_system):

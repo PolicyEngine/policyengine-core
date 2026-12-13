@@ -76,9 +76,9 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8509 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8505 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
-- `core.quality.ruff-baseline-flake8-annotations`: 1105 remaining in `rules/baselines/ruff/ANN.txt`
+- `core.quality.ruff-baseline-flake8-annotations`: 1103 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
 - `core.quality.ruff-baseline-flake8-blind-except`: 52 remaining in `rules/baselines/ruff/BLE.txt`
 - `core.quality.ruff-baseline-flake8-boolean-trap`: 287 remaining in `rules/baselines/ruff/FBT.txt`

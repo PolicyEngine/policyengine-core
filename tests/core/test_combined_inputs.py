@@ -5,9 +5,11 @@ import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.holders import set_input_divide_by_period
-from policyengine_core.periods import MONTH
+from policyengine_core.periods import MONTH, Instant, Period
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
+
+JANUARY = Period((MONTH, Instant((2018, 1, 1)), 1))
 
 
 class WholeAmount(Variable):
@@ -40,7 +42,7 @@ def test_an_added_household_keeps_a_wide_yearly_total(
     simulation = SimulationBuilder().build_from_dict(
         system, {"persons": {"Alicia": {}, "Bob": {}}, "households": {"house": house}}
     )
-    values = simulation.get_array("WholeAmount", "2018-01")
+    values = simulation.get_array("WholeAmount", JANUARY)
     assert np.asarray(values).tolist() == [178956971, 0]
 
 
@@ -51,5 +53,5 @@ def test_an_added_household_beside_one_with_text_for_a_flag(
     simulation = SimulationBuilder().build_from_dict(
         system, {"persons": {"Alicia": {}, "Bob": {}}, "households": {"house": house}}
     )
-    values = simulation.get_array("HasLease", "2018-01")
+    values = simulation.get_array("HasLease", JANUARY)
     assert np.asarray(values).tolist() == [True, False]

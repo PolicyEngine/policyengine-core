@@ -14,6 +14,7 @@ from numpy import round as round_
 from numpy import select, where
 from numpy.typing import ArrayLike as _ArrayLike
 
+from policyengine_core.enums import EnumArray
 from policyengine_core.parameters import (
     ParameterNodeAtInstant,
     VectorialParameterNodeAtInstant,
@@ -150,8 +151,8 @@ def for_each_variable(
 
     A sum of multiple variables promotes each Boolean to a native integer
     before addition, even when a floating-point variable comes first.
-    Single flags stay Boolean. A non-summing group reducer keeps existing
-    masks unless the sum combines values across groups. Empty lists return None.
+    This applies regardless of the group reducer. Single flags stay Boolean.
+    Compare enum values before combining variables. Empty lists return None.
     """
     combine = {
         "add": np.add,
@@ -171,17 +172,7 @@ def for_each_variable(
         }[group_agg_func]
 
     sources = [(name, entity.entity.get_variable(name).entity) for name in variables]
-    count_flags = (
-        agg_func == "add"
-        and len(sources) > 1
-        and (
-            group_agg_func == "add"
-            or any(
-                not source.is_person and source.key != entity.entity.key
-                for _, source in sources
-            )
-        )
-    )
+    multiple = len(sources) > 1
     result: np.ndarray | None = None
     for name, source in sources:
         if source.key == entity.entity.key:
@@ -202,9 +193,12 @@ def for_each_variable(
             values = reduce_group(members)
 
         operand = np.asanyarray(values)
+        if multiple and isinstance(operand, EnumArray):
+            message = "Forbidden operation on EnumArray. Compare enum items first."
+            raise TypeError(message)
         if agg_func in ("logical_or", "logical_and"):
             operand = operand.astype(bool, copy=False)
-        elif count_flags and operand.dtype.kind == "b":
+        elif multiple and agg_func == "add" and operand.dtype.kind == "b":
             operand = operand.astype(np.intp)
         result = operand if result is None else combine(result, operand)
     return result
@@ -453,18 +447,20 @@ def index_(
     indices: np.ndarray | Sequence[np.ndarray],
     where: ArrayType[np.bool_],
     fill: float = 0,
-) -> ArrayType[np.float64]:
+) -> np.ndarray:
     """Look up active rows through one or more keys, filling the other rows.
 
-    Allocate float64 before assignment. Active lookups keep the first index
-    array's subclass, so a masked index retains masks from the lookup and
-    a plain index gets the underlying data. All-inactive results are plain.
+    An enum key returns a plain array with the table's dtype. Parameter
+    lookups and other keys use float64. A masked first key retains masks
+    from active lookups. All-inactive results are plain.
     """
-    if not where.any():
-        return np.full(where.shape, fill, dtype=np.float64)
-
     keys = [indices] if isinstance(indices, np.ndarray) else indices
-    result = np.empty_like(keys[0], dtype=np.float64)
+    enum_key = any(isinstance(key, EnumArray) for key in keys)
+    dtype = into.dtype if enum_key and isinstance(into, np.ndarray) else np.float64
+    if not where.any():
+        return np.full(where.shape, fill, dtype=dtype)
+
+    result = np.empty_like(keys[0], dtype=dtype, subok=np.ma.isMaskedArray(keys[0]))
     # Parameter nodes accept array keys, though their annotations only name str.
     selected = cast("_ArrayLookup", into)
     for key in keys:

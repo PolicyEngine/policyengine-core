@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import numpy
@@ -7,8 +8,9 @@ from numpy.testing import assert_array_equal
 from policyengine_core import commons, periods
 from policyengine_core.commons import formulas
 from policyengine_core.entities import build_entity
+from policyengine_core.enums import Enum
 from policyengine_core.parameters import ParameterNode
-from policyengine_core.populations import ADD, DIVIDE
+from policyengine_core.populations import ADD, DIVIDE, Population
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.variables import QuantityType, Variable
@@ -197,6 +199,11 @@ def test_switch_requires_compatible_choice_types(value):
     assert_array_equal(commons.switch(conditions, {1: "A"}), expected, strict=True)
 
 
+class _FilingStatus(Enum):
+    SINGLE = "Single"
+    JOINT = "Joint"
+
+
 def _population(**variables):
     population = MagicMock()
     population.entity.is_person = True
@@ -210,6 +217,20 @@ def month():
     return periods.period("2026-01")
 
 
+@pytest.mark.parametrize(
+    "helper", [formulas.add, formulas.multiply, formulas.or_, formulas.and_]
+)
+def test_helpers_reject_enum_operands(
+    helper: Callable[[Population, periods.Period, list[str]], numpy.ndarray | None],
+    month: periods.Period,
+) -> None:
+    status = _FilingStatus.encode(numpy.array(["JOINT"]))
+    entity = _population(status=status, amount=numpy.array([1]))
+    for first in ("status", "amount"):
+        with pytest.raises(TypeError, match="EnumArray"):
+            helper(entity, month, [first, "status"])
+
+
 @pytest.mark.parametrize("helper", [formulas.add, formulas.for_each_variable])
 def test_flag_counts_and_masks(helper, month):
     a = numpy.array([False, False, True, True])
@@ -217,11 +238,21 @@ def test_flag_counts_and_masks(helper, month):
     entity = _population(a=a, b=b, flag=numpy.array([True]))
     assert helper(entity, month, []) is None
     assert_array_equal(helper(entity, month, ["a"]), a, strict=True)
-    mask = formulas.for_each_variable(entity, month, ["a", "b"], group_agg_func="all")
-    assert_array_equal(mask, [False, True, True, True], strict=True)
     assert_array_equal(helper(entity, month, ["a", "b"]), [0, 1, 1, 2], strict=True)
     assert_array_equal(helper(entity, month, ["a", "a"]), [0, 0, 2, 2], strict=True)
     assert_array_equal(helper(entity, month, ["a", "flag"]), [1, 1, 2, 2], strict=True)
+
+
+@pytest.mark.parametrize("reducer", ["all", "min", "max"])
+def test_same_entity_flags_count_with_any_group_reducer(
+    reducer: str, month: periods.Period
+) -> None:
+    entity = _population(a=numpy.array([True, False]), b=numpy.array([True, True]))
+    counts = formulas.for_each_variable(
+        entity, month, ["a", "b"], group_agg_func=reducer
+    )
+    assert counts is not None
+    assert_array_equal(counts, [2, 1], strict=True)
 
 
 @pytest.mark.parametrize("names", [["a", "a", "x"], ["x", "a", "a"], ["a", "x", "a"]])
@@ -459,7 +490,7 @@ def test_cross_group_all_keeps_single_masks_and_counts_multiple_flags(
     assert_array_equal(mask, [False, True], strict=True)
     assert_array_equal(~mask, [True, False], strict=True)
     assert_array_equal(count("Eligible", "Insured"), [1, 2], strict=True)
-    assert_array_equal(count("Resident", "Resident"), [True, True], strict=True)
+    assert_array_equal(count("Resident", "Resident"), [2, 2], strict=True)
     for names in (
         ["Resident", "Resident", "Eligible", "Insured"],
         ["Eligible", "Insured", "Resident", "Resident"],
@@ -494,6 +525,28 @@ def test_integer_indices_preserve_rates_and_inactive_fill(sequential):
     result = formulas.index_(rates, indices, active, fill=0.25)
     assert type(result) is numpy.ndarray
     assert_array_equal(result, expected, strict=True)
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_enum_indices_keep_rate_dtype(*, active: bool) -> None:
+    rates = numpy.array([0.125, 0.25], dtype=numpy.float32)
+    keys = _FilingStatus.encode(numpy.array(["JOINT", "SINGLE"]))
+    result = formulas.index_(rates, keys, numpy.array([active, False]), fill=0.5)
+    assert type(result) is numpy.ndarray
+    assert result.dtype == rates.dtype
+    assert_array_equal(result * 100, [25 if active else 50, 50])
+
+
+def test_enum_indices_select_parameter_values_by_name() -> None:
+    rates = ParameterNode(
+        "rates", data={"JOINT": {"2026-01-01": 0.125}, "SINGLE": {"2026-01-01": 0.25}}
+    )
+    keys = _FilingStatus.encode(numpy.array(["JOINT", "SINGLE"]))
+    result = formulas.index_(
+        rates(periods.Instant((2026, 1, 1))), keys, numpy.array([True, True])
+    )
+    assert type(result) is numpy.ndarray
+    assert_array_equal(result * 100, [12.5, 25.0], strict=True)
 
 
 def test_parameter_lookup_follows_both_keys():

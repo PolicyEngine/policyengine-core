@@ -1,1 +1,1 @@
-Use `or_` or `any_` for Boolean masks because `add` and plain `for_each_variable` sums now count multiple flags, and use `add` or `multiply` for arithmetic because `or_`, `any_` and `and_` now return Booleans.
+`add` and `for_each_variable` now count true flags in multi-variable sums regardless of the group reducer, while `or_`, `any_` and `and_` return Boolean masks.

@@ -121,7 +121,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pylint`: 341 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 110 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 187 remaining in `rules/baselines/ruff/RUF.txt`
-- `core.quality.ruff-baseline-tryceratops`: 320 remaining in `rules/baselines/ruff/TRY.txt`
+- `core.quality.ruff-baseline-tryceratops`: 319 remaining in `rules/baselines/ruff/TRY.txt`
 - `core.quality.suppressions-explained`: 21 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates

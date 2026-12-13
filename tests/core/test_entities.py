@@ -1,8 +1,12 @@
 from copy import deepcopy
 from typing import Any
 
+import numpy as np
+import pytest
+
 from policyengine_core import tools
 from policyengine_core.country_template import entities, situation_examples
+from policyengine_core.populations import GroupPopulation
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import test_runner
 
@@ -398,6 +402,29 @@ def test_value_from_first_person(tax_benefit_system):
     salary_first_person = household.value_from_first_person(salaries)
 
     tools.assert_near(salary_first_person, [1000, 3000])
+
+
+@pytest.mark.parametrize(
+    ("role", "expected_first_parent"), [(PARENT, [7]), (CHILD, [-1])]
+)
+def test_value_from_person_rejects_nonunique_role(
+    tax_benefit_system, role, expected_first_parent
+):
+    situation = {"persons": {"p": {}}, "households": {"h": {role.plural: ["p"]}}}
+    simulation = new_simulation(tax_benefit_system, situation)
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    values = np.array([7])
+
+    with pytest.raises(
+        ValueError, match=rf"unique in household\. Role {role.key} is not unique\."
+    ) as error:
+        household.value_from_person(values, role)
+    assert error.type is ValueError
+    np.testing.assert_array_equal(
+        household.value_from_person(values, FIRST_PARENT, default=-1),
+        expected_first_parent,
+    )
 
 
 def test_projectors_methods(tax_benefit_system):

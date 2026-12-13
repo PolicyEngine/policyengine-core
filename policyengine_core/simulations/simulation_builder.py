@@ -793,16 +793,12 @@ class SimulationBuilder:
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
-    def expand_axes(self):
-        # This method should be idempotent & allow change in axes
+    def _parsed_axes(self) -> list[list[dict[str, Any]]]:
+        """Copy the axes, reading true and false where a bound is text."""
         axes = copy.deepcopy(self.axes)
-
-        cell_count = 1
         for dimension, parallel_axes in enumerate(axes):
-            first_axis = parallel_axes[0]
-            axis_count = first_axis["count"]
-            cell_count *= axis_count
-            entity = self.get_variable_entity(first_axis["name"])
+            # Any entity can look up a variable of another.
+            entity = self.get_variable_entity(parallel_axes[0]["name"])
             for index, axis in enumerate(parallel_axes):
                 variable = entity.get_variable(axis["name"])
                 period = axis.get("period") or self.default_period
@@ -811,6 +807,17 @@ class SimulationBuilder:
                     axis[bound] = parse_boolean_input(
                         variable, period, axis.get(bound), path
                     )
+        return axes
+
+    def expand_axes(self):
+        # This method should be idempotent & allow change in axes
+        axes = self._parsed_axes()
+
+        cell_count = 1
+        for parallel_axes in axes:
+            first_axis = parallel_axes[0]
+            axis_count = first_axis["count"]
+            cell_count *= axis_count
 
         # Scale the "prototype" situation, repeating it cell_count times
         for entity_name in self.entity_counts.keys():

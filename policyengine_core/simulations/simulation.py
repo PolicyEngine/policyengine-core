@@ -3169,7 +3169,9 @@ class Simulation:
             uncached = False
             for sub_period in sub_periods:
                 term = self.calculate(variable_name, sub_period)
-                widen &= type(term) is np.ndarray and term.dtype == np.float32
+                widen &= (
+                    type(term) is np.ndarray or isinstance(term, np.ma.MaskedArray)
+                ) and term.dtype == np.float32
                 terms.append(np.asanyarray(term))
                 # Preserve each returned term's status: a later term can
                 # recalculate an earlier period without changing this sum.

@@ -16,6 +16,7 @@ from policyengine_core.country_template import (
 )
 from policyengine_core.country_template.reforms.add_new_tax import add_new_tax
 from policyengine_core.data import Dataset
+from policyengine_core.entities import build_entity
 from policyengine_core.enums import Enum
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.populations import Population
@@ -935,6 +936,25 @@ def test_one_person_at_most_is_the_first_parent(
     assert household.first_parent.transform(salaries).tolist() == [100]
     assert household.second_parent.transform(salaries).tolist() == [200]
     assert household.members_role[2] is entities.Household.CHILD
+
+
+@pytest.mark.parametrize("groups", [{}, {"committees": {"c": {}}}])
+def test_default_delegates_must_fit_the_committee(groups: dict) -> None:
+    committee = build_entity(
+        "committee",
+        "committees",
+        "Committee",
+        roles=[{"key": "delegate", "plural": "delegates", "max": 2}],
+    )
+    system = TaxBenefitSystem([entities.Person, committee])
+    people = {"a": {}, "b": {}, "c": {}}
+    group_id = "c" if groups else "committee"
+    explicit = {"committees": {group_id: {"delegates": list(people)}}}
+    with pytest.raises(SituationParsingError, match="at most 2 delegates") as error:
+        SimulationBuilder().build_from_entities(system, {"persons": people, **explicit})
+    with pytest.raises(SituationParsingError) as implicit:
+        SimulationBuilder().build_from_entities(system, {"persons": people, **groups})
+    assert implicit.value.error == error.value.error
 
 
 def test_ids_stay_unique_in_a_sweep(

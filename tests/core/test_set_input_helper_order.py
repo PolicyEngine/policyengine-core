@@ -271,6 +271,21 @@ def test_masked_boolean_month_and_last_vacancy():
 
 
 @pytest.mark.parametrize("name", ["flow_y", "count_y"])
+@pytest.mark.parametrize("selector", ["month:2026-01:2", "2026-01-01"])
+def test_short_selector_invalidates_the_whole_year(name: str, selector: str) -> None:
+    sim = build_simulation()
+    july = _period("2026-07")
+    previous = sim.calculate(name, july)
+    if name == "count_y":
+        # Exercise a value held only in the fast cache.
+        sim._fast_cache[name, july] = previous
+    sim.set_input(name, _period(selector), [12_000, 24_000])
+
+    expected = [1_000, 2_000] if name == "flow_y" else [12_000, 24_000]
+    np.testing.assert_array_equal(sim.calculate(name, july), expected)
+
+
+@pytest.mark.parametrize("name", ["flow_y", "count_y"])
 def test_several_months_select_one_year(name: str) -> None:
     simulation = SimulationBuilder().build_from_entities(
         build_system(), {"persons": {"a": {name: {"month:2026-01:2": 12_000}}}}
@@ -434,6 +449,19 @@ def test_situation_reports_refused_input_path(name: str, span: str, value):
         )
     details = error.value.error["persons"]["p"][name]
     assert details[int(span) if span.isdigit() else span]
+
+
+def test_situation_rejects_a_period_with_a_partial_start() -> None:
+    span = _period("year:2024-03-15")
+    with pytest.raises(SituationParsingError, match="2024-03-15"):
+        SimulationBuilder().build_from_entities(
+            build_system(), {"persons": {"p": {"salary": {span: 1200}}}}
+        )
+
+
+def test_default_period_rejects_a_partial_start() -> None:
+    with pytest.raises(ValueError, match="2024-03-15"):
+        SimulationBuilder().set_default_period("year:2024-03-15")
 
 
 def test_situation_keeps_each_person_when_spellings_of_a_period_differ():

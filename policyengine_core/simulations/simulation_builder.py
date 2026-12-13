@@ -42,10 +42,11 @@ def _input_period(value: str | int | Period) -> Period:
 
 
 def _input_key(value: str | int | Period) -> str:
-    """Normalize twelve whole months to a year without losing a partial start."""
+    """Reject partial starts before string conversion drops the day."""
     period = _input_period(value)
     if period.unit in (periods.MONTH, periods.YEAR) and period.start.day != 1:
-        return str(value)
+        message = f"A {period.unit} cannot start on {period.start}."
+        raise ValueError(message)
     return str(period)
 
 
@@ -561,18 +562,30 @@ class SimulationBuilder:
         self.memberships[entity.plural] = np.zeros(persons_count, dtype=np.int32)
         self.roles[entity.plural] = self._default_roles(entity, persons_count)
 
-    @staticmethod
-    def _default_roles(entity: Entity, count: int) -> list:
-        """Return roles for ``count`` people whose roles in a group nobody gave.
-
-        Each role is filled in turn, as a household can have only one first parent.
-        Anyone left once every role is full takes the first role.
-        """
+    def _default_roles(self, entity: Entity, count: int) -> list:
+        """Fill each role in turn, respecting the same limits as explicit roles."""
         roles = [
-            role for role in entity.flattened_roles for _ in range(role.max or count)
+            role
+            for role in entity.flattened_roles
+            for _ in range(count if role.max is None else role.max)
         ]
-        roles.extend([entity.flattened_roles[0]] * count)
+        if len(roles) < count:
+            # The first role would otherwise receive every extra person.
+            first = entity.flattened_roles[0]
+            excess = count - len(roles)
+            instance_id = str(self.get_ids(entity.plural)[0])
+            self._check_role_capacity(first, first.max + excess, instance_id)
         return roles[:count]
+
+    @staticmethod
+    def _check_role_capacity(role: Role, count: int, instance_id: str) -> None:
+        if role.max is not None and count > role.max:
+            plural = role.plural or role.key
+            raise SituationParsingError(
+                [role.entity.plural, instance_id, plural],
+                f"There can be at most {role.max} {plural} in a {role.entity.key}. "
+                f"{count} were declared in '{instance_id}'.",
+            )
 
     def add_group_entity(
         self,
@@ -635,11 +648,7 @@ class SimulationBuilder:
             for role_plural, persons_with_role in roles_json.items():
                 role = role_by_plural[role_plural]
 
-                if role.max is not None and len(persons_with_role) > role.max:
-                    raise SituationParsingError(
-                        [entity.plural, instance_id, role_plural],
-                        f"There can be at most {role.max} {role_plural} in a {entity.key}. {len(persons_with_role)} were declared in '{instance_id}'.",
-                    )
+                self._check_role_capacity(role, len(persons_with_role), instance_id)
 
                 for index_within_role, person_id in enumerate(persons_with_role):
                     person_index = persons_ids.index(person_id)
@@ -662,7 +671,7 @@ class SimulationBuilder:
 
     def set_default_period(self, period_str: str) -> None:
         if period_str:
-            self.default_period = str(periods.period(period_str))
+            self.default_period = _input_key(period_str)
         else:
             # If at absolute worst, no period is specified anywhere,
             # use current year
@@ -757,14 +766,13 @@ class SimulationBuilder:
 
         value = parse_boolean_input(variable, period_str, value, path_in_json)
 
-        key, array = self._input_array(
-            variable, period_str, self.get_count(entity.plural)
-        )
-
-        # Only a total that will be divided is wide. A variable may override
-        # check_set_value without a dtype, so pass one only when it is needed.
-        wide = {"dtype": array.dtype} if array.dtype == np.float64 else {}
         try:
+            key, array = self._input_array(
+                variable, period_str, self.get_count(entity.plural)
+            )
+            # A variable may override check_set_value without a dtype, so
+            # pass one only for a wide total that will be divided.
+            wide = {"dtype": array.dtype} if array.dtype == np.float64 else {}
             value = variable.check_set_value(value, **wide)
         except ValueError as error:
             raise SituationParsingError(path_in_json, *error.args)

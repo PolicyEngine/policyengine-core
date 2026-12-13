@@ -11,6 +11,7 @@ from policyengine_core.country_template import (
 )
 from policyengine_core.country_template.reforms.add_new_tax import add_new_tax
 from policyengine_core.country_template.variables import housing
+from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders import Holder
 from policyengine_core.simulations import Simulation, SimulationBuilder
@@ -228,19 +229,40 @@ def test_delete_arrays(single):
     assert simulation.person("salary", "2018-01") == 1250
 
 
-@pytest.mark.parametrize("explicit_add", [True, False], ids=["add", "flow"])
-def test_annual_salary_rounds_once(couple: Simulation, *, explicit_add: bool) -> None:
+def test_stored_salaries_reject_an_extra_cent(couple: Simulation) -> None:
     year = periods.period(2024)
     assert year is not None
     for month in year.get_subperiods(periods.MONTH):
-        couple.set_input("salary", month, [6_000.10, 5_500.90])
+        couple.set_input("salary", month, [15_000, 6_000.10])
+
+    couple.set_input("salary", year, [180_000, 72_001.20])
+    with pytest.raises(PeriodMismatchError, match="Inconsistent input"):
+        couple.set_input("salary", year, [180_000.01, 72_001.20])
+
+
+@pytest.mark.parametrize("explicit_add", [True, False], ids=["add", "flow"])
+@pytest.mark.parametrize("masked", [False, True])
+def test_annual_salary_rounds_once(
+    couple: Simulation, *, explicit_add: bool, masked: bool
+) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    for month in year.get_subperiods(periods.MONTH):
+        amounts = numpy.array([6_000.10, 5_500.90])
+        if masked and month.start.month == 12:
+            amounts = numpy.ma.array(amounts, mask=[False, True])
+        couple.set_input("salary", month, amounts)
 
     calculate = couple.calculate_add if explicit_add else couple.calculate
     total = calculate("salary", year)
     expected = numpy.array([72_001.20, 66_010.80], dtype=numpy.float32)
-    numpy.testing.assert_array_equal(total, expected, strict=True)
+    if masked:
+        expected = numpy.ma.array(expected, mask=[False, True])
     cached = couple.get_array("salary", year)
-    numpy.testing.assert_array_equal(cached, expected, strict=True)
+    for result in (total, cached):
+        assert isinstance(result, numpy.ndarray)
+        numpy.testing.assert_array_equal(result, expected, strict=True)
+        numpy.testing.assert_array_equal(numpy.ma.getmaskarray(result), [False, masked])
 
 
 def test_get_memory_usage(single):

@@ -178,15 +178,12 @@ def _drop_calculated_over_own_period(
     holder: Holder, period: Period, branch_name: str
 ) -> None:
     """Drop what the simulation calculated for the variable over periods
-    that overlap ``period``, once an input is set for ``period``, one of the
-    variable's own periods (policyengine-core#579).
+    that overlap the variable's own periods covered by an input.
 
     ``calculate`` adds up a monthly flow over a year, or divides a yearly
     flow into a month, and caches the result at that period. The value the
     input replaced went into it, so it is out of date, and ``calculate``
-    would return it instead of adding up or dividing the input. The rule is
-    the one the ``set_input`` helpers follow (``_drop_calculated_overlapping``),
-    applied to an input that needs no helper. Inputs are kept.
+    would return it instead of adding up or dividing the input. Inputs are kept.
 
     ``calculate``'s fast cache also drops what it holds for the variable at
     periods that overlap ``period``, ``period`` included, so an input set
@@ -246,7 +243,8 @@ def _is_calculated_overlapping(
     return not _is_input(holder, stored_period, stored_branch_name, storage_name)
 
 
-def _period_end(holder: Holder, period: Period) -> periods.Instant:
+def _input_period(holder: Holder, period: Period) -> Period:
+    """Return the whole period the helper writes, including for short selectors."""
     unit = holder.variable.definition_period
     start = period.start
     end = start.offset(period.size, period.unit)
@@ -261,7 +259,9 @@ def _period_end(holder: Holder, period: Period) -> periods.Instant:
         name = holder.variable.name
         message = f"{name} needs whole {unit}s, got {period} starting on {start}."
         raise PeriodMismatchError(name, period, unit, message)
-    return end
+    if date or (months and unit == periods.YEAR):
+        return start.period(unit)
+    return period
 
 
 def _check_one_value_each(holder: Holder, value: numpy.ndarray) -> None:
@@ -308,13 +308,14 @@ def set_input_dispatch_by_period(
     array = parse_boolean_input(holder.variable, period, array)
     array = holder._to_array(array, validate_nan=True)
 
-    after_instant = _period_end(holder, period)
+    selected = _input_period(holder, period)
+    stop = selected.stop
     before_store()
 
     # Store the input data, skipping the sub-periods that already have an input
     branch_name = get_input_branch(holder)
     sub_period = period.start.period(holder.variable.definition_period)
-    while sub_period.start < after_instant:
+    while sub_period.start <= stop:
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is None:
             _store_input(holder, sub_period, array, branch_name)
@@ -323,7 +324,7 @@ def set_input_dispatch_by_period(
             # ones (see the docstring).
             array = existing_input
         sub_period = sub_period.offset(1)
-    _drop_calculated_overlapping(holder, period, branch_name)
+    _drop_calculated_over_own_period(holder, selected, branch_name)
 
 
 def set_input_divide_by_period(
@@ -353,7 +354,8 @@ def set_input_divide_by_period(
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     array = parse_boolean_input(holder.variable, period, array)
     variable = holder.variable
-    after_instant = _period_end(holder, period)
+    selected = _input_period(holder, period)
+    stop = selected.stop
     total = holder._to_array(array, validate_nan=True, divide=True)
     _check_one_value_each(holder, total)
     branch_name = get_input_branch(holder)
@@ -361,16 +363,19 @@ def set_input_divide_by_period(
     tolerance = numpy.zeros_like(known)
     sub_period = period.start.period(variable.definition_period)
     sub_periods_to_set = []
-    while sub_period.start < after_instant:
+    while sub_period.start <= stop:
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is not None:
             value = numpy.asanyarray(existing_input, dtype=numpy.float64)
             _check_one_value_each(holder, value)
             known = known + value
             if variable.value_type is float:
-                # Each float32 rounds by at most half a step: 2^-24 relative
-                # or 2^-150 for subnormals. Sum the bounds, even across signs.
-                tolerance = tolerance + numpy.maximum(abs(value) * 2**-24, 2**-150)
+                # A float32 has 24 significant bits. Subnormals and zero
+                # have the same spacing as the smallest normal value.
+                _, exponent = numpy.frexp(
+                    numpy.maximum(abs(value), numpy.finfo(numpy.float32).tiny)
+                )
+                tolerance = tolerance + numpy.ldexp(1.0, exponent - 25)
         else:
             sub_periods_to_set.append(sub_period)
         sub_period = sub_period.offset(1)
@@ -403,7 +408,7 @@ def set_input_divide_by_period(
     before_store()
     for sub_period in sub_periods_to_set:
         _store_input(holder, sub_period, share, branch_name)
-    _drop_calculated_overlapping(holder, period, branch_name)
+    _drop_calculated_over_own_period(holder, selected, branch_name)
 
 
 PERIOD_HANDLERS = (set_input_dispatch_by_period, set_input_divide_by_period)

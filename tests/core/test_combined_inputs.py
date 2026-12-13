@@ -22,6 +22,7 @@ class WholeAmount(Variable):
 
 class HasLease(Variable):
     value_type = bool
+    default_value = True
     entity = entities.Household
     definition_period = MONTH
     label = "Has a lease"
@@ -49,9 +50,9 @@ def test_an_added_household_keeps_a_wide_yearly_total(
 def test_an_added_household_beside_one_with_text_for_a_flag(
     system: CountryTaxBenefitSystem,
 ) -> None:
-    house = {"parents": ["Alicia"], "HasLease": {"2018-01": "true"}}
+    house = {"parents": ["Alicia"], "HasLease": {"2018-01": "false"}}
     simulation = SimulationBuilder().build_from_dict(
         system, {"persons": {"Alicia": {}, "Bob": {}}, "households": {"house": house}}
     )
     values = simulation.get_array("HasLease", JANUARY)
-    assert np.asarray(values).tolist() == [True, False]
+    assert np.asarray(values).tolist() == [False, True]

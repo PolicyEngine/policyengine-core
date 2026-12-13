@@ -1,0 +1,1 @@
+Core now checks annual totals against monthly storage precision, refreshes cached months after annual writes, preserves precision for masked sums, and rejects partial periods and excess default roles.

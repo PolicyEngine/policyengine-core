@@ -283,7 +283,7 @@ class Reference:
                     self.inputs[(name, branch, sub_period)] = share
             elif not np.all(
                 abs(remaining)
-                <= np.sum(np.abs(supplied), axis=0, dtype=np.float64) * 2**-24
+                <= np.sum(np.spacing(np.abs(supplied)), axis=0, dtype=np.float64) / 2
             ):
                 return "PeriodMismatchError"
             return None

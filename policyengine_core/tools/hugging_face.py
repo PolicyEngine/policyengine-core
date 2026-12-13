@@ -1,6 +1,7 @@
 import os
 import traceback
 import warnings
+from functools import partial
 from getpass import getpass
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from huggingface_hub import (
     hf_hub_download,
     repo_info,
 )
-from huggingface_hub.errors import RepositoryNotFoundError
+from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -46,6 +47,15 @@ def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
     return owner, repo, file_path, version
 
 
+def _access_denied(error: Exception) -> bool:
+    # RepositoryNotFoundError also covers GatedRepoError and hidden private repos.
+    return isinstance(error, RepositoryNotFoundError) or (
+        isinstance(error, HfHubHTTPError)
+        and error.response is not None
+        and error.response.status_code in (401, 403)
+    )
+
+
 def download_huggingface_dataset(
     repo: str,
     repo_filename: str,
@@ -56,8 +66,8 @@ def download_huggingface_dataset(
     """Download a PolicyEngine dataset file from the Hugging Face Hub.
 
     For private or gated repositories, Core uses HUGGING_FACE_TOKEN first.
-    If the Hub can send its own token, Core leaves token=None and skips the
-    prompt. Otherwise Core prompts on an interactive terminal. Public,
+    Otherwise it lets the Hub use its own login. On a terminal, Core prompts
+    once if neither is available or the Hub rejects the login. Public,
     ungated repositories always use token=None and never prompt.
 
     Args:
@@ -83,24 +93,24 @@ def download_huggingface_dataset(
     try:
         info = repo_info(repo, repo_type=repo_type)
         requires_authentication = bool(info.private or info.gated)
-    except RepositoryNotFoundError:
-        # The Hub can hide private repositories from unauthenticated callers.
+    except Exception as error:
+        if not _access_denied(error):
+            raise Exception(
+                f"Unable to download dataset {repo_filename} from Hugging Face. This may be because the repo "
+                f"is private, the URL is malformed, or the dataset does not exist. The full error is {traceback.format_exc()}"
+            )
         requires_authentication = True
-    except Exception:
-        # Otherwise, there probably is just a download error
-        raise Exception(
-            f"Unable to download dataset {repo_filename} from Hugging Face. This may be because the repo "
-            f"is private, the URL is malformed, or the dataset does not exist. The full error is {traceback.format_exc()}"
-        )
 
     authentication_token: str | None = None
+    has_login = False
     # Leave implicit tokens to the Hub so Core never copies one into the
     # environment or overrides the user's implicit-token preference.
-    if requires_authentication and (
-        os.environ.get("HUGGING_FACE_TOKEN")
-        or constants.HF_HUB_DISABLE_IMPLICIT_TOKEN
-        or get_token() is None
-    ):
+    if requires_authentication:
+        authentication_token = os.environ.get("HUGGING_FACE_TOKEN") or None
+        has_login = authentication_token is not None or (
+            not constants.HF_HUB_DISABLE_IMPLICIT_TOKEN and get_token() is not None
+        )
+    if requires_authentication and not has_login:
         authentication_token = get_or_prompt_hf_token()
         if authentication_token is None:
             warnings.warn(
@@ -116,14 +126,23 @@ def download_huggingface_dataset(
                 stacklevel=2,
             )
 
-    return hf_hub_download(
+    download = partial(
+        hf_hub_download,
         repo_id=repo,
         repo_type=repo_type,
         filename=repo_filename,
         revision=version,
-        token=authentication_token,
         local_dir=local_dir,
     )
+    try:
+        return download(token=authentication_token)
+    except HfHubHTTPError as error:
+        if not (has_login and _access_denied(error) and os.isatty(0)):
+            raise
+        token = getpass("Access denied. Enter a different Hugging Face token: ").strip()
+        if not token:
+            raise
+        return download(token=token)
 
 
 def get_or_prompt_hf_token() -> str | None:

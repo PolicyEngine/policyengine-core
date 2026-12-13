@@ -1,11 +1,15 @@
 import itertools
 import os
 import warnings
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 from huggingface_hub import DatasetInfo, ModelInfo, constants
-from huggingface_hub.errors import RepositoryNotFoundError
+from huggingface_hub.errors import (
+    GatedRepoError,
+    HfHubHTTPError,
+    RepositoryNotFoundError,
+)
 
 from policyengine_core.tools.hugging_face import (
     download_huggingface_dataset,
@@ -59,6 +63,84 @@ class TestHuggingFaceDownload:
             token=expected_token,
         )
         assert result is download.return_value
+
+    @pytest.mark.parametrize(
+        ("error_type", "status"),
+        [
+            (GatedRepoError, 403),
+            (RepositoryNotFoundError, 404),
+            (HfHubHTTPError, 401),
+            (HfHubHTTPError, 403),
+        ],
+    )
+    def test_retries_rejected_login(
+        self, error_type: type[HfHubHTTPError], status: int
+    ) -> None:
+        """Retry a gated dataset download with the token entered at the prompt."""
+        repo = "owner/data"
+        error = error_type("Access denied", response=MagicMock(status_code=status))
+        with (
+            patch("os.isatty", return_value=True),
+            patch("policyengine_core.tools.hugging_face.get_token", return_value="old"),
+            patch(
+                "policyengine_core.tools.hugging_face.repo_info",
+                return_value=DatasetInfo(id=repo, private=False, gated="manual"),
+            ),
+            patch(
+                "policyengine_core.tools.hugging_face.hf_hub_download",
+                side_effect=[error, "local/data.h5"],
+            ) as download,
+            patch(
+                "policyengine_core.tools.hugging_face.getpass", return_value="approved"
+            ) as prompt,
+        ):
+            result = download_huggingface_dataset(
+                repo, "data.h5", "v1", "local", repo_type="dataset"
+            )
+
+        prompt.assert_called_once()
+        expected = {
+            "repo_id": repo,
+            "repo_type": "dataset",
+            "filename": "data.h5",
+            "revision": "v1",
+            "local_dir": "local",
+        }
+        assert download.call_args_list == [
+            call(**expected, token=None),
+            call(**expected, token="approved"),
+        ]
+        assert result == "local/data.h5"
+
+    @pytest.mark.parametrize("lookup_denied", [False, True])
+    def test_declining_retry_preserves_hub_error(self, *, lookup_denied: bool) -> None:
+        """Keep the exact download error when the user declines a new token."""
+        error = HfHubHTTPError("Access denied", response=MagicMock(status_code=401))
+        lookup_error = HfHubHTTPError("Private", response=MagicMock(status_code=403))
+        with (
+            patch.dict(os.environ, {"HUGGING_FACE_TOKEN": "expired"}),
+            patch("os.isatty", return_value=True),
+            patch(
+                "policyengine_core.tools.hugging_face.repo_info",
+                return_value=ModelInfo(id="owner/model", private=True),
+                side_effect=lookup_error if lookup_denied else None,
+            ),
+            patch(
+                "policyengine_core.tools.hugging_face.hf_hub_download",
+                side_effect=error,
+            ) as download,
+            patch(
+                "policyengine_core.tools.hugging_face.getpass", return_value=""
+            ) as prompt,
+            pytest.raises(HfHubHTTPError) as caught,
+        ):
+            download_huggingface_dataset("owner/model", "data.h5")
+
+        prompt.assert_called_once()
+        download.assert_called_once()
+        assert download.call_args is not None
+        assert download.call_args.kwargs["token"] == "expired"
+        assert caught.value is error
 
     def test_download_public_repo(self):
         """Test downloading from a public repo"""

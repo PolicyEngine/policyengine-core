@@ -48,6 +48,24 @@ def test_duplicate_threshold_names_scale_date_value_and_brackets(scale_type, com
         scale(JUL)
 
 
+@pytest.mark.parametrize("component", ["amount", "rate", "average_rate"])
+def test_a_bracket_counts_once_its_value_starts(component: str) -> None:
+    scale = ParameterScale(
+        "tax.table",
+        {
+            "brackets": [
+                {"threshold": {"2024-01-01": 100}, component: {"2024-01-01": 92}},
+                {"threshold": {"2024-01-01": 100}, component: {"2024-07-01": 104}},
+            ],
+        },
+        "table.yaml",
+    )
+
+    assert scale(JAN).thresholds == [100]
+    with pytest.raises(ValueError, match="duplicate threshold 100 in brackets 0 and 1"):
+        scale(JUL)
+
+
 def test_same_threshold_across_dates_in_one_bracket():
     scale = ParameterScale(
         "tax.table",

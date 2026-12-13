@@ -21,8 +21,8 @@ from policyengine_core.taxscales import (
 class ParameterScale(AtInstantLike):
     """A parameter scale with unique finite thresholds at each instant.
 
-    Reading the scale raises ValueError if two brackets share a finite
-    threshold on that date. Retired brackets can share an infinite threshold.
+    Reading the scale raises ValueError if two brackets in use on that date share
+    a finite threshold. Retired brackets can share an infinite threshold.
     """
 
     # 'unit' and 'reference' are only listed here for backward compatibility
@@ -135,11 +135,16 @@ class ParameterScale(AtInstantLike):
     def _validate_thresholds(
         self, brackets: list[parameters.ParameterNodeAtInstant], instant: Instant
     ) -> None:
+        values = ("amount", "average_rate", "rate")
+        # Core builds the scale from the first of these that any bracket has.
+        value = next((v for v in values if any(hasattr(b, v) for b in brackets)), "")
         first_index: dict[float, int] = {}
         for index, bracket in enumerate(brackets):
             threshold = getattr(bracket, "threshold", None)
-            # A bracket can lack a threshold on this date or retire at infinity.
-            if not isinstance(threshold, int | float) or not -inf < threshold < inf:
+            # Core leaves out a bracket with no threshold or value on this date.
+            if not hasattr(bracket, value) or not isinstance(threshold, int | float):
+                continue
+            if not -inf < threshold < inf:
                 continue
             if threshold in first_index:
                 message = (

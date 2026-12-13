@@ -5,6 +5,7 @@ import pytest
 
 from policyengine_core.entities import Entity
 from policyengine_core.enums import Enum
+from policyengine_core.model_api import FLOW
 from policyengine_core.parameters import ParameterNode
 from policyengine_core.periods import MONTH, period
 from policyengine_core.simulations import SimulationBuilder
@@ -49,6 +50,15 @@ class Flag(Variable):
     formula = flag_formula
 
 
+class CountedFlag(Variable):
+    entity = PERSON
+    label = "Flag counted over the year"
+    definition_period = MONTH
+    value_type = bool
+    quantity_type = FLOW
+    formula = flag_formula
+
+
 class Status(Enum):
     START = "Start"
     END = "End"
@@ -90,3 +100,25 @@ def test_derivative_rejects_categorical_target(target: str) -> None:
     np.testing.assert_array_equal(
         simulation.derivative("Amount", "Units", month), [1.0]
     )
+
+
+def test_derivative_checks_the_target_before_the_input() -> None:
+    system = TaxBenefitSystem([PERSON])
+    system.add_variables(Category)
+    simulation = SimulationBuilder().build_default_simulation(system)
+
+    with pytest.raises(TypeError, match="categorical variable 'Category'"):
+        simulation.derivative("Category", "missing", period("2024-01"))
+
+
+def test_derivative_rejects_a_yearly_count_of_a_boolean() -> None:
+    system = TaxBenefitSystem([PERSON])
+    system.parameters = ParameterNode("", data={})
+    system.add_variables(Units, CountedFlag)
+    simulation = SimulationBuilder().build_default_simulation(system)
+    simulation.set_input("Units", period("2024-01"), [2])
+    simulation.set_input("Units", period("2024-02"), [2])
+
+    np.testing.assert_array_equal(simulation.calculate("CountedFlag", "2024"), [2])
+    with pytest.raises(TypeError, match="categorical variable 'CountedFlag'"):
+        simulation.derivative("CountedFlag", "Units", period("2024"))

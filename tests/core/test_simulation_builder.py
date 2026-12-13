@@ -20,6 +20,7 @@ from policyengine_core.errors import SituationParsingError
 from policyengine_core.populations import Population
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation, SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import test_runner
 from policyengine_core.tools.test_runner import _get_tax_benefit_system
 from policyengine_core.variables import Variable
@@ -452,6 +453,54 @@ def test_fail_on_ill_formed_expression(persons):
             }
         }
     }
+
+
+@pytest.mark.parametrize("amount_type", [int, float])
+@pytest.mark.parametrize("expression", ["1/0", "2**64"])
+def test_situation_reports_arithmetic_errors_in_numeric_expressions(
+    amount_type, expression
+):
+    class Amount(Variable):
+        entity = entities.Person
+        definition_period = periods.MONTH
+        value_type = amount_type
+        label = "Amount"
+
+    system = TaxBenefitSystem([entities.Person])
+    system.add_variable(Amount)
+    month = "2024-01"
+
+    def situation(alicia, javier):
+        return {
+            "persons": {
+                "Alicia": {"Amount": {month: alicia}},
+                "Javier": {"Amount": {month: javier}},
+            }
+        }
+
+    simulation = SimulationBuilder().build_from_dict(system, situation("3+4", 9))
+    january = periods.period(month)
+    assert january is not None
+    np.testing.assert_array_equal(simulation.calculate("Amount", january), [7, 9])
+
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(
+            system, situation("2+3", expression), simulation=simulation
+        )
+    assert expression in error.value.error["persons"]["Javier"]["Amount"][month]
+    np.testing.assert_array_equal(simulation.get_array("Amount", january), [7, 9])
+
+
+def test_numeric_expression_preserves_unrelated_errors(int_variable, monkeypatch):
+    failure = RuntimeError("unexpected evaluator failure")
+
+    def fail_evaluation(expression):
+        raise failure
+
+    monkeypatch.setattr(tools, "eval_expression", fail_evaluation)
+    with pytest.raises(RuntimeError, match="unexpected evaluator failure") as error:
+        int_variable.check_set_value("1+1")
+    assert error.value is failure
 
 
 def test_fail_on_integer_overflow(persons, int_variable):

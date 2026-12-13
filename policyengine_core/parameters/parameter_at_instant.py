@@ -8,9 +8,7 @@ from policyengine_core.parameters.helpers import _validate_parameter
 
 
 class ParameterAtInstant:
-    """
-    A value of a parameter at a given instant.
-    """
+    """A value of a parameter at a given instant."""
 
     _allowed_keys = set(["value", "metadata"])
 
@@ -22,15 +20,14 @@ class ParameterAtInstant:
         file_path: str = None,
         metadata: dict = None,
     ):
-        """
-        :param str name: name of the parameter, e.g. "taxes.some_tax.some_param"
+        """:param str name: name of the parameter, e.g. "taxes.some_tax.some_param"
         :param str instant_str: Date of the value in the format `YYYY-MM-DD`.
         :param dict data: Data, usually loaded from a YAML file.
         """
         self.name: str = name
         self.instant_str: str = instant_str
         self.file_path: str = file_path
-        self.metadata: typing.Dict = {}
+        self.metadata: dict = {}
 
         # Accept { 2015-01-01: 4000 }
         if not isinstance(data, dict) and isinstance(data, ALLOWED_PARAM_TYPES):
@@ -52,14 +49,12 @@ class ParameterAtInstant:
             value = data["value"]
         except KeyError:
             raise ParameterParsingError(
-                "Missing 'value' property for {}".format(self.name),
+                f"Missing 'value' property for {self.name}",
                 self.file_path,
             )
         if not isinstance(value, ALLOWED_PARAM_TYPES):
             raise ParameterParsingError(
-                "Value in {} has type {}, which is not one of the allowed types ({}): {}".format(
-                    self.name, type(value), ALLOWED_PARAM_TYPES, value
-                ),
+                f"Value in {self.name} has type {type(value)}, which is not one of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
                 self.file_path,
             )
 
@@ -71,7 +66,7 @@ class ParameterAtInstant:
         )
 
     def __repr__(self) -> str:
-        return "ParameterAtInstant({})".format({self.instant_str: self.value})
+        return f"ParameterAtInstant({ ({self.instant_str: self.value}) })"
 
     def clone(self) -> "ParameterAtInstant":
         clone = commons.empty_clone(self)

@@ -1,0 +1,56 @@
+# Ruff's flake8-import-conventions findings (ICN) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+.github/country_main_tests.py: ICN001
+policyengine_core/commons/formulas.py: ICN001
+policyengine_core/commons/rates.py: ICN001
+policyengine_core/data_storage/_memory_usage.py: ICN001
+policyengine_core/data_storage/in_memory_storage.py: ICN001
+policyengine_core/data_storage/non_writable.py: ICN001
+policyengine_core/data_storage/on_disk_storage.py: ICN001
+policyengine_core/enums/config.py: ICN001
+policyengine_core/enums/enum_array.py: ICN001
+policyengine_core/errors/empty_argument_error.py: ICN001
+policyengine_core/holders/helpers.py: ICN001
+policyengine_core/holders/holder.py: ICN001
+policyengine_core/parameters/helpers.py: ICN001
+policyengine_core/parameters/parameter_node_at_instant.py: ICN001
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: ICN001
+policyengine_core/populations/group_population.py: ICN001
+policyengine_core/populations/population.py: ICN001
+policyengine_core/taxscales/abstract_rate_tax_scale.py: ICN001
+policyengine_core/taxscales/abstract_tax_scale.py: ICN001
+policyengine_core/taxscales/linear_average_rate_tax_scale.py: ICN001
+policyengine_core/taxscales/marginal_amount_tax_scale.py: ICN001
+policyengine_core/taxscales/marginal_rate_tax_scale.py: ICN001
+policyengine_core/taxscales/rate_tax_scale_like.py: ICN001
+policyengine_core/taxscales/single_amount_tax_scale.py: ICN001
+policyengine_core/taxscales/tax_scale_like.py: ICN001
+policyengine_core/tracers/computation_log.py: ICN001
+policyengine_core/tracers/flat_trace.py: ICN001
+policyengine_core/tracers/trace_node.py: ICN001
+policyengine_core/tracers/tracing_parameter_node_at_instant.py: ICN001
+policyengine_core/tracers/variable_graph.py: ICN001
+policyengine_core/variables/config.py: ICN001
+policyengine_core/variables/formula_randomness.py: ICN001
+policyengine_core/variables/typing.py: ICN001
+policyengine_core/variables/variable.py: ICN001
+scripts/template_values.py: ICN001
+scripts/template_values.py: ICN001
+tests/core/commons/test_formulas.py: ICN001
+tests/core/commons/test_rates.py: ICN001
+tests/core/parameters/test_parameter_tree_parent_links.py: ICN001
+tests/core/tax_scales/test_linear_average_rate_tax_scale.py: ICN001
+tests/core/tax_scales/test_linear_average_rate_tax_scale_property.py: ICN001
+tests/core/tax_scales/test_marginal_rate_tax_scale.py: ICN001
+tests/core/tax_scales/test_rate_scale_conversion_property.py: ICN001
+tests/core/tax_scales/test_rate_tax_scale_like.py: ICN001
+tests/core/tax_scales/test_single_amount_tax_scale.py: ICN001
+tests/core/test_bincount_minlength.py: ICN001
+tests/core/test_formulas.py: ICN001
+tests/core/test_holders.py: ICN001
+tests/core/test_memory_usage.py: ICN001
+tests/core/test_rerun_fixture_isolation.py: ICN001
+tests/core/variables/test_formula_randomness.py: ICN001

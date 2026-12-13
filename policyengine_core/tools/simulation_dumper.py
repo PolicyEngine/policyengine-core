@@ -1,6 +1,3 @@
-# -*- coding: utf-8 -*-
-
-
 import operator
 import os
 import warnings
@@ -38,8 +35,7 @@ COUNT_FILE = "count.npy"
 
 
 def dump_simulation(simulation, directory):
-    """
-    Write simulation data to directory, so that it can be restored later.
+    """Write simulation data to directory, so that it can be restored later.
 
     Writes each population's ids and count and each group's memberships,
     positions and roles; the simulation's branch values, including inherited
@@ -52,7 +48,7 @@ def dump_simulation(simulation, directory):
         os.mkdir(directory)
 
     if os.listdir(directory):
-        raise ValueError("Directory '{}' is not empty".format(directory))
+        raise ValueError(f"Directory '{directory}' is not empty")
 
     entities_dump_dir = os.path.join(directory, "__entities__")
     os.mkdir(entities_dump_dir)
@@ -70,8 +66,7 @@ def dump_simulation(simulation, directory):
 
 
 def restore_simulation(directory, tax_benefit_system, **kwargs):
-    """
-    Restore simulation from directory
+    """Restore simulation from directory
 
     Each value is restored as the dumped simulation stored it: one it
     calculated (listed in the variable's ``derived_periods.txt``) as a

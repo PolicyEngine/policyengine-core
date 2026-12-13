@@ -158,7 +158,8 @@ def test_reform_formula_result_is_not_uprated_past_the_formula_end(system):
     """Core rejects a variable declaring both a formula and ``uprating``, but
     a reform can give an uprated variable a formula, which keeps the
     inherited ``uprating``. Past the formula's ``end`` the variable is uprated
-    again, from its input, not from a formula result."""
+    again, from its input, not from a formula result.
+    """
 
     class formula_until_2013(Reform):
         def apply(self):
@@ -212,7 +213,8 @@ def test_branch_forked_after_intermediate_years_uprates_the_input(system, nested
 
 def test_parent_calculation_does_not_hide_a_branch_input():
     """An input stored only under a branch keeps its provenance when the
-    parent calculates a value for the same period."""
+    parent calculates a value for the same period.
+    """
     system = SYSTEMS[True]
     built = simulation(system, {"uprated": {"2011": [1, 2]}})
     built.get_holder("uprated").set_input(
@@ -230,7 +232,8 @@ def test_parent_calculation_does_not_hide_a_branch_input():
 def test_period_stored_only_under_an_unreadable_branch_is_not_uprated(system):
     """A holder can store a period under a branch this simulation cannot
     read (here through ``Holder.set_input`` with another branch name). It is
-    not an input this simulation can uprate from."""
+    not an input this simulation can uprate from.
+    """
     inputs = {"uprated_count": {"2012": [1001, 77]}}
     built = simulation(system, inputs)
     built.get_holder("uprated_count").set_input(
@@ -317,7 +320,8 @@ def test_inputs_starting_together_uprate_the_one_ending_last(
     system, variable, longer_first
 ):
     """``uprated`` has a ``set_input`` helper and ``uprated_any_unit`` none:
-    both store ``year:2012:2`` as given."""
+    both store ``year:2012:2`` as given.
+    """
     inputs = {variable: _in_order(TIED, longer_first)}
     result = alone(system, inputs, variable, "2015")
     # Before the fix: [5, 6] uprated whenever 2012 was stored first.
@@ -332,7 +336,8 @@ def test_inputs_starting_together_uprate_the_longest_not_the_first_by_name(
     system, reverse
 ):
     """``year:2012:10`` ends last; as a string it sorts between ``2012`` and
-    ``year:2012:2``."""
+    ``year:2012:2``.
+    """
     values = {"2012": [5.0, 6.0], "year:2012:10": [1.0, 2.0], "year:2012:2": [3, 4]}
     order = list(values)[::-1] if reverse else list(values)
     inputs = {"uprated_any_unit": {key: values[key] for key in order}}
@@ -379,7 +384,8 @@ def test_inputs_starting_together_uprate_the_same_one_from_memory_or_disk(
     system, longer_on_disk
 ):
     """``get_known_periods`` lists the periods in memory before those on
-    disk, whatever order they were stored in."""
+    disk, whatever order they were stored in.
+    """
     built = simulation(system, {})
     built.memory_config = MemoryConfig(max_memory_occupation=0)
     holder = built.get_holder("uprated_any_unit")
@@ -419,7 +425,8 @@ def test_flat_uprating_reads_the_input_auto_carry_over_reads(longer_first):
     """Uprating by an index that never moves returns what auto-carry-over
     returns for the same inputs, ties included, as long as no input in the
     variable's own unit starts on the period's first day (see the next
-    test)."""
+    test).
+    """
     system = SYSTEMS[True]
     values = {**TIED, "2012-06": [7.0, 8.0], "2014-02": [9.0, 10.0]}
     ordered = _in_order(values, longer_first)
@@ -438,7 +445,8 @@ def test_longer_input_starting_on_the_period_is_not_an_uprating_source(system):
     are uprated from, so ``year:2012:2`` is not a source for 2012 itself.
     2012 gets 2011's input uprated; auto-carry-over would carry
     ``year:2012:2``. Without an earlier input, 2012 gets what auto-carry-over
-    gives it. Whether that should change is PolicyEngine/policyengine-core#583."""
+    gives it. Whether that should change is PolicyEngine/policyengine-core#583.
+    """
     inputs = {"uprated_any_unit": {"2011": [1.0, 2.0], "year:2012:2": [5.0, 6.0]}}
     np.testing.assert_allclose(
         alone(system, inputs, "uprated_any_unit", "2012"),
@@ -458,7 +466,8 @@ def test_longer_input_starting_on_the_period_is_not_an_uprating_source(system):
 )
 def test_an_input_ending_after_the_last_date_is_uprated(system, stored, asked):
     """A period that ends after 9999-12-31 has no ``stop`` (it raises
-    ``OverflowError``); it is still an uprating source."""
+    ``OverflowError``); it is still an uprating source.
+    """
     inputs = {"uprated_daily_flat": {stored: [10.0, 20.0]}}
     np.testing.assert_array_equal(
         alone(system, inputs, "uprated_daily_flat", asked), [10, 20]
@@ -500,7 +509,8 @@ def test_inputs_ending_after_the_last_date_carry_the_one_ending_last(
 ):
     """``stop`` raises ``OverflowError`` for days that end after 9999-12-31,
     but not for months: ``month:9999-01:13`` ends on 10000-01-31, after
-    ``day:9999-01-01:370`` (10000-01-05), so it is the one carried."""
+    ``day:9999-01-01:370`` (10000-01-05), so it is the one carried.
+    """
     values = {"month:9999-01:13": [1.0, 2.0], "day:9999-01-01:370": [3.0, 4.0]}
     inputs = {"carried_any_unit": _in_order(values, longer_first)}
     result = alone(system, inputs, "carried_any_unit", "9999")
@@ -563,7 +573,8 @@ def test_helper_input_replaces_months_calculated_before_it(
 @pytest.mark.parametrize("variable", list(HELPER_INPUTS), ids=["dispatch", "divide"])
 def test_helper_input_is_uprated_from_its_last_month(system, variable):
     """The month after the year is uprated from December's input, not from an
-    earlier month the helper filled while December held a calculated value."""
+    earlier month the helper filled while December held a calculated value.
+    """
     if variable == "uprated_monthly_stock":
         ratio = MONTHLY_INDEX["2013-01-01"] / MONTHLY_INDEX["2012-12-01"]
     else:
@@ -594,7 +605,8 @@ def test_helper_input_keeps_an_input_already_set_in_its_year(
     system, variable, expected
 ):
     """Guard against over-correction: an input for a month of the year is
-    still kept, whether or not other months were calculated."""
+    still kept, whether or not other months were calculated.
+    """
     yearly, _ = HELPER_INPUTS[variable]
     for calculated in ([], ["2012-06"], ["2012-03", "2012-06"]):
         built = simulation(system, {variable: {"2012-03": [1.0, 2.0]}})
@@ -623,7 +635,8 @@ def test_an_input_set_on_a_clone_is_not_replayed_by_its_source(
     calculated. A clone recorded its inputs in its source's record, so once
     a helper input on the clone replaced a month the source had calculated,
     the source's reform kept its calculated month as an input, and uprated
-    from it."""
+    from it.
+    """
     inputs = {variable: {"2011-06": [5.0, 6.0]}}
     source = simulation(system, {})
     if on_disk:

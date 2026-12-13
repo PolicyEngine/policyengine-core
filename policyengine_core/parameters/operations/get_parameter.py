@@ -11,6 +11,7 @@ def get_parameter(root: ParameterNode, parameter: str) -> Parameter:
 
     Returns:
         Parameter: The parameter.
+
     """
     node = root
     for name in parameter.split("."):

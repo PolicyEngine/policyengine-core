@@ -544,7 +544,8 @@ def test_attribute_look_up_that_finds_no_child_builds_no_other_child(
 ):
     """A node at an instant builds each child when it is first read, so a
     child that fails to build stops only the formulas that read it. Looking
-    for an absent child must not build the others when traced either."""
+    for an absent child must not build the others when traced either.
+    """
     fragile = ParameterNode("fragile", data={"rate": {"values": {"2015-01-01": 1}}})
     failing_child = ChildThatFailsToBuild()
     fragile.children = {**fragile.children, "broken": failing_child}
@@ -595,7 +596,8 @@ def test_key_look_up_before_a_parameter_starts_records_that_parameter(
     system, traced_simulation
 ):
     """A value given to the parameter at the instant read would change the
-    result, so a reform of it must find this formula among its readers."""
+    result, so a reform of it must find this formula among its readers.
+    """
     future_rate = Parameter(
         "taxes.future_rate", {"values": {"2030-01-01": {"value": 0.3}}}
     )
@@ -623,7 +625,8 @@ def test_key_look_up_by_a_string_enum_member_records_the_member_as_a_path(
     system, traced_simulation
 ):
     """``str()`` of such a member is ``Zone.NORTH`` from Python 3.12, but the
-    look-up uses its string value, so that is the path a value would go to."""
+    look-up uses its string value, so that is the path a value would go to.
+    """
 
     def formula(person, period, parameters):
         taxes = parameters(period).taxes
@@ -660,7 +663,8 @@ def test_look_up_by_a_dotted_name_records_nothing(system, traced_simulation, loo
     """A look-up does not descend into a dotted name, and no child's name has
     a dot, so the look-up finds nothing whatever the parameters hold. Recorded
     at the dotted path, it would also replace the value read there in the flat
-    trace."""
+    trace.
+    """
 
     def formula(person, period, parameters):
         taxes = parameters(period).taxes
@@ -695,7 +699,8 @@ def test_abolition_check_on_a_tracing_root_records_nothing(
 ):
     """A country package can switch tracing on in its own parameter root, so
     core's abolition check, a look-up per variable, would reach the trace.
-    Core reads the untraced tree instead: the check is not the formula's."""
+    Core reads the untraced tree instead: the check is not the formula's.
+    """
     if gov_data is not None:
         system.parameters.add_child("gov", ParameterNode("gov", data=gov_data))
     simulation = traced_simulation()
@@ -888,7 +893,8 @@ def test_untraced_simulation_does_not_call_the_read_recorder(
     """A country package's tests can build a stand-in simulation that copies
     only some of core's methods, as policyengine-us's Social Security state
     tests do, so an untraced calculation must not call the method that
-    records reads."""
+    records reads.
+    """
     expected, earlier_inputs = define_case(system)
     simulation = make_simulation(system, {"salary": 2000}, JANUARY)
     for input_period, input_values in earlier_inputs.items():

@@ -1,0 +1,81 @@
+"""Find or build the Python environment each side of a comparison runs in."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+class SideError(Exception):
+    """One side of the comparison could not be set up or failed to run."""
+
+
+def default_python_version() -> str:
+    """The Python version new environments use: the one running this command."""
+    return f"{sys.version_info.major}.{sys.version_info.minor}"
+
+
+def _environment_python(environment: Path) -> Path:
+    if os.name == "nt":
+        return environment / "Scripts" / "python.exe"
+    return environment / "bin" / "python"
+
+
+def _tail(text: str, lines: int = 20) -> str:
+    return "\n".join((text or "").strip().splitlines()[-lines:])
+
+
+def resolve_python(
+    side: str,
+    python,
+    install,
+    workdir,
+    python_version: str,
+    run=subprocess.run,
+    which=shutil.which,
+) -> str:
+    """The Python interpreter for one side.
+
+    With ``python``, that interpreter is used as it is. With ``install``, a
+    new environment is made with ``uv`` in ``<workdir>/environments/<side>``
+    and the given requirement specifiers are installed into it.
+    """
+    if python:
+        if Path(python).is_file():
+            if not os.access(python, os.X_OK):
+                raise SideError(f"{side}: {python} is not executable")
+            # A bare name would be looked up on PATH when the side is run.
+            return os.path.abspath(python)
+        if Path(python).is_dir():
+            raise SideError(
+                f"{side}: {python} is a folder; pass the Python interpreter "
+                "inside it, such as <environment>/bin/python"
+            )
+        found = which(python)
+        if found:
+            return found
+        raise SideError(f"{side}: no Python interpreter at {python}")
+    uv = which("uv")
+    if not uv:
+        raise SideError(
+            f"{side}: --{side}-install needs uv to build the environment; "
+            "install uv (https://docs.astral.sh/uv/) or pass "
+            f"--{side}-python with an existing environment"
+        )
+    environment = Path(workdir) / "environments" / side
+    environment.parent.mkdir(parents=True, exist_ok=True)
+    interpreter = str(_environment_python(environment))
+    for arguments in (
+        [uv, "venv", "--clear", "--python", python_version, str(environment)],
+        [uv, "pip", "install", "--python", interpreter, *install],
+    ):
+        result = run(arguments, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise SideError(
+                f"{side}: `{' '.join(arguments[1:3])}` failed:\n"
+                f"{_tail(result.stderr or result.stdout)}"
+            )
+    return interpreter

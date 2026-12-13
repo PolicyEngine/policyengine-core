@@ -1,0 +1,40 @@
+# Households for comparing core's country template model in core's own tests.
+# Values without a period are set for the compared year: a yearly variable's
+# value for that year, a monthly variable's value in each of its months.
+household_variables:
+  - income_tax
+  - total_taxes
+  - total_benefits
+  - disposable_income
+population_variables:
+  - income_tax
+  - total_taxes
+  - disposable_income
+households:
+  - name: single_earner_renting
+    situation:
+      persons:
+        earner:
+          salary: 3000
+          birth: "1980-01-01"
+      households:
+        home:
+          parents: [earner]
+          rent: 700
+          accommodation_size: 60
+  - name: couple_with_child
+    situation:
+      persons:
+        parent_a:
+          salary: 4000
+          birth: "1975-05-01"
+        parent_b:
+          salary: 0
+          birth: "1978-02-01"
+        child:
+          birth: "2015-06-01"
+      households:
+        home:
+          parents: [parent_a, parent_b]
+          children: [child]
+          rent: 1200

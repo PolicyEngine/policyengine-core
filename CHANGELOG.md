@@ -1,3 +1,175 @@
+## [3.49.4] - 2026-12-13
+
+### Fixed
+
+- - Report arithmetic errors in entity-based numeric input expressions as situation parsing errors with the input's location.
+- Reject fractional steps for integer-valued inputs in `Simulation.derivative`, including steps represented at extended NumPy precision.
+- Reject unsupported `ignore_variables` and `only_variables` keys in YAML test cases.
+- Apply inline YAML test parameter overrides in all periods and have version comparisons follow each installed Core release’s YAML override behavior.
+- Fix equality and inequality comparisons with raw codes when an `EnumArray` has lost its enum metadata.
+- Support NumPy variable-length string arrays in `concat`.
+- Report the YAML assertion path when a variable is used outside its owning entity's output block, and write header-only performance CSVs when no calculations ran.
+
+
+## [3.49.3] - 2026-12-12
+
+### Changed
+
+- Replaced the mypy setup, which no CI job ran, with a Pyright check in pull-request CI on `policyengine_core` and `tests`, whose list of tolerated errors may only shrink. The `dev` extra no longer installs mypy or the `types-PyYAML`, `types-requests`, `types-setuptools` and `types-urllib3` stubs.
+
+
+## [3.49.2] - 2026-12-11
+
+### Changed
+
+- CI counts inline suppressions (`noqa`, `type: ignore` and `pyright: ignore`), fails when their total rises, and requires each new one to name its codes and give a reason.
+
+
+## [3.49.1] - 2026-12-11
+
+### Changed
+
+- Run `ruff check` in PR CI with every Ruff rule selected, API v1's ignores and test exemptions, and Ruff pinned to 0.16.10. The rule families core doesn't meet yet are listed under `rules/baselines/ruff/`, one file per family, each with a ratcheted rule in `rules/registry.toml`, and the `ruff-baselines` quality guard (`python -m scripts.ruff_baselines`) fails on a finding a file doesn't list or a listed finding that is gone, so each family's findings can only fall. Ruff's safe fixes are applied across the package and tests, with no change to calculated values.
+
+
+## [3.49.0] - 2026-12-11
+
+### Added
+
+- Add `classify_keys()` and `compare_parameter_trees()` in `policyengine_core.simulations.reform_matching`, which work out which values recorded in a baseline run a reform run may reuse, and the `TaxBenefitSystem.structural_reform_report()` hook through which a country package reports its structural reforms.
+
+
+## [3.48.2] - 2026-12-11
+
+### Changed
+
+- Added `scripts/benchmark_country_packages.py` (`make benchmark-country-packages`), which measures a country package's import, system build, reformed simulation, one household and a population sample in two Python environments side by side, with core's step timings, calculation counters and memory figures.
+
+
+## [3.48.1] - 2026-12-11
+
+### Changed
+
+- Added a rules registry, `rules/registry.toml`, with the rules tool that checks it in a new Rules registry job of pull-request CI; CI now also runs `ruff check`, and `CLAUDE.md` only points to `AGENTS.md`.
+
+
+## [3.48.0] - 2026-12-11
+
+### Added
+
+- Add `Simulation.record_dependencies()`, which records what each value a simulation and its branches store was calculated from, for seeded reform runs.
+
+
+## [3.47.1] - 2026-12-11
+
+### Fixed
+
+- Parameter interpolation now fills each gap only up to the next value, and skips the gaps on either side of a null value instead of failing.
+
+
+## [3.47.0] - 2026-12-10
+
+### Added
+
+- Add `record_step_timings`, a `with` block that records how long each step of building a tax-benefit system, deriving a reform system and loading and processing parameters takes, with the size of the parameter tree after each step that produces one.
+
+
+## [3.46.0] - 2026-12-10
+
+### Added
+
+- Added `Simulation.count_calculations()`, which counts calculations, formula runs and their times per variable, period and branch, and hits and misses of the calculation, parameter and period caches, without tracing and without keeping arrays; peak memory per formula is optional.
+
+
+## [3.45.0] - 2026-12-09
+
+### Added
+
+- Added to `get_memory_usage`: `shared_nb_bytes` (memory a holder refers to that an earlier holder's `total_nb_bytes` includes) and `fast_cache_nb_bytes` (memory only the fast cache holds) for each holder (and `shared_nb_bytes` for each in-memory storage), and `by_branch` on simulations, reporting each branch, the current-law copy included, with its memory in the simulation's `total_nb_bytes`.
+
+### Fixed
+
+- `get_memory_usage` on simulations, populations, holders and in-memory storages now reports in `total_nb_bytes` the memory the stored arrays occupy, counting each block of memory once: an array stored for several periods (a year's input divided into months was counted 12 times), the whole array a view keeps in memory, the distinct objects of `object` arrays, and arrays a branch shares with its parent, instead of the first array's size times the number of arrays.
+
+
+## [3.44.2] - 2026-12-09
+
+### Fixed
+
+- The aggregated performance table adds up each variable's calculations in each branch again, counting time spent inside another calculation of the same variable and branch once, and tracer timings use a monotonic clock.
+
+
+## [3.44.1] - 2026-12-09
+
+### Changed
+
+- Added `make compare-template-values`, a local command that calculates a fixed set of variables on the country template under a base version of core and the working tree, and lists every value that differs.
+
+
+## [3.44.0] - 2026-12-09
+
+### Added
+
+- Added the `policyengine-core compare-versions` command, which runs a country package in two Python environments (such as two versions of core or of the package) and reports every difference in its parameter values, variable definitions, calculated values for fixed households and a population sample, and the YAML test cases that check a changed variable.
+
+
+## [3.43.0] - 2026-12-04
+
+### Added
+
+- Add a cadence rounding option that publishes rounded amounts and carries unrounded amounts forward.
+
+
+## [3.42.1] - 2026-12-04
+
+### Changed
+
+- Run all of policyengine-us main's Python tests, not a list of 13 files, against the Core under test on PRs marked ready, compare them with policyengine-us's latest successful release run, post the result as one bot comment whether or not anything breaks, and tell agents to wait for that comment.
+
+
+## [3.42.0] - 2026-12-03
+
+### Added
+
+- Added stored current-law values: `export_current_law_values` saves a simulation's registered current-law values with each entity's ID array as a `CurrentLawValues` (one versioned HDF5 file through `save` and `load`), and a reform simulation given them through `current_law_values=` or `supply_current_law_values` checks each ID array, raising `CurrentLawValuesMismatchError` naming the entity on a mismatch, then returns them for declared reads, and through `supplied_current_law_value`, without building its current-law copy; `subsample` and `build_from_populations` drop them with a logged warning.
+
+
+## [3.41.0] - 2026-12-03
+
+### Added
+
+- Added declared current-law reads: `Population.current_law` for variables that set `current_law_read = True`, `Simulation.compares_with_current_law`, `Simulation.current_law_system` and `Simulation.current_law_simulation()`, each reported to the tracer through `record_current_law_call`.
+
+### Changed
+
+- A reform simulation no longer branches its current-law copy while it is constructed: the copy is built from the inputs held when first needed, without calculated values, and the first declared current-law call makes it read-only; `Simulation.baseline` is deprecated and assigning it replaces the copy.
+
+
+## [3.40.1] - 2026-12-02
+
+### Changed
+
+- Add a PR job that runs policyengine-us main's Core-facing tests with the Core release and then with the Core under test. Tests the change breaks appear as a neutral check and a PR comment; the job fails only when a run is incomplete.
+
+
+## [3.40.0] - 2026-12-02
+
+### Added
+
+- Added `Simulation.temporary_branch`, a context manager that gives a new branch for one `with` block and removes it from `branches` when the block ends or raises; a read-only simulation never keeps it.
+
+
+## [3.39.0] - 2026-12-01
+
+### Added
+
+- Added `Simulation.make_read_only()`: a read-only simulation still calculates and keeps new values, refuses changes to its inputs, stored arrays and tax-benefit system with `ReadOnlySimulationError`, raises on its next calculation after a parameter change, stores only non-writable arrays, and makes private branches that are never kept in its `branches`.
+
+### Changed
+
+- `clone()` of a parameter node, scale or parameter now returns a copy with no parent, so changes made in a cloned part of a parameter tree no longer mark the tree it was cloned from as modified or clear that tree's caches.
+
+
 ## [3.38.0] - 2026-11-27
 
 ### Added

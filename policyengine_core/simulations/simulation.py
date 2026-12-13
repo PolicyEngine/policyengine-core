@@ -4580,13 +4580,15 @@ class Simulation:
             ArrayLike: The derivative.
 
         Raises:
-            TypeError: If the target variable is Boolean or an Enum.
+            TypeError: If the target variable is Boolean or an Enum, even
+                when aggregating it over the period would give a number.
 
         """
         target = self.tax_benefit_system.get_variable(variable)
         if target is not None and target.value_type in (bool, Enum):
             message = (
-                f"Cannot compute a derivative of categorical variable {variable!r}"
+                f"Cannot compute a derivative of categorical variable {variable!r}. "
+                "Use a numeric target instead."
             )
             raise TypeError(message)
 

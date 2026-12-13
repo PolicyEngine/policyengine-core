@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import numpy as np
 import pytest
 
@@ -63,17 +65,28 @@ class Category(Variable):
 
 
 @pytest.mark.parametrize("target", ["Flag", "Category"])
-def test_derivative_rejects_categorical_target(target):
+def test_derivative_rejects_categorical_target(target: str) -> None:
     month = period("2024-01")
+    assert month is not None
     system = TaxBenefitSystem([PERSON])
     system.parameters = ParameterNode("", data={})
     system.add_variables(Units, Amount, Flag, Category)
     simulation = SimulationBuilder().build_default_simulation(system)
     simulation.set_input("Units", month, [1])
 
-    with pytest.raises(TypeError, match=f"categorical variable '{target}'"):
+    with (
+        patch.object(simulation, "clone") as clone,
+        patch.object(simulation, "calculate") as calculate,
+        patch.object(simulation, "set_input") as set_input,
+        pytest.raises(TypeError, match=rf"categorical variable '{target}'.*numeric"),
+    ):
         simulation.derivative(target, "Units", month)
 
+    clone.assert_not_called()
+    calculate.assert_not_called()
+    set_input.assert_not_called()
+    np.testing.assert_array_equal(simulation.get_array("Units", month), [1])
+    assert simulation.get_array(target, month) is None
     np.testing.assert_array_equal(
         simulation.derivative("Amount", "Units", month), [1.0]
     )

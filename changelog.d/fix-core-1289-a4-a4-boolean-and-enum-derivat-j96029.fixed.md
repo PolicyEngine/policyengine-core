@@ -1,1 +1,1 @@
-Raise a clear `TypeError` naming the target when `Simulation.derivative` is called on a Boolean or Enum variable.
+`Simulation.derivative` now raises `TypeError` for Boolean and Enum targets even when aggregation produces a number, so use a numeric count variable to differentiate a yearly count of monthly flags.

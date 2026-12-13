@@ -158,11 +158,8 @@ def for_each_variable(
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
         agg_func (str, optional): The operation to apply to combine variable results. Defaults to "add".
-            When adding multiple variables and one uses cross-group "all", Boolean results count as 0 or 1.
         group_agg_func (str, optional): The operation to apply to transform values to the target entity level. Defaults to "add".
-            Between groups, "add" allocates source values by member share.
-            "all", "max", and "min" use source values without proration.
-        options (List[str], optional): Options to pass to the source population. Defaults to None.
+        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
 
     Raises:
         ValueError: If any target variable is not at or below the target entity level.
@@ -172,46 +169,33 @@ def for_each_variable(
 
     """
     result = None
-    count_booleans = False
-    combine = dict(
+    agg_func = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
     )[agg_func]
     if not entity.entity.is_person:
-        group_reduce = dict(
+        group_agg_func = dict(
             add=entity.sum, all=entity.all, max=entity.max, min=entity.min
         )[group_agg_func]
-        if agg_func == "add" and group_agg_func == "all":
-            variables = list(variables)
-            source_entities = (
-                entity.entity.get_variable(variable).entity for variable in variables
-            )
-            count_booleans = len(variables) > 1 and any(
-                not source.is_person and source.key != entity.entity.key
-                for source in source_entities
-            )
     for variable in variables:
         variable_entity = entity.entity.get_variable(variable).entity
         if variable_entity.key == entity.entity.key:
             values = entity(variable, period, options=options)
         elif variable_entity.is_person:
-            values = group_reduce(entity.members(variable, period, options=options))
+            values = group_agg_func(entity.members(variable, period, options=options))
         elif entity.entity.is_person:
             raise ValueError(
                 f"You requested to aggregate {variable} (defined for {variable_entity.plural}) to {entity.entity.plural}, but this is not yet implemented."
             )
         else:  # Group-to-group aggregation
             variable_population = entity.simulation.populations[variable_entity.key]
-            person_values = variable_population.project(
-                variable_population(variable, period, options=options)
-            )
-            if group_agg_func == "add":
-                person_values = person_values / variable_population.project(
-                    variable_population.nb_persons()
-                )
-            values = group_reduce(person_values)
-        if count_booleans and values.dtype.kind == "b":
-            values = values.astype(np.intp)
-        result = values if result is None else combine(result, values)
+            person_shares = variable_population.project(
+                variable_population(variable, period)
+            ) / variable_population.project(variable_population.nb_persons())
+            values = entity.sum(person_shares)
+        if result is None:
+            result = values
+        else:
+            result = agg_func(result, values)
     return result
 
 
@@ -475,13 +459,13 @@ def index_(
         return np.ones(where.shape) * fill
 
     if isinstance(indices, list):
-        result = np.empty_like(indices[0], dtype=float)
+        result = np.empty_like(indices[0])
         intermediate_result = into
         for i in range(len(indices)):
             intermediate_result = intermediate_result[indices[i][where]]
         result[where] = intermediate_result
     else:
-        result = np.empty_like(indices, dtype=float)
+        result = np.empty_like(indices)
         result[where] = into[indices[where]]
     result[~where] = fill
-    return result
+    return result.astype(float)

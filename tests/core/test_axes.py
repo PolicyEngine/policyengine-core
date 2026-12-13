@@ -344,3 +344,81 @@ def test_simulation_with_axes(tax_benefit_system):
         [0, 0, 0, 0, 0, 0]
     )
     assert simulation.get_array("rent", "2018-11") == pytest.approx([0, 0, 3000, 0])
+
+
+# Two axes on the same input, person and period
+
+
+def test_parallel_axes_on_the_same_input_raise(persons):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.set_default_period("2018-11")
+    simulation_builder.add_person_entity(persons, {"Alicia": {}})
+    simulation_builder.register_variable("salary", persons)
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 3000}
+    )
+    # Index 0 and the default period are what the first axis left out.
+    simulation_builder.add_parallel_axis(
+        {
+            "count": 3,
+            "name": "salary",
+            "min": 0,
+            "max": 6000,
+            "index": 0,
+            "period": "2018-11",
+        }
+    )
+    with pytest.raises(ValueError, match="salary"):
+        simulation_builder.expand_axes()
+
+
+def test_perpendicular_axes_on_the_same_input_raise(persons):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.set_default_period("2018-11")
+    simulation_builder.add_person_entity(persons, {"Alicia": {}})
+    simulation_builder.register_variable("salary", persons)
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 3000}
+    )
+    simulation_builder.add_perpendicular_axis(
+        {"count": 2, "name": "salary", "min": 0, "max": 6000}
+    )
+    with pytest.raises(ValueError, match="salary"):
+        simulation_builder.expand_axes()
+
+
+def test_axes_on_the_same_input_for_different_people(persons):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.set_default_period("2018-11")
+    simulation_builder.add_person_entity(persons, {"Alicia": {}, "Javier": {}})
+    simulation_builder.register_variable("salary", persons)
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 3000}
+    )
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 300, "index": 1}
+    )
+    simulation_builder.expand_axes()
+    assert simulation_builder.get_input("salary", "2018-11") == pytest.approx(
+        [0, 0, 1500, 150, 3000, 300]
+    )
+
+
+def test_axes_on_the_same_input_in_different_periods(persons):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.set_default_period("2018-11")
+    simulation_builder.add_person_entity(persons, {"Alicia": {}})
+    simulation_builder.register_variable("salary", persons)
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 3000}
+    )
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 600, "period": "2018-12"}
+    )
+    simulation_builder.expand_axes()
+    assert simulation_builder.get_input("salary", "2018-11") == pytest.approx(
+        [0, 1500, 3000]
+    )
+    assert simulation_builder.get_input("salary", "2018-12") == pytest.approx(
+        [0, 300, 600]
+    )

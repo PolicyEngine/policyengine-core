@@ -214,13 +214,16 @@ class Reform(TaxBenefitSystem):
             lambda: copy.deepcopy(baseline_parameters),
             _returned_tree,
         )
-        reform_parameters = modifier_function(baseline_parameters_copy)
+        reform_parameters = None
+        try:
+            reform_parameters = modifier_function(baseline_parameters_copy)
+        finally:
+            self._clear_parameter_caches(baseline_parameters_copy, reform_parameters)
         if not isinstance(reform_parameters, ParameterNode):
             return ValueError(
                 f"modifier_function {modifier_function.__name__} in module {modifier_function.__module__} must return a ParameterNode"
             )
         self.parameters = reform_parameters
-        self._parameters_at_instant_cache = {}
 
     @staticmethod
     def from_dict(

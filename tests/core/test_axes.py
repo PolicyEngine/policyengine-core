@@ -394,6 +394,7 @@ def test_axes_keep_each_persons_role(tax_benefit_system):
     }
     simulation_builder = SimulationBuilder()
     simulation_builder.build_from_dict(tax_benefit_system, data)
-    roles = [role.key for role in simulation_builder.get_roles("households")]
+    first_parent, child = simulation_builder.roles["households"]
+    assert first_parent != child
     assert simulation_builder.get_memberships("households") == [0, 0, 1, 1]
-    assert roles == ["first_parent", "child", "first_parent", "child"]
+    assert simulation_builder.get_roles("households") == [first_parent, child] * 2

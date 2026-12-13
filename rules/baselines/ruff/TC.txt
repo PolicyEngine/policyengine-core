@@ -13,8 +13,6 @@ policyengine_core/simulations/dependency_record.py: TC003
 policyengine_core/simulations/reform_matching.py: TC003
 policyengine_core/simulations/reform_matching.py: TC003
 policyengine_core/simulations/simulation.py: TC001
-policyengine_core/simulations/simulation_builder.py: TC001
-policyengine_core/simulations/simulation_builder.py: TC001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC003
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC003

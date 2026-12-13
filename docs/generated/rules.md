@@ -76,9 +76,9 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8502 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8495 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
-- `core.quality.ruff-baseline-flake8-annotations`: 1103 remaining in `rules/baselines/ruff/ANN.txt`
+- `core.quality.ruff-baseline-flake8-annotations`: 1094 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
 - `core.quality.ruff-baseline-flake8-blind-except`: 52 remaining in `rules/baselines/ruff/BLE.txt`
 - `core.quality.ruff-baseline-flake8-boolean-trap`: 287 remaining in `rules/baselines/ruff/FBT.txt`
@@ -86,7 +86,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-builtins`: 15 remaining in `rules/baselines/ruff/A.txt`
 - `core.quality.ruff-baseline-flake8-comprehensions`: 63 remaining in `rules/baselines/ruff/C4.txt`
 - `core.quality.ruff-baseline-flake8-datetimez`: 6 remaining in `rules/baselines/ruff/DTZ.txt`
-- `core.quality.ruff-baseline-flake8-errmsg`: 309 remaining in `rules/baselines/ruff/EM.txt`
+- `core.quality.ruff-baseline-flake8-errmsg`: 308 remaining in `rules/baselines/ruff/EM.txt`
 - `core.quality.ruff-baseline-flake8-executable`: 1 remaining in `rules/baselines/ruff/EXE.txt`
 - `core.quality.ruff-baseline-flake8-fixme`: 10 remaining in `rules/baselines/ruff/FIX.txt`
 - `core.quality.ruff-baseline-flake8-implicit-str-concat`: 8 remaining in `rules/baselines/ruff/ISC.txt`
@@ -104,7 +104,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-slots`: 5 remaining in `rules/baselines/ruff/SLOT.txt`
 - `core.quality.ruff-baseline-flake8-tidy-imports`: 6 remaining in `rules/baselines/ruff/TID.txt`
 - `core.quality.ruff-baseline-flake8-todos`: 21 remaining in `rules/baselines/ruff/TD.txt`
-- `core.quality.ruff-baseline-flake8-type-checking`: 31 remaining in `rules/baselines/ruff/TC.txt`
+- `core.quality.ruff-baseline-flake8-type-checking`: 29 remaining in `rules/baselines/ruff/TC.txt`
 - `core.quality.ruff-baseline-flake8-unused-arguments`: 31 remaining in `rules/baselines/ruff/ARG.txt`
 - `core.quality.ruff-baseline-flake8-use-pathlib`: 218 remaining in `rules/baselines/ruff/PTH.txt`
 - `core.quality.ruff-baseline-flynt`: 14 remaining in `rules/baselines/ruff/FLY.txt`
@@ -113,15 +113,15 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pandas-vet`: 12 remaining in `rules/baselines/ruff/PD.txt`
 - `core.quality.ruff-baseline-pep8-naming`: 604 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-perflint`: 10 remaining in `rules/baselines/ruff/PERF.txt`
-- `core.quality.ruff-baseline-pycodestyle-errors`: 637 remaining in `rules/baselines/ruff/E.txt`
+- `core.quality.ruff-baseline-pycodestyle-errors`: 632 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pycodestyle-warnings`: 1 remaining in `rules/baselines/ruff/W.txt`
-- `core.quality.ruff-baseline-pydocstyle`: 1482 remaining in `rules/baselines/ruff/D.txt`
+- `core.quality.ruff-baseline-pydocstyle`: 1479 remaining in `rules/baselines/ruff/D.txt`
 - `core.quality.ruff-baseline-pyflakes`: 553 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pygrep-hooks`: 3 remaining in `rules/baselines/ruff/PGH.txt`
-- `core.quality.ruff-baseline-pylint`: 342 remaining in `rules/baselines/ruff/PL.txt`
+- `core.quality.ruff-baseline-pylint`: 341 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 109 remaining in `rules/baselines/ruff/UP.txt`
-- `core.quality.ruff-baseline-ruff-specific-rules`: 187 remaining in `rules/baselines/ruff/RUF.txt`
-- `core.quality.ruff-baseline-tryceratops`: 317 remaining in `rules/baselines/ruff/TRY.txt`
+- `core.quality.ruff-baseline-ruff-specific-rules`: 186 remaining in `rules/baselines/ruff/RUF.txt`
+- `core.quality.ruff-baseline-tryceratops`: 316 remaining in `rules/baselines/ruff/TRY.txt`
 - `core.quality.suppressions-explained`: 21 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates

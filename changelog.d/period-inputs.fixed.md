@@ -1,1 +1,1 @@
-Core now preserves floating-point remainders, rejects unequal or out-of-range integer shares and impossible Boolean counts, and refuses partial months and years while keeping the single-month rolling-year selector.
+Core now subtracts known inputs in float64 before splitting totals across whole periods, rejects integer or Boolean shares that cannot represent the balance, and lets a span of months select a rolling year.

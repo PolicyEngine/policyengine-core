@@ -19,16 +19,20 @@ import numpy as np
 import pytest
 
 from policyengine_core import periods
+from policyengine_core.country_template import entities
+from policyengine_core.entities import build_entity
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
 )
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools.simulation_dumper import (
     dump_simulation,
     restore_simulation,
 )
+from policyengine_core.variables import Variable
 from tests.fixtures.set_input_helper_order import (
     BRANCH_NAME,
     MONTHS,
@@ -266,9 +270,19 @@ def test_masked_boolean_month_and_last_vacancy():
 
 
 @pytest.mark.parametrize("name", ["flow_y", "count_y"])
-def test_rolling_years_require_whole_years_or_one_selector(name: str):
+def test_several_months_select_one_year(name: str) -> None:
+    simulation = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {name: {"month:2026-01:2": 12_000}}}}
+    )
+    np.testing.assert_array_equal(simulation.get_array(name, _period("2026")), [12_000])
+    if name == "flow_y":
+        np.testing.assert_array_equal(read(simulation, name, "2026-07"), [1_000])
+
+
+@pytest.mark.parametrize("name", ["flow_y", "count_y"])
+def test_rolling_years_and_month_selectors(name: str) -> None:
     sim = build_simulation()
-    for span in ("month:2024-03:13", "month:2024-03:2", "day:2024-03-01:31"):
+    for span in ("month:2024-03:13", "day:2024-03-01:31"):
         with pytest.raises(ValueError, match="2024-03-01"):
             sim.set_input(name, _period(span), [120, 240])
     sim.set_input(name, _period("month:2024-03:24"), [120, 240])
@@ -277,6 +291,48 @@ def test_rolling_years_require_whole_years_or_one_selector(name: str):
         np.testing.assert_array_equal(sim.get_array(name, _period(year)), expected)
     sim.set_input(name, _period("2026-03"), [7, 9])
     np.testing.assert_array_equal(sim.get_array(name, _period("year:2026-03")), [7, 9])
+
+
+@pytest.mark.parametrize("malformed", ["total", "stored"])
+def test_division_rejects_column_vectors_before_broadcasting(malformed: str) -> None:
+    sim = build_simulation()
+    year = _period("2024")
+    sim.set_input("flow_m", year.first_month, MONTHLY_SHARE)
+    total = YEARLY_INPUT
+    if malformed == "total":
+        total = total[:, None]
+    else:
+        sim.get_holder("flow_m")._memory_storage.put(
+            MONTHLY_SHARE[:, None], year.first_month
+        )
+    with pytest.raises(ValueError, match="flow_m"):
+        sim.set_input("flow_m", year, total)
+    assert sim.get_array("flow_m", _period("2024-02")) is None
+
+
+def test_a_calculated_value_can_have_several_columns() -> None:
+    sim = build_simulation()
+    march = _period("2024-03")
+    pairs = np.array([[1, 2], [3, 4]], dtype=np.float32)
+    sim.get_holder("formula_flow_m").put_in_cache(pairs, march)
+    np.testing.assert_array_equal(sim.get_array("formula_flow_m", march), pairs)
+
+
+@pytest.mark.parametrize("values", [[1], [1, "invalid"]])
+def test_refused_monthly_value_keeps_branch_caches(values: list[int | str]) -> None:
+    sim = build_simulation().get_branch(BRANCH_NAME)
+    name = "formula_flow_m"
+    march = _period("2024-03")
+    read(sim, name, "2024-03")
+    sim.macro_cache_read = True
+    before = sim.start_instant, sim._inputs_set, sim._input_epoch
+    cache = sim._fast_cache.copy()
+    with pytest.raises(ValueError, match=name):
+        sim.set_input(name, march, values)
+    assert before == (sim.start_instant, sim._inputs_set, sim._input_epoch)
+    assert sim.macro_cache_read
+    assert sim._fast_cache == cache
+    np.testing.assert_array_equal(sim.get_array(name, march), [13, 13])
 
 
 @pytest.mark.parametrize(
@@ -341,6 +397,79 @@ def test_situation_keeps_each_person_when_spellings_of_a_period_differ():
         },
     )
     np.testing.assert_array_equal(read(simulation, "flow_m", "2013-05"), [100, 200])
+
+
+def test_twelve_month_situation_key_divides_as_a_year() -> None:
+    sim = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": {"month:2026-01:12": 1200}}}}
+    )
+    for month in _period("2026").get_subperiods(periods.MONTH):
+        np.testing.assert_array_equal(sim.get_array("flow_m", month), [100])
+
+
+@pytest.mark.parametrize("grid", [False, True])
+def test_axis_keeps_another_persons_equivalent_year(*, grid: bool) -> None:
+    axis = {
+        "name": "flow_m",
+        "period": "year:2024",
+        "index": 1,
+        "count": 2,
+        "min": 0,
+        "max": 2400,
+    }
+    axes = [[axis]]
+    if grid:
+        axes.append(
+            [{"name": "count_m", "period": "2024-01", "count": 1, "min": 0, "max": 0}]
+        )
+    sim = SimulationBuilder().build_from_entities(
+        build_system(),
+        {"persons": {"a": {"flow_m": {"2024": 1200}}, "b": {}}, "axes": axes},
+    )
+    np.testing.assert_array_equal(read(sim, "flow_m", "2024-01"), [100, 0, 100, 200])
+
+
+@pytest.mark.parametrize("grid", [False, True])
+def test_axis_checks_fractional_integer_total_before_casting(*, grid: bool) -> None:
+    axes = [
+        [{"name": "count_m", "period": "2024", "count": 2, "min": 120, "max": 120.5}]
+    ]
+    if grid:
+        axes.append(
+            [{"name": "flow_m", "period": "2024-01", "count": 1, "min": 0, "max": 0}]
+        )
+    with pytest.raises(SituationParsingError, match=r"count_m.*120\.5"):
+        SimulationBuilder().build_from_entities(
+            _divided_system("count_m"), {"persons": {"a": {}}, "axes": axes}
+        )
+
+
+@pytest.mark.parametrize("all_months", [False, True])
+def test_refused_total_names_the_household_and_original_key(
+    *, all_months: bool
+) -> None:
+    class HouseholdCount(Variable):
+        value_type = int
+        entity = entities.Household
+        definition_period = periods.MONTH
+        label = "Monthly household count"
+        set_input = set_input_divide_by_period
+
+    family = build_entity("family", "families", "Family", roles=[{"key": "member"}])
+    system = TaxBenefitSystem([entities.Person, entities.Household, family])
+    system.add_variable(HouseholdCount)
+    months = dict.fromkeys(MONTHS_2013, 10) if all_months else {}
+    situation = {
+        "persons": {"a": {}, "b": {}},
+        "households": {
+            "A": {"parents": ["a"], "HouseholdCount": {**months, "2013": 120}},
+            "B": {"parents": ["b"], "HouseholdCount": {**months, "year:2013": 100}},
+        },
+        "families": {"both": {"member": ["a", "b"]}},
+    }
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_entities(system, situation)
+    assert error.value.error["households"]["B"]["HouseholdCount"]["year:2013"]
 
 
 def test_situation_accepts_a_check_set_value_override_without_a_dtype(monkeypatch):

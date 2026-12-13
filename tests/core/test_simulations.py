@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
@@ -10,7 +11,7 @@ from policyengine_core.country_template.entities import Person
 from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import MONTH
+from policyengine_core.periods import MONTH, period
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
@@ -62,6 +63,53 @@ def test_clone(tax_benefit_system):
     assert salary_holder != salary_holder_clone
     assert salary_holder_clone.simulation == simulation_clone
     assert salary_holder_clone.population == simulation_clone.persons
+
+
+@pytest.mark.parametrize(("fractional_delta", "whole_delta"), [(0.5, 1), (-0.5, -1.0)])
+def test_integer_input_requires_whole_delta(
+    tax_benefit_system, fractional_delta, whole_delta
+):
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+    month = period("2017-01")
+    assert month is not None
+    simulation.set_input("age", month, [1])
+
+    with pytest.raises(ValueError, match="'age' requires an integer delta"):
+        simulation.derivative("age", "age", month, delta=fractional_delta)
+
+    np.testing.assert_array_equal(
+        simulation.derivative("age", "age", month, delta=whole_delta), [1.0]
+    )
+
+
+@pytest.mark.skipif(
+    np.finfo(np.longdouble).nmant <= np.finfo(float).nmant,
+    reason="numpy.longdouble has no extra precision on this platform",
+)
+@pytest.mark.parametrize(
+    "delta",
+    [np.longdouble("0.999999999999999999"), np.longdouble("-0.999999999999999999")],
+)
+def test_integer_input_rejects_fractional_longdouble(tax_benefit_system, delta):
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+    month = period("2017-01")
+    assert month is not None
+    simulation.set_input("age", month, [1])
+
+    with pytest.raises(ValueError, match="'age' requires an integer delta"):
+        simulation.derivative("age", "age", month, delta=delta)
+
+
+@pytest.mark.parametrize("calculation_period", [period("2017"), period("2017-01")])
+def test_derivative_with_unknown_input(tax_benefit_system, calculation_period):
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+
+    with pytest.raises(
+        ValueError, match=r"\AVariable no_such_derivative_input does not exist\.\Z"
+    ):
+        simulation.derivative(
+            "salary", "no_such_derivative_input", calculation_period, delta=1
+        )
 
 
 def test_get_memory_usage(tax_benefit_system):

@@ -1,6 +1,7 @@
 import os
 import tempfile
 import warnings
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
 import numpy
@@ -23,6 +24,17 @@ from policyengine_core.periods import Period
 if TYPE_CHECKING:
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
+
+
+def _check_input_length(holder: "Holder", value: numpy.ndarray) -> None:
+    population = holder.population
+    if len(value) != population.count:
+        message = (
+            f'Unable to set value "{value}" for variable "{holder.variable.name}", '
+            f"as its length is {len(value)} while there are {population.count} "
+            f"{population.entity.plural} in the simulation."
+        )
+        raise ValueError(message)
 
 
 class Holder:
@@ -766,8 +778,9 @@ class Holder:
                         simulation._drop_values_that_may_depend_on(
                             self.variable.name, period
                         )
-            invalidate()
-            self._set(period, array, branch_name, validate_nan=True)
+            self._set(
+                period, array, branch_name, validate_nan=True, before_store=invalidate
+            )
             if self.variable.definition_period != periods.ETERNITY:
                 _drop_calculated_over_own_period(self, period, branch_name)
         finally:
@@ -797,10 +810,7 @@ class Holder:
         if value.ndim == 0:
             # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
             value = value.reshape(1)
-        if len(value) != self.population.count:
-            raise ValueError(
-                f'Unable to set value "{value}" for variable "{self.variable.name}", as its length is {len(value)} while there are {self.population.count} {self.population.entity.plural} in the simulation.'
-            )
+        _check_input_length(self, value)
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         if self.variable.value_type == Enum:
@@ -830,6 +840,8 @@ class Holder:
         derived: bool = False,
         is_input: bool | None = None,
         sequence_number: int | None = None,
+        *,
+        before_store: Callable[[], None] | None = None,
     ) -> None:
         simulation = getattr(self, "simulation", None)
         user_input_contexts = (
@@ -849,6 +861,8 @@ class Holder:
                     "A period must be specified to set values, except for variables with periods.ETERNITY as as period_definition."
                 )
 
+        if before_store is not None:
+            before_store()
         recorder = getattr(simulation, "_dependency_recorder", None)
         previous = None if recorder is None else self._stored_value(period, branch_name)
         should_store_on_disk = (

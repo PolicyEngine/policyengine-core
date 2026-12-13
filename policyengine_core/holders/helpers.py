@@ -250,7 +250,8 @@ def _period_end(holder: Holder, period: Period) -> periods.Instant:
     unit = holder.variable.definition_period
     start = period.start
     end = start.offset(period.size, period.unit)
-    selector = period.unit == periods.MONTH and period.size == 1
+    # A subyear span of months selects the rolling year starting there.
+    selector = period.unit == periods.MONTH and end < start.offset(1, periods.YEAR)
     whole = unit == periods.MONTH or (
         unit == periods.YEAR and (selector or end.month == start.month)
     )
@@ -259,6 +260,17 @@ def _period_end(holder: Holder, period: Period) -> periods.Instant:
         message = f"{name} needs whole {unit}s, got {period} starting on {start}."
         raise PeriodMismatchError(name, period, unit, message)
     return end
+
+
+def _check_one_value_each(holder: Holder, value: numpy.ndarray) -> None:
+    """Refuse shapes that would spread one entity's amount over the others."""
+    population = holder.population
+    if value.shape != (population.count,):
+        message = (
+            f"{holder.variable.name} needs one value per {population.entity.key}, "
+            f"got shape {value.shape}."
+        )
+        raise ValueError(message)
 
 
 def set_input_dispatch_by_period(
@@ -270,7 +282,7 @@ def set_input_dispatch_by_period(
 ) -> None:
     """This function can be declared as a ``set_input`` attribute of a variable.
 
-    Copy across whole periods. One month can select a rolling year.
+    Copy across whole periods. A span of months can select a rolling year.
 
     Only inputs count as already known. A sub-period whose value the
     simulation calculated (a formula result, or a default, carried-over or
@@ -319,8 +331,9 @@ def set_input_divide_by_period(
 ) -> None:
     """This function can be declared as a ``set_input`` attribute of a variable.
 
-    Divide over whole periods. Integers need exact shares. Booleans count
-    as zero or one after conversion. Use dispatch to repeat a flag.
+    Divide over whole periods. A span of months can select a rolling year.
+    Integers need exact shares. Booleans count as zero or one after
+    conversion. Use dispatch to repeat a flag.
 
     Sub-periods that already have an input keep it, and what is left of the
     value is divided between the others. Only inputs count as already known.
@@ -336,6 +349,7 @@ def set_input_divide_by_period(
     variable = holder.variable
     after_instant = _period_end(holder, period)
     total = holder._to_array(array, validate_nan=True, divide=True)
+    _check_one_value_each(holder, total)
     branch_name = get_input_branch(holder)
     known = numpy.zeros_like(total, dtype=numpy.float64)
     tolerance = numpy.zeros_like(known)
@@ -345,6 +359,7 @@ def set_input_divide_by_period(
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is not None:
             value = numpy.asanyarray(existing_input, dtype=numpy.float64)
+            _check_one_value_each(holder, value)
             known = known + value
             if variable.value_type is float:
                 # Each float32 rounds by at most half a step: 2^-24 relative
@@ -364,14 +379,21 @@ def set_input_divide_by_period(
             share = (remaining / count).astype(variable.dtype)
         if variable.value_type in (int, bool):
             recovered = share.astype(numpy.float64) * count + known
-            if (recovered != total).any():
+            invalid = recovered != total
+            if invalid.any():
                 message = f"Cannot split {name} at {period} equally for {array}."
-                raise PeriodMismatchError(name, period, unit, message)
+                raise PeriodMismatchError(
+                    name, period, unit, message, input_index=int(invalid.argmax())
+                )
         if isinstance(share, numpy.ma.MaskedArray):
             share = numpy.ma.masked_invalid(share)
-    elif ((abs(remaining) > tolerance) | ~numpy.isfinite(remaining)).any():
-        message = f"Inconsistent input for {name} at {period}: {array} != {known}."
-        raise PeriodMismatchError(name, period, unit, message)
+    else:
+        invalid = (abs(remaining) > tolerance) | ~numpy.isfinite(remaining)
+        if invalid.any():
+            message = f"Inconsistent input for {name} at {period}: {array} != {known}."
+            raise PeriodMismatchError(
+                name, period, unit, message, input_index=int(invalid.argmax())
+            )
     before_store()
     for sub_period in sub_periods_to_set:
         _store_input(holder, sub_period, share, branch_name)

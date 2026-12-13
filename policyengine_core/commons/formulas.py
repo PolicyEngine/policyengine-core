@@ -75,12 +75,14 @@ def apply_thresholds(
 def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
     """Concatenates the values of two arrays.
 
+    Supports fixed-width Unicode and variable-length string arrays.
+
     Args:
         this: An array to concatenate.
         that: Another array to concatenate.
 
     Returns:
-        :obj:`numpy.ndarray` of :obj:`float`:
+        :obj:`numpy.ndarray` of :obj:`str`:
         An array with the concatenated values.
 
     Examples:
@@ -96,13 +98,13 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
     if isinstance(that, tuple):
         raise TypeError("Second argument must not be a tuple.")
 
-    if isinstance(this, numpy.ndarray) and not numpy.issubdtype(this.dtype, numpy.str_):
+    if isinstance(this, numpy.ndarray) and this.dtype.kind not in ("U", "T"):
         this = this.astype("str")
 
-    if isinstance(that, numpy.ndarray) and not numpy.issubdtype(that.dtype, numpy.str_):
+    if isinstance(that, numpy.ndarray) and that.dtype.kind not in ("U", "T"):
         that = that.astype("str")
 
-    return numpy.char.add(this, that)
+    return numpy.strings.add(this, that)
 
 
 def switch(

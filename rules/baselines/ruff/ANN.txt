@@ -420,8 +420,6 @@ policyengine_core/reforms/reform.py: ANN001
 policyengine_core/reforms/reform.py: ANN201
 policyengine_core/reforms/reform.py: ANN202
 policyengine_core/reforms/reform.py: ANN202
-policyengine_core/reforms/reform.py: ANN202
-policyengine_core/reforms/reform.py: ANN202
 policyengine_core/reforms/reform.py: ANN204
 policyengine_core/reforms/reform.py: ANN204
 policyengine_core/scripts/__init__.py: ANN001

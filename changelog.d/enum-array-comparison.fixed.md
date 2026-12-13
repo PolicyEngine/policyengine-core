@@ -1,1 +1,1 @@
-Fixed `EnumArray` comparisons to match separately loaded enums by class and member names and reject unrelated integer-backed members.
+Comparing an `EnumArray` with an enum member now matches only if the two enums have the same class name and the same member names.

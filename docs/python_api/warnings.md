@@ -20,6 +20,12 @@ The `policyengine_core.warnings` module contains specific definitions for indivi
     :show-inheritance:
 ```
 
+## ParameterBracketWarning
+
+```{eval-rst}
+.. autoclass:: policyengine_core.warnings.ParameterBracketWarning
+```
+
 ## TempfileWarning
 
 ```{eval-rst}

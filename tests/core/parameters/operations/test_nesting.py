@@ -1,4 +1,12 @@
+from unittest.mock import PropertyMock
+
 import pytest
+
+from policyengine_core.country_template.reforms.add_new_tax import has_car
+from policyengine_core.country_template.variables.housing import (
+    housing_occupancy_status,
+)
+from policyengine_core.variables import Variable
 
 
 def test_parameter_homogenization():
@@ -187,6 +195,25 @@ def test_breakdown_partial_coverage_is_ok():
     homogenize_parameter_structures(
         system.parameters, system.variables, default_value=0
     )
+
+
+@pytest.mark.parametrize("variable_class", [has_car, housing_occupancy_status])
+def test_breakdown_reads_variable_type_once(
+    variable_class: type[Variable], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from policyengine_core.parameters import (
+        ParameterNode,
+        homogenize_parameter_structures,
+    )
+
+    variable = variable_class()
+    root = ParameterNode(data={"amount": {"metadata": {"breakdown": [variable.name]}}})
+    value_type = PropertyMock(return_value=variable.value_type)
+    monkeypatch.setattr(variable_class, "value_type", value_type)
+
+    homogenize_parameter_structures(root, {variable.name: variable})
+
+    value_type.assert_called_once_with()
 
 
 @pytest.mark.parametrize("kind", [int, float, str])

@@ -8,7 +8,7 @@ from policyengine_core import periods
 from policyengine_core.data_storage.store_history import _period_from_storage_key
 from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder
+from policyengine_core.holders.holder import Holder, parse_boolean_input
 from policyengine_core.periods import Period
 
 log = logging.getLogger(__name__)
@@ -305,6 +305,7 @@ def set_input_dispatch_by_period(
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
+    array = parse_boolean_input(holder.variable, period, array)
     array = holder._to_array(array, validate_nan=True)
 
     after_instant = _period_end(holder, period)
@@ -350,6 +351,7 @@ def set_input_divide_by_period(
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
+    array = parse_boolean_input(holder.variable, period, array)
     variable = holder.variable
     after_instant = _period_end(holder, period)
     total = holder._to_array(array, validate_nan=True, divide=True)

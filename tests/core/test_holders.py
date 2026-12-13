@@ -1,8 +1,15 @@
+from collections.abc import Callable
+from functools import partial
+
 import numpy
 import pytest
 
 from policyengine_core import holders, periods, tools
-from policyengine_core.country_template import situation_examples
+from policyengine_core.country_template import (
+    CountryTaxBenefitSystem,
+    situation_examples,
+)
+from policyengine_core.country_template.reforms.add_new_tax import add_new_tax
 from policyengine_core.country_template.variables import housing
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders import Holder
@@ -24,6 +31,126 @@ def couple(tax_benefit_system):
 
 
 period = periods.period("2017-12")
+
+
+def _boolean_setter(
+    simulation: Simulation, target: str
+) -> Callable[[periods.Period, numpy.typing.ArrayLike], None]:
+    holder = simulation.get_holder("has_car")
+    return {
+        "simulation": partial(simulation.set_input, "has_car"),
+        "holder": holder.set_input,
+        "dispatch": partial(holders.set_input_dispatch_by_period, holder),
+        "divide": partial(holders.set_input_divide_by_period, holder),
+    }[target]
+
+
+@pytest.mark.parametrize(
+    ("target", "values"),
+    [
+        ("simulation", ["false", "true"]),
+        ("holder", ("false", "true")),
+        ("dispatch", numpy.array(["false", "true"])),
+        ("divide", numpy.array([b"false", b"true"])),
+        ("simulation", numpy.array([b" 0 ", " TrUe "], dtype=object)),
+        ("holder", numpy.array(["FALSE", "1"], dtype=numpy.dtypes.StringDType())),
+    ],
+)
+def test_boolean_text_sets_values(
+    tax_benefit_system: CountryTaxBenefitSystem,
+    target: str,
+    values: numpy.typing.ArrayLike,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(
+        add_new_tax(tax_benefit_system), 2
+    )
+    january = periods.period("2024-01")
+    assert january is not None
+    original = numpy.array(values, dtype=object, copy=True)
+    _boolean_setter(simulation, target)(january, values)
+    numpy.testing.assert_array_equal(
+        simulation.get_array("has_car", january), [False, True]
+    )
+    numpy.testing.assert_array_equal(numpy.asarray(values, dtype=object), original)
+
+
+def test_boolean_text_preserves_shape_and_mask(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(
+        add_new_tax(tax_benefit_system), 2
+    )
+    january = periods.period("2024-01")
+    assert january is not None
+    text = numpy.array([["false", "maybe"], [-2, b" 1 "]], dtype=object)
+    hidden = numpy.array([[False, True], [False, False]])
+    values = numpy.ma.array(text, mask=hidden)
+    simulation.set_input("has_car", january, values)
+    stored = simulation.get_array("has_car", january)
+    assert isinstance(stored, numpy.ma.MaskedArray)
+    assert stored.tolist() == [[False, None], [True, True]]
+    assert values.tolist() == [["false", None], [-2, b" 1 "]]
+
+
+@pytest.mark.parametrize(
+    ("target", "value"),
+    [
+        ("simulation", "maybe"),
+        ("simulation", [b"maybe"]),
+        ("simulation", numpy.array(["maybe"], dtype=object)),
+        ("holder", b"maybe"),
+        ("holder", ("maybe",)),
+        ("holder", numpy.array(["maybe"])),
+        ("holder", numpy.array(["maybe"], dtype=numpy.dtypes.StringDType())),
+        ("dispatch", ["maybe"]),
+        ("divide", [b"maybe"]),
+    ],
+)
+def test_boolean_text_leaves_inputs_and_cache_intact(
+    tax_benefit_system: CountryTaxBenefitSystem,
+    target: str,
+    value: numpy.typing.ArrayLike,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    parent = SimulationBuilder().build_default_simulation(system)
+    simulation = parent.get_branch()
+    january = periods.period("2024-01")
+    february = periods.period("2024-02")
+    assert january is not None
+    assert february is not None
+    simulation.set_input("has_car", february, [0])
+    cached = simulation.calculate("new_tax", january)
+    original = simulation.get_array("has_car", january)
+    inputs = simulation._user_input_keys.copy()
+    simulation.macro_cache_read = True
+    set_input = _boolean_setter(simulation, target)
+
+    with pytest.raises(ValueError, match=r"has_car.*2024-01.*maybe.*true or false"):
+        set_input(january, value)
+
+    assert simulation.start_instant == february.start
+    assert simulation._user_input_keys == inputs
+    assert simulation.get_array("has_car", january) is original
+    numpy.testing.assert_array_equal(simulation.get_array("has_car", february), [False])
+    assert simulation.get_array("new_tax", january) is cached
+    assert simulation._fast_cache["new_tax", january] is cached
+    assert simulation.macro_cache_read
+
+
+def test_replacing_a_masked_input_recalculates(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    simulation = SimulationBuilder().build_default_simulation(system).get_branch()
+    january = periods.period("2024-01")
+    assert january is not None
+    hidden = numpy.ma.array(numpy.array([True]), mask=numpy.array([True]))
+    simulation.set_input("has_car", january, hidden)
+    simulation.calculate("new_tax", january)
+    simulation.set_input("has_car", january, [True])
+    tax = simulation.calculate("new_tax", january)
+    assert numpy.ma.getmaskarray(numpy.ma.asanyarray(tax)).tolist() == [False]
+    assert tax == pytest.approx([100])
 
 
 def test_set_input_enum_string(couple):

@@ -15,6 +15,7 @@ from policyengine_core.errors import (
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import set_input_divide_by_period as divide
+from policyengine_core.holders.holder import boolean_from_text, parse_boolean_input
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -148,6 +149,33 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
 from datetime import datetime
 
 
+def _read_boolean_text(
+    tax_benefit_system: "TaxBenefitSystem", situation: dict[str, Any]
+) -> None:
+    """Replace "true" and "false" in place, before a country's hook reads them.
+
+    Anything else stays as it is, for the builder to report with its place.
+    """
+    groups = [group for group in situation.values() if isinstance(group, dict)]
+    for inputs in [inputs for group in groups for inputs in group.values()]:
+        if not isinstance(inputs, dict):
+            continue
+        for name, value in inputs.items():
+            variable = tax_benefit_system.variables.get(name)
+            if variable is None or variable.value_type is not bool:
+                continue
+            target, keys = (
+                (value, list(value)) if isinstance(value, dict) else (inputs, [name])
+            )
+            for key in keys:
+                text = target[key]
+                flag = (
+                    boolean_from_text(text) if isinstance(text, (str, bytes)) else None
+                )
+                if flag is not None:
+                    target[key] = flag
+
+
 class SimulationBuilder:
     def __init__(self):
         self.default_period: Period = (
@@ -250,6 +278,7 @@ class SimulationBuilder:
             )
 
         check_type(input_dict, dict, ["error"])
+        _read_boolean_text(tax_benefit_system, input_dict)
         input_dict = tax_benefit_system.preprocess_situation(
             input_dict, self.default_period
         )
@@ -339,21 +368,27 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_variables")
-        count = _get_person_count(input_dict)
+        # Check the whole situation before changing an existing simulation.
+        inputs = {}
+        for name, data in input_dict.items():
+            var = tax_benefit_system.get_variable(name, check_existence=True)
+            dated = data if isinstance(data, dict) else {self.default_period: data}
+            inputs[name] = {}
+            for key, item in dated.items():
+                if key is None:
+                    raise SituationParsingError(
+                        [name],
+                        "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
+                    )
+                inputs[name][key] = parse_boolean_input(var, key, item, [name, key])
+
+        count = _get_person_count(inputs)
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
         )
-        for variable, value in input_dict.items():
-            if not isinstance(value, dict):
-                if self.default_period is None:
-                    raise SituationParsingError(
-                        [variable],
-                        "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
-                    )
-                simulation.set_input(variable, self.default_period, value)
-            else:
-                for period_str, dated_value in value.items():
-                    simulation.set_input(variable, period_str, dated_value)
+        for variable, dated in inputs.items():
+            for period_str, dated_value in dated.items():
+                simulation.set_input(variable, period_str, dated_value)
         return simulation
 
     def build_default_simulation(
@@ -720,6 +755,8 @@ class SimulationBuilder:
         if value is None:
             return
 
+        value = parse_boolean_input(variable, period_str, value, path_in_json)
+
         key, array = self._input_array(
             variable, period_str, self.get_count(entity.plural)
         )
@@ -870,6 +907,22 @@ class SimulationBuilder:
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
+    def _parsed_axes(self) -> list[list[dict[str, Any]]]:
+        """Copy the axes, reading true and false where a bound is text."""
+        axes = copy.deepcopy(self.axes)
+        for dimension, parallel_axes in enumerate(axes):
+            # Any entity can look up a variable of another.
+            entity = self.get_variable_entity(parallel_axes[0]["name"])
+            for index, axis in enumerate(parallel_axes):
+                variable = entity.get_variable(axis["name"])
+                period = axis.get("period") or self.default_period
+                for bound in ("min", "max"):
+                    path = ["axes", dimension, index, bound]
+                    axis[bound] = parse_boolean_input(
+                        variable, period, axis.get(bound), path
+                    )
+        return axes
+
     @staticmethod
     def _ids_in_cells(ids: list, cell_count: int) -> list:
         """Repeat ``ids`` in each cell of the axes, with the cell's number added."""
@@ -886,10 +939,10 @@ class SimulationBuilder:
 
     def expand_axes(self):
         # This method should be idempotent & allow change in axes
-        perpendicular_dimensions = self.axes
+        axes = self._parsed_axes()
 
         cell_count = 1
-        for parallel_axes in perpendicular_dimensions:
+        for parallel_axes in axes:
             first_axis = parallel_axes[0]
             axis_count = first_axis["count"]
             cell_count *= axis_count
@@ -924,8 +977,8 @@ class SimulationBuilder:
 
         # Now generate input values along the specified axes
         # TODO - factor out the common logic here
-        if len(self.axes) == 1 and len(self.axes[0]):
-            parallel_axes = self.axes[0]
+        if len(axes) == 1 and len(axes[0]):
+            parallel_axes = axes[0]
             first_axis = parallel_axes[0]
             axis_count: int = first_axis["count"]
             # Any entity can look up a variable of another.
@@ -950,15 +1003,15 @@ class SimulationBuilder:
                 # Set input
                 self.input_buffer[axis_name][key] = array
         else:
-            first_axes_count: list[int] = (
-                parallel_axes[0]["count"] for parallel_axes in self.axes
-            )
+            first_axes_count: list[int] = [
+                parallel_axes[0]["count"] for parallel_axes in axes
+            ]
             axes_linspaces = [
                 np.linspace(0, axis_count - 1, num=axis_count)
                 for axis_count in first_axes_count
             ]
             axes_meshes = np.meshgrid(*axes_linspaces)
-            for parallel_axes, mesh in zip(self.axes, axes_meshes):
+            for parallel_axes, mesh in zip(axes, axes_meshes):
                 first_axis = parallel_axes[0]
                 axis_count = first_axis["count"]
                 first_entity = self.get_variable_entity(first_axis["name"])

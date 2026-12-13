@@ -14,6 +14,7 @@ from policyengine_core.country_template import (
     entities,
     situation_examples,
 )
+from policyengine_core.country_template.reforms.add_new_tax import add_new_tax
 from policyengine_core.data import Dataset
 from policyengine_core.enums import Enum
 from policyengine_core.errors import SituationParsingError
@@ -433,6 +434,115 @@ def test_fail_on_wrong_data(persons):
             }
         }
     }
+
+
+@pytest.mark.parametrize("dated", [True, False])
+def test_a_countrys_own_step_sees_true_and_false(
+    tax_benefit_system: CountryTaxBenefitSystem,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    dated: bool,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    seen = []
+
+    def record(situation: dict, _default_period: str | None) -> dict:
+        seen.extend(person["has_car"] for person in situation["persons"].values())
+        return situation
+
+    monkeypatch.setattr(system, "preprocess_situation", record)
+    people = {
+        f"person {text!r}": {"has_car": {"2024-01": text} if dated else text}
+        for text in ("false", b" TRUE ", "maybe")
+    }
+    original = copy.deepcopy(people)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    with pytest.raises(SituationParsingError, match="maybe"):
+        builder.build_from_dict(system, {"persons": people})
+
+    read = [False, True, "maybe"]
+    assert seen == ([{"2024-01": value} for value in read] if dated else read)
+    assert people == original
+
+
+@pytest.mark.parametrize(
+    "situation",
+    [
+        {"has_car": {"2024-01": ["false", "true"]}},
+        {
+            "persons": {
+                "Alicia": {"has_car": {"2024-01": "false"}},
+                "Bob": {"has_car": {"2024-01": "true"}},
+            }
+        },
+    ],
+)
+def test_boolean_text_in_situations(
+    tax_benefit_system: CountryTaxBenefitSystem, situation: dict
+) -> None:
+    january = periods.period("2024-01")
+    assert january is not None
+    original = copy.deepcopy(situation)
+    simulation = SimulationBuilder().build_from_dict(
+        add_new_tax(tax_benefit_system), situation
+    )
+    np.testing.assert_array_equal(
+        simulation.get_array("has_car", january), [False, True]
+    )
+    assert situation == original
+
+
+def test_flat_boolean_bytes_describe_one_person(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    january = periods.period("2024-01")
+    assert january is not None
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_from_dict(
+        add_new_tax(tax_benefit_system), {"has_car": b" FaLsE "}
+    )
+    np.testing.assert_array_equal(simulation.get_array("has_car", january), [False])
+
+
+@pytest.mark.parametrize("value", ["maybe", "", " ", b"no"])
+def test_boolean_text_reports_person_and_period(
+    tax_benefit_system: CountryTaxBenefitSystem, value: str | bytes
+) -> None:
+    situation = {"persons": {"Alicia": {"has_car": {"2024-01": value}}}}
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(add_new_tax(tax_benefit_system), situation)
+    message = error.value.error["persons"]["Alicia"]["has_car"]["2024-01"]
+    assert "has_car" in message
+    assert "2024-01" in message
+    assert repr(value) in message
+    assert "true or false" in message
+
+
+@pytest.mark.parametrize("dated", [True, False])
+def test_flat_boolean_text_reports_period_before_storing_any_input(
+    tax_benefit_system: CountryTaxBenefitSystem, *, dated: bool
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_default_simulation(system, 2)
+    flags = np.array(["true", "maybe"], dtype=object)
+    situation = {
+        "salary": {"2024-01": [10, 20]},
+        "has_car": {"2024-01": flags} if dated else flags,
+    }
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(system, situation, simulation)
+    message = error.value.error["has_car"]["2024-01"]
+    assert "has_car" in message
+    assert "2024-01" in message
+    assert "maybe" in message
+    assert "true or false" in message
+    assert flags.tolist() == ["true", "maybe"]
+    assert not simulation._user_input_keys
+    assert simulation.start_instant is None
 
 
 def test_fail_on_ill_formed_expression(persons):

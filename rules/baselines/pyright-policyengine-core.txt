@@ -942,7 +942,6 @@ policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Arg
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "list[str]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "list[str]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "list[str]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
-policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "ndarray[tuple[int], dtype[Any]]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "ndarray[tuple[int], dtype[Unknown]]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "str | Unknown" cannot be assigned to parameter "sub" of type "ReadableBuffer | SupportsIndex" in function "index"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Role"

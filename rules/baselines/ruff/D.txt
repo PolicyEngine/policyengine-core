@@ -487,7 +487,6 @@ policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
-policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D105
 policyengine_core/populations/population.py: D107
 policyengine_core/populations/population.py: D205

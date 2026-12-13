@@ -286,14 +286,22 @@ class Reform(TaxBenefitSystem):
                         # Instants check calendar dates only when formatted.
                         start = _update_start_instant(update)
                         period = update.get("period")
+                        if period is not None and period.size <= 0:
+                            message = f"Period size for '{path}' must be positive."
+                            raise ValueError(message)
                         stop = period.stop if period else update.get("stop")
                         dates = f"{start}.{stop}" if stop else str(start)
                         name = f"{path}[{dates}]"
+                        if stop is not None and stop < start:
+                            message = f"Range {name} ends before it starts."
+                            raise ValueError(message)
                         ParameterAtInstant.validate_value(name, update["value"])
                         pending.append((parameter, update))
 
                 for parameter, update in pending:
                     parameter.update(**update)
+                if pending and self._parameters_at_instant_cache is not None:
+                    self._parameters_at_instant_cache.clear()
 
         reform.country_id = country_id
         reform.parameter_values = parameter_values

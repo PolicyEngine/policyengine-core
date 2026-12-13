@@ -1,4 +1,5 @@
 import warnings
+from unittest.mock import Mock
 
 import pytest
 
@@ -528,6 +529,11 @@ def test_invalid_in_place_reform_preserves_history(
     assert root._change_count == count
     assert not rate.modified
     assert not root.modified
+
+
+def test_empty_in_place_reform_does_not_read_the_parameters() -> None:
+    without_parameters = Mock(spec=[])
+    TaxBenefitSystem.apply_reform_set(without_parameters, {})
 
 
 def test_in_place_reform_ranges_at_last_date() -> None:

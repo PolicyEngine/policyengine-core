@@ -89,8 +89,10 @@ def test_history_uses_canonical_dates(key: str) -> None:
     assert rate(Instant((2020, 2, 29))) == 2
 
 
-def test_relative_change_with_short_dates() -> None:
-    rate = Parameter("rate", {"2019": 100, "2020": 200})
+@pytest.mark.parametrize("suffix", ["", "-01-01"])
+def test_relative_change_with_short_dates(suffix: str) -> None:
+    values = {f"2019{suffix}": 100, f"2020{suffix}": 200}
+    rate = Parameter("rate", values)
     assert rate.relative_change("2019", "2020") == 1.0
 
 

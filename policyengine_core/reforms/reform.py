@@ -268,7 +268,8 @@ class Reform(TaxBenefitSystem):
         class reform(Reform):
             def apply(self) -> None:
                 pending: list[tuple[Parameter, dict]] = []
-                root = self.parameters
+                # Reading the parameters can make a country package copy them.
+                root = self.parameters if parameter_values else None
                 for path, change in parameter_values.items():
                     parameter = root.get_child(path) if root is not None else None
                     if not isinstance(parameter, Parameter):

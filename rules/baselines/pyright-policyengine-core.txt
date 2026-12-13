@@ -942,7 +942,6 @@ policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Arg
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "list[str]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "list[str]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "list[str]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
-policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "ndarray[tuple[int], dtype[Unknown]]" cannot be assigned to parameter "value" of type "list[int]" in function "__setitem__"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Argument of type "str | Unknown" cannot be assigned to parameter "sub" of type "ReadableBuffer | SupportsIndex" in function "index"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Role"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Simulation"
@@ -984,7 +983,6 @@ policyengine_core/simulations/simulation_builder.py :: reportGeneralTypeIssues :
 policyengine_core/simulations/simulation_builder.py :: reportInvalidTypeForm :: Call expression not allowed in type expression
 policyengine_core/simulations/simulation_builder.py :: reportInvalidTypeForm :: Variable not allowed in type expression
 policyengine_core/simulations/simulation_builder.py :: reportInvalidTypeForm :: Variable not allowed in type expression
-policyengine_core/simulations/simulation_builder.py :: reportOperatorIssue :: Operator "+" not supported for types "int" and "str"
 policyengine_core/simulations/simulation_builder.py :: reportOptionalMemberAccess :: "start" is not a known attribute of "None"
 policyengine_core/simulations/simulation_builder.py :: reportPossiblyUnboundVariable :: "instances_json" is possibly unbound
 policyengine_core/simulations/simulation_builder.py :: reportPossiblyUnboundVariable :: "population" is possibly unbound

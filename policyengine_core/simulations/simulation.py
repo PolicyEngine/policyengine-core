@@ -108,6 +108,13 @@ _branch_clone: ContextVar[_BranchClone | None] = ContextVar(
 )
 
 
+def _is_whole_derivative_step(delta: float) -> bool:
+    """Check the step without rounding extended-precision NumPy scalars."""
+    if isinstance(delta, np.floating):
+        return bool(np.isfinite(delta) and delta == np.trunc(delta))
+    return float(delta).is_integer()
+
+
 def _stable_hash_to_seed(value: str) -> int:
     """Deterministically hash a string to an int suitable for numpy.random.seed.
 
@@ -4569,7 +4576,8 @@ class Simulation:
             variable (str): The variable to differentiate.
             wrt (str): The variable to differentiate with respect to.
             period (Period): The period for which to compute the derivative.
-            delta (float): The infinitesimal to use for the derivative.
+            delta (float): The scalar step size. Integer-valued inputs require a
+                whole number.
 
         A simulation that compares with current law compares the changed
         copy with the current law of its own inputs: the current-law copy is
@@ -4584,6 +4592,14 @@ class Simulation:
             period = periods.period(period)
         elif period is None and self.default_calculation_period is not None:
             period = periods.period(self.default_calculation_period)
+
+        wrt_variable = self.tax_benefit_system.get_variable(wrt)
+        if wrt_variable is None:
+            message = f"Variable {wrt} does not exist."
+            raise ValueError(message)
+        if wrt_variable.value_type is int and not _is_whole_derivative_step(delta):
+            message = f"Derivative with respect to {wrt!r} requires an integer delta"
+            raise ValueError(message)
 
         current_law = self._current_law_source()
         if current_law.compares and current_law.owner is self:

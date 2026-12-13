@@ -1,3 +1,16 @@
+## [3.49.4] - 2026-12-13
+
+### Fixed
+
+- - Report arithmetic errors in entity-based numeric input expressions as situation parsing errors with the input's location.
+- Reject fractional steps for integer-valued inputs in `Simulation.derivative`, including steps represented at extended NumPy precision.
+- Reject unsupported `ignore_variables` and `only_variables` keys in YAML test cases.
+- Apply inline YAML test parameter overrides in all periods and have version comparisons follow each installed Core release’s YAML override behavior.
+- Fix equality and inequality comparisons with raw codes when an `EnumArray` has lost its enum metadata.
+- Support NumPy variable-length string arrays in `concat`.
+- Report the YAML assertion path when a variable is used outside its owning entity's output block, and write header-only performance CSVs when no calculations ran.
+
+
 ## [3.49.3] - 2026-12-12
 
 ### Changed

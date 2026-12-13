@@ -303,6 +303,7 @@ def test_enum_array_whose_enum_cannot_be_found_unpickles_without_it(
     assert type(restored) is EnumArray
     assert restored.possible_values is None
     assert restored.tolist() == [1, 0, 1]
+    np.testing.assert_array_equal(restored == 1, [True, False, True])
 
 
 @pytest.mark.parametrize("protocol", range(6))
@@ -328,6 +329,7 @@ def test_enum_array_pickled_by_an_earlier_release_still_loads(protocol, array_cl
     assert type(restored) is array_class
     assert restored.tolist() == status.tolist()
     assert not hasattr(restored, "possible_values")
+    np.testing.assert_array_equal(restored == 0, status == 0)
 
     repickled = pickle.loads(pickle.dumps(restored, protocol=protocol))
 

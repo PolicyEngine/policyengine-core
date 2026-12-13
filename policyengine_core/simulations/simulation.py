@@ -54,6 +54,7 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import set_input_divide_by_period
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
@@ -3844,14 +3845,14 @@ class Simulation:
         """
         refuse_on_read_only(self, "set_input")
         period = periods.period(period)
-        if self.start_instant is None or self.start_instant > period.start:
-            self.start_instant = period.start
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
         if (variable.end is not None) and (period.start.date > variable.end):
             return
         self.get_holder(variable_name).set_input(period, value, self.branch_name)
+        if self.start_instant is None or self.start_instant > period.start:
+            self.start_instant = period.start
         _fast_cache = getattr(self, "_fast_cache", None)
         if _fast_cache is not None:
             _fast_cache.pop((variable_name, period), None)
@@ -4906,6 +4907,7 @@ class Simulation:
             for period in self._get_exportable_input_periods(
                 variable, include_computed_variables
             ):
+                key = str(period)
                 if include_computed_variables:
                     values = self.calculate(variable, period, map_to="person")
                 else:
@@ -4915,8 +4917,16 @@ class Simulation:
                         values = self.map_result(
                             values, variable_meta.entity.key, self.persons.entity.key
                         )
+                        # Replay a compound input without dividing it as a year.
+                        if (
+                            period.unit == periods.YEAR
+                            and variable_meta.definition_period == periods.MONTH
+                            and variable_meta.value_type in (bool, int)
+                            and variable_meta.set_input is set_input_divide_by_period
+                        ):
+                            key = f"month:{period.first_month}:12"
                 if values is not None:
-                    data[variable][str(period)] = values.tolist()
+                    data[variable][key] = values.tolist()
 
             if len(data[variable]) == 0:
                 del data[variable]

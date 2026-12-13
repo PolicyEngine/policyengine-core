@@ -832,14 +832,15 @@ class SimulationBuilder:
             parallel_axes = self.axes[0]
             first_axis = parallel_axes[0]
             axis_count: int = first_axis["count"]
+            # Any entity can look up a variable of another.
+            first_entity = self.get_variable_entity(first_axis["name"])
             # Distribute values along axes
             for axis in parallel_axes:
                 axis_index = axis.get("index", 0)
                 axis_period = axis.get("period", self.default_period)
                 axis_name = axis["name"]
-                axis_entity = self.get_variable_entity(axis_name)
-                axis_entity_step_size = self.entity_counts[axis_entity.plural]
-                variable = axis_entity.get_variable(axis_name)
+                variable = first_entity.get_variable(axis_name)
+                axis_entity_step_size = self.entity_counts[variable.entity.plural]
                 array = self.get_input(axis_name, str(axis_period))
                 if array is None:
                     array = variable.default_array(axis_count * axis_entity_step_size)
@@ -864,14 +865,14 @@ class SimulationBuilder:
             for parallel_axes, mesh in zip(self.axes, axes_meshes):
                 first_axis = parallel_axes[0]
                 axis_count = first_axis["count"]
+                first_entity = self.get_variable_entity(first_axis["name"])
                 # Distribute values along the grid
                 for axis in parallel_axes:
                     axis_index = axis.get("index", 0)
                     axis_period = axis.get("period") or self.default_period
                     axis_name = axis["name"]
-                    axis_entity = self.get_variable_entity(axis_name)
-                    axis_entity_step_size = self.entity_counts[axis_entity.plural]
-                    variable = axis_entity.get_variable(axis_name)
+                    variable = first_entity.get_variable(axis_name)
+                    axis_entity_step_size = self.entity_counts[variable.entity.plural]
                     array = self.get_input(axis_name, str(axis_period))
                     if array is None:
                         array = variable.default_array(

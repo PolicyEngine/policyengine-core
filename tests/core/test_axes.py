@@ -93,7 +93,6 @@ def test_add_two_axes(persons):
     simulation_builder = SimulationBuilder()
     simulation_builder.add_person_entity(persons, {"Alicia": {}})
     simulation_builder.register_variable("salary", persons)
-    simulation_builder.register_variable("pension", persons)
     simulation_builder.add_parallel_axis(
         {
             "count": 3,

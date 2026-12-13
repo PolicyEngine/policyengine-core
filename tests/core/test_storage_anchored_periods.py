@@ -45,7 +45,7 @@ def test_put_rejects_colon_branch_names():
 def test_put_rejects_mid_month_anchored_periods():
     import pytest
 
-    from policyengine_core.periods import Instant, Period, YEAR
+    from policyengine_core.periods import YEAR, Instant, Period
 
     storage = InMemoryStorage(is_eternal=False)
     day_anchored = Period((YEAR, Instant((2027, 11, 15)), 2))

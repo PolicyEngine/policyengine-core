@@ -1,7 +1,9 @@
 """A reform simulation's baseline branch uses the baseline system throughout.
 
-``Simulation.__init__`` builds the baseline branch with ``get_branch``, under
-the reform's system, and then gives it the baseline's. The branch's
+The baseline branch (the current-law copy, which ``Simulation.__init__``
+built and ``_build_current_law_simulation`` now builds when it is first
+needed) is made with ``get_branch``, under the reform's system, and then given
+the baseline's. The branch's
 populations kept the reform system's entities, so they looked variables up in
 the reform's system, and its holders kept the reform's ``Variable`` objects:
 a variable the reform neutralized read as its default in the baseline too,
@@ -193,6 +195,10 @@ def test_the_baseline_drops_a_holder_built_for_another_entity():
         "households": {"h": {"parents": ["a", "b"]}},
     }
     reform = Simulation(situation=situation, reform=move_salary_to_households)
+    # Create the reform's household holder before the baseline branch is
+    # built, so ``_bind_to_tax_benefit_system`` must drop the cross-entity
+    # holder. Reading ``baseline`` builds the branch.
+    reform.calculate("salary", PERIOD)
     baseline = reform.baseline
 
     assert "salary" in reform.household._holders
@@ -211,6 +217,15 @@ def test_the_baselines_record_of_inputs_is_its_own():
     assert reform.baseline.input_variables is not reform.input_variables
     assert reform.baseline._user_input_keys is not reform._user_input_keys
     assert "doubled_salary" in reform.tax_benefit_system.variables
+
+
+def test_subsample_gives_the_rebuilt_baseline_its_own_record_of_inputs():
+    simulation = Microsimulation(reform=neutralize_income_tax)
+
+    simulation.subsample(n=1, seed="baseline-system", time_period="2022")
+
+    assert simulation.baseline.input_variables is not simulation.input_variables
+    assert simulation.baseline._user_input_keys is not simulation._user_input_keys
 
 
 def test_subsample_leaves_the_baseline_without_a_baseline():

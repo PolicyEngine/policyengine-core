@@ -2,29 +2,33 @@ from __future__ import annotations
 
 import copy
 import glob
+import hashlib
 import importlib
 import inspect
 import logging
 import os
-import yaml
-from pathlib import Path
 import sys
+import threading
 import traceback
+import types
 import typing
+from collections.abc import Callable, Sequence
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
     Dict,
     List,
     Optional,
-    Sequence,
     Type,
     Union,
 )
-import importlib
 
-from policyengine_core import commons, periods, variables
+import yaml
+
+from policyengine_core import _calculation_counts, commons, periods, variables
+from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
 from policyengine_core.entities import Entity
 from policyengine_core.errors import (
@@ -32,9 +36,9 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.parameters import (
+    Parameter,
     ParameterNode,
     ParameterNodeAtInstant,
-    Parameter,
 )
 from policyengine_core.parameters.operations.homogenize_parameters import (
     homogenize_parameter_structures,
@@ -48,17 +52,64 @@ from policyengine_core.parameters.operations.propagate_parameter_metadata import
 from policyengine_core.parameters.operations.uprate_parameters import (
     uprate_parameters,
 )
+from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.periods import Instant, Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.variables import Variable
 from policyengine_core.variables.variable import NUMERIC_VALUE_TYPES
 
+if TYPE_CHECKING:
+    from policyengine_core.reforms.structural_reform_report import (
+        StructuralReformReport,
+    )
+
 log = logging.getLogger(__name__)
+
+# Code compiled from each variable file, by its absolute loader path, with the
+# SHA-256 of the source it was compiled from. A file's code object does not
+# depend on the system that runs it, so every system loaded from the same
+# source runs the same code object, in a module of its own. Compiling again for
+# each system would make new code objects every time, and tools that keep code
+# objects alive, such as coverage's sys.monitoring core, would then hold a copy
+# of every variable file's code for each system built. Only the latest version
+# of each file is kept, for the life of the process (entries for files deleted
+# since are not removed). For source loaders, .pyc files are not used: the code
+# is compiled from the bytes that were hashed, once per process.
+_variable_file_code: dict[str, tuple[bytes, types.CodeType]] = {}
+_variable_file_code_lock = threading.Lock()
+
+
+def _reset_variable_file_code_lock() -> None:
+    # A child forked while another thread held the lock would otherwise
+    # deadlock on its first variable file.
+    global _variable_file_code_lock
+    _variable_file_code_lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_variable_file_code_lock)
+
+
+def _compiled_variable_file(loader) -> types.CodeType:
+    """The code object for the loader's file's current source, compiled once."""
+    # Read the loader's exact filename so the OS resolves it as for an import.
+    # POSIX follows symlinks before '..'; Windows normally collapses '..' first.
+    # Preserve the loader's spelling in the absolute cache key and co_filename
+    # too, so files that the OS opens differently cannot collide.
+    filename = loader.get_filename()
+    path = filename if os.path.isabs(filename) else os.path.join(os.getcwd(), filename)
+    source = loader.get_data(filename)
+    digest = hashlib.sha256(source).digest()
+    with _variable_file_code_lock:
+        cached = _variable_file_code.get(path)
+        if cached is None or cached[0] != digest:
+            cached = (digest, loader.source_to_code(source, path))
+            _variable_file_code[path] = cached
+    return cached[1]
 
 
 class TaxBenefitSystem:
-    """
-    Represents the legislation.
+    """Represents the legislation.
 
     It stores parameters (values defined for everyone) and variables (values defined for some given entity e.g. a person).
 
@@ -70,18 +121,18 @@ class TaxBenefitSystem:
 
     """
 
-    _base_tax_benefit_system: "TaxBenefitSystem" = None
-    _parameters_at_instant_cache: Optional[Dict[Any, Any]] = None
+    _base_tax_benefit_system: TaxBenefitSystem = None
+    _parameters_at_instant_cache: dict[Any, Any] | None = None
     person_key_plural: str = None
     preprocess_parameters: str = None
-    baseline: "TaxBenefitSystem" = None  # Baseline tax-benefit system. Used only by reforms. Note: Reforms can be chained.
+    baseline: TaxBenefitSystem = None  # Baseline tax-benefit system. Used only by reforms. Note: Reforms can be chained.
     cache_blacklist = None
     decomposition_file_path = None
     variable_module_metadata: dict = None
 
     # The following properties should be specified by country packages.
 
-    entities: List[Entity] = None
+    entities: list[Entity] = None
     """The entities of the tax and benefit system."""
     variables_dir: str = None
     """Directory containing the Python files defining the variables of the tax and benefit system."""
@@ -97,13 +148,54 @@ class TaxBenefitSystem:
     stored for the period itself is read back as stored. An input never carries backwards, and values the simulation
     calculated never carry (see ``Holder.is_derived``), so the result does
     not depend on which periods were calculated first."""
-    basic_inputs: List[str] = None
+    basic_inputs: list[str] = None
     """Short list of basic inputs to get medium accuracy."""
     modelled_policies: str = None
     """A YAML filepath containing metadata describing the modelled policies."""
     _defined_for_checks_deferred: bool = False
     """Whether ``load_variable`` leaves ``defined_for`` checks to a later pass over every variable."""
 
+    def preprocess_situation(self, situation: dict, default_period=None) -> dict:
+        """Normalize entity-form input before the builder creates populations.
+
+        Country models can override this to fill missing entity definitions.
+        ``SimulationBuilder.build_from_entities`` passes a deep copy of the
+        caller's situation, with any ``axes`` still present, and its default
+        period as set (None, a string, an integer or a ``Period``). Through
+        ``build_from_dict`` and ``Simulation(situation=...)``, singular entity
+        aliases are already expanded; a direct ``build_from_entities`` call
+        passes the caller's keys as given. The hook runs before the builder
+        validates entities, so it may receive a situation with no persons.
+        Return a dict holding an entity-form situation for the builder's usual
+        validation. A ``Reform`` runs its country system's hook with the
+        reform as the system, so the hook sees reformed parameters and
+        variables. Only the country system's hook runs: a ``Reform`` subclass
+        that overrides this method is skipped when another reform wraps it,
+        and a hook set on the country system instance itself stays bound to
+        that instance, so it reads the baseline's values. Dataset and
+        variable-only inputs do not use this hook.
+        """
+        return situation
+
+    def structural_reform_report(self) -> StructuralReformReport | None:
+        """The structural reforms this system applied when it was built, or
+        ``None`` if the country package does not report them.
+
+        A country package that turns parameter values into structural reforms
+        while it builds a system (new or replaced variables chosen by reading
+        parameters before any formula runs) overrides this method to return a
+        :class:`~policyengine_core.reforms.structural_reform_report.StructuralReformReport`:
+        the structural reforms applied, the parameter paths read to decide
+        them, and the parameter paths whose change must make a reform run
+        without seeds. A package with no structural reforms returns an empty
+        report. Seeded reform runs (see
+        :func:`policyengine_core.simulations.reform_matching.classify_keys`)
+        reuse no value when either system returns ``None``, which is core's
+        default.
+        """
+        return None
+
+    @_timed_step()
     def __init__(self, entities: Sequence[Entity] = None, reform=None) -> None:
         if entities is None:
             entities = self.entities
@@ -112,9 +204,9 @@ class TaxBenefitSystem:
             raise ValueError("TaxBenefitSystems must have entities defined.")
 
         # TODO: Currently: Don't use a weakref, because they are cleared by Paste (at least) at each call.
-        self.parameters: Optional[ParameterNode] = None
+        self.parameters: ParameterNode | None = None
         self._parameters_at_instant_cache = {}  # weakref.WeakValueDictionary()
-        self.variables: Dict[Any, Any] = {}
+        self.variables: dict[Any, Any] = {}
         # Tax benefit systems are mutable, so entities (which need to know about our variables) can't be shared among them
         if entities is None or len(entities) == 0:
             raise Exception("A tax and benefit sytem must have at least an entity.")
@@ -157,6 +249,7 @@ class TaxBenefitSystem:
 
         self.add_modelled_policy_metadata()
 
+    @_timed_step(counted_tree=_system_tree)
     def apply_reform_set(self, reform):
         if isinstance(reform, tuple):
             for subreform in reform:
@@ -168,6 +261,7 @@ class TaxBenefitSystem:
                 reform = Reform.from_dict(reform)
             reform.apply(self)
 
+    @_timed_step(counted_tree=_system_tree)
     def add_abolition_parameters(self):
         if self.parameters is None or "gov" not in self.parameters.children:
             return
@@ -193,14 +287,14 @@ class TaxBenefitSystem:
                     "unit": "bool",
                 },
             }
-        if not "abolitions" in self.parameters.gov.children:
+        if "abolitions" not in self.parameters.gov.children:
             self.parameters.gov.add_child(
                 "abolitions",
                 ParameterNode(name="gov.abolitions", data=abolition_folder_data),
             )
 
     @property
-    def base_tax_benefit_system(self) -> "TaxBenefitSystem":
+    def base_tax_benefit_system(self) -> TaxBenefitSystem:
         base_tax_benefit_system = self._base_tax_benefit_system
         if base_tax_benefit_system is None:
             baseline = self.baseline
@@ -211,10 +305,10 @@ class TaxBenefitSystem:
             )
         return base_tax_benefit_system
 
-    def instantiate_entities(self) -> Dict[str, Population]:
+    def instantiate_entities(self) -> dict[str, Population]:
         person = self.person_entity
         members = Population(person)
-        entities: typing.Dict[Entity.key, Entity] = {person.key: members}
+        entities: dict[Entity.key, Entity] = {person.key: members}
 
         for entity in self.group_entities:
             entities[entity.key] = GroupPopulation(entity, members)
@@ -222,7 +316,7 @@ class TaxBenefitSystem:
         return entities
 
     def load_variable(
-        self, variable_class: Type[Variable], update: bool = False
+        self, variable_class: type[Variable], update: bool = False
     ) -> Variable:
         name = variable_class.__name__
 
@@ -263,6 +357,7 @@ class TaxBenefitSystem:
             if other.defined_for == variable.name and other.name != variable.name:
                 other.check_defined_for_variable(variable)
 
+    @_timed_step()
     def _check_defined_for_variables(self) -> None:
         """Check every registered variable's ``defined_for`` variable."""
         for variable in self.variables.values():
@@ -272,7 +367,7 @@ class TaxBenefitSystem:
             if defined_for_variable is not None:
                 variable.check_defined_for_variable(defined_for_variable)
 
-    def add_variable(self, variable: Type[Variable]) -> Variable:
+    def add_variable(self, variable: type[Variable]) -> Variable:
         """Adds an OpenFisca variable to the tax and benefit system.
 
         Args:
@@ -285,9 +380,8 @@ class TaxBenefitSystem:
         self.data_modified = True
         return self.load_variable(variable, update=False)
 
-    def replace_variable(self, variable: Type[Variable]) -> None:
-        """
-        Replaces an existing OpenFisca variable in the tax and benefit system by a new one.
+    def replace_variable(self, variable: type[Variable]) -> None:
+        """Replaces an existing OpenFisca variable in the tax and benefit system by a new one.
 
         The new variable must have the same name than the replaced one.
 
@@ -306,9 +400,8 @@ class TaxBenefitSystem:
             raise
         self.data_modified = True
 
-    def update_variable(self, variable: Type[Variable]) -> Variable:
-        """
-        Updates an existing OpenFisca variable in the tax and benefit system.
+    def update_variable(self, variable: type[Variable]) -> Variable:
+        """Updates an existing OpenFisca variable in the tax and benefit system.
 
         All attributes of the updated variable that are not explicitely overridden by the new ``variable`` will stay unchanged.
 
@@ -322,9 +415,7 @@ class TaxBenefitSystem:
         return self.load_variable(variable, update=True)
 
     def add_variables_from_file(self, file_path: str) -> None:
-        """
-        Adds all OpenFisca variables contained in a given file to the tax and benefit system.
-        """
+        """Adds all OpenFisca variables contained in a given file to the tax and benefit system."""
         try:
             file_name = os.path.splitext(os.path.basename(file_path))[0]
 
@@ -349,9 +440,13 @@ class TaxBenefitSystem:
                 spec = importlib.util.spec_from_file_location(module_name, file_path)
                 module = importlib.util.module_from_spec(spec)
                 sys.modules[module_name] = module
-                spec.loader.exec_module(module)
+                if isinstance(spec.loader, SourceFileLoader):
+                    code = _compiled_variable_file(spec.loader)
+                    exec(code, module.__dict__)
+                else:
+                    spec.loader.exec_module(module)
             except NameError as e:
-                logging.error(
+                logging.exception(
                     str(e)
                     + ": if this code used to work, this error might be due to a major change in OpenFisca-Core. Checkout the changelog to learn more: <https://github.com/openfisca/openfisca-core/blob/master/CHANGELOG.md>"
                 )
@@ -381,15 +476,11 @@ class TaxBenefitSystem:
                     i += 1
                     self.add_variable(pot_variable)
         except Exception:
-            log.error(
-                'Unable to load OpenFisca variables from file "{}"'.format(file_path)
-            )
+            log.error(f'Unable to load OpenFisca variables from file "{file_path}"')
             raise
 
     def add_variable_metadata_from_folder(self, file_path: str) -> None:
-        """
-        Adds metadata from a given README.md file to the tax and benefit system.
-        """
+        """Adds metadata from a given README.md file to the tax and benefit system."""
         try:
             path = Path(file_path)
 
@@ -403,7 +494,7 @@ class TaxBenefitSystem:
 
             metadata = {}
 
-            with open(file_path, "r") as f:
+            with open(file_path) as f:
                 # Get the header as the label (making sure to remove the leading hash), and the rest as the description
                 lines = f.readlines()
                 metadata["label"] = lines[0].replace("# ", "").strip()
@@ -411,15 +502,12 @@ class TaxBenefitSystem:
 
             self.variable_module_metadata[relative_file_path] = metadata
         except Exception:
-            log.error(
-                'Unable to load OpenFisca metadata from file "{}"'.format(file_path)
-            )
+            log.error(f'Unable to load OpenFisca metadata from file "{file_path}"')
             raise
 
+    @_timed_step()
     def add_variables_from_directory(self, directory: str) -> None:
-        """
-        Recursively explores a directory, and adds all OpenFisca variables found there to the tax and benefit system.
-        """
+        """Recursively explores a directory, and adds all OpenFisca variables found there to the tax and benefit system."""
         py_files = glob.glob(os.path.join(directory, "*.py"))
         # Try to get the __init__.py file. The __init__.py file may contain metadata about the directory.
         init_module = os.path.join(directory, "__init__.py")
@@ -435,9 +523,9 @@ class TaxBenefitSystem:
         for subdirectory in subdirectories:
             self.add_variables_from_directory(subdirectory)
 
-    def add_variables(self, *variables: Type[Variable]) -> None:
-        """
-        Adds OpenFisca Variable classes to the `TaxBenefitSystem`.
+    @_timed_step()
+    def add_variables(self, *variables: type[Variable]) -> None:
+        """Adds OpenFisca Variable classes to the `TaxBenefitSystem`.
 
         See also :any:`add_variable`
         """
@@ -445,8 +533,7 @@ class TaxBenefitSystem:
             self.add_variable(variable)
 
     def load_extension(self, extension: str) -> None:
-        """
-        Loads an extension to the tax and benefit system.
+        """Loads an extension to the tax and benefit system.
 
         :param str extension: The extension to load. Can be an absolute path pointing to an extension directory, or the name of an OpenFisca extension installed as a pip package.
 
@@ -459,9 +546,7 @@ class TaxBenefitSystem:
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
-                    "Error loading extension: `{}` is neither a directory, nor a package.".format(
-                        extension
-                    ),
+                    f"Error loading extension: `{extension}` is neither a directory, nor a package.",
                     "Are you sure it is installed in your environment? If so, look at the stack trace above to determine the origin of this error.",
                     "See more at <https://github.com/openfisca/openfisca-extension-template#installing>.",
                 ]
@@ -474,7 +559,7 @@ class TaxBenefitSystem:
             extension_parameters = ParameterNode(directory_path=param_dir)
             self.parameters.merge(extension_parameters)
 
-    def apply_reform(self, reform_path: str) -> "TaxBenefitSystem":
+    def apply_reform(self, reform_path: str) -> TaxBenefitSystem:
         """Generates a new tax and benefit system applying a reform to the tax and benefit system.
 
         The current tax and benefit system is **not** mutated.
@@ -486,7 +571,6 @@ class TaxBenefitSystem:
             TaxBenefitSystem: A reformed tax and benefit system.
 
         Example:
-
             >>> self.apply_reform('openfisca_france.reforms.inversion_revenus')
 
         """
@@ -496,9 +580,7 @@ class TaxBenefitSystem:
             reform_package, reform_name = reform_path.rsplit(".", 1)
         except ValueError:
             raise ValueError(
-                "`{}` does not seem to be a path pointing to a reform. A path looks like `some_country_package.reforms.some_reform.`".format(
-                    reform_path
-                )
+                f"`{reform_path}` does not seem to be a path pointing to a reform. A path looks like `some_country_package.reforms.some_reform.`"
             )
         try:
             reform_module = importlib.import_module(reform_package)
@@ -506,19 +588,17 @@ class TaxBenefitSystem:
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
-                    "Could not import `{}`.".format(reform_package),
+                    f"Could not import `{reform_package}`.",
                     "Are you sure of this reform module name? If so, look at the stack trace above to determine the origin of this error.",
                 ]
             )
             raise ValueError(message)
         reform = getattr(reform_module, reform_name, None)
         if reform is None:
-            raise ValueError(
-                "{} has no attribute {}".format(reform_package, reform_name)
-            )
+            raise ValueError(f"{reform_package} has no attribute {reform_name}")
         if not issubclass(reform, Reform):
             raise ValueError(
-                "`{}` does not seem to be a valid Openfisca reform.".format(reform_path)
+                f"`{reform_path}` does not seem to be a valid Openfisca reform."
             )
 
         return reform(self)
@@ -526,8 +606,7 @@ class TaxBenefitSystem:
     def get_variable(
         self, variable_name: str, check_existence: bool = False
     ) -> Variable:
-        """
-        Get a variable from the tax and benefit system.
+        """Get a variable from the tax and benefit system.
 
         :param variable_name: Name of the requested variable.
         :param check_existence: If True, raise an error if the requested variable does not exist.
@@ -539,8 +618,7 @@ class TaxBenefitSystem:
         return found
 
     def neutralize_variable(self, variable_name: str) -> None:
-        """
-        Neutralizes an OpenFisca variable existing in the tax and benefit system.
+        """Neutralizes an OpenFisca variable existing in the tax and benefit system.
 
         A neutralized variable always returns its default value when computed.
 
@@ -551,27 +629,24 @@ class TaxBenefitSystem:
         )
         self.data_modified = True
 
-    def annualize_variable(
-        self, variable_name: str, period: typing.Optional[Period] = None
-    ):
+    def annualize_variable(self, variable_name: str, period: Period | None = None):
         self.variables[variable_name] = variables.get_annualized_variable(
             self.get_variable(variable_name, period)
         )
 
+    @_timed_step(counted_tree=_system_tree)
     def load_parameters(
         self,
         path_to_yaml_dir: str,
     ) -> None:
-        """
-        Loads the legislation parameter for a directory containing YAML parameters files.
+        """Loads the legislation parameter for a directory containing YAML parameters files.
 
         :param path_to_yaml_dir: Absolute path towards the YAML parameter directory.
 
         Example:
-
         >>> self.load_parameters('/path/to/yaml/parameters/dir')
-        """
 
+        """
         parameters = ParameterNode(
             "",
             directory_path=path_to_yaml_dir,
@@ -591,8 +666,7 @@ class TaxBenefitSystem:
         return baseline._get_baseline_parameters_at_instant(instant)
 
     def get_parameters_at_instant(self, instant: Instant) -> ParameterNodeAtInstant:
-        """
-        Get the parameters of the legislation at a given instant
+        """Get the parameters of the legislation at a given instant
 
         :param instant: :obj:`str` of the format 'YYYY-MM-DD' or :class:`.Instant` instance.
         :returns: The parameters of the legislation at a given instant.
@@ -604,26 +678,27 @@ class TaxBenefitSystem:
             instant = periods.instant(instant)
         else:
             assert isinstance(instant, Instant), (
-                "Expected an Instant (e.g. Instant((2017, 1, 1)) ). Got: {}.".format(
-                    instant
-                )
+                f"Expected an Instant (e.g. Instant((2017, 1, 1)) ). Got: {instant}."
             )
 
         parameters_at_instant = self._parameters_at_instant_cache.get(instant)
+        if _calculation_counts.open_blocks:
+            _calculation_counts.count_parameter_cache(
+                _calculation_counts.SYSTEM_PARAMETERS_AT_DATE,
+                parameters_at_instant is not None,
+            )
         if parameters_at_instant is None and self.parameters is not None:
             parameters_at_instant = self.parameters.get_at_instant(str(instant))
             self._parameters_at_instant_cache[instant] = parameters_at_instant
         return parameters_at_instant
 
     def get_package_metadata(self) -> dict:
-        """
-        Gets metatada relative to the country package the tax and benefit system is built from.
+        """Gets metatada relative to the country package the tax and benefit system is built from.
 
         :returns: Country package metadata
         :rtype: dict
 
         Example:
-
         >>> tax_benefit_system.get_package_metadata()
         >>> {
         >>>    'location': '/path/to/dir/containing/package',
@@ -631,6 +706,7 @@ class TaxBenefitSystem:
         >>>    'repository_url': 'https://github.com/openfisca/openfisca-france',
         >>>    'version': '17.2.0'
         >>>    }
+
         """
         # Handle reforms
         if self.baseline:
@@ -674,8 +750,7 @@ class TaxBenefitSystem:
             return fallback_metadata
 
     def get_variables(self, entity: Entity = None) -> dict:
-        """
-        Gets all variables contained in a tax and benefit system.
+        """Gets all variables contained in a tax and benefit system.
 
         :param Entity entity: If set, returns only the variable defined for the given entity.
 
@@ -685,15 +760,15 @@ class TaxBenefitSystem:
         """
         if not entity:
             return self.variables
-        else:
-            return {
-                variable_name: variable
-                for variable_name, variable in self.variables.items()
-                # TODO - because entities are copied (see constructor) they can't be compared
-                if variable.entity.key == entity.key
-            }
+        return {
+            variable_name: variable
+            for variable_name, variable in self.variables.items()
+            # TODO - because entities are copied (see constructor) they can't be compared
+            if variable.entity.key == entity.key
+        }
 
-    def clone(self) -> "TaxBenefitSystem":
+    @_timed_step()
+    def clone(self) -> TaxBenefitSystem:
         new = commons.empty_clone(self)
         new_dict = new.__dict__
 
@@ -744,6 +819,7 @@ class TaxBenefitSystem:
 
         run_tests(self, paths, options=dict(verbose=verbose))
 
+    @_timed_step(counted_tree=_system_tree)
     def modify_parameters(
         self, modifier_function: Callable[[ParameterNode], ParameterNode]
     ) -> None:
@@ -753,6 +829,7 @@ class TaxBenefitSystem:
 
         Args:
             modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
+
         """
         if isinstance(modifier_function, dict):
             for parameter in modifier_function:
@@ -763,24 +840,31 @@ class TaxBenefitSystem:
                         period=periods.period(time_period),
                     )
         else:
-            reform_parameters = modifier_function(self.parameters)
+            parameters = self.parameters
+            try:
+                reform_parameters = modifier_function(parameters)
+            finally:
+                # The modifier may have changed the tree in place without
+                # ``update`` (assigning ``values_list``, say), so count a
+                # change where ``mark_as_modified`` would (see
+                # ``ParameterNode._change_count``).
+                for counting_node in change_counting_nodes(parameters):
+                    counting_node._change_count = (
+                        getattr(counting_node, "_change_count", 0) + 1
+                    )
             if not isinstance(reform_parameters, ParameterNode):
                 return ValueError(
-                    "modifier_function {} in module {} must return a ParameterNode".format(
-                        modifier_function.__name__,
-                        modifier_function.__module__,
-                    )
+                    f"modifier_function {modifier_function.__name__} in module {modifier_function.__module__} must return a ParameterNode"
                 )
             self.parameters = reform_parameters
         self._parameters_at_instant_cache = {}
         return self
 
+    @_timed_step()
     def add_modelled_policy_metadata(self):
-        """
-        Adds metadata to variables that are modelled by PolicyEngine.
-        """
+        """Adds metadata to variables that are modelled by PolicyEngine."""
         if self.modelled_policies is None:
             return
-        with open(self.modelled_policies, "r") as f:
+        with open(self.modelled_policies) as f:
             modelled_policies = yaml.load(f, Loader=yaml.FullLoader)
         self.modelled_policies = modelled_policies

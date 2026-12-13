@@ -14,7 +14,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
       - name: Check formatting
-        run: uvx ruff format --check .
+        run: uvx ruff@0.16.10 format --check .
   versioning:
     name: Update versioning
     if: |
@@ -57,9 +57,9 @@ jobs:
           fetch: false
   Test:
     runs-on: ubuntu-latest
-    # Slowest observed 2026-10-06..08: 4 minutes. Docs waits on this job
-    # (Publish does not). Fail a hang instead of holding a shared runner for
-    # the 6-hour default.
+    # Slowest observed 2026-10-06..08: 4 minutes. Publish waits on this job,
+    # and Docs waits on both. Fail a hang instead of holding a shared runner
+    # for the 6-hour default.
     timeout-minutes: 45
     if: |
       (github.repository == 'PolicyEngine/policyengine-core')
@@ -112,11 +112,17 @@ jobs:
           folder: docs/_build/html
   Publish:
     runs-on: ubuntu-latest
+    # Upload a release to PyPI only after its tests pass.
+    needs: Test
     if: |
       (github.repository == 'PolicyEngine/policyengine-core')
       && (github.event.head_commit.message == 'Update PolicyEngine Core')
+    # PyPI trusted publishing: PyPI accepts uploads only from this workflow in
+    # the pypi environment, which is limited to master. No stored PyPI token.
+    environment: pypi
     permissions:
       contents: write
+      id-token: write
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
@@ -135,8 +141,6 @@ jobs:
       - name: Publish a Python distribution to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          user: __token__
-          password: ${{ secrets.PYPI }}
           skip-existing: true
       - name: Publish a git tag
         run: bash .github/publish-git-tag.sh

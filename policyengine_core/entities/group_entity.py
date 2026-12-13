@@ -32,8 +32,8 @@ class GroupEntity(Entity):
         plural: str,
         label: str,
         doc: str,
-        roles: List[str],
-        containing_entities: List[str] = (),
+        roles: list[str],
+        containing_entities: list[str] = (),
     ):
         super().__init__(key, plural, label, doc)
         self.roles_description = roles

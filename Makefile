@@ -15,12 +15,24 @@ install:
 test-country-template:
 	policyengine-core test policyengine_core/country_template/tests -c policyengine_core.country_template
 
-mypy:
-	mypy --config-file mypy.ini policyengine_core tests
+pyright:
+	python -m scripts.rules pyright --sync
 
 test: test-country-template
 	coverage run -a --branch -m pytest tests --disable-pytest-warnings --reruns 2 --reruns-delay 5
 	coverage xml -i
+
+# Compare the country template's calculated values between a base version of
+# core (BASE, by default where this branch left origin/master) and this working
+# tree. Lists every value that differs; OUTPUT_DIR keeps both value files.
+compare-template-values:
+	python scripts/template_values.py run $(if $(BASE),--base "$(BASE)") $(if $(OUTPUT_DIR),--output-dir "$(OUTPUT_DIR)")
+
+# Measure a country package's import, system build, reformed simulation, one
+# household and a population sample in two Python environments side by side.
+# ARGS holds the script's arguments; see docs/usage/benchmark_country_packages.md.
+benchmark-country-packages:
+	python scripts/benchmark_country_packages.py run $(ARGS)
 
 build:
 	python -m build

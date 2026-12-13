@@ -11,10 +11,10 @@ detector is unit-tested in ``test_formula_randomness``).
 """
 
 import random
-from numpy.random import random as _bare_random_import
 
 import numpy as np
 import pytest
+from numpy.random import random as _bare_random_import
 
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities

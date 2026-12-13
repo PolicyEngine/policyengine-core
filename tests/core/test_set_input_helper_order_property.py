@@ -17,11 +17,11 @@ Outside the properties, because they are other order dependences:
 - ``calculate_add`` and ``calculate_divide`` called directly, whose results
   are cached where a plain read does not return them (#571): the requests
   are plain ``calculate`` calls.
-- An input set for one of the variable's own periods (one month, or one
-  year) after a sum or a twelfth of the variable was calculated: the helpers
-  are not involved and that sum stays cached (policyengine-core#579). The
-  periods of another size are compared only for variables given no such
-  input after the calculations.
+
+An input set for one of the variable's own periods (one month, or one year)
+after a sum or a twelfth of the variable was calculated involves no helper,
+but follows the same rule (policyengine-core#579), so the periods of another
+size are compared for every variable.
 """
 
 from __future__ import annotations
@@ -158,14 +158,8 @@ def test_inputs_do_not_depend_on_what_was_calculated_before(
     assert outcomes == fresh_outcomes == expected
     assert input_record(calculated) == input_record(fresh)
 
-    # A sum or a twelfth calculated before an input for one of the
-    # variable's own periods stays cached (policyengine-core#579).
-    given_own_period_input = {
-        name for name, period, _ in later_inputs if period in OWN_PERIODS[name]
-    }
-    other_periods_of = [name for name in NAMES if name not in given_own_period_input]
-    values = read_all(calculated, other_periods_of=other_periods_of, on_disk=on_disk)
-    fresh_values = read_all(fresh, other_periods_of=other_periods_of, on_disk=on_disk)
+    values = read_all(calculated, on_disk=on_disk)
+    fresh_values = read_all(fresh, on_disk=on_disk)
     assert values.keys() == fresh_values.keys()
     for key in values:
         assert same_arrays(values[key], fresh_values[key]), (
@@ -197,7 +191,8 @@ def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name
     """Conservation: a divided input is accepted while a sub-period is left
     without an input, the variable's inputs over the period then add up to
     it, and a plain read of the period returns that sum, whatever was
-    calculated before."""
+    calculated before.
+    """
     period = data.draw(st.sampled_from(HELPER_PERIODS[name]))
     values = data.draw(_values(name))
     simulation = build_simulation(SYSTEM)
@@ -239,7 +234,8 @@ def test_a_helper_leaves_the_inputs_it_finds_unchanged(
 ):
     """An input already set for one of the variable's own periods is never
     changed by an input set over a longer period, and every sub-period of
-    that longer period holds an input afterwards."""
+    that longer period holds an input afterwards.
+    """
     simulation = build_simulation(SYSTEM)
     for name, period, values in first_inputs:
         assert apply_input(simulation, name, period, values) is None

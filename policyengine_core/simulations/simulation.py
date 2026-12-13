@@ -3162,16 +3162,22 @@ class Simulation:
 
         sub_periods = list(period.get_subperiods(variable.definition_period))
 
-        def total():
-            result = 0
+        def total() -> ArrayLike:
+            terms: list[np.ndarray] = []
+            widen = variable.dtype == np.float32
             uncached = False
             for sub_period in sub_periods:
-                result = result + self.calculate(variable_name, sub_period)
+                term = self.calculate(variable_name, sub_period)
+                widen &= type(term) is np.ndarray and term.dtype == np.float32
+                terms.append(np.asanyarray(term))
                 # Preserve each returned term's status: a later term can
                 # recalculate an earlier period without changing this sum.
                 uncached |= self._fallback_is_uncached(variable_name, sub_period)
             self._set_fallback_cache_status(variable_name, period, uncached=uncached)
-            return result
+            # A float64 starting value promotes the sum from the first addition.
+            if terms and widen:
+                return sum(terms, np.float64(0)).astype(variable.dtype)
+            return sum(terms)
 
         # As in ``calculate``: only an outermost sum runs again, and while it
         # sums it is in flight, so its terms do not run again on their own

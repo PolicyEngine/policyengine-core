@@ -522,7 +522,6 @@ policyengine_core/simulations/simulation.py: ANN202
 policyengine_core/simulations/simulation.py: ANN202
 policyengine_core/simulations/simulation.py: ANN202
 policyengine_core/simulations/simulation.py: ANN202
-policyengine_core/simulations/simulation.py: ANN202
 policyengine_core/simulations/simulation.py: ANN204
 policyengine_core/simulations/simulation.py: ANN204
 policyengine_core/simulations/simulation.py: ANN204

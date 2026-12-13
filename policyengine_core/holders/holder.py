@@ -25,6 +25,17 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+def _check_input_length(holder: "Holder", value: numpy.ndarray) -> None:
+    population = holder.population
+    if len(value) != population.count:
+        message = (
+            f'Unable to set value "{value}" for variable "{holder.variable.name}", '
+            f"as its length is {len(value)} while there are {population.count} "
+            f"{population.entity.plural} in the simulation."
+        )
+        raise ValueError(message)
+
+
 class Holder:
     """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
 
@@ -709,7 +720,10 @@ class Holder:
             array = tools.eval_expression(array)
         self._raise_if_input_contains_nan(numpy.asarray(array))
         simulation = getattr(self, "simulation", None)
-        if simulation is not None:
+
+        def invalidate() -> None:
+            if simulation is None:
+                return
             # On a branch, drop what may have been calculated from the value
             # this input replaces (see ``Simulation.set_input``), unless it
             # replaces the same input. Either way the branch stops reading
@@ -728,16 +742,27 @@ class Holder:
             # A calculation running meanwhile looks for inputs set for its own
             # period (``Simulation._cache_result``).
             simulation._inputs_set += 1
+
+        if simulation is not None:
             if not hasattr(simulation, "_user_input_keys"):
                 simulation._user_input_keys = set()
             if not hasattr(simulation, "_user_input_contexts"):
                 simulation._user_input_contexts = []
             simulation._user_input_contexts.append(branch_name)
         try:
+            from policyengine_core.holders.helpers import (
+                PERIOD_HANDLERS,
+                _drop_calculated_over_own_period,
+            )
+
             if (
                 self.variable.set_input
                 and period.unit != self.variable.definition_period
             ):
+                handler = self.variable.set_input
+                if handler in PERIOD_HANDLERS:
+                    return handler(self, period, array, before_store=invalidate)
+                invalidate()
                 started = getattr(simulation, "_calculations_started", 0)
                 try:
                     return self.variable.set_input(self, period, array)
@@ -752,13 +777,12 @@ class Holder:
                         simulation._drop_values_that_may_depend_on(
                             self.variable.name, period
                         )
-            self._set(period, array, branch_name, validate_nan=True)
+            # Refuse a bad value before anything changes. Countries replace
+            # ``_set``, so it takes the same arguments as ever.
+            value = self._to_array(array, validate_nan=True)
+            invalidate()
+            self._set(period, value, branch_name, validate_nan=True)
             if self.variable.definition_period != periods.ETERNITY:
-                # Imported here because the helpers module imports this one.
-                from policyengine_core.holders.helpers import (
-                    _drop_calculated_over_own_period,
-                )
-
                 _drop_calculated_over_own_period(self, period, branch_name)
         finally:
             if simulation is not None:
@@ -779,16 +803,15 @@ class Holder:
                 f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
             )
 
-    def _to_array(self, value: Any, validate_nan: bool = False) -> ArrayLike:
+    def _to_array(
+        self, value: Any, validate_nan: bool = False, *, divide: bool = False
+    ) -> numpy.ndarray:
         if not isinstance(value, numpy.ndarray):
             value = numpy.asarray(value)
         if value.ndim == 0:
             # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
             value = value.reshape(1)
-        if len(value) != self.population.count:
-            raise ValueError(
-                f'Unable to set value "{value}" for variable "{self.variable.name}", as its length is {len(value)} while there are {self.population.count} {self.population.entity.plural} in the simulation.'
-            )
+        _check_input_length(self, value)
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         if self.variable.value_type == Enum:
@@ -796,9 +819,11 @@ class Holder:
             value = self.variable.possible_values.encode(value)
             if value.shape != original_value.shape:
                 value = self.variable.possible_values.encode(original_value.astype("O"))
-        if value.dtype != self.variable.dtype:
+        wide = divide and self.variable.value_type in (int, float)
+        dtype = numpy.float64 if wide else self.variable.dtype
+        if value.dtype != dtype:
             try:
-                value = value.astype(self.variable.dtype)
+                value = value.astype(dtype)
             except ValueError:
                 raise ValueError(
                     f'Unable to set value "{value}" for variable "{self.variable.name}", as the variable dtype "{self.variable.dtype}" does not match the value dtype "{value.dtype}".'
@@ -839,6 +864,8 @@ class Holder:
         previous = None if recorder is None else self._stored_value(period, branch_name)
         should_store_on_disk = (
             self._on_disk_storable
+            # numpy.save cannot serialize the mask.
+            and not isinstance(value, numpy.ma.MaskedArray)
             and self._memory_storage.get(period, branch_name) is None
             and psutil.virtual_memory().percent  # If there is already a value in memory, replace it and don't put a new value in the disk storage
             >= self.simulation.memory_config.max_memory_occupation_pc

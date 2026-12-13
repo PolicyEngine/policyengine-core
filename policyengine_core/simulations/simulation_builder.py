@@ -3,7 +3,6 @@ import operator
 import typing
 from typing import TYPE_CHECKING, Any, List
 
-import dpath.util
 import numpy as np
 from numpy.typing import ArrayLike
 
@@ -15,6 +14,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import set_input_divide_by_period as divide
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -30,6 +30,22 @@ if TYPE_CHECKING:
     )
 
 from policyengine_core.variables import Variable
+
+
+def _input_period(value: str | int | Period) -> Period:
+    period = periods.period(value)
+    if period is None:
+        message = f"Invalid input period {value}."
+        raise ValueError(message)
+    return period
+
+
+def _input_key(value: str | int | Period) -> str:
+    """Normalize twelve whole months to a year without losing a partial start."""
+    period = _input_period(value)
+    if period.unit in (periods.MONTH, periods.YEAR) and period.start.day != 1:
+        return str(value)
+    return str(period)
 
 
 def group_positions(
@@ -142,7 +158,7 @@ class SimulationBuilder:
         )
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
-        self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
+        self.input_buffer: dict[str, dict[str, np.ndarray]] = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
         self.entity_counts: dict[Entity.plural, int] = {}
@@ -296,11 +312,13 @@ class SimulationBuilder:
             self.raise_period_mismatch(simulation.persons.entity, persons_json, e)
 
         for entity_class in tax_benefit_system.group_entities:
+            population = simulation.populations[entity_class.key]
             try:
-                population = simulation.populations[entity_class.key]
                 self.finalize_variables_init(population)
             except PeriodMismatchError as e:
-                self.raise_period_mismatch(population.entity, instances_json, e)
+                self.raise_period_mismatch(
+                    entity_class, input_dict.get(entity_class.plural, {}), e
+                )
 
         return simulation
 
@@ -665,7 +683,7 @@ class SimulationBuilder:
 
             for period_str, value in variable_values.items():
                 try:
-                    periods.period(period_str)
+                    _input_period(period_str)
                 except ValueError as e:
                     raise SituationParsingError(path_in_json, e.args[0])
                 variable = entity.get_variable(variable_name)
@@ -678,6 +696,22 @@ class SimulationBuilder:
                     value,
                 )
 
+    def _input_array(
+        self, variable: Variable, period_str: str | int | Period, size: int
+    ) -> tuple[str, np.ndarray]:
+        key = _input_key(period_str)
+        array = self.get_input(variable.name, key)
+        if array is None:
+            period = _input_period(key)
+            array = variable.default_array(size)
+            if (
+                variable.set_input is divide
+                and variable.value_type in (int, float)
+                and period.unit != variable.definition_period
+            ):
+                array = array.astype(np.float64)
+        return key, array
+
     def add_variable_value(
         self, entity, variable, instance_index, instance_id, period_str, value
     ):
@@ -686,20 +720,21 @@ class SimulationBuilder:
         if value is None:
             return
 
-        array = self.get_input(variable.name, str(period_str))
+        key, array = self._input_array(
+            variable, period_str, self.get_count(entity.plural)
+        )
 
-        if array is None:
-            array_size = self.get_count(entity.plural)
-            array = variable.default_array(array_size)
-
+        # Only a total that will be divided is wide. A variable may override
+        # check_set_value without a dtype, so pass one only when it is needed.
+        wide = {"dtype": array.dtype} if array.dtype == np.float64 else {}
         try:
-            value = variable.check_set_value(value)
+            value = variable.check_set_value(value, **wide)
         except ValueError as error:
             raise SituationParsingError(path_in_json, *error.args)
 
         array[instance_index] = value
 
-        self.input_buffer[variable.name][str(periods.period(period_str))] = array
+        self.input_buffer[variable.name][key] = array
 
     def place_people_in_no_group(
         self,
@@ -771,14 +806,9 @@ class SimulationBuilder:
             except ValueError:  # Wrong entity, we can just ignore that
                 continue
             buffer = self.input_buffer[variable_name]
-            unsorted_periods = [
-                periods.period(period_str)
-                for period_str in self.input_buffer[variable_name].keys()
-            ]
-            # We need to handle small periods first for set_input to work
-            sorted_periods = sorted(unsorted_periods, key=periods.key_period_size)
-            for period_value in sorted_periods:
-                values = buffer[str(period_value)]
+            keys = {_input_period(key): key for key in buffer}
+            for period_value in sorted(keys, key=periods.key_period_size):
+                values = buffer[keys[period_value]]
                 # Hack to replicate the values in the persons entity
                 # when we have an axis along a group entity but not persons
                 array = np.tile(values, population.count // len(values))
@@ -786,28 +816,30 @@ class SimulationBuilder:
                 # TODO - this duplicates the check in Simulation.set_input, but
                 # fixing that requires improving Simulation's handling of entities
                 if (variable.end is None) or (period_value.start.date <= variable.end):
-                    holder.set_input(period_value, array)
+                    try:
+                        holder.set_input(period_value, array)
+                    except PeriodMismatchError as error:
+                        error.period = keys[period_value]
+                        raise
 
-    def raise_period_mismatch(self, entity, json, e):
-        # This error happens when we try to set a variable value for a period that doesn't match its definition period
-        # It is only raised when we consume the buffer. We thus don't know which exact key caused the error.
-        # We do a basic research to find the culprit path
-        culprit_path = next(
-            dpath.util.search(
-                json,
-                f"*/{e.variable_name}/{e.period!s}",
-                yielded=True,
-            ),
-            None,
-        )
-        if culprit_path:
-            path = [entity.plural] + culprit_path[0].split("/")
-        else:
-            path = [
-                entity.plural
-            ]  # Fallback: if we can't find the culprit, just set the error at the entities level
-
-        raise SituationParsingError(path, e.message)
+    def raise_period_mismatch(
+        self, entity: Entity, json: dict, e: PeriodMismatchError
+    ) -> typing.NoReturn:
+        """Find the original spelling in the row that failed validation."""
+        index = e.input_index
+        if index is not None:
+            index %= self.entity_counts[entity.plural]  # Axes repeat the same rows.
+        for row, (instance_id, inputs) in enumerate(json.items()):
+            if index is not None and row != index:
+                continue
+            values = inputs.get(e.variable_name, {})
+            if not isinstance(values, dict):
+                values = {self.default_period: values}
+            for key, value in reversed(values.items()):
+                if value is not None and _input_key(key) == e.period:
+                    path = [entity.plural, instance_id, e.variable_name, key]
+                    raise SituationParsingError(path, e.message) from e
+        raise SituationParsingError([entity.plural], e.message) from e
 
     # Returns the total number of instances of this entity, including when there is replication along axes
     def get_count(self, entity_name):
@@ -905,10 +937,10 @@ class SimulationBuilder:
                 axis_name = axis["name"]
                 variable = first_entity.get_variable(axis_name)
                 axis_entity_step_size = self.entity_counts[variable.entity.plural]
-                array = self.get_input(axis_name, str(axis_period))
-                if array is None:
-                    array = variable.default_array(axis_count * axis_entity_step_size)
-                elif array.size == axis_entity_step_size:
+                key, array = self._input_array(
+                    variable, axis_period, axis_count * axis_entity_step_size
+                )
+                if array.size == axis_entity_step_size:
                     array = np.tile(array, axis_count)
                 array[axis_index::axis_entity_step_size] = np.linspace(
                     axis["min"],
@@ -916,7 +948,7 @@ class SimulationBuilder:
                     num=axis_count,
                 )
                 # Set input
-                self.input_buffer[axis_name][str(axis_period)] = array
+                self.input_buffer[axis_name][key] = array
         else:
             first_axes_count: list[int] = (
                 parallel_axes[0]["count"] for parallel_axes in self.axes
@@ -937,12 +969,10 @@ class SimulationBuilder:
                     axis_name = axis["name"]
                     variable = first_entity.get_variable(axis_name)
                     axis_entity_step_size = self.entity_counts[variable.entity.plural]
-                    array = self.get_input(axis_name, str(axis_period))
-                    if array is None:
-                        array = variable.default_array(
-                            cell_count * axis_entity_step_size
-                        )
-                    elif array.size == axis_entity_step_size:
+                    key, array = self._input_array(
+                        variable, axis_period, cell_count * axis_entity_step_size
+                    )
+                    if array.size == axis_entity_step_size:
                         array = np.tile(array, cell_count)
                     if axis_count == 1:
                         # Single-point axes: just return the min value for
@@ -955,7 +985,7 @@ class SimulationBuilder:
                         ] + mesh.reshape(cell_count) * (axis["max"] - axis["min"]) / (
                             axis_count - 1
                         )
-                    self.input_buffer[axis_name][str(axis_period)] = array
+                    self.input_buffer[axis_name][key] = array
 
         self.has_axes = True
 

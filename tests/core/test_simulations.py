@@ -14,7 +14,7 @@ from policyengine_core.data import Dataset
 from policyengine_core.entities import build_entity
 from policyengine_core.enums import EnumArray
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import MONTH, period
+from policyengine_core.periods import MONTH, YEAR, period
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
@@ -90,6 +90,38 @@ def test_map_text_to_households(mapping_simulation: CountryTemplateSimulation) -
     sim.set_input(name, eternity, np.array(["parent", "child", "parent"], dtype=object))
     mapped = sim.calculate(name, eternity, map_to="household")
     np.testing.assert_array_equal(mapped, ["parent", "child"])
+
+
+def test_mapping_numeric_role_indices_reports_conflict(tmp_path: Path) -> None:
+    path = tmp_path / "roles.csv"
+    path.write_text(
+        "person_id,person_household_id,person_household_role__2024\n"
+        "1,10,0\n2,10,2\n3,10,2\n",
+        encoding="utf-8",
+    )
+    sim = CountryTemplateSimulation(dataset=str(path))
+    eternity = period("ETERNITY")
+    assert eternity is not None
+    with pytest.raises(ValueError, match="person_household_role"):
+        sim.calculate("person_household_role", eternity, map_to="household")
+
+
+def test_map_shared_numeric_zip_code_between_groups(
+    mapping_simulation: CountryTemplateSimulation,
+) -> None:
+    class ZipCode(Variable):
+        value_type = str
+        entity = Household
+        label = "ZIP code"
+        definition_period = YEAR
+
+    sim = mapping_simulation
+    sim.tax_benefit_system.add_variable(ZipCode)
+    year = period("2022")
+    assert year is not None
+    sim.set_input("ZipCode", year, np.array([50309, 50309]))
+    mapped = sim.calculate("ZipCode", year, map_to="family")
+    np.testing.assert_array_equal(mapped, [50309, 50309])
 
 
 @pytest.mark.parametrize(

@@ -2488,11 +2488,15 @@ class Simulation:
                 else result
             )
             if map_to is not None:
-                source_entity = self.tax_benefit_system.get_variable(
-                    variable_name
-                ).entity.key
-                result = self.map_result(
-                    result, source_entity, map_to, variable_name=variable_name
+                variable = self.tax_benefit_system.get_variable(variable_name)
+                # A text column can hold integer codes after CSV type inference.
+                mapper = (
+                    self._map_categorical
+                    if variable.value_type is str
+                    else self.map_result
+                )
+                result = mapper(
+                    result, variable.entity.key, map_to, variable_name=variable_name
                 )
             if isinstance(result, EnumArray) and decode_enums:
                 return result.decode_to_str()
@@ -2515,6 +2519,28 @@ class Simulation:
                     # Last, so an error here skips none of the cleanup above.
                     if counted is not None:
                         counts._end_calculation(counted, variable_name, period)
+
+    def _map_categorical(
+        self,
+        values: ArrayLike,
+        source_entity: str,
+        target_entity: str,
+        variable_name: str,
+    ) -> ArrayLike:
+        if source_entity == target_entity:
+            return values
+        entity_pop = self.populations[source_entity]
+        target_pop = self.populations[target_entity]
+        if not entity_pop.entity.is_person:
+            values = entity_pop.project(values)
+        if target_pop.entity.is_person:
+            return values
+        default = 0 if isinstance(values, EnumArray) else ""
+        shared = target_pop.value_nth_person(0, values, default=default)
+        if not np.array_equal(target_pop.project(shared), values):
+            message = f"Members of a {target_entity} disagree on {variable_name}."
+            raise ValueError(message)
+        return shared
 
     def map_result(
         self,
@@ -2543,22 +2569,17 @@ class Simulation:
             np.array: The mapped values.
 
         """
-        entity_pop = self.populations[source_entity]
-        target_pop = self.populations[target_entity]
         if (
             how is None
             and source_entity != target_entity
             and target_entity in self.tax_benefit_system.group_entity_keys
             and _is_categorical(values)
         ):
-            if not entity_pop.entity.is_person:
-                values = entity_pop.project(values)
-            default = 0 if isinstance(values, EnumArray) else ""
-            shared = target_pop.value_nth_person(0, values, default=default)
-            if not np.array_equal(target_pop.project(shared), values):
-                message = f"Members of a {target_entity} disagree on {variable_name}."
-                raise ValueError(message)
-            return shared
+            return self._map_categorical(
+                values, source_entity, target_entity, variable_name
+            )
+        entity_pop = self.populations[source_entity]
+        target_pop = self.populations[target_entity]
         if (
             source_entity == "person"
             and target_entity in self.tax_benefit_system.group_entity_keys

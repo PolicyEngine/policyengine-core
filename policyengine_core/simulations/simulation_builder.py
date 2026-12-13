@@ -509,7 +509,7 @@ class SimulationBuilder:
         self.roles[entity.plural] = self._default_roles(entity, persons_count)
 
     @staticmethod
-    def _default_roles(entity: Entity, count: int) -> np.ndarray:
+    def _default_roles(entity: Entity, count: int) -> list:
         """Return roles for ``count`` people whose roles in a group nobody gave.
 
         Each role is filled in turn, as a household can have only one first parent.
@@ -519,7 +519,7 @@ class SimulationBuilder:
             role for role in entity.flattened_roles for _ in range(role.max or count)
         ]
         roles.extend([entity.flattened_roles[0]] * count)
-        return np.array(roles[:count], dtype=object)
+        return roles[:count]
 
     def add_group_entity(
         self,
@@ -839,7 +839,7 @@ class SimulationBuilder:
         self.axes.append([axis])
 
     @staticmethod
-    def _ids_in_cells(ids: list[str], cell_count: int) -> list[str]:
+    def _ids_in_cells(ids: list, cell_count: int) -> list:
         """Repeat ``ids`` in each cell of the axes, with the cell's number added."""
         for separator in ("", "_"):
             in_cells = [

@@ -820,7 +820,7 @@ def test_one_person_at_most_is_the_first_parent(
     if households is not None:
         situation["households"] = households
     simulation = SimulationBuilder().build_from_dict(tax_benefit_system, situation)
-    household = simulation.household
+    household = simulation.populations["household"]
     salaries = np.array([100, 200, 300])
     assert household.first_parent.transform(salaries).tolist() == [100]
     assert household.second_parent.transform(salaries).tolist() == [200]

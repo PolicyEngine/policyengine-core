@@ -589,7 +589,7 @@ class SimulationBuilder:
             # Each person in no group gets one of their own, in the order listed.
             added_ids = [
                 person_id
-                for person_id in persons_ids
+                for person_id in np.asarray(persons_ids).tolist()
                 if person_id in persons_to_allocate
             ]
             for entity_index, person_id in enumerate(added_ids, start=len(entity_ids)):
@@ -700,8 +700,8 @@ class SimulationBuilder:
 
         self.input_buffer[variable.name][str(periods.period(period_str))] = array
 
-    def extend_inputs_with_defaults(self, entity, count):
-        """Give every instance of ``entity`` past those with inputs the default value."""
+    def extend_inputs_with_defaults(self, entity: Entity, count: int) -> None:
+        """Fill each input of ``entity`` up to ``count`` values with its default."""
         for variable_name, values_by_period in self.input_buffer.items():
             variable = entity.get_variable(variable_name)
             if variable.entity.key != entity.key:

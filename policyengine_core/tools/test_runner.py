@@ -5,10 +5,11 @@ import sys
 import textwrap
 import traceback
 from contextlib import contextmanager
-from typing import Dict, List
+from typing import TYPE_CHECKING, Dict, List, cast
 
 import pytest
 
+from policyengine_core.entities import Entity
 from policyengine_core.enums import EnumArray
 from policyengine_core.errors import (
     SituationParsingError,
@@ -23,6 +24,11 @@ from policyengine_core.tools import (
     assert_enum_equals,
     eval_expression,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from policyengine_core.parameters import ParameterNode
 
 log = logging.getLogger(__name__)
 
@@ -48,11 +54,9 @@ TEST_KEYWORDS = {
     "absolute_error_margin",
     "description",
     "extensions",
-    "ignore_variables",
     "input",
     "keywords",
     "name",
-    "only_variables",
     "output",
     "period",
     "reforms",
@@ -69,6 +73,19 @@ yaml, Loader = import_yaml()
 import weakref
 
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+def _inline_parameter_modifiers(
+    overrides: list[tuple[str, object]],
+) -> "list[Callable[[ParameterNode | None], ParameterNode]]":
+    """Build modifiers for undated YAML overrides that apply at every period."""
+    # set_parameter returns a callable when return_modifier is true.
+    make_modifier = cast(
+        "Callable[..., Callable[[ParameterNode | None], ParameterNode]]", set_parameter
+    )
+    return [
+        make_modifier(path, value, return_modifier=True) for path, value in overrides
+    ]
 
 
 def run_tests(tax_benefit_system, paths, options=None):
@@ -169,6 +186,10 @@ class YamlFile(pytest.File):
         )
 
 
+class _VariableOwnershipError(ValueError):
+    """An entity-scoped YAML assertion uses a variable owned by another entity."""
+
+
 class YamlItem(pytest.Item):
     """Terminal nodes of the test collection tree."""
 
@@ -199,22 +220,14 @@ class YamlItem(pytest.Item):
             unsafe_input = {}
         period = self.test.get("period")
         input = {}
-        inline_reforms = []
         parametric_reform_items = []
         for key, value in unsafe_input.items():
             if "." in key:
-                inline_reforms += [
-                    set_parameter(
-                        key,
-                        value,
-                        return_modifier=True,
-                        period="year:2000:40",
-                    )
-                ]
                 parametric_reform_items.append((key, value))
             else:
                 input[key] = value
 
+        inline_reforms = _inline_parameter_modifiers(parametric_reform_items)
         if len(inline_reforms) == 0:
             inline_reform = []
         else:
@@ -314,27 +327,49 @@ class YamlItem(pytest.Item):
         for key, expected_value in output.items():
             if self.tax_benefit_system.get_variable(key):  # If key is a variable
                 self.check_variable(key, expected_value, self.test.get("period"))
-            elif self.simulation.populations.get(key):  # If key is an entity singular
+            elif (population := self.simulation.populations.get(key)) is not None:
                 for variable_name, value in expected_value.items():
-                    self.check_variable(variable_name, value, self.test.get("period"))
+                    self.check_variable(
+                        variable_name,
+                        value,
+                        self.test.get("period"),
+                        scope=(population.entity, f"output.{key}"),
+                    )
             else:
                 population = self.simulation.get_population(plural=key)
                 if population is not None:  # If key is an entity plural
                     for instance_id, instance_values in expected_value.items():
                         for variable_name, value in instance_values.items():
                             entity_index = population.get_index(instance_id)
+                            assertion_path = f"output.{key}.{instance_id}"
                             self.check_variable(
                                 variable_name,
                                 value,
                                 self.test.get("period"),
                                 entity_index,
+                                scope=(population.entity, assertion_path),
                             )
                 else:
                     raise VariableNotFoundError(key, self.tax_benefit_system)
 
-    def check_variable(self, variable_name, expected_value, period, entity_index=None):
+    def check_variable(
+        self,
+        variable_name,
+        expected_value,
+        period,
+        entity_index=None,
+        *,
+        scope: tuple[Entity, str] | None = None,
+    ):
         if self.should_ignore_variable(variable_name):
             return None
+        if scope is not None:
+            entity, assertion_path = scope
+            try:
+                entity.check_variable_defined_for_entity(variable_name)
+            except ValueError as error:
+                message = f"{assertion_path}.{variable_name}: {error}"
+                raise _VariableOwnershipError(message) from error
         if isinstance(expected_value, dict):
             for (
                 requested_period,
@@ -375,7 +410,12 @@ class YamlItem(pytest.Item):
     def repr_failure(self, excinfo):
         if not isinstance(
             excinfo.value,
-            (AssertionError, VariableNotFoundError, SituationParsingError),
+            (
+                AssertionError,
+                VariableNotFoundError,
+                SituationParsingError,
+                _VariableOwnershipError,
+            ),
         ):
             return super().repr_failure(excinfo)
 

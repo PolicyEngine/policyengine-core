@@ -128,3 +128,40 @@ def test_shell_script_with_extension():
     ]
     with open(os.devnull, "wb") as devnull:
         subprocess.check_call(command, stdout=devnull, stderr=devnull)
+
+
+@pytest.mark.parametrize(
+    ("flags", "age", "failure"),
+    [
+        pytest.param([], 40, "salary", id="unfiltered"),
+        pytest.param(["--ignore-variables", "salary"], 40, None, id="ignore-salary"),
+        pytest.param(["--only-variables", "age"], 40, None, id="only-age"),
+        pytest.param(["--ignore-variables", "age"], 40, "salary", id="keep-salary"),
+        pytest.param(["--only-variables", "salary"], 40, "salary", id="only-salary"),
+        pytest.param(
+            ["--ignore-variables", "salary"], 41, "age", id="ignore-salary-check-age"
+        ),
+        pytest.param(["--only-variables", "age"], 41, "age", id="only-age-mismatch"),
+    ],
+)
+def test_cli_variable_filters(tmp_path, flags, age, failure):
+    yaml_path = tmp_path / "filters.yaml"
+    yaml_path.write_text(
+        "period: 2017-01\n"
+        "input: {salary: 12, age: 40}\n"
+        f"output: {{salary: 13, age: {age}}}\n",
+        encoding="utf-8",
+    )
+    command = [
+        "policyengine-core",
+        "test",
+        str(yaml_path),
+        "-c",
+        "policyengine_core.country_template",
+        *flags,
+    ]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    expected_exit = EXIT_TESTSFAILED if failure else EXIT_OK
+    assert result.returncode == expected_exit, result.stdout + result.stderr
+    if failure:
+        assert f"{failure}@2017-01" in result.stdout

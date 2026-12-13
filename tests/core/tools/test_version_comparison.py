@@ -19,6 +19,7 @@ from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.parameters import Parameter, ParameterNode, ParameterScale
 from policyengine_core.scripts.policyengine_command import get_parser
+from policyengine_core.tools import test_runner
 from policyengine_core.tools._version_comparison import (
     command,
     compare,
@@ -546,6 +547,95 @@ def test_test_case_run_records_each_checked_output(tmp_path):
         TAX_ON_3000
     ]
     assert results["tax.yaml#1"]["outputs"]["income_tax|2022-01"]["values"] == [600.0]
+
+
+@pytest.fixture
+def inline_override_yaml(tmp_path, monkeypatch):
+    monkeypatch.setattr(recorder, "_test_case_systems", {})
+    path = tmp_path / "inline_override.yaml"
+    path.write_text(
+        """\
+- name: Inline retirement age at every output period
+  period: 2017-01
+  input:
+    birth: 1980-01-01
+    general.age_of_retirement: 1
+  output:
+    pension:
+      1999-12: 1
+      2000-01: 1
+      2039-12: 1
+      2040-01: 1
+
+- name: Future bracket override
+  period: 2040-01
+  input:
+    salary: 1000
+    taxes.social_security_contribution[0].rate: 0.10
+  output:
+    social_security_contribution: 100
+
+- name: Future unmodified bracket
+  period: 2040-01
+  input:
+    salary: 1000
+  output:
+    social_security_contribution: 20
+""",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_test_case_run_matches_yaml_runner_for_inline_overrides(
+    request, isolated_tax_benefit_system, inline_override_yaml
+):
+    path = inline_override_yaml
+    yaml_file = test_runner.YamlFile.from_parent(
+        request.session,
+        path=path,
+        tax_benefit_system=isolated_tax_benefit_system,
+        options={},
+    )
+    pension, bracket_override, baseline_bracket = yaml_file.collect()
+    for item in (pension, bracket_override, baseline_bracket):
+        item.runtest()
+
+    results = recorder.run_test_cases(
+        importlib.import_module(TEMPLATE),
+        path.parent,
+        [{"file": path.name, "index": index} for index in range(3)],
+    )
+    outputs = results[f"{path.name}#0"]["outputs"]
+    assert {key: record["values"] for key, record in outputs.items()} == {
+        "pension|1999-12": [1.0],
+        "pension|2000-01": [1.0],
+        "pension|2039-12": [1.0],
+        "pension|2040-01": [1.0],
+    }
+    output_key = "social_security_contribution|2040-01"
+    for index, expected in ((1, 100.0), (2, 20.0)):
+        output = results[f"{path.name}#{index}"]["outputs"][output_key]
+        assert output["values"] == pytest.approx([expected])
+
+
+def test_test_case_run_preserves_legacy_inline_override_period(
+    monkeypatch, inline_override_yaml
+):
+    monkeypatch.delattr(test_runner, "_inline_parameter_modifiers", raising=False)
+    path = inline_override_yaml
+    results = recorder.run_test_cases(
+        importlib.import_module(TEMPLATE),
+        path.parent,
+        [{"file": path.name, "index": 0}],
+    )
+    outputs = results[f"{path.name}#0"]["outputs"]
+    assert {key: record["values"] for key, record in outputs.items()} == {
+        "pension|1999-12": [0.0],
+        "pension|2000-01": [1.0],
+        "pension|2039-12": [1.0],
+        "pension|2040-01": [0.0],
+    }
 
 
 # Households files shipped with core

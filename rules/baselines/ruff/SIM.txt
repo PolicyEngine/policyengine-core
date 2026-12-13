@@ -3,7 +3,6 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-policyengine_core/commons/formulas.py: SIM108
 policyengine_core/data/dataset.py: SIM118
 policyengine_core/data/dataset.py: SIM118
 policyengine_core/data/dataset.py: SIM118

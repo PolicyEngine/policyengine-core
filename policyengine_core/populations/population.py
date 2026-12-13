@@ -344,6 +344,9 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         The person with rank 0 has the minimum value of criteria.
         If condition is specified, then the persons who don't respect it are not taken into account and their rank is -1.
 
+        ``criteria`` and ``condition`` must broadcast to a scalar or a
+        one-dimensional array with one value per person.
+
         Example:
         >>> age = person('age', period)  # e.g [32, 34, 2, 8, 1]
         >>> person.get_rank(household, age)
@@ -368,7 +371,13 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         criteria, included = numpy.broadcast_arrays(
             criteria, numpy.asarray(condition, dtype=bool)
         )
-        if len(positions):
+        if criteria.ndim > 1:
+            msg = (
+                "get_rank requires criteria and condition to broadcast to a scalar "
+                f"or a one-dimensional array, got shape {criteria.shape}."
+            )
+            raise ValueError(msg)
+        if criteria.ndim == 1:
             group.members.check_array_compatible_with_entity(criteria)
 
         criteria_by_group = numpy.zeros(

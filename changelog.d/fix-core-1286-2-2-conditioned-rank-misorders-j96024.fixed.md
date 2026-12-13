@@ -1,1 +1,1 @@
-Fix within-group ranks to count only eligible members and preserve the ordering of large integer criteria.
+Fix `get_rank` to rank only eligible group members, preserve large integer order, and reject multidimensional criteria or conditions.

@@ -6,7 +6,7 @@ from policyengine_core.country_template import situation_examples
 from policyengine_core.country_template.variables import housing
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders import Holder
-from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations import Simulation, SimulationBuilder
 
 
 @pytest.fixture
@@ -99,6 +99,21 @@ def test_delete_arrays(single):
     salary_holder.set_input(periods.period(2018), numpy.asarray([15000]))
     assert simulation.person("salary", "2017-01") == 2500
     assert simulation.person("salary", "2018-01") == 1250
+
+
+@pytest.mark.parametrize("explicit_add", [True, False], ids=["add", "flow"])
+def test_annual_salary_rounds_once(couple: Simulation, *, explicit_add: bool) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    for month in year.get_subperiods(periods.MONTH):
+        couple.set_input("salary", month, [6_000.10, 5_500.90])
+
+    calculate = couple.calculate_add if explicit_add else couple.calculate
+    total = calculate("salary", year)
+    expected = numpy.array([72_001.20, 66_010.80], dtype=numpy.float32)
+    numpy.testing.assert_array_equal(total, expected, strict=True)
+    cached = couple.get_array("salary", year)
+    numpy.testing.assert_array_equal(cached, expected, strict=True)
 
 
 def test_get_memory_usage(single):

@@ -1,1 +1,1 @@
-Core checks and normalizes parameter dates, supports updates through `9999-12-31`, and validates the whole reform dictionary before changing any parameter.
+Core normalizes parameter dates, validates every dictionary reform entry before applying changes, and refreshes cached values after successful updates.

@@ -134,7 +134,7 @@ def test_build_from_dict_refuses_to_resize_a_cached_simulation(
     simulation = builder.build_from_variables(
         tax_benefit_system, {"salary": {"2022-01": [1_000] * 10}}
     )
-    tax = simulation.calculate("income_tax", month)
+    tax = np.asarray(simulation.calculate("income_tax", month))
     np.testing.assert_allclose(tax, [150] * 10)
 
     situation = {"persons": {"Alicia": {"salary": {"2022-01": 3_000}}}}
@@ -202,7 +202,9 @@ def test_build_from_entities_checks_households_before_writing_people(
     }
     builder.build_from_entities(tax_benefit_system, retry, simulation=simulation)
     np.testing.assert_array_equal(simulation.get_array("age", month), [35, 40])
-    np.testing.assert_allclose(simulation.calculate("income_tax", month), [15, 30])
+    np.testing.assert_allclose(
+        np.asarray(simulation.calculate("income_tax", month)), [15, 30]
+    )
     np.testing.assert_array_equal(simulation.get_array("salary", month), [100, 200])
 
 

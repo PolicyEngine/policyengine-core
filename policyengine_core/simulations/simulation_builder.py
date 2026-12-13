@@ -586,21 +586,9 @@ class SimulationBuilder:
             self.init_variable_values(entity, variables_json, instance_id)
 
         if persons_to_allocate:
-            # Each person in no group gets one of their own, in the order listed.
-            added_ids = [
-                person_id
-                for person_id in np.asarray(persons_ids).tolist()
-                if person_id in persons_to_allocate
-            ]
-            for entity_index, person_id in enumerate(added_ids, start=len(entity_ids)):
-                person_index = persons_ids.index(person_id)
-                self.memberships[entity.plural][person_index] = entity_index
-                self.roles[entity.plural][person_index] = entity.flattened_roles[0]
-            entity_ids = entity_ids + added_ids
-            # Adjust previously computed ids and counts
-            self.entity_ids[entity.plural] = entity_ids
-            self.entity_counts[entity.plural] = len(entity_ids)
-            self.extend_inputs_with_defaults(entity, len(entity_ids))
+            self.place_people_in_no_group(
+                persons_ids, persons_to_allocate, entity, entity_ids
+            )
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()
@@ -700,6 +688,38 @@ class SimulationBuilder:
 
         self.input_buffer[variable.name][str(periods.period(period_str))] = array
 
+    def place_people_in_no_group(
+        self,
+        persons_ids: ArrayLike,
+        left_out: set[str],
+        entity: Entity,
+        entity_ids: list[str],
+    ) -> None:
+        """Give each person in ``left_out`` a group of their own, in the order listed.
+
+        If the only group given lists nobody, everyone is in it instead, as when no
+        group is given.
+        """
+        # The object dtype keeps ids as they are when some are numbers.
+        people = np.asarray(persons_ids, dtype=object).tolist()
+        everyone_in_one = len(entity_ids) == 1 and len(left_out) == len(people)
+        group_ids = list(entity_ids)
+        for person_id in people:
+            if person_id not in left_out:
+                continue
+            if not everyone_in_one:
+                group_id = person_id
+                while group_id in group_ids:
+                    group_id = f"{group_id}_"
+                group_ids.append(group_id)
+            person_index = persons_ids.index(person_id)
+            self.memberships[entity.plural][person_index] = len(group_ids) - 1
+            self.roles[entity.plural][person_index] = entity.flattened_roles[0]
+        # Adjust previously computed ids and counts
+        self.entity_ids[entity.plural] = group_ids
+        self.entity_counts[entity.plural] = len(group_ids)
+        self.extend_inputs_with_defaults(entity, len(group_ids))
+
     def extend_inputs_with_defaults(self, entity: Entity, count: int) -> None:
         """Fill each input of ``entity`` up to ``count`` values with its default."""
         for variable_name, values_by_period in self.input_buffer.items():
@@ -707,7 +727,9 @@ class SimulationBuilder:
             if variable.entity.key != entity.key:
                 continue
             for period_str, values in values_by_period.items():
-                array = variable.default_array(count)
+                # A total still to be split can hold more precision than the
+                # variable does.
+                array = variable.default_array(count).astype(values.dtype)
                 array[: len(values)] = values
                 values_by_period[period_str] = array
 

@@ -737,12 +737,19 @@ def test_a_household_core_adds_beside_two_declared_households(tax_benefit_system
     situation = {
         "persons": {"Alicia": {}, "Bob": {}, "Cleo": {}},
         "households": {
-            "house": {"parents": ["Alicia"], "rent": {"2018-11": 300}},
+            "house": {
+                "parents": ["Alicia"],
+                "rent": {"2018-11": 300},
+                "housing_occupancy_status": {"2018-11": "owner"},
+            },
             "flat": {"parents": ["Cleo"], "rent": {"2018-11": 500}},
         },
     }
     simulation = SimulationBuilder().build_from_dict(tax_benefit_system, situation)
     assert simulation.get_array("rent", NOVEMBER_2018) == pytest.approx([300, 500, 0])
+    status = simulation.calculate("housing_occupancy_status", NOVEMBER_2018)
+    owner, tenant = 0, 1
+    assert np.asarray(status).tolist() == [owner, tenant, tenant]
 
 
 def test_a_household_core_adds_stays_out_of_anothers_axis(tax_benefit_system):
@@ -775,12 +782,55 @@ def test_households_core_adds_follow_the_order_of_the_persons(tax_benefit_system
 
 def test_a_person_named_like_a_household_gets_their_own(tax_benefit_system):
     situation = {
-        "persons": {"Alicia": {}, "Bob": {}},
-        "households": {"Bob": {"parents": ["Alicia"]}},
+        "persons": {"Alicia": {}, "Bob": {}, "Bob_": {}},
+        "households": {"Bob": {"parents": ["Alicia"], "rent": {"2018-11": 300}}},
     }
     simulation_builder = SimulationBuilder()
-    simulation_builder.build_from_dict(tax_benefit_system, situation)
+    simulation = simulation_builder.build_from_dict(tax_benefit_system, situation)
+    assert simulation_builder.get_ids("households") == ["Bob", "Bob_", "Bob__"]
+    assert simulation_builder.get_memberships("households") == [0, 1, 2]
+    assert simulation.get_array("rent", NOVEMBER_2018) == pytest.approx([300, 0, 0])
+
+
+@pytest.mark.parametrize("household", [{}, {"parents": []}])
+def test_a_lone_household_that_lists_nobody_has_everyone(tax_benefit_system, household):
+    situation = {
+        "persons": {"Alicia": {}, "Bob": {}},
+        "households": {"house": {**household, "rent": {"2018-11": 300}}},
+    }
+    simulation_builder = SimulationBuilder()
+    simulation = simulation_builder.build_from_dict(tax_benefit_system, situation)
+    assert simulation_builder.get_ids("households") == ["house"]
+    assert simulation_builder.get_memberships("households") == [0, 0]
+    assert simulation.get_array("rent", NOVEMBER_2018) == pytest.approx([300])
+    # The roles match those of a situation that gives no household.
+    without_households = SimulationBuilder()
+    without_households.build_from_dict(
+        tax_benefit_system, {"persons": situation["persons"]}
+    )
+    roles = simulation_builder.get_roles("households")
+    assert roles == list(without_households.get_roles("households"))
+
+
+def test_two_households_that_list_nobody_stay_empty(tax_benefit_system):
+    situation = {
+        "persons": {"Alicia": {}},
+        "households": {"house": {"rent": {"2018-11": 300}}, "flat": {}},
+    }
+    simulation_builder = SimulationBuilder()
+    simulation = simulation_builder.build_from_dict(tax_benefit_system, situation)
+    assert simulation_builder.get_ids("households") == ["house", "flat", "Alicia"]
+    assert simulation_builder.get_memberships("households") == [2]
+    assert simulation.get_array("rent", NOVEMBER_2018) == pytest.approx([300, 0, 0])
+
+
+def test_a_person_whose_id_is_a_number_gets_their_own_household(households):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.add_group_entity(
+        "persons", ["Alicia", 2], households, {"house": {"parents": ["Alicia"]}}
+    )
     assert simulation_builder.get_memberships("households") == [0, 1]
+    assert simulation_builder.get_ids("households") == ["house", 2]
 
 
 def test_nb_persons_in_households(tax_benefit_system):

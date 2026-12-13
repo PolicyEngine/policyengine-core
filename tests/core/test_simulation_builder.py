@@ -812,6 +812,39 @@ def test_a_lone_household_that_lists_nobody_has_everyone(tax_benefit_system, hou
     assert roles == list(without_households.get_roles("households"))
 
 
+@pytest.mark.parametrize("households", [None, {"house": {}}])
+def test_one_person_at_most_is_the_first_parent(
+    tax_benefit_system: CountryTaxBenefitSystem, households: dict | None
+) -> None:
+    situation = {"persons": {"Alicia": {}, "Bob": {}, "Cleo": {}}}
+    if households is not None:
+        situation["households"] = households
+    simulation = SimulationBuilder().build_from_dict(tax_benefit_system, situation)
+    household = simulation.household
+    salaries = np.array([100, 200, 300])
+    assert household.first_parent.transform(salaries).tolist() == [100]
+    assert household.second_parent.transform(salaries).tolist() == [200]
+    assert household.members_role[2] is entities.Household.CHILD
+
+
+def test_ids_stay_unique_in_a_sweep(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    axis = {"count": 11, "name": "salary", "min": 0, "max": 100, "period": "2018-11"}
+    situation = {
+        "persons": {"2": {}, "3": {}, "1": {}},
+        "households": {"11": {"parents": ["2"]}, "12": {"parents": ["3"]}},
+        "axes": [[axis]],
+    }
+    simulation_builder = SimulationBuilder()
+    simulation_builder.build_from_dict(tax_benefit_system, situation)
+    household_ids = simulation_builder.get_ids("households")
+    assert household_ids[:4] == ["11_0", "12_0", "1_0", "11_1"]
+    assert len(set(household_ids)) == 33
+    # Ids that can't clash look the same as before.
+    assert simulation_builder.get_ids("persons")[:4] == ["20", "30", "10", "21"]
+
+
 def test_two_households_that_list_nobody_stay_empty(tax_benefit_system):
     situation = {
         "persons": {"Alicia": {}},

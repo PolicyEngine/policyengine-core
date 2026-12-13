@@ -506,7 +506,20 @@ class SimulationBuilder:
         self.entity_ids[entity.plural] = [entity.key]
         self.entity_counts[entity.plural] = 1
         self.memberships[entity.plural] = np.zeros(persons_count, dtype=np.int32)
-        self.roles[entity.plural] = np.repeat(entity.flattened_roles[0], persons_count)
+        self.roles[entity.plural] = self._default_roles(entity, persons_count)
+
+    @staticmethod
+    def _default_roles(entity: Entity, count: int) -> np.ndarray:
+        """Return roles for ``count`` people whose roles in a group nobody gave.
+
+        Each role is filled in turn, as a household can have only one first parent.
+        Anyone left once every role is full takes the first role.
+        """
+        roles = [
+            role for role in entity.flattened_roles for _ in range(role.max or count)
+        ]
+        roles.extend([entity.flattened_roles[0]] * count)
+        return np.array(roles[:count], dtype=object)
 
     def add_group_entity(
         self,
@@ -704,6 +717,7 @@ class SimulationBuilder:
         people = np.asarray(persons_ids, dtype=object).tolist()
         everyone_in_one = len(entity_ids) == 1 and len(left_out) == len(people)
         group_ids = list(entity_ids)
+        roles = self._default_roles(entity, len(people) if everyone_in_one else 1)
         for person_id in people:
             if person_id not in left_out:
                 continue
@@ -714,7 +728,9 @@ class SimulationBuilder:
                 group_ids.append(group_id)
             person_index = persons_ids.index(person_id)
             self.memberships[entity.plural][person_index] = len(group_ids) - 1
-            self.roles[entity.plural][person_index] = entity.flattened_roles[0]
+            self.roles[entity.plural][person_index] = roles[
+                person_index if everyone_in_one else 0
+            ]
         # Adjust previously computed ids and counts
         self.entity_ids[entity.plural] = group_ids
         self.entity_counts[entity.plural] = len(group_ids)
@@ -822,6 +838,20 @@ class SimulationBuilder:
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
+    @staticmethod
+    def _ids_in_cells(ids: list[str], cell_count: int) -> list[str]:
+        """Repeat ``ids`` in each cell of the axes, with the cell's number added."""
+        for separator in ("", "_"):
+            in_cells = [
+                f"{entity_id}{separator}{cell}"
+                for cell in range(cell_count)
+                for entity_id in ids
+            ]
+            # "1" in cell 10 and "11" in cell 0 would both be "110".
+            if len(set(in_cells)) == len(in_cells):
+                break
+        return in_cells
+
     def expand_axes(self):
         # This method should be idempotent & allow change in axes
         perpendicular_dimensions = self.axes
@@ -839,13 +869,9 @@ class SimulationBuilder:
                 self.get_count(entity_name) * cell_count
             )
             # Adjust ids
-            original_ids = self.get_ids(entity_name) * cell_count
-            # indices should be [0, 0, 0, 1, 1, 1, 2, 2, 2, ...] where each number is repeated axis_entity_count times
-            indices = np.repeat(
-                np.arange(0, cell_count), self.entity_counts[entity_name]
+            self.axes_entity_ids[entity_name] = self._ids_in_cells(
+                self.get_ids(entity_name), cell_count
             )
-            adjusted_ids = [id + str(ix) for id, ix in zip(original_ids, indices)]
-            self.axes_entity_ids[entity_name] = adjusted_ids
             # Adjust roles
             original_roles = self.get_roles(entity_name)
             adjusted_roles = np.repeat(original_roles, cell_count)

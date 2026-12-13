@@ -906,9 +906,9 @@ class SimulationBuilder:
                 # Set input
                 self.input_buffer[axis_name][str(axis_period)] = array
         else:
-            first_axes_count: list[int] = (
+            first_axes_count: list[int] = [
                 parallel_axes[0]["count"] for parallel_axes in axes
-            )
+            ]
             axes_linspaces = [
                 np.linspace(0, axis_count - 1, num=axis_count)
                 for axis_count in first_axes_count

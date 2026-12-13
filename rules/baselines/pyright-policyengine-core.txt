@@ -957,7 +957,6 @@ policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Exp
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Simulation"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Simulation"
 policyengine_core/simulations/simulation_builder.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Simulation"
-policyengine_core/simulations/simulation_builder.py :: reportAssignmentType :: Type "Generator[Unknown, None, None]" is not assignable to declared type "list[int]"
 policyengine_core/simulations/simulation_builder.py :: reportAttributeAccessIssue :: Cannot access attribute "flattened_roles" for class "Entity"
 policyengine_core/simulations/simulation_builder.py :: reportAttributeAccessIssue :: Cannot access attribute "flattened_roles" for class "Entity"
 policyengine_core/simulations/simulation_builder.py :: reportAttributeAccessIssue :: Cannot access attribute "flattened_roles" for class "Entity"

@@ -5,7 +5,7 @@ import sys
 import textwrap
 import traceback
 from contextlib import contextmanager
-from typing import Dict, List
+from typing import TYPE_CHECKING, Dict, List, cast
 
 import pytest
 
@@ -23,6 +23,11 @@ from policyengine_core.tools import (
     assert_enum_equals,
     eval_expression,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from policyengine_core.parameters import ParameterNode
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +74,19 @@ yaml, Loader = import_yaml()
 import weakref
 
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+
+
+def _inline_parameter_modifiers(
+    overrides: list[tuple[str, object]],
+) -> "list[Callable[[ParameterNode | None], ParameterNode]]":
+    """Build modifiers for undated YAML overrides that apply at every period."""
+    # set_parameter returns a callable when return_modifier is true.
+    make_modifier = cast(
+        "Callable[..., Callable[[ParameterNode | None], ParameterNode]]", set_parameter
+    )
+    return [
+        make_modifier(path, value, return_modifier=True) for path, value in overrides
+    ]
 
 
 def run_tests(tax_benefit_system, paths, options=None):
@@ -199,22 +217,14 @@ class YamlItem(pytest.Item):
             unsafe_input = {}
         period = self.test.get("period")
         input = {}
-        inline_reforms = []
         parametric_reform_items = []
         for key, value in unsafe_input.items():
             if "." in key:
-                inline_reforms += [
-                    set_parameter(
-                        key,
-                        value,
-                        return_modifier=True,
-                        period="year:2000:40",
-                    )
-                ]
                 parametric_reform_items.append((key, value))
             else:
                 input[key] = value
 
+        inline_reforms = _inline_parameter_modifiers(parametric_reform_items)
         if len(inline_reforms) == 0:
             inline_reform = []
         else:

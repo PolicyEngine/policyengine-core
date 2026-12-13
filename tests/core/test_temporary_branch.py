@@ -83,7 +83,7 @@ def test_a_temporary_branch_is_removed_when_its_block_raises(simulation):
     with pytest.raises(FailureInsideTheBlock):
         with simulation.temporary_branch("temporary") as branch:
             branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
-            raise FailureInsideTheBlock()
+            raise FailureInsideTheBlock
     assert simulation.branches == registered_before
     # A later block with the same name starts from the simulation again,
     # not from the raised salary the failed block set.
@@ -264,7 +264,7 @@ class SimulationWhoseBranchOverrideFails(Simulation):
 
     def get_branch(self, name="branch", clone_system=False):
         super().get_branch(name, clone_system)
-        raise FailureAfterTheBranchIsRegistered()
+        raise FailureAfterTheBranchIsRegistered
 
 
 def test_a_branch_whose_creation_fails_after_registering_is_removed(shared_system):
@@ -286,7 +286,7 @@ def test_a_read_only_simulation_keeps_nothing_when_a_block_raises(simulation):
     with pytest.raises(FailureInsideTheBlock):
         with simulation.temporary_branch("temporary") as branch:
             branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
-            raise FailureInsideTheBlock()
+            raise FailureInsideTheBlock
     assert simulation.branches == registered_before
     with simulation.temporary_branch("temporary") as branch:
         np.testing.assert_array_equal(branch.calculate("salary", PERIOD), SALARY)

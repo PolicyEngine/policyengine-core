@@ -37,19 +37,19 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-import hypothesis  # noqa: E402
-from hypothesis import example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+import hypothesis
+from hypothesis import example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.data import Dataset  # noqa: E402
-from policyengine_core.entities import build_entity  # noqa: E402
-from policyengine_core.periods import period  # noqa: E402
-from policyengine_core.simulations import Simulation  # noqa: E402
-from policyengine_core.simulations.simulation_builder import (  # noqa: E402
+from policyengine_core.data import Dataset
+from policyengine_core.entities import build_entity
+from policyengine_core.periods import period
+from policyengine_core.simulations import Simulation
+from policyengine_core.simulations.simulation_builder import (
     group_positions,
 )
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem  # noqa: E402
-from tests.core.test_join_with_persons_identity import _join  # noqa: E402
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from tests.core.test_join_with_persons_identity import _join
 
 
 @st.composite
@@ -96,7 +96,7 @@ def test_join_matches_dict_oracle(tax_benefit_system, case):
     assert [group_ids[i] for i in members] == persons_group_ids
 
     # Per-group sums and counts, in declared order, match the oracle.
-    totals = {group_id: 0 for group_id in group_ids}
+    totals = dict.fromkeys(group_ids, 0)
     for group_id, income in zip(persons_group_ids, incomes):
         totals[group_id] += income
     counts = Counter(persons_group_ids)

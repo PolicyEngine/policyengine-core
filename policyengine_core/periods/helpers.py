@@ -14,17 +14,14 @@ def _instant_from_string(instant_str: str) -> "periods.Instant":
     """Cached parsing of instant strings."""
     if not config.INSTANT_PATTERN.match(instant_str):
         raise ValueError(
-            "'{}' is not a valid instant. Instants are described using the 'YYYY-MM-DD' format, for instance '2015-06-15'.".format(
-                instant_str
-            )
+            f"'{instant_str}' is not a valid instant. Instants are described using the 'YYYY-MM-DD' format, for instance '2015-06-15'."
         )
     parts = instant_str.split("-", 2)[:3]
     if len(parts) == 1:
         return periods.Instant((int(parts[0]), 1, 1))
-    elif len(parts) == 2:
+    if len(parts) == 2:
         return periods.Instant((int(parts[0]), int(parts[1]), 1))
-    else:
-        return periods.Instant((int(parts[0]), int(parts[1]), int(parts[2])))
+    return periods.Instant((int(parts[0]), int(parts[1]), int(parts[2])))
 
 
 def instant(instant):
@@ -57,7 +54,7 @@ def instant(instant):
     # Check Period before tuple since Period is a subclass of tuple
     if isinstance(instant, periods.Period):
         return instant.start
-    elif isinstance(instant, datetime.date):
+    if isinstance(instant, datetime.date):
         cache_key = (instant.year, instant.month, instant.day)
     elif isinstance(instant, int):
         cache_key = (instant, 1, 1)
@@ -134,9 +131,7 @@ def _parse_simple_period(value: str):
 def _raise_period_error(value):
     message = os.linesep.join(
         [
-            "Expected a period (eg. '2017', '2017-01', '2017-01-01', ...); got: '{}'.".format(
-                value
-            ),
+            f"Expected a period (eg. '2017', '2017-01', '2017-01-01', ...); got: '{value}'.",
             "Learn more about legal period formats in OpenFisca:",
             "<https://openfisca.org/doc/coding-the-legislation/35_periods.html#periods-in-simulations>.",
         ]
@@ -226,8 +221,7 @@ def period(value):
 
 
 def key_period_size(period):
-    """
-    Defines a key in order to sort periods by length. It uses two aspects : first unit then size
+    """Defines a key in order to sort periods by length. It uses two aspects : first unit then size
 
     :param period: an OpenFisca period
     :return: a string
@@ -240,10 +234,9 @@ def key_period_size(period):
     '1_1'
 
     """
-
     unit, start, size = period
 
-    return "{}_{}".format(unit_weight(unit), size)
+    return f"{unit_weight(unit)}_{size}"
 
 
 def unit_weights():

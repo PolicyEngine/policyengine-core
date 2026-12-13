@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-
 ROOT = Path(__file__).resolve().parents[2]
 TAG_SCRIPT = ROOT / ".github" / "publish-git-tag.sh"
 PUSH_WORKFLOW = ROOT / ".github" / "workflows" / "push.yaml"

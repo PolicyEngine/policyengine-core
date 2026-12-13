@@ -1,17 +1,23 @@
+import functools
 import hashlib
+import json
+import logging
 import os
-from contextlib import contextmanager, nullcontext
+import random
 import types
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
+from pathlib import Path
 from threading import Lock
 from typing import (
     TYPE_CHECKING,
     Any,
     Dict,
-    Iterator,
     List,
     Optional,
+    Set,
     Tuple,
     Type,
     Union,
@@ -20,19 +26,29 @@ from typing import (
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
-import logging
-from pathlib import Path
 
 from policyengine_core import commons, periods
-from policyengine_core.data.dataset import Dataset
-from policyengine_core.data_storage.non_writable import make_non_writable
-from policyengine_core.data_storage.store_history import (
-    StoreHistory,
-    next_sequence_number,
+from policyengine_core._calculation_counts import (
+    COMPUTED_VALUES,
+    RETRY_RESULTS,
+    STORED_VALUES,
+    CalculationCounts,
 )
+from policyengine_core._step_timings import _call_step, _timed_step
+from policyengine_core.data.dataset import Dataset
+from policyengine_core.data_storage._memory_usage import (
+    _add_fast_cache_bytes,
+    _ByteCounter,
+    _fast_cache_arrays,
+)
+from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.storage_directory import (
     TemporaryStorageDirectory,
     directory_containing,
+)
+from policyengine_core.data_storage.store_history import (
+    StoreHistory,
+    next_sequence_number,
 )
 from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
@@ -44,25 +60,24 @@ from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
 from policyengine_core.simulations.current_law_values import (
     LOGGER as current_law_values_logger,
+)
+from policyengine_core.simulations.current_law_values import (
     CurrentLawValues,
     SuppliedCurrentLawValues,
     check_population,
     prepare_supplied_values,
 )
+from policyengine_core.tools.google_cloud import (
+    download_gcs_file,
+    parse_gs_url,
+)
+from policyengine_core.tools.hugging_face import *
 from policyengine_core.tracers import (
     FullTracer,
     SimpleTracer,
     TracingParameterNode,
     TracingParameterNodeAtInstant,
 )
-import random
-from policyengine_core.tools.hugging_face import *
-from policyengine_core.tools.google_cloud import (
-    parse_gs_url,
-    download_gcs_file,
-)
-
-import json
 
 
 class _BranchClone:
@@ -88,9 +103,16 @@ class _BranchClone:
 # with its existing signature and call ``super().clone`` (policyengine-us's
 # SPM ``Simulation`` does), so an extra argument could not reach this class's
 # ``clone`` through them.
-_branch_clone: ContextVar[Optional[_BranchClone]] = ContextVar(
+_branch_clone: ContextVar[_BranchClone | None] = ContextVar(
     "_branch_clone", default=None
 )
+
+
+def _is_whole_derivative_step(delta: float) -> bool:
+    """Check the step without rounding extended-precision NumPy scalars."""
+    if isinstance(delta, np.floating):
+        return bool(np.isfinite(delta) and delta == np.trunc(delta))
+    return float(delta).is_integer()
 
 
 def _stable_hash_to_seed(value: str) -> int:
@@ -104,7 +126,7 @@ def _stable_hash_to_seed(value: str) -> int:
     return int.from_bytes(digest[:4], "big") % 1000000
 
 
-def _uprating_index_value(parameter, instant) -> Optional[float]:
+def _uprating_index_value(parameter, instant) -> float | None:
     """Value of a variable's uprating index at ``instant``, held flat where
     the index has no value.
 
@@ -190,18 +212,17 @@ def _latest_input_key(period: Period, definition_period: str) -> tuple:
 
 if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
 from policyengine_core.experimental import MemoryConfig
-from policyengine_core.populations import Population, GroupPopulation
-from policyengine_core.tracers import SimpleTracer
-from policyengine_core.variables import Variable, QuantityType
-from policyengine_core.reforms.reform import Reform
 from policyengine_core.parameters import get_parameter
 from policyengine_core.parameters.parameter_node import change_counting_nodes
+from policyengine_core.populations import GroupPopulation, Population
+from policyengine_core.reforms.reform import Reform
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
-
+from policyengine_core.variables import QuantityType, Variable
 
 # The simulation whose formula is running. When that formula calculates a
 # value in another simulation (a branch it created, say), what the formula
@@ -287,24 +308,24 @@ class _Frame:
     """
 
     __slots__ = (
-        "simulation",
-        "start",
+        "attempt_cache",
+        "branch_identities",
+        "carried_branches",
+        "changes",
+        "created_branches",
+        "drop_epochs",
+        "inputs_set",
+        "outer",
         "reads",
         "registrations",
-        "outer",
-        "token",
         "registry",
-        "changes",
-        "drop_epochs",
-        "untracked_changes",
-        "inputs_set",
-        "branch_identities",
-        "created_branches",
-        "carried_branches",
+        "simulation",
         "stale_parent",
-        "unobserved_activity",
-        "attempt_cache",
+        "start",
+        "token",
         "uncached_fallbacks",
+        "unobserved_activity",
+        "untracked_changes",
     )
 
     def __init__(self, simulation: "Simulation", stale_parent: bool = False):
@@ -352,7 +373,7 @@ class _Frame:
         if previous is not simulation:
             self.untracked_changes = True
 
-    def transition_signature(self, result: ArrayLike) -> Optional[tuple]:
+    def transition_signature(self, result: ArrayLike) -> tuple | None:
         """A complete, comparable branch transition, or no convergence proof.
 
         Two identical transitions returning identical values reach a fixed
@@ -460,7 +481,7 @@ class _Frame:
             _unobserved_activity_generation,
         )
 
-    def recall(self, variable: str, period: Period) -> Optional[ArrayLike]:
+    def recall(self, variable: str, period: Period) -> ArrayLike | None:
         """Validate a memoized result and pass its foreign reads to this frame."""
         key = (self.simulation, variable, period)
         cached = self.attempt_cache.get(key)
@@ -504,7 +525,93 @@ class _Frame:
         return False
 
 
-def _frame_for(simulation: "Simulation", outermost: bool) -> Optional[_Frame]:
+# How many ``record_dependencies`` blocks are open, in any simulation: while
+# one is, a simulation that is not recorded tells the recorder of a formula
+# that built it or calculated in it (``_note_unrecorded_simulation``).
+_open_dependency_recordings = 0
+
+
+def _note_unrecorded_simulation(simulation: "Simulation") -> None:
+    """Tell the recorder of the formula running now, if it records, that the
+    formula built ``simulation`` or calculated in it, and ``simulation`` is
+    not recorded by that recorder (it is recorded by none, or by another).
+    """
+    caller = _formula_simulation.get()
+    if caller is None or caller is simulation:
+        return
+    recorder = getattr(caller, "_dependency_recorder", None)
+    if recorder is not None and (
+        getattr(simulation, "_dependency_recorder", None) is not recorder
+    ):
+        recorder._note_outside_simulation()
+
+
+def _opens_recording_frame(own_key: bool, abolition_switch: bool = False):
+    """Make a calculation method tell the simulation's dependency recorder,
+    if one is installed, where it begins and ends (see
+    ``tracers.dependency_recorder``). ``own_key``: the method's value is the
+    plain value of the variable at the period (``_calculate``), not a sum or
+    share that may stay unstored. ``abolition_switch``: the method reads the
+    variable's abolition switch without tracing it.
+    """
+
+    def decorate(method):
+        # Without ``*args``: packing them would slow every call down.
+        if own_key:
+
+            @functools.wraps(method)
+            def with_recording_frame(self, variable_name, period=None):
+                # ``getattr``: country packages' tests run these bodies on
+                # stand-ins that do not inherit ``Simulation``'s attributes.
+                recorder = getattr(self, "_dependency_recorder", None)
+                if recorder is None:
+                    return method(self, variable_name, period)
+                frame = recorder._open(
+                    self, variable_name, period, own_key, abolition_switch
+                )
+                try:
+                    return method(self, variable_name, period)
+                finally:
+                    recorder._close(frame)
+
+        else:
+
+            @functools.wraps(method)
+            def with_recording_frame(
+                self, variable_name, period=None, decode_enums=False
+            ):
+                recorder = getattr(self, "_dependency_recorder", None)
+                if recorder is None:
+                    return method(self, variable_name, period, decode_enums)
+                frame = recorder._open(
+                    self, variable_name, period, own_key, abolition_switch
+                )
+                try:
+                    return method(self, variable_name, period, decode_enums)
+                finally:
+                    recorder._close(frame)
+
+        return with_recording_frame
+
+    return decorate
+
+
+def _simulation_and_branches(simulation: "Simulation") -> list["Simulation"]:
+    """``simulation`` and every branch it holds, at any depth (the
+    current-law copy is one), each once.
+    """
+    found = {}
+    waiting = [simulation]
+    while waiting:
+        current = waiting.pop()
+        if id(current) in found:
+            continue
+        found[id(current)] = current
+        waiting.extend((current.__dict__.get("branches") or {}).values())
+    return list(found.values())
+
+
+def _frame_for(simulation: "Simulation", outermost: bool) -> _Frame | None:
     """A new frame for a calculation in ``simulation``, or ``None`` to share
     the frame it runs in.
 
@@ -579,7 +686,7 @@ def _hand_to_waiting_ancestors(
         ancestor = getattr(ancestor, "parent_branch", None)
 
 
-def _value_signature(value: ArrayLike) -> Optional[tuple]:
+def _value_signature(value: ArrayLike) -> tuple | None:
     """An immutable exact value comparison, including float signs and enum type.
 
     Object and string arrays have no supported convergence comparison. Bytes
@@ -622,7 +729,7 @@ def _registered_creations(branches: dict) -> dict:
 
 
 def _branch_path(
-    simulation: "Simulation", created_branches: Optional[set] = None
+    simulation: "Simulation", created_branches: set | None = None
 ) -> tuple:
     """Identify recreated ``get_branch`` branches, keeping direct clones distinct.
 
@@ -645,9 +752,9 @@ def _note_input_change(
     simulation: "Simulation",
     operation: str,
     variable: str,
-    period: Optional[Period],
+    period: Period | None,
     branch_name: str,
-    value: Optional[ArrayLike] = None,
+    value: ArrayLike | None = None,
 ) -> None:
     """Record actual stores and deletes in each frame observing this context."""
     frames = _calculation_frames.get()
@@ -818,8 +925,8 @@ class PreservedUserInput:
     period: Period
     value: object
     storage: str
-    disk_key: Optional[str] = None
-    disk_file: Optional[str] = None
+    disk_key: str | None = None
+    disk_file: str | None = None
     disk_enum: object = None
 
 
@@ -836,11 +943,9 @@ def _untraced(parameters_at_instant: object) -> object:
 
 
 class Simulation:
-    """
-    Represents a simulation, and handles the calculation logic
-    """
+    """Represents a simulation, and handles the calculation logic"""
 
-    default_tax_benefit_system: Type["TaxBenefitSystem"] = None
+    default_tax_benefit_system: type["TaxBenefitSystem"] = None
     """The default tax-benefit system class to use if none is provided."""
 
     # Counters read on every calculation (see ``set_input``). Class defaults,
@@ -850,9 +955,13 @@ class Simulation:
     _inputs_set: int = 0  # inputs stored through ``Holder.set_input``
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
-    _requested_variables: Optional[set] = None
-    _store_history: Optional[StoreHistory] = None  # see ``_get_store_history``
-    _open_frames: Optional[set] = None  # the ``_Frame``s open here, any thread
+    _requested_variables: set | None = None
+    _store_history: StoreHistory | None = None  # see ``_get_store_history``
+    _open_frames: set | None = None  # the ``_Frame``s open here, any thread
+    # Set while ``count_calculations`` runs; see ``_calculation_counts.py``.
+    _calculation_counts: CalculationCounts | None = None
+    # Set while ``record_dependencies`` runs; see ``tracers.dependency_recorder``.
+    _dependency_recorder: Optional["DependencyRecorder"] = None
 
     default_tax_benefit_system_instance: "TaxBenefitSystem" = None
     """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is initialised when importing a country package. This will slow down the import, but may speed up individual simulations."""
@@ -869,10 +978,10 @@ class Simulation:
     default_calculation_period: str = None
     """The default period to calculate for if none is provided."""
 
-    datasets: List[Dataset] = []
+    datasets: list[Dataset] = []
     """The list of datasets available for this simulation."""
 
-    _supplied_current_law: Optional[SuppliedCurrentLawValues] = None
+    _supplied_current_law: SuppliedCurrentLawValues | None = None
     """Stored current-law values supplied to this simulation, ready for its
     reads (see :meth:`supply_current_law_values`)."""
 
@@ -894,16 +1003,17 @@ class Simulation:
     # The parameter tree's top node's ``children`` mapping, and the nodes
     # counting changes to the tree (see ``change_counting_nodes``) with their
     # counts, when ``make_read_only`` ran.
-    _read_only_parameters: Optional[
-        Tuple[Optional[Dict[str, Any]], Tuple[Tuple[Any, int], ...]]
-    ] = None
+    _read_only_parameters: (
+        tuple[dict[str, Any] | None, tuple[tuple[Any, int], ...]] | None
+    ) = None
 
     @property
     def read_only(self) -> bool:
         """Whether the simulation refuses changes to its inputs, stored values
         and tax-benefit system. Only :meth:`make_read_only` sets it, and it is
         copied to nothing else: a clone or branch of a read-only simulation is
-        not read-only."""
+        not read-only.
+        """
         return self._read_only
 
     # The temporary folder this simulation made for the values it stores on
@@ -923,15 +1033,16 @@ class Simulation:
     _storage_dir_keeper: TemporaryStorageDirectory = None
 
     @property
-    def _data_storage_dir(self) -> Optional[str]:
+    def _data_storage_dir(self) -> str | None:
         """The folder this simulation stores values on disk in, once it has
-        one. Set it to choose the folder (see ``data_storage_dir``)."""
+        one. Set it to choose the folder (see ``data_storage_dir``).
+        """
         # Kept in the instance's ``__dict__`` under the same name, which
         # this property takes precedence over.
         return self.__dict__.get("_data_storage_dir")
 
     @_data_storage_dir.setter
-    def _data_storage_dir(self, path: Optional[str]) -> None:
+    def _data_storage_dir(self, path: str | None) -> None:
         self.__dict__["_data_storage_dir"] = path
         # A folder in a temporary folder a simulation made (another
         # simulation's, given to this one, say) goes when that one is
@@ -960,6 +1071,9 @@ class Simulation:
     def tax_benefit_system(self, system: "TaxBenefitSystem") -> None:
         refuse_on_read_only(self, "Assigning tax_benefit_system")
         self.__dict__["tax_benefit_system"] = system
+        recorder = self.__dict__.get("_dependency_recorder")
+        if recorder is not None:
+            recorder._system_assigned(self)
 
     @tax_benefit_system.deleter
     def tax_benefit_system(self) -> None:
@@ -972,14 +1086,14 @@ class Simulation:
     def __init__(
         self,
         tax_benefit_system: "TaxBenefitSystem" = None,
-        populations: Dict[str, Population] = None,
+        populations: dict[str, Population] = None,
         situation: dict = None,
-        dataset: Union[str, Type[Dataset]] = None,
+        dataset: str | type[Dataset] = None,
         reform: Reform = None,
         trace: bool = False,
         default_input_period: str = None,
         default_calculation_period: str = None,
-        current_law_values: Optional[CurrentLawValues] = None,
+        current_law_values: CurrentLawValues | None = None,
     ):
         self.default_input_period = default_input_period or self.default_input_period
         self.default_calculation_period = (
@@ -989,7 +1103,10 @@ class Simulation:
             if self.default_tax_benefit_system_instance is not None and reform is None:
                 tax_benefit_system = self.default_tax_benefit_system_instance
             else:
-                tax_benefit_system = self.default_tax_benefit_system(reform=reform)
+                tax_benefit_system = _call_step(
+                    "Simulation.default_tax_benefit_system",
+                    lambda: self.default_tax_benefit_system(reform=reform),
+                )
             self.tax_benefit_system = tax_benefit_system
 
         self.reform = reform
@@ -1027,7 +1144,7 @@ class Simulation:
         self._data_storage_dir: str = None
         self._storage_dir_pid = os.getpid()
 
-        self.branches: Dict[str, Simulation] = {}
+        self.branches: dict[str, Simulation] = {}
         self.has_axes = False
 
         np.random.seed(0)
@@ -1137,6 +1254,9 @@ class Simulation:
         # built (see ``supply_current_law_values``).
         if current_law_values is not None:
             self.supply_current_law_values(current_law_values)
+
+        if _open_dependency_recordings:
+            _note_unrecorded_simulation(self)
 
     def make_read_only(self) -> None:
         """Make this simulation refuse every change to its inputs, stored
@@ -1276,8 +1396,8 @@ class Simulation:
     def _report_current_law_call(
         self,
         call: str,
-        variable: Optional[str] = None,
-        period: Optional[Period] = None,
+        variable: str | None = None,
+        period: Period | None = None,
     ) -> None:
         """Report a declared current-law call to this simulation's tracer.
 
@@ -1430,8 +1550,8 @@ class Simulation:
         self.__dict__["_supplied_current_law"] = supplied
 
     def supplied_current_law_value(
-        self, variable_name: str, period: Union[Period, str, None] = None
-    ) -> Optional[ArrayLike]:
+        self, variable_name: str, period: Period | str | None = None
+    ) -> ArrayLike | None:
         """The supplied current-law value of ``variable_name``, or ``None``.
 
         For helpers that have a cheaper way to proceed than calculating
@@ -1458,8 +1578,8 @@ class Simulation:
         return self._supplied_current_law_array(variable, period)
 
     def _supplied_current_law_array(
-        self, variable: Variable, period: Union[Period, str, None]
-    ) -> Optional[ArrayLike]:
+        self, variable: Variable, period: Period | str | None
+    ) -> ArrayLike | None:
         """The supplied value for a declared read, or ``None`` to calculate it."""
         supplied = self._supplied_current_law
         if supplied is None:
@@ -1476,9 +1596,7 @@ class Simulation:
             return None
         return array
 
-    def _holds_input_for(
-        self, variable: Variable, period: Union[Period, str, None]
-    ) -> bool:
+    def _holds_input_for(self, variable: Variable, period: Period | str | None) -> bool:
         if variable.name not in self.tax_benefit_system.variables:
             return False
         if variable.definition_period == ETERNITY:
@@ -1634,6 +1752,7 @@ class Simulation:
         branch.input_variables = list(branch.input_variables)
         return branch
 
+    @_timed_step()
     def _build_current_law_simulation(self) -> "Simulation":
         """Build the simulation that calculates this one's current-law values.
 
@@ -1669,7 +1788,7 @@ class Simulation:
         copy.invalidated_caches = set()
         return copy
 
-    def apply_reform(self, reform: Union[tuple, Reform]):
+    def apply_reform(self, reform: tuple | Reform):
         refuse_on_read_only(self, "apply_reform")
         if isinstance(reform, tuple):
             for subreform in reform:
@@ -1817,11 +1936,12 @@ class Simulation:
         for branch in self.branches.values():
             branch._invalidate_all_caches()
 
-    def build_from_populations(self, populations: Dict[str, Population]) -> None:
+    def build_from_populations(self, populations: dict[str, Population]) -> None:
         """This method of initialisation requires the populations to be pre-initialised.
 
         Args:
             populations (Dict[str, Population]): A dictionary of populations, indexed by entity key.
+
         """
         refuse_on_read_only(self, "build_from_populations")
         # Values supplied for the population being replaced do not describe
@@ -1866,7 +1986,7 @@ class Simulation:
         except FileNotFoundError as e:
             raise FileNotFoundError(
                 f"The dataset file {self.dataset.name} could not be found. "
-                + "Make sure you have downloaded or built it using the `policyengine-core data` command."
+                "Make sure you have downloaded or built it using the `policyengine-core data` command."
             ) from e
 
         if self.dataset.data_format == Dataset.FLAT_FILE:
@@ -2056,6 +2176,14 @@ class Simulation:
 
     @trace.setter
     def trace(self, trace: SimpleTracer) -> None:
+        recorder = self.__dict__.get("_dependency_recorder")
+        if recorder is not None:
+            # Recording needs tracing: while ``record_dependencies`` runs, the
+            # simulation keeps its recording tracer whatever is assigned (see
+            # there).
+            self._trace = True
+            self.tracer = recorder._tracer_for(self)
+            return
         self._trace = trace
         if trace:
             self.tracer = FullTracer()
@@ -2154,8 +2282,7 @@ class Simulation:
 
     @property
     def data_storage_dir(self) -> str:
-        """
-        Folder in which this simulation stores values on disk when memory is
+        """Folder in which this simulation stores values on disk when memory is
         short (see ``MemoryConfig``).
 
         Set ``_data_storage_dir`` to choose the folder: it is created on first
@@ -2228,8 +2355,8 @@ class Simulation:
 
         Returns:
             ArrayLike: The calculated variable.
-        """
 
+        """
         if self.read_only:
             self._refuse_if_parameters_changed()
 
@@ -2238,15 +2365,25 @@ class Simulation:
         elif period is None and self.default_calculation_period is not None:
             period = periods.period(self.default_calculation_period)
 
+        # ``getattr``: country packages' tests run this body on stand-ins
+        # that do not inherit ``Simulation``'s class attributes.
+        counts = getattr(self, "_calculation_counts", None)
+        traced = getattr(self, "trace", False)
         # Fast path: skip tracer, random seed and all _calculate() machinery for
         # already-computed values. map_to and decode_enums are NOT cached here —
         # they are post-processing steps that vary per call site.
-        if map_to is None and not decode_enums and not getattr(self, "trace", False):
+        if map_to is None and not decode_enums and not traced:
             _fast_key = (variable_name, period)
             _fast_cache = getattr(self, "_fast_cache", None)
             if _fast_cache is not None:
                 _cached = _fast_cache.get(_fast_key)
+                if counts is not None:
+                    counts._count_cache(self, COMPUTED_VALUES, _cached is not None)
                 if _cached is not None:
+                    if _open_dependency_recordings:
+                        # Served without calculating: still a use of this
+                        # simulation by the formula running, if it records.
+                        _note_unrecorded_simulation(self)
                     self._share_store_history_with_caller()
                     frames = _calculation_frames.get()
                     if not frames:
@@ -2255,6 +2392,11 @@ class Simulation:
                         frames[-1].reads.setdefault(self, self._input_epoch)
                         frames[-1].registrations.update(_branch_registrations(self))
                     return _cached
+
+        # A recorded simulation is always traced (see ``record_dependencies``).
+        recorder = getattr(self, "_dependency_recorder", None) if traced else None
+        if _open_dependency_recordings:
+            _note_unrecorded_simulation(self)
 
         self.tracer.record_calculation_start(variable_name, period, self.branch_name)
 
@@ -2273,7 +2415,13 @@ class Simulation:
         frame = _frame_for(self, outermost)
         if frame is not None:
             frame.__enter__()
+        counted = None
+        recording = None
         try:
+            if recorder is not None:
+                recording = recorder._open(self, variable_name, period)
+            if counts is not None:
+                counted = counts._start_calculation(self)
             result = self._calculate(variable_name, period)
             previous_transition = None
             for _ in range(_RERUNS_AFTER_INPUT_CHANGE if outermost else 0):
@@ -2337,11 +2485,18 @@ class Simulation:
                 # on what it read, and a calling formula may catch the error.
                 self._share_store_history_with_caller()
             finally:
-                self._calculations_in_flight -= 1
-                if frame is not None:
-                    frame.__exit__(None, None, None)
-                self.tracer.record_calculation_end()
-                self.purge_cache_of_invalid_values()
+                try:
+                    self._calculations_in_flight -= 1
+                    if frame is not None:
+                        frame.__exit__(None, None, None)
+                    if recording is not None:
+                        recorder._close(recording)
+                    self.tracer.record_calculation_end()
+                    self.purge_cache_of_invalid_values()
+                finally:
+                    # Last, so an error here skips none of the cleanup above.
+                    if counted is not None:
+                        counts._end_calculation(counted, variable_name, period)
 
     def map_result(
         self,
@@ -2363,6 +2518,7 @@ class Simulation:
 
         Returns:
             np.array: The mapped values.
+
         """
         entity_pop = self.populations[source_entity]
         target_pop = self.populations[target_entity]
@@ -2380,7 +2536,7 @@ class Simulation:
             ):
                 raise ValueError("Not a valid function.")
             return target_pop.__getattribute__(how or "sum")(values)
-        elif (
+        if (
             source_entity in self.tax_benefit_system.group_entity_keys
             and target_entity == "person"
         ):
@@ -2405,7 +2561,7 @@ class Simulation:
 
     def calculate_dataframe(
         self,
-        variable_names: List[str],
+        variable_names: list[str],
         period: Period = None,
         map_to: str = None,
     ) -> pd.DataFrame:
@@ -2417,6 +2573,7 @@ class Simulation:
 
         Returns:
             pd.DataFrame: A dataframe containing the calculated variables.
+
         """
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
@@ -2440,9 +2597,9 @@ class Simulation:
             df[variable_name] = self.calculate(variable_name, period, map_to)
         return df
 
+    @_opens_recording_frame(own_key=True, abolition_switch=True)
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
-        """
-        Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
+        """Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
 
         Args:
             variable_name (str): The name of the variable to calculate.
@@ -2450,9 +2607,11 @@ class Simulation:
 
         Returns:
             ArrayLike: The calculated variable.
+
         """
         if variable_name not in self.tax_benefit_system.variables:
             raise ValueError(f"Variable {variable_name} does not exist.")
+        counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
         input_state = self._calculation_start()
         frames = _calculation_frames.get()
         self._set_fallback_cache_status(variable_name, period, uncached=False)
@@ -2473,16 +2632,20 @@ class Simulation:
                 ]
             ):
                 return holder.default_array()
-        except Exception as e:
+        except Exception:
             pass
 
         # First look for a value already cached
         cached_array = holder.get_array(period, self.branch_name)
+        if counts is not None:
+            counts._count_cache(self, STORED_VALUES, cached_array is not None)
         if cached_array is not None:
             return cached_array
 
         if frames and frames[-1].simulation is self:
             cached_array = frames[-1].recall(variable_name, period)
+            if counts is not None:
+                counts._count_cache(self, RETRY_RESULTS, cached_array is not None)
             if cached_array is not None:
                 return cached_array
 
@@ -2522,9 +2685,17 @@ class Simulation:
             variable_in_stack = (
                 variable.requires_computation_after in variables_in_stack
             )
-            required_is_known_periods = self.get_holder(
-                variable.requires_computation_after
-            ).get_known_periods()
+            required_holder = self.get_holder(variable.requires_computation_after)
+            if _open_dependency_recordings:
+                from policyengine_core.tracers.dependency_recorder import (
+                    order_only_check,
+                )
+
+                # Decides only whether to raise, not the value calculated.
+                with order_only_check():
+                    required_is_known_periods = required_holder.get_known_periods()
+            else:
+                required_is_known_periods = required_holder.get_known_periods()
             # A branch input may have dropped the prerequisite's values; it
             # was still requested.
             required_was_requested = (
@@ -2611,10 +2782,17 @@ class Simulation:
         try:
             self._check_for_cycle(variable.name, period)
             token = _formula_simulation.set(self)
+            formula_run = None
             try:
+                if counts is not None:
+                    formula_run = counts._start_formula(self, variable, period)
                 array = self._run_formula(variable, population, period)
             finally:
-                _formula_simulation.reset(token)
+                try:
+                    _formula_simulation.reset(token)
+                finally:
+                    if formula_run is not None:
+                        counts._end_formula(formula_run, variable_name, period)
 
             # If no result, carry/uprate an input or use the default value.
             if array is None:
@@ -2795,7 +2973,7 @@ class Simulation:
             array = holder.default_array()
             # Not stored, but what reads it is (see ``set_input``).
             holder._record_store(period, next_sequence_number())
-        except RecursionError as e:
+        except RecursionError:
             if isinstance(self.tracer, FullTracer):
                 self.tracer.print_computation_log()
             stack = self.tracer.stack
@@ -2823,20 +3001,21 @@ class Simulation:
 
         return array
 
-    def _may_keep(self, input_state: Tuple[int, int, int]) -> bool:
+    def _may_keep(self, input_state: tuple[int, int, int]) -> bool:
         """Whether a result calculated since ``input_state`` may be kept (see ``_cache_result``)."""
         if input_state[0] != self._input_epoch or input_state[1] != self._inputs_set:
             return False
         frames = _calculation_frames.get()
         return not frames or frames[-1].may_keep()
 
-    def _calculation_start(self) -> Tuple[int, int, int]:
+    def _calculation_start(self) -> tuple[int, int, int]:
         """When a calculation begins: how many drops ran here (``_input_epoch``)
-        and inputs were set here (``_inputs_set``), and a sequence number."""
+        and inputs were set here (``_inputs_set``), and a sequence number.
+        """
         return self._input_epoch, self._inputs_set, next_sequence_number()
 
     def _uncached_fallback(
-        self, holder: Holder, period: Period, input_state: Tuple[int, int, int]
+        self, holder: Holder, period: Period, input_state: tuple[int, int, int]
     ) -> ArrayLike:
         """Return a default that must stay uncached even after convergence."""
         stored_input = self._input_set_meanwhile(holder, period, input_state[2])
@@ -2868,7 +3047,7 @@ class Simulation:
 
     def _input_set_meanwhile(
         self, holder: Holder, period: Period, started_at: int
-    ) -> Optional[ArrayLike]:
+    ) -> ArrayLike | None:
         """The input this simulation reads for ``period``, if it was stored after ``started_at``.
 
         That is an input set while the calculation that began at
@@ -2889,7 +3068,7 @@ class Simulation:
         holder: Holder,
         array: ArrayLike,
         period: Period,
-        input_state: Tuple[int, int, int],
+        input_state: tuple[int, int, int],
     ) -> ArrayLike:
         """Cache a calculated value, and return the value to use for it.
 
@@ -2949,6 +3128,7 @@ class Simulation:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()
 
+    @_opens_recording_frame(own_key=False)
     def calculate_add(
         self,
         variable_name: str,
@@ -2967,9 +3147,7 @@ class Simulation:
             period.unit
         ):
             raise ValueError(
-                "Unable to compute variable '{0}' for period {1}: '{0}' can only be computed for {2}-long periods. You can use the DIVIDE option to get an estimate of {0} by dividing the yearly value by 12, or change the requested period to 'period.this_year'.".format(
-                    variable.name, period, variable.definition_period
-                )
+                f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' can only be computed for {variable.definition_period}-long periods. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
             )
 
         if variable.definition_period not in [
@@ -2978,9 +3156,7 @@ class Simulation:
             periods.YEAR,
         ]:
             raise ValueError(
-                "Unable to sum constant variable '{}' over period {}: only variables defined daily, monthly, or yearly can be summed over time.".format(
-                    variable.name, period
-                )
+                f"Unable to sum constant variable '{variable.name}' over period {period}: only variables defined daily, monthly, or yearly can be summed over time."
             )
 
         sub_periods = list(period.get_subperiods(variable.definition_period))
@@ -3027,6 +3203,7 @@ class Simulation:
         finally:
             self._calculations_in_flight -= 1
 
+    @_opens_recording_frame(own_key=False)
     def calculate_divide(
         self,
         variable_name: str,
@@ -3043,9 +3220,7 @@ class Simulation:
         # Check that the requested period matches definition_period
         if variable.definition_period != periods.YEAR:
             raise ValueError(
-                "Unable to divide the value of '{}' over time on period {}: only variables defined yearly can be divided over time.".format(
-                    variable_name, period
-                )
+                f"Unable to divide the value of '{variable_name}' over time on period {period}: only variables defined yearly can be divided over time."
             )
 
         if period.size != 1:
@@ -3071,9 +3246,7 @@ class Simulation:
             return self.calculate(variable_name, period)
 
         raise ValueError(
-            "Unable to divide the value of '{}' to match period {}.".format(
-                variable_name, period
-            )
+            f"Unable to divide the value of '{variable_name}' to match period {period}."
         )
 
     def _cache_option_result(
@@ -3081,9 +3254,9 @@ class Simulation:
         variable: Variable,
         period: Period,
         result: ArrayLike,
-        input_state: Tuple[int, int, int],
+        input_state: tuple[int, int, int],
         *,
-        started_at: Optional[int] = None,
+        started_at: int | None = None,
     ) -> ArrayLike:
         """Cache an ADD or DIVIDE result at ``period`` if a plain read would return it.
 
@@ -3145,10 +3318,7 @@ class Simulation:
         return self._cache_result(holder, result, period, input_state)
 
     def calculate_output(self, variable_name: str, period: Period = None) -> ArrayLike:
-        """
-        Calculate the value of a variable using the ``calculate_output`` attribute of the variable.
-        """
-
+        """Calculate the value of a variable using the ``calculate_output`` attribute of the variable."""
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
@@ -3177,10 +3347,7 @@ class Simulation:
     def _run_formula(
         self, variable: str, population: Population, period: Period
     ) -> ArrayLike:
-        """
-        Find the ``variable`` formula for the given ``period`` if it exists, and apply it to ``population``.
-        """
-
+        """Find the ``variable`` formula for the given ``period`` if it exists, and apply it to ``population``."""
         formula = variable.get_formula(period)
         if self.trace and (formula is not None or variable.adds or variable.subtracts):
             self.tracer.record_formula_run()
@@ -3297,24 +3464,18 @@ class Simulation:
         return array
 
     def _check_period_consistency(self, period: Period, variable: Variable) -> None:
-        """
-        Check that a period matches the variable definition_period
-        """
+        """Check that a period matches the variable definition_period"""
         if variable.definition_period == periods.ETERNITY:
             return  # For variables which values are constant in time, all periods are accepted
 
         if variable.definition_period == periods.MONTH and period.unit != periods.MONTH:
             raise ValueError(
-                "Unable to compute variable '{0}' for period {1}: '{0}' must be computed for a whole month. You can use the ADD option to sum '{0}' over the requested period, or change the requested period to 'period.first_month'.".format(
-                    variable.name, period
-                )
+                f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' must be computed for a whole month. You can use the ADD option to sum '{variable.name}' over the requested period, or change the requested period to 'period.first_month'."
             )
 
         if variable.definition_period == periods.YEAR and period.unit != periods.YEAR:
             raise ValueError(
-                "Unable to compute variable '{0}' for period {1}: '{0}' must be computed for a whole year. You can use the DIVIDE option to get an estimate of {0} by dividing the yearly value by 12, or change the requested period to 'period.this_year'.".format(
-                    variable.name, period
-                )
+                f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' must be computed for a whole year. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
             )
 
         if period.size != 1:
@@ -3346,8 +3507,7 @@ class Simulation:
     # ----- Handle circular dependencies in a calculation ----- #
 
     def _check_for_cycle(self, variable: str, period: Period) -> None:
-        """
-        Raise an exception in the case of a circular definition, where evaluating a variable for
+        """Raise an exception in the case of a circular definition, where evaluating a variable for
         a given period loops around to evaluating the same variable/period pair. Also guards, as
         a heuristic, against "quasicircles", where the evaluation of a variable at a period involves
         the same variable at a different period.
@@ -3384,9 +3544,7 @@ class Simulation:
         spiral = len(previous_periods) >= self.max_spiral_loops
         if spiral:
             self.invalidate_spiral_variables(variable)
-            message = "Quasicircular definition detected on formula {}@{} involving {}".format(
-                variable, period, self.tracer.stack
-            )
+            message = f"Quasicircular definition detected on formula {variable}@{period} involving {self.tracer.stack}"
             raise SpiralError(message, variable)
 
     def invalidate_cache_entry(self, variable: str, period: Period) -> None:
@@ -3423,8 +3581,7 @@ class Simulation:
     # ----- Methods to access stored values ----- #
 
     def get_array(self, variable_name: str, period: Period) -> ArrayLike:
-        """
-        Return the value of ``variable_name`` for ``period``, if this value is alreay in the cache (if it has been set as an input or previously calculated).
+        """Return the value of ``variable_name`` for ``period``, if this value is alreay in the cache (if it has been set as an input or previously calculated).
 
         Unlike :meth:`.calculate`, this method *does not* trigger calculations and *does not* use any formula.
         """
@@ -3433,27 +3590,94 @@ class Simulation:
         return self.get_holder(variable_name).get_array(period, self.branch_name)
 
     def get_holder(self, variable_name: str) -> Holder:
-        """
-        Get the :obj:`.Holder` associated with the variable ``variable_name`` for the simulation
-        """
+        """Get the :obj:`.Holder` associated with the variable ``variable_name`` for the simulation"""
         return self.get_variable_population(variable_name).get_holder(variable_name)
 
-    def get_memory_usage(self, variables: List[str] = None) -> dict:
+    def get_memory_usage(self, variables: list[str] = None) -> dict:
+        """Get data about the memory the simulation and its branches keep in use.
+
+        Each block of memory is counted once, in the ``total_nb_bytes`` of the
+        first holder whose values refer to it, in this order: this
+        simulation's holders (population by population, each in the order its
+        holders were made), then its fast cache, then each branch in
+        ``branches``, the same way, branches of a branch after it. Each later
+        holder reports the block in ``shared_nb_bytes``. So an array a branch
+        shares with this simulation is counted here, and a branch's
+        ``total_nb_bytes`` is the memory it adds. Memory that only the fast
+        cache holds for a variable is added to that holder's
+        ``total_nb_bytes`` and ``fast_cache_nb_bytes`` (see
+        :meth:`Holder.get_memory_usage`). Values held only on disk are not
+        counted.
+
+        Returns ``total_nb_bytes``, the memory the values stored in this
+        simulation's and its branches' holders and fast caches keep in use;
+        ``by_variable``, each holder's figures; and ``by_branch``, each
+        branch's own result, by branch name. The current-law copy core builds
+        is the branch ``baseline``. A simulation assigned to ``baseline`` is
+        counted only if it is also registered in ``branches``. A simulation
+        registered under several names is reported under the first. Not
+        counted: values held only on disk, the populations' own arrays (IDs,
+        memberships and roles), current-law values supplied with
+        :meth:`supply_current_law_values`, and the arrays a tracer keeps.
+
+        With ``variables``, only those holders are reported, here and in
+        every branch, and ``total_nb_bytes`` is the sum of theirs. Each
+        holder's figures are the ones reported without ``variables``.
         """
-        Get data about the virtual memory usage of the simulation
+        return self._memory_usage(_ByteCounter(), variables, set())
+
+    def _memory_usage(
+        self,
+        counter: _ByteCounter,
+        variables: list[str] | None,
+        reported: set[int],
+    ) -> dict:
+        """:meth:`get_memory_usage`, counting with ``counter``. ``reported``
+        holds the ``id`` of each simulation reported so far in the call.
         """
-        result = dict(total_nb_bytes=0, by_variable={})
-        for entity in self.populations.values():
-            entity_memory_usage = entity.get_memory_usage(variables=variables)
-            result["total_nb_bytes"] += entity_memory_usage["total_nb_bytes"]
-            result["by_variable"].update(entity_memory_usage["by_variable"])
-        return result
+        reported.add(id(self))
+        by_variable = {}
+        for population in self.populations.values():
+            by_variable.update(population._memory_usage(counter))
+        # Fast-cache arrays of a variable with no holder here (left from
+        # before the populations were replaced through
+        # ``build_from_populations``, for example) are counted in the total
+        # alone.
+        unheld_nb_bytes = 0
+        for variable_name, arrays in _fast_cache_arrays(self).items():
+            usage = by_variable.get(variable_name)
+            if usage is None:
+                unheld_nb_bytes += counter.count_new(arrays)
+            else:
+                _add_fast_cache_bytes(usage, counter, arrays)
+        by_branch = {}
+        for branch_name, branch in self.branches.items():
+            if id(branch) not in reported:
+                by_branch[branch_name] = branch._memory_usage(
+                    counter, variables, reported
+                )
+        if variables is not None:
+            by_variable = {
+                variable_name: usage
+                for variable_name, usage in by_variable.items()
+                if variable_name in variables
+            }
+            unheld_nb_bytes = 0
+        total_nb_bytes = (
+            sum(usage["total_nb_bytes"] for usage in by_variable.values())
+            + sum(usage["total_nb_bytes"] for usage in by_branch.values())
+            + unheld_nb_bytes
+        )
+        return dict(
+            total_nb_bytes=total_nb_bytes,
+            by_variable=by_variable,
+            by_branch=by_branch,
+        )
 
     # ----- Misc ----- #
 
     def delete_arrays(self, variable: str, period: Period = None) -> None:
-        """
-        Delete a variable's values visible to this simulation branch.
+        """Delete a variable's values visible to this simulation branch.
 
         The calling branch, each ancestor branch, and the default branch are
         purged from this simulation's private holder storage. Other branch
@@ -3466,7 +3690,6 @@ class Simulation:
         :param period: the period to delete, or all periods when omitted
 
         Example:
-
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
         >>> simulation = Simulation(CountryTaxBenefitSystem())
         >>> simulation.set_input('age', '2018-04', [12, 14])
@@ -3487,6 +3710,7 @@ class Simulation:
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`).
+
         """
         refuse_on_read_only(self, "delete_arrays")
         holder = self.get_holder(variable)
@@ -3524,6 +3748,7 @@ class Simulation:
 
         Returns:
             int: The number of arrays deleted.
+
         """
         refuse_on_read_only(self, "drop_computed_arrays")
         # Recalculate rather than read macro-cache files written before.
@@ -3532,26 +3757,24 @@ class Simulation:
             frame.untracked_changes = True
         return self._drop_computed()
 
-    def get_known_periods(self, variable: str) -> List[Period]:
-        """
-        Get a list variable's known period, i.e. the periods where a value has been initialized and
+    def get_known_periods(self, variable: str) -> list[Period]:
+        """Get a list variable's known period, i.e. the periods where a value has been initialized and
 
         :param variable: the variable to be set
 
         Example:
-
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
         >>> simulation = Simulation(CountryTaxBenefitSystem())
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.set_input('age', '2018-05', [13, 14])
         >>> simulation.get_known_periods('age')
         [Period((u'month', Instant((2018, 5, 1)), 1)), Period((u'month', Instant((2018, 4, 1)), 1))]
+
         """
         return self.get_holder(variable).get_known_periods()
 
     def set_input(self, variable_name: str, period: Period, value: ArrayLike) -> None:
-        """
-        Set a variable's value for a given period
+        """Set a variable's value for a given period
 
         :param variable: the variable to be set
         :param value: the input value for the variable
@@ -3617,6 +3840,7 @@ class Simulation:
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`); a branch of it takes inputs.
+
         """
         refuse_on_read_only(self, "set_input")
         period = periods.period(period)
@@ -3684,7 +3908,7 @@ class Simulation:
             return 0
         return self._drop_computed(since)
 
-    def _drop_computed(self, since: Optional[int] = None) -> int:
+    def _drop_computed(self, since: int | None = None) -> int:
         """Drop every non-input value numbered ``since`` or later (all, without it)."""
         dropped = 0
         for population in self.populations.values():
@@ -3747,8 +3971,7 @@ class Simulation:
         trace: bool = False,
         clone_tax_benefit_system: bool = True,
     ) -> "Simulation":
-        """
-        Copy the simulation just enough to be able to run the copy without modifying the original simulation.
+        """Copy the simulation just enough to be able to run the copy without modifying the original simulation.
 
         The copy records its own cache invalidations (``invalidated_caches``,
         starting from this simulation's pending ones). A simulation that
@@ -3803,6 +4026,12 @@ class Simulation:
                 # A copy of a read-only simulation is not read-only.
                 "_read_only",
                 "_read_only_parameters",
+                # A copy is not counted: it would add to this simulation's
+                # figures under the same branch name. ``get_branch`` passes
+                # them on to a branch, under the branch's name.
+                "_calculation_counts",
+                # Nor recorded: ``get_branch`` gives a branch the recorder.
+                "_dependency_recorder",
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a
@@ -3925,6 +4154,8 @@ class Simulation:
             # this simulation's values back.
             new.__dict__["_supplied_current_law"] = None
 
+        if _open_dependency_recordings and not branching:
+            _note_unrecorded_simulation(new)
         return new
 
     def get_branch(
@@ -3981,6 +4212,7 @@ class Simulation:
 
         Returns:
             Simulation: The cloned simulation.
+
         """
         if name == self.branch_name:
             return self
@@ -4026,10 +4258,234 @@ class Simulation:
         for frame in frames:
             frame.attempt_cache.clear()
             frame.created_branches[branch] = (self, name)
+        recorder = getattr(self, "_dependency_recorder", None)
+        if recorder is not None:
+            # Before ``trace``, whose setter then keeps the recorder.
+            branch.__dict__["_dependency_recorder"] = recorder
         if self.trace:
             branch.trace = True
             branch.tracer = self.tracer
+        if recorder is not None:
+            current_law = self.__dict__.get("_current_law")
+            recorder._branch_created(
+                self,
+                branch,
+                clone_system,
+                current_law_copy=name == "baseline"
+                and getattr(current_law, "building", False),
+            )
+        counts = getattr(self, "_calculation_counts", None)
+        if counts is not None:
+            branch.__dict__["_calculation_counts"] = counts
         return branch
+
+    @contextmanager
+    def count_calculations(
+        self, peak_memory: bool = False
+    ) -> Iterator[CalculationCounts]:
+        """Count calculations, formula times and cache lookups for the length
+        of a ``with`` block::
+
+            with simulation.count_calculations() as counts:
+                simulation.calculate("household_net_income", 2026)
+            report = counts.to_dict()
+
+        Counted are this simulation, its branches (those it holds when the
+        block starts, and those :meth:`get_branch` makes during it, including
+        the current-law copy, a branch named ``baseline``), each under its
+        branch name and the names of the simulations it was branched from,
+        so that branches of one name made from different simulations are
+        kept apart. A simulation a country package assigns to ``baseline``
+        is counted if it is also held in ``branches`` (as one made with
+        :meth:`get_branch` is) when the block starts, or made by
+        :meth:`get_branch` during the block. A copy made with :meth:`clone`
+        and a pickled or deep-copied simulation are not counted; a shallow
+        copy (``copy.copy``) shares the counter, as it shares the
+        simulation's other attributes. A block opened on a branch does not
+        count the current-law copy the branch reads, which is a branch of
+        the simulation it was made from: open the block there to count it.
+        A calculation or formula run still running in another thread when
+        the block ends adds nothing once it has ended (cache lookups it made
+        before then stay counted). Tracing need not be on, and no array is
+        kept. Outside a block each counted place costs one check of an
+        attribute.
+
+        ``counts.to_dict()`` gives two lists of records, during the block or
+        after it:
+
+        - ``formulas``, one per variable, period and branch, with
+          ``variable``, ``period``, ``branch`` (its name) and
+          ``parent_branches`` (the names of the simulations it was branched
+          from, outermost first, ``[]`` for one not branched from another):
+          ``calculations`` (calls of :meth:`calculate` not answered by the
+          cache of computed values; a calculation that :meth:`calculate`
+          runs again after an input change counts once here, and each run
+          of its formula counts in ``formula_runs``),
+          ``calculation_seconds`` (their time from start to return,
+          including the calculations they run and storing the result),
+          ``formula_runs`` (runs of a formula, or of ``adds`` and
+          ``subtracts``) and ``formula_seconds`` (the time inside those
+          runs, without the counted calculations they run in the same
+          thread). With
+          ``peak_memory``, also ``peak_bytes``: the highest memory
+          allocated during a run above what was allocated when it started,
+          including the calculations it runs, measured with ``tracemalloc``,
+          the highest over the record's runs.
+        - ``caches``, one per cache and branch, with ``branch``,
+          ``parent_branches``, ``hits`` and ``misses``: ``computed_values``
+          (checked first by :meth:`calculate`), ``stored_values`` (the values a holder
+          stores), ``retry_results`` (results a calculation that runs again
+          may reuse), ``parameter_node_at_date`` and
+          ``system_parameters_at_date`` (parameter values at a date, of a
+          parameter node and of the whole tax-benefit system, counted for
+          the innermost counted calculation running in the thread that reads
+          them), and the period-parsing caches ``instant_from_string``,
+          ``parse_simple_period`` and ``period_from_string``, which serve the
+          whole process (``branch`` and ``parent_branches`` are ``None``;
+          their figures are the change in ``functools.lru_cache``'s
+          ``cache_info()`` during the block, from every thread, and can be
+          too low if a cache is cleared during the block).
+
+        Times come from ``time.perf_counter_ns``. Peak memory slows every
+        allocation while it is counted, starts ``tracemalloc`` if it is not
+        running (and stops it at the end), and calls
+        ``tracemalloc.reset_peak``, so it changes the peak another reader
+        of ``tracemalloc`` sees. Formula times and peak memory assume
+        formulas run in one thread at a time: a calculation another thread
+        runs meanwhile is not taken out of a formula's time, and its
+        allocations count in a formula's peak.
+
+        Args:
+            peak_memory (bool, optional): Whether to count the peak memory
+                of each formula run. Defaults to False.
+
+        Yields:
+            CalculationCounts: The figures, filled while the block runs.
+
+        Raises:
+            RuntimeError: This simulation, or one of its branches, is
+                already counted by an open block.
+
+        """
+        counted = _simulation_and_branches(self)
+        for simulation in counted:
+            open_counts = simulation.__dict__.get("_calculation_counts")
+            if open_counts is not None and not open_counts._finished:
+                raise RuntimeError(
+                    "This simulation, or one of its branches, is already "
+                    "counted by an open count_calculations block."
+                )
+        counts = CalculationCounts(peak_memory)
+        counts._start()
+        try:
+            for simulation in counted:
+                simulation.__dict__["_calculation_counts"] = counts
+            yield counts
+        finally:
+            counts._finish()
+            for simulation in _simulation_and_branches(self) + counted:
+                if simulation.__dict__.get("_calculation_counts") is counts:
+                    simulation.__dict__.pop("_calculation_counts", None)
+
+    @contextmanager
+    def record_dependencies(self) -> Iterator["DependencyRecorder"]:
+        """Record what each value stored during a ``with`` block was
+        calculated from::
+
+            with simulation.record_dependencies() as recorder:
+                simulation.calculate("household_net_income", 2026)
+            record = recorder.record()
+            record.save("dependencies.json.gz")
+
+        Recorded are this simulation and its branches: those it holds when
+        the block starts, and those :meth:`get_branch` makes during it,
+        including the current-law copy (a branch named ``baseline``). For
+        each value they store, ``recorder.record()`` (a
+        :class:`~policyengine_core.simulations.dependency_record.DependencyRecord`)
+        has a key (the branch path of the simulation that stored it, the
+        variable and the period) with the keys and parameter paths it was
+        calculated from, the declared current-law calls its formula made,
+        and the other facts listed on
+        :class:`~policyengine_core.simulations.dependency_record.KeyRecord`.
+        No array is kept. A read inside :func:`order_only_check` is recorded
+        as deciding only the order of calculations.
+
+        For the length of the block each recorded simulation is traced
+        (``trace`` is true), and its tracer is a
+        :class:`~policyengine_core.tracers.dependency_recorder.RecordingTracer`
+        that passes parameter reads to the recorder. Simulations that share a
+        tracer outside the block share one inside it, and a branch made
+        during the block shares one with the simulation it was branched from
+        exactly when it would outside the block, so cycle and spiral checks
+        see what they see in an unrecorded run. A recording tracer keeps no
+        trees of calculations: computation logs and the tools that read them
+        do not work on a recorded simulation. Assigning ``trace`` during the
+        block keeps the recording tracer. Afterwards each simulation has the
+        ``trace`` and tracer it had when the block started; a branch made
+        during the block has those of the simulation it was branched from,
+        sharing its tracer where it shared during the block. A ``FullTracer``
+        a simulation had is not told of the calculations made during the
+        block. The recorder keeps no simulation alive.
+
+        A branch whose name is also that of an ancestor it reads values from
+        (``("default", "a", "b", "a")``) stores them under the same name, so
+        its reads of the ancestor's values are filed under its own path.
+
+        Calculations are assumed to run in one thread at a time, as for any
+        tracer.
+
+        Raises:
+            RuntimeError: This simulation, or one of its branches, is already
+                recorded by an open block.
+
+        """
+        from policyengine_core.tracers.dependency_recorder import (
+            DependencyRecorder,
+            _start_recording,
+            _stop_recording,
+        )
+
+        global _open_dependency_recordings
+        recorded = _simulation_and_branches(self)
+        for simulation in recorded:
+            if simulation.__dict__.get("_dependency_recorder") is not None:
+                raise RuntimeError(
+                    "This simulation, or one of its branches, is already "
+                    "recorded by an open record_dependencies block."
+                )
+        recorder = DependencyRecorder()
+        _start_recording(recorder)
+        _open_dependency_recordings += 1
+        try:
+            for simulation in recorded:
+                recorder._note_recorded(
+                    simulation, bool(simulation.trace), simulation.tracer
+                )
+                simulation.__dict__["_dependency_recorder"] = recorder
+                # The setter gives it the recording tracer standing in for
+                # the tracer it had.
+                simulation.trace = True
+            yield recorder
+        finally:
+            _open_dependency_recordings -= 1
+            _stop_recording(recorder)
+            # The tracer each recording tracer is replaced by: the first
+            # simulation that had it decides, and the others share it.
+            replaced_by = {}
+            # In the order recording reached them: a branch made during the
+            # block comes after the simulation it was branched from.
+            for simulation, trace, tracer in recorder._recorded_simulations():
+                if simulation.__dict__.get("_dependency_recorder") is not recorder:
+                    continue
+                during = simulation.__dict__.get("tracer")
+                del simulation.__dict__["_dependency_recorder"]
+                simulation.trace = trace
+                if tracer is not None:
+                    simulation.tracer = tracer
+                elif id(during) in replaced_by:
+                    simulation.tracer = replaced_by[id(during)][1]
+                replaced_by.setdefault(id(during), (during, simulation.tracer))
+            recorder._forget_simulations()
 
     @contextmanager
     def temporary_branch(
@@ -4081,6 +4537,7 @@ class Simulation:
         Raises:
             ValueError: ``name`` is this simulation's branch name, or the
                 name of a branch this simulation holds.
+
         """
         if name == self.branch_name:
             raise ValueError(
@@ -4113,14 +4570,14 @@ class Simulation:
     def derivative(
         self, variable: str, wrt: str, period: Period = None, delta: float = 1
     ) -> ArrayLike:
-        """
-        Compute the derivative of a variable w.r.t another variable.
+        """Compute the derivative of a variable w.r.t another variable.
 
         Args:
             variable (str): The variable to differentiate.
             wrt (str): The variable to differentiate with respect to.
             period (Period): The period for which to compute the derivative.
-            delta (float): The infinitesimal to use for the derivative.
+            delta (float): The scalar step size. Integer-valued inputs require a
+                whole number.
 
         A simulation that compares with current law compares the changed
         copy with the current law of its own inputs: the current-law copy is
@@ -4129,12 +4586,20 @@ class Simulation:
 
         Returns:
             ArrayLike: The derivative.
-        """
 
+        """
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
         elif period is None and self.default_calculation_period is not None:
             period = periods.period(self.default_calculation_period)
+
+        wrt_variable = self.tax_benefit_system.get_variable(wrt)
+        if wrt_variable is None:
+            message = f"Variable {wrt} does not exist."
+            raise ValueError(message)
+        if wrt_variable.value_type is int and not _is_whole_derivative_step(delta):
+            message = f"Derivative with respect to {wrt!r} requires an integer delta"
+            raise ValueError(message)
 
         current_law = self._current_law_source()
         if current_law.compares and current_law.owner is self:
@@ -4150,11 +4615,11 @@ class Simulation:
         return difference / delta
 
     def sample_person(self) -> dict:
-        """
-        Sample a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).
+        """Sample a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).
 
         Returns:
             dict: A dictionary containing the person's values.
+
         """
         person_count = self.persons.count
         index = np.random.randint(person_count)
@@ -4165,14 +4630,14 @@ class Simulation:
         index: int = 0,
         exclude_entities: tuple = ("state",),
     ) -> dict:
-        """
-        Extract a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).
+        """Extract a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).
 
         Args:
             index (int): The index of the person to extract.
 
         Returns:
             dict: A dictionary containing the person's values.
+
         """
         situation = {}
         people_indices = []
@@ -4238,9 +4703,7 @@ class Simulation:
         return json.loads(json.dumps(situation, cls=NpEncoder))
 
     def check_macro_cache(self, variable_name: str, period: str) -> bool:
-        """
-        Check if the variable is able to have cached value
-        """
+        """Check if the variable is able to have cached value"""
         if not self.macro_cache_read:
             return False
 
@@ -4272,7 +4735,7 @@ class Simulation:
 
         return True
 
-    def get_input_variables(self, include_computed_variables: bool = True) -> List[str]:
+    def get_input_variables(self, include_computed_variables: bool = True) -> list[str]:
         """Return variable names stored as inputs on this simulation.
 
         Args:
@@ -4283,6 +4746,7 @@ class Simulation:
 
         Returns:
             List[str]: Stored input variable names.
+
         """
         if include_computed_variables:
             return list(self.input_variables)
@@ -4300,7 +4764,7 @@ class Simulation:
         ]
 
     @property
-    def true_input_variables(self) -> List[str]:
+    def true_input_variables(self) -> list[str]:
         """Stored variables that are safe to reload as source inputs."""
         return self.get_input_variables(include_computed_variables=False)
 
@@ -4308,7 +4772,7 @@ class Simulation:
         variable = self.tax_benefit_system.get_variable(variable_name)
         return variable is not None and variable.is_input_variable()
 
-    def _get_visible_branch_names(self) -> List[str]:
+    def _get_visible_branch_names(self) -> list[str]:
         branch_names = [getattr(self, "branch_name", "default")]
         parent = getattr(self, "parent_branch", None)
         while parent is not None:
@@ -4321,7 +4785,7 @@ class Simulation:
         self,
         variable_name: str,
         include_computed_variables: bool,
-    ) -> List[Period]:
+    ) -> list[Period]:
         if include_computed_variables:
             return self.get_holder(variable_name).get_known_periods()
 
@@ -4330,7 +4794,7 @@ class Simulation:
 
         return self._get_set_input_periods(variable_name)
 
-    def _get_set_input_periods(self, variable_name: str) -> List[Period]:
+    def _get_set_input_periods(self, variable_name: str) -> list[Period]:
         """Periods of ``variable_name`` whose stored value the simulation was given.
 
         Use the holder's per-tier input record, including for variables with
@@ -4385,8 +4849,8 @@ class Simulation:
 
         Returns:
             pd.DataFrame: The DataFrame containing the input values.
-        """
 
+        """
         return self._to_person_dataframe(
             lambda variable: self._get_exportable_input_periods(
                 variable, include_computed_variables
@@ -4433,6 +4897,7 @@ class Simulation:
 
         Returns:
             dict: The dictionary containing the input values.
+
         """
         data = {}
 
@@ -4554,6 +5019,7 @@ class Simulation:
 
         Returns:
             Simulation: The quantized simulation.
+
         """
         refuse_on_read_only(self, "subsample")
         default_calculation_period = self.default_calculation_period

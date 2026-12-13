@@ -97,7 +97,8 @@ def describe(value):
 
 def snapshot(node: ParameterNode, instant_str: str) -> dict:
     """Every descendant's value at the instant, in the node's own order,
-    leaving out children that have no value yet."""
+    leaving out children that have no value yet.
+    """
     result = {}
     for name, child in node.children.items():
         if isinstance(child, ParameterScale):

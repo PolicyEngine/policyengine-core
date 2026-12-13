@@ -23,9 +23,6 @@ from __future__ import annotations
 
 import types
 
-import numpy as np
-import pytest
-
 from policyengine_core.simulations import Simulation
 
 

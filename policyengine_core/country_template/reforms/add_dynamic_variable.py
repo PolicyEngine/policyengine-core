@@ -1,5 +1,4 @@
-"""
-This file defines a reform to add a dynamic variable, based on input data.
+"""This file defines a reform to add a dynamic variable, based on input data.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system to carry out experiments.
 
@@ -35,8 +34,7 @@ def create_dynamic_variable(name, **variable):
 
 class add_dynamic_variable(Reform):
     def apply(self):
-        """
-        Apply reform.
+        """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax
         and benefit system from the reference one.

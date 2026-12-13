@@ -13,6 +13,7 @@ from .. import tracers
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
+
     from policyengine_core.parameters import (
         ParameterNodeAtInstant,
         VectorialParameterNodeAtInstant,
@@ -246,7 +247,7 @@ class TracingParameterNodeAtInstant:
     def __getattr__(
         self,
         key: str,
-    ) -> Union[TracingParameterNodeAtInstant, Child]:
+    ) -> TracingParameterNodeAtInstant | Child:
         node_at_instant = _wrapped(self, "parameter_node_at_instant", key)
         if key == "_children" and isinstance(
             node_at_instant, parameters.ParameterNodeAtInstant
@@ -262,7 +263,7 @@ class TracingParameterNodeAtInstant:
     def __getitem__(
         self,
         key: str,
-    ) -> Union[TracingParameterNodeAtInstant, Child]:
+    ) -> TracingParameterNodeAtInstant | Child:
         try:
             child = self.parameter_node_at_instant[key]
         except KeyError:
@@ -336,8 +337,8 @@ class TracingParameterNodeAtInstant:
     def get_traced_child(
         self,
         child: Child,
-        key: Union[str, ArrayLike],
-    ) -> Union[TracingParameterNodeAtInstant, Child]:
+        key: str | ArrayLike,
+    ) -> TracingParameterNodeAtInstant | Child:
         period: str = self.parameter_node_at_instant._instant_str
 
         if isinstance(child, _node_at_instant_types()):
@@ -372,7 +373,7 @@ class TracingChildren(Mapping):
 
     def __init__(self, parent: TracingParameterNodeAtInstant) -> None:
         self._parent = parent
-        self._child_names: Optional[list[str]] = None
+        self._child_names: list[str] | None = None
 
     def _names_read(self) -> list[str]:
         if self._child_names is None:

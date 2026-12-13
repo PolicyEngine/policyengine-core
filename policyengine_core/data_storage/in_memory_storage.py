@@ -4,6 +4,7 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage._memory_usage import _ByteCounter, _Figures
 from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.storage_keys import check_storable
 from policyengine_core.data_storage.store_history import (
@@ -43,11 +44,11 @@ def _read_only_view(array: numpy.ndarray) -> numpy.ndarray:
 # such storage refers to this one object instead of holding an empty set of
 # its own: a simulation has a storage for each variable, nearly all of them
 # share nothing, and an empty set is 216 bytes.
-_NOTHING_SHARED: FrozenSet[str] = frozenset()
+_NOTHING_SHARED: frozenset[str] = frozenset()
 
 # What ``InMemoryStorage._inputs`` is while a storage holds no input, for the
 # same reason: most storages in a simulation hold no input.
-_NO_INPUTS: FrozenSet[str] = frozenset()
+_NO_INPUTS: frozenset[str] = frozenset()
 
 # Key a pickled storage's state carries once it records its inputs; a state
 # without it comes from a version that recorded neither inputs nor derived
@@ -56,18 +57,16 @@ _INPUTS_RECORDED = "_inputs_recorded"
 
 
 class InMemoryStorage:
-    """
-    Low-level class responsible for storing and retrieving calculated vectors in memory
-    """
+    """Low-level class responsible for storing and retrieving calculated vectors in memory"""
 
-    _arrays: Dict[Period, ArrayLike]
+    _arrays: dict[Period, ArrayLike]
     # Keys of ``_arrays`` whose array still belongs to the storage this one
     # was cloned from with ``share_arrays``. ``get`` replaces each with a copy
     # the first time it is read. A storage has a ``_shared`` attribute of its
     # own, a set, only while at least one key is shared; otherwise it reads
     # this class attribute. A key left in the set after code outside this
     # class empties ``_arrays`` costs one extra copy at most.
-    _shared: Union[Set[str], FrozenSet[str]] = _NOTHING_SHARED
+    _shared: set[str] | frozenset[str] = _NOTHING_SHARED
     # Keys whose value was stored as an input: with ``put(..., derived=False)``,
     # the default. Every other stored value was calculated by the simulation
     # (``put(..., derived=True)``), which ``is_derived`` reports. A key counts
@@ -85,7 +84,7 @@ class InMemoryStorage:
     # replaces it with a set of its own (``_own_inputs``). A branch clones
     # every holder, so copying at each clone would cost a set per input
     # holder per branch for inputs most branches never change.
-    _inputs: Union[Set[str], FrozenSet[str]] = _NO_INPUTS
+    _inputs: set[str] | frozenset[str] = _NO_INPUTS
     # Whether every array this storage holds is non-writable: set by
     # ``make_read_only`` for a read-only simulation's holders (see
     # ``Simulation.make_read_only``). A clone is not read-only.
@@ -97,7 +96,7 @@ class InMemoryStorage:
         # When each array was stored (see ``store_history``). A number
         # describes the stored value, as its input mark does, so ``clone``
         # copies the numbers with the arrays.
-        self._sequence_numbers: Dict[str, int] = {}
+        self._sequence_numbers: dict[str, int] = {}
         self.is_eternal = is_eternal
 
     def __getstate__(self) -> dict:
@@ -232,7 +231,8 @@ class InMemoryStorage:
 
     def is_derived(self, period: Period, branch_name: str = "default") -> bool:
         """Whether the value stored for ``period`` under ``branch_name`` was
-        stored with ``derived=True``; ``False`` if none is stored."""
+        stored with ``derived=True``; ``False`` if none is stored.
+        """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
         key = f"{branch_name}:{periods.period(period)}"
@@ -258,7 +258,7 @@ class InMemoryStorage:
             shared.intersection_update(self._arrays)
             self._release_if_empty(shared)
 
-    def _release_if_empty(self, shared: Set[str]) -> None:
+    def _release_if_empty(self, shared: set[str]) -> None:
         """Go back to the class's shared-nothing object once nothing is shared.
 
         The storage's own attribute is removed rather than reassigned, so that
@@ -269,9 +269,10 @@ class InMemoryStorage:
         if not shared:
             self.__dict__.pop("_shared", None)
 
-    def _own_inputs(self) -> Set[str]:
+    def _own_inputs(self) -> set[str]:
         """This storage's inputs as a set that only it changes, made from the
-        inputs it shares, or from nothing, if need be."""
+        inputs it shares, or from nothing, if need be.
+        """
         inputs = self.__dict__.get("_inputs")
         if inputs is None:
             inputs = self.__dict__["_inputs"] = set()
@@ -299,9 +300,10 @@ class InMemoryStorage:
             inputs.intersection_update(self._arrays)
             self._release_inputs_if_empty(inputs)
 
-    def _release_inputs_if_empty(self, inputs: Set[str]) -> None:
+    def _release_inputs_if_empty(self, inputs: set[str]) -> None:
         """Go back to the class's no-inputs object once no stored value is an
-        input, as ``_release_if_empty`` does for ``_shared``."""
+        input, as ``_release_if_empty`` does for ``_shared``.
+        """
         if not inputs:
             self.__dict__.pop("_inputs", None)
 
@@ -311,7 +313,7 @@ class InMemoryStorage:
         period: Period,
         branch_name: str = "default",
         derived: bool = False,
-        sequence_number: Optional[int] = None,
+        sequence_number: int | None = None,
     ) -> None:
         """Store ``value`` for ``period`` on ``branch_name``.
 
@@ -343,7 +345,7 @@ class InMemoryStorage:
             next_sequence_number() if sequence_number is None else sequence_number
         )
 
-    def drop_computed(self, *, since: Optional[int] = None) -> int:
+    def drop_computed(self, *, since: int | None = None) -> int:
         """Delete stored values that are not inputs, and return how many.
 
         With ``since``, only values stored with that sequence number or a
@@ -364,7 +366,7 @@ class InMemoryStorage:
             self._stop_sharing(key)
         return len(dropped)
 
-    def inputs_since(self, since: Optional[int] = None) -> List[Tuple[Period, int]]:
+    def inputs_since(self, since: int | None = None) -> list[tuple[Period, int]]:
         """The period and number of each input stored at ``since`` or later (or ever)."""
         numbers = self._sequence_numbers
         return [
@@ -375,7 +377,7 @@ class InMemoryStorage:
             and (since is None or numbers[key] >= since)
         ]
 
-    def mark_derived_except(self, keys: Set[str]) -> None:
+    def mark_derived_except(self, keys: set[str]) -> None:
         """Mark every stored value derived except those stored for ``keys``."""
         for key in [key for key in self._inputs if key not in keys]:
             self._unmark_input(key)
@@ -445,17 +447,41 @@ class InMemoryStorage:
         ]
 
     def get_memory_usage(self) -> dict:
+        """The memory this storage's arrays keep in use.
+
+        ``total_nb_bytes`` counts each block of memory once: an array stored
+        for several periods, an array shared with the storage this one was
+        cloned from, the whole array a view was made from, and each distinct
+        object an ``object`` array refers to (see ``_memory_usage``).
+        ``nb_arrays`` is the number of values stored and ``cell_size`` the
+        size of one element of the first. ``shared_nb_bytes`` is memory
+        another storage counted earlier in the same call, so it is zero here;
+        a population or simulation counts several storages in one call.
+        """
+        return self._memory_usage(_ByteCounter())
+
+    def _memory_usage(self, counter: _ByteCounter) -> dict:
+        """``get_memory_usage``, counting with ``counter``.
+
+        Memory ``counter`` counted before is left out of ``total_nb_bytes``
+        and reported in ``shared_nb_bytes``. Reading the arrays here never
+        copies one shared by ``clone``.
+        """
         if not self._arrays:
             return dict(
                 nb_arrays=0,
                 total_nb_bytes=0,
+                shared_nb_bytes=0,
                 cell_size=numpy.nan,
             )
 
-        nb_arrays = len(self._arrays)
+        figures = _Figures()
+        for array in self._arrays.values():
+            counter.count(array, figures)
         array = next(iter(self._arrays.values()))
         return dict(
-            nb_arrays=nb_arrays,
-            total_nb_bytes=array.nbytes * nb_arrays,
+            nb_arrays=len(self._arrays),
+            total_nb_bytes=figures.nb_bytes,
+            shared_nb_bytes=figures.shared_nb_bytes,
             cell_size=array.itemsize,
         )

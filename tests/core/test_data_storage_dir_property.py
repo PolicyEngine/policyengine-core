@@ -49,19 +49,19 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-import copy  # noqa: E402
-import gc  # noqa: E402
-import os  # noqa: E402
-import pickle  # noqa: E402
-from dataclasses import dataclass, field  # noqa: E402
-from pathlib import Path  # noqa: E402
+import copy
+import gc
+import os
+import pickle
+from dataclasses import dataclass, field
+from pathlib import Path
 
-from hypothesis import HealthCheck, example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
-import numpy as np  # noqa: E402
+import numpy as np
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core.data_storage import OnDiskStorage  # noqa: E402
-from tests.fixtures.data_storage_dir import (  # noqa: E402
+from policyengine_core.data_storage import OnDiskStorage
+from tests.fixtures.data_storage_dir import (
     VARIABLES,
     YEARS,
     disk_simulation,
@@ -152,7 +152,8 @@ class _Simulation:
 @dataclass
 class _Storage:
     """A disk storage on its own, and what it must read: ``{storage key:
-    values}``."""
+    values}``.
+    """
 
     storage: object
     expected: dict
@@ -185,7 +186,8 @@ class _Storage:
 class _Run:
     """Operations applied to what they made, which only ``live`` holds, so
     that dropping an item from it is all that keeps the item from being
-    collected."""
+    collected.
+    """
 
     def __init__(self, chosen_folder):
         self.live = [_Simulation(disk_simulation(chosen_folder))]
@@ -280,7 +282,8 @@ class _Run:
 def _run(operations, chosen_folder) -> tuple:
     """Apply ``operations``, check what is left reads its values, and return
     the files preserved storages last read, and the folders ``nest`` gave
-    simulations."""
+    simulations.
+    """
     run = _Run(chosen_folder)
     for operation in operations:
         if not run.live:
@@ -295,7 +298,8 @@ def _check_left(root, given, preserved):
     """Only the folders given to simulations that are in no folder a
     simulation made, the preserved folders, and the folders leading to them
     are left in ``root``; the preserved folders hold the files their storages
-    last read."""
+    last read.
+    """
     kept = {os.path.realpath(storage_dir) for storage_dir in preserved}
     leading = {os.path.realpath(root)}
     for folder in given:

@@ -1,11 +1,11 @@
+import sys
+import tempfile
+import threading
+import uuid
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-import sys
-import threading
+
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
-import tempfile
-from pathlib import Path
-import uuid
 
 
 def test_dataset_class():
@@ -41,13 +41,13 @@ def test_atomic_write():
             file.write("Hello, world\n")
             file.flush()
             # Open the file before overwriting
-            with open(file.name, "r") as file_original:
-                atomic_write(Path(file.name), "NOPE\n".encode())
+            with open(file.name) as file_original:
+                atomic_write(Path(file.name), b"NOPE\n")
 
                 # Open file descriptor still points to the old node
                 assert file_original.readline() == "Hello, world\n"
                 # But if I open it again it has the new content
-                with open(file.name, "r") as file_updated:
+                with open(file.name) as file_updated:
                     assert file_updated.readline() == "NOPE\n"
 
 

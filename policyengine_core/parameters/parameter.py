@@ -2,14 +2,15 @@ import copy
 import os
 from typing import Dict, List, Optional
 
-from policyengine_core.errors import ParameterParsingError
-from .at_instant_like import AtInstantLike
-from .parameter_at_instant import ParameterAtInstant
-
-from .helpers import _validate_parameter, _compose_name
-from .config import COMMON_KEYS
 from policyengine_core.commons.misc import empty_clone
-from policyengine_core.periods import INSTANT_PATTERN, period as get_period
+from policyengine_core.errors import ParameterParsingError
+from policyengine_core.periods import INSTANT_PATTERN
+from policyengine_core.periods import period as get_period
+
+from .at_instant_like import AtInstantLike
+from .config import COMMON_KEYS
+from .helpers import _compose_name, _validate_parameter
+from .parameter_at_instant import ParameterAtInstant
 
 
 class Parameter(AtInstantLike):
@@ -19,6 +20,8 @@ class Parameter(AtInstantLike):
 
     Attributes:
         values_list: List of the values, in reverse chronological order.
+        interpolated: Whether :func:`interpolate_parameters` has filled in this
+            parameter's values.
 
 
     Args:
@@ -45,13 +48,17 @@ class Parameter(AtInstantLike):
 
     """
 
-    def __init__(self, name: str, data: dict, file_path: Optional[str] = None) -> None:
+    # A class default rather than an ``__init__`` assignment, so a subclass that
+    # skips ``__init__`` and a tree pickled before this existed can read it.
+    interpolated: bool = False
+
+    def __init__(self, name: str, data: dict, file_path: str | None = None) -> None:
         self.name: str = name
-        self.file_path: Optional[str] = file_path
+        self.file_path: str | None = file_path
         _validate_parameter(self, data, data_type=dict)
-        self.description: Optional[str] = None
-        self.metadata: Dict = {}
-        self.documentation: Optional[str] = None
+        self.description: str | None = None
+        self.metadata: dict = {}
+        self.documentation: str | None = None
 
         # Normal parameter declaration: the values are declared under the 'values' key: parse the description and metadata.
         if data.get("values"):
@@ -76,19 +83,15 @@ class Parameter(AtInstantLike):
         for instant_str in instants:
             if not INSTANT_PATTERN.match(instant_str):
                 raise ParameterParsingError(
-                    "Invalid property '{}' in '{}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.".format(
-                        instant_str, self.name
-                    ),
+                    f"Invalid property '{instant_str}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.",
                     file_path,
                 )
 
             instant_info = values[instant_str]
 
             #  Ignore expected values, as they are just metadata
-            if (
-                instant_info == "expected"
-                or isinstance(instant_info, dict)
-                and instant_info.get("expected")
+            if instant_info == "expected" or (
+                isinstance(instant_info, dict) and instant_info.get("expected")
             ):
                 continue
 
@@ -102,7 +105,7 @@ class Parameter(AtInstantLike):
             )
             values_list.append(value_at_instant)
 
-        self.values_list: List[ParameterAtInstant] = values_list
+        self.values_list: list[ParameterAtInstant] = values_list
 
         self.modified: bool = False
 
@@ -121,10 +124,15 @@ class Parameter(AtInstantLike):
         return (self.name == other.name) and (self.values_list == other.values_list)
 
     def clone(self):
+        """Copy this parameter and its values, with no parent (see
+        ``ParameterNode.clone``).
+        """
         clone = empty_clone(self)
         clone.__dict__ = self.__dict__.copy()
+        clone.parent = None
 
-        clone.metadata = copy.deepcopy(self.metadata)
+        # Own dict, shared values: see ParameterAtInstant.clone.
+        clone.metadata = copy.copy(self.metadata)
         clone.values_list = [
             parameter_at_instant.clone() for parameter_at_instant in self.values_list
         ]
@@ -138,8 +146,7 @@ class Parameter(AtInstantLike):
         stop=None,
         remove_after: bool = False,
     ):
-        """
-        Change the value for a given period.
+        """Change the value for a given period.
 
         :param period: Period where the value is modified. If set, `start` and `stop` should be `None`.
         :param start: Start of the period. Instance of `policyengine_core.Instant`. If set, `period` should be `None`.
@@ -207,7 +214,9 @@ class Parameter(AtInstantLike):
 
         self.values_list = new_values
 
-        self.parent.clear_parent_cache()
+        # A parameter cloned on its own has no parent (see ``clone``).
+        if getattr(self, "parent", None) is not None:
+            self.parent.clear_parent_cache()
 
         self.mark_as_modified()
 
@@ -215,7 +224,8 @@ class Parameter(AtInstantLike):
 
     def mark_as_modified(self):
         self.modified = True
-        self.parent.mark_as_modified()
+        if getattr(self, "parent", None) is not None:
+            self.parent.mark_as_modified()
 
     def get_descendants(self):
         return iter(())

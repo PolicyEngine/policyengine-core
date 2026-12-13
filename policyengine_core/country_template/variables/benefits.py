@@ -1,5 +1,4 @@
-"""
-This file defines variables for the modelled legislation.
+"""This file defines variables for the modelled legislation.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -24,8 +23,7 @@ class basic_income(Variable):
     )
 
     def formula_2016_12(person, period, parameters):
-        """
-        Basic income provided to adults.
+        """Basic income provided to adults.
 
         Since Dec 1st 2016, the basic income is provided to any adult, without considering their income.
         """
@@ -37,8 +35,7 @@ class basic_income(Variable):
         )  # This '*' is a vectorial 'if'. See https://openfisca.org/doc/coding-the-legislation/25_vectorial_computing.html#control-structures
 
     def formula_2015_12(person, period, parameters):
-        """
-        Basic income provided to adults.
+        """Basic income provided to adults.
 
         From Dec 1st 2015 to Nov 30 2016, the basic income is provided to adults who have no income.
         Before Dec 1st 2015, the basic income does not exist in the law, and calculating it returns its default value, which is 0.
@@ -66,8 +63,7 @@ class housing_allowance(Variable):
     """
 
     def formula_1980(household, period, parameters):
-        """
-        Housing allowance.
+        """Housing allowance.
 
         This allowance was introduced on the 1st of Jan 1980.
         Calculating it before this date will always return the variable default value, 0.
@@ -90,8 +86,7 @@ class pension(Variable):
     ]
 
     def formula(person, period, parameters):
-        """
-        Pension for the elderly.
+        """Pension for the elderly.
 
         A person's pension depends on their birth date.
         In French: retraite selon l'âge.
@@ -112,8 +107,7 @@ class parenting_allowance(Variable):
     reference = "https://www.servicesaustralia.gov.au/individuals/services/centrelink/parenting-payment/who-can-get-it"
 
     def formula(household, period, parameters):
-        """
-        Parenting allowance for households.
+        """Parenting allowance for households.
 
         A person's parenting allowance depends on how many dependents they have,
         how much they, and their partner, earn

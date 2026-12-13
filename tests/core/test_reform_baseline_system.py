@@ -1,7 +1,9 @@
 """A reform simulation's baseline branch uses the baseline system throughout.
 
-``Simulation.__init__`` builds the baseline branch with ``get_branch``, under
-the reform's system, and then gives it the baseline's. The branch's
+The baseline branch (the current-law copy, which ``Simulation.__init__``
+built and ``_build_current_law_simulation`` now builds when it is first
+needed) is made with ``get_branch``, under the reform's system, and then given
+the baseline's. The branch's
 populations kept the reform system's entities, so they looked variables up in
 the reform's system, and its holders kept the reform's ``Variable`` objects:
 a variable the reform neutralized read as its default in the baseline too,
@@ -22,8 +24,9 @@ from policyengine_core.country_template import (
     Simulation,
 )
 from policyengine_core.country_template.entities import Household, Person
+from policyengine_core.enums import Enum
 from policyengine_core.errors import VariableNotFoundError
-from policyengine_core.periods import MONTH
+from policyengine_core.periods import MONTH, period
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation as CoreSimulation
 from policyengine_core.variables import Variable
@@ -83,8 +86,12 @@ class add_doubled_salary(Reform):
         self.update_variable(doubled_salary)
 
 
+def _reformed(situation: dict, reform) -> Simulation:
+    return Simulation(situation=situation, reform=reform)
+
+
 def _baseline_of_new_simulation(reform):
-    return Simulation(situation=SITUATION, reform=reform).baseline
+    return _reformed(SITUATION, reform).baseline
 
 
 def _baseline_after_subsample(reform):
@@ -117,9 +124,132 @@ def test_a_variable_the_reform_neutralizes_is_calculated_in_the_baseline(
     np.testing.assert_array_equal(reform.calculate("income_tax", PERIOD), 0)
 
 
+def test_baseline_fills_only_missing_salaries_and_keeps_later_inputs() -> None:
+    january = period(PERIOD)
+    february = period("2022-02")
+    assert january is not None
+    assert february is not None
+    simulation = _reformed(
+        {
+            "persons": {
+                "a": {"salary": {PERIOD: 3000, "2022-02": 2000}},
+                "b": {"salary": {PERIOD: REFORM_DEFAULT_SALARY}},
+                "c": {},
+            },
+        },
+        change_salary_default,
+    )
+    assert "baseline" not in simulation.branches
+    simulation.set_input("salary", february, [10, 20, 30])
+    baseline = simulation.current_law_simulation()
+
+    np.testing.assert_array_equal(baseline.calculate("salary", february), [10, 20, 30])
+    np.testing.assert_array_equal(
+        baseline.calculate("salary", january), [3000, 1000, 0]
+    )
+    np.testing.assert_array_equal(
+        simulation.calculate("salary", january), [3000, 1000, 1000]
+    )
+
+
+def test_baseline_divides_annual_salary_after_filling_monthly_gaps() -> None:
+    simulation = _reformed(
+        {
+            "persons": {
+                "a": {"salary": {"2022": 11000}},
+                "b": {"salary": {PERIOD: 2200}},
+            }
+        },
+        change_salary_default,
+    )
+    february = period("2022-02")
+    assert february is not None
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(baseline.calculate("salary", february), [1000, -200])
+
+
+def test_baseline_fills_salaries_off_an_axis() -> None:
+    simulation = _reformed(
+        {
+            "persons": {"a": {}, "b": {}},
+            "axes": [[{"name": "salary", "count": 2, "min": 1000, "max": 5000}]],
+        },
+        change_salary_default,
+    )
+    np.testing.assert_array_equal(
+        _salary(simulation.current_law_simulation()), [1000, 0, 5000, 0]
+    )
+
+
+@pytest.mark.parametrize(
+    "situation",
+    [
+        {"persons": {"a": {"income_tax": {PERIOD: 7}}}},
+        # Flat inputs apply in order. February replaces its share of the year.
+        {"income_tax": {"2022": 84, "2022-02": 18}},
+    ],
+)
+def test_baseline_keeps_supplied_tax_when_reform_neutralizes_it(
+    situation: dict,
+) -> None:
+    with pytest.warns(Warning, match="neutralized"):
+        simulation = _reformed(situation, neutralize_income_tax)
+    january = period(PERIOD)
+    assert january is not None
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(baseline.calculate("income_tax", january), [7])
+    np.testing.assert_array_equal(simulation.calculate("income_tax", january), [0])
+    assert "income_tax" in baseline.input_variables
+
+
+class ExtendedStatus(Enum):
+    student = "Student"
+    owner = "Owner"
+    tenant = "Tenant"
+
+
+class ExtendStatus(Reform):
+    def apply(self) -> None:
+        self.update_variable(
+            type(
+                "housing_occupancy_status",
+                (Variable,),
+                {
+                    "possible_values": ExtendedStatus,
+                    "default_value": ExtendedStatus.tenant,
+                },
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "situation",
+    [
+        {"housing_occupancy_status": {PERIOD: ["student", "owner"]}},
+        {
+            "persons": {"a": {}, "b": {}},
+            "households": {
+                "one": {"parents": ["a"], "housing_occupancy_status": "student"},
+                "two": {"parents": ["b"], "housing_occupancy_status": "owner"},
+            },
+        },
+    ],
+)
+def test_baseline_keeps_recognized_enum_members(situation: dict) -> None:
+    simulation = _reformed(situation, ExtendStatus)
+    january = period(PERIOD)
+    assert january is not None
+    name = "housing_occupancy_status"
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(
+        baseline.calculate(name, january, decode_enums=True), ["tenant", "owner"]
+    )
+    np.testing.assert_array_equal(
+        simulation.calculate(name, january, decode_enums=True), ["student", "owner"]
+    )
+
+
 def test_an_input_default_the_reform_changes_is_the_baselines_in_the_baseline():
-    # No one's salary is given. (Given for some, the situation builder would
-    # store the reform's default for the others, as an input.)
     situation = {
         "persons": {"a": {}, "b": {}},
         "households": {"h": {"parents": ["a", "b"]}},
@@ -193,6 +323,10 @@ def test_the_baseline_drops_a_holder_built_for_another_entity():
         "households": {"h": {"parents": ["a", "b"]}},
     }
     reform = Simulation(situation=situation, reform=move_salary_to_households)
+    # Create the reform's household holder before the baseline branch is
+    # built, so ``_bind_to_tax_benefit_system`` must drop the cross-entity
+    # holder. Reading ``baseline`` builds the branch.
+    reform.calculate("salary", PERIOD)
     baseline = reform.baseline
 
     assert "salary" in reform.household._holders
@@ -211,6 +345,15 @@ def test_the_baselines_record_of_inputs_is_its_own():
     assert reform.baseline.input_variables is not reform.input_variables
     assert reform.baseline._user_input_keys is not reform._user_input_keys
     assert "doubled_salary" in reform.tax_benefit_system.variables
+
+
+def test_subsample_gives_the_rebuilt_baseline_its_own_record_of_inputs():
+    simulation = Microsimulation(reform=neutralize_income_tax)
+
+    simulation.subsample(n=1, seed="baseline-system", time_period="2022")
+
+    assert simulation.baseline.input_variables is not simulation.input_variables
+    assert simulation.baseline._user_input_keys is not simulation._user_input_keys
 
 
 def test_subsample_leaves_the_baseline_without_a_baseline():

@@ -9,18 +9,17 @@ def build_entity(
     plural: str,
     label: str,
     doc: str = "",
-    roles: List = None,
+    roles: list = None,
     is_person: bool = False,
-    containing_entities: List[str] = (),
+    containing_entities: list[str] = (),
 ) -> Entity:
     if is_person:
         return entities.Entity(key, plural, label, doc)
-    else:
-        return entities.GroupEntity(
-            key,
-            plural,
-            label,
-            doc,
-            roles,
-            containing_entities=containing_entities,
-        )
+    return entities.GroupEntity(
+        key,
+        plural,
+        label,
+        doc,
+        roles,
+        containing_entities=containing_entities,
+    )

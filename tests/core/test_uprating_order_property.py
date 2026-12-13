@@ -54,9 +54,9 @@ pytestmark = pytest.mark.filterwarnings(
 
 from datetime import date  # noqa: E402
 
+import numpy as np  # noqa: E402
 from hypothesis import HealthCheck, example, given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
-import numpy as np  # noqa: E402
 
 from policyengine_core import periods  # noqa: E402
 from policyengine_core.experimental import MemoryConfig  # noqa: E402
@@ -108,10 +108,10 @@ YEAR_VARIABLES = [
 ]
 ALL_VARIABLES = YEAR_VARIABLES + ["uprated_monthly"]
 FLOATS = st.floats(min_value=-2000, max_value=2000, allow_nan=False, width=32)
-VALUES = {variable: FLOATS for variable in ALL_VARIABLES}
+VALUES = dict.fromkeys(ALL_VARIABLES, FLOATS)
 VALUES["uprated_count"] = st.integers(min_value=-2000, max_value=2000)
 VALUES["eligible"] = st.booleans()
-INPUT_PERIODS = {variable: INPUT_YEARS + MULTI_YEARS for variable in YEAR_VARIABLES}
+INPUT_PERIODS = dict.fromkeys(YEAR_VARIABLES, INPUT_YEARS + MULTI_YEARS)
 INPUT_PERIODS["uprated_monthly"] = INPUT_MONTHS + MULTI_MONTHS
 INPUT_PERIODS["uprated_any_unit"] = (
     INPUT_YEARS + MULTI_YEARS + INPUT_MONTHS + MULTI_MONTHS
@@ -134,7 +134,8 @@ def _variable_inputs(variable, min_size=0):
 def _requests_on(variable):
     """Requests for ``variable``: plain calculations in either unit (a yearly
     flow asked for a month caches a twelfth there, a monthly flow asked for a
-    year caches the sum of its months), and the ADD and DIVIDE options."""
+    year caches the sum of its months), and the ADD and DIVIDE options.
+    """
     years = st.sampled_from(YEARS)
     any_periods = st.sampled_from(YEARS + REQUEST_MONTHS)
     if variable == "uprated_monthly":
@@ -164,7 +165,8 @@ def scenarios(draw):
     """A target, the inputs, the requests made before the target, the branch
     it is read from and that branch's own input, if any. The target variable
     always has an input, and about half the requests are for it: those are
-    the requests that cache values it could be uprated from."""
+    the requests that cache values it could be uprated from.
+    """
     variable, period = draw(target_strategy)
     inputs = {
         name: draw(_variable_inputs(name, min_size=int(name == variable)))
@@ -388,7 +390,8 @@ def test_uprating_depends_only_on_the_inputs(scenario, auto_carry_over):
 def _set_inputs(system, sets, on_disk=frozenset()):
     """A simulation given ``sets``, ``(variable, period, values)`` in the
     order listed. The inputs at the ``(variable, period)`` pairs in
-    ``on_disk`` are stored on disk, the rest in memory."""
+    ``on_disk`` are stored on disk, the rest in memory.
+    """
     built = SimulationBuilder().build_default_simulation(system, count=COUNT)
     if on_disk:
         built.memory_config = MemoryConfig(max_memory_occupation=0)
@@ -414,7 +417,8 @@ def _flatten(inputs):
 def reordered_scenarios(draw):
     """A scenario whose target variable has two or three inputs that start on
     the same day, the order to set all the inputs in, and the inputs to put
-    on disk."""
+    on disk.
+    """
     inputs, requests, variable, period, branch, branch_input = draw(scenarios())
     unit = "month" if variable == "uprated_monthly" else "year"
     group = draw(st.sampled_from(TIES[unit]))
@@ -494,7 +498,8 @@ FLAT_INPUT_PERIODS = INPUT_YEARS + MULTI_YEARS + INPUT_MONTHS + MULTI_MONTHS
 @st.composite
 def flat_scenarios(draw):
     """Inputs for ``uprated_flat`` and ``carried_any_unit`` alike, set in
-    any order, earlier requests on either, and a target year."""
+    any order, earlier requests on either, and a target year.
+    """
     values = st.lists(FLOATS, min_size=COUNT, max_size=COUNT)
     by_period = draw(
         st.dictionaries(
@@ -548,7 +553,8 @@ def test_flat_uprating_reads_the_input_auto_carry_over_reads(scenario):
     period itself is not stored, an input in the variable's own unit starts
     before it (so uprating starts from one), and another starts on its first
     day (which auto-carry-over carries, and uprating, taking only inputs that
-    start before the period, does not)."""
+    start before the period, does not).
+    """
     inputs, sets, requests, period = scenario
     system = SYSTEMS[True]
     built = _set_inputs(system, sets)
@@ -793,7 +799,8 @@ def test_the_reference_rule_ends_a_period_where_end_order_does(unit, start, size
     """The reference rule's ``last_day`` is written apart from the
     simulation's ``_end_order``, which ``test_carry_over_order_property.py``
     checks against ``Period.stop`` and numpy's calendar. The day after a
-    period's last day is the one ``_end_order`` gives."""
+    period's last day is the one ``_end_order`` gives.
+    """
     period = periods.Period(
         (unit, periods.Instant((start.year, start.month, start.day)), size)
     )

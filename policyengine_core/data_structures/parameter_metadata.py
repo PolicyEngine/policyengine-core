@@ -4,15 +4,11 @@ from .reference import Reference
 
 
 class UpratingIndex(str):
-    """
-    The name of a parameter whose values are used to uprate a parameter node.
-    """
+    """The name of a parameter whose values are used to uprate a parameter node."""
 
 
 class SelfUprating(UpratingIndex):
-    """
-    A special value ("self") that indicates that the parameter node should be uprated based on the fixed rate increase between two points in its history.
-    """
+    """A special value ("self") that indicates that the parameter node should be uprated based on the fixed rate increase between two points in its history."""
 
 
 class UpratingRoundingConfig(dict):
@@ -23,10 +19,27 @@ class UpratingRoundingConfig(dict):
     """The interval to round to."""
 
 
+class UpratingBase(dict):
+    """The statutory base amount that base-mode uprating projects from."""
+
+    period: int | str
+    """
+    The period of the base amount, in the uprating index's own periods: a year, such as 2025, or a date, such as 1997-01-01. Base mode measures each increase from the index's value here.
+    """
+
+    value: float
+    """
+    The base amount. Optional: it defaults to the parameter's value at ``period``, and when the parameter has a value there, a stated ``value`` must match it to one part in a billion.
+    """
+
+    floor: bool
+    """
+    Optional, default false. When true, base mode counts the index as no lower than its base-period level, so the index ratio is at least 1 and a positive base never projects below itself, as in statutes that add the percentage (if any) by which an index exceeds its base-year level.
+    """
+
+
 class UpratingSchema(dict):
-    """
-    A schema for uprating a parameter node.
-    """
+    """A schema for uprating a parameter node."""
 
     parameter: UpratingIndex
     """
@@ -35,12 +48,17 @@ class UpratingSchema(dict):
 
     start_instant: int
     """
-    The instant to add uprated values after.
+    The instant to add uprated values after. Chained mode only.
     """
 
-    type: UpratingRoundingConfig
+    rounding: UpratingRoundingConfig | float
     """
-    The rounding configuration to use when uprating.
+    The rounding to apply. Chained mode rounds the uprated amount, taking an exact half to the even multiple; base mode rounds the increase over the base amount, computed exactly on the decimals the inputs print as, taking an exact half up. A bare float rounds to the nearest multiple of it in either mode, and base mode also reads a bare int that way.
+    """
+
+    base: UpratingBase
+    """
+    Opts in to base mode: each value after the last explicit one is the base amount plus the increase the index implies since the base period, with ``rounding`` applied to that increase and, with ``floor``, an index ratio of at least 1. Base mode takes only ``parameter``, ``base`` and ``rounding``.
     """
 
 
@@ -59,18 +77,20 @@ class ParameterMetadata:
     documentation: str
     """Any relevant information about the parameter's *implementation* (not its legislative meaning- use the description for that field)."""
 
-    reference: List[Reference]
+    reference: list[Reference]
     """A list of references to legislation or other documents that define this parameter."""
 
     unit: str
     """The real-world meaning of a particular value."""
 
-    uprating: Union[UpratingIndex, UpratingSchema]
+    uprating: UpratingIndex | UpratingSchema
     """The schema for uprating this parameter.
 
-    The process for uprating parameter $X$ based on parameter $Y$ is as follows:
-    
+    By default (chained mode), the process for uprating parameter $X$ based on parameter $Y$ is as follows:
+
     1. Look at $X$ and $Y$ at the same time, and move forward in history.
 
     2. If $Y$ increases by $z$%, then increase $X$ by $z$%.
+
+    With ``base`` (base mode), each value after the last explicit one is a fixed base amount plus the increase $Y$ implies since the base period. See "Uprating" in the parameters guide.
     """

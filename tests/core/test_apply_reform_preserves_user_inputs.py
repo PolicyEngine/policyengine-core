@@ -25,9 +25,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from policyengine_core.model_api import Reform
 from policyengine_core.country_template import situation_examples
 from policyengine_core.experimental import MemoryConfig
+from policyengine_core.model_api import Reform
 from policyengine_core.simulations import Simulation, SimulationBuilder
 
 

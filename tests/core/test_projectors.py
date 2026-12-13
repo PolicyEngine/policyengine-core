@@ -4,7 +4,6 @@ import pytest
 from policyengine_core.entities import build_entity
 from policyengine_core.model_api import ETERNITY, Enum, Variable
 from policyengine_core.simulations.simulation_builder import SimulationBuilder
-
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
@@ -17,8 +16,7 @@ def test_base_projector_transform_raises():
 
 
 def test_shortcut_to_containing_entity_provided():
-    """
-    Tests that, when an entity provides a containing entity,
+    """Tests that, when an entity provides a containing entity,
     the shortcut to that containing entity is provided.
     """
     person_entity = build_entity(
@@ -61,8 +59,7 @@ def test_shortcut_to_containing_entity_provided():
 
 
 def test_shortcut_to_containing_entity_not_provided():
-    """
-    Tests that, when an entity doesn't provide a containing
+    """Tests that, when an entity doesn't provide a containing
     entity, the shortcut to that containing entity is not provided.
     """
     person_entity = build_entity(
@@ -103,17 +100,15 @@ def test_shortcut_to_containing_entity_not_provided():
     simulation = SimulationBuilder().build_from_dict(system, {})
     try:
         simulation.populations["family"].household
-        raise AssertionError()
+        raise AssertionError
     except AttributeError:
         pass
 
 
 def test_enum_projects_downwards():
-    """
-    Test that an Enum-type household-level variable projects
+    """Test that an Enum-type household-level variable projects
     values onto its members correctly.
     """
-
     person = build_entity(
         key="person",
         plural="people",
@@ -182,11 +177,9 @@ def test_enum_projects_downwards():
 
 
 def test_enum_projects_upwards():
-    """
-    Test that an Enum-type person-level variable projects
+    """Test that an Enum-type person-level variable projects
     values onto its household (from the first person) correctly.
     """
-
     person = build_entity(
         key="person",
         plural="people",
@@ -262,11 +255,9 @@ def test_enum_projects_upwards():
 
 
 def test_enum_projects_between_containing_groups():
-    """
-    Test that an Enum-type person-level variable projects
+    """Test that an Enum-type person-level variable projects
     values onto its household (from the first person) correctly.
     """
-
     person_entity = build_entity(
         key="person",
         plural="people",

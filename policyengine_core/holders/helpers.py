@@ -243,7 +243,7 @@ def _is_calculated_overlapping(
     return not _is_input(holder, stored_period, stored_branch_name, storage_name)
 
 
-def _input_period(holder: Holder, period: Period) -> Period:
+def _selected_input_period(holder: Holder, period: Period) -> Period:
     """Return the whole period the helper writes, including for short selectors."""
     unit = holder.variable.definition_period
     start = period.start
@@ -308,7 +308,7 @@ def set_input_dispatch_by_period(
     array = parse_boolean_input(holder.variable, period, array)
     array = holder._to_array(array, validate_nan=True)
 
-    selected = _input_period(holder, period)
+    selected = _selected_input_period(holder, period)
     stop = selected.stop
     before_store()
 
@@ -367,7 +367,7 @@ def set_input_divide_by_period(
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     array = parse_boolean_input(holder.variable, period, array)
     variable = holder.variable
-    selected = _input_period(holder, period)
+    selected = _selected_input_period(holder, period)
     stop = selected.stop
     total = holder._to_array(array, validate_nan=True, divide=True)
     _check_one_value_each(holder, total)

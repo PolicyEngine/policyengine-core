@@ -3,6 +3,8 @@ from __future__ import annotations
 import importlib
 import operator
 import typing
+from enum import Enum as PythonEnum
+from functools import lru_cache
 from typing import Any, NoReturn, Optional, Tuple, Type
 
 import numpy
@@ -40,6 +42,15 @@ def _restore_enum_array(
     restored = array.view(EnumArray if array_type is None else array_type)
     restored.possible_values = possible_values
     return restored
+
+
+@lru_cache
+def _matching_enums(left: type[PythonEnum], right: type[PythonEnum]) -> bool:
+    # Unrelated enums with the same class name and member names also match.
+    return (
+        left.__name__ == right.__name__
+        and left.__members__.keys() == right.__members__.keys()
+    )
 
 
 def _category_storage(array: object) -> numpy.ndarray | None:
@@ -116,19 +127,22 @@ class EnumArray(numpy.ndarray):
         name = None if enum is None else (enum.__module__, enum.__qualname__)
         return _restore_enum_array, (self.view(numpy.ndarray), name, type(self))
 
-    def __eq__(self, other: object) -> bool:
-        # When comparing to an item of self.possible_values, use the item index
-        # to speed up the comparison.
-        enum = getattr(self, "possible_values", None)
-        if enum is not None and other.__class__.__name__ is enum.__name__:
-            # Use view(ndarray) so that the result is a classic ndarray, not an
-            # EnumArray.
-            return self.view(numpy.ndarray) == other.index
+    def _compare(self, other: object, *, equal: bool) -> numpy.ndarray | numpy.bool_:
+        enum: type[Enum] | None = getattr(self, "possible_values", None)
+        if enum is not None and isinstance(other, PythonEnum):
+            if type(other) is not enum and not _matching_enums(enum, type(other)):
+                # NumPy would otherwise treat an unrelated IntEnum as a code.
+                return numpy.full(self.shape, not equal, dtype=bool)
+            # Separate loads can assign different indices to the same name.
+            other = enum[other.name].index
+        codes = self.view(numpy.ndarray)
+        return codes == other if equal else codes != other
 
-        return self.view(numpy.ndarray) == other
+    def __eq__(self, other: object) -> numpy.ndarray | numpy.bool_:
+        return self._compare(other, equal=True)
 
-    def __ne__(self, other: object) -> bool:
-        return numpy.logical_not(self == other)
+    def __ne__(self, other: object) -> numpy.ndarray | numpy.bool_:
+        return self._compare(other, equal=False)
 
     def _forbidden_operation(self, other: Any) -> NoReturn:
         raise TypeError(

@@ -16,13 +16,50 @@ from policyengine_core.data_storage._memory_usage import (
 )
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
-from policyengine_core.errors import PeriodMismatchError
+from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
+
+
+def boolean_from_text(text: str | bytes) -> bool | None:
+    """Return the flag that ``text`` spells, or None if it spells neither."""
+    word = text.decode(errors="replace") if isinstance(text, bytes) else text
+    return {"true": True, "1": True, "false": False, "0": False}.get(
+        word.strip().lower()
+    )
+
+
+def parse_boolean_input(
+    variable: "Variable",
+    period: Period | str | int,
+    value: ArrayLike,
+    path: list[object] | None = None,
+) -> ArrayLike:
+    """Parse visible Boolean text before NumPy treats nonempty strings as true."""
+    if getattr(variable, "value_type", None) is not bool:
+        return value
+    dtype = object if isinstance(value, (list, tuple, str, bytes)) else None
+    array = numpy.asanyarray(value, dtype=dtype)
+    if array.dtype.kind not in "OSTU" or not any(
+        isinstance(item, (str, bytes)) for item in array.flat
+    ):
+        return value
+    parsed = array.astype(object)
+    for index, item in enumerate(parsed.flat):
+        if not isinstance(item, (str, bytes)):
+            continue
+        flag = boolean_from_text(item)
+        if flag is None:
+            message = f"'{variable.name}' in {period} got {item!r}. Use true or false."
+            if path is not None:
+                raise SituationParsingError(path, message)
+            raise ValueError(message)
+        parsed.flat[index] = flag
+    return parsed.item() if isinstance(value, (str, bytes)) else parsed.astype(bool)
 
 
 class Holder:
@@ -462,6 +499,9 @@ class Holder:
             return False
         try:
             stored = self._get_array_from_storage(period, stored_on)
+            if any(isinstance(x, numpy.ma.MaskedArray) for x in (stored, array)):
+                # The comparison below does not see the masks.
+                return False
             given = numpy.asarray(array)
             return bool(
                 numpy.array_equal(stored, given)
@@ -705,6 +745,7 @@ class Holder:
         if self.variable.is_neutralized:
             warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
             return warnings.warn(warning_message, Warning)
+        array = parse_boolean_input(self.variable, period, array)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
         self._raise_if_input_contains_nan(numpy.asarray(array))

@@ -1,5 +1,9 @@
 import pytest
 
+from policyengine_core import periods
+from policyengine_core.country_template import CountryTaxBenefitSystem
+from policyengine_core.country_template.reforms.add_new_tax import add_new_tax
+from policyengine_core.errors import SituationParsingError
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import test_runner
 
@@ -21,6 +25,66 @@ def test_add_axis_without_period(persons):
 
 
 # With variables
+
+
+def test_boolean_axis_parses_both_bounds(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    builder.add_person_entity(system.person_entity, {"Alicia": {}})
+    builder.register_variable("has_car", system.person_entity)
+    axis = {"name": "has_car", "count": 2, "min": "false", "max": "true"}
+    builder.add_parallel_axis(axis)
+    builder.expand_axes()
+    assert builder.get_input("has_car", "2024-01").tolist() == [False, True]
+    assert axis == {"name": "has_car", "count": 2, "min": "false", "max": "true"}
+
+
+@pytest.mark.parametrize("grid", [False, True])
+def test_single_point_boolean_axis_parses_minimum(
+    tax_benefit_system: CountryTaxBenefitSystem, *, grid: bool
+) -> None:
+    january = periods.period("2024-01")
+    assert january is not None
+    axis = {"name": "has_car", "count": 1, "min": b" 0 ", "max": "TRUE"}
+    salary = {"name": "salary", "count": 2, "min": 0, "max": 100}
+    axes = [[axis], [salary]] if grid else [[axis]]
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_from_dict(
+        add_new_tax(tax_benefit_system), {"persons": {"p": {}}, "axes": axes}
+    )
+    assert simulation.get_array("has_car", january) == pytest.approx(
+        [False, False] if grid else [False]
+    )
+
+
+@pytest.mark.parametrize("bound", ["min", "max"])
+@pytest.mark.parametrize(("count", "grid"), [(1, False), (2, False), (1, True)])
+def test_boolean_axis_reports_invalid_bound(
+    tax_benefit_system: CountryTaxBenefitSystem, bound: str, count: int, *, grid: bool
+) -> None:
+    axis = {"name": "has_car", "count": count, "min": 0, "max": 1}
+    axis[bound] = "maybe"
+    salary = {"name": "salary", "count": 2, "min": 0, "max": 100}
+    if grid:
+        axis["period"] = "2024-02"
+    axes = [[salary], [axis]] if grid else [[axis]]
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(
+            add_new_tax(tax_benefit_system), {"persons": {"p": {}}, "axes": axes}
+        )
+
+    message = error.value.error["axes"][1 if grid else 0][0][bound]
+    assert "has_car" in message
+    assert ("2024-02" if grid else "2024-01") in message
+    assert "maybe" in message
+    assert "true or false" in message
 
 
 def test_add_axis_on_a_non_existing_variable(persons):

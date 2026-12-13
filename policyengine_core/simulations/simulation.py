@@ -54,7 +54,7 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder
+from policyengine_core.holders.holder import Holder, parse_boolean_input
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
@@ -3838,17 +3838,20 @@ class Simulation:
         branch and kept stays when the branch's input changes after that
         calculation ended.
 
+        Boolean inputs accept true, false, 1 and 0 as strings or bytes, ignoring
+        case and surrounding whitespace. Other text raises ``ValueError``.
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`); a branch of it takes inputs.
 
         """
         refuse_on_read_only(self, "set_input")
         period = periods.period(period)
-        if self.start_instant is None or self.start_instant > period.start:
-            self.start_instant = period.start
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
+        value = parse_boolean_input(variable, period, value)
+        if self.start_instant is None or self.start_instant > period.start:
+            self.start_instant = period.start
         if (variable.end is not None) and (period.start.date > variable.end):
             return
         self.get_holder(variable_name).set_input(period, value, self.branch_name)

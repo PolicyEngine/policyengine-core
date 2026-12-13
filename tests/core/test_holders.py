@@ -137,6 +137,22 @@ def test_boolean_text_leaves_inputs_and_cache_intact(
     assert simulation.macro_cache_read
 
 
+def test_replacing_a_masked_input_recalculates(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    simulation = SimulationBuilder().build_default_simulation(system).get_branch()
+    january = periods.period("2024-01")
+    assert january is not None
+    hidden = numpy.ma.array(numpy.array([True]), mask=numpy.array([True]))
+    simulation.set_input("has_car", january, hidden)
+    simulation.calculate("new_tax", january)
+    simulation.set_input("has_car", january, [True])
+    tax = simulation.calculate("new_tax", january)
+    assert numpy.ma.getmaskarray(numpy.ma.asanyarray(tax)).tolist() == [False]
+    assert tax == pytest.approx([100])
+
+
 def test_set_input_enum_string(couple):
     simulation = couple
     status_occupancy = numpy.asarray(["free_lodger"])

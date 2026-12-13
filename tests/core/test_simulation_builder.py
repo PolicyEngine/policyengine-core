@@ -436,6 +436,33 @@ def test_fail_on_wrong_data(persons):
     }
 
 
+@pytest.mark.parametrize("dated", [True, False])
+def test_a_countrys_own_step_sees_true_and_false(
+    tax_benefit_system: CountryTaxBenefitSystem, *, dated: bool
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    seen = []
+
+    def record(situation: dict, _default_period: str | None) -> dict:
+        seen.extend(person["has_car"] for person in situation["persons"].values())
+        return situation
+
+    system.preprocess_situation = record
+    people = {
+        f"person {text!r}": {"has_car": {"2024-01": text} if dated else text}
+        for text in ("false", b" TRUE ", "maybe")
+    }
+    original = copy.deepcopy(people)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    with pytest.raises(SituationParsingError, match="maybe"):
+        builder.build_from_dict(system, {"persons": people})
+
+    read = [False, True, "maybe"]
+    assert seen == ([{"2024-01": value} for value in read] if dated else read)
+    assert people == original
+
+
 @pytest.mark.parametrize(
     "situation",
     [

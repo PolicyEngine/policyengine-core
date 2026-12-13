@@ -25,6 +25,14 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+def boolean_from_text(text: str | bytes) -> bool | None:
+    """Return the flag that ``text`` spells, or None if it spells neither."""
+    word = text.decode(errors="replace") if isinstance(text, bytes) else text
+    return {"true": True, "1": True, "false": False, "0": False}.get(
+        word.strip().lower()
+    )
+
+
 def parse_boolean_input(
     variable: "Variable",
     period: Period | str | int,
@@ -44,14 +52,13 @@ def parse_boolean_input(
     for index, item in enumerate(parsed.flat):
         if not isinstance(item, (str, bytes)):
             continue
-        text = item.decode(errors="replace") if isinstance(item, bytes) else item
-        token = text.strip().lower()
-        if token not in ("true", "false", "1", "0"):
+        flag = boolean_from_text(item)
+        if flag is None:
             message = f"'{variable.name}' in {period} got {item!r}. Use true or false."
             if path is not None:
                 raise SituationParsingError(path, message)
             raise ValueError(message)
-        parsed.flat[index] = token in ("true", "1")
+        parsed.flat[index] = flag
     return parsed.item() if isinstance(value, (str, bytes)) else parsed.astype(bool)
 
 
@@ -492,6 +499,9 @@ class Holder:
             return False
         try:
             stored = self._get_array_from_storage(period, stored_on)
+            if any(isinstance(x, numpy.ma.MaskedArray) for x in (stored, array)):
+                # The comparison below does not see the masks.
+                return False
             given = numpy.asarray(array)
             return bool(
                 numpy.array_equal(stored, given)

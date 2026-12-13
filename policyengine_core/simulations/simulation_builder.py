@@ -15,7 +15,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import parse_boolean_input
+from policyengine_core.holders.holder import boolean_from_text, parse_boolean_input
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -133,6 +133,33 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
 from datetime import datetime
 
 
+def _read_boolean_text(
+    tax_benefit_system: "TaxBenefitSystem", situation: dict[str, Any]
+) -> None:
+    """Replace "true" and "false" in place, before a country's hook reads them.
+
+    Anything else stays as it is, for the builder to report with its place.
+    """
+    groups = [group for group in situation.values() if isinstance(group, dict)]
+    for inputs in [inputs for group in groups for inputs in group.values()]:
+        if not isinstance(inputs, dict):
+            continue
+        for name, value in inputs.items():
+            variable = tax_benefit_system.variables.get(name)
+            if variable is None or variable.value_type is not bool:
+                continue
+            target, keys = (
+                (value, list(value)) if isinstance(value, dict) else (inputs, [name])
+            )
+            for key in keys:
+                text = target[key]
+                flag = (
+                    boolean_from_text(text) if isinstance(text, (str, bytes)) else None
+                )
+                if flag is not None:
+                    target[key] = flag
+
+
 class SimulationBuilder:
     def __init__(self):
         self.default_period: Period = (
@@ -235,6 +262,7 @@ class SimulationBuilder:
             )
 
         check_type(input_dict, dict, ["error"])
+        _read_boolean_text(tax_benefit_system, input_dict)
         input_dict = tax_benefit_system.preprocess_situation(
             input_dict, self.default_period
         )

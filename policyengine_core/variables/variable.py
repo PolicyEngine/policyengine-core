@@ -57,36 +57,6 @@ def _value_type_name(value_type: type) -> str:
     return getattr(value_type, "__name__", str(value_type))
 
 
-class _BooleanInputError(ValueError):
-    """Text was supplied for a Boolean variable."""
-
-
-def _contains_input_text(value: object) -> bool:
-    pending = [value]
-    seen: set[int] = set()
-    while pending:
-        item = pending.pop()
-        if isinstance(item, (str, bytes)):
-            return True
-        if not isinstance(item, (list, tuple, numpy.ndarray)) or id(item) in seen:
-            continue
-        seen.add(id(item))
-        if isinstance(item, numpy.ndarray):
-            kind = item.dtype.kind
-            if kind not in ("O", "S", "T", "U"):
-                continue
-            visible = (
-                item.compressed() if isinstance(item, numpy.ma.MaskedArray) else item
-            )
-            if kind == "O":
-                pending.extend(visible.flat)
-            elif visible.size:
-                return True
-        else:
-            pending.extend(item)
-    return False
-
-
 class Variable:
     """A `variable <https://openfisca.org/doc/key-concepts/variables.html>`_ of the legislation."""
 
@@ -777,7 +747,6 @@ class Variable:
         return clone
 
     def check_set_value(self, value):
-        self.check_boolean_input(value)
         if self.value_type == Enum and isinstance(value, str):
             try:
                 value = self.possible_values[value].index
@@ -809,12 +778,6 @@ class Variable:
             raise ValueError(error_message)
 
         return value
-
-    def check_boolean_input(self, value: object) -> None:
-        """Reject visible text before casting an input to Boolean."""
-        if self.value_type is bool and _contains_input_text(value):
-            error_message = f"Expected a boolean for '{self.name}'."
-            raise _BooleanInputError(error_message)
 
     def default_array(self, array_size):
         array = numpy.empty(array_size, dtype=self.dtype)

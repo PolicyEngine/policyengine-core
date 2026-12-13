@@ -14,13 +14,13 @@ from policyengine_core.country_template import (
     entities,
     situation_examples,
 )
+from policyengine_core.country_template.reforms.add_new_tax import add_new_tax
 from policyengine_core.data import Dataset
 from policyengine_core.enums import Enum
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.populations import Population
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation, SimulationBuilder
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import test_runner
 from policyengine_core.tools.test_runner import _get_tax_benefit_system
 from policyengine_core.variables import Variable
@@ -435,182 +435,83 @@ def test_fail_on_wrong_data(persons):
     }
 
 
-@pytest.fixture
-def boolean_input_system():
-    flag = type(
-        "flag",
-        (Variable,),
+@pytest.mark.parametrize(
+    "situation",
+    [
+        {"has_car": {"2024-01": ["false", "true"]}},
         {
-            "entity": entities.Person,
-            "definition_period": periods.MONTH,
-            "value_type": bool,
-            "label": "Flag",
+            "persons": {
+                "Alicia": {"has_car": {"2024-01": "false"}},
+                "Bob": {"has_car": {"2024-01": "true"}},
+            }
         },
-    )
-    system = TaxBenefitSystem([entities.Person])
-    system.add_variable(flag)
-    return system
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        "false",
-        "False",
-        b"false",
-        pytest.param(["false"], id="list"),
-        pytest.param(np.array("false", dtype=object), id="object-scalar"),
     ],
 )
-def test_situation_rejects_text_as_boolean(boolean_input_system, value):
-    with pytest.raises(SituationParsingError) as error:
-        SimulationBuilder().build_from_dict(
-            boolean_input_system, {"persons": {"p": {"flag": {"2024-01": value}}}}
-        )
-    assert error.value.error == {
-        "persons": {"p": {"flag": {"2024-01": "Expected a boolean for 'flag'."}}}
-    }
-
-
-@pytest.mark.parametrize(
-    "array",
-    [
-        pytest.param(["false"], id="list"),
-        pytest.param([b"false"], id="bytes"),
-        pytest.param(np.array(["False"], dtype=object), id="object-array"),
-        pytest.param(
-            np.array(["false"], dtype=np.dtypes.StringDType()), id="string-dtype"
-        ),
-    ],
-)
-def test_set_input_rejects_text_as_boolean(boolean_input_system, array):
-    sim = SimulationBuilder().build_from_dict(
-        boolean_input_system, {"persons": {"p": {}}}
-    )
-    with pytest.raises(ValueError, match="Expected a boolean for 'flag'"):
-        sim.set_input("flag", "2024-01", array)
-
-
-def test_set_input_rejects_text_wrapped_in_an_object_array(boolean_input_system):
-    simulation = SimulationBuilder().build_from_dict(
-        boolean_input_system, {"persons": {"p": {}, "q": {}}}
-    )
+def test_boolean_text_in_situations(
+    tax_benefit_system: CountryTaxBenefitSystem, situation: dict
+) -> None:
     january = periods.period("2024-01")
     assert january is not None
-    values = np.empty(2, dtype=object)
-    values[0] = False
-    values[1] = ["false"]
-
-    with pytest.raises(ValueError, match="Expected a boolean for 'flag'"):
-        simulation.set_input("flag", january, values)
-
-
-def test_set_input_ignores_masked_text_but_rejects_visible_text(boolean_input_system):
+    original = copy.deepcopy(situation)
     simulation = SimulationBuilder().build_from_dict(
-        boolean_input_system, {"persons": {"p": {}, "q": {}}}
+        add_new_tax(tax_benefit_system), situation
     )
-    january = periods.period("2024-01")
-    assert january is not None
-    values = np.ma.array([False, "false"], dtype=object, mask=[False, True])
-
-    simulation.set_input("flag", january, values)
-
-    stored = simulation.get_array("flag", january)
-    assert isinstance(stored, np.ma.MaskedArray)
-    assert stored.tolist() == [False, None]
-    np.testing.assert_array_equal(np.ma.getmaskarray(stored), [False, True])
-    assert values.data[1] == "false"
-
-    values.mask = np.ma.nomask
-    with pytest.raises(ValueError, match="Expected a boolean for 'flag'"):
-        simulation.set_input("flag", january, values)
-
-
-def test_flat_situation_reports_boolean_text_at_variable_and_period(
-    boolean_input_system,
-):
-    with pytest.raises(SituationParsingError) as error:
-        SimulationBuilder().build_from_dict(
-            boolean_input_system, {"flag": {"2024-01": "false"}}
-        )
-    assert error.value.error == {"flag": {"2024-01": "Expected a boolean for 'flag'."}}
-
-
-def test_rejected_boolean_input_preserves_start_and_previous_results(
-    boolean_input_system,
-):
-    def previous_flag(person, period):
-        return person("flag", period.last_month)
-
-    class PreviousFlag(Variable):
-        entity = entities.Person
-        definition_period = periods.MONTH
-        value_type = bool
-        label = "Previous flag"
-        formula = previous_flag
-
-    boolean_input_system.add_variable(PreviousFlag)
-    parent = SimulationBuilder().build_from_dict(
-        boolean_input_system, {"persons": {"p": {}}}
-    )
-    simulation = parent.get_branch("branch")
-    january = periods.period("2024-01")
-    february = periods.period("2024-02")
-    assert january is not None and february is not None
-    simulation.set_input("flag", february, False)
-    previous_result = simulation.calculate("PreviousFlag", february)
-    np.testing.assert_array_equal(previous_result, [False])
-    simulation.macro_cache_read = True
-    input_keys = simulation._user_input_keys.copy()
-    inputs_set = simulation._inputs_set
-
-    with pytest.raises(ValueError, match="Expected a boolean for 'flag'"):
-        simulation.set_input("flag", january, "false")
-
-    assert simulation.start_instant == february.start
-    np.testing.assert_array_equal(simulation.get_array("flag", february), [False])
     np.testing.assert_array_equal(
-        simulation.get_array("PreviousFlag", february), previous_result
+        simulation.get_array("has_car", january), [False, True]
     )
-    assert simulation._fast_cache["PreviousFlag", february] is previous_result
-    assert simulation.macro_cache_read
-    assert simulation._user_input_keys == input_keys
-    assert simulation._inputs_set == inputs_set
+    assert situation == original
 
 
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [(False, False), (True, True), (np.bool_(False), False), (0.0, False), (-2, True)],
-)
-def test_both_input_paths_accept_boolean_and_numeric_values(
-    boolean_input_system, value, expected
-):
+def test_flat_boolean_bytes_describe_one_person(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
     january = periods.period("2024-01")
     assert january is not None
-    sim = SimulationBuilder().build_from_dict(
-        boolean_input_system, {"persons": {"p": {"flag": {"2024-01": value}}}}
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_from_dict(
+        add_new_tax(tax_benefit_system), {"has_car": b" FaLsE "}
     )
-    np.testing.assert_array_equal(sim.calculate("flag", january), [expected])
-
-    sim.set_input("flag", january, [not expected])
-    np.testing.assert_array_equal(sim.calculate("flag", january), [not expected])
-    sim.set_input("flag", january, [value])
-    np.testing.assert_array_equal(sim.calculate("flag", january), [expected])
+    np.testing.assert_array_equal(simulation.get_array("has_car", january), [False])
 
 
-def test_boolean_literal_and_numeric_expression_use_separate_guards(
-    boolean_input_system, tax_benefit_system
-):
-    january = periods.period("2024-01")
-    assert january is not None
-    flags = SimulationBuilder().build_from_dict(
-        boolean_input_system, {"flag": {"2024-01": False}}
-    )
-    amounts = SimulationBuilder().build_from_dict(
-        tax_benefit_system, {"persons": {"p": {"salary": {"2024-01": "3 * 4"}}}}
-    )
-    np.testing.assert_array_equal(flags.calculate("flag", january), [False])
-    np.testing.assert_array_equal(amounts.calculate("salary", january), [12])
+@pytest.mark.parametrize("value", ["maybe", "", " ", b"no"])
+def test_boolean_text_reports_person_and_period(
+    tax_benefit_system: CountryTaxBenefitSystem, value: str | bytes
+) -> None:
+    situation = {"persons": {"Alicia": {"has_car": {"2024-01": value}}}}
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(add_new_tax(tax_benefit_system), situation)
+    message = error.value.error["persons"]["Alicia"]["has_car"]["2024-01"]
+    assert "has_car" in message
+    assert "2024-01" in message
+    assert repr(value) in message
+    assert "true or false" in message
+
+
+@pytest.mark.parametrize("dated", [True, False])
+def test_flat_boolean_text_reports_period_before_storing_any_input(
+    tax_benefit_system: CountryTaxBenefitSystem, *, dated: bool
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_default_simulation(system, 2)
+    flags = np.array(["true", "maybe"], dtype=object)
+    situation = {
+        "salary": {"2024-01": [10, 20]},
+        "has_car": {"2024-01": flags} if dated else flags,
+    }
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(system, situation, simulation)
+    message = error.value.error["has_car"]["2024-01"]
+    assert "has_car" in message
+    assert "2024-01" in message
+    assert "maybe" in message
+    assert "true or false" in message
+    assert flags.tolist() == ["true", "maybe"]
+    assert not simulation._user_input_keys
+    assert simulation.start_instant is None
 
 
 def test_fail_on_ill_formed_expression(persons):

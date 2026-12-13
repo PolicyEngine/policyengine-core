@@ -152,7 +152,9 @@ def test_rounding_and_nonfinite_results():
     with np.errstate(over="ignore", invalid="ignore"):
         sim.set_input("flow_m", year, np.ma.array([2.0**103, 1]))
         result = sim.get_array("flow_m", _period("2013-12"))
-        np.testing.assert_array_equal(np.ma.getmaskarray(result), [True, True])
+        np.testing.assert_array_equal(
+            np.ma.getmaskarray(np.ma.asanyarray(result)), [True, True]
+        )
         sim.set_input("flow_m", _period("2013-12"), [0, 0])
         with pytest.raises(ValueError, match="Inconsistent input"):
             sim.set_input("flow_m", year, [-maximum, np.inf])
@@ -219,7 +221,9 @@ def test_boolean_division_counts_normalized_true_values():
     masked = np.ma.array([False, True], mask=[False, True])
     sim.set_input("flag_m", _period("2014"), masked)
     saved = sim.get_array("flag_m", _period("2014-01"))
-    np.testing.assert_array_equal(np.ma.getmaskarray(saved), masked.mask)
+    np.testing.assert_array_equal(
+        np.ma.getmaskarray(np.ma.asanyarray(saved)), masked.mask
+    )
     with pytest.raises(ValueError, match="flag_m"):
         sim.set_input("flag_m", year, [False, True])
     assert sim.get_array("flag_m", year.first_month) is None
@@ -339,11 +343,15 @@ def test_situation_keeps_each_person_when_spellings_of_a_period_differ():
     np.testing.assert_array_equal(read(simulation, "flow_m", "2013-05"), [100, 200])
 
 
-def test_situation_accepts_a_check_set_value_override_without_a_dtype():
+def test_situation_accepts_a_check_set_value_override_without_a_dtype(monkeypatch):
     system = _divided_system("count_m")
     variable = system.get_variable("count_m")
     original = variable.check_set_value
-    variable.check_set_value = lambda value: original(value)
+
+    def without_a_dtype(value):
+        return original(value)
+
+    monkeypatch.setattr(variable, "check_set_value", without_a_dtype)
     simulation = SimulationBuilder().build_from_entities(
         system, {"persons": {"p": {"count_m": {"2013-01": 3}}}}
     )

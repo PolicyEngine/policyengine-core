@@ -695,6 +695,7 @@ class SimulationBuilder:
             if (
                 variable.set_input is divide
                 and variable.value_type in (int, float)
+                and period is not None
                 and period.unit != variable.definition_period
             ):
                 array = array.astype(np.float64)

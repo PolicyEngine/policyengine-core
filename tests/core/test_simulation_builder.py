@@ -710,6 +710,79 @@ def test_some_person_without_household(tax_benefit_system):
     ]  # household member default role is first_parent
 
 
+NOVEMBER_2018 = periods.Period((periods.MONTH, periods.Instant((2018, 11, 1)), 1))
+
+
+def test_a_household_core_adds_does_not_copy_another_households_inputs(
+    tax_benefit_system,
+):
+    situation = {
+        "persons": {"Alicia": {}, "Bob": {}},
+        "households": {
+            "house": {
+                "parents": ["Alicia"],
+                "rent": {"2018-11": 300},
+                "housing_occupancy_status": {"2018-11": "free_lodger"},
+            }
+        },
+    }
+    simulation = SimulationBuilder().build_from_dict(tax_benefit_system, situation)
+    assert simulation.get_array("rent", NOVEMBER_2018) == pytest.approx([300, 0])
+    status = simulation.calculate("housing_occupancy_status", NOVEMBER_2018)
+    free_lodger, tenant = 2, 1
+    assert np.asarray(status).tolist() == [free_lodger, tenant]
+
+
+def test_a_household_core_adds_beside_two_declared_households(tax_benefit_system):
+    situation = {
+        "persons": {"Alicia": {}, "Bob": {}, "Cleo": {}},
+        "households": {
+            "house": {"parents": ["Alicia"], "rent": {"2018-11": 300}},
+            "flat": {"parents": ["Cleo"], "rent": {"2018-11": 500}},
+        },
+    }
+    simulation = SimulationBuilder().build_from_dict(tax_benefit_system, situation)
+    assert simulation.get_array("rent", NOVEMBER_2018) == pytest.approx([300, 500, 0])
+
+
+def test_a_household_core_adds_stays_out_of_anothers_axis(tax_benefit_system):
+    axis = {"count": 2, "name": "rent", "min": 100, "max": 200, "period": "2018-11"}
+    situation = {
+        "persons": {"Alicia": {}, "Bob": {}},
+        "households": {"house": {"parents": ["Alicia"], "rent": {"2018-11": 300}}},
+        "axes": [[axis]],
+    }
+    simulation = SimulationBuilder().build_from_dict(tax_benefit_system, situation)
+    assert simulation.get_array("rent", NOVEMBER_2018) == pytest.approx(
+        [100, 0, 200, 0]
+    )
+
+
+def test_households_core_adds_follow_the_order_of_the_persons(tax_benefit_system):
+    names = [f"person {number}" for number in range(20)]
+    situation = {
+        "persons": {name: {} for name in names},
+        "households": {"house": {"parents": [names[3]]}},
+    }
+    simulation_builder = SimulationBuilder()
+    simulation_builder.build_from_dict(tax_benefit_system, situation)
+    added = names[:3] + names[4:]
+    assert simulation_builder.get_ids("households") == ["house", *added]
+    assert simulation_builder.get_memberships("households") == [
+        ["house", *added].index(name) if name != names[3] else 0 for name in names
+    ]
+
+
+def test_a_person_named_like_a_household_gets_their_own(tax_benefit_system):
+    situation = {
+        "persons": {"Alicia": {}, "Bob": {}},
+        "households": {"Bob": {"parents": ["Alicia"]}},
+    }
+    simulation_builder = SimulationBuilder()
+    simulation_builder.build_from_dict(tax_benefit_system, situation)
+    assert simulation_builder.get_memberships("households") == [0, 1]
+
+
 def test_nb_persons_in_households(tax_benefit_system):
     persons_ids: Iterable = [2, 0, 1, 4, 3]
     households_ids: Iterable = ["c", "a", "b"]

@@ -586,16 +586,21 @@ class SimulationBuilder:
             self.init_variable_values(entity, variables_json, instance_id)
 
         if persons_to_allocate:
-            entity_ids = entity_ids + list(persons_to_allocate)
-            for person_id in persons_to_allocate:
+            # Each person in no group gets one of their own, in the order listed.
+            added_ids = [
+                person_id
+                for person_id in persons_ids
+                if person_id in persons_to_allocate
+            ]
+            for entity_index, person_id in enumerate(added_ids, start=len(entity_ids)):
                 person_index = persons_ids.index(person_id)
-                self.memberships[entity.plural][person_index] = entity_ids.index(
-                    person_id
-                )
+                self.memberships[entity.plural][person_index] = entity_index
                 self.roles[entity.plural][person_index] = entity.flattened_roles[0]
+            entity_ids = entity_ids + added_ids
             # Adjust previously computed ids and counts
             self.entity_ids[entity.plural] = entity_ids
             self.entity_counts[entity.plural] = len(entity_ids)
+            self.extend_inputs_with_defaults(entity, len(entity_ids))
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()
@@ -694,6 +699,17 @@ class SimulationBuilder:
         array[instance_index] = value
 
         self.input_buffer[variable.name][str(periods.period(period_str))] = array
+
+    def extend_inputs_with_defaults(self, entity, count):
+        """Give every instance of ``entity`` past those with inputs the default value."""
+        for variable_name, values_by_period in self.input_buffer.items():
+            variable = entity.get_variable(variable_name)
+            if variable.entity.key != entity.key:
+                continue
+            for period_str, values in values_by_period.items():
+                array = variable.default_array(count)
+                array[: len(values)] = values
+                values_by_period[period_str] = array
 
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,

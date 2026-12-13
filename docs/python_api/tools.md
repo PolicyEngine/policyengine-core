@@ -8,9 +8,6 @@ The `policyengine_core.tools` module contains miscellaneous utility functions, i
 .. autofunction:: policyengine_core.tools.test_runner.run_tests
 ```
 
-The same runner backs `policyengine-core test <paths> -c <country_package>`,
-where `--reform-cache-size N` sets `reform_cache_size`.
-
 ## dump_simulation
 
 ```{eval-rst}
@@ -21,4 +18,11 @@ where `--reform-cache-size N` sets `reform_cache_size`.
 
 ```{eval-rst}
 .. autofunction:: policyengine_core.tools.simulation_dumper.restore_simulation
+```
+
+## dependency_map
+
+```{eval-rst}
+.. automodule:: policyengine_core.tools.dependency_map
+    :members: build_dependency_map, trace_yaml_tests, trace_microdata, model_fingerprint
 ```

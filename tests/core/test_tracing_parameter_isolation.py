@@ -250,7 +250,10 @@ def test_tracing_parameter_node_reads_through_to_the_node(isolated_tax_benefit_s
     tracer = FullTracer()
     view = TracingParameterNode(parameters, tracer, "policy")
 
-    assert view.taxes is parameters.taxes
+    assert type(view.taxes) is TracingParameterNode
+    assert view.taxes.parameter_node is parameters.taxes
+    assert view.taxes.tracer is tracer
+    assert view.taxes.branch_name == "policy"
     assert view.children is parameters.children
 
     at_instant = view(INSTANT)
@@ -358,34 +361,23 @@ def test_tracing_parameter_node_can_be_copied(isolated_tax_benefit_system, dupli
     )
 
 
-def test_traced_parameters_can_be_deep_copied_without_caching_wrappers(
+def test_parameters_holding_traced_nodes_can_be_deep_copied(
     isolated_tax_benefit_system,
 ):
-    """A traced tree caches plain nodes and returns a wrapper for each read."""
+    """A tree whose ``trace`` flag is set caches traced nodes; copying it works."""
     parameters = isolated_tax_benefit_system.parameters
     parameters.trace = True
     parameters.tracer = FullTracer()
-    traced = parameters(INSTANT)
-    cached = parameters._at_instant_cache[INSTANT]
-    assert type(cached) is ParameterNodeAtInstant
-    assert type(traced) is TracingParameterNodeAtInstant
-    assert traced.parameter_node_at_instant is cached
-    assert traced.tracer is parameters.tracer
-    assert parameters(INSTANT) is not traced
+    parameters(INSTANT)
+    assert type(parameters._at_instant_cache[INSTANT]) is (
+        TracingParameterNodeAtInstant
+    )
 
     duplicated = copy.deepcopy(parameters)
-    copied_read = duplicated(INSTANT)
 
-    assert type(copied_read) is TracingParameterNodeAtInstant
-    assert copied_read.tracer is duplicated.tracer
-    assert copied_read.tracer is not parameters.tracer
-    assert copied_read.parameter_node_at_instant is not cached
-    assert copied_read.taxes.income_tax_rate == traced.taxes.income_tax_rate
-    for tree in (parameters, duplicated):
-        assert all(
-            type(node) is ParameterNodeAtInstant
-            for node in tree._at_instant_cache.values()
-        )
+    assert duplicated(INSTANT).taxes.income_tax_rate == (
+        parameters(INSTANT).taxes.income_tax_rate
+    )
 
 
 class _SlottedParameterNode(ParameterNode):

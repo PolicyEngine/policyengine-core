@@ -1,5 +1,4 @@
-"""
-This file defines variables for the modelled legislation.
+"""This file defines variables for the modelled legislation.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -26,8 +25,7 @@ class income_tax(Variable):
     )
 
     def formula(person, period, parameters):
-        """
-        Income tax.
+        """Income tax.
 
         The formula to compute the income tax for a given person at a given period
         """
@@ -42,8 +40,7 @@ class social_security_contribution(Variable):
     reference = "https://law.gov.example/social_security_contribution"  # Always use the most official source
 
     def formula(person, period, parameters):
-        """
-        Social security contribution.
+        """Social security contribution.
 
         The social_security_contribution is computed according to a marginal scale.
         """
@@ -63,8 +60,7 @@ class housing_tax(Variable):
     )
 
     def formula(household, period, parameters):
-        """
-        Housing tax.
+        """Housing tax.
 
         The housing tax is defined for a year, but depends on the `accommodation_size` and `housing_occupancy_status` on the first month of the year.
         Here period is a year. We can get the first month of a year with the following shortcut.

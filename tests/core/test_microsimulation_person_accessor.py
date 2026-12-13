@@ -1,5 +1,4 @@
-"""
-Test for Python 3.14 compatibility issue #407.
+"""Test for Python 3.14 compatibility issue #407.
 
 The person() accessor in Microsimulation should return unweighted values
 (numpy arrays), not weighted MicroSeries. This test verifies that the
@@ -11,7 +10,6 @@ ensures consistent behavior across Python versions.
 """
 
 import numpy as np
-import pytest
 from microdf import MicroSeries
 
 from policyengine_core.country_template import Microsimulation
@@ -21,8 +19,7 @@ class TestMicrosimulationPersonAccessor:
     """Tests for person() accessor behavior in Microsimulation."""
 
     def test_person_accessor_returns_unweighted_in_microsimulation(self):
-        """
-        Verify that person() accessor returns unweighted numpy arrays.
+        """Verify that person() accessor returns unweighted numpy arrays.
 
         The person() accessor is used internally in formulas and should return
         unweighted values for performance. This is the intended behavior per
@@ -39,8 +36,7 @@ class TestMicrosimulationPersonAccessor:
         )
 
     def test_calculate_returns_weighted_microseries(self):
-        """
-        Verify that sim.calculate() returns weighted MicroSeries by default.
+        """Verify that sim.calculate() returns weighted MicroSeries by default.
 
         This is the expected behavior for user-facing calculations.
         """
@@ -53,8 +49,7 @@ class TestMicrosimulationPersonAccessor:
         )
 
     def test_isinstance_check_works_for_microsimulation(self):
-        """
-        Directly test that isinstance check works for Microsimulation.
+        """Directly test that isinstance check works for Microsimulation.
 
         This ensures the isinstance check in Population.__call__ correctly
         identifies Microsimulation instances across Python versions.
@@ -71,8 +66,7 @@ class TestMicrosimulationPersonAccessor:
         )
 
     def test_person_accessor_kwargs_passed_correctly(self):
-        """
-        Test that the person() accessor passes the correct kwargs to calculate().
+        """Test that the person() accessor passes the correct kwargs to calculate().
 
         This test verifies that use_weights=False is passed to avoid
         performance issues in internal calculations.

@@ -37,32 +37,39 @@ broader behavioral change, run the relevant focused tests and formatting check.
 - When fixing a bug, add a regression test that fails without the fix and passes
   with it unless the change is documentation-only.
 
-## YAML suites and memory
+## Comparing calculated values with a base version
 
-`policyengine-core test <paths> -c <country_package>` runs every case in one
-process. Its memory is bounded by design, and tests must keep it that way:
+A change to how core calculates (simulations, holders, periods, parameters,
+reforms, datasets) must show which calculated values it changes, if any. Run:
 
-- A finished case releases its simulation (`YamlItem.teardown`). pytest keeps
-  every collected item until the session ends, so anything stored on the item
-  lives for the whole run.
-- A case that names `reforms` or `extensions`, or sets a parameter with a
-  dotted input key, runs on a system built for that combination: a full copy
-  of the baseline system. The runner caches the `--reform-cache-size` most
-  recently used of them (default 2) plus the reform-free system. Do not add a
-  cache to the runner that grows with the number of cases or combinations.
-- Each system still caches its parameter tree at every distinct instant its
-  cases read (`ParameterNode.get_at_instant`,
-  `TaxBenefitSystem.get_parameters_at_instant`), so memory grows with the
-  number of distinct dates a suite reads, not with the number of cases.
-  Neither cache may hold a tracer: a read of a traced tree is wrapped for that
-  read only.
-- `tests/core/tools/test_runner/test_runner_memory.py` holds the regression
-  tests: a few hundred cases in one process must not grow traced memory or
-  the number of live simulations and systems, and traced cases at distinct
-  dates must leave no tracer or recorded result alive.
+```bash
+make compare-template-values
+make compare-template-values BASE=<git ref> OUTPUT_DIR=<folder>
+```
 
-Run one large suite at a time. A country package's whole YAML tree in one
-process still holds the baseline system, the reform-free copy and the cached
-reform systems at once; use the country package's own batch runner where it
-has one (policyengine-us: `policyengine_us/tests/test_batched.py` and the
-`make test-yaml-*` targets).
+It installs the base version (by default, where the branch left
+`origin/master`; run `git fetch origin master` first) and the working tree,
+uncommitted changes included, into two temporary environments with `uv`. It
+calculates a fixed set of variables on the country template in each and lists
+every value that differs, exactly, to the last bit of a float. The script
+exits with 0 when nothing differs, 1 when a value differs and 2 when it fails;
+`make` reports both 1 and 2 as an error. The report it prints says either
+"No calculated value differs." or "Entries that differ: N" followed by each
+entry; an error message instead of a report means the command failed.
+`OUTPUT_DIR` keeps both value files and the report; give a folder outside the
+repository, because the command copies every file in the working tree that git
+does not ignore. Each run builds two new environments and takes a few minutes.
+
+The base is installed with the working tree's versions of every other package,
+so that only core differs between the two sides. A base whose own requirements
+exclude one of those versions (an older core that needs an older pytest or
+numpy, for example) is installed with the versions its requirements resolve to
+instead. The report then lists each package whose version differs, and a
+difference in values can come from those packages as well as from core.
+
+Put its result in the PR description. A change meant to keep values should
+report no difference. A change meant to alter values lists the entries that
+change and why, and adds a `changed` changelog fragment. The command is
+`scripts/template_values.py` and is not part of the published package. It is
+not a test, and CI does not run it, because changes that are meant to alter
+values would fail it.

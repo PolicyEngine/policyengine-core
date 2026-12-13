@@ -9,13 +9,6 @@ from policyengine_core.scripts import add_tax_benefit_system_arguments
 """
 
 
-def non_negative_int(value: str) -> int:
-    number = int(value)
-    if number < 0:
-        raise argparse.ArgumentTypeError(f"must be 0 or more, got {number}")
-    return number
-
-
 def get_parser():
     parser = argparse.ArgumentParser()
 
@@ -98,12 +91,6 @@ def get_parser():
             default=None,
             help="variables to ignore. If specified, do not test the given variables.",
         )
-        parser.add_argument(
-            "--reform-cache-size",
-            type=non_negative_int,
-            default=None,
-            help="how many reform systems (built for tests with reforms, extensions or parameter inputs) to keep cached; each is a full copy of the tax-benefit system. Defaults to 2; 0 caches none.",
-        )
 
         return parser
 
@@ -118,11 +105,52 @@ def get_parser():
 
         return parser
 
+    def build_dependency_map_parser(parser):
+        parser = add_tax_benefit_system_arguments(parser, country_only=True)
+        parser.add_argument(
+            "--population",
+            choices=["tests", "microdata", "both"],
+            default="tests",
+            help="what to trace: the package's YAML tests (default), a microdata subsample, or both",
+        )
+        parser.add_argument(
+            "--tests-root",
+            default=None,
+            help="directory of YAML tests to trace (default: <package>/tests)",
+        )
+        parser.add_argument(
+            "--every-test",
+            action="store_true",
+            help="trace every test, including tests whose output formulas have already run earlier in their file",
+        )
+        parser.add_argument(
+            "--households", type=int, default=2000, help="microdata subsample size"
+        )
+        parser.add_argument("--year", type=int, default=2026, help="microdata year")
+        parser.add_argument("--output", default="dependency-map.json")
+        return parser
+
     parser_test = subparsers.add_parser("test", help="Run OpenFisca YAML tests")
     parser_test = build_test_parser(parser_test)
 
     parser_data = subparsers.add_parser("data", help="Manage OpenFisca data")
     parser_data = build_data_parser(parser_data)
+
+    parser_dependency_map = subparsers.add_parser(
+        "dependency-map",
+        help="Trace which variables read each parameter and which variables feed which",
+    )
+    parser_dependency_map = build_dependency_map_parser(parser_dependency_map)
+
+    from policyengine_core.tools._version_comparison.command import (
+        add_arguments as add_compare_versions_arguments,
+    )
+
+    parser_compare_versions = subparsers.add_parser(
+        "compare-versions",
+        help="Compare a country package's parameters, variables and calculated values under two environments",
+    )
+    add_compare_versions_arguments(parser_compare_versions)
 
     return parser
 
@@ -139,6 +167,16 @@ def main():
 
     if args.command == "data":
         from policyengine_core.scripts.run_data import main
+
+        return sys.exit(main(parser))
+
+    if args.command == "dependency-map":
+        from policyengine_core.tools.dependency_map import main
+
+        return sys.exit(main(parser))
+
+    if args.command == "compare-versions":
+        from policyengine_core.tools._version_comparison.command import main
 
         return sys.exit(main(parser))
 

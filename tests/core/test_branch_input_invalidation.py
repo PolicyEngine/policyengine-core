@@ -29,6 +29,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core import periods
 from policyengine_core.data_storage import InMemoryStorage
 from policyengine_core.data_storage.store_history import (
@@ -38,7 +39,6 @@ from policyengine_core.data_storage.store_history import (
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.model_api import Reform
 from policyengine_core.simulations import SimulationBuilder
-import policyengine_core.simulations.simulation as simulation_module
 from tests.fixtures.branch_input_invalidation import (
     CARRY_OVER_SYSTEM,
     FORMULA_RUNS,
@@ -719,8 +719,7 @@ def test_disk_restore_reads_the_latest_value_of_each_key(tmp_path, monkeypatch):
     """Sequence numbers restart in each process; restore does not go by them."""
     import itertools
 
-    import policyengine_core.data_storage.store_history as store_history
-    from policyengine_core.data_storage import OnDiskStorage
+    from policyengine_core.data_storage import OnDiskStorage, store_history
 
     writer = OnDiskStorage(str(tmp_path), preserve_storage_dir=True)
     for _ in range(5):
@@ -945,7 +944,6 @@ def test_input_a_formula_sets_wins_over_a_carried_over_default():
 
         def formula_2020(person, period):
             person.simulation.set_input("source", period, np.full(person.count, 3.0))
-            return None
 
     system = _one_person_system(source)
     system.auto_carry_over_input_variables = True
@@ -1433,8 +1431,6 @@ def test_refused_result_that_returns_early_still_taints_its_caller():
 
 
 def test_caller_that_catches_an_error_after_an_input_change_runs_again():
-    from policyengine_core.country_template import entities
-    from policyengine_core.variables import Variable
 
     def leaf(person, period):
         if np.any(person("source", period) != 3):
@@ -2169,7 +2165,7 @@ def test_values_unpickled_from_another_process_stay_earlier(monkeypatch):
     import itertools
     import pickle
 
-    import policyengine_core.data_storage.store_history as store_history
+    from policyengine_core.data_storage import store_history
 
     storage = InMemoryStorage(is_eternal=False)
     history = StoreHistory()

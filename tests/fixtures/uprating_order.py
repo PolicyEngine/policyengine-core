@@ -80,7 +80,8 @@ def _disk_stores_any_period() -> bool:
     property keeps every drawn period whose string form has a colon in
     memory, the regression that needs one on disk is skipped, and the
     example that puts one there expects the ``OSError``. Once storage can,
-    they all put such periods on disk again."""
+    they all put such periods on disk again.
+    """
     with tempfile.TemporaryDirectory() as directory:
         storage = OnDiskStorage(directory, preserve_storage_dir=True)
         try:
@@ -96,7 +97,8 @@ DISK_STORES_ANY_PERIOD = _disk_stores_any_period()
 def can_store_on_disk(period) -> bool:
     """Whether the tests may store a value for ``period`` on disk here: any
     period where ``year:2012:2`` can be stored, otherwise only one whose string
-    form has no colon."""
+    form has no colon.
+    """
     return DISK_STORES_ANY_PERIOD or ":" not in str(periods.period(period))
 
 
@@ -272,7 +274,8 @@ def last_day(stored_period):
     raises ``OverflowError`` past that date. For months and years, ``stop``
     (an ``Instant``, which can be later), moved back by whole 400-year cycles
     of the Gregorian calendar to a year ``datetime`` has: the calendar
-    repeats every 400 years, which are 146097 days."""
+    repeats every 400 years, which are 146097 days.
+    """
     unit, start, size = stored_period
     if unit == periods.ETERNITY:
         return float("inf")
@@ -287,7 +290,8 @@ def _latest(stored_period):
     """Of inputs in one unit class, the latest: the one that starts last; on
     a tie, the one that ends last, then the larger unit, then the period's
     string form. Distinct periods never tie, so the choice does not depend on
-    the order the inputs are listed in."""
+    the order the inputs are listed in.
+    """
     return (
         stored_period.start,
         last_day(stored_period),

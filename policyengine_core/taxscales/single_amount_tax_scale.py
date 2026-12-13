@@ -7,7 +7,7 @@ import numpy
 from policyengine_core.taxscales import AmountTaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[numpy.int_, numpy.float_]
+    NumericalArray = typing.Union[numpy.int_, numpy.float64]
 
 
 class SingleAmountTaxScale(AmountTaxScaleLike):
@@ -15,9 +15,8 @@ class SingleAmountTaxScale(AmountTaxScaleLike):
         self,
         tax_base: NumericalArray,
         right: bool = False,
-    ) -> numpy.float_:
-        """
-        Matches the input amount to a set of brackets and returns the single
+    ) -> numpy.float64:
+        """Matches the input amount to a set of brackets and returns the single
         cell value that fits within that bracket.
 
         The returned array preserves the dtype of the bracket amounts. In

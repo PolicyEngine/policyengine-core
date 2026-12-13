@@ -1,6 +1,7 @@
 import os
 import shutil
 import tempfile
+import warnings
 import weakref
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -8,14 +9,16 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core.data_storage.non_writable import make_non_writable
+from policyengine_core.data_storage.storage_directory import (
+    directory_containing,
+    path_key,
+)
+from policyengine_core.data_storage.storage_keys import check_storable
 from policyengine_core.data_storage.store_history import (
     _period_from_storage_key,
     advance_sequence_past,
     next_sequence_number,
-)
-from policyengine_core.data_storage.storage_directory import (
-    directory_containing,
-    path_key,
 )
 from policyengine_core.enums import EnumArray
 from policyengine_core.periods import Period
@@ -54,9 +57,44 @@ def _epoch() -> tuple:
     return os.getpid(), _forks
 
 
-class OnDiskStorage:
+def _split_key(key: str) -> tuple:
+    """Split a ``f"{branch_name}_{period}"`` file key into its two parts.
+
+    Branch names often contain ``_`` (policyengine-us uses ``no_salt`` and
+    ``mtr_for_adult_1``) but a period's string form never does, so the key
+    splits on its last ``_``.
     """
-    Low-level class responsible for storing and retrieving calculated vectors on disk
+    branch_name, period = key.rsplit("_", 1)
+    return branch_name, period
+
+
+def _is_key(key: str) -> bool:
+    """Whether ``key`` ends with a canonical period after the branch separator.
+
+    Legacy branch names and eternal-storage files retain their restore
+    behavior; this check only validates the period's spelling.
+    """
+    _, separator, period = key.rpartition("_")
+    if not separator:
+        return False
+    try:
+        return str(periods.period(period)) == period
+    except ValueError:
+        return False
+
+
+def _is_within(key: str, branch_name: str, period: Period) -> bool:
+    """Whether file key ``key`` stores a value of ``branch_name`` for a
+    period that ``period`` contains.
+    """
+    key_branch_name, key_period = _split_key(key)
+    return key_branch_name == branch_name and period.contains(
+        periods.period(key_period)
+    )
+
+
+class OnDiskStorage:
+    """Low-level class responsible for storing and retrieving calculated vectors on disk
 
     Compound periods contain colons, which Windows forbids in filenames.
     Their physical filenames use semicolons in the period suffix instead;
@@ -75,6 +113,10 @@ class OnDiskStorage:
     # Whether this storage writes only new files (see ``_path_to_write``).
     _detached = False
     _own_epoch = None
+    # Whether ``get`` returns, and ``put`` leaves, only non-writable arrays:
+    # set by ``make_read_only`` for a read-only simulation's holders (see
+    # ``Simulation.make_read_only``). A clone is not read-only.
+    read_only = False
 
     def __init__(
         self,
@@ -98,7 +140,7 @@ class OnDiskStorage:
         # ``InMemoryStorage``.
         self._derived = set()
         # When each file key was stored; see ``InMemoryStorage``.
-        self._sequence_numbers: Dict[str, int] = {}
+        self._sequence_numbers: dict[str, int] = {}
         # For each key, the file this storage last wrote for it, while it has
         # not shared that file since: the only files of its family ``put``
         # writes over (see ``_path_to_write``). Kept when the key is deleted,
@@ -155,7 +197,8 @@ class OnDiskStorage:
         """Whether storages this one cannot know of write in its directory:
         it is copied (``__setstate__``), cloned from a copy, or in a process
         forked from the one that made it. So ``put`` writes only new files of
-        its own (see ``_path_to_write``)."""
+        its own (see ``_path_to_write``).
+        """
         return self._detached or self._creator_pid != os.getpid()
 
     def _catch_up_after_fork(self) -> None:
@@ -166,7 +209,8 @@ class OnDiskStorage:
         it ever read back, not only those it reads now, since the forked
         process may still read one this storage has since dropped). Called
         before every write, and before a clone or copy shares the family, so
-        a clone made after the fork writes over none of them either."""
+        a clone made after the fork writes over none of them either.
+        """
         epoch = _epoch()
         if self._own_epoch != epoch:
             self._family_files.update(self._restored_paths, self._files.values())
@@ -253,12 +297,22 @@ class OnDiskStorage:
         self._own_paths = {}
         return clone
 
+    def make_read_only(self) -> None:
+        """Make ``get`` return non-writable arrays from here on, and ``put``
+        mark the arrays it stores non-writable.
+
+        Each ``get`` reads its file into a new array, so writing into one in
+        place never changed the stored value; the flag makes that write raise
+        all the same, as it does for a read-only ``InMemoryStorage``. The
+        files themselves are left as they are.
+        """
+        self.read_only = True
+
     def _decode_file(self, file: str) -> ArrayLike:
         enum = self._enums.get(file)
         if enum is not None:
             return EnumArray(numpy.load(file), enum)
-        else:
-            return numpy.load(file)
+        return numpy.load(file)
 
     def get(self, period: Period, branch_name: str = "default") -> ArrayLike:
         if self.is_eternal:
@@ -268,7 +322,10 @@ class OnDiskStorage:
         values = self._files.get(f"{branch_name}_{period}")
         if values is None:
             return None
-        return self._decode_file(values)
+        array = self._decode_file(values)
+        if self.read_only:
+            make_non_writable(array)
+        return array
 
     def has(self, period: Period, branch_name: str = "default") -> bool:
         """Whether a value is stored for ``period`` under ``branch_name``.
@@ -281,7 +338,8 @@ class OnDiskStorage:
 
     def is_derived(self, period: Period, branch_name: str = "default") -> bool:
         """Whether the value stored for ``period`` under ``branch_name`` was
-        stored with ``derived=True``; ``False`` if none is stored."""
+        stored with ``derived=True``; ``False`` if none is stored.
+        """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
         key = f"{branch_name}_{periods.period(period)}"
@@ -293,16 +351,24 @@ class OnDiskStorage:
         period: Period,
         branch_name: str = "default",
         derived: bool = False,
-        sequence_number: Optional[int] = None,
+        sequence_number: int | None = None,
     ) -> None:
         """Store ``value`` for ``period`` on ``branch_name``.
 
         ``derived`` and ``sequence_number`` are as in
-        :meth:`InMemoryStorage.put`.
+        :meth:`InMemoryStorage.put`. In a read-only storage ``value`` is
+        marked non-writable, as there.
         """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)
+        # The key must split back into this branch name and period (see
+        # ``get_known_branch_periods`` and ``delete``): reject what
+        # ``InMemoryStorage.put`` rejects. A month anchored mid-month, say,
+        # would be stored under the key of the calendar month.
+        check_storable(branch_name, period)
+        if self.read_only:
+            make_non_writable(value)
 
         filename = f"{branch_name}_{period}"
         path = self._path_to_write(filename)
@@ -323,7 +389,7 @@ class OnDiskStorage:
             next_sequence_number() if sequence_number is None else sequence_number
         )
 
-    def drop_computed(self, *, since: Optional[int] = None) -> int:
+    def drop_computed(self, *, since: int | None = None) -> int:
         """Forget stored values that are not inputs, and return how many.
 
         As :meth:`InMemoryStorage.drop_computed`. The files stay on disk
@@ -344,7 +410,7 @@ class OnDiskStorage:
         self._derived.difference_update(dropped)
         return len(dropped)
 
-    def inputs_since(self, since: Optional[int] = None) -> List[Tuple[Period, int]]:
+    def inputs_since(self, since: int | None = None) -> list[tuple[Period, int]]:
         """As :meth:`InMemoryStorage.inputs_since`."""
         numbers = self._sequence_numbers
         # Period strings contain no "_"; branch names may.
@@ -356,7 +422,7 @@ class OnDiskStorage:
             and (since is None or numbers[key] >= since)
         ]
 
-    def mark_derived_except(self, keys: Set[str]) -> None:
+    def mark_derived_except(self, keys: set[str]) -> None:
         """As :meth:`InMemoryStorage.mark_derived_except`."""
         self._derived.update(key for key in self._files if key not in keys)
 
@@ -417,12 +483,13 @@ class OnDiskStorage:
         if period is None:
             # Only wipe files belonging to the requested branch (previously
             # this wiped every branch regardless of ``branch_name`` — same
-            # class of bug as C2 in InMemoryStorage).
-            branch_prefix = f"{branch_name}_"
+            # class of bug as C2 in InMemoryStorage). Compare the parsed
+            # branch name, not a prefix: deleting ``pre_tcja`` must not
+            # also wipe ``pre_tcja_ctc``.
             self._files = {
                 period_item: value
                 for period_item, value in self._files.items()
-                if not period_item.startswith(branch_prefix)
+                if _split_key(period_item)[0] != branch_name
             }
             self._forget_dropped_keys()
             return
@@ -431,26 +498,33 @@ class OnDiskStorage:
             period = periods.period(periods.ETERNITY)
         period = periods.period(period)
 
+        # Delete every period of the branch that ``period`` contains, as
+        # ``InMemoryStorage.delete`` does and ``Holder.delete_arrays``
+        # documents: deleting ``2025`` also deletes ``2025-01``. Previously
+        # only the file keyed exactly ``period`` was deleted.
         if period is not None:
             self._files = {
                 period_item: value
                 for period_item, value in self._files.items()
-                if not period_item == f"{branch_name}_{period}"
+                if not _is_within(period_item, branch_name, period)
             }
             self._forget_dropped_keys()
 
     def get_known_periods(self) -> list:
-        return list([periods.period(x.split("_")[1]) for x in self._files.keys()])
+        return [period for _, period in self.get_known_branch_periods()]
 
     def get_known_branch_periods(self) -> list:
         return [
             (branch_name, periods.period(period))
-            for branch_name, period in map(lambda x: x.split("_"), self._files.keys())
+            for branch_name, period in map(_split_key, self._files.keys())
         ]
 
     def restore(self) -> None:
         """Read back the values stored in this storage's directory: for each
         key, the file named for it (not those in ``REPLACEMENTS_DIR``).
+
+        A ``.npy`` file whose name lacks a branch separator and a canonical
+        period string is left out, with a warning.
 
         This storage writes over portable files, as over those it wrote, until
         it is cloned or copied, or this process forks: from then on it writes
@@ -471,6 +545,7 @@ class OnDiskStorage:
         self._files = files = {}
         # Files read back from a directory carry no derived marks or numbers.
         self._derived = set()
+        not_keys = []
         self._sequence_numbers = {}
         # Restore self._files from content of storage_dir.
         for filename in os.listdir(self.storage_dir):
@@ -482,12 +557,25 @@ class OnDiskStorage:
             key = filename_core
             if separator:
                 key = f"{branch}{separator}{period_string.replace(';', ':')}"
+            if not _is_key(key):
+                # Reading it back would put a key in ``_files`` that names no
+                # branch and period, which ``delete`` and
+                # ``get_known_periods`` could not parse.
+                not_keys.append(filename)
+                continue
             # Updating a legacy value may leave its old colon filename
             # beside the portable file. Prefer the latter, independent of
-            # directory listing order, without parsing arbitrary basenames.
+            # directory listing order.
             if key not in files or key != filename_core:
                 files[key] = path
         self._restored_paths.update(files.values())
+        if not_keys:
+            warnings.warn(
+                f"Not restoring {', '.join(sorted(not_keys))} in "
+                f"{self.storage_dir}: a stored value's file is named for a "
+                "branch name, '_' and a period.",
+                stacklevel=2,
+            )
 
     def __del__(self, _rmtree=shutil.rmtree, _getpid=os.getpid) -> None:
         # (The defaults keep the two functions reachable while the

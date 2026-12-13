@@ -8,16 +8,15 @@ from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
 
 class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
-    """
-    Base class for various types of amount-based tax scales: single amount,
+    """Base class for various types of amount-based tax scales: single amount,
     marginal amount...
     """
 
-    amounts: typing.List
+    amounts: list
 
     def __init__(
         self,
-        name: typing.Optional[str] = None,
+        name: str | None = None,
         option: typing.Any = None,
         unit: typing.Any = None,
     ) -> None:
@@ -37,7 +36,7 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
     def add_bracket(
         self,
         threshold: int,
-        amount: typing.Union[int, float],
+        amount: float,
     ) -> None:
         if threshold in self.thresholds:
             i = self.thresholds.index(threshold)

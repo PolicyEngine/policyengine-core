@@ -9,9 +9,7 @@ _instant_str_cache: dict = {}
 
 
 class AtInstantLike(abc.ABC):
-    """
-    Base class for various types of parameters implementing the at instant protocol.
-    """
+    """Base class for various types of parameters implementing the at instant protocol."""
 
     def __call__(self, instant: Instant) -> Any:
         return self.get_at_instant(instant)
@@ -24,9 +22,7 @@ class AtInstantLike(abc.ABC):
         # For other types, use a cache to avoid repeated conversions
         # Create a hashable cache key
         cache_key = None
-        if isinstance(instant, str):
-            cache_key = instant
-        elif isinstance(instant, tuple):
+        if isinstance(instant, str) or isinstance(instant, tuple):
             cache_key = instant
         elif isinstance(instant, int):
             cache_key = (instant,)

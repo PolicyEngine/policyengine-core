@@ -1,30 +1,35 @@
-# -*- coding: utf-8 -*-
-
 import gc
 import logging
-import sys
 import os
-import traceback
+import sys
 import textwrap
+import traceback
+from collections import OrderedDict
 from contextlib import contextmanager
-from typing import Dict, List
+from typing import TYPE_CHECKING, Dict, List, cast
 
 import pytest
 
+from policyengine_core.entities import Entity
 from policyengine_core.enums import EnumArray
-from policyengine_core.tools import (
-    assert_enum_equals,
-    assert_datetime_equals,
-    eval_expression,
-)
-from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.errors import (
     SituationParsingError,
     VariableNotFoundError,
 )
-from policyengine_core.scripts import build_tax_benefit_system
-from policyengine_core.reforms import Reform, set_parameter
 from policyengine_core.populations import ADD, DIVIDE
+from policyengine_core.reforms import Reform, set_parameter
+from policyengine_core.scripts import build_tax_benefit_system
+from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.tools import (
+    assert_datetime_equals,
+    assert_enum_equals,
+    eval_expression,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from policyengine_core.parameters import ParameterNode
 
 log = logging.getLogger(__name__)
 
@@ -50,11 +55,9 @@ TEST_KEYWORDS = {
     "absolute_error_margin",
     "description",
     "extensions",
-    "ignore_variables",
     "input",
     "keywords",
     "name",
-    "only_variables",
     "output",
     "period",
     "reforms",
@@ -69,22 +72,27 @@ yaml, Loader = import_yaml()
 # reuses after GC — a collected baseline could produce the same id as a
 # completely unrelated new baseline and hit a stale cache entry (bug H9).
 import weakref
-from collections import OrderedDict
 
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_REFORM_CACHE_SIZE = 3
+_REFORM_FREE_KEY = ((), None, frozenset())
 
-# How many reform systems (cases with ``reforms``, ``extensions`` or dotted
-# parameter inputs) each baseline keeps, least recently used evicted first.
-# Every one is a full clone of the baseline's parameters and variables, which
-# is over a gigabyte for policyengine-us, and an unbounded cache made a long run
-# grow by that much for every distinct combination it met. The reform-free
-# system that most cases share is always kept and does not count.
-DEFAULT_REFORM_CACHE_SIZE = 2
+
+def _inline_parameter_modifiers(
+    overrides: list[tuple[str, object]],
+) -> "list[Callable[[ParameterNode | None], ParameterNode]]":
+    """Build modifiers for undated YAML overrides that apply at every period."""
+    # set_parameter returns a callable when return_modifier is true.
+    make_modifier = cast(
+        "Callable[..., Callable[[ParameterNode | None], ParameterNode]]", set_parameter
+    )
+    return [
+        make_modifier(path, value, return_modifier=True) for path, value in overrides
+    ]
 
 
 def run_tests(tax_benefit_system, paths, options=None):
-    """
-    Runs all the YAML tests contained in a file or a directory.
+    """Runs all the YAML tests contained in a file or a directory.
 
     If `path` is a directory, subdirectories will be recursively explored.
 
@@ -105,20 +113,8 @@ def run_tests(tax_benefit_system, paths, options=None):
     +-------------------------------+-----------+ See :any:`openfisca_test` options doc +
     | name_filter                   | ``str``   |                                           |
     +-------------------------------+-----------+-------------------------------------------+
-    | reform_cache_size             | ``int``   | Reform systems kept cached (default 2)    |
-    +-------------------------------+-----------+-------------------------------------------+
-
-    **Memory**: a case that names ``reforms`` or ``extensions``, or sets a
-    parameter with a dotted input key, runs on a system built for that
-    combination, which is a full copy of ``tax_benefit_system``. The runner
-    keeps the ``reform_cache_size`` most recently used of them and the
-    reform-free system every other case shares, and each case releases its
-    simulation when it finishes, so memory does not grow with the number of
-    cases or of distinct combinations. Each system still caches its
-    parameters at every distinct instant the cases read.
 
     """
-
     # Add PyTest config arguments here. We use the tb (traceback) option of "no"
     # to avoid printing tons of traceback lines. Remove it to use the openfisca default.
 
@@ -141,7 +137,7 @@ def run_tests(tax_benefit_system, paths, options=None):
 
 class YamlFile(pytest.File):
     def __init__(self, *, tax_benefit_system, options, **kwargs):
-        super(YamlFile, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
@@ -158,7 +154,7 @@ class YamlFile(pytest.File):
             raise ValueError(message)
 
         if not isinstance(tests, list):
-            tests: List[Dict] = [tests]
+            tests: list[dict] = [tests]
 
         for test in tests:
             if not isinstance(test, dict):
@@ -193,35 +189,32 @@ class YamlFile(pytest.File):
         )
 
 
+class _VariableOwnershipError(ValueError):
+    """An entity-scoped YAML assertion uses a variable owned by another entity."""
+
+
 class YamlItem(pytest.Item):
-    """
-    Terminal nodes of the test collection tree.
-    """
+    """Terminal nodes of the test collection tree."""
 
     def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
-        super(YamlItem, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system
         self.options = options
         self.test = test
         self.simulation = None
         self.tax_benefit_system = None
-        self._system_simulation = None
 
     def runtest(self):
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
             raise ValueError(
-                "Missing key 'output' in test '{}' in file '{}'".format(
-                    self.name, self.fspath
-                )
+                f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
             )
 
         if not TEST_KEYWORDS.issuperset(self.test.keys()):
             unexpected_keys = set(self.test.keys()).difference(TEST_KEYWORDS)
             raise ValueError(
-                "Unexpected keys {} in test '{}' in file '{}'".format(
-                    unexpected_keys, self.name, self.fspath
-                )
+                f"Unexpected keys {unexpected_keys} in test '{self.name}' in file '{self.fspath}'"
             )
 
         builder = SimulationBuilder()
@@ -230,22 +223,14 @@ class YamlItem(pytest.Item):
             unsafe_input = {}
         period = self.test.get("period")
         input = {}
-        inline_reforms = []
         parametric_reform_items = []
         for key, value in unsafe_input.items():
             if "." in key:
-                inline_reforms += [
-                    set_parameter(
-                        key,
-                        value,
-                        return_modifier=True,
-                        period=f"year:2000:40",
-                    )
-                ]
                 parametric_reform_items.append((key, value))
             else:
                 input[key] = value
 
+        inline_reforms = _inline_parameter_modifiers(parametric_reform_items)
         if len(inline_reforms) == 0:
             inline_reform = []
         else:
@@ -268,22 +253,15 @@ class YamlItem(pytest.Item):
             self.baseline_tax_benefit_system,
             reforms + inline_reform,
             self.test.get("extensions", []),
-            # ``repr`` keeps 0.2 and "0.2" apart: one is a valid value, the
-            # other is rejected when the system is built.
             reform_key="=".join(
-                [f"{key}:{value!r}" for key, value in parametric_reform_items]
+                [f"{key}:{value}" for key, value in parametric_reform_items]
             ),
-            cache_size=self.options.get("reform_cache_size"),
         )
         verbose = self.options.get("verbose")
         performance_graph = self.options.get("performance_graph")
         performance_tables = self.options.get("performance_tables")
         visualize = self.options.get("visualize")
 
-        # ``Simulation.__init__`` registers itself on the system before the
-        # builder returns, so note what was there to restore it at teardown
-        # even if building fails.
-        self._system_simulation = getattr(self.tax_benefit_system, "simulation", None)
         try:
             builder.set_default_period(period)
             self.simulation = builder.build_from_dict(self.tax_benefit_system, input)
@@ -318,32 +296,13 @@ class YamlItem(pytest.Item):
             if visualize:
                 self.generate_variable_graph(tracer)
 
-    def teardown(self):
-        # pytest keeps every collected item until the session ends, so a
-        # finished case must not keep its simulation, or the system it ran on,
-        # alive: over a run of thousands of cases that retained every
-        # simulation and every reform system any case used.
-        system, simulation = self.tax_benefit_system, self.simulation
-        if system is not None:
-            if getattr(system, "simulation", None) is not self._system_simulation:
-                # A simulation built for this case, including one whose build
-                # failed, registered itself on the cached system.
-                system.simulation = self._system_simulation
-            tracer = getattr(simulation, "tracer", None)
-            parameters = getattr(system, "parameters", None)
-            if tracer is not None and getattr(parameters, "tracer", None) is tracer:
-                # Core's simulations trace through a per-call view and leave
-                # the tree unmarked, but code outside core can mark the cached
-                # system's tree with this case's tracer (policyengine-us's
-                # ``isolate_parameter_tracing`` does). Left marked, the tree
-                # would keep this case's tracer alive, and later untraced
-                # cases would record their parameter reads in it.
-                parameters.trace = False
-                parameters.tracer = None
-                parameters.branch_name = None
+    def teardown(self) -> None:
+        """Release the case even while pytest retains the collected item."""
+        if self.tax_benefit_system is not None:
+            # The builder registers the simulation even if input validation fails.
+            self.tax_benefit_system.simulation = None
         self.simulation = None
         self.tax_benefit_system = None
-        self._system_simulation = None
 
     def print_computation_log(self, tracer):
         print("Computation log:")  # noqa T001
@@ -379,27 +338,49 @@ class YamlItem(pytest.Item):
         for key, expected_value in output.items():
             if self.tax_benefit_system.get_variable(key):  # If key is a variable
                 self.check_variable(key, expected_value, self.test.get("period"))
-            elif self.simulation.populations.get(key):  # If key is an entity singular
+            elif (population := self.simulation.populations.get(key)) is not None:
                 for variable_name, value in expected_value.items():
-                    self.check_variable(variable_name, value, self.test.get("period"))
+                    self.check_variable(
+                        variable_name,
+                        value,
+                        self.test.get("period"),
+                        scope=(population.entity, f"output.{key}"),
+                    )
             else:
                 population = self.simulation.get_population(plural=key)
                 if population is not None:  # If key is an entity plural
                     for instance_id, instance_values in expected_value.items():
                         for variable_name, value in instance_values.items():
                             entity_index = population.get_index(instance_id)
+                            assertion_path = f"output.{key}.{instance_id}"
                             self.check_variable(
                                 variable_name,
                                 value,
                                 self.test.get("period"),
                                 entity_index,
+                                scope=(population.entity, assertion_path),
                             )
                 else:
                     raise VariableNotFoundError(key, self.tax_benefit_system)
 
-    def check_variable(self, variable_name, expected_value, period, entity_index=None):
+    def check_variable(
+        self,
+        variable_name,
+        expected_value,
+        period,
+        entity_index=None,
+        *,
+        scope: tuple[Entity, str] | None = None,
+    ):
         if self.should_ignore_variable(variable_name):
-            return
+            return None
+        if scope is not None:
+            entity, assertion_path = scope
+            try:
+                entity.check_variable_defined_for_entity(variable_name)
+            except ValueError as error:
+                message = f"{assertion_path}.{variable_name}: {error}"
+                raise _VariableOwnershipError(message) from error
         if isinstance(expected_value, dict):
             for (
                 requested_period,
@@ -411,7 +392,7 @@ class YamlItem(pytest.Item):
                     requested_period,
                     entity_index,
                 )
-            return
+            return None
 
         actual_value = self.simulation.calculate(variable_name, period)
 
@@ -440,9 +421,14 @@ class YamlItem(pytest.Item):
     def repr_failure(self, excinfo):
         if not isinstance(
             excinfo.value,
-            (AssertionError, VariableNotFoundError, SituationParsingError),
+            (
+                AssertionError,
+                VariableNotFoundError,
+                SituationParsingError,
+                _VariableOwnershipError,
+            ),
         ):
-            return super(YamlItem, self).repr_failure(excinfo)
+            return super().repr_failure(excinfo)
 
         message = excinfo.value.args[0]
         if isinstance(excinfo.value, SituationParsingError):
@@ -450,21 +436,20 @@ class YamlItem(pytest.Item):
 
         return os.linesep.join(
             [
-                f"{str(self.fspath)}:",
-                f"  Test '{str(self.name)}':",
+                f"{self.fspath!s}:",
+                f"  Test '{self.name!s}':",
                 textwrap.indent(message, "    "),
             ]
         )
 
 
-class OpenFiscaPlugin(object):
+class OpenFiscaPlugin:
     def __init__(self, tax_benefit_system, options):
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
     def pytest_collect_file(self, parent, file_path):
-        """
-        Called by pytest for all plugins.
+        """Called by pytest for all plugins.
         :return: The collector for test methods.
         """
         if file_path.suffix in [".yaml", ".yml"]:
@@ -477,23 +462,12 @@ class OpenFiscaPlugin(object):
 
 
 # A cache miss forces a full collection only while the cache holds fewer than
-# this many systems, counting each baseline's reform-free system and its
-# reform systems across every baseline. That collection walks every object in
-# the process, so each cached system makes it dearer, while the automatic
-# collector's full collections grow rarer as the heap grows. In PR #643's
-# model of policyengine-us-sized systems, 3 gave the least collection CPU over
-# 16 and 32 misses; limits from 1 to 8 came within 20%, and no limit cost
-# about three times as much. Treat 3 as a practical bound, not a proven best
-# value: the model's ranking of limits moves with the heap's shape.
-#
-# While the cache only grows, a run therefore forces at most 3 collections.
-# Eviction can keep it below 3 for good, and then every miss forces one. With
-# the default reform cache, a baseline whose run builds the reform-free system
-# and two reform systems holds 3 from then on, so later misses leave the copy
-# to the automatic collector. It stays below 3 when the run has no reform-free
-# case, when a call's ``reform_cache_size`` is 0 or 1, or after a test hook
-# deletes reform systems. A forced collection walks at most two cached
-# systems besides the new one and the baselines themselves.
+# this many systems. That collection walks every object in the process, so
+# each cached system makes it dearer, while the automatic collector's full
+# collections grow rarer as the heap grows. In PR #643's model of
+# policyengine-us-sized systems, 3 gave the least collection CPU over 16 and
+# 32 misses; limits from 1 to 8 came within 20%, and no limit cost about three
+# times as much.
 _FULL_COLLECTION_CACHE_LIMIT = 3
 
 
@@ -534,116 +508,36 @@ def _automatic_gc_paused(collect=True):
             gc.enable()
 
 
-class _CachedSystems:
-    """One baseline's cached systems: the reform-free one, kept for the
-    baseline's lifetime, and an LRU of reform systems.
-
-    Before the bound, each baseline's entry was a dict from a (reforms,
-    reform_key, extensions) key to a system, and country packages' test hooks
-    walk it to drop systems early: policyengine-uk's ``conftest.py`` iterates
-    each entry's keys and deletes those with a ``reform_key``. Iterating,
-    indexing, ``in`` and ``del`` therefore act on the reform systems, keyed
-    as before, so such hooks keep working. The reform-free system is not
-    among them.
-    """
-
-    def __init__(self):
-        self.reform_free = None
-        self.reforms = OrderedDict()
-
-    def __iter__(self):
-        return iter(self.reforms)
-
-    def __len__(self):
-        return len(self.reforms)
-
-    def __contains__(self, key):
-        return key in self.reforms
-
-    def __getitem__(self, key):
-        return self.reforms[key]
-
-    def __delitem__(self, key):
-        del self.reforms[key]
-
-
-def _cached_system_count():
-    """How many systems the cache holds across every baseline: each
-    baseline's reform-free system, once built, plus its reform systems."""
-    return sum(
-        (entry.reform_free is not None) + len(entry.reforms)
-        for entry in _tax_benefit_system_cache.values()
-    )
-
-
 def _get_tax_benefit_system(
     baseline,
     reforms,
     extensions,
     reform_key=None,
-    cache_size=None,
 ):
-    """Return the system a YAML case runs on.
-
-    ``cache_size`` bounds how many reform systems stay cached for ``baseline``
-    (default ``DEFAULT_REFORM_CACHE_SIZE``; 0 caches none). The reform-free
-    system is always cached.
-    """
-    if cache_size is None:
-        cache_size = DEFAULT_REFORM_CACHE_SIZE
-    if cache_size < 0:
-        raise ValueError(f"cache_size must be 0 or more, got {cache_size}")
     if not isinstance(reforms, list):
         reforms = [reforms]
     if not isinstance(extensions, list):
         extensions = [extensions]
 
-    # The cache is keyed on the baseline *object* so its entries are tied to
-    # the baseline's lifetime (see bug H9 above).
-    cached_systems = _tax_benefit_system_cache.get(baseline)
-    if cached_systems is None:
-        cached_systems = _CachedSystems()
-        _tax_benefit_system_cache[baseline] = cached_systems
-
-    # This call's bound applies to what earlier calls cached under a larger
-    # one, least recently used first.
-    reform_systems = cached_systems.reforms
-    while len(reform_systems) > cache_size:
-        reform_systems.popitem(last=False)
-
-    if not reforms and not extensions and not reform_key:
-        if cached_systems.reform_free is None:
-            # A miss: build paused, as for a reform system below.
-            with _automatic_gc_paused(
-                collect=_cached_system_count() < _FULL_COLLECTION_CACHE_LIMIT
-            ):
-                reform_free = baseline.clone()
-            cached_systems.reform_free = reform_free
-        return cached_systems.reform_free
-
-    # Key: (reforms in order, reform_key, extensions as a frozenset). The
-    # runner rebuilds its inline reform class for every case, so with a
-    # ``reform_key`` (the parameter values it sets) a class reform keys by
-    # that; without one, by the class itself.
+    # Each case creates a fresh inline reform class. Its parameter values in
+    # reform_key identify it, and its slot distinguishes it from no reform.
     inner_key = (
-        tuple(
-            reform if isinstance(reform, str) or not reform_key else ""
-            for reform in reforms
-        ),
-        reform_key,
+        tuple(reform if isinstance(reform, str) else "" for reform in reforms),
+        reform_key or None,
         frozenset(extensions),
     )
-    cached = reform_systems.get(inner_key)
-    if cached is not None:
-        reform_systems.move_to_end(inner_key)
-        return cached
+    baseline_entry = _tax_benefit_system_cache.setdefault(baseline, OrderedDict())
+    if inner_key in baseline_entry:
+        baseline_entry.move_to_end(inner_key)
+        return baseline_entry[inner_key]
 
-    # Only a cache miss builds a system, so only a miss touches collection.
-    # The count covers every baseline's systems, after this call's bound has
-    # trimmed this baseline's reform systems and before the new one goes in.
-    with _automatic_gc_paused(
-        collect=_cached_system_count() < _FULL_COLLECTION_CACHE_LIMIT
-    ):
+    # Count before eviction so a full cache doesn't force a collection on every miss.
+    cached_systems = sum(len(entry) for entry in _tax_benefit_system_cache.values())
+    reform_keys = [key for key in baseline_entry if key != _REFORM_FREE_KEY]
+    if inner_key != _REFORM_FREE_KEY and len(reform_keys) >= _REFORM_CACHE_SIZE:
+        del baseline_entry[reform_keys[0]]
+
+    with _automatic_gc_paused(collect=cached_systems < _FULL_COLLECTION_CACHE_LIMIT):
         current_tax_benefit_system = baseline.clone()
 
         for reform_path in reforms:
@@ -659,10 +553,7 @@ def _get_tax_benefit_system(
             current_tax_benefit_system = current_tax_benefit_system.clone()
             current_tax_benefit_system.load_extension(extension)
 
-    if cache_size > 0:
-        reform_systems[inner_key] = current_tax_benefit_system
-        while len(reform_systems) > cache_size:
-            reform_systems.popitem(last=False)
+    baseline_entry[inner_key] = current_tax_benefit_system
 
     return current_tax_benefit_system
 
@@ -674,9 +565,7 @@ def assert_near(
     message="",
     relative_error_margin=None,
 ):
-    """
-
-    :param value: Value returned by the test
+    """:param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized
     :param message: Error message to be displayed if the test fails
@@ -685,7 +574,6 @@ def assert_near(
     Limit : This function cannot be used to assert near periods.
 
     """
-
     import numpy as np
 
     if absolute_error_margin is None and relative_error_margin is None:
@@ -722,25 +610,17 @@ def assert_near(
         value = _value_array.astype(_compare_dtype)
     except ValueError:
         # Data type not translatable to floating point, assert complete equality
-        assert np.array(value) == np.array(target_value), "{}{} differs from {}".format(
-            message, value, target_value
+        assert np.array(value) == np.array(target_value), (
+            f"{message}{value} differs from {target_value}"
         )
-        return
+        return None
 
     diff = abs(target_value - value)
     if absolute_error_margin is not None:
         assert (diff <= absolute_error_margin).all(), (
-            "{}{} differs from {} with an absolute margin {} > {}".format(
-                message, value, target_value, diff, absolute_error_margin
-            )
+            f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
         )
     if relative_error_margin is not None:
         assert (diff <= abs(relative_error_margin * target_value)).all(), (
-            "{}{} differs from {} with a relative margin {} > {}".format(
-                message,
-                value,
-                target_value,
-                diff,
-                abs(relative_error_margin * target_value),
-            )
+            f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
         )

@@ -327,6 +327,19 @@ def set_input_dispatch_by_period(
     _drop_calculated_over_own_period(holder, selected, branch_name)
 
 
+def _matches_float_total(
+    total: numpy.ndarray,
+    known: numpy.ndarray,
+    lower: numpy.ndarray,
+    upper: numpy.ndarray,
+) -> numpy.ndarray:
+    """Allow storage rounding and replay of Core's own float32 sum."""
+    matches = (lower <= total) & (total <= upper)
+    if total.dtype == numpy.float32:
+        matches |= total == known.astype(numpy.float32)
+    return matches & numpy.isfinite(total)
+
+
 def set_input_divide_by_period(
     holder: Holder,
     period: Period,
@@ -360,7 +373,7 @@ def set_input_divide_by_period(
     _check_one_value_each(holder, total)
     branch_name = get_input_branch(holder)
     known = numpy.zeros_like(total, dtype=numpy.float64)
-    tolerance = numpy.zeros_like(known)
+    lower = upper = known
     sub_period = period.start.period(variable.definition_period)
     sub_periods_to_set = []
     while sub_period.start <= stop:
@@ -370,12 +383,12 @@ def set_input_divide_by_period(
             _check_one_value_each(holder, value)
             known = known + value
             if variable.value_type is float:
-                # A float32 has 24 significant bits. Subnormals and zero
-                # have the same spacing as the smallest normal value.
-                _, exponent = numpy.frexp(
-                    numpy.maximum(abs(value), numpy.finfo(numpy.float32).tiny)
-                )
-                tolerance = tolerance + numpy.ldexp(1.0, exponent - 25)
+                # At powers of two the two float32 neighbours are unequally
+                # spaced. Take each midpoint in float64, including at zero.
+                below = numpy.nextafter(value, -numpy.inf, dtype=numpy.float32)
+                above = numpy.nextafter(value, numpy.inf, dtype=numpy.float32)
+                lower = lower + (value + below) / 2
+                upper = upper + (value + above) / 2
         else:
             sub_periods_to_set.append(sub_period)
         sub_period = sub_period.offset(1)
@@ -399,7 +412,11 @@ def set_input_divide_by_period(
         if isinstance(share, numpy.ma.MaskedArray):
             share = numpy.ma.masked_invalid(share)
     else:
-        invalid = (abs(remaining) > tolerance) | ~numpy.isfinite(remaining)
+        invalid = (
+            ~_matches_float_total(total, known, lower, upper)
+            if variable.value_type is float
+            else remaining != 0
+        )
         if invalid.any():
             message = f"Inconsistent input for {name} at {period}: {array} != {known}."
             raise PeriodMismatchError(

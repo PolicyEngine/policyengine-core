@@ -3164,7 +3164,7 @@ class Simulation:
         sub_periods = list(period.get_subperiods(variable.definition_period))
 
         def total() -> ArrayLike:
-            terms: list[np.ndarray] = []
+            running: np.ndarray | int = 0
             widen = variable.dtype == np.float32
             uncached = False
             for sub_period in sub_periods:
@@ -3172,15 +3172,17 @@ class Simulation:
                 widen &= (
                     type(term) is np.ndarray or isinstance(term, np.ma.MaskedArray)
                 ) and term.dtype == np.float32
-                terms.append(np.asanyarray(term))
+                # Promote float32 from the first addition without changing
+                # the input array or losing a mask on a later term.
+                start = np.float64(0) if widen and isinstance(running, int) else running
+                running = start + np.asanyarray(term)
                 # Preserve each returned term's status: a later term can
                 # recalculate an earlier period without changing this sum.
                 uncached |= self._fallback_is_uncached(variable_name, sub_period)
             self._set_fallback_cache_status(variable_name, period, uncached=uncached)
-            # A float64 starting value promotes the sum from the first addition.
-            if terms and widen:
-                return sum(terms, np.float64(0)).astype(variable.dtype)
-            return sum(terms)
+            if widen and isinstance(running, np.ndarray):
+                return running.astype(variable.dtype)
+            return running
 
         # As in ``calculate``: only an outermost sum runs again, and while it
         # sums it is in flight, so its terms do not run again on their own

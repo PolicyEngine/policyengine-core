@@ -229,15 +229,62 @@ def test_delete_arrays(single):
     assert simulation.person("salary", "2018-01") == 1250
 
 
-def test_stored_salaries_reject_an_extra_cent(couple: Simulation) -> None:
+def test_annual_salary_accepts_its_own_float32_total(single: Simulation) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    months = year.get_subperiods(periods.MONTH)
+    for month in months:
+        single.set_input(
+            "salary", month, [6_000.16 if month == year.first_month else 6_000]
+        )
+    stored = [single.get_array("salary", month) for month in months]
+    total = single.calculate("salary", year)
+    assert isinstance(total, numpy.ndarray)
+    numpy.testing.assert_array_equal(
+        total, numpy.array([72_000.15625], dtype=numpy.float32), strict=True
+    )
+
+    single.set_input("salary", year, total)
+    for month, original in zip(months, stored, strict=True):
+        assert single.get_array("salary", month) is original
+    with pytest.raises(PeriodMismatchError, match="Inconsistent input"):
+        single.set_input("salary", year, total.astype(numpy.float64))
+
+
+@pytest.mark.parametrize(
+    ("monthly", "inconsistent"),
+    [(15_000, 180_000.01), (16_384, 196_607.99), (-16_384, -196_607.99)],
+)
+def test_stored_salaries_reject_an_extra_cent(
+    couple: Simulation, monthly: int, inconsistent: float
+) -> None:
     year = periods.period(2024)
     assert year is not None
     for month in year.get_subperiods(periods.MONTH):
-        couple.set_input("salary", month, [15_000, 6_000.10])
+        couple.set_input("salary", month, [monthly, 6_000.10])
 
-    couple.set_input("salary", year, [180_000, 72_001.20])
+    couple.set_input("salary", year, [12 * monthly, 72_001.20])
     with pytest.raises(PeriodMismatchError, match="Inconsistent input"):
-        couple.set_input("salary", year, [180_000.01, 72_001.20])
+        couple.set_input("salary", year, [inconsistent, 72_001.20])
+
+
+@pytest.mark.parametrize("name", ["salary", "age"])
+def test_add_consumes_each_month_as_it_arrives(
+    single: Simulation, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    buffer = numpy.zeros(1, dtype=numpy.float32 if name == "salary" else numpy.int32)
+
+    def load_month(variable_name: str, month: periods.Period) -> numpy.ndarray:
+        buffer.fill(month.start.month)
+        return buffer
+
+    monkeypatch.setattr(single, "calculate", load_month)
+    result = single.calculate_add(name, year)
+    numpy.testing.assert_array_equal(
+        result, numpy.array([78], dtype=buffer.dtype), strict=True
+    )
 
 
 @pytest.mark.parametrize("explicit_add", [True, False], ids=["add", "flow"])

@@ -79,6 +79,8 @@ Status = LocalBase("Status", names)
     statuses = system.encode(np.array([0, 1]))
     np.testing.assert_array_equal(statuses == package.B, [True, False])
     np.testing.assert_array_equal(statuses != package.B, [False, True])
+    np.testing.assert_array_equal(np.equal(package.B, statuses), [True, False])
+    np.testing.assert_array_equal(np.not_equal(statuses, package.B), [False, True])
     assert package.B in statuses
 
 
@@ -106,6 +108,8 @@ def test_enum_array_distinguishes_integer_codes_from_enum_members() -> None:
     np.testing.assert_array_equal(statuses != np.array([0, 0]), [False, True])
     np.testing.assert_array_equal(statuses == Code.FIRST, [False, False])
     np.testing.assert_array_equal(statuses != Code.FIRST, [True, True])
+    np.testing.assert_array_equal(np.equal(statuses, Code.FIRST), [False, False])
+    np.testing.assert_array_equal(np.not_equal(Code.FIRST, statuses), [True, True])
     assert Code.FIRST not in statuses
 
 

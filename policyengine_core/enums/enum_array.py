@@ -127,22 +127,21 @@ class EnumArray(numpy.ndarray):
         name = None if enum is None else (enum.__module__, enum.__qualname__)
         return _restore_enum_array, (self.view(numpy.ndarray), name, type(self))
 
-    def _compare(self, other: object, *, equal: bool) -> numpy.ndarray | numpy.bool_:
+    def _comparison_value(self, other: object) -> object:
         enum: type[Enum] | None = getattr(self, "possible_values", None)
         if enum is not None and isinstance(other, PythonEnum):
             if type(other) is not enum and not _matching_enums(enum, type(other)):
-                # NumPy would otherwise treat an unrelated IntEnum as a code.
-                return numpy.full(self.shape, not equal, dtype=bool)
+                # No integer category code equals NaN, even for an IntEnum.
+                return numpy.nan
             # Separate loads can assign different indices to the same name.
-            other = enum[other.name].index
-        codes = self.view(numpy.ndarray)
-        return codes == other if equal else codes != other
+            return enum[other.name].index
+        return other
 
     def __eq__(self, other: object) -> numpy.ndarray | numpy.bool_:
-        return self._compare(other, equal=True)
+        return self.view(numpy.ndarray) == self._comparison_value(other)
 
     def __ne__(self, other: object) -> numpy.ndarray | numpy.bool_:
-        return self._compare(other, equal=False)
+        return self.view(numpy.ndarray) != self._comparison_value(other)
 
     def _forbidden_operation(self, other: Any) -> NoReturn:
         raise TypeError(
@@ -156,6 +155,12 @@ class EnumArray(numpy.ndarray):
         """Guard category codes and let NumPy dispatch supported operations."""
         outputs = typing.cast("tuple[object, ...]", kwargs.get("out") or ())
         where = kwargs.get("where")
+        if (
+            method == "__call__"
+            and ufunc in (numpy.equal, numpy.not_equal)
+            and any(value is self for value in inputs)
+        ):
+            inputs = tuple(self._comparison_value(value) for value in inputs)
         if ufunc in (numpy.invert, numpy.negative, numpy.subtract):
             operands = inputs
             targets = outputs

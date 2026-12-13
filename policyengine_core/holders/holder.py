@@ -14,6 +14,7 @@ from policyengine_core.data_storage._memory_usage import (
     _ByteCounter,
     _fast_cache_arrays,
 )
+from policyengine_core.data_storage.storage_keys import check_storable
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError, SituationParsingError
@@ -800,9 +801,10 @@ class Holder:
                 self.variable.set_input
                 and period.unit != self.variable.definition_period
             ):
-                handler = self.variable.set_input
-                if handler in PERIOD_HANDLERS:
-                    return handler(self, period, array, before_store=invalidate)
+                if self.variable.set_input in PERIOD_HANDLERS:
+                    return self.variable.set_input(
+                        self, period, array, before_store=invalidate
+                    )
                 invalidate()
                 started = getattr(simulation, "_calculations_started", 0)
                 try:
@@ -821,6 +823,8 @@ class Holder:
             # Refuse a bad value before anything changes. Countries replace
             # ``_set``, so it takes the same arguments as ever.
             value = self._to_array(array, validate_nan=True)
+            if self.variable.definition_period != periods.ETERNITY:
+                check_storable(branch_name, period)
             invalidate()
             self._set(period, value, branch_name, validate_nan=True)
             if self.variable.definition_period != periods.ETERNITY:
@@ -860,7 +864,11 @@ class Holder:
             value = self.variable.possible_values.encode(value)
             if value.shape != original_value.shape:
                 value = self.variable.possible_values.encode(original_value.astype("O"))
-        wide = divide and self.variable.value_type in (int, float)
+        # Keep float32 totals identifiable when replaying a calculated sum.
+        wide = divide and (
+            self.variable.value_type is int
+            or (self.variable.value_type is float and value.dtype != numpy.float32)
+        )
         dtype = numpy.float64 if wide else self.variable.dtype
         if value.dtype != dtype:
             try:

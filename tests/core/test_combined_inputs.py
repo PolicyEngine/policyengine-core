@@ -14,6 +14,7 @@ JANUARY = Period((MONTH, Instant((2018, 1, 1)), 1))
 
 class WholeAmount(Variable):
     value_type = int
+    default_value = 1
     entity = entities.Household
     definition_period = MONTH
     set_input = set_input_divide_by_period
@@ -43,8 +44,9 @@ def test_an_added_household_keeps_a_wide_yearly_total(
     simulation = SimulationBuilder().build_from_dict(
         system, {"persons": {"Alicia": {}, "Bob": {}}, "households": {"house": house}}
     )
-    values = simulation.get_array("WholeAmount", JANUARY)
-    assert np.asarray(values).tolist() == [178956971, 0]
+    for month in JANUARY.this_year.get_subperiods(MONTH):
+        values = simulation.get_array("WholeAmount", month)
+        assert np.asarray(values).tolist() == [178956971, 1]
 
 
 def test_an_added_household_beside_one_with_text_for_a_flag(

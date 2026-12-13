@@ -826,6 +826,15 @@ class SimulationBuilder:
                 # A total still to be split can hold more precision than the
                 # variable does.
                 array = variable.default_array(count).astype(values.dtype)
+                period = _input_period(period_str)
+                if (
+                    variable.set_input is divide
+                    and variable.value_type in (int, float)
+                    and variable.definition_period == periods.MONTH
+                    and period.unit == periods.YEAR
+                ):
+                    # Added rows need a monthly default after the total is split.
+                    array[len(values) :] *= period.size_in_months
                 array[: len(values)] = values
                 values_by_period[period_str] = array
 

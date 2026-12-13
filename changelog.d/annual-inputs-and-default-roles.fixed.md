@@ -1,1 +1,1 @@
-Core now checks annual totals against monthly storage precision, refreshes cached months after annual writes, preserves precision for masked sums, and rejects partial periods and excess default roles.
+Core now sums masked months incrementally, accepts its own float32 totals, checks both rounding limits, refreshes stale months, preserves household defaults and role limits, rejects partial periods before clearing caches and applies enum checks to NumPy equality.

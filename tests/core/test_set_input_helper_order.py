@@ -133,16 +133,16 @@ def test_float64_total_is_not_rounded_before_division():
 def test_stored_float_total_allows_only_storage_rounding():
     sim = build_simulation()
     year = _period("2013")
-    # Half a float32 step at 1, then just outside the rounding allowance.
+    # The float32 step below 1 is half the step above it.
     for month in MONTHS_2013:
         sim.set_input("flow_m", _period(month), [0, 100])
     sim.set_input("flow_m", year.first_month, [1, 100])
     feb = year.first_month.offset(1)
-    sim.set_input("flow_m", feb, [2**-24, 100])
+    sim.set_input("flow_m", feb, [2**-25, 100])
     sim.set_input("flow_m", year, [1, 1200])
     with pytest.raises(ValueError, match="Inconsistent input"):
         sim.set_input("flow_m", year, [1, 1200.01])
-    sim.set_input("flow_m", feb, [2**-23, 100])
+    sim.set_input("flow_m", feb, [2**-24, 100])
     with pytest.raises(ValueError, match="Inconsistent input"):
         sim.set_input("flow_m", year, [1, 1200])
 
@@ -419,6 +419,7 @@ def test_partial_month_leaves_branch_untouched(handler):
         "day:2024-03-01:2",
         "2024-03-02",
         "year:2024-03-15",
+        "month:2024-03-15",
         "day:2024-03-01:0",
     ):
         period = _period(span)

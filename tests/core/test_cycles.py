@@ -1,10 +1,13 @@
+import numpy as np
 import pytest
 
 from policyengine_core import periods, tools
-from policyengine_core.country_template import entities
+from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.errors import CycleError
-from policyengine_core.simulations import SimulationBuilder, Simulation
+from policyengine_core.populations import Population
+from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.variables import Variable
+from tests.fixtures.branch_input_invalidation import _yearly, synthetic_simulation
 
 
 @pytest.fixture
@@ -104,8 +107,7 @@ class cotisation(Variable):
     def formula(person, period):
         if period.start.month == 12:
             return 2 * person("cotisation", period.last_month)
-        else:
-            return person.empty_array() + 1
+        return person.empty_array() + 1
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -145,16 +147,9 @@ def test_spiral_heuristic(simulation: Simulation, reference_period):
 
 
 def test_spiral_cache(simulation, reference_period):
-    # variable7 reads variable5, whose recursion is cut, so its value depends
-    # on where the cut fell. It is not kept once the calculation ends, so
-    # that a later request gets the same value whatever ran before it.
-    variable7 = simulation.calculate("variable7", period=reference_period)
+    simulation.calculate("variable7", period=reference_period)
     cached_variable7 = simulation.get_holder("variable7").get_array(reference_period)
-    assert cached_variable7 is None
-    simulation.calculate("variable5", period=reference_period.last_month)
-    tools.assert_near(
-        simulation.calculate("variable7", period=reference_period), variable7
-    )
+    assert cached_variable7 is not None
 
 
 def test_cotisation_1_level(simulation, reference_period):
@@ -162,3 +157,94 @@ def test_cotisation_1_level(simulation, reference_period):
     simulation.max_spiral_loops = 1
     cotisation = simulation.calculate("cotisation", period=month)
     tools.assert_near(cotisation, [0])
+
+
+@pytest.mark.parametrize("traced", [False, True])
+def test_long_lookback_agrees_with_calculating_an_intermediate_year(
+    *, traced: bool
+) -> None:
+    start = periods.Instant((2024, 1, 1)).period(periods.YEAR)
+    inputs = {("p_spiral", start): (50_000, 10, 0)}
+    cold = synthetic_simulation(inputs).clone(trace=traced)
+    warm = synthetic_simulation(inputs)
+    warm.calculate("p_spiral", start.offset(6))
+
+    target = start.offset(11)
+    expected = warm.calculate("p_spiral", target)
+    np.testing.assert_array_equal(expected, [50_011, 21, 11])
+    np.testing.assert_array_equal(cold.calculate("p_spiral", target), expected)
+
+
+def test_read_only_lookback_stores_calculations_from_the_latest_input() -> None:
+    start = periods.Instant((2024, 1, 1)).period(periods.YEAR)
+    simulation = synthetic_simulation(
+        {("p_spiral", start): (10,) * 3, ("p_spiral", start.offset(-3)): (50,) * 3}
+    )
+    simulation.make_read_only()
+    target = start.offset(100)
+    result = np.asarray(simulation.calculate("p_spiral", target))
+    np.testing.assert_array_equal(result, [110] * 3)
+    assert not result.flags.writeable
+    holder = simulation.get_holder("p_spiral")
+    assert holder.get_array(start.last_year) is None
+    assert holder.is_derived(start.offset(1))
+    assert set(holder.get_input_periods()) == {start, start.offset(-3)}
+
+
+@pytest.mark.parametrize("traced", [False, True])
+def test_two_variable_lookback_finishes_inside_a_temporary_branch(
+    simulation: Simulation, reference_period: periods.Period, *, traced: bool
+) -> None:
+    calls: list[periods.Period] = []
+
+    def in_branch(person: Population, year: periods.Period) -> np.ndarray:
+        calls.append(year)
+        assert len(calls) == 1
+        with person.simulation.temporary_branch("lookback") as branch:
+            result = branch.calculate("variable5", year.first_month)
+            middle = reference_period.offset(5)
+            branch.delete_arrays("variable5", middle)
+            assert branch.get_array("variable5", middle) is None
+            tools.assert_near(branch.calculate("variable5", middle), [20 + 5 * 11])
+            return np.asarray(result)
+
+    simulation = simulation.clone(trace=traced)
+    simulation.tax_benefit_system.add_variable(_yearly("in_branch", in_branch))
+    simulation.max_spiral_loops = 1
+    simulation.set_input("variable5", reference_period, [20])
+    target = reference_period.this_year.offset(1)
+    # Each month adds 5 from variable5 and 6 from variable6.
+    tools.assert_near(simulation.calculate("in_branch", target), [20 + 12 * 11])
+    assert "lookback" not in simulation.branches
+    assert simulation.get_array("variable5", target.first_month) is None
+
+
+@pytest.mark.parametrize("years", [3, 6], ids=["during-retry", "during-fill"])
+def test_skipping_the_input_retries_once_then_uses_the_original_limit(
+    isolated_tax_benefit_system: CountryTaxBenefitSystem, years: int
+) -> None:
+    start = periods.Instant((2024, 1, 1)).period(periods.YEAR)
+    target = start.offset(years)
+    calls: list[periods.Period] = []
+
+    def skip_input(person: Population, year: periods.Period) -> np.ndarray:
+        calls.append(year)
+        previous = year.last_year
+        if previous == start:
+            previous = previous.last_year
+        return np.asarray(person("skip_input", previous)) + 1
+
+    isolated_tax_benefit_system.add_variable(_yearly("skip_input", skip_input))
+    simulation = SimulationBuilder().build_default_simulation(
+        isolated_tax_benefit_system
+    )
+    simulation.max_spiral_loops = 2
+    simulation.set_input("skip_input", start, [20])
+    tools.assert_near(simulation.calculate("skip_input", target), [2])
+    assert calls == [target, target.last_year, start.offset(1), start.last_year]
+    simulation.delete_arrays("skip_input", start)
+    calls.clear()
+    tools.assert_near(simulation.calculate("skip_input", target), [2])
+    assert calls == [target, target.last_year]
+    simulation.set_input("skip_input", start.offset(1), [21])
+    tools.assert_near(simulation.calculate("skip_input", target), [20 + years])

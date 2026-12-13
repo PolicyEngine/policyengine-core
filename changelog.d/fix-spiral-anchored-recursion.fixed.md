@@ -1,1 +1,0 @@
-Evaluate finite anchored period recursions in full across tracing modes and cache policies, discard cut-derived values while preserving inputs and branch-owned invalidations, and refresh deferred results after an exact deletion removes an input.

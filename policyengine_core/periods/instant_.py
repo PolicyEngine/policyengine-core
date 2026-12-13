@@ -7,8 +7,7 @@ from policyengine_core.periods import config
 
 class Instant(tuple):
     def __repr__(self) -> str:
-        """
-        Transform instant to to its Python representation as a string.
+        """Transform instant to to its Python representation as a string.
 
         >>> repr(instant(2014))
         'Instant((2014, 1, 1))'
@@ -17,11 +16,10 @@ class Instant(tuple):
         >>> repr(instant('2014-2-3'))
         'Instant((2014, 2, 3))'
         """
-        return "{}({})".format(self.__class__.__name__, super(Instant, self).__repr__())
+        return f"{self.__class__.__name__}({super().__repr__()})"
 
     def __str__(self) -> str:
-        """
-        Transform instant to a string.
+        """Transform instant to a string.
 
         >>> str(instant(2014))
         '2014-01-01'
@@ -38,8 +36,7 @@ class Instant(tuple):
 
     @property
     def date(self) -> datetime.date:
-        """
-        Convert instant to a date.
+        """Convert instant to a date.
 
         >>> instant(2014).date
         datetime.date(2014, 1, 1)
@@ -55,8 +52,7 @@ class Instant(tuple):
 
     @property
     def day(self) -> int:
-        """
-        Extract day from instant.
+        """Extract day from instant.
 
         >>> instant(2014).day
         1
@@ -69,8 +65,7 @@ class Instant(tuple):
 
     @property
     def month(self) -> int:
-        """
-        Extract month from instant.
+        """Extract month from instant.
 
         >>> instant(2014).month
         1
@@ -82,8 +77,7 @@ class Instant(tuple):
         return self[1]
 
     def period(self, unit: str, size: int = 1):
-        """
-        Create a new period starting at instant.
+        """Create a new period starting at instant.
 
         >>> instant(2014).period('month')
         Period(('month', Instant((2014, 1, 1)), 1))
@@ -96,15 +90,14 @@ class Instant(tuple):
             config.DAY,
             config.MONTH,
             config.YEAR,
-        ), "Invalid unit: {} of type {}".format(unit, type(unit))
+        ), f"Invalid unit: {unit} of type {type(unit)}"
         assert isinstance(size, int) and size >= 1, (
-            "Invalid size: {} of type {}".format(size, type(size))
+            f"Invalid size: {size} of type {type(size)}"
         )
         return periods.Period((unit, self, size))
 
     def offset(self, offset: int, unit: str) -> "Instant":
-        """
-        Increment (or decrement) the given instant with offset units.
+        """Increment (or decrement) the given instant with offset units.
 
         >>> instant(2014).offset(1, 'day')
         Instant((2014, 1, 2))
@@ -188,7 +181,7 @@ class Instant(tuple):
             config.DAY,
             config.MONTH,
             config.YEAR,
-        ), "Invalid unit: {} of type {}".format(unit, type(unit))
+        ), f"Invalid unit: {unit} of type {type(unit)}"
         if offset == "first-of":
             if unit == config.MONTH:
                 day = 1
@@ -202,8 +195,8 @@ class Instant(tuple):
                 month = 12
                 day = 31
         else:
-            assert isinstance(offset, int), "Invalid offset: {} of type {}".format(
-                offset, type(offset)
+            assert isinstance(offset, int), (
+                f"Invalid offset: {offset} of type {type(offset)}"
             )
             if unit == config.DAY:
                 day += offset
@@ -234,21 +227,18 @@ class Instant(tuple):
                         year += 1
                         month -= 12
                 month_last_day = calendar.monthrange(year, month)[1]
-                if day > month_last_day:
-                    day = month_last_day
+                day = min(day, month_last_day)
             elif unit == config.YEAR:
                 year += offset
                 # Handle february month of leap year.
                 month_last_day = calendar.monthrange(year, month)[1]
-                if day > month_last_day:
-                    day = month_last_day
+                day = min(day, month_last_day)
 
         return self.__class__((year, month, day))
 
     @property
     def year(self) -> int:
-        """
-        Extract year from instant.
+        """Extract year from instant.
 
         >>> instant(2014).year
         2014

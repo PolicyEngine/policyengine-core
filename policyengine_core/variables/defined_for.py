@@ -1,7 +1,9 @@
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
+
 from policyengine_core.entities import Entity
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.projectors import EntityToPersonProjector, Projector
@@ -49,7 +51,7 @@ class PopulationSubset:
         if isinstance(original_result, EntityToPersonProjector):
             # e.g. person.household
             return PopulationSubset(original_result, self.mask)
-        elif attribute in (
+        if attribute in (
             "sum",
             "min",
             "max",

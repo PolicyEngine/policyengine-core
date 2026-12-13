@@ -2,6 +2,7 @@ import ast
 import logging
 from typing import Any, Dict, List, Type
 
+from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.enums import Enum
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
@@ -10,11 +11,11 @@ from policyengine_core.variables import Variable
 MAX_DYNAMIC_BREAKDOWN_VALUES = 10_000
 
 
+@_timed_step(counted_tree=_returned_tree)
 def homogenize_parameter_structures(
-    root: ParameterNode, variables: Dict[str, Variable], default_value: Any = 0
+    root: ParameterNode, variables: dict[str, Variable], default_value: Any = 0
 ) -> ParameterNode:
-    """
-    Homogenize the structure of a parameter tree to match the structure of the variables.
+    """Homogenize the structure of a parameter tree to match the structure of the variables.
 
     Args:
         root (ParameterNode): The root of the parameter tree.
@@ -23,6 +24,7 @@ def homogenize_parameter_structures(
 
     Returns:
         ParameterNode: The root of the homogenized parameter tree.
+
     """
     for node in root.get_descendants():
         if isinstance(node, ParameterNode):
@@ -31,10 +33,8 @@ def homogenize_parameter_structures(
     return root
 
 
-def get_breakdown_variables(node: ParameterNode) -> List[str]:
-    """
-    Returns the list of variables that are used to break down the parameter.
-    """
+def get_breakdown_variables(node: ParameterNode) -> list[str]:
+    """Returns the list of variables that are used to break down the parameter."""
     breakdown = node.metadata.get("breakdown")
     if breakdown is not None:
         if isinstance(breakdown, str):
@@ -52,14 +52,13 @@ def get_breakdown_variables(node: ParameterNode) -> List[str]:
             )
             return None
         return breakdown
-    else:
-        return None
+    return None
 
 
 def homogenize_parameter_node(
     node: ParameterNode,
-    breakdown: List[str],
-    variables: Dict[str, Variable],
+    breakdown: list[str],
+    variables: dict[str, Variable],
     default_value: Any,
 ) -> ParameterNode:
     if breakdown is None:
@@ -132,13 +131,12 @@ def homogenize_parameter_node(
     return node
 
 
-def evaluate_dynamic_breakdown(expression: str) -> List[Any]:
+def evaluate_dynamic_breakdown(expression: str) -> list[Any]:
     """Safely evaluate a dynamic breakdown expression.
 
     The parameter metadata only needs literal collections and the documented
     ``range(...)`` / ``list(range(...))`` forms. Anything else is rejected.
     """
-
     parsed = ast.parse(expression, mode="eval")
     evaluated = evaluate_dynamic_breakdown_node(parsed.body)
     if isinstance(evaluated, range):

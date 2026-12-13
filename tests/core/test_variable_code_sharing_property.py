@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("hypothesis")
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from policyengine_core.taxbenefitsystems import tax_benefit_system as tbs_module
 from tests.core.test_variable_code_sharing import VARIABLE_FILE

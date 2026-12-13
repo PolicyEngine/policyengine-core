@@ -2,8 +2,7 @@ from policyengine_core import projectors
 
 
 def projectable(function):
-    """
-    Decorator to indicate that when called on a projector, the outcome of the function must be projected.
+    """Decorator to indicate that when called on a projector, the outcome of the function must be projected.
     For instance person.household.sum(...) must be projected on person, while it would not make sense for person.household.get_holder.
     """
     function.projectable = True

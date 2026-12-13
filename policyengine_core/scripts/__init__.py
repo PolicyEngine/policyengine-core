@@ -43,7 +43,7 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
         message = linesep.join(
             [
                 traceback.format_exc(),
-                "Could not import module `{}`.".format(country_package_name),
+                f"Could not import module `{country_package_name}`.",
                 "Are you sure it is installed in your environment? If so, look at the stack trace above to determine the origin of this error.",
                 "See more at <https://github.com/openfisca/country-template#installing>.",
             ]
@@ -52,9 +52,7 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
         raise ImportError(message)
     if not hasattr(country_package, "CountryTaxBenefitSystem"):
         raise ImportError(
-            "`{}` does not seem to be a valid Openfisca country package.".format(
-                country_package_name
-            )
+            f"`{country_package_name}` does not seem to be a valid Openfisca country package."
         )
 
     country_package = importlib.import_module(country_package_name)
@@ -82,7 +80,7 @@ def detect_country_package():
                     installed_country_packages.append(module_name)
             except ImportError:
                 pass
-    import policyengine_core.country_template as country_template
+    from policyengine_core import country_template
 
     installed_country_packages.append(country_template.__name__)
 

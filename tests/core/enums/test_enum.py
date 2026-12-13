@@ -1,16 +1,15 @@
-import pytest
 import numpy as np
+import pytest
+
 from policyengine_core.enums.enum import Enum
 from policyengine_core.enums.enum_array import EnumArray
 
 
 def test_enum_creation():
-    """
-    Test to make sure that various types of numpy arrays
+    """Test to make sure that various types of numpy arrays
     are correctly encoded to int-typed EnumArray instances;
     check enum_array.py to see why int-typed
     """
-
     test_simple_array = ["MAXWELL", "DWORKIN", "MAXWELL"]
 
     class Sample(Enum):
@@ -75,8 +74,7 @@ def test_enum_encode_all_invalid_raises_error():
 
 
 def test_enum_encode_utf8_byte_string_array():
-    """
-    Test that HDF5-style UTF-8 byte strings encode as enum names.
+    """Test that HDF5-style UTF-8 byte strings encode as enum names.
 
     The ñ mirrors values like DOÑA_ANA_COUNTY_NM. It is a non-ASCII
     character, so NumPy's default byte-string conversion cannot decode it
@@ -88,7 +86,7 @@ def test_enum_encode_utf8_byte_string_array():
         DWORKIN = "dworkin"
 
     byte_string_array = np.array(
-        ["DOÑA_ANA".encode("utf-8"), b"DWORKIN"],
+        ["DOÑA_ANA".encode(), b"DWORKIN"],
         dtype="S10",
     )
 
@@ -115,8 +113,7 @@ def test_enum_encode_empty_string_raises_error():
 
 
 def test_enum_encode_pandas_series_with_enum_items():
-    """
-    Test that encoding a pandas Series containing Enum items works.
+    """Test that encoding a pandas Series containing Enum items works.
 
     In pandas 3.0, Series may have StringDtype index. The encode() method
     uses array[0] to check if items are Enum instances, but this fails
@@ -146,8 +143,7 @@ def test_enum_encode_pandas_series_with_enum_items():
 
 
 def test_enum_encode_pandas_series_with_string_index():
-    """
-    Test that encoding a pandas Series with a string index works.
+    """Test that encoding a pandas Series with a string index works.
 
     This specifically tests the pandas 3.0 case where StringDtype is used
     and array[0] does label-based lookup instead of positional access.

@@ -41,11 +41,10 @@ import pytest
 # The smoke job installs Core without the dev extra but collects every module.
 pytest.importorskip("hypothesis")
 
-from hypothesis import assume, example, given, settings  # noqa: E402
-from hypothesis import strategies as st  # noqa: E402
+from hypothesis import assume, example, given, settings
+from hypothesis import strategies as st
 
-from policyengine_core import taxscales  # noqa: E402
-
+from policyengine_core import taxscales
 
 NONNEGATIVE_RATES = st.integers(min_value=0, max_value=1_000).map(lambda r: r / 1_000)
 RATES = st.integers(min_value=-1_000, max_value=1_000).map(lambda r: r / 1_000)

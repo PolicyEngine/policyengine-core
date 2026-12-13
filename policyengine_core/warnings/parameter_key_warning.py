@@ -1,6 +1,5 @@
 class ParameterKeyWarning(UserWarning):
-    """
-    Warning raised when a parameter YAML node carries an unknown key beside
+    """Warning raised when a parameter YAML node carries an unknown key beside
     ``values:`` (or beside a scale bracket's components).
 
     The most damaging case is an ``uprating:`` block written as a sibling of
@@ -12,5 +11,3 @@ class ParameterKeyWarning(UserWarning):
     intended to become a hard error in a future major release once country
     packages have swept their parameter trees.
     """
-
-    pass

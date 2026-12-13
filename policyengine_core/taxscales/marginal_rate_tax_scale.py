@@ -10,7 +10,7 @@ from policyengine_core import taxscales
 from policyengine_core.taxscales.rate_tax_scale_like import RateTaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[numpy.int_, numpy.float_]
+    NumericalArray = typing.Union[numpy.int_, numpy.float64]
 
 
 class MarginalRateTaxScale(RateTaxScaleLike):
@@ -34,10 +34,9 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         self,
         tax_base: NumericalArray,
         factor: float = 1.0,
-        round_base_decimals: typing.Optional[int] = None,
-    ) -> numpy.float_:
-        """
-        Compute the tax amount for the given tax bases by applying a taxscale.
+        round_base_decimals: int | None = None,
+    ) -> numpy.float64:
+        """Compute the tax amount for the given tax bases by applying a taxscale.
 
         :param ndarray tax_base: Array of the tax bases.
         :param float factor: Factor to apply to the thresholds of the taxscale.
@@ -80,16 +79,15 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         if round_base_decimals is None:
             return numpy.dot(self.rates, a.T)
 
-        else:
-            r = numpy.tile(self.rates, (len(tax_base), 1))
-            b = numpy.round(a, round_base_decimals)
-            return numpy.round(r * b, round_base_decimals).sum(axis=1)
+        r = numpy.tile(self.rates, (len(tax_base), 1))
+        b = numpy.round(a, round_base_decimals)
+        return numpy.round(r * b, round_base_decimals).sum(axis=1)
 
     def combine_bracket(
         self,
-        rate: typing.Union[int, float],
+        rate: float,
         threshold_low: int = 0,
-        threshold_high: typing.Union[int, bool] = False,
+        threshold_high: int | bool = False,
     ) -> None:
         # Insert threshold_low and threshold_high without modifying rates
         if threshold_low not in self.thresholds:
@@ -117,10 +115,9 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         self,
         tax_base: NumericalArray,
         factor: float = 1.0,
-        round_base_decimals: typing.Optional[int] = None,
-    ) -> numpy.float_:
-        """
-        Compute the marginal tax rates relevant for the given tax bases.
+        round_base_decimals: int | None = None,
+    ) -> numpy.float64:
+        """Compute the marginal tax rates relevant for the given tax bases.
 
         :param ndarray tax_base: Array of the tax bases.
         :param float factor: Factor to apply to the thresholds of a tax scale.
@@ -150,9 +147,8 @@ class MarginalRateTaxScale(RateTaxScaleLike):
     def rate_from_bracket_indice(
         self,
         bracket_indice: numpy.int_,
-    ) -> numpy.float_:
-        """
-        Compute the relevant tax rates for the given bracket indices.
+    ) -> numpy.float64:
+        """Compute the relevant tax rates for the given bracket indices.
 
         :param: ndarray bracket_indice: Array of the bracket indices.
 
@@ -171,7 +167,6 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         >>> tax_scale.rate_from_bracket_indice(bracket_indice)
         array([0.  , 0.25, 0.1 ])
         """
-
         if bracket_indice.max() > len(self.rates) - 1:
             raise IndexError(
                 f"bracket_indice parameter ({bracket_indice}) "
@@ -185,9 +180,8 @@ class MarginalRateTaxScale(RateTaxScaleLike):
     def rate_from_tax_base(
         self,
         tax_base: NumericalArray,
-    ) -> numpy.float_:
-        """
-        Compute the relevant tax rates for the given tax bases.
+    ) -> numpy.float64:
+        """Compute the relevant tax rates for the given tax bases.
 
         :param: ndarray tax_base: Array of the tax bases.
 
@@ -205,12 +199,10 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         >>> tax_scale.rate_from_tax_base(tax_base)
         array([0.25, 0.  , 0.1 ])
         """
-
         return self.rate_from_bracket_indice(self.bracket_indices(tax_base))
 
     def inverse(self) -> MarginalRateTaxScale:
-        """
-        Returns a new instance of MarginalRateTaxScale.
+        """Returns a new instance of MarginalRateTaxScale.
 
         Invert a taxscale:
 
@@ -261,8 +253,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         return scaled_tax_scale.multiply_thresholds(factor)
 
     def to_average(self) -> taxscales.LinearAverageRateTaxScale:
-        """
-        Convert the scale to a LinearAverageRateTaxScale.
+        """Convert the scale to a LinearAverageRateTaxScale.
 
         The average scale has the same thresholds, then a last threshold of
         infinity that carries the top rate, so ``to_marginal`` gives this

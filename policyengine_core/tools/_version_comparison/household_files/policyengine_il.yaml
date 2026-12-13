@@ -1,0 +1,105 @@
+# Households for `policyengine-core compare-versions` on policyengine-il.
+# Values without a period are set for each compared year. Amounts are
+# shekels a year.
+household_variables:
+  - household_net_income
+  - household_market_income
+  - household_benefits
+  - household_tax
+  - tax
+  - max_low_income_municipal_tax_reduction
+  - marginal_tax_rate
+population_variables:
+  - household_net_income
+  - household_tax
+households:
+  - name: single_no_income
+    situation:
+      people:
+        adult: {age: 30, gender: MALE}
+      households:
+        household: {members: [adult], municipal_tax: 4800}
+  - name: single_low_wage
+    situation:
+      people:
+        adult: {age: 24, gender: FEMALE, employment_income: 66000}
+      households:
+        household: {members: [adult], municipal_tax: 5400}
+  - name: single_median_earner
+    situation:
+      people:
+        adult: {age: 37, gender: MALE, employment_income: 150000}
+      households:
+        household: {members: [adult], municipal_tax: 6600}
+  - name: single_high_earner
+    situation:
+      people:
+        adult: {age: 46, gender: FEMALE, employment_income: 620000}
+      households:
+        household: {members: [adult], municipal_tax: 9600}
+  - name: single_parent_two_children
+    situation:
+      people:
+        parent: {age: 33, gender: FEMALE, employment_income: 90000}
+        older_child: {age: 8, gender: MALE}
+        younger_child: {age: 3, gender: FEMALE}
+      households:
+        household: {members: [parent, older_child, younger_child], municipal_tax: 6000}
+  - name: couple_two_earners_three_children
+    situation:
+      people:
+        first_adult: {age: 40, gender: MALE, employment_income: 220000}
+        second_adult: {age: 38, gender: FEMALE, employment_income: 140000}
+        first_child: {age: 12, gender: FEMALE}
+        second_child: {age: 9, gender: MALE}
+        third_child: {age: 4, gender: MALE}
+      households:
+        household:
+          members: [first_adult, second_adult, first_child, second_child, third_child]
+          municipal_tax: 8400
+  - name: couple_one_earner_no_children
+    situation:
+      people:
+        first_adult: {age: 52, gender: MALE, employment_income: 180000}
+        second_adult: {age: 50, gender: FEMALE}
+      households:
+        household: {members: [first_adult, second_adult], municipal_tax: 7200}
+  - name: self_employed_single
+    situation:
+      people:
+        adult: {age: 41, gender: FEMALE, self_employment_income: 240000}
+      households:
+        household: {members: [adult], municipal_tax: 7800}
+  - name: pensioner_couple
+    situation:
+      people:
+        first_adult: {age: 72, gender: MALE, pension_income: 84000}
+        second_adult: {age: 69, gender: FEMALE, pension_income: 36000}
+      households:
+        household: {members: [first_adult, second_adult], municipal_tax: 6000}
+  - name: low_income_pensioner
+    situation:
+      people:
+        adult: {age: 80, gender: FEMALE, pension_income: 30000}
+      households:
+        household: {members: [adult], municipal_tax: 4200}
+  - name: worker_with_side_business
+    situation:
+      people:
+        adult: {age: 35, gender: MALE, employment_income: 110000, self_employment_income: 45000}
+      households:
+        household: {members: [adult], municipal_tax: 6600}
+  - name: large_family_low_income
+    situation:
+      people:
+        first_adult: {age: 36, gender: MALE, employment_income: 70000}
+        second_adult: {age: 34, gender: FEMALE}
+        first_child: {age: 13, gender: MALE}
+        second_child: {age: 10, gender: FEMALE}
+        third_child: {age: 7, gender: MALE}
+        fourth_child: {age: 4, gender: FEMALE}
+        fifth_child: {age: 1, gender: MALE}
+      households:
+        household:
+          members: [first_adult, second_adult, first_child, second_child, third_child, fourth_child, fifth_child]
+          municipal_tax: 7200

@@ -5,8 +5,7 @@ from threading import Lock
 
 
 class WindowsAtomicFileManager:
-    """
-    https://stackoverflow.com/a/2368286
+    """https://stackoverflow.com/a/2368286
     - Each instance manages a specific logical file by name.
     - Files are written atomically using temporary files.
     - Thread-safe operations are ensured using a `Lock`.

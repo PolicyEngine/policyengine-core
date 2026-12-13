@@ -1,11 +1,10 @@
 import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-import policyengine_core.country_template as country_template
+from policyengine_core import country_template
 from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     Microsimulation,
@@ -24,7 +23,6 @@ from policyengine_core.tools.dependency_map import (
     trace_yaml_tests,
     write_dependency_map,
 )
-from policyengine_core.tracers import FullTracer
 from policyengine_core.variables import Variable
 
 TESTS_ROOT = Path(country_template.__file__).resolve().parent / "tests"
@@ -180,7 +178,8 @@ def test_formula_reading_another_variables_abolition_switch_keeps_its_edge(
 ):
     """A formula that reads another variable's switch changes with it. Core's
     check of each variable's own switch is not the formula's read, and is not
-    recorded."""
+    recorded.
+    """
     system.parameters.add_child(
         "gov",
         ParameterNode(
@@ -568,7 +567,8 @@ class rate_read_through_the_root(Variable):
 
 class RootTracingMicrosimulation(Microsimulation):
     """Hands its tracer to its own parameter root when tracing is switched on,
-    as policyengine-us's simulations do."""
+    as policyengine-us's simulations do.
+    """
 
     @property
     def trace(self) -> bool:

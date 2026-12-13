@@ -13,6 +13,8 @@ parts:
     - file: usage/parameters
     - file: usage/datasets
     - file: usage/reforms
+    - file: usage/compare_versions
+    - file: usage/benchmark_country_packages
     - file: usage/charts
   - caption: Python API
     chapters:
@@ -33,6 +35,7 @@ parts:
     - file: python_api/reforms
     - file: python_api/scripts
     - file: python_api/simulations
+    - file: python_api/step_timings
     - file: python_api/taxbenefitsystems
     - file: python_api/taxscales
     - file: python_api/tools

@@ -12,7 +12,7 @@ if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
     Array = Union[EnumArray, ArrayLike]
-    Trace = Dict[str, dict]
+    Trace = dict[str, dict]
 
 
 class FlatTrace:
@@ -28,21 +28,26 @@ class FlatTrace:
 
     def get_trace(self) -> dict:
         trace = {}
-        qualities = {}
 
-        for node in self._full_tracer.browse_trace():
-            # Preserve the first completed calculation over later cache
-            # reads. A scheduler retry can leave either no result or a
-            # provisional result from a cut recursion; the first accepted
-            # calculation replaces either. Keep provisional results when
-            # no accepted calculation exists, so dependencies still resolve.
-            quality = 0 if node.value is None else 1 if node._spiral_provisional else 2
-            for key, node_trace in self._get_flat_trace(node).items():
-                if key not in trace or quality > qualities[key]:
-                    trace[key] = node_trace
-                    qualities[key] = quality
+        for node in self._get_kept_nodes().values():
+            trace.update(self._get_flat_trace(node))
 
         return trace
+
+    def _get_kept_nodes(self) -> dict[str, tracers.TraceNode]:
+        """The trace node that ``get_trace`` describes for each key, in the
+        order ``browse_trace`` first reaches each key.
+        """
+        kept_nodes = {}
+
+        for node in self._full_tracer.browse_trace():
+            # We don't want cache read to overwrite data about the initial
+            # calculation.
+            #
+            # We therefore keep the first node for each key.
+            kept_nodes.setdefault(self.key(node), node)
+
+        return kept_nodes
 
     def get_serialized_trace(self) -> dict:
         return {
@@ -52,8 +57,8 @@ class FlatTrace:
 
     def serialize(
         self,
-        value: Optional[Array],
-    ) -> Union[Optional[Array], list]:
+        value: Array | None,
+    ) -> Array | list | None:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 

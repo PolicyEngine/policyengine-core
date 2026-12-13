@@ -89,7 +89,7 @@ import sys
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from importlib import metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
@@ -110,7 +110,7 @@ YamlTest = dict[str, Any]
 # A period as a YAML test writes it: a string, a year or a date.
 YamlPeriod = Any
 # A variable and the formula it uses at some period (None if it has none).
-FormulaKey = tuple[str, Optional[Callable]]
+FormulaKey = tuple[str, Callable | None]
 
 DEFAULT_OUTPUT = Path("dependency-map.json")
 YAML_SUFFIXES = (".yaml", ".yml")
@@ -148,8 +148,8 @@ def _trace_nodes(simulation: Simulation) -> Iterator[TraceNode]:
 
 def collect_edges(
     simulation: Simulation,
-    readers: Optional[dict[str, set[str]]] = None,
-    consumers: Optional[dict[str, set[str]]] = None,
+    readers: dict[str, set[str]] | None = None,
+    consumers: dict[str, set[str]] | None = None,
 ) -> Edges:
     """Fold a traced simulation's trees into the two edge sets."""
     readers = {} if readers is None else readers
@@ -164,8 +164,8 @@ def collect_edges(
 
 
 def iter_output_variables(
-    output: object, system: Optional[TaxBenefitSystem] = None
-) -> Iterator[tuple[str, Optional[YamlPeriod]]]:
+    output: object, system: TaxBenefitSystem | None = None
+) -> Iterator[tuple[str, YamlPeriod | None]]:
     """Yield ``(variable, period)`` for each variable a test's output checks.
 
     Mirrors ``YamlItem.check_output``: a key is a variable, an entity's
@@ -230,8 +230,8 @@ def _runs_on_baseline(test: YamlTest) -> bool:
 
 def iter_yaml_tests(
     paths: Iterable[Path],
-    system: Optional[TaxBenefitSystem] = None,
-    stats: Optional[dict[str, int]] = None,
+    system: TaxBenefitSystem | None = None,
+    stats: dict[str, int] | None = None,
 ) -> Iterator[tuple[Path, YamlTest]]:
     """Yield (file, test) for the tests that run on the baseline system.
 
@@ -287,7 +287,7 @@ def _formulas_run(system: TaxBenefitSystem, simulation: Simulation) -> set[Formu
 def trace_yaml_tests(
     system: TaxBenefitSystem,
     paths: Iterable[Path],
-    progress: Optional[Progress] = None,
+    progress: Progress | None = None,
     every_test: bool = False,
 ) -> tuple[Edges, dict[str, int]]:
     """Trace the baseline YAML tests under ``paths`` into edge sets.
@@ -305,7 +305,7 @@ def trace_yaml_tests(
         "outputs": 0,
         "outputErrors": 0,
     }
-    current_file: Optional[Path] = None
+    current_file: Path | None = None
     covered_formulas: set[FormulaKey] = set()
     for index, (file, test) in enumerate(iter_yaml_tests(paths, system, stats)):
         if file != current_file:
@@ -347,7 +347,7 @@ def trace_microdata(
     microsimulation_class: Callable[[], Simulation],
     households: int = 2000,
     year: int = 2026,
-    progress: Optional[Progress] = None,
+    progress: Progress | None = None,
 ) -> tuple[Edges, dict[str, int]]:
     simulation = microsimulation_class()
     simulation = simulation.subsample(n=households, seed=0) or simulation
@@ -406,7 +406,7 @@ def _hash_files(digest: Any, root: Path, files: Iterable[Path], label: str) -> N
         digest.update(b"\0")
 
 
-def model_fingerprint(package_root: Path, tests_root: Optional[Path] = None) -> str:
+def model_fingerprint(package_root: Path, tests_root: Path | None = None) -> str:
     """sha256 over what the map depends on, so a consumer can tell whether a
     map still matches the model it runs against.
 
@@ -433,7 +433,7 @@ def model_fingerprint(package_root: Path, tests_root: Optional[Path] = None) -> 
     return f"sha256:{digest.hexdigest()}"
 
 
-def _package_version(package_name: str) -> Optional[str]:
+def _package_version(package_name: str) -> str | None:
     for distribution in (package_name, package_name.replace("_", "-")):
         try:
             return metadata.version(distribution)
@@ -445,11 +445,11 @@ def _package_version(package_name: str) -> Optional[str]:
 def build_dependency_map(
     country_package_name: str,
     population: str = "tests",
-    tests_root: Optional[Path] = None,
+    tests_root: Path | None = None,
     every_test: bool = False,
     households: int = 2000,
     year: int = 2026,
-    progress: Optional[Progress] = None,
+    progress: Progress | None = None,
 ) -> dict:
     package = importlib.import_module(country_package_name)
     package_root = Path(package.__file__).resolve().parent
@@ -479,7 +479,7 @@ def build_dependency_map(
 
     readers, consumers = merge_edges(*edge_sets)
     return {
-        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generatedAt": datetime.now(UTC).isoformat(timespec="seconds"),
         "model": {
             "package": country_package_name,
             "version": _package_version(country_package_name),

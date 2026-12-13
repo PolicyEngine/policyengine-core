@@ -7,8 +7,8 @@ clone shares with its source.
 
 ``deep_clone`` copies a tree the way Core did before clones shared nested
 metadata: every metadata dict is deep-copied. It is the reference the
-differential tests compare ``clone`` against. ``interpolate_in_place`` is the
-same for ``interpolate_parameters``.
+differential tests compare ``clone`` against. ``interpolate_in_place`` works
+out the values ``interpolate_parameters`` should give, without calling it.
 
 ``snapshot`` turns a tree into plain data, so two trees, or one tree before
 and after an edit, can be compared with ``==``.
@@ -123,46 +123,40 @@ def deep_clone(item):
 
 
 def interpolate_in_place(root):
-    """``interpolate_parameters`` as Core had it, with its completion marker.
+    """The values ``interpolate_parameters`` should give, worked out apart from it.
 
-    The reference for the values interpolation gives. It marks a dict that
-    several objects can share, so compare it only on parameters that each
-    have their own.
+    Each gap between two consecutive numeric values is filled at every
+    interval before the later value, on a straight line between the two. A
+    gap with a null value at either end stays empty. It marks the
+    ``interpolation`` dict, which several objects can share, so compare it
+    only on parameters that each have their own.
     """
     for parameter in root.get_descendants():
-        if isinstance(parameter, Parameter):
-            if "interpolation" in parameter.metadata and not parameter.metadata[
-                "interpolation"
-            ].get("completed", False):
-                interpolated_entries = []
-                for i in range(len(parameter.values_list) - 1):
-                    start = instant(parameter.values_list[::-1][i].instant_str)
-                    num_intervals = 1
-                    interval_size = parameter.metadata["interpolation"]["interval"]
-                    parameter_dates = [
-                        at_instant.instant_str for at_instant in parameter.values_list
-                    ]
-                    while (
-                        str(start.offset(num_intervals, interval_size))
-                        < parameter_dates[0]
-                    ):
-                        num_intervals += 1
-                    for j in range(1, num_intervals):
-                        start_str = str(start.offset(j, interval_size))
-                        start_value = parameter.values_list[::-1][i].value
-                        end_value = parameter.values_list[::-1][i + 1].value
-                        new_value = (
-                            start_value + (end_value - start_value) * j / num_intervals
-                        )
-                        interpolated_entries += [
-                            ParameterAtInstant(
-                                parameter.name, start_str, data=new_value
-                            )
-                        ]
-                for entry in interpolated_entries:
-                    parameter.values_list.append(entry)
-                parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
-                parameter.metadata["interpolation"]["completed"] = True
+        if not isinstance(parameter, Parameter):
+            continue
+        metadata = parameter.metadata.get("interpolation")
+        if metadata is None or metadata.get("completed", False):
+            continue
+        interval = metadata["interval"]
+        known = sorted(parameter.values_list, key=lambda item: item.instant_str)
+        filled = []
+        for earlier, later in zip(known, known[1:]):
+            if earlier.value is None or later.value is None:
+                continue
+            start = instant(earlier.instant_str)
+            steps = 1
+            while str(start.offset(steps, interval)) < later.instant_str:
+                steps += 1
+            for j in range(1, steps):
+                value = earlier.value + (later.value - earlier.value) * j / steps
+                filled.append(
+                    ParameterAtInstant(
+                        parameter.name, str(start.offset(j, interval)), data=value
+                    )
+                )
+        parameter.values_list.extend(filled)
+        parameter.values_list.sort(key=lambda item: item.instant_str, reverse=True)
+        metadata["completed"] = True
     return root
 
 

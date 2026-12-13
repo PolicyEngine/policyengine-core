@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 
 from policyengine_core import periods
+from policyengine_core.errors import SituationParsingError
 from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
@@ -66,6 +67,287 @@ def assert_matches_fresh_inputs_before_and_after_replay(simulation, fresh, name)
 
 
 # Divided inputs
+
+
+def _period(text: str) -> periods.Period:
+    result = periods.period(text)
+    assert isinstance(result, periods.Period)
+    return result
+
+
+def _divided_system(name: str):
+    system = build_system()
+    system.variables[name].set_input = set_input_divide_by_period
+    return system
+
+
+@pytest.mark.parametrize(
+    ("name", "amount", "expected"),
+    [
+        ("flow_m", 120.0, 10.0),
+        ("count_m", 120, 10),
+        ("flag_m", False, False),
+        ("dispatched_flow_m", 120.0, 120.0),
+    ],
+)
+def test_mask_survives_disk_storage_policy(name: str, amount, expected):
+    system = build_system() if name == "dispatched_flow_m" else _divided_system(name)
+    sim = build_simulation(system, on_disk=True)
+    total = np.ma.array([amount, 1], mask=[False, True])
+    sim.set_input(name, _period("2013"), total)
+    for month in MONTHS_2013:
+        value = sim.get_array(name, _period(month))
+        assert isinstance(value, np.ma.MaskedArray)
+        np.testing.assert_array_equal(value.mask, total.mask)
+        np.testing.assert_array_equal(value.compressed(), [expected])
+
+
+def test_division_rounds_only_the_final_share():
+    sim = build_simulation()
+    for month, amount in zip(MONTHS_2013[:2], [2**26, -(2**26)], strict=True):
+        sim.set_input("flow_m", _period(month), [amount, 0])
+    total = np.ma.array([1, 23], mask=[False, True])
+    sim.set_input("flow_m", _period("2013"), total)
+    for month in MONTHS_2013[2:]:
+        share = sim.get_array("flow_m", _period(month))
+        assert isinstance(share, np.ma.MaskedArray)
+        np.testing.assert_array_equal(share.mask, total.mask)
+        np.testing.assert_array_equal(share.compressed(), np.array([0.1], np.float32))
+
+
+def test_float64_total_is_not_rounded_before_division():
+    sim = SimulationBuilder().build_from_entities(
+        build_system(), {"persons": {"a": {"flow_m": {"2013": 0.01}}}}
+    )
+    np.testing.assert_array_equal(
+        read(sim, "flow_m", "2013-01"), np.array([0.01 / 12], dtype=np.float32)
+    )
+    sim.set_input("flow_m", _period("2013"), [0.01])
+
+
+def test_stored_float_total_allows_only_storage_rounding():
+    sim = build_simulation()
+    year = _period("2013")
+    # Half a float32 step at 1, then just outside the rounding allowance.
+    for month in MONTHS_2013:
+        sim.set_input("flow_m", _period(month), [0, 100])
+    sim.set_input("flow_m", year.first_month, [1, 100])
+    feb = year.first_month.offset(1)
+    sim.set_input("flow_m", feb, [2**-24, 100])
+    sim.set_input("flow_m", year, [1, 1200])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        sim.set_input("flow_m", year, [1, 1200.01])
+    sim.set_input("flow_m", feb, [2**-23, 100])
+    with pytest.raises(ValueError, match="Inconsistent input"):
+        sim.set_input("flow_m", year, [1, 1200])
+
+
+def test_rounding_and_nonfinite_results():
+    sim = build_simulation()
+    year = _period("2013")
+    maximum = float(np.finfo(np.float32).max)
+    for month in MONTHS_2013[:-1]:
+        sim.set_input("flow_m", _period(month), [0, 0])
+    sim.set_input("flow_m", year.first_month, [-maximum, np.inf])
+    with np.errstate(over="ignore", invalid="ignore"):
+        sim.set_input("flow_m", year, np.ma.array([2.0**103, 1]))
+        result = sim.get_array("flow_m", _period("2013-12"))
+        np.testing.assert_array_equal(np.ma.getmaskarray(result), [True, True])
+        sim.set_input("flow_m", _period("2013-12"), [0, 0])
+        with pytest.raises(ValueError, match="Inconsistent input"):
+            sim.set_input("flow_m", year, [-maximum, np.inf])
+    sim.set_input("flow_m", year.first_month, [0.99, 0])
+    sim.set_input("flow_m", _period("2013-12"), [0.01, 0])
+    sim.set_input("flow_m", year, [1, 0])
+
+
+def test_division_can_recover_from_intermediate_overflow_and_underflow():
+    sim = build_simulation()
+    maximum = float(np.finfo(np.float32).max)
+    tiny = 2.0**-149
+    sim.set_input("flow_m", _period("2013-01"), [-maximum, 0])
+    quarter = _period("day:2013-01-01:90")
+    with np.errstate(over="ignore"):
+        sim.set_input("flow_m", quarter, [maximum, -tiny])
+    share = read(sim, "flow_m", "2013-02")
+    np.testing.assert_array_equal(share, [maximum, 0])
+    assert np.signbit(share[1])
+    sim.set_input("flow_m", quarter, [maximum, -tiny])
+
+
+def test_division_validates_integer_totals_before_narrowing():
+    system = _divided_system("count_m")
+    sim = build_simulation(system)
+    year = _period("2013")
+    before = sim.start_instant, sim._inputs_set
+    for amount in (100, -1, 120.5, 4294967416):
+        with pytest.raises(ValueError, match=rf"count_m.*2013.*{amount}"):
+            sim.set_input("count_m", year, np.array([120, amount]))
+        assert not sim.get_known_periods("count_m")
+        assert before == (sim.start_instant, sim._inputs_set)
+    total = np.ma.array([2147483652, 1], mask=[False, True])
+    sim.set_input("count_m", year, total)
+    sim.set_input("count_m", year, total)
+    for month in MONTHS_2013:
+        share = sim.get_array("count_m", _period(month))
+        assert isinstance(share, np.ma.MaskedArray)
+        np.testing.assert_array_equal(share.mask, total.mask)
+        np.testing.assert_array_equal(share.compressed(), [178956971])
+    built = SimulationBuilder().build_from_entities(
+        system, {"persons": {"a": {"count_m": {"2013": 2147483652}}}}
+    )
+    np.testing.assert_array_equal(read(built, "count_m", "2013-01"), [178956971])
+
+
+def test_wide_integer_remainder_must_fit_after_division():
+    sim = build_simulation(_divided_system("count_m"))
+    year = _period("2013")
+    sim.set_input("count_m", year.first_month, [0, -(2**31)])
+    for month in MONTHS_2013[1:-1]:
+        sim.set_input("count_m", _period(month), [0, 0])
+    with pytest.raises(ValueError, match=r"count_m.*2013.*2147483647"):
+        sim.set_input("count_m", year, [1, 2147483647])
+    assert sim.get_array("count_m", _period("2013-12")) is None
+    sim.set_input("count_m", year, [1, -1])
+    assert_reads(sim, "count_m", {"2013-12": [1, 2147483647]})
+
+
+def test_boolean_division_counts_normalized_true_values():
+    system = _divided_system("flag_m")
+    sim = build_simulation(system)
+    year = _period("2013")
+    masked = np.ma.array([False, True], mask=[False, True])
+    sim.set_input("flag_m", _period("2014"), masked)
+    saved = sim.get_array("flag_m", _period("2014-01"))
+    np.testing.assert_array_equal(np.ma.getmaskarray(saved), masked.mask)
+    with pytest.raises(ValueError, match="flag_m"):
+        sim.set_input("flag_m", year, [False, True])
+    assert sim.get_array("flag_m", year.first_month) is None
+    sim.set_input("flag_m", year.first_month, [True, False])
+    sim.set_input("flag_m", year, [2, 0])
+    sim.set_input("flag_m", year, [True, False])
+    assert_reads(sim, "flag_m", dict.fromkeys(MONTHS_2013[1:], (False, False)))
+    restored = SimulationBuilder().build_from_variables(system, sim.to_input_dict())
+    assert_reads(restored, "flag_m", {"2013-01": [True, False]})
+    sim.set_input("flag_m", _period("2013-02"), [True, False])
+    with pytest.raises(ValueError, match="flag_m"):
+        sim.set_input("flag_m", year, [True, False])
+
+
+def test_divided_compound_flag_round_trips_without_changing_units():
+    system = _divided_system("flag_m")
+    sim = build_simulation(system)
+    rolling = _period("month:2013-03:12")
+    sim.set_input("flag_m", rolling, [True, False])
+    exported = sim.to_input_dict()
+    assert "month:2013-03:12" in exported["flag_m"]
+    restored = SimulationBuilder().build_from_variables(system, exported)
+    np.testing.assert_array_equal(restored.get_array("flag_m", rolling), [True, False])
+
+
+def test_masked_boolean_month_and_last_vacancy():
+    sim = build_simulation(_divided_system("flag_m"))
+    for month in MONTHS_2013[:-1]:
+        sim.set_input("flag_m", _period(month), [False, False])
+    masked = np.ma.array([False, True], mask=[False, True])
+    sim.set_input("flag_m", _period("2013-01"), masked)
+    sim.set_input("flag_m", _period("2013"), [True, True])
+    share = sim.get_array("flag_m", _period("2013-12"))
+    assert isinstance(share, np.ma.MaskedArray)
+    np.testing.assert_array_equal(share.mask, masked.mask)
+    np.testing.assert_array_equal(share.compressed(), [True])
+    sim.set_input(
+        "flag_m", _period("2013"), np.ma.array([True, False], mask=masked.mask)
+    )
+
+
+@pytest.mark.parametrize("name", ["flow_y", "count_y"])
+def test_rolling_years_require_whole_years_or_one_selector(name: str):
+    sim = build_simulation()
+    for span in ("month:2024-03:13", "month:2024-03:2", "day:2024-03-01:31"):
+        with pytest.raises(ValueError, match="2024-03-01"):
+            sim.set_input(name, _period(span), [120, 240])
+    sim.set_input(name, _period("month:2024-03:24"), [120, 240])
+    expected = [60, 120] if name == "flow_y" else [120, 240]
+    for year in ("year:2024-03", "year:2025-03"):
+        np.testing.assert_array_equal(sim.get_array(name, _period(year)), expected)
+    sim.set_input(name, _period("2026-03"), [7, 9])
+    np.testing.assert_array_equal(sim.get_array(name, _period("year:2026-03")), [7, 9])
+
+
+@pytest.mark.parametrize(
+    "handler", [set_input_divide_by_period, set_input_dispatch_by_period]
+)
+def test_partial_month_leaves_branch_untouched(handler):
+    system = build_system()
+    system.variables["formula_flow_m"].set_input = handler
+    sim = build_simulation(system).get_branch(BRANCH_NAME)
+    name = "formula_flow_m"
+    sim.set_input(name, _period("2024-04"), [4, 5])
+    march = _period("2024-03")
+    read(sim, name, "2024-03")
+    sim.macro_cache_read = True
+    before = sim.start_instant, sim._inputs_set, sim._input_epoch
+    keys = sim._user_input_keys.copy()
+    cache = sim._fast_cache.copy()
+    for span in (
+        "day:2024-02-01:28",
+        "day:2024-03-01:32",
+        "year:2024-03-15",
+        "day:2024-03-01:0",
+    ):
+        period = _period(span)
+        with pytest.raises(ValueError, match=str(period.start)):
+            sim.set_input(name, period, [10, 20])
+        assert before == (sim.start_instant, sim._inputs_set, sim._input_epoch)
+        assert sim.macro_cache_read
+        assert sim._user_input_keys == keys
+        assert sim._fast_cache == cache
+        np.testing.assert_array_equal(sim.get_array(name, march), [13, 13])
+    sim.set_input(name, _period("day:2024-02-01:29"), [10, 20])
+    assert_reads(sim, name, {"2024-02": [10, 20]})
+
+
+@pytest.mark.parametrize(
+    ("name", "span", "value"),
+    [
+        ("flow_m", "day:2024-03-01:10", 1),
+        ("flow_m", "year:2024-03-15", 1),
+        ("count_m", "2013", 100),
+        ("flag_m", "2013", True),
+    ],
+)
+def test_situation_reports_refused_input_path(name: str, span: str, value):
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_entities(
+            _divided_system(name), {"persons": {"p": {name: {span: value}}}}
+        )
+    details = error.value.error["persons"]["p"][name]
+    assert details[int(span) if span.isdigit() else span]
+
+
+def test_situation_keeps_each_person_when_spellings_of_a_period_differ():
+    simulation = SimulationBuilder().build_from_entities(
+        _divided_system("flow_m"),
+        {
+            "persons": {
+                "p": {"flow_m": {"2013": 1200}},
+                "q": {"flow_m": {"year:2013:1": 2400}},
+            }
+        },
+    )
+    np.testing.assert_array_equal(read(simulation, "flow_m", "2013-05"), [100, 200])
+
+
+def test_situation_accepts_a_check_set_value_override_without_a_dtype():
+    system = _divided_system("count_m")
+    variable = system.get_variable("count_m")
+    original = variable.check_set_value
+    variable.check_set_value = lambda value: original(value)
+    simulation = SimulationBuilder().build_from_entities(
+        system, {"persons": {"p": {"count_m": {"2013-01": 3}}}}
+    )
+    np.testing.assert_array_equal(read(simulation, "count_m", "2013-01"), [3])
 
 
 def test_divided_input_replaces_a_month_calculated_before_it():

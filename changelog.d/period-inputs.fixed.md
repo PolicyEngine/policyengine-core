@@ -1,0 +1,1 @@
+Core now preserves floating-point remainders, rejects unequal or out-of-range integer shares and impossible Boolean counts, and refuses partial months and years while keeping the single-month rolling-year selector.

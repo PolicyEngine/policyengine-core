@@ -136,12 +136,6 @@ policyengine_core/errors/variable_not_found_error.py: E501
 policyengine_core/experimental/memory_config.py: E501
 policyengine_core/experimental/memory_config.py: E501
 policyengine_core/extension_template/local_benefit.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
 policyengine_core/holders/holder.py: E501
 policyengine_core/holders/holder.py: E501
 policyengine_core/holders/holder.py: E501

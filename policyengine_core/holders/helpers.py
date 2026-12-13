@@ -1,11 +1,12 @@
 import logging
-from typing import List
+from collections.abc import Callable
 
 import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data_storage.store_history import _period_from_storage_key
+from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Period
@@ -49,7 +50,9 @@ def _is_input(
     return holder._stores_user_input(period, branch_name, storage_name)
 
 
-def get_stored_input(holder: Holder, period: Period, branch_name: str) -> ArrayLike:
+def get_stored_input(
+    holder: Holder, period: Period, branch_name: str
+) -> ArrayLike | None:
     """The supplied input under this exact branch, preferring memory to disk.
 
     A surviving disk input is still known when a non-input memory cache
@@ -243,10 +246,31 @@ def _is_calculated_overlapping(
     return not _is_input(holder, stored_period, stored_branch_name, storage_name)
 
 
-def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLike):
+def _period_end(holder: Holder, period: Period) -> periods.Instant:
+    unit = holder.variable.definition_period
+    start = period.start
+    end = start.offset(period.size, period.unit)
+    selector = period.unit == periods.MONTH and period.size == 1
+    whole = unit == periods.MONTH or (
+        unit == periods.YEAR and (selector or end.month == start.month)
+    )
+    if not whole or period.size < 1 or start.day != 1 or end.day != 1:
+        name = holder.variable.name
+        message = f"{name} needs whole {unit}s, got {period} starting on {start}."
+        raise PeriodMismatchError(name, period, unit, message)
+    return end
+
+
+def set_input_dispatch_by_period(
+    holder: Holder,
+    period: Period,
+    array: ArrayLike,
+    *,
+    before_store: Callable[[], None] = lambda: None,
+) -> None:
     """This function can be declared as a ``set_input`` attribute of a variable.
 
-    In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be applied to all its subperiods.
+    Copy across whole periods. One month can select a rolling year.
 
     Only inputs count as already known. A sub-period whose value the
     simulation calculated (a formula result, or a default, carried-over or
@@ -268,23 +292,12 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     array = holder._to_array(array, validate_nan=True)
 
-    period_size = period.size
-    period_unit = period.unit
-
-    if holder.variable.definition_period == periods.MONTH:
-        cached_period_unit = periods.MONTH
-    elif holder.variable.definition_period == periods.YEAR:
-        cached_period_unit = periods.YEAR
-    else:
-        raise ValueError(
-            "set_input_dispatch_by_period can be used only for yearly or monthly variables."
-        )
-
-    after_instant = period.start.offset(period_size, period_unit)
+    after_instant = _period_end(holder, period)
+    before_store()
 
     # Store the input data, skipping the sub-periods that already have an input
     branch_name = get_input_branch(holder)
-    sub_period = period.start.period(cached_period_unit)
+    sub_period = period.start.period(holder.variable.definition_period)
     while sub_period.start < after_instant:
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is None:
@@ -297,10 +310,17 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
     _drop_calculated_overlapping(holder, period, branch_name)
 
 
-def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike):
+def set_input_divide_by_period(
+    holder: Holder,
+    period: Period,
+    array: ArrayLike,
+    *,
+    before_store: Callable[[], None] = lambda: None,
+) -> None:
     """This function can be declared as a ``set_input`` attribute of a variable.
 
-    In this case, the variable will accept inputs on larger periods that its definition period, and the value for the larger period will be divided between its subperiods.
+    Divide over whole periods. Integers need exact shares. Booleans count
+    as zero or one after conversion. Use dispatch to repeat a flag.
 
     Sub-periods that already have an input keep it, and what is left of the
     value is divided between the others. Only inputs count as already known.
@@ -313,43 +333,49 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
-    if not isinstance(array, numpy.ndarray):
-        array = numpy.array(array)
-    array = holder._to_array(array, validate_nan=True)
-    period_size = period.size
-    period_unit = period.unit
-
-    if holder.variable.definition_period == periods.MONTH:
-        cached_period_unit = periods.MONTH
-    elif holder.variable.definition_period == periods.YEAR:
-        cached_period_unit = periods.YEAR
-    else:
-        raise ValueError(
-            "set_input_divide_by_period can be used only for yearly or monthly variables."
-        )
-
-    after_instant = period.start.offset(period_size, period_unit)
-
-    # Find the elementary periods to change, and the difference with the inputs already known.
+    variable = holder.variable
+    after_instant = _period_end(holder, period)
+    total = holder._to_array(array, validate_nan=True, divide=True)
     branch_name = get_input_branch(holder)
-    remaining_array = array.copy()
-    sub_period = period.start.period(cached_period_unit)
+    known = numpy.zeros_like(total, dtype=numpy.float64)
+    tolerance = numpy.zeros_like(known)
+    sub_period = period.start.period(variable.definition_period)
     sub_periods_to_set = []
     while sub_period.start < after_instant:
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is not None:
-            remaining_array -= existing_input
+            value = numpy.asanyarray(existing_input, dtype=numpy.float64)
+            known = known + value
+            if variable.value_type is float:
+                # Each float32 rounds by at most half a step: 2^-24 relative
+                # or 2^-150 for subnormals. Sum the bounds, even across signs.
+                tolerance = tolerance + numpy.maximum(abs(value) * 2**-24, 2**-150)
         else:
             sub_periods_to_set.append(sub_period)
         sub_period = sub_period.offset(1)
 
-    # Store the input data
-    if sub_periods_to_set:
-        divided_array = remaining_array / len(sub_periods_to_set)
-        for sub_period in sub_periods_to_set:
-            _store_input(holder, sub_period, divided_array, branch_name)
-    elif not (remaining_array == 0).all():
-        raise ValueError(
-            f"Inconsistent input: variable {holder.variable.name} has already been set for all months contained in period {period}, and value {array} provided for {period} doesn't match the total ({array - remaining_array}). This error may also be thrown if you try to call set_input twice for the same variable and period."
-        )
+    remaining = total - known
+    count = len(sub_periods_to_set)
+    name, unit = variable.name, variable.definition_period
+    share = remaining
+    if count:
+        # Cast once. A whole, representable share must recover the balance.
+        with numpy.errstate(invalid="ignore"):
+            share = (remaining / count).astype(variable.dtype)
+        if variable.value_type in (int, bool):
+            recovered = share.astype(numpy.float64) * count + known
+            if (recovered != total).any():
+                message = f"Cannot split {name} at {period} equally for {array}."
+                raise PeriodMismatchError(name, period, unit, message)
+        if isinstance(share, numpy.ma.MaskedArray):
+            share = numpy.ma.masked_invalid(share)
+    elif ((abs(remaining) > tolerance) | ~numpy.isfinite(remaining)).any():
+        message = f"Inconsistent input for {name} at {period}: {array} != {known}."
+        raise PeriodMismatchError(name, period, unit, message)
+    before_store()
+    for sub_period in sub_periods_to_set:
+        _store_input(holder, sub_period, share, branch_name)
     _drop_calculated_overlapping(holder, period, branch_name)
+
+
+PERIOD_HANDLERS = (set_input_dispatch_by_period, set_input_divide_by_period)

@@ -15,6 +15,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import set_input_divide_by_period as divide
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -680,20 +681,35 @@ class SimulationBuilder:
         if value is None:
             return
 
-        array = self.get_input(variable.name, str(period_str))
+        # One key per period, however the situation spells it. str(period) can
+        # drop the start day, so keep the original spelling when it does.
+        period = periods.period(period_str)
+        key = str(period)
+        if periods.period(key) != period:
+            key = str(period_str)
+        array = self.get_input(variable.name, key)
 
         if array is None:
             array_size = self.get_count(entity.plural)
             array = variable.default_array(array_size)
+            if (
+                variable.set_input is divide
+                and variable.value_type in (int, float)
+                and period.unit != variable.definition_period
+            ):
+                array = array.astype(np.float64)
 
+        # Only a total that will be divided is wide. A variable may override
+        # check_set_value without a dtype, so pass one only when it is needed.
+        wide = {"dtype": array.dtype} if array.dtype == np.float64 else {}
         try:
-            value = variable.check_set_value(value)
+            value = variable.check_set_value(value, **wide)
         except ValueError as error:
             raise SituationParsingError(path_in_json, *error.args)
 
         array[instance_index] = value
 
-        self.input_buffer[variable.name][str(periods.period(period_str))] = array
+        self.input_buffer[variable.name][key] = array
 
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
@@ -717,14 +733,9 @@ class SimulationBuilder:
             except ValueError:  # Wrong entity, we can just ignore that
                 continue
             buffer = self.input_buffer[variable_name]
-            unsorted_periods = [
-                periods.period(period_str)
-                for period_str in self.input_buffer[variable_name].keys()
-            ]
-            # We need to handle small periods first for set_input to work
-            sorted_periods = sorted(unsorted_periods, key=periods.key_period_size)
-            for period_value in sorted_periods:
-                values = buffer[str(period_value)]
+            keys = {periods.period(key): key for key in buffer}
+            for period_value in sorted(keys, key=periods.key_period_size):
+                values = buffer[keys[period_value]]
                 # Hack to replicate the values in the persons entity
                 # when we have an axis along a group entity but not persons
                 array = np.tile(values, population.count // len(values))
@@ -732,7 +743,11 @@ class SimulationBuilder:
                 # TODO - this duplicates the check in Simulation.set_input, but
                 # fixing that requires improving Simulation's handling of entities
                 if (variable.end is None) or (period_value.start.date <= variable.end):
-                    holder.set_input(period_value, array)
+                    try:
+                        holder.set_input(period_value, array)
+                    except PeriodMismatchError as error:
+                        error.period = keys[period_value]
+                        raise
 
     def raise_period_mismatch(self, entity, json, e):
         # This error happens when we try to set a variable value for a period that doesn't match its definition period

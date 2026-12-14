@@ -71,6 +71,10 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 - Checked: `core.distributions.package-builds`
 
+### Dependencies and locking
+
+- Checked: `core.dependencies.declared-and-used`
+
 ### Documentation
 
 - Checked: `core.docs.documentation-builds`

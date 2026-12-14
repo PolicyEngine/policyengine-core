@@ -1,0 +1,1 @@
+Stop installing `wheel` and `standard-imghdr` with core, which never imports them (`standard-imghdr` is now in the `dev` extra), and check in CI, with deptry, that core declares exactly the packages it imports.

@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 17 | 48 | 1 | 0 | 66 |
+| mechanical | 18 | 48 | 1 | 0 | 67 |
 | metric | 0 | 0 | 0 | 0 | 0 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 65 of 66 rules.
+**Blocking:** 66 of 67 rules.
 
 ## Gaps
 
@@ -76,7 +76,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8499 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8493 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1104 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
@@ -415,6 +415,21 @@ flowchart LR
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
   r_core_distributions_package_builds --> e_CI_job_Test
   e_CI_job_Test --> j_CI_pr_yaml_Test
+```
+
+## Dependencies and locking
+
+| Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.dependencies.declared-and-used` | pyproject.toml declares what policyengine_core imports and nothing else: deptry finds no import that no declared distribution provides (DEP001), no declared runtime dependency the package never imports (DEP002), no import of a module installed only as another package's dependency (DEP003), no import of a package declared only as a development dependency (DEP004) and no declared standard-library module (DEP005), apart from the rule's not-imported-package exceptions. The packages of an optional feature are declared in that feature's own extra. | mechanical | enforced | yes | quality guard `declared-dependencies` | `pr.yaml:rules` | yes |
+
+```mermaid
+flowchart LR
+  r_core_dependencies_declared_and_used("core.dependencies.declared-and-used (enforced)")
+  e_quality_guard_declared_dependencies["quality guard declared-dependencies"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_dependencies_declared_and_used --> e_quality_guard_declared_dependencies
+  e_quality_guard_declared_dependencies --> j_CI_pr_yaml_rules
 ```
 
 ## Documentation

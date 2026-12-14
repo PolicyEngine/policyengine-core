@@ -15,5 +15,7 @@ and noqa_comments.py also counts type checkers' ignore comments (its docstring
 lists the changes).
 
 suppressions.py and its tests come from PolicyEngine/policyengine-api at
-7dfc9029923a. Core's changes to them are listed in the module's docstring.
+7dfc9029923a, and declared_dependencies.py and its tests from the same
+repository at 76dfcbd5d153. Core's changes to them are listed in each module's
+docstring.
 """

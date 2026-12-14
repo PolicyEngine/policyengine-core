@@ -12,6 +12,8 @@ run `python -m scripts.rules render`.
 
 Current skills:
 
+- `dependencies.md`: declaring what `policyengine_core` imports, the deptry
+  check that enforces it, and optional extras.
 - `documentation_review.md`: model-neutral review checklist for public API,
   architecture, documentation, and generated artifact changes.
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head

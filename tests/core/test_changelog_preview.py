@@ -64,14 +64,20 @@ def repository(tmp_path: Path) -> Path:
 
 def test_the_preview_shows_changelog_changes_since_the_last_tag(repository: Path):
     run_git("tag", "1.2.3", cwd=repository)
+    (repository / "CHANGELOG.md").write_text("Committed since\n\n## 1.2.3\n")
+    run_git("commit", "--all", "-m", "Edit the changelog", cwd=repository)
     # As in the release job, the new version isn't committed yet.
-    (repository / "CHANGELOG.md").write_text("## 1.2.4\n\n## 1.2.3\n")
+    (repository / "CHANGELOG.md").write_text(
+        "## 1.2.4\n\nCommitted since\n\n## 1.2.3\n"
+    )
     (repository / "pyproject.toml").write_text('version = "1.2.4"\n')
 
     result = run_preview(repository)
 
     assert result.returncode == 0, result.stderr
-    assert "+## 1.2.4" in result.stdout.splitlines()
+    added = [row for row in result.stdout.splitlines() if row.startswith("+")]
+    assert "+## 1.2.4" in added
+    assert "+Committed since" in added
     assert "pyproject.toml" not in result.stdout
     # The job's checkout has every tag already, so the script adds no remote.
     assert run_git("remote", cwd=repository) == ""

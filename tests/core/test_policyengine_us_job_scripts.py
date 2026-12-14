@@ -156,7 +156,7 @@ def test_the_release_run_list_asks_for_first_attempts_of_successful_releases(
         "--branch main --status success --limit 40 "
     )
     assert (
-        'select(.displayTitle == "Update PolicyEngine US" and .attempt == 1)'
+        'select(.displayTitle == "Update PolicyEngine US" and .attempt == 1)][:3]'
         in run_list
     )
 
@@ -190,6 +190,12 @@ def test_the_baseline_names_the_core_version_from_the_spm_log(
 ):
     release_runs.run(DOWNLOAD_SCRIPT)
 
+    find_job, read_log = release_runs.calls()[-2:]
+    assert find_job.startswith(
+        "api repos/PolicyEngine/policyengine-us/actions/runs/101/jobs?per_page=100 "
+    )
+    assert 'select(.name == "Full Suite - SPM")' in find_job
+    assert read_log == "api repos/PolicyEngine/policyengine-us/actions/jobs/77/logs"
     assert release_runs.outputs()["baseline"] == (
         "policyengine-us release run [101](https://github.com/PolicyEngine/"
         "policyengine-us/actions/runs/101) at `aaaaaaa`, with Core 3.49.1"
@@ -204,6 +210,16 @@ def test_the_baseline_leaves_out_the_core_version_when_the_log_lacks_it(
     result = release_runs.run(DOWNLOAD_SCRIPT)
 
     assert result.returncode == 0, result.stderr
+    assert release_runs.outputs()["baseline"].endswith("at `aaaaaaa`")
+
+
+def test_a_missing_spm_log_does_not_stop_the_comparison(release_runs: ScriptRun):
+    (release_runs.stand_ins / "spm-job.log").unlink()
+
+    result = release_runs.run(DOWNLOAD_SCRIPT)
+
+    assert result.returncode == 0, result.stderr
+    assert release_runs.outputs()["run"] == "101"
     assert release_runs.outputs()["baseline"].endswith("at `aaaaaaa`")
 
 

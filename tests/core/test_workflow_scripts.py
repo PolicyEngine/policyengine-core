@@ -10,28 +10,43 @@ from pathlib import Path
 
 import yaml
 
-from scripts.rules.workflows import RunBlock, parse_jobs
+from scripts.rules.workflows import parse_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "rules" / "fixtures"
 
 
-def run_blocks(action: Path) -> tuple[RunBlock, ...]:
-    """Read a composite action's run: steps as the rules tool reads a workflow's.
+def fields(mapping: yaml.MappingNode) -> dict[str, yaml.Node]:
+    return {key.value: value for key, value in mapping.value}
 
-    The tool reads only workflows, so it gets the action's steps as one job.
-    """
+
+def run_steps(action: Path) -> list[tuple[str, str]]:
+    """Return the name and the commands of each run: step of a composite action."""
     text = action.read_text(encoding="utf-8")
-    steps = yaml.safe_load(text)["runs"].get("steps", [])
-    runs = re.search(r"^runs:[ ]*\n((?:[ #].*\n|\n)*)", text + "\n", re.MULTILINE)
-    assert runs, f"{action} has no runs: block"
-    jobs, problems = parse_jobs(
-        "jobs:\n  action:\n" + textwrap.indent(runs.group(1), "  ")
+    steps = fields(fields(yaml.compose(text))["runs"]).get("steps")
+    named_commands = []
+    for step in map(fields, steps.value if steps else ()):
+        if "run" not in step:
+            continue
+        run = step["run"]
+        commands = run.value
+        if run.style == ">":
+            # YAML joins a folded block's rows, but the rules tool counts each.
+            block = text[run.start_mark.index : run.end_mark.index]
+            commands = textwrap.dedent(block.partition("\n")[2])
+        name = step["name"].value if "name" in step else commands
+        named_commands.append((name, commands))
+    return named_commands
+
+
+def is_one_command(commands: str) -> bool:
+    """Apply the rules tool's definition, by giving it a workflow with one step."""
+    jobs, _ = parse_jobs(
+        "jobs:\n  action:\n    steps:\n      - run: |\n"
+        + textwrap.indent(commands, " " * 10)
     )
-    assert problems == [], action
-    blocks = tuple(jobs["action"].run_blocks)
-    assert len(blocks) == sum("run" in step for step in steps), action
-    return blocks
+    (block,) = jobs["action"].run_blocks
+    return block.single_line
 
 
 def steps_with_several_commands(folder: Path) -> list[str]:
@@ -39,10 +54,10 @@ def steps_with_several_commands(folder: Path) -> list[str]:
     actions = sorted(folder.rglob("action.y*ml"))
     assert actions, f"no action under {folder}"
     return [
-        f"{action.parent.name}: {block.step}"
+        f"{action.parent.name}: {name}"
         for action in actions
-        for block in run_blocks(action)
-        if not block.single_line
+        for name, commands in run_steps(action)
+        if not is_one_command(commands)
     ]
 
 
@@ -56,7 +71,10 @@ def untested_python_scripts(root: Path) -> list[str]:
     return [
         script.name
         for script in scripts
-        if not any(script.name in test for test in tests)
+        # Not as part of a longer name, such as a test module's.
+        if not any(
+            re.search(rf"(?<![\w.-]){re.escape(script.name)}", test) for test in tests
+        )
     ]
 
 

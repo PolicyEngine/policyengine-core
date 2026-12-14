@@ -1,1 +1,1 @@
-Current-law baselines keep household inputs that reforms neutralize and use current-law defaults for missing values and reform-only enum members.
+For variables that keep their entity and definition period, current-law baselines preserve household inputs through reforms and apply current law’s defaults, end dates and annual input rules.

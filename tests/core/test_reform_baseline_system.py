@@ -15,6 +15,7 @@ it replaced, with the old population.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -26,6 +27,7 @@ from policyengine_core.country_template import (
     Simulation,
 )
 from policyengine_core.country_template.entities import Household, Person
+from policyengine_core.country_template.variables.housing import HousingOccupancyStatus
 from policyengine_core.enums import Enum
 from policyengine_core.errors import VariableNotFoundError
 from policyengine_core.holders import (
@@ -33,9 +35,10 @@ from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
 )
-from policyengine_core.periods import MONTH, Period, period
+from policyengine_core.periods import ETERNITY, MONTH, Period, period
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation as CoreSimulation
+from policyengine_core.simulations.current_law_values import export_current_law_values
 from policyengine_core.variables import Variable
 from tests.core.test_current_law_reads import _clone_announced_as_a_branch
 
@@ -110,6 +113,14 @@ class add_doubled_salary(Reform):
 
 def _reformed(situation: dict, reform) -> Simulation:
     return Simulation(situation=situation, reform=reform)
+
+
+def _change_input(name: str, /, **attributes: object) -> type[Reform]:
+    class ChangeInput(Reform):
+        def apply(self) -> None:
+            self.update_variable(type(name, (Variable,), attributes.copy()))
+
+    return ChangeInput
 
 
 def _baseline_of_new_simulation(reform):
@@ -235,6 +246,71 @@ def test_reapplying_policy_does_not_turn_a_default_into_an_input() -> None:
     )
 
 
+@pytest.mark.parametrize("salaries", [[91, 92], [91]])
+def test_replacing_populations_discards_the_old_salaries(salaries: list[int]) -> None:
+    simulation = _partial_january_salary()
+    replacement = Simulation(situation={"salary": salaries})
+    simulation.build_from_populations(replacement.populations)
+    np.testing.assert_array_equal(_salary(simulation), salaries)
+    np.testing.assert_array_equal(
+        _salary(simulation.current_law_simulation()), salaries
+    )
+
+
+def test_rebuilding_from_a_dataset_discards_the_old_household() -> None:
+    simulation = _partial_january_salary()
+    simulation.dataset = Microsimulation().dataset
+    simulation.build_from_dataset()
+    np.testing.assert_array_equal(
+        _salary(simulation.current_law_simulation()), [100, 0, 200]
+    )
+
+
+def test_late_birth_input_preserves_datetime_units() -> None:
+    reform = _change_input("birth", default_value=date(1980, 1, 1))
+    simulation = _reformed({"salary": [100]}, reform)
+    birth = np.array(["2000-01-01"], dtype="datetime64[ns]")
+    simulation.set_input("birth", _period(ETERNITY), birth)
+    for owner in (simulation, simulation.current_law_simulation()):
+        np.testing.assert_array_equal(owner.calculate("age", JAN), [22])
+
+
+@pytest.mark.parametrize(
+    ("late", "change_default"), [(False, False), (True, False), (True, True)]
+)
+def test_annual_salary_uses_each_systems_input_rule(
+    *, late: bool, change_default: bool
+) -> None:
+    attributes = {"default_value": 1000.0} if change_default else {}
+    reform = _change_input(
+        "salary", set_input=set_input_dispatch_by_period, **attributes
+    )
+    situation = {"age": [22]} if late else {"salary": {"2022": [12000]}}
+    simulation = _reformed(situation, reform)
+    if late:
+        simulation.set_input("salary", YEAR, [12000])
+    np.testing.assert_array_equal(_salary(simulation), [12000])
+    np.testing.assert_array_equal(_salary(simulation.current_law_simulation()), [1000])
+
+
+@pytest.mark.parametrize(
+    "situation", [{"salary": [3000]}, {"persons": {"a": {"salary": 3000}}}]
+)
+def test_reform_end_date_does_not_hide_salary_from_current_law(situation: dict) -> None:
+    simulation = _reformed(situation, _change_input("salary", end="2021-12-31"))
+    np.testing.assert_array_equal(_salary(simulation), [0])
+    np.testing.assert_array_equal(_salary(simulation.current_law_simulation()), [3000])
+
+
+def test_extended_reform_end_date_does_not_extend_current_law() -> None:
+    name = "housing_allowance"
+    simulation = _reformed({name: [77]}, _change_input(name, end="2030-12-31"))
+    np.testing.assert_array_equal(simulation.calculate(name, JAN), [77])
+    np.testing.assert_array_equal(
+        simulation.current_law_simulation().calculate(name, JAN), [0]
+    )
+
+
 def test_baseline_fills_salaries_off_an_axis() -> None:
     simulation = _reformed(
         {
@@ -289,6 +365,72 @@ class ExtendStatus(Reform):
                 },
             )
         )
+
+
+class ReorderedStatus(Enum):
+    student = "Student"
+    tenant = "Tenant"
+    owner = "Owner"
+
+
+class AliasedStatus(Enum):
+    student = "Student"
+    pupil = "Student"
+    owner = "Owner"
+    tenant = "Tenant"
+
+
+@pytest.mark.parametrize("values", [["student", "owner"], [0, 2]])
+def test_enum_change_with_inherited_default_charges_both_households(
+    values: list[str] | list[int],
+) -> None:
+    simulation = _reformed(
+        {STATUS: values, "accommodation_size": [100, 100]},
+        _change_input(STATUS, possible_values=ReorderedStatus),
+    )
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(baseline.calculate("housing_tax", YEAR), [1000, 1000])
+    np.testing.assert_array_equal(
+        baseline.calculate(STATUS, JAN, decode_enums=True), ["tenant", "owner"]
+    )
+
+
+def test_enum_alias_does_not_shift_the_owners_index() -> None:
+    reform = _change_input(
+        STATUS, possible_values=AliasedStatus, default_value=AliasedStatus.tenant
+    )
+    baseline = _reformed({STATUS: [1]}, reform).current_law_simulation()
+    np.testing.assert_array_equal(
+        baseline.calculate(STATUS, JAN, decode_enums=True), ["owner"]
+    )
+
+
+def test_law_encoded_input_keeps_its_own_enum_order() -> None:
+    simulation = _reformed({"salary": [100, 100]}, ExtendStatus)
+    values = HousingOccupancyStatus.encode(np.array(["owner", "tenant"]))
+    simulation.set_input(STATUS, JAN, values)
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(
+        baseline.calculate(STATUS, JAN, decode_enums=True), ["owner", "tenant"]
+    )
+
+
+@pytest.mark.parametrize("perpendicular", [False, True])
+def test_integral_enum_axis_points_use_reform_order(*, perpendicular: bool) -> None:
+    axes = [[{"name": STATUS, "min": 0, "max": 1, "count": 2}]]
+    if perpendicular:
+        axes.append([{"name": "salary", "min": 0, "max": 100, "count": 2}])
+    situation = {
+        "persons": {"a": {}},
+        "households": {"h": {"parents": ["a"]}},
+        "axes": axes,
+    }
+    simulation = _reformed(situation, ExtendStatus)
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(
+        baseline.calculate(STATUS, JAN, decode_enums=True),
+        ["tenant", "owner"] * len(axes),
+    )
 
 
 @pytest.mark.parametrize(
@@ -554,6 +696,36 @@ def test_neutralized_tax_can_be_deleted_but_not_overwritten() -> None:
         np.testing.assert_array_equal(baseline.calculate("income_tax", JAN), [expected])
 
 
+def test_explicit_neutralized_tax_wins_over_supplied_current_law(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = Simulation(situation={"salary": [100]})
+    monkeypatch.setattr(
+        source.get_holder("income_tax").variable, "current_law_read", True
+    )
+    values = export_current_law_values(source, YEAR)
+    with pytest.warns(Warning, match="neutralized"):
+        simulation = _reformed(
+            {"salary": [100], "income_tax": [7]}, neutralize_income_tax
+        )
+    simulation.supply_current_law_values(values)
+    np.testing.assert_array_equal(
+        simulation.persons.current_law("income_tax", JAN), [7]
+    )
+    assert simulation.supplied_current_law_value("income_tax", JAN) is None
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(baseline.calculate("income_tax", JAN), [7])
+
+
+def test_memory_usage_includes_detached_tax_once() -> None:
+    with pytest.warns(Warning, match="neutralized"):
+        simulation = _reformed({"income_tax": [7]}, neutralize_income_tax)
+    usage = simulation.get_memory_usage(["income_tax"])
+    assert usage["total_nb_bytes"] == 4
+    assert usage["by_variable"]["income_tax"]["total_nb_bytes"] == 4
+    assert simulation.get_memory_usage(["salary"])["total_nb_bytes"] == 0
+
+
 @pytest.mark.parametrize(
     ("helper", "february"),
     [
@@ -658,6 +830,20 @@ class HalfSalary(Reform):
         self.update_variable(type("income_tax", (Variable,), {"formula": formula}))
 
 
+@pytest.mark.parametrize(("when", "values"), [(FEB, [10, 20]), (YEAR, [14000, 26000])])
+def test_second_reform_preserves_inputs_before_the_next_edit(
+    when: Period, values: list[int]
+) -> None:
+    simulation = _reformed({"salary": [3000, 4000]}, HalfSalary)
+    simulation.apply_reform((change_salary_default,))
+    simulation.set_input("salary", when, values)
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(_salary(baseline), [3000, 4000])
+    np.testing.assert_array_equal(
+        baseline.calculate("salary", FEB), values if when == FEB else [1000, 2000]
+    )
+
+
 @pytest.mark.parametrize(
     "reform", [HalfSalary, {"taxes.income_tax_rate": {"2022-01-01": 0.5}}]
 )
@@ -724,6 +910,27 @@ def test_invalid_reform_indices_are_not_unknown_names(index: int) -> None:
     with pytest.raises(ValueError, match=r"housing_occupancy_status.*2022-01.*index"):
         simulation.current_law_simulation()
     assert "baseline" not in simulation.branches
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_correcting_invalid_status_allows_a_fresh_baseline(*, delete: bool) -> None:
+    simulation = _reformed({STATUS: [3]}, ExtendStatus)
+    if delete:
+        with pytest.raises(ValueError, match="invalid index 3"):
+            simulation.current_law_simulation()
+        simulation.delete_arrays(STATUS)
+    simulation.set_input(STATUS, JAN, ["owner"])
+    baseline = simulation.current_law_simulation()
+    np.testing.assert_array_equal(
+        baseline.calculate(STATUS, JAN, decode_enums=True), ["owner"]
+    )
+
+
+def test_late_string_salary_cannot_publish_nan_under_current_law() -> None:
+    reform = _change_input("salary", value_type=str, max_length=16, default_value="0")
+    simulation = _reformed({"age": [22]}, reform)
+    simulation.set_input("salary", JAN, ["nan"])
+    _assert_salary_refused(simulation, "NaN")
 
 
 def _monthly_salary(holder: Holder, year: Period, amount: np.ndarray) -> None:
@@ -825,4 +1032,17 @@ def test_failed_handler_keeps_reform_writes_but_refuses_current_law() -> None:
     with pytest.raises(RuntimeError, match="after January"):
         simulation.set_input("salary", YEAR, np.array([12000, 24000], dtype=np.float32))
     np.testing.assert_array_equal(_salary(simulation), [1000, 2000])
+    _assert_salary_refused(simulation, "failed")
+
+
+def test_failed_handler_after_deletion_refuses_current_law() -> None:
+    def delete_then_fail(holder: Holder, year: Period, amount: np.ndarray) -> None:
+        holder.delete_arrays(year.first_month)
+        message = "after deletion"
+        raise RuntimeError(message)
+
+    simulation = _partial_january_salary()
+    simulation.get_holder("salary").variable.set_input = delete_then_fail
+    with pytest.raises(RuntimeError, match="after deletion"):
+        simulation.set_input("salary", YEAR, [12000, 24000])
     _assert_salary_refused(simulation, "failed")

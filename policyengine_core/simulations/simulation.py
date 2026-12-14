@@ -54,7 +54,11 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.helpers import PERIOD_HANDLERS, _store_input
+from policyengine_core.holders.helpers import (
+    PERIOD_HANDLERS,
+    _store_input,
+    get_stored_input,
+)
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
@@ -806,36 +810,47 @@ def _taint_waiting_frames(simulation: "Simulation") -> None:
         simulation = getattr(simulation, "parent_branch", None)
 
 
+def _enum_type(v: Variable) -> type[Enum] | None:
+    # A reform can replace possible_values and inherit the old default.
+    return getattr(v, "possible_values", None) if v.value_type is Enum else None
+
+
 def _input_definition(v: Variable) -> tuple:
     default = v.default_value
-    if isinstance(default, Enum):
-        default = default.name, tuple(type(default).__members__)
+    enum = _enum_type(v)
+    if enum is not None and isinstance(default, Enum):
+        default = default.name, tuple((item.index, item.name) for item in enum)
     storage = v.entity.key, v.definition_period
-    return storage, v.dtype, v.value_type, default, v.is_neutralized
+    return storage, v.dtype, v.value_type, default, v.is_neutralized, v.end
 
 
-def _law_array(base: Variable, source: object, data: ArrayLike, n: int) -> np.ndarray:
-    row = np.atleast_1d(np.asarray(data, dtype=object))
+def _law_array(base: Variable, source: Variable, data: ArrayLike, n: int) -> np.ndarray:
+    # Boxing a datetime64[ns] array turns its dates into integer nanoseconds.
+    row = np.atleast_1d(
+        np.asarray(data, dtype=None if isinstance(data, np.ndarray) else object)
+    )
     if row.shape != (n,):
         message = f"invalid input shape {row.shape}"
         raise ValueError(message)
     array = base.default_array(n)
     default = base.default_value
-    enum = source if isinstance(source, Enum) else default
+    law_enum = _enum_type(base)
+    enum = getattr(data, "possible_values", None) or _enum_type(source) or law_enum
+    # Iterating skips aliases, which share an index with a canonical member.
+    names = {member.index: member.name for member in enum} if enum else {}
     for i, cell in enumerate(row):
         if cell is None:
             continue
         value = cell.decode() if isinstance(cell, bytes) else cell
         if isinstance(value, Enum):
             value = value.name
-        if isinstance(enum, Enum) and not isinstance(value, str):
-            names = tuple(type(enum).__members__)
-            if not isinstance(value, (int, np.integer)) or not 0 <= value < len(names):
+        if names and not isinstance(value, str):
+            if not isinstance(value, (int, np.integer)) or value not in names:
                 message = f"invalid index {value}"
                 raise ValueError(message)
-            value = names[value]
-        if isinstance(default, Enum):
-            value = type(default).__members__.get(value, default).index
+            value = names[int(value)]
+        if law_enum is not None and isinstance(default, Enum):
+            value = law_enum.__members__.get(value, default).index
         array[i] = base.check_set_value(value)
     return array
 
@@ -844,6 +859,7 @@ class _HouseholdInputs:
     """Keep only affected inputs, in physical periods under current law."""
 
     error: str | None = None
+    changes: int = 0
     last: str | None = None
     top: str | None = None
     generated: tuple[Holder, Period] | None = None
@@ -852,12 +868,14 @@ class _HouseholdInputs:
         self.variables = variables
         self.holders: dict[str, Holder] = {}
         self.definitions: dict[str, tuple] = {}
+        self.invalid: dict[tuple[str, Period], str] = {}
         self.raw: dict[tuple[str, str], np.ndarray] | None = {}
 
     def clone(self) -> "_HouseholdInputs":
         other = _HouseholdInputs(self.variables)
         other.raw = None
         other.error = self.error
+        other.invalid = self.invalid.copy()
         other.definitions = self.definitions.copy()
         other.holders = {
             k: h.clone(h.population, share_arrays=True) for k, h in self.holders.items()
@@ -869,7 +887,12 @@ class _HouseholdInputs:
         if base is None or base.is_neutralized:
             return False
         law, reform = _input_definition(base), _input_definition(v)
-        return law[0] == reform[0] and law != reform
+        different_rule = (
+            base.set_input in PERIOD_HANDLERS
+            and v.set_input in PERIOD_HANDLERS
+            and base.set_input is not v.set_input
+        )
+        return law[0] == reform[0] and (law != reform or different_rule)
 
     def capture(
         self, v: Variable, when: str, size: int, slot: int | slice, value: object
@@ -883,7 +906,74 @@ class _HouseholdInputs:
         elif len(row) != size:
             row = np.tile(row, size // len(row))
         row[slot] = value
+        if isinstance(slot, slice) and v.value_type is Enum:
+            # Both axis builders generate floating-point coordinates.
+            row[slot] = [int(x) if float(x).is_integer() else x for x in row[slot]]
         self.raw[key] = row
+
+    def holder(self, v: Variable, count: int, when: Period) -> Holder:
+        if v.name not in self.holders:
+            base = self.variables[v.name]
+            population = Population(base.entity)
+            population.count = count
+            self.holders[v.name] = Holder(base, population)
+            self.definitions[v.name] = when, _input_definition(v)
+        return self.holders[v.name]
+
+    def seed(self, previous: Holder, v: Variable) -> None:
+        """Keep surviving inputs before a later reform changes their definition."""
+        if self.error or v.name in self.holders or not self.affected(v):
+            return
+        compatible = _input_definition(previous.variable) == _input_definition(
+            self.variables[v.name]
+        )
+        for when in previous.get_known_periods("default"):
+            value = get_stored_input(previous, when, "default")
+            if value is None:
+                continue
+            if not compatible:
+                self.error = f"Input definition changed for {v.name} ({when})"
+                return
+            target = self.holder(v, previous.population.count, when)
+            _store_input(target, when, np.asanyarray(value).copy(), "default")
+
+    def delete(self, name: str, when: Period | None) -> None:
+        holder = self.holders[name]
+        before = holder.get_known_periods()
+        scope = None
+        if when is None:
+            holder.delete_arrays()
+        else:
+            holder.delete_arrays(when)
+            if holder.variable.definition_period != ETERNITY:
+                scope = periods.period(when)
+        removed = next((p for p in before if scope is None or scope.contains(p)), None)
+        for key in list(self.invalid):
+            if key[0] == name and (scope is None or scope.contains(key[1])):
+                removed = key[1]
+                del self.invalid[key]
+        if removed is not None:
+            self.changes += 1
+            self.last = f"{name} ({removed})"
+
+    def convert(
+        self, holder: Holder, v: Variable, when: Period, values: ArrayLike
+    ) -> np.ndarray | None:
+        """Keep a conversion error only until its input is replaced or deleted."""
+        base = holder.variable
+        if base.end is not None and when.start.date > base.end:
+            return None
+        key = v.name, holder._storage_period(when)
+        try:
+            array = _law_array(base, v, values, holder.population.count)
+            holder._raise_if_input_contains_nan(array)
+        except (TypeError, ValueError, OverflowError) as error:
+            self.invalid[key] = (
+                f"Unsupported current-law input for {self.last}: {error}"
+            )
+            return None
+        self.invalid.pop(key, None)
+        return array
 
     def store(self, h: Holder, when: Period, values: ArrayLike, put: Callable) -> None:
         v = h.variable
@@ -896,6 +986,7 @@ class _HouseholdInputs:
         if self.error or not self.affected(v):
             return
         base = self.variables[name]
+        self.changes += 1
         self.last = f"{name} ({when})"
         count = h.population.count
         prefix = f"Unsupported current-law input for {self.last}"
@@ -908,22 +999,47 @@ class _HouseholdInputs:
             row = self.raw.get((name, str(when)))
             if row is not None:
                 values = row if len(row) == count else np.tile(row, count // len(row))
-        if name not in self.holders:
-            population = Population(base.entity)
-            population.count = count
-            self.holders[name] = Holder(base, population)
-            self.definitions[name] = when, _input_definition(v)
-        if base.end is not None and when.start.date > base.end:
+        holder = self.holder(v, count, when)
+        array = self.convert(holder, v, when, values)
+        if array is None:
             return
+        # An ordinary setter follows each system's rule. A caller invoking
+        # a helper directly chose that operation for both systems.
+        if (
+            put in PERIOD_HANDLERS
+            and put is v.set_input
+            and base.set_input in PERIOD_HANDLERS
+            and getattr(h.simulation, "_user_input_contexts", None)
+        ):
+            put = base.set_input
         try:
-            array = _law_array(base, v.default_value, values, count)
-            put(self.holders[name], when, array)
+            put(holder, when, array)
         except (TypeError, ValueError, OverflowError) as error:
             self.error = f"{prefix}: {error}"
+
+    def add_memory_usage(
+        self, counter: _ByteCounter, by_variable: dict[str, dict]
+    ) -> None:
+        for name, holder in self.holders.items():
+            extra = holder._memory_usage(counter)
+            if name not in by_variable:
+                by_variable[name] = extra
+                continue
+            usage = by_variable[name]
+            if not usage["nb_arrays"]:
+                usage["cell_size"] = extra["cell_size"]
+            for field in ("nb_arrays", "total_nb_bytes", "shared_nb_bytes"):
+                usage[field] += extra[field]
+            if "nb_requests" in usage and usage["nb_arrays"]:
+                usage["nb_requests_by_array"] = (
+                    usage["nb_requests"] / usage["nb_arrays"]
+                )
 
     def install(self, simulation: "Simulation", variables: dict[str, Variable]) -> None:
         if self.error:
             raise ValueError(self.error)
+        if self.invalid:
+            raise ValueError(next(iter(self.invalid.values())))
         for name, source in self.holders.items():
             when, definition = self.definitions[name]
             v = variables.get(name)
@@ -1752,6 +1868,10 @@ class Simulation:
             period = periods.period(ETERNITY)
         else:
             period = periods.period(period)
+        if inputs := self._current_law_inputs:
+            detached = inputs.holders.get(variable.name)
+            if detached is not None and period in detached.get_known_periods():
+                return True
         holder = self.get_holder(variable.name)
         return period in holder.get_input_periods(self.branch_name)
 
@@ -2047,10 +2167,11 @@ class Simulation:
         # no holder and therefore nothing to wipe.
         for population in self.populations.values():
             for holder in population._holders.values():
-                holder._memory_storage._arrays = {}
-                holder._memory_storage._unmark_dropped_keys()
-                holder._memory_storage._stop_sharing_dropped_keys()
-                holder._memory_storage._forget_dropped_numbers()
+                memory = holder._memory_storage
+                memory._arrays = {}
+                memory._unmark_dropped_keys()
+                memory._stop_sharing_dropped_keys()
+                memory._forget_dropped_numbers()
                 if holder._disk_storage is not None:
                     holder._disk_storage._files = {}
                     holder._disk_storage._derived = set()
@@ -2098,6 +2219,7 @@ class Simulation:
         # Values supplied for the population being replaced do not describe
         # the new one.
         self._drop_supplied_current_law("the simulation's population was rebuilt")
+        self._current_law_inputs = None
         self.populations = populations
         self.link_to_entities_instances()
         self.create_shortcuts()
@@ -2405,7 +2527,8 @@ class Simulation:
         dropped = set()
         for population in self.populations.values():
             population.entity = entities[population.entity.key]
-            for name, holder in list(population._holders.items()):
+            holders = population._holders
+            for name, holder in list(holders.items()):
                 variable = variables.get(name)
                 if (
                     variable is None
@@ -2413,10 +2536,10 @@ class Simulation:
                     or (variable.definition_period == ETERNITY)
                     != holder._memory_storage.is_eternal
                 ):
-                    del population._holders[name]
+                    del holders[name]
                     dropped.add(name)
                 else:
-                    holder.variable = variable
+                    holder._follow_definition(variable)
 
         def kept(name):
             # A reform may supply a new entity's input before we drop the old holder.
@@ -3765,7 +3888,8 @@ class Simulation:
         Each block of memory is counted once, in the ``total_nb_bytes`` of the
         first holder whose values refer to it, in this order: this
         simulation's holders (population by population, each in the order its
-        holders were made), then its fast cache, then each branch in
+        holders were made), then its household inputs kept for current law,
+        then its fast cache, then each branch in
         ``branches``, the same way, branches of a branch after it. Each later
         holder reports the block in ``shared_nb_bytes``. So an array a branch
         shares with this simulation is counted here, and a branch's
@@ -3805,6 +3929,8 @@ class Simulation:
         by_variable = {}
         for population in self.populations.values():
             by_variable.update(population._memory_usage(counter))
+        if inputs := self._current_law_inputs:
+            inputs.add_memory_usage(counter, by_variable)
         # Fast-cache arrays of a variable with no holder here (left from
         # before the populations were replaced through
         # ``build_from_populations``, for example) are counted in the total
@@ -4016,6 +4142,11 @@ class Simulation:
             variable_name, check_existence=True
         )
         if (variable.end is not None) and (period.start.date > variable.end):
+            inputs = self._current_law_inputs
+            if inputs and inputs.raw is not None:
+                inputs.store(
+                    self.get_holder(variable_name), period, value, Holder.set_input
+                )
             return
         self.get_holder(variable_name).set_input(period, value, self.branch_name)
         _fast_cache = getattr(self, "_fast_cache", None)

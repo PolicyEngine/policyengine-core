@@ -81,6 +81,8 @@ class Holder:
             variable.definition_period == periods.ETERNITY
         ) != self._memory_storage.is_eternal:
             return
+        if inputs := getattr(self.simulation, "_current_law_inputs", None):
+            inputs.seed(self, variable)
         self.variable = variable
 
     def clone(self, population: "Population", share_arrays: bool = False) -> "Holder":
@@ -168,7 +170,7 @@ class Holder:
         inputs = getattr(self.simulation, "_current_law_inputs", None)
         name = self.variable.name
         if inputs and branch_name == "default" and name in inputs.holders:
-            inputs.holders[name].delete_arrays(period)
+            inputs.delete(name, period)
 
     def _delete_arrays(
         self, period: Period = None, branch_name: str = "default"
@@ -617,7 +619,7 @@ class Holder:
         usage.update(self._memory_storage._memory_usage(counter))
         usage["fast_cache_nb_bytes"] = 0
 
-        if self.simulation.trace:
+        if self.simulation is not None and self.simulation.trace:
             nb_requests = self.simulation.tracer.get_nb_requests(self.variable.name)
             usage.update(
                 dict(
@@ -748,12 +750,12 @@ class Holder:
                 and period.unit != self.variable.definition_period
             ):
                 started = getattr(simulation, "_calculations_started", 0)
-                before = getattr(inputs, "last", None)
+                before = getattr(inputs, "changes", 0)
                 try:
                     return self.variable.set_input(self, period, array)
                 except Exception:
-                    if inputs and inputs.last and inputs.last is not before:
-                        inputs.error = f"Handler failed after writing {inputs.last}"
+                    if inputs and inputs.changes != before:
+                        inputs.error = f"Handler failed after changing {inputs.last}"
                     raise
                 finally:
                     if (

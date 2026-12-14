@@ -67,8 +67,23 @@ makes it read-only (see above). A read-only simulation registers the copy it
 builds in `branches`, unlike its other branches. Branches read their parent's
 copy; `clone()` and `subsample()` keep a copy only if one was built.
 
-For household reforms, current law keeps supplied inputs even when the reform neutralizes them. It fills omissions and unknown enum names with its own defaults and honors edits and deletions until the first read.
-Custom handlers run once on the reform. For affected inputs, Core raises `ValueError` when building the copy if a custom handler expands inputs during construction or fails after writing, or if a value or changed definition is incompatible.
+For a household situation, Core preserves inputs for variables that keep the
+same entity and definition period under both systems. Even if the reform
+neutralizes a variable, current law keeps the household's explicit input.
+Current law uses its own defaults for omissions and reform-only enum members.
+Each system applies its own end dates to the situation and its own built-in
+rule for dividing or dispatching annual amounts. Edits and deletions count
+until the first read. Replacing the population discards these household inputs.
+
+Core does not move inputs between entities or convert definition periods.
+It drops holders that change entity or switch to or from eternal storage.
+Other period changes can leave inputs under their original period keys.
+
+Custom handlers run once on the reform. For affected inputs, Core raises
+`ValueError` when building the copy if a custom handler expands inputs during
+construction or fails after changing them, or if a changed definition makes
+earlier inputs incompatible. If a value fails conversion, the error names
+the variable and period. Correct or delete that input before retrying.
 
 `simulation.baseline` is deprecated. It returns the copy (built if needed, and
 left writable) or `None`, and each read is reported to the tracer. Assigning a

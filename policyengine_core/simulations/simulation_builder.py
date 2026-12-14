@@ -16,6 +16,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import Holder
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -752,6 +753,8 @@ class SimulationBuilder:
                 # fixing that requires improving Simulation's handling of entities
                 if (variable.end is None) or (period_value.start.date <= variable.end):
                     holder.set_input(period_value, array)
+                elif self.law_inputs and period_value is not None:
+                    self.law_inputs.store(holder, period_value, array, Holder.set_input)
 
     def raise_period_mismatch(self, entity, json, e):
         # This error happens when we try to set a variable value for a period that doesn't match its definition period

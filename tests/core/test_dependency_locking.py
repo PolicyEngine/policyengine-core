@@ -30,6 +30,7 @@ if [[ "$1" == diff ]]; then echo "$CHANGED_FILES"; fi
 """
 UV_STAND_IN = """#!/usr/bin/env bash
 echo "uv $*" >> "$COMMAND_LOG"
+exit "${UV_EXIT_STATUS:-0}"
 """
 PYTHON_STAND_IN = f"""#!/usr/bin/env bash
 exec "{sys.executable}" "$@"
@@ -68,7 +69,9 @@ class Checkout:
             command.chmod(0o755)
 
     def add_fragment(self, name):
-        (self.root / "changelog.d" / name).write_text("A change.\n")
+        fragment = self.root / "changelog.d" / name
+        fragment.parent.mkdir(exist_ok=True)
+        fragment.write_text("A change.\n")
 
     def run(self, script_name, **environment):
         script = GITHUB_DIRECTORY / script_name
@@ -172,6 +175,25 @@ def test_a_pull_request_with_a_fragment_passes(checkout):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_a_fragment_in_a_subdirectory_counts_for_neither_script(checkout):
+    # bump_version.py and towncrier read only the files directly in
+    # changelog.d/, so a nested fragment can't be released.
+    checkout.add_fragment("a-folder/a-change.fixed.md")
+
+    check = checkout.run(
+        "check-changelog.sh",
+        PR_AUTHOR="a-contributor",
+        BASE_REF="master",
+        CHANGED_FILES="changelog.d/a-folder/a-change.fixed.md",
+    )
+    release = checkout.run("update-version.sh")
+
+    assert check.returncode == 1
+    assert MISSING_FRAGMENT in check.stdout
+    assert release.returncode == 0, release.stdout + release.stderr
+    assert checkout.github_output.read_text() == "released=false\n"
+
+
 def test_the_changelog_job_passes_the_author_and_base_branch():
     checkout_step, check_step = load_jobs(PULL_REQUEST_WORKFLOW)["check-changelog"][
         "steps"
@@ -212,6 +234,16 @@ def test_a_merge_with_a_fragment_bumps_the_version_and_relocks(checkout):
         "uv run --locked --extra dev towncrier build --yes --version 1.2.4",
     ]
     assert checkout.github_output.read_text() == "released=true\n"
+
+
+def test_a_failed_relock_releases_nothing(checkout):
+    checkout.add_fragment("a-change.fixed.md")
+
+    result = checkout.run("update-version.sh", UV_EXIT_STATUS="2")
+
+    assert result.returncode == 2
+    assert checkout.recorded_commands() == ["uv lock"]
+    assert not checkout.github_output.exists()
 
 
 def test_versioning_commits_only_a_release():

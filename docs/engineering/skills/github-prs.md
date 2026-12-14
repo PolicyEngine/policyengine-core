@@ -47,6 +47,11 @@ changelog.d/fix-enum-utf8-bytes.fixed.md
 changelog.d/add-agent-pr-guidance.changed.md
 ```
 
+CI and the release count only files directly in `changelog.d/` whose names end in
+one of these types and `.md`. A file with another type, with no type or in a
+subdirectory never reaches `CHANGELOG.md`, so a PR that adds only such a file
+fails the "Check changelog fragment" job.
+
 Write one concise Markdown sentence in the fragment. Use `fixed` for bug fixes,
 `added` for new user-facing capabilities, `changed` for behavior, documentation,
 tooling, or refactors, `removed` for removals, and `breaking` only for changes

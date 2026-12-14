@@ -1,3 +1,10 @@
+## [3.49.6] - 2026-12-14
+
+### Fixed
+
+- The `data` and `dependency-map` commands now select a country package with the exports they need, and the template dataset reports its storage status correctly and supports generation.
+
+
 ## [3.49.5] - 2026-12-14
 
 ### Fixed

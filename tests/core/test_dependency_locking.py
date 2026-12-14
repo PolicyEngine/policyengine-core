@@ -181,16 +181,23 @@ def test_a_pull_request_with_a_fragment_passes(checkout):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_a_fragment_in_a_subdirectory_counts_for_neither_script(checkout):
-    # bump_version.py and towncrier read only the files directly in
-    # changelog.d/, so a nested fragment can't be released.
-    checkout.add_fragment("a-folder/a-change.fixed.md")
+@pytest.mark.parametrize(
+    "fragment",
+    ["a-folder/a-change.fixed.md", "a-change.feature.md", "a-change.md"],
+    ids=["in-a-subdirectory", "mistyped-type", "no-type"],
+)
+def test_a_fragment_the_release_cannot_read_counts_for_neither_script(
+    checkout, fragment
+):
+    # towncrier puts none of these in the changelog and leaves the file behind,
+    # where it would also count for every later merge.
+    checkout.add_fragment(fragment)
 
     check = checkout.run(
         "check-changelog.sh",
         PR_AUTHOR="a-contributor",
         BASE_REF="master",
-        CHANGED_FILES="changelog.d/a-folder/a-change.fixed.md",
+        CHANGED_FILES=f"changelog.d/{fragment}",
     )
     release = checkout.run("update-version.sh")
 

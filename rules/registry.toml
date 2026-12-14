@@ -1721,7 +1721,7 @@ nodes = [
   "tests/core/test_dependency_locking.py::test_a_dependabot_lock_update_needs_no_fragment",
   "tests/core/test_dependency_locking.py::test_other_pull_requests_need_a_fragment",
   "tests/core/test_dependency_locking.py::test_a_pull_request_with_a_fragment_passes",
-  "tests/core/test_dependency_locking.py::test_a_fragment_in_a_subdirectory_counts_for_neither_script",
+  "tests/core/test_dependency_locking.py::test_a_fragment_the_release_cannot_read_counts_for_neither_script",
   "tests/core/test_dependency_locking.py::test_the_changelog_job_passes_the_author_and_base_branch",
   "tests/core/test_dependency_locking.py::test_a_merge_without_a_fragment_releases_nothing",
   "tests/core/test_dependency_locking.py::test_a_merge_with_a_fragment_bumps_the_version_and_relocks",

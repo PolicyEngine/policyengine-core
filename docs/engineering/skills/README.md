@@ -14,6 +14,8 @@ Current skills:
 
 - `documentation_review.md`: model-neutral review checklist for public API,
   architecture, documentation, and generated artifact changes.
+- `file-length.md`: the line limits for Python files, the list of files still
+  over them, and how to split a module.
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head
   verification, title conventions, and the policyengine-us compatibility
   comment to wait for.

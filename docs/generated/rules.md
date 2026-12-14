@@ -9,7 +9,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | mechanical | 17 | 48 | 1 | 0 | 66 |
-| metric | 1 | 0 | 0 | 0 | 1 |
+| metric | 0 | 1 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
 **Blocking:** 66 of 67 rules.
@@ -77,6 +77,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
 - `core.quality.pyright`: 8499 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.python-file-length`: 8 remaining in `rules/baselines/file-length.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1104 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
@@ -137,7 +138,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.every-package-type-checked` | Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it. | mechanical | enforced | yes | quality guard `pyright-coverage` | `pr.yaml:rules` | yes |
 | `core.quality.inline-suppressions-only-shrink` | The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment. | mechanical | ratcheted | yes | quality guard `noqa-comments` | `pr.yaml:rules` | yes |
 | `core.quality.pyright` | policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs. | mechanical | ratcheted | yes | pyright in `.` | `pr.yaml:pyright` | — |
-| `core.quality.python-file-length` | No tracked Python file has more than 800 lines, or more than 1,500 if it is test code: a file under tests/ or under the rules tool's tests and fixtures, scripts/rules/tests/. | metric | enforced | yes | quality guard `file-length` | `pr.yaml:rules` | yes |
+| `core.quality.python-file-length` | No tracked Python file has more than 800 lines, or more than 1,500 if it is test code: a file under tests/ or under the rules tool's tests and fixtures, scripts/rules/tests/; apart from the files rules/baselines/file-length.txt lists. That list may only shrink, and a listed file that is back within its limit is removed from it. | metric | ratcheted | yes | quality guard `file-length` | `pr.yaml:rules` | yes |
 | `core.quality.ruff-baseline-eradicate` | Ruff's eradicate rules (ERA) are ignored by ruff check only while rules/baselines/ruff/ERA.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
 | `core.quality.ruff-baseline-flake8-annotations` | Ruff's flake8-annotations rules (ANN) are ignored by ruff check only while rules/baselines/ruff/ANN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
 | `core.quality.ruff-baseline-flake8-bandit` | Ruff's flake8-bandit rules (S) are ignored by ruff check only while rules/baselines/ruff/S.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
@@ -207,7 +208,7 @@ flowchart LR
   r_core_quality_pyright("core.quality.pyright (ratcheted)")
   e_pyright_in__["pyright in ."]
   j_CI_pr_yaml_pyright["CI pr.yaml:pyright"]
-  r_core_quality_python_file_length("core.quality.python-file-length (enforced)")
+  r_core_quality_python_file_length("core.quality.python-file-length (ratcheted)")
   e_quality_guard_file_length["quality guard file-length"]
   r_core_quality_ruff_baseline_eradicate("core.quality.ruff-baseline-eradicate (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]

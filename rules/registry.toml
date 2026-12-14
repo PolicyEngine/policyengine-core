@@ -1600,11 +1600,11 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.quality.python-file-length"
 category = "quality"
-statement = "No tracked Python file has more than 800 lines, or more than 1,500 if it is test code: a file under tests/ or under the rules tool's tests and fixtures, scripts/rules/tests/."
+statement = "No tracked Python file has more than 800 lines, or more than 1,500 if it is test code: a file under tests/ or under the rules tool's tests and fixtures, scripts/rules/tests/; apart from the files rules/baselines/file-length.txt lists. That list may only shrink, and a listed file that is back within its limit is removed from it."
 rationale = "docs/engineering/skills/file-length.md#the-rule"
-scope = ["**/*.py"]
+scope = ["**/*.py", "rules/baselines/file-length.txt"]
 tier = "metric"
-status = "enforced"
+status = "ratcheted"
 autofix = false
 [rule.enforcer]
 kind = "quality-guard"
@@ -1613,6 +1613,12 @@ name = "file-length"
 workflow = ".github/workflows/pr.yaml"
 job = "rules"
 invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/file-length.txt"
+count = 8
+[rule.downgrade]
+reason = "The rule starts ratcheted with the Python files that were over their limit when the check was added, rather than enforced with none; the issue tracks splitting them."
+issue = 793
 [rule.proof]
 # Files at their limit (below) pass, and files one line over it (above) fail.
 below_fixture = "scripts/rules/tests/fixtures/file_length/good_files.toml"

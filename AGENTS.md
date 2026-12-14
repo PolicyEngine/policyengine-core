@@ -23,6 +23,9 @@ configuration, or a CI job that enforces one, read
 When the Pyright check fails, or before changing the Pyright settings, its
 baseline or its pinned version, read `docs/engineering/skills/type-checking.md`.
 
+When the `file-length` check fails, or before splitting a long Python file or
+changing its list of long files, read `docs/engineering/skills/file-length.md`.
+
 ## GitHub PRs
 
 Read `docs/engineering/skills/github-prs.md` before opening, replacing, or

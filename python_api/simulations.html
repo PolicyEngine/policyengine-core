@@ -2787,8 +2787,12 @@ the builder’s default period. A year and one of its months have distinct keys.
 </dl>
 <dl class="field-list simple">
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>TypeError</strong> – if <code class="docutils literal notranslate"><span class="pre">count</span></code> is not an integer, as <code class="docutils literal notranslate"><span class="pre">range(count)</span></code>
-    would.</p>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>TypeError</strong> – if <code class="docutils literal notranslate"><span class="pre">count</span></code> is not an integer, as <code class="docutils literal notranslate"><span class="pre">range(count)</span></code>
+    would.</p></li>
+<li><p><strong>ValueError</strong> – if <code class="docutils literal notranslate"><span class="pre">count</span></code> would resize a population in a simulation
+    that already holds inputs or results.</p></li>
+</ul>
 </dd>
 </dl>
 </dd></dl>
@@ -2798,6 +2802,8 @@ the builder’s default period. A year and one of its months have distinct keys.
 <span class="sig-name descname"><span class="pre">build_from_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_benefit_system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem"><span class="pre">TaxBenefitSystem</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">input_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">simulation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.build_from_dict" title="Permalink to this definition">#</a></dt>
 <dd><p>Build a simulation from <code class="docutils literal notranslate"><span class="pre">input_dict</span></code>. Optionally overwrites an existing simulation.</p>
 <p>This method uses <a class="reference internal" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.build_from_entities" title="policyengine_core.simulations.simulation_builder.SimulationBuilder.build_from_entities"><code class="xref any py py-meth docutils literal notranslate"><span class="pre">build_from_entities</span></code></a> if entities are fully specified, or <a class="reference internal" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.build_from_variables" title="policyengine_core.simulations.simulation_builder.SimulationBuilder.build_from_variables"><code class="xref any py py-meth docutils literal notranslate"><span class="pre">build_from_variables</span></code></a> if not.</p>
+<p>Once a simulation holds inputs or results, updates must keep the same
+number of people and groups of each kind.</p>
 </dd></dl>
 
 <dl class="py method">

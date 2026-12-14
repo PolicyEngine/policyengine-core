@@ -1,3 +1,5 @@
+"""Root entities: populations of their own, with no members."""
+
 from policyengine_core.entities.entity import Entity
 
 
@@ -13,7 +15,8 @@ class RootEntity(Entity):
     Build one with ``build_entity(..., is_root=True)``.
     """
 
-    def __init__(self, key: str, plural: str, label: str, doc: str):
+    def __init__(self, key: str, plural: str, label: str, doc: str) -> None:
+        """Build the root entity ``key``, with no roles."""
         super().__init__(key, plural, label, doc)
         self.is_person = False
         self.is_root = True

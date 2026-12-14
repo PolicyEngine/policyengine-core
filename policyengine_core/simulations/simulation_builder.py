@@ -146,6 +146,27 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
 from datetime import datetime
 
 
+def _refuse_axes_on_roots(
+    tax_benefit_system: "TaxBenefitSystem", root_entities: list, axes: list
+) -> None:
+    # Axes replicate the people and their groups. A root population (see
+    # ``RootPopulation``) is not replicated, so it cannot be varied along an
+    # axis either.
+    root_keys = {entity.key for entity in root_entities}
+    if not root_keys:
+        return
+    for parallel_axes in axes:
+        for axis in parallel_axes:
+            variable = tax_benefit_system.get_variable(axis.get("name"))
+            if variable is not None and variable.entity.key in root_keys:
+                raise SituationParsingError(
+                    ["axes"],
+                    f"Cannot vary {axis.get('name')} along an axis: axes "
+                    "replicate people and their groups, and "
+                    f"{variable.entity.plural} have no members.",
+                )
+
+
 class SimulationBuilder:
     def __init__(self):
         self.default_period: Period = (
@@ -302,28 +323,14 @@ class SimulationBuilder:
 
         root_entities = list(getattr(tax_benefit_system, "root_entities", ()))
         if axes:
-            # Axes replicate the people and their groups. A root population
-            # (see ``RootPopulation``) is not replicated, so it cannot be
-            # varied along an axis either.
-            root_keys = {entity.key for entity in root_entities}
-            for parallel_axes in axes:
-                for axis in parallel_axes:
-                    variable = tax_benefit_system.get_variable(axis.get("name"))
-                    if variable is not None and variable.entity.key in root_keys:
-                        raise SituationParsingError(
-                            ["axes"],
-                            f"Cannot vary {axis.get('name')} along an axis: "
-                            f"axes replicate people and their groups, and "
-                            f"{variable.entity.plural} have no members.",
-                        )
+            _refuse_axes_on_roots(tax_benefit_system, root_entities, axes)
             self.axes = axes
             self.expand_axes()
 
         # Each root population's records are its own block (``firms:``, say),
         # declared after the axes so that they do not replicate it. Without a
         # block it has none.
-        for entity_class in root_entities:
-            self.add_root_entity(entity_class, input_dict.get(entity_class.plural))
+        self._add_roots(root_entities, input_dict)
 
         try:
             self.finalize_variables_init(simulation.persons)
@@ -337,6 +344,19 @@ class SimulationBuilder:
             except PeriodMismatchError as e:
                 self.raise_period_mismatch(population.entity, instances_json, e)
 
+        self._finalize_roots(simulation, root_entities, input_dict)
+
+        return simulation
+
+    def _add_roots(self, root_entities: list, input_dict: dict) -> None:
+        for entity_class in root_entities:
+            self.add_root_entity(entity_class, input_dict.get(entity_class.plural))
+
+    def _finalize_roots(
+        self, simulation: Simulation, root_entities: list, input_dict: dict
+    ) -> None:
+        # Set each root population's records and inputs, as
+        # ``build_from_entities`` does for the people and their groups.
         for entity_class in root_entities:
             population = simulation.populations.get(entity_class.key)
             if population is None:
@@ -347,8 +367,6 @@ class SimulationBuilder:
                 self.raise_period_mismatch(
                     population.entity, input_dict.get(entity_class.plural) or {}, e
                 )
-
-        return simulation
 
     def build_from_variables(
         self,
@@ -367,20 +385,6 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_variables")
-        # The default simulation gives each root population no records (see
-        # ``build_default_simulation``), so it has nowhere to put a root
-        # entity's values.
-        root_keys = set(getattr(tax_benefit_system, "root_entity_keys", None) or ())
-        for variable_name in input_dict:
-            variable = tax_benefit_system.get_variable(variable_name)
-            if variable is not None and variable.entity.key in root_keys:
-                raise SituationParsingError(
-                    [variable_name],
-                    f"{variable_name} is defined for {variable.entity.plural}, "
-                    "a root entity, which a situation of variables alone "
-                    f"gives no records. Give the {variable.entity.plural} in "
-                    "their own block of a situation with entities.",
-                )
         count = _get_person_count(input_dict)
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
@@ -408,6 +412,9 @@ class SimulationBuilder:
             - There are ``count`` persons
             - There are ``count`` instances of each group entity, containing one person
             - Every person has, in each entity, the first role
+            - There are ``count`` instances of each root entity (see
+              ``RootEntity``), with no members. (A situation with entities
+              gives a root only the instances of its own block, if any.)
 
         Raises:
             TypeError: if ``count`` is not an integer, as ``range(count)``
@@ -426,13 +433,12 @@ class SimulationBuilder:
                 populations=tax_benefit_system.instantiate_entities(),
             )
         for population in simulation.populations.values():
-            if getattr(population.entity, "is_root", False):
-                # A root population (see ``RootPopulation``) has no members
-                # and no records by default.
-                continue
             population.count = count
             population.ids = np.arange(id_count, dtype=np.int64)
-            if not population.entity.is_person:
+            # A root population (see ``RootPopulation``) has no members.
+            if not population.entity.is_person and not getattr(
+                population.entity, "is_root", False
+            ):
                 population.members_entity_id = (
                     population.ids
                 )  # Each person is its own group entity
@@ -566,8 +572,11 @@ class SimulationBuilder:
         return self.get_ids(entity.plural)
 
     def add_root_entity(self, entity: Entity, instances_json: dict | None) -> None:
-        """Add the instances of a root entity (see ``RootEntity``) described in
-        ``instances_json``, its own block of the situation; none without one."""
+        """Add the instances of a root entity (see ``RootEntity``).
+
+        ``instances_json`` is the root's own block of the situation; without
+        one, the root has no instances.
+        """
         if instances_json is None:
             instances_json = {}
         check_type(instances_json, dict, [entity.plural])

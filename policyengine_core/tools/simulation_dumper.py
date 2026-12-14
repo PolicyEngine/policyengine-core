@@ -1,6 +1,7 @@
 import operator
 import os
 import warnings
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -8,6 +9,9 @@ from policyengine_core.data_storage import OnDiskStorage
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.periods import ETERNITY
 from policyengine_core.simulations import Simulation
+
+if TYPE_CHECKING:
+    from policyengine_core.populations import Population
 
 # Next to each variable's arrays: the periods, one per line, whose dumped
 # value the simulation calculated (see ``Holder.is_derived``). The file is
@@ -34,9 +38,9 @@ DUMP_FORMAT_VERSION = 1
 COUNT_FILE = "count.npy"
 
 
-def _has_no_members(population) -> bool:
-    """Whether ``population`` is the people or a root population (see
-    ``RootPopulation``), which have no members, rather than a group."""
+def _has_no_members(population: "Population") -> bool:
+    # Whether the population is the people or a root population (see
+    # ``RootPopulation``), which have no members, rather than a group.
     return population.entity.is_person or getattr(population.entity, "is_root", False)
 
 

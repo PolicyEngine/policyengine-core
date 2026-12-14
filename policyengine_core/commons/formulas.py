@@ -183,12 +183,13 @@ def for_each_variable(
             values = entity(variable, period, options=options)
         elif entity_is_root or getattr(variable_entity, "is_root", False):
             # A root population (see ``RootPopulation``) has no members.
-            raise ValueError(
+            message = (
                 f"You requested to aggregate {variable} (defined for "
                 f"{variable_entity.plural}) to {entity.entity.plural}, but "
                 "values do not aggregate between a root entity and any other "
                 "entity."
             )
+            raise ValueError(message)
         elif variable_entity.is_person:
             values = group_agg_func(entity.members(variable, period, options=options))
         elif entity.entity.is_person:

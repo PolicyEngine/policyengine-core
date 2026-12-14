@@ -945,14 +945,14 @@ def _untraced(parameters_at_instant: object) -> object:
     return parameters_at_instant
 
 
-def _root_entity_keys(system) -> set:
-    """Keys of ``system``'s root entities (see ``RootEntity``); none for a
-    system pickled by an earlier core, or no system."""
+def _root_entity_keys(system: "TaxBenefitSystem | None") -> set:
+    # Keys of the system's root entities (see ``RootEntity``): none for a
+    # system pickled by an earlier core, or for no system.
     return set(getattr(system, "root_entity_keys", None) or ())
 
 
-def _own_entities(system) -> dict:
-    """``system``'s person, group and root entities, by key."""
+def _own_entities(system: "TaxBenefitSystem") -> dict:
+    # The system's person, group and root entities, by key.
     return {
         entity.key: entity
         for entity in [
@@ -2142,23 +2142,25 @@ class Simulation:
             root_columns.sort()
             if self.dataset.data_format == Dataset.FLAT_FILE:
                 if root_columns:
-                    raise ValueError(
+                    message = (
                         f"A flat file has one row per {person_entity.key}, so it "
                         f"cannot hold the {root_entity.plural} (a root entity, "
                         f"with no members), but it has the column(s) "
                         f"{', '.join(root_columns[:5])}. Load them from a "
                         "dataset of arrays instead."
                     )
+                    raise ValueError(message)
             elif root_id_field in data:
                 builder.declare_entity(
                     root_entity.key, np.asarray(get_eternity_array(root_id_field))
                 )
             elif root_columns:
-                raise ValueError(
+                message = (
                     f"The dataset gives {root_entity.key} variables "
                     f"({', '.join(root_columns[:5])}) but no {root_id_field} "
                     f"array, which sets the {root_entity.plural}."
                 )
+                raise ValueError(message)
 
         self.build_from_populations(builder.populations)
 
@@ -2596,11 +2598,12 @@ class Simulation:
             source_entity in roots or target_entity in roots
         ):
             root = source_entity if source_entity in roots else target_entity
-            raise ValueError(
+            message = (
                 f"Cannot map values from {source_entity} to {target_entity}: "
                 f"a {root} has no members, so its values map to no other "
                 "entity, and no other entity's values map to it."
             )
+            raise ValueError(message)
         entity_pop = self.populations[source_entity]
         target_pop = self.populations[target_entity]
         if (
@@ -5132,12 +5135,13 @@ class Simulation:
             if key in self.populations and self.populations[key].count > 0
         ]
         if populated_roots:
-            raise ValueError(
+            message = (
                 "Cannot subsample a simulation whose root populations have "
                 f"records ({', '.join(populated_roots)}): subsampling samples "
                 "households, and a root population has no members to sample "
                 "with them."
             )
+            raise ValueError(message)
         default_calculation_period = self.default_calculation_period
         # Set default key if not provided
         if seed is None:

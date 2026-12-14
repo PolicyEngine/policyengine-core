@@ -20,10 +20,11 @@ def get_projector_from_shortcut(population, shortcut, parent=None):
     ):
         source, other = population.entity.key, target.entity.key
         root = source if source_is_root else other
-        raise AttributeError(
+        message = (
             f"A {root} has no members, so values do not project between "
             f"{source} and {other}: {source}.{shortcut} is not available."
         )
+        raise AttributeError(message)
     if source_is_root:
         return None
     if population.entity.is_person:

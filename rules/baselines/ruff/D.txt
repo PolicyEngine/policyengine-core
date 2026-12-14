@@ -235,7 +235,6 @@ policyengine_core/entities/entity.py: D107
 policyengine_core/entities/group_entity.py: D100
 policyengine_core/entities/group_entity.py: D107
 policyengine_core/entities/helpers.py: D100
-policyengine_core/entities/helpers.py: D103
 policyengine_core/entities/role.py: D100
 policyengine_core/entities/role.py: D105
 policyengine_core/entities/role.py: D107

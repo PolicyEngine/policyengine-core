@@ -102,5 +102,7 @@ def test_every_python_script_under_github_is_named_in_a_test():
 
 def test_rule_proof_python_workflow_scripts_tested():
     fixtures = FIXTURES / "core.ci.python-workflow-scripts-tested"
-    assert untested_python_scripts(fixtures / "bad") == ["publish_release.py"]
+    # Writing the script's name here would count as naming it in a test.
+    scripts = [path.name for path in (fixtures / "bad" / ".github").iterdir()]
+    assert untested_python_scripts(fixtures / "bad") == scripts
     assert untested_python_scripts(fixtures / "good") == []

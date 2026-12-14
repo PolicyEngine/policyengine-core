@@ -27,14 +27,15 @@ OLDER_COMMIT = "a" * 40
 NEWER_COMMIT = "b" * 40
 
 # Answers `gh run list` from runs.txt, `gh run download <run>` from
-# reports/<run>, and `gh api` with a job ID and then that job's log.
+# reports/<run>, and `gh api` from spm-job-id.txt and then spm-job.log. A
+# missing file fails the call, as an error from GitHub does.
 GH_STAND_IN = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$STAND_IN_FOLDER/calls.txt"
 case "$1 $2" in
   "run list") cat "$STAND_IN_FOLDER/runs.txt" ;;
   "run download") cp -R "$STAND_IN_FOLDER/reports/$3" released ;;
   "api "*/logs) cat "$STAND_IN_FOLDER/spm-job.log" ;;
-  "api "*) echo 77 ;;
+  "api "*) cat "$STAND_IN_FOLDER/spm-job-id.txt" ;;
   *) exit 64 ;;
 esac
 """
@@ -107,6 +108,7 @@ def release_runs(script_run: ScriptRun) -> ScriptRun:
     (script_run.stand_ins / "runs.txt").write_text(
         f"102 {NEWER_COMMIT}\n101 {OLDER_COMMIT}\n"
     )
+    (script_run.stand_ins / "spm-job-id.txt").write_text("77\n")
     (script_run.stand_ins / "spm-job.log").write_text(
         "Installing dependencies\n + policyengine-core==3.49.1\n"
     )
@@ -150,14 +152,12 @@ def test_the_release_run_list_asks_for_first_attempts_of_successful_releases(
 ):
     release_runs.run(DOWNLOAD_SCRIPT)
 
-    run_list = release_runs.calls()[0]
-    assert run_list.startswith(
+    assert release_runs.calls()[0] == (
         "run list --repo PolicyEngine/policyengine-us --workflow push.yaml "
         "--branch main --status success --limit 40 "
-    )
-    assert (
-        'select(.displayTitle == "Update PolicyEngine US" and .attempt == 1)][:3]'
-        in run_list
+        "--json databaseId,displayTitle,attempt,headSha --jq "
+        '[.[] | select(.displayTitle == "Update PolicyEngine US" and .attempt == 1)]'
+        '[:3][] | "\\(.databaseId) \\(.headSha)"'
     )
 
 
@@ -213,8 +213,14 @@ def test_the_baseline_leaves_out_the_core_version_when_the_log_lacks_it(
     assert release_runs.outputs()["baseline"].endswith("at `aaaaaaa`")
 
 
-def test_a_missing_spm_log_does_not_stop_the_comparison(release_runs: ScriptRun):
-    (release_runs.stand_ins / "spm-job.log").unlink()
+@pytest.mark.parametrize(
+    "missing", [["spm-job.log"], ["spm-job-id.txt", "spm-job.log"]]
+)
+def test_a_missing_spm_job_or_log_does_not_stop_the_comparison(
+    release_runs: ScriptRun, missing: list[str]
+):
+    for name in missing:
+        (release_runs.stand_ins / name).unlink()
 
     result = release_runs.run(DOWNLOAD_SCRIPT)
 

@@ -23,6 +23,10 @@ on one line with `&&`, `||` or `;` counts as more than one command. Operators
 inside quotes or `${{ }}` expressions don't count, and a single pipeline
 (`a | b`) is one command.
 
+Start the command beside `run:` and keep it on that row. In a workflow, the
+check doesn't read the rest of a value that continues on the next row without
+`|` or `>`.
+
 ## Writing a workflow script
 
 - Put a shell script directly in `.github/`, not in a folder below it: the

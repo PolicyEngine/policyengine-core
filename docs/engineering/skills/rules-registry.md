@@ -23,9 +23,12 @@ uv run --no-project python -m scripts.ruff_baselines           # the Ruff baseli
 uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them after fixing findings
 ```
 
-All commands use only the standard library (Python 3.11 or later), so they run
-without installing the project; any `python3` works in place of
-`uv run --no-project python`. Without `GITHUB_BASE_REF` or `--base-ref`, the
+The tools import only the standard library (Python 3.11 or later), so any
+`python3` works in place of `uv run --no-project python`. Two of the commands
+also need uv: `scripts/run_quality_guards.py` and the tool's own tests run
+deptry in the `uv.lock` environment, so they rebuild a `.venv` that is on
+another Python than 3.13 ([Dependencies](dependencies.md#running-the-check)).
+Without `GITHUB_BASE_REF` or `--base-ref`, the
 registry check skips the comparison with the base branch, which refuses a
 weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see

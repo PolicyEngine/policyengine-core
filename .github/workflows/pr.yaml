@@ -103,7 +103,9 @@ jobs:
           python-version: "3.13"
       # The declared-dependencies check and its tests run deptry, which reads
       # which modules each package provides from the installed packages. They
-      # need every extra: dev holds deptry, and gcs holds a package core imports.
+      # need every extra: dev holds deptry, and gcs holds packages core imports.
+      # The steps below run the tools with --isolated, outside this environment,
+      # so a tool that imports anything but the standard library fails here.
       - name: Install the locked environment for deptry
         run: uv sync --frozen --all-extras
       # The rules tool's workflow-script tests run shellcheck; the tool itself
@@ -111,17 +113,17 @@ jobs:
       - name: Install shellcheck
         run: uv tool install shellcheck-py==0.11.0.1
       - name: Test the rules tool
-        run: uv run --no-project python -m unittest discover -s scripts/rules/tests -t .
+        run: uv run --isolated --no-project python -m unittest discover -s scripts/rules/tests -t .
       # The Ruff baseline check and its tests run the Ruff release
       # pyproject.toml pins.
       - name: Install Ruff
         run: uv tool install ruff==0.16.10
       - name: Test the Ruff baseline check
-        run: uv run --no-project python -m unittest discover -s scripts/ruff_baselines/tests -t .
+        run: uv run --isolated --no-project python -m unittest discover -s scripts/ruff_baselines/tests -t .
       - name: Check the rules registry
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uv run --no-project python scripts/run_quality_guards.py
+        run: uv run --isolated --no-project python scripts/run_quality_guards.py
   Test:
     strategy:
       matrix:

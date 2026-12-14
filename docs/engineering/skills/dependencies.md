@@ -17,7 +17,9 @@ environment and fails on:
 - **DEP002**: a declared runtime dependency that `policyengine_core` never
   imports;
 - **DEP003**: an import of a module installed only because another package
-  depends on it. Declare it, so a change to the other package can't remove it;
+  depends on it. Declare it, so a change to the other package can't remove it.
+  deptry reports this only when no declared package provides the same top-level
+  name;
 - **DEP004**: an import of a package declared only as a development dependency,
   in the `dev` extra;
 - **DEP005**: a standard-library module declared as a dependency.
@@ -41,9 +43,9 @@ says otherwise. uv first syncs `.venv` to `uv.lock` with every extra, so a
 `[project.optional-dependencies]` may hold only these groups:
 
 - `dev`: tools for developing core. `policyengine_core` may not import them;
-- `gcs`: google-cloud-storage, which `policyengine_core/tools/google_cloud.py`
-  imports when a dataset URL starts with `gs://`. Users who need it install
-  `policyengine-core[gcs]`.
+- `gcs`: google-cloud-storage and google-auth, which
+  `policyengine_core/tools/google_cloud.py` imports when a dataset URL starts
+  with `gs://`. Users who need them install `policyengine-core[gcs]`.
 
 The country packages and policyengine.py install core without extras. deptry
 can't tell whether an import is inside a `try` that handles the missing package,
@@ -68,7 +70,7 @@ unused dependency.
 
 ## What else the check refuses
 
-It also fails on anything that would hide a finding from deptry:
+It also fails on each of these, which would hide findings from deptry:
 
 - `[tool.deptry]` in `pyproject.toml` holding anything but
   `known_first_party = ["policyengine_core"]` and
@@ -86,7 +88,20 @@ It also fails on anything that would hide a finding from deptry:
 - a file in `policyengine_core` that deptry couldn't parse, which it skips with
   a warning.
 
-The check can't see one more case: deptry treats every module and directory
-directly in `policyengine_core/` (`data`, `tools`, `charts`, ...) as core's own,
-so a new `policyengine_core/requests.py` would make `import requests` look
-local. Don't name a top-level module of the package after a third-party package.
+## What the check can't see
+
+Look for these in review:
+
+- **Packages that share a top-level name.** google-auth, google-cloud-storage
+  and other Google packages all provide `google`. While one of them is declared,
+  deptry accepts an import of any of them, and counts any import of `google` as
+  a use of each one that is declared. Declare each one core imports, and no
+  other;
+- **Imports under `if TYPE_CHECKING:`**, which deptry skips, since they don't run;
+- **Modules imported by name**: deptry reads
+  `importlib.import_module("package")` only when the call is a statement of its
+  own, not when its result is assigned or the name is a variable;
+- **A module of core named after a third-party package.** deptry treats every
+  module and directory directly in `policyengine_core/` (`data`, `tools`,
+  `charts`, ...) as core's own, so a new `policyengine_core/requests.py` would
+  make `import requests` look local.

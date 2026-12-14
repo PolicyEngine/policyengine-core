@@ -58,8 +58,9 @@ dev = [
 ]
 
 # For gs:// dataset URLs, which only some users need. policyengine_core imports
-# it when such a URL is used and, if it isn't installed, says how to install it.
+# both when such a URL is used and, if they aren't installed, says what to install.
 gcs = [
+    "google-auth",
     "google-cloud-storage",
 ]
 

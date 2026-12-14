@@ -64,7 +64,14 @@ policyengine-core:
 - an exception's ``match`` and ``category`` are missing when they are empty,
   which is how core's registry loader leaves them;
 - the messages give core's reasons for refusing other extras and environment
-  markers, not API v1's deployment;
+  markers, not API v1's deployment. They say how to declare a package of an
+  optional feature, what core loads by name, which files core runs from, and
+  how to install the environment when deptry can't run;
+- the proof's fixtures are in scripts/rules/tests/fixtures/declared_dependencies,
+  not in rules/fixtures, and import packages core declares;
+- the tests read core's workflow, which runs the tools directly rather than
+  through make, and also check that the job's other tools run outside .venv, how
+  deptry is run, and the changes above;
 - strings joined across lines inside a list or tuple are in parentheses (Ruff's
   ISC004).
 """
@@ -131,25 +138,25 @@ DEFAULT_UV_PYTHON = "3.13"
 DEPTRY_TIMEOUT_SECONDS = 600
 STDERR_TAIL_LINES = 20
 
+_DEPENDENCIES = (
+    "[project].dependencies in pyproject.toml (or an optional feature's extra, if "
+    "only that feature imports it)"
+)
 _DECLARE_FIX = (
-    "declare the distribution that provides it in [project].dependencies in "
-    "pyproject.toml and run uv lock, or remove the import"
+    f"declare the distribution that provides it in {_DEPENDENCIES} and run uv "
+    "lock, or remove the import"
 )
 _UNUSED_FIX = (
-    "remove it from [project].dependencies in pyproject.toml and run uv lock, "
+    "remove it from pyproject.toml and run uv lock, "
     "or move it to the dev extra if only tests or tools use it. A package core "
     "loads by name rather than by import (a command it runs, a plugin it names "
     "in a string) is a [[rule.exception]] on this rule with "
     f'category = "{NOT_IMPORTED}", match = the package\'s name and '
     "path = the file that loads it"
 )
-_TRANSITIVE_FIX = (
-    "declare its distribution in [project].dependencies in pyproject.toml and "
-    "run uv lock"
-)
+_TRANSITIVE_FIX = f"declare its distribution in {_DEPENDENCIES} and run uv lock"
 _DEV_ONLY_FIX = (
-    "move it to [project].dependencies in pyproject.toml and run uv lock, or "
-    f"stop importing it from {PACKAGE}"
+    f"move it to {_DEPENDENCIES} and run uv lock, or stop importing it from {PACKAGE}"
 )
 _SKIPPED_FILE_FIX = (
     "find the rule that hides it (git check-ignore -v --no-index <path>, or an "

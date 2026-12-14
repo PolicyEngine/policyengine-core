@@ -1804,6 +1804,7 @@ dev = [
     { name = "towncrier" },
 ]
 gcs = [
+    { name = "google-auth" },
     { name = "google-cloud-storage" },
 ]
 
@@ -1814,6 +1815,7 @@ requires-dist = [
     { name = "deptry", marker = "extra == 'dev'", specifier = ">=0.25.1,<0.26" },
     { name = "dpath", specifier = "<3" },
     { name = "furo", marker = "extra == 'dev'" },
+    { name = "google-auth", marker = "extra == 'gcs'" },
     { name = "google-cloud-storage", marker = "extra == 'gcs'" },
     { name = "h5py", specifier = ">=3,<4" },
     { name = "huggingface-hub", specifier = ">=0.25.1" },

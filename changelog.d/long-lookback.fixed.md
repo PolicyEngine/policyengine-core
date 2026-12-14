@@ -1,1 +1,1 @@
-Core now calculates long chains of earlier periods from the latest supplied input, including inputs on either variable in a two-variable recurrence.
+At the recursion limit, Core now fills gaps using only the latest earlier input for the variable it is calculating, so an input on another variable in the chain can still trigger the usual fallback unless you request an intermediate year first.

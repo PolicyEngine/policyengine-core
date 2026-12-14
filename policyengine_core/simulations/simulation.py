@@ -233,15 +233,10 @@ _formula_simulation: ContextVar[Optional["Simulation"]] = ContextVar(
     "_formula_simulation", default=None
 )
 
-
-@dataclass
-class _Lookback:
-    simulation: "Simulation"
-    variable: str
-    depths: dict["Simulation", int]
-
-
-_lookback: ContextVar[_Lookback | None] = ContextVar("_lookback", default=None)
+# The simulation, variable and waiting stack depth for a single lookback retry.
+_lookback: ContextVar[tuple["Simulation", str, int] | None] = ContextVar(
+    "_lookback", default=None
+)
 
 
 class _LookbackFailedError(Exception):
@@ -3564,17 +3559,17 @@ class Simulation:
         spiral = len(previous_periods) >= self.max_spiral_loops
         if spiral:
             retry = _lookback.get()
-            if retry is not None and self in retry.depths:
+            if retry is not None and retry[0] is self:
                 # Count only calls made during the retry. Other variables in
                 # the same loop can also have reached the limit by now.
                 depth = sum(
                     frame["name"] == variable
                     and frame["branch_name"] == self.branch_name
-                    for frame in self.tracer.stack[retry.depths[self] : -1]
+                    for frame in self.tracer.stack[retry[2] : -1]
                 )
                 if depth < self.max_spiral_loops:
                     return None
-                if self is retry.simulation and variable == retry.variable:
+                if variable == retry[1]:
                     raise _LookbackFailedError
             elif retry is None and previous_periods:
                 result = self._retry_from_input(variable, period, previous_periods[-1])
@@ -3584,27 +3579,6 @@ class Simulation:
             message = f"Quasicircular definition detected on formula {variable}@{period} involving {self.tracer.stack}"
             raise SpiralError(message, variable)
         return None
-
-    def _lookback_sources(
-        self, variable: str, target: Period, previous: Period
-    ) -> Iterator[tuple["Simulation", str, int]]:
-        """Yield each input owner, variable and offset to the first step to fill."""
-        yield self, variable, 1
-        caller = _formula_simulation.get()
-        if caller is None:
-            return
-        # Traced branches share a stack. Otherwise the caller's own stack
-        # ends at the formula that requested this calculation.
-        frame = caller.tracer.stack[-2 if caller.tracer is self.tracer else -1]
-        name = frame["name"]
-        if not isinstance(name, str) or (caller is self and name == variable):
-            return
-        # A(t) -> B(t) -> A(t-1) can calculate A from B's input that same
-        # period. For A(t) -> B(t-1) -> A(t-1), start one period later.
-        if frame["period"] == previous:
-            yield caller, name, 0
-        elif frame["period"] == target:
-            yield caller, name, 1
 
     def _retry_from_input(
         self, variable: str, target: Period, previous: Period | str
@@ -3616,30 +3590,28 @@ class Simulation:
             or previous.start <= target.start
         ):
             return None
-        sources = list(self._lookback_sources(variable, target, previous))
-        step = max(
+        inputs = self.get_holder(variable).get_input_periods(self.branch_name)
+        latest = max(
             (
-                p.offset(offset)
-                for owner, name, offset in sources
-                for p in owner.get_holder(name).get_input_periods(owner.branch_name)
-                if p.unit == target.unit
-                and p.size == 1
-                and (p.start < target.start or (offset == 0 and p == target))
+                p
+                for p in inputs
+                if p.unit == target.unit and p.size == 1 and p.start < target.start
             ),
             key=lambda p: p.start,
             default=None,
         )
-        if step is None:
+        if latest is None:
             return None
-        depths = {owner: len(owner.tracer.stack) for owner, _, _ in sources}
-        token = _lookback.set(_Lookback(self, variable, depths))
+        depth = len(self.tracer.stack)
+        token = _lookback.set((self, variable, depth))
         try:
+            step = latest.offset(1)
             while step.start < target.start:
                 self.calculate(variable, step)
                 step = step.offset(1)
             # Unlike calculate above, _calculate reuses the waiting frame.
             # Count that frame towards the retry's limit.
-            depths[self] -= 1
+            _lookback.set((self, variable, depth - 1))
             return self._calculate(variable, target)
         except _LookbackFailedError:
             return None

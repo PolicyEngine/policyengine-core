@@ -1,3 +1,6 @@
+import contextvars
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 
@@ -192,58 +195,6 @@ def test_read_only_lookback_stores_calculations_from_the_latest_input() -> None:
 
 
 @pytest.mark.parametrize("traced", [False, True])
-def test_two_variable_lookback_from_either_variable(
-    simulation: Simulation, reference_period: periods.Period, *, traced: bool
-) -> None:
-    simulation.set_input("variable5", reference_period, [20])
-    july = reference_period.offset(6)
-    january = reference_period.offset(12)
-    for name, july_value, january_value in (
-        ("variable5", 86, 152),
-        ("variable6", 92, 158),
-    ):
-        warm = simulation.clone(trace=traced)
-        cold = simulation.clone(trace=traced)
-        tools.assert_near(warm.calculate(name, july), [july_value])
-        tools.assert_near(warm.calculate(name, january), [january_value])
-        tools.assert_near(cold.calculate(name, january), [january_value])
-
-
-@pytest.mark.parametrize("traced", [False, True])
-@pytest.mark.parametrize("input_on_branch", [False, True])
-def test_lookback_finds_the_other_simulations_input(
-    isolated_tax_benefit_system: CountryTaxBenefitSystem,
-    *,
-    traced: bool,
-    input_on_branch: bool,
-) -> None:
-    def branch_a(person: Population, year: periods.Period) -> np.ndarray:
-        branch = person.simulation.get_branch("recurrence")
-        return np.asarray(branch.calculate("branch_b", year)) + 1
-
-    def branch_b(person: Population, year: periods.Period) -> np.ndarray:
-        parent = person.simulation.parent_branch
-        assert parent is not None
-        return np.asarray(parent.calculate("branch_a", year.last_year)) + 1
-
-    isolated_tax_benefit_system.add_variables(
-        _yearly("branch_a", branch_a), _yearly("branch_b", branch_b)
-    )
-    parent = SimulationBuilder().build_default_simulation(isolated_tax_benefit_system)
-    parent.max_spiral_loops = 1
-    parent.trace = traced
-    branch = parent.get_branch("recurrence")
-    start = periods.Instant((2010, 1, 1)).period(periods.YEAR)
-    target = start.offset(14)
-    if input_on_branch:
-        branch.set_input("branch_b", start, [40])
-        tools.assert_near(parent.calculate("branch_a", target), [69])
-    else:
-        parent.set_input("branch_a", start, [40])
-        tools.assert_near(branch.calculate("branch_b", target), [67])
-
-
-@pytest.mark.parametrize("traced", [False, True])
 def test_two_variable_lookback_finishes_inside_a_temporary_branch(
     simulation: Simulation, reference_period: periods.Period, *, traced: bool
 ) -> None:
@@ -300,3 +251,127 @@ def test_skipping_the_input_retries_once_then_uses_the_original_limit(
     assert calls == [target, target.last_year]
     simulation.set_input("skip_input", start.offset(1), [21])
     tools.assert_near(simulation.calculate("skip_input", target), [20 + years])
+
+
+@pytest.fixture(params=[False, True], ids=["untraced", "traced"])
+def recurrence(simulation: Simulation, request: pytest.FixtureRequest) -> Simulation:
+    return simulation.clone(trace=request.param)
+
+
+def _year(number: int) -> periods.Period:
+    return periods.Instant((number, 1, 1)).period(periods.YEAR)
+
+
+def _previous_year_plus_one(
+    variable: str,
+) -> Callable[[Population, periods.Period], np.ndarray]:
+    def formula(person: Population, year: periods.Period) -> np.ndarray:
+        return np.asarray(person(variable, year.last_year)) + 1
+
+    return formula
+
+
+def test_branch_lookback_preserves_parent_input_and_later_branch_result(
+    recurrence: Simulation,
+) -> None:
+    parent = recurrence
+
+    def x(person: Population, year: periods.Period) -> np.ndarray:
+        if year.start.year <= 2010:
+            return np.asarray(person("x", year.last_year)) + 1
+        branch = person.simulation.get_branch("recurrence")
+        return np.asarray(branch.calculate("a", year))
+
+    def a(person: Population, year: periods.Period) -> np.ndarray:
+        b = np.asarray(person("b", year))
+        if year.start.year == 2010:
+            return b + np.asarray(parent.calculate("x", year))
+        return b + 1
+
+    parent.tax_benefit_system.add_variables(
+        _yearly("x", x), _yearly("a", a), _yearly("b", _previous_year_plus_one("a"))
+    )
+    branch = parent.get_branch("recurrence")
+    parent.set_input("x", _year(2000), [0])
+    branch.set_input("b", _year(2010), [40])
+    parent.set_input("a", _year(2010), [999])
+    assert branch.get_array("a", _year(2010)) is None
+
+    parent.calculate("x", _year(2024))
+
+    np.testing.assert_array_equal(parent.get_array("a", _year(2010)), [999])
+    assert _year(2010) in parent.get_holder("a").get_input_periods()
+    np.testing.assert_array_equal(branch.calculate("a", _year(2010)), [50])
+
+
+def test_newer_b_input_does_not_displace_the_a_input(recurrence: Simulation) -> None:
+    def a(person: Population, year: periods.Period) -> np.ndarray:
+        if year.start.year <= 2010:
+            return np.asarray(person("a", year.last_year)) + 1
+        return np.asarray(person("b", year)) + 1
+
+    recurrence.tax_benefit_system.add_variables(
+        _yearly("a", a), _yearly("b", _previous_year_plus_one("a"))
+    )
+    recurrence.set_input("a", _year(1999), [40])
+    recurrence.set_input("b", _year(2010), [100])
+    np.testing.assert_array_equal(recurrence.calculate("a", _year(2024)), [79])
+
+
+def test_credit_override_keeps_the_earlier_total(recurrence: Simulation) -> None:
+    def total(person: Population, year: periods.Period) -> np.ndarray:
+        return np.asarray(person("credit", year)) + np.asarray(
+            person("total", year.last_year)
+        )
+
+    def credit(person: Population, year: periods.Period) -> np.ndarray:
+        return np.minimum(person("total", year.last_year), 5)
+
+    recurrence.tax_benefit_system.add_variables(
+        _yearly("total", total), _yearly("credit", credit)
+    )
+    recurrence.set_input("total", _year(2000), [40])
+    recurrence.set_input("credit", _year(2012), [10])
+    np.testing.assert_array_equal(recurrence.calculate("total", _year(2025)), [170])
+
+
+def test_independent_index_uses_its_own_input(recurrence: Simulation) -> None:
+    def amount(person: Population, year: periods.Period) -> np.ndarray:
+        return np.asarray(person("basis", year)) + np.asarray(person("index", year))
+
+    recurrence.tax_benefit_system.add_variables(
+        _yearly("amount", amount),
+        _yearly("basis", _previous_year_plus_one("amount")),
+        _yearly("index", _previous_year_plus_one("index")),
+    )
+    recurrence.set_input("amount", _year(1999), [5])
+    recurrence.set_input("basis", _year(2010), [40])
+    recurrence.set_input("index", _year(1990), [0])
+    np.testing.assert_array_equal(recurrence.calculate("amount", _year(2024)), [459])
+
+
+def test_copied_context_keeps_normal_lookback_and_fallback(
+    recurrence: Simulation, simulation: Simulation
+) -> None:
+    saved: list[contextvars.Context] = []
+
+    def a(person: Population, year: periods.Period) -> np.ndarray:
+        if year.start.year == 2010:
+            saved.append(contextvars.copy_context())
+        return np.asarray(person("b", year)) + 1
+
+    recurrence.tax_benefit_system.add_variables(
+        _yearly("a", a), _yearly("b", _previous_year_plus_one("a"))
+    )
+    recurrence.set_input("b", _year(2010), [40])
+    recurrence.calculate("a", _year(2024))
+    recurrence.calculate("a", _year(2010))
+    context = saved[0]
+
+    fresh = simulation.clone(trace=recurrence.trace)
+    fresh.tax_benefit_system.add_variable(_yearly("r", _previous_year_plus_one("r")))
+    fresh.set_input("r", _year(2010), [40])
+    np.testing.assert_array_equal(context.run(fresh.calculate, "r", _year(2024)), [54])
+    np.testing.assert_array_equal(
+        context.run(recurrence.calculate, "a", _year(2009)), [20]
+    )

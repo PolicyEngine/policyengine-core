@@ -127,6 +127,8 @@ def test_dependabot_proposes_weekly_lock_only_updates():
             "schedule": {"interval": "weekly"},
             # Changes only uv.lock, never pyproject.toml's ranges.
             "versioning-strategy": "lockfile-only",
+            # Without this, only the packages pyproject.toml names are updated.
+            "allow": [{"dependency-type": "all"}],
             # One pull request for every update.
             "groups": {"locked-dependencies": {"patterns": ["*"]}},
         }

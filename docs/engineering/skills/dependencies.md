@@ -4,9 +4,10 @@ Read this before changing a dependency, the uv release, an install or test
 command in CI or the `Makefile`, or how a release updates `uv.lock`.
 
 `pyproject.toml` says which versions of each package core accepts. `uv.lock`
-records the exact version of every package that development and CI install. Users
-of the published package don't get those versions: pip and uv resolve core's
-requirements from `pyproject.toml` again.
+records the exact version of every package that core and its `dev` extra need,
+directly or through another package. Users of the published package don't get
+those versions: pip and uv resolve core's requirements from `pyproject.toml`
+again.
 
 ## One uv release
 
@@ -79,6 +80,16 @@ CI treats Dependabot's pull requests differently from others in two ways:
   skipped when someone pushes other commits to Dependabot's branch, so change
   core's code in a pull request of your own.
 
+**An update to numpy or pandas can fail the Pyright check.** The list of errors
+the check tolerates quotes types from both packages, so a new version can change
+the text of listed errors and add errors. `uv.lock` alone can't fix that, and
+the updates in the same pull request wait for it. Make the update in a pull
+request of your own, with a changelog fragment: relock, fix the added errors and
+change the list as
+[When errors stay but their entries change](type-checking.md#when-errors-stay-but-their-entries-change)
+says. Rewriting the list is a decision for a person. Don't merge Dependabot's
+pull request while the check fails: every later pull request would fail it too.
+
 ## Releases relock
 
 `uv.lock` records core's own version, so raising the version makes the lock out
@@ -97,8 +108,8 @@ file and the job makes no commit, so no tag is made and nothing is published
 it is an exception to:
 
 - **Tools at an exact version:** Ruff (`uvx ruff@<release>` in the Lint jobs,
-  `uv tool install` in the `rules` job) and shellcheck. Those jobs need no other
-  package. The Ruff release is written in `pyproject.toml` and in each of those
+  `uv tool install` in the `rules` job) and shellcheck. Those jobs don't install
+  core. The Ruff release is written in `pyproject.toml` and in each of those
   commands.
 - **The rules tool and the Ruff baseline check:** they use only the standard
   library and Ruff, so the `rules` and `pyright` jobs run them with
@@ -110,16 +121,20 @@ it is an exception to:
   `uv.lock`, then replace its locked core with this checkout. Syncing again would
   put the locked core back, so their later commands use `uv run --no-sync`.
 
-Three more commands install packages or run tests outside core's lock. The check
-doesn't refuse them, so they aren't listed:
+The check doesn't see every install outside core's lock. These aren't listed:
 
-- `python -m build` (`make build`) installs the build backend, hatchling, into a
-  separate build environment, at the newest version.
-- The policyengine-us jobs install with `uv sync --frozen`, which uses
-  policyengine-us's lock. The check doesn't look at whose lock a command uses.
-- `.github/country_main_tests.py` runs policyengine-us's contrib tests with
-  `uv run --no-sync`, like the jobs' other commands. It builds that command in a
-  way the check doesn't read.
+- **Build backends:** `uv.lock` doesn't record them. `make install`, `make build`
+  and any `uv run` that builds core use the newest hatchling, and MarkupSafe
+  2.0.1, which is built from source, uses its own build requirements.
+- **Pyright:** the rules tool runs the exact release that
+  `scripts/rules/pyright.py` names, with `uv tool run`.
+- **`uv sync --frozen` in the policyengine-us jobs:** it uses policyengine-us's
+  lock. The check doesn't look at whose lock a command uses.
+- **The policyengine-us contrib tests:** `.github/country_main_tests.py` runs them
+  with `uv run --no-sync`, like those jobs' other commands, but builds the
+  command in a way the check doesn't read.
+- **`make compare-template-values` and `make benchmark-country-packages`:** they
+  install the versions they compare into environments of their own.
 
 Adding an exception relaxes a rule, which is a decision for a person: see
 [Baselines](rules-registry.md#baselines).

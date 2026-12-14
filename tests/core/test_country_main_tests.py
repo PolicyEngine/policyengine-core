@@ -457,6 +457,12 @@ def test_every_job_installs_this_core_at_the_release_runs_commit():
         "PolicyEngine/policyengine-us",
         "${{ inputs.ref }}",
     )
+    # The jobs check Core out into core/, and setup-uv reads version-file from
+    # its working directory.
+    assert action["Install uv"]["with"] == {
+        "working-directory": "core",
+        "version-file": ".github/uv-version.txt",
+    }
     # The candidate replaces the locked Core even at the same version number,
     # the step checks that it was installed from the checkout, and the
     # dependency set must still resolve.

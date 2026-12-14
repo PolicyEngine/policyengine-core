@@ -101,7 +101,7 @@ once a rule registers them.
 | `[[rule.ci]]` | `workflow`, `job`, and an `invocation` string that must appear in that job's `run:` text, its reusable-workflow `uses:`, or a step's `uses:` (as `rhysd/actionlint` does for `lint-workflows`). |
 | `[rule.proof]` | Optional; see "Proof". |
 | `[rule.baseline]` | Only for `ratcheted` rules: `file` listing tolerated violations, and their `count`. |
-| `[[rule.exception]]` | Temporary carve-out: `path`, `reason`, `expires`. |
+| `[[rule.exception]]` | Temporary carve-out: `path`, `reason`, `expires`. One for the `locked-installs` check names the command instead: `path`, `match` (text of the command, without quotes), `reason`, and either `removal` (the condition for removing it) or `category = "pinned-tool"` with an exact version in `match`. |
 | `[rule.downgrade]` | `reason`, and `issue`: the number of an open issue in the registry's `issue_repository` that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch. |
 
 `blocking` is derived, never declared: a rule is blocking when its status is

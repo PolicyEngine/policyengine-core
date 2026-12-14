@@ -1435,7 +1435,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.dependencies.install-from-lock"
 category = "dependencies"
-statement = "Every install of the project's Python dependencies, in workflows, composite actions, shell scripts and the Makefile, and in each call in a Python script under .github/ whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --locked, uv run --locked); any other uv, pip, pipx, poetry or conda install is a registered exception with its reason. A command a Python script builds any other way, the build backend python -m build installs, and which project's lock a command uses are not checked."
+statement = "Every install of the project's Python dependencies, in workflows, composite actions, shell scripts and the Makefile, and in each call in a Python script under .github/ whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --locked, uv run --locked); any other uv, pip, pipx, poetry or conda install is a registered exception with its reason. Three things are not checked: a command a Python script builds any other way or that is in a Python script elsewhere, the build backends uv and python -m build install to build a package, and which project's lock a command uses."
 rationale = "docs/engineering/skills/dependencies.md#installing-and-testing-from-uvlock"
 scope = [
   "Makefile",
@@ -1466,13 +1466,13 @@ invocation = "unittest discover -s scripts/rules/tests"
 path = ".github/workflows/pr.yaml"
 match = "uvx ruff@0.16.10"
 category = "pinned-tool"
-reason = "The Lint job runs only Ruff, so it runs the exact release pyproject.toml pins without installing core and its dev extra."
+reason = "The Lint job needs no package but Ruff, so it runs the exact release pyproject.toml pins without installing core and its dev extra."
 
 [[rule.exception]]
 path = ".github/workflows/push.yaml"
 match = "uvx ruff@0.16.10"
 category = "pinned-tool"
-reason = "The release's Lint job runs only Ruff, so it runs the exact release pyproject.toml pins without installing core and its dev extra."
+reason = "The release's Lint job needs no package but Ruff, so it runs the exact release pyproject.toml pins without installing core and its dev extra."
 
 [[rule.exception]]
 path = ".github/workflows/pr.yaml"

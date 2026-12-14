@@ -118,13 +118,19 @@ def test_dependabot_proposes_weekly_lock_only_updates():
     config = yaml.safe_load(DEPENDABOT_CONFIG.read_text())
 
     assert config["version"] == 2
-    (update,) = config["updates"]
-    assert update["package-ecosystem"] == "uv"
-    assert update["directory"] == "/"
-    assert update["schedule"] == {"interval": "weekly"}
-    # One pull request that changes only uv.lock, never pyproject.toml's ranges.
-    assert update["versioning-strategy"] == "lockfile-only"
-    assert update["groups"] == {"locked-dependencies": {"patterns": ["*"]}}
+    # The whole entry, since another setting, such as ignore or
+    # open-pull-requests-limit: 0, can switch the updates off.
+    assert config["updates"] == [
+        {
+            "package-ecosystem": "uv",
+            "directory": "/",
+            "schedule": {"interval": "weekly"},
+            # Changes only uv.lock, never pyproject.toml's ranges.
+            "versioning-strategy": "lockfile-only",
+            # One pull request for every update.
+            "groups": {"locked-dependencies": {"patterns": ["*"]}},
+        }
+    ]
 
 
 def test_a_dependabot_lock_update_needs_no_fragment(checkout):

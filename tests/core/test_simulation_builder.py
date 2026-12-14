@@ -14,6 +14,7 @@ from policyengine_core.country_template import (
     entities,
     situation_examples,
 )
+from policyengine_core.country_template.variables import income
 from policyengine_core.data import Dataset
 from policyengine_core.enums import Enum
 from policyengine_core.errors import SituationParsingError
@@ -365,6 +366,89 @@ def test_parse_error_restores_salary_from_previous_build(
         tax_benefit_system, {"persons": {"Alicia": {"age": 35}}}
     )
     np.testing.assert_array_equal(retry.get_array("salary", month), [3_000])
+
+
+def test_resize_checks_the_original_simulation_after_rebuilding(
+    tax_benefit_system: TaxBenefitSystem, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    monkeypatch.setattr(tax_benefit_system, "cache_blacklist", ["salary", "income_tax"])
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    builder.create_entities(tax_benefit_system)
+    builder.declare_person_entity("person", [77])
+    household = builder.declare_entity("household", [80])
+    assert isinstance(household, GroupPopulation)
+    builder.join_with_persons(household, [80], np.array([0]))
+    simulation = builder.build(tax_benefit_system)
+    simulation.opt_out_cache = True
+    tax = simulation.calculate("income_tax", month)
+    assert not simulation.get_known_periods("salary")
+    assert not simulation.get_known_periods("income_tax")
+
+    update = {"persons": {"Alicia": {"salary": 100}, "Javier": {"salary": 200}}}
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_entities(tax_benefit_system, update, simulation)
+    rebuilt = builder.build(tax_benefit_system)
+    assert rebuilt.persons is simulation.persons
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_entities(tax_benefit_system, update, simulation)
+
+    assert simulation.persons.count == 1
+    np.testing.assert_array_equal(simulation.persons.ids, [77])
+    assert simulation.calculate("income_tax", month) is tax
+    np.testing.assert_array_equal(tax, [0])
+
+
+@pytest.mark.parametrize("dated", [False, True])
+def test_refused_resize_cannot_change_a_salary_from_the_builder_buffer(
+    tax_benefit_system: TaxBenefitSystem, *, dated: bool
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    builder.add_person_entity(
+        tax_benefit_system.person_entity, {"Alicia": {"salary": 100}}
+    )
+    buffered = builder.get_input("salary", str(month))
+    assert isinstance(buffered, np.ndarray)
+    simulation = builder.build_from_variables(
+        tax_benefit_system, {"salary": {str(month): buffered} if dated else buffered}
+    )
+    holder = simulation.get_holder("salary")
+    assert not np.shares_memory(buffered, holder.get_array(month))
+
+    update = {"persons": {"Alicia": {"salary": 300}, "Javier": {}}}
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_entities(tax_benefit_system, update, simulation)
+    np.testing.assert_array_equal(holder.get_array(month), [100])
+
+    builder.build_from_variables(tax_benefit_system, {"age": [35]}, simulation)
+    np.testing.assert_array_equal(simulation.get_array("age", month), [35])
+    np.testing.assert_allclose(
+        np.asarray(simulation.calculate("income_tax", month)), [15]
+    )
+
+
+def test_builder_ignores_groups_from_a_previous_system(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    builder.build_from_dict(tax_benefit_system, {"persons": {"Alicia": {}}})
+
+    people_only = TaxBenefitSystem([entities.Person])
+    people_only.add_variable(income.salary)
+    simulation = builder.build_from_dict(
+        people_only, {"persons": {"Javier": {"salary": 3_000}}}
+    )
+
+    assert simulation.persons.ids == ["Javier"]
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [3_000])
 
 
 def test_explicit_singular_entities(tax_benefit_system):

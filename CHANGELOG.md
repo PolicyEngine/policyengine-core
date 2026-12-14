@@ -1,3 +1,17 @@
+## [3.49.8] - 2026-12-14
+
+### Fixed
+
+- Parameter uprating now preserves recorded values and end dates, respects self-projection limits on repeat runs, finds leap-day index values, and rounds fractional amounts exactly.
+
+
+## [3.49.7] - 2026-12-14
+
+### Fixed
+
+- `Simulation.subsample` now keeps person IDs, group IDs and roles with distinct keys even without matching variables, and text and byte IDs survive a dump and restore.
+
+
 ## [3.49.6] - 2026-12-14
 
 ### Fixed

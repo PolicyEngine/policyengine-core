@@ -239,6 +239,9 @@ _formula_simulation: ContextVar[Optional["Simulation"]] = ContextVar(
 # returned but not kept.
 _RERUNS_AFTER_INPUT_CHANGE = 10
 
+# Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
+_PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
+
 # The calculations running in this context, innermost last (``_Frame``).
 _calculation_frames: ContextVar[tuple] = ContextVar("_calculation_frames", default=())
 
@@ -1989,20 +1992,27 @@ class Simulation:
                 "Make sure you have downloaded or built it using the `policyengine-core data` command."
             ) from e
 
+        preserve_group_ids = (
+            isinstance(data, pd.DataFrame)
+            and data.attrs.get(_PRESERVE_GROUP_IDS) is True
+        )
         if self.dataset.data_format == Dataset.FLAT_FILE:
             data_copy = {col: data[col].values for col in data.copy().columns}
             data = {col: data[col].values for col in data.columns}
 
         person_entity = self.tax_benefit_system.person_entity
         entity_id_field = f"{person_entity.key}_id"
+        structural_columns = set()
 
         def get_eternity_array(name):
             if self.dataset.data_format == Dataset.FLAT_FILE:
                 # Look for any column with variablename__timeperiod
                 for col in data:
                     if col.split("__")[0] == name:
+                        structural_columns.add(col)
                         return data[col]
-            elif self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
+            structural_columns.add(name)
+            if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
                 return data[name][list(data[name].keys())[0]]
             return data[name]
 
@@ -2032,8 +2042,8 @@ class Simulation:
                 # A flat file has one row per person, so it declares each
                 # group only through its members' rows: their membership
                 # column or, failing that, the group's ID column repeated on
-                # each member's row. Number the distinct IDs 0, 1, ... and
-                # give each person their group's number.
+                # each member's row. Ordinary flat files number groups from
+                # zero. A sample already has group IDs to keep.
                 membership_field = next(
                     (
                         field
@@ -2053,7 +2063,11 @@ class Simulation:
                 distinct_ids, person_membership_ids = np.unique(
                     membership_values, return_inverse=True
                 )
-                entity_ids = np.arange(len(distinct_ids))
+                if preserve_group_ids:
+                    entity_ids = distinct_ids
+                    person_membership_ids = membership_values
+                else:
+                    entity_ids = np.arange(len(distinct_ids))
 
             builder.declare_entity(group_entity.key, entity_ids)
 
@@ -2150,6 +2164,10 @@ class Simulation:
 
                 self.set_input(variable_name, time_period, entity_level_data)
 
+        # A structural column can be used even without a matching variable.
+        unknown_columns = [
+            col for col in unknown_columns if col not in structural_columns
+        ]
         if unknown_columns:
             # A skipped column usually means the dataset was built for a
             # different model version (e.g. an input variable was renamed or
@@ -5004,9 +5022,11 @@ class Simulation:
         Calculated weights and other formula results are recomputed on the
         sample. Calculation branches are recreated on its populations;
         baseline policy is kept.
-        If structural inputs are absent, loaded population IDs, memberships
-        and roles supply the leaves needed to rebuild the same partition.
-        This also supports structural variables whose IDs have formulas.
+        Recorded inputs take precedence. Otherwise the sample keeps the
+        loaded person IDs, group memberships and roles, even when no
+        variable represents them. Membership labels identify sampled groups.
+        Reloading the sampled DataFrame preserves those labels while it
+        retains its metadata. Ordinary flat files number groups from zero.
 
         Args:
             n (int, optional): The number of households to sample. Defaults to 10_000.
@@ -5042,11 +5062,11 @@ class Simulation:
 
         def retain_structure(name, values):
             variable = self.tax_benefit_system.get_variable(name)
-            if variable is None or any(column.split("__")[0] == name for column in df):
+            if any(column.split("__")[0] == name for column in df):
                 return
             structural_period = (
                 ETERNITY
-                if variable.definition_period == ETERNITY
+                if variable is None or variable.definition_period == ETERNITY
                 else periods.period(self.dataset.time_period).start.period(
                     variable.definition_period
                 )
@@ -5191,6 +5211,7 @@ class Simulation:
         # no longer match its IDs.
         self._drop_supplied_current_law("the simulation was subsampled")
         # Rebuilding replaces storage, its input record, and store history.
+        df.attrs[_PRESERVE_GROUP_IDS] = True
         self.dataset = Dataset.from_dataframe(df, self.dataset.time_period)
         self._store_history = StoreHistory()
         self._user_input_keys = set()

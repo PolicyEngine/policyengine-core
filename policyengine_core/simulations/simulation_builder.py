@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Concatenate, List, ParamSpec
 
 import dpath.util
 import numpy as np
+import pandas as pd
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
@@ -32,6 +33,19 @@ if TYPE_CHECKING:
     )
 
 from policyengine_core.variables import Variable
+
+
+def _id_array(ids: typing.Iterable[object]) -> np.ndarray:
+    """Keep text and byte IDs loadable from NumPy dumps without pickle."""
+    values = np.array(ids)
+    # Pandas can turn fixed-width strings into objects. Let NumPy infer
+    # the width again, without coercing mixed IDs to strings.
+    if values.dtype.kind == "O" and pd.api.types.infer_dtype(values, skipna=False) in (
+        "string",
+        "bytes",
+    ):
+        return np.array(values.tolist())
+    return values
 
 
 def group_positions(
@@ -131,18 +145,43 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     )
 
 
-def _refuse_resize_if_populated(
-    simulation: Simulation, population: Population, count: int
-) -> None:
+def _protected_counts(
+    simulation: Simulation | None, tax_benefit_system: "TaxBenefitSystem"
+) -> dict[str, int]:
+    """Capture the supplied simulation's sizes before parsing any inputs."""
+    if simulation is None:
+        return {}
+
+    plurals = tax_benefit_system.entities_plural()
+    populations = [
+        pop for pop in simulation.populations.values() if pop.entity.plural in plurals
+    ]
+    # Rebuilding declared populations can link them to a different simulation.
+    # Only the supplied simulation's fast cache belongs to this update.
     if getattr(simulation, "_fast_cache", None) or any(
-        pop.has_stored_values() for pop in simulation.populations.values()
+        map(Population.has_stored_values, populations)
     ):
+        return {pop.entity.plural: pop.count for pop in populations}
+    return {}
+
+
+def _check_count(plural: str, previous: int, count: int) -> None:
+    if previous != count:
         message = (
-            f"Cannot change the number of {population.entity.plural} from "
-            f"{population.count} to {count} in a simulation with inputs or results. "
+            f"Cannot change the number of {plural} from "
+            f"{previous} to {count} in a simulation with inputs or results. "
             "Build a new simulation instead."
         )
         raise ValueError(message)
+
+
+def _check_entity_counts(
+    builder: "SimulationBuilder", protected_counts: dict[str, int]
+) -> None:
+    """Check all expanded counts before writing the first person."""
+    for plural, previous in protected_counts.items():
+        if plural in builder.entity_counts:
+            _check_count(plural, previous, builder.get_count(plural))
 
 
 from datetime import datetime
@@ -289,6 +328,7 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
+        protected_counts = _protected_counts(simulation, tax_benefit_system)
         input_dict = copy.deepcopy(input_dict)
 
         if simulation is None:
@@ -361,6 +401,8 @@ class SimulationBuilder:
             self.axes = axes
             self.expand_axes()
 
+        _check_entity_counts(self, protected_counts)
+
         try:
             self.finalize_variables_init(simulation.persons)
         except PeriodMismatchError as e:
@@ -397,17 +439,20 @@ class SimulationBuilder:
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
         )
-        for variable, value in input_dict.items():
-            if not isinstance(value, dict):
+        for variable, values in input_dict.items():
+            if isinstance(values, dict):
+                dated_values = values.items()
+            else:
                 if self.default_period is None:
                     raise SituationParsingError(
                         [variable],
                         "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
                     )
-                simulation.set_input(variable, self.default_period, value)
-            else:
-                for period_str, dated_value in value.items():
-                    simulation.set_input(variable, period_str, dated_value)
+                dated_values = [(self.default_period, values)]
+            for period, value in dated_values:
+                # A later parse can write into an array returned by get_input.
+                data = value.copy() if isinstance(value, np.ndarray) else value
+                simulation.set_input(variable, period, data)
         return simulation
 
     def build_default_simulation(
@@ -440,9 +485,9 @@ class SimulationBuilder:
                 populations=tax_benefit_system.instantiate_entities(),
             )
         else:
-            for existing in simulation.populations.values():
-                if existing.count != id_count:
-                    _refuse_resize_if_populated(simulation, existing, id_count)
+            protected_counts = _protected_counts(simulation, tax_benefit_system)
+            for plural, previous in protected_counts.items():
+                _check_count(plural, previous, id_count)
         for population in simulation.populations.values():
             population.count = count
             population.ids = np.arange(id_count, dtype=np.int64)
@@ -459,7 +504,7 @@ class SimulationBuilder:
         self, person_singular: str, persons_ids: typing.Iterable
     ) -> None:
         person_instance = self.populations[person_singular]
-        person_instance.ids = np.array(persons_ids)
+        person_instance.ids = _id_array(persons_ids)
         person_instance.count = len(person_instance.ids)
 
         self.persons_plural = person_instance.entity.plural
@@ -468,7 +513,7 @@ class SimulationBuilder:
         self, entity_singular: str, entity_ids: typing.Iterable
     ) -> Population:
         entity_instance = self.populations[entity_singular]
-        entity_instance.ids = np.array(entity_ids)
+        entity_instance.ids = _id_array(entity_ids)
         entity_instance.count = len(entity_instance.ids)
         return entity_instance
 
@@ -784,14 +829,6 @@ class SimulationBuilder:
         )
         plural_key = population.entity.plural
         if plural_key in self.entity_counts:
-            # People are written first. Check every group before that first write.
-            simulation = population.simulation
-            if population.entity.is_person and simulation is not None:
-                for plural in self.entity_counts:
-                    existing = simulation.get_population(plural)
-                    count = self.get_count(plural)
-                    if existing.count != count:
-                        _refuse_resize_if_populated(simulation, existing, count)
             population.count = self.get_count(plural_key)
             population.ids = self.get_ids(plural_key)
         if plural_key in self.memberships:

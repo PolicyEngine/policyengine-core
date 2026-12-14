@@ -1,4 +1,3 @@
-import functools
 import hashlib
 import json
 import logging
@@ -549,54 +548,16 @@ def _note_unrecorded_simulation(simulation: "Simulation") -> None:
         recorder._note_outside_simulation()
 
 
-def _opens_recording_frame(own_key: bool, abolition_switch: bool = False):
-    """Make a calculation method tell the simulation's dependency recorder,
-    if one is installed, where it begins and ends (see
-    ``tracers.dependency_recorder``). ``own_key``: the method's value is the
-    plain value of the variable at the period (``_calculate``), not a sum or
-    share that may stay unstored. ``abolition_switch``: the method reads the
-    variable's abolition switch without tracing it.
-    """
-
-    def decorate(method):
-        # Without ``*args``: packing them would slow every call down.
-        if own_key:
-
-            @functools.wraps(method)
-            def with_recording_frame(self, variable_name, period=None):
-                # ``getattr``: country packages' tests run these bodies on
-                # stand-ins that do not inherit ``Simulation``'s attributes.
-                recorder = getattr(self, "_dependency_recorder", None)
-                if recorder is None:
-                    return method(self, variable_name, period)
-                frame = recorder._open(
-                    self, variable_name, period, own_key, abolition_switch
-                )
-                try:
-                    return method(self, variable_name, period)
-                finally:
-                    recorder._close(frame)
-
-        else:
-
-            @functools.wraps(method)
-            def with_recording_frame(
-                self, variable_name, period=None, decode_enums=False
-            ):
-                recorder = getattr(self, "_dependency_recorder", None)
-                if recorder is None:
-                    return method(self, variable_name, period, decode_enums)
-                frame = recorder._open(
-                    self, variable_name, period, own_key, abolition_switch
-                )
-                try:
-                    return method(self, variable_name, period, decode_enums)
-                finally:
-                    recorder._close(frame)
-
-        return with_recording_frame
-
-    return decorate
+@contextmanager
+def _recording_frame(recorder, simulation, variable_name, period, *, own_key=False):
+    """Only _calculate reads the abolition switch and returns the plain value."""
+    frame = recorder._open(
+        simulation, variable_name, period, own_key=own_key, abolition_switch=own_key
+    )
+    try:
+        yield
+    finally:
+        recorder._close(frame)
 
 
 def _simulation_and_branches(simulation: "Simulation") -> list["Simulation"]:
@@ -2615,8 +2576,9 @@ class Simulation:
             df[variable_name] = self.calculate(variable_name, period, map_to)
         return df
 
-    @_opens_recording_frame(own_key=True, abolition_switch=True)
-    def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
+    def _calculate(
+        self, variable_name: str, period: Period = None, *, _frame_open: bool = False
+    ) -> ArrayLike:
         """Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
 
         Args:
@@ -2627,6 +2589,13 @@ class Simulation:
             ArrayLike: The calculated variable.
 
         """
+        # Check here so unrecorded calculations keep no wrapper on the stack.
+        # Country packages also call these methods on stand-ins without a recorder.
+        recorder = None if _frame_open else getattr(self, "_dependency_recorder", None)
+        if recorder is not None:
+            with _recording_frame(recorder, self, variable_name, period, own_key=True):
+                return _calculate_body(self, variable_name, period, _frame_open=True)
+
         if variable_name not in self.tax_benefit_system.variables:
             raise ValueError(f"Variable {variable_name} does not exist.")
         counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
@@ -3146,13 +3115,21 @@ class Simulation:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()
 
-    @_opens_recording_frame(own_key=False)
     def calculate_add(
         self,
         variable_name: str,
         period: Period = None,
         decode_enums: bool = False,
+        *,
+        _frame_open: bool = False,
     ) -> ArrayLike:
+        recorder = None if _frame_open else getattr(self, "_dependency_recorder", None)
+        if recorder is not None:
+            with _recording_frame(recorder, self, variable_name, period):
+                return _add_body(
+                    self, variable_name, period, decode_enums, _frame_open=True
+                )
+
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
@@ -3221,13 +3198,21 @@ class Simulation:
         finally:
             self._calculations_in_flight -= 1
 
-    @_opens_recording_frame(own_key=False)
     def calculate_divide(
         self,
         variable_name: str,
         period: Period = None,
         decode_enums: bool = False,
+        *,
+        _frame_open: bool = False,
     ) -> ArrayLike:
+        recorder = None if _frame_open else getattr(self, "_dependency_recorder", None)
+        if recorder is not None:
+            with _recording_frame(recorder, self, variable_name, period):
+                return _divide_body(
+                    self, variable_name, period, decode_enums, _frame_open=True
+                )
+
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
@@ -5274,6 +5259,13 @@ class Simulation:
 
         self.default_calculation_period = default_calculation_period
         return self
+
+
+# Re-enter Core directly. A subclass override or a country package's replacement
+# of a Simulation method must run only once and need not accept _frame_open.
+_calculate_body = Simulation._calculate
+_add_body = Simulation.calculate_add
+_divide_body = Simulation.calculate_divide
 
 
 class NpEncoder(json.JSONEncoder):

@@ -20,7 +20,9 @@ import gc
 import importlib
 import importlib.util
 import pickle
+import sys
 import weakref
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -117,6 +119,121 @@ def _record_of(recorder, branch_path, variable, period):
 
 
 # ----- Switching recording on and off ----- #
+
+
+@pytest.mark.parametrize(
+    ("method", "period", "outer"),
+    [
+        ("calculate", JANUARY, []),
+        ("calculate_add", JANUARY, ["total", "calculate_add"]),
+        ("calculate_divide", YEAR, ["calculate_divide"]),
+    ],
+)
+def test_only_recorded_calculations_have_recording_frames(method, period, outer):
+    stacks = []
+
+    def probe(person, period):
+        stack = []
+        frame = sys._getframe()
+        while frame is not None:
+            if frame.f_globals["__name__"] == Simulation.__module__:
+                stack.append(frame.f_code.co_name)
+            frame = frame.f_back
+        stacks.append(stack)
+        return 7
+
+    unit = periods.YEAR if period == YEAR else periods.MONTH
+    system = _system_with(_person_variable("probe", probe, definition_period=unit))
+    recorded = _simulation(system)
+    other = _simulation(system)
+    # A caller can keep a bound method across the start of recording.
+    calculate = getattr(recorded, method)
+    plain = ["_run_formula", "_calculate", "calculate", *outer]
+    getattr(_simulation(system), method)("probe", period)
+    with recorded.record_dependencies() as recorder:
+        getattr(other, method)("probe", period)
+        calculate("probe", period)
+
+    # During recording each guarded method wraps one call to its own body.
+    wrapped = ["_run_formula", "_calculate", "_calculate", "calculate", *outer]
+    if outer:
+        wrapped.append(method)
+    assert stacks == [plain, plain, wrapped]
+    assert _key(ROOT, "probe", period) in recorder.record().keys
+
+
+def test_deep_unrecorded_adds_chain():
+    system = CountryTaxBenefitSystem()
+    previous = "salary"
+    # 270 links cost 810 Python frames, or 1080 with a wrapper on every link.
+    for i in range(270):
+        name = f"link_{i}"
+        system.add_variable(_person_variable(name, adds=[previous]))
+        previous = name
+    simulation = _simulation(
+        system,
+        {
+            "persons": {"a": {"salary": {JANUARY: 7}}},
+            "households": {"h": {"parents": ["a"]}},
+        },
+    )
+    old_limit = sys.getrecursionlimit()
+    try:
+        sys.setrecursionlimit(1000)
+        assert simulation.calculate(previous, JANUARY)[0] == 7
+    finally:
+        sys.setrecursionlimit(old_limit)
+
+
+def test_recorded_call_runs_a_country_wrapper_only_once(monkeypatch):
+    original = Simulation._calculate
+    calls = []
+
+    def replacement(self, variable_name, period=None):
+        calls.append(variable_name)
+        return original(self, variable_name, period)
+
+    simulation = _simulation()
+    monkeypatch.setattr(Simulation, "_calculate", replacement)
+    with simulation.record_dependencies() as recorder:
+        simulation.calculate("income_tax", JANUARY)
+
+    assert calls.count("income_tax") == 1
+    assert (
+        _key(ROOT, "salary", JANUARY)
+        in _record_of(recorder, ROOT, "income_tax", JANUARY).reads
+    )
+
+
+def test_calculation_methods_accept_stand_ins_without_a_recorder():
+    class StandIn:
+        tax_benefit_system = CountryTaxBenefitSystem()
+
+    simulation = StandIn()
+    with pytest.raises(ValueError, match="does not exist"):
+        Simulation._calculate(simulation, "missing")
+    with pytest.raises(ValueError, match="Unable to compute"):
+        Simulation.calculate_add(simulation, "housing_tax", JANUARY)
+    with pytest.raises(ValueError, match="Unable to divide"):
+        Simulation.calculate_divide(simulation, "salary", JANUARY)
+
+
+def test_recording_follows_a_temporary_branch_but_not_a_clone_in_a_worker():
+    simulation = _simulation()
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        with simulation.record_dependencies() as recorder:
+            clone = simulation.clone()
+            with simulation.temporary_branch("raised") as branch:
+                expected = worker.submit(
+                    clone.calculate, "income_tax", JANUARY
+                ).result()
+                actual = worker.submit(branch.calculate, "income_tax", JANUARY).result()
+
+    np.testing.assert_array_equal(actual, expected)
+    keys = recorder.record().keys
+    assert _key((*ROOT, "raised"), "income_tax", JANUARY) in keys
+    assert _key(ROOT, "income_tax", JANUARY) not in keys
+    assert "raised" not in simulation.branches
 
 
 def test_recorded_run_matches_an_unrecorded_run_and_leaves_nothing_behind():

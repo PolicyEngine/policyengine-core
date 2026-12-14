@@ -71,6 +71,8 @@ def test_rule_proof_action_run_is_one_command():
         "bad: Two commands on two rows",
         "bad: Two chained commands",
         "bad: One command folded over two rows",
+        "bad: Two commands chained on the next row",
+        "bad: Two chained commands below the key",
     ]
 
 

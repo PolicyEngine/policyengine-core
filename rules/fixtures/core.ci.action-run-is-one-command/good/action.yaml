@@ -20,3 +20,7 @@ runs:
     - name: One pipeline
       shell: bash
       run: find tests -name 'test*.py' -print | sort > tests.txt
+    - name: An action's input named run
+      uses: ./.github/actions/run-tests
+      with:
+        run: npm test

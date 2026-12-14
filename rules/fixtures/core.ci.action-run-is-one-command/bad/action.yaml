@@ -16,3 +16,11 @@ runs:
       run: >
         uv sync --frozen
         --extra dev
+    - name: Two commands chained on the next row
+      shell: bash
+      run: sudo apt-get update
+        && sudo apt-get install --yes ca-certificates
+    - name: Two chained commands below the key
+      shell: bash
+      run:
+        sudo apt-get update && sudo apt-get install --yes ca-certificates

@@ -1158,9 +1158,11 @@ own entity’s total using the memberships exported for the rebuild.
 Calculated weights and other formula results are recomputed on the
 sample. Calculation branches are recreated on its populations;
 baseline policy is kept.
-If structural inputs are absent, loaded population IDs, memberships
-and roles supply the leaves needed to rebuild the same partition.
-This also supports structural variables whose IDs have formulas.</p>
+Recorded inputs take precedence. Otherwise the sample keeps the
+loaded person IDs, group memberships and roles, even when no
+variable represents them. Membership labels identify sampled groups.
+Reloading the sampled DataFrame preserves those labels while it
+retains its metadata. Ordinary flat files number groups from zero.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -2492,9 +2494,11 @@ own entity’s total using the memberships exported for the rebuild.
 Calculated weights and other formula results are recomputed on the
 sample. Calculation branches are recreated on its populations;
 baseline policy is kept.
-If structural inputs are absent, loaded population IDs, memberships
-and roles supply the leaves needed to rebuild the same partition.
-This also supports structural variables whose IDs have formulas.</p>
+Recorded inputs take precedence. Otherwise the sample keeps the
+loaded person IDs, group memberships and roles, even when no
+variable represents them. Membership labels identify sampled groups.
+Reloading the sampled DataFrame preserves those labels while it
+retains its metadata. Ordinary flat files number groups from zero.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">

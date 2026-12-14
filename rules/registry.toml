@@ -1435,7 +1435,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.dependencies.install-from-lock"
 category = "dependencies"
-statement = "Every command that installs Python packages, in workflows, composite actions, shell scripts and the Makefile, and in each call in a Python script under .github/ whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the versions uv.lock records (uv sync --locked, uv run --locked); any other install is a registered exception with its reason, and a command a Python script builds any other way is not checked."
+statement = "Every install of the project's Python dependencies, in workflows, composite actions, shell scripts and the Makefile, and in each call in a Python script under .github/ whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --locked, uv run --locked); any other uv, pip, pipx, poetry or conda install is a registered exception with its reason. A command a Python script builds any other way, the build backend python -m build installs, and which project's lock a command uses are not checked."
 rationale = "docs/engineering/skills/dependencies.md#installing-and-testing-from-uvlock"
 scope = [
   "Makefile",
@@ -1597,7 +1597,7 @@ removal = "the country smoke job installs from a lock of its own"
 [[rule]]
 id = "core.dependencies.dependabot-relock"
 category = "dependencies"
-statement = "Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only); it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code resolving runs."
+statement = "Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only) and moves the packages pyproject.toml names; it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code resolving runs."
 rationale = "docs/engineering/skills/dependencies.md#weekly-lock-updates"
 scope = [".github/dependabot.yml", "uv.lock"]
 tier = "mechanical"
@@ -1675,7 +1675,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.process.changelog-fragment"
 category = "process"
-statement = "Every pull request, except one that Dependabot opened and that changes only uv.lock, adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails any other pull request whose changelog.d/ holds no file other than .gitkeep."
+statement = "Every pull request, except one that Dependabot opened and that changes only uv.lock, adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails any other pull request with no file directly in changelog.d/ other than .gitkeep."
 rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
 scope = ["changelog.d/.gitkeep", ".github/check-changelog.sh"]
 tier = "mechanical"
@@ -1721,9 +1721,11 @@ nodes = [
   "tests/core/test_dependency_locking.py::test_a_dependabot_lock_update_needs_no_fragment",
   "tests/core/test_dependency_locking.py::test_other_pull_requests_need_a_fragment",
   "tests/core/test_dependency_locking.py::test_a_pull_request_with_a_fragment_passes",
+  "tests/core/test_dependency_locking.py::test_a_fragment_in_a_subdirectory_counts_for_neither_script",
   "tests/core/test_dependency_locking.py::test_the_changelog_job_passes_the_author_and_base_branch",
   "tests/core/test_dependency_locking.py::test_a_merge_without_a_fragment_releases_nothing",
   "tests/core/test_dependency_locking.py::test_a_merge_with_a_fragment_bumps_the_version_and_relocks",
+  "tests/core/test_dependency_locking.py::test_a_failed_relock_releases_nothing",
   "tests/core/test_dependency_locking.py::test_versioning_commits_only_a_release",
 ]
 [[rule.ci]]

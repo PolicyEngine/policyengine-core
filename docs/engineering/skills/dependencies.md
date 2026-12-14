@@ -38,13 +38,15 @@ uv run --locked --extra dev pytest tests/core/test_file.py::test_name -v
 `make install` creates or updates `.venv` with the locked versions and an
 editable install of core. It doesn't touch the Python environment you have
 active. Every other `Makefile` target that runs a Python tool runs it through
-`uv run --locked --extra dev`, which updates `.venv` first. `--locked` makes uv
-stop with an error, instead of changing `uv.lock`, when the lock doesn't match
-`pyproject.toml`.
+`uv run --locked --extra dev`, which updates `.venv` first; only
+`make changelog`, the release script, runs some steps outside it. `--locked`
+makes uv stop with an error, instead of changing `uv.lock`, when the lock
+doesn't match `pyproject.toml`.
 
 The `locked-installs` check (`scripts/rules/locked_installs.py`) fails CI on an
-install or a test command that doesn't use the lock (rules
-`core.dependencies.install-from-lock` and `core.dependencies.test-from-lock`).
+install or a test command that uses no lock and isn't a registered exception
+(rules `core.dependencies.install-from-lock` and
+`core.dependencies.test-from-lock`).
 
 uv uses the Python that `.python-version` names. pr.yaml's Test job sets
 `UV_PYTHON` to its matrix's Python, so that each of its jobs tests the version in
@@ -61,14 +63,21 @@ package to its newest allowed version, run `uv lock --upgrade-package <name>`.
 ## Weekly lock updates
 
 Dependabot (`.github/dependabot.yml`) opens one pull request a week that moves
-the locked packages to the newest versions `pyproject.toml` allows (rule
-`core.dependencies.dependabot-relock`). It changes only `uv.lock`. CI treats it
-differently from other pull requests in two ways:
+the packages `pyproject.toml` names to the newest versions it allows (rule
+`core.dependencies.dependabot-relock`). It changes only `uv.lock`. Most locked
+packages are there only because another package needs them, and Dependabot moves
+one of those only when an update requires it. To move every locked package, run
+`uv lock --upgrade` and open a pull request with the result.
 
-- It needs no changelog fragment (`.github/check-changelog.sh`), because it
-  changes no requirement of the published package.
-- It skips the policyengine-us jobs, because they run in policyengine-us's own
-  locked environment, which core's `uv.lock` doesn't affect.
+CI treats Dependabot's pull requests differently from others in two ways:
+
+- One that changes only `uv.lock` needs no changelog fragment
+  (`.github/check-changelog.sh`), because it changes no requirement of the
+  published package.
+- They skip the policyengine-us jobs, because those run in policyengine-us's own
+  locked environment, which core's `uv.lock` doesn't affect. The jobs stay
+  skipped when someone pushes other commits to Dependabot's branch, so change
+  core's code in a pull request of your own.
 
 ## Releases relock
 
@@ -83,8 +92,9 @@ file and the job makes no commit, so no tag is made and nothing is published
 
 ## Exceptions
 
-`rules/registry.toml` lists each install or test command that doesn't use
-core's lock, with its reason, under the rule it is an exception to:
+`rules/registry.toml` lists each install or test command that the
+`locked-installs` check would otherwise refuse, with its reason, under the rule
+it is an exception to:
 
 - **Tools at an exact version:** Ruff (`uvx ruff@<release>` in the Lint jobs,
   `uv tool install` in the `rules` job) and shellcheck. Those jobs need no other
@@ -99,6 +109,17 @@ core's lock, with its reason, under the rule it is an exception to:
 - **The policyengine-us jobs:** they install policyengine-us from its own
   `uv.lock`, then replace its locked core with this checkout. Syncing again would
   put the locked core back, so their later commands use `uv run --no-sync`.
+
+Three more commands install packages or run tests outside core's lock. The check
+doesn't refuse them, so they aren't listed:
+
+- `python -m build` (`make build`) installs the build backend, hatchling, into a
+  separate build environment, at the newest version.
+- The policyengine-us jobs install with `uv sync --frozen`, which uses
+  policyengine-us's lock. The check doesn't look at whose lock a command uses.
+- `.github/country_main_tests.py` runs policyengine-us's contrib tests with
+  `uv run --no-sync`, like the jobs' other commands. It builds that command in a
+  way the check doesn't read.
 
 Adding an exception relaxes a rule, which is a decision for a person: see
 [Baselines](rules-registry.md#baselines).

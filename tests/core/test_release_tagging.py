@@ -343,6 +343,9 @@ def test_publish_workflow_publishes_only_after_tests_pass():
 WORKFLOWS = ROOT / ".github" / "workflows"
 ACTIONS = ROOT / ".github" / "actions"
 MAKEFILE = ROOT / "Makefile"
+# Text of the Makefile that tests below change in a copy.
+COVERAGE_REPORT = "uv run --locked --extra dev coverage xml -i"
+BUILD_RULE = "build:\n\tuv run --locked --extra dev python -m build\n"
 PYPI_UPLOAD_COMMAND = re.compile(
     r"\b(twine\s+upload|(uv|poetry|flit|hatch|pdm|maturin)\s+publish)\b"
 )
@@ -675,8 +678,8 @@ def test_pypi_upload_check_finds_upload_in_makefile_recipe(tmp_path):
     makefile = tmp_path / "Makefile"
     makefile.write_text(
         MAKEFILE.read_text().replace(
-            "build:\n\tpython -m build\n",
-            "build:\n\tpython -m build\n\ttwine upload dist/*\n",
+            BUILD_RULE,
+            f"{BUILD_RULE}\ttwine upload dist/*\n",
         )
     )
 
@@ -1051,8 +1054,8 @@ TEMPLATE_RULE = "test-country-template:\n"
             id="recipe-on-rule-line",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            "# write the report\n\tcoverage xml -i || true\n",
+            f"\t{COVERAGE_REPORT}\n",
+            f"# write the report\n\t{COVERAGE_REPORT} || true\n",
             "make test masks a failing command",
             id="comment-line-before-masked-line",
         ),
@@ -1069,8 +1072,8 @@ def test_make_test_check_rejects_recipe_it_cannot_read(tmp_path, old, new, viola
     ("old", "new"),
     [
         pytest.param(
-            "\tcoverage xml -i\n",
-            "ifeq (1,1)\n\tcoverage xml -i || true\nendif\n",
+            f"\t{COVERAGE_REPORT}\n",
+            f"ifeq (1,1)\n\t{COVERAGE_REPORT} || true\nendif\n",
             id="conditional",
         ),
         pytest.param(
@@ -1082,13 +1085,13 @@ def test_make_test_check_rejects_recipe_it_cannot_read(tmp_path, old, new, viola
             id="define",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            "\tcoverage xml -i; \\\n\ttrue\n",
+            f"\t{COVERAGE_REPORT}\n",
+            f"\t{COVERAGE_REPORT}; \\\n\ttrue\n",
             id="line-continuation",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            " \tifeq (1,1)\n\tcoverage xml -i || true\n \tendif\n",
+            f"\t{COVERAGE_REPORT}\n",
+            f" \tifeq (1,1)\n\t{COVERAGE_REPORT} || true\n \tendif\n",
             id="conditional-after-space-and-tab",
         ),
         pytest.param(
@@ -1102,13 +1105,13 @@ def test_make_test_check_rejects_recipe_it_cannot_read(tmp_path, old, new, viola
             id="tab-conditional-outside-rule",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            "\tcoverage xml -i $(if ,\f)|| true\n",
+            f"\t{COVERAGE_REPORT}\n",
+            f"\t{COVERAGE_REPORT} $(if ,\f)|| true\n",
             id="form-feed-inside-recipe-line",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            "\tcoverage xml -i $(if ,\r)|| true\n",
+            f"\t{COVERAGE_REPORT}\n",
+            f"\t{COVERAGE_REPORT} $(if ,\r)|| true\n",
             id="carriage-return-inside-recipe-line",
         ),
     ],
@@ -1127,8 +1130,8 @@ def test_make_rules_rejects_each_line_break_make_ignores(tmp_path, line_break):
     makefile = tmp_path / "Makefile"
     makefile.write_bytes(
         MAKEFILE.read_bytes().replace(
-            b"\tcoverage xml -i",
-            f"\tcoverage xml -i $(if ,{line_break})|| true".encode(),
+            COVERAGE_REPORT.encode(),
+            f"{COVERAGE_REPORT} $(if ,{line_break})|| true".encode(),
         )
     )
 
@@ -1147,15 +1150,15 @@ def test_make_rules_reads_crlf_makefile_as_lf(tmp_path):
     crlf_makefile.write_bytes(lf.replace(b"\n", b"\r\n"))
 
     lf_rules = make_rules(lf_makefile)
-    assert "coverage xml -i" in lf_rules["test"][1]
+    assert COVERAGE_REPORT in lf_rules["test"][1]
     assert make_rules(crlf_makefile) == lf_rules
 
 
 def test_pypi_upload_check_reads_past_comment_line(tmp_path):
     makefile = edit_makefile(
         tmp_path,
-        "build:\n\tpython -m build\n",
-        "build:\n\tpython -m build\n# upload\n\ttwine upload dist/*\n",
+        BUILD_RULE,
+        f"{BUILD_RULE}# upload\n\ttwine upload dist/*\n",
     )
 
     assert pypi_uploading_recipe_lines(makefile) == ["build: twine upload dist/*"]
@@ -1173,7 +1176,7 @@ def test_pypi_upload_check_reads_past_comment_line(tmp_path):
     ],
 )
 def test_pypi_upload_check_rejects_recipe_it_cannot_read(tmp_path, new):
-    makefile = edit_makefile(tmp_path, "build:\n\tpython -m build\n", new)
+    makefile = edit_makefile(tmp_path, BUILD_RULE, new)
 
     assert make_targets_make_rules_misreads(makefile) == ["build"]
 

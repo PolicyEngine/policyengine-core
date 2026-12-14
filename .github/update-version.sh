@@ -18,7 +18,7 @@ released() {
   fi
 }
 
-if [[ -z "$(find changelog.d -type f ! -name .gitkeep -print -quit)" ]]; then
+if [[ -z "$(find changelog.d -maxdepth 1 -type f ! -name .gitkeep -print -quit)" ]]; then
   echo "No changelog fragment: this merge releases nothing."
   released false
   exit 0

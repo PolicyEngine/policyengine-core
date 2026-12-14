@@ -1,7 +1,9 @@
 import copy
 import operator
 import typing
-from typing import TYPE_CHECKING, Any, List
+from collections.abc import Callable
+from functools import wraps
+from typing import TYPE_CHECKING, Any, Concatenate, List, ParamSpec
 
 import dpath.util
 import numpy as np
@@ -145,16 +147,62 @@ def _refuse_resize_if_populated(
 
 from datetime import datetime
 
+_BuildArgs = ParamSpec("_BuildArgs")
+
+
+def _snapshot_build_state(builder: "SimulationBuilder") -> dict[str, object]:
+    """Copy the builder's mutable buffers, keeping model and population identities."""
+    # Country tests also bind the build methods to builders with fewer fields.
+    state: dict[str, object] = {}
+    for name, value in vars(builder).items():
+        if name in {"input_buffer", "axes"}:
+            state[name] = copy.deepcopy(value)
+        elif name in {
+            "entity_ids",
+            "memberships",
+            "roles",
+            "axes_entity_ids",
+            "axes_memberships",
+            "axes_roles",
+        }:
+            # Copy each list or array without cloning the model's Role objects.
+            state[name] = {key: items.copy() for key, items in value.items()}
+        elif name in {
+            "persons_plural",
+            "has_axes",
+            "entity_counts",
+            "axes_entity_counts",
+            "variable_entities",
+            "populations",
+        }:
+            state[name] = copy.copy(value)
+    return state
+
+
+def _rollback_on_failure(
+    build: Callable[Concatenate["SimulationBuilder", _BuildArgs], Simulation],
+) -> Callable[Concatenate["SimulationBuilder", _BuildArgs], Simulation]:
+    """Keep the builder's prepared state if any part of a build fails."""
+
+    @wraps(build)
+    def wrapped(
+        self: "SimulationBuilder", *args: _BuildArgs.args, **kwargs: _BuildArgs.kwargs
+    ) -> Simulation:
+        state = _snapshot_build_state(self)
+        try:
+            return build(self, *args, **kwargs)
+        except BaseException:
+            self.__dict__.update(state)
+            raise
+
+    return wrapped
+
 
 class SimulationBuilder:
     def __init__(self):
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
         )
-        self._reset_build_state()
-
-    def _reset_build_state(self) -> None:
-        """Discard inputs, entities and axes left by a previous build."""
         self.persons_plural: str = (
             None  # Plural name for person entity in current tax and benefits system
         )
@@ -180,6 +228,7 @@ class SimulationBuilder:
         self.axes_memberships: dict[Entity.plural, list[int]] = {}
         self.axes_roles: dict[Entity.plural, list[int]] = {}
 
+    @_rollback_on_failure
     def build_from_dict(
         self,
         tax_benefit_system: "TaxBenefitSystem",
@@ -223,6 +272,7 @@ class SimulationBuilder:
 
         return simulation
 
+    @_rollback_on_failure
     def build_from_entities(
         self,
         tax_benefit_system: "TaxBenefitSystem",
@@ -239,7 +289,6 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
-        self._reset_build_state()
         input_dict = copy.deepcopy(input_dict)
 
         if simulation is None:
@@ -326,6 +375,7 @@ class SimulationBuilder:
 
         return simulation
 
+    @_rollback_on_failure
     def build_from_variables(
         self,
         tax_benefit_system: "TaxBenefitSystem",

@@ -124,6 +124,19 @@ def _is_categorical(values: ArrayLike) -> bool:
     return isinstance(values, EnumArray) or values.dtype.kind in "SU"
 
 
+def _missing_categories(values: np.ndarray) -> np.ndarray:
+    """Mark None and floating-point NaNs in an object array."""
+    return np.fromiter(
+        (
+            value is None
+            or (isinstance(value, (float, np.floating)) and np.isnan(value))
+            for value in values
+        ),
+        dtype=bool,
+        count=values.size,
+    )
+
+
 def _stable_hash_to_seed(value: str) -> int:
     """Deterministically hash a string to an int suitable for numpy.random.seed.
 
@@ -2537,7 +2550,15 @@ class Simulation:
             return values
         default = 0 if isinstance(values, EnumArray) else ""
         shared = target_pop.value_nth_person(0, values, default=default)
-        if not np.array_equal(target_pop.project(shared), values):
+        projected = target_pop.project(shared)
+        agree = np.array_equal(projected, values)
+        if not agree and isinstance(values, np.ndarray) and values.dtype.kind == "O":
+            # A blank CSV field can be NaN, which compares unequal to itself.
+            missing = _missing_categories(values)
+            agree = np.array_equal(
+                missing, _missing_categories(projected)
+            ) and np.array_equal(values[~missing], projected[~missing])
+        if not agree:
             message = f"Members of a {target_entity} disagree on {variable_name}."
             raise ValueError(message)
         return shared

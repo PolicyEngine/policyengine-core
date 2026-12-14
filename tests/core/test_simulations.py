@@ -35,14 +35,28 @@ def test_flat_file_numbers_people_in_row_order(tmp_path: Path) -> None:
 
 
 @pytest.fixture
-def mapping_simulation() -> CountryTemplateSimulation:
+def mapping_system() -> CountryTaxBenefitSystem:
+    class ZipCode(Variable):
+        value_type = str
+        entity = Household
+        label = "ZIP code"
+        definition_period = YEAR
+
     family = build_entity(
         "family", "families", "Family", roles=[{"key": "member", "plural": "members"}]
     )
     system = CountryTaxBenefitSystem(entities=[Person, Household, family])
     system.add_variable(yearly_tenure)
+    system.add_variable(ZipCode)
+    return system
+
+
+@pytest.fixture
+def mapping_simulation(
+    mapping_system: CountryTaxBenefitSystem,
+) -> CountryTemplateSimulation:
     return CountryTemplateSimulation(
-        tax_benefit_system=system,
+        tax_benefit_system=mapping_system,
         situation={
             "persons": {"a": {}, "b": {}, "c": {}},
             "households": {
@@ -92,6 +106,41 @@ def test_map_text_to_households(mapping_simulation: CountryTemplateSimulation) -
     np.testing.assert_array_equal(mapped, ["parent", "child"])
 
 
+def test_map_blank_csv_role_to_household(tmp_path: Path) -> None:
+    path = tmp_path / "roles.csv"
+    path.write_text(
+        "person_id,person_household_id,person_household_role__2024\n"
+        "1,10,child\n2,20,\n",
+        encoding="utf-8",
+    )
+    sim = CountryTemplateSimulation(dataset=str(path))
+    eternity = period("ETERNITY")
+    assert eternity is not None
+    roles = sim.calculate("person_household_role", eternity, map_to="household")
+    role, missing = np.asarray(roles)
+    assert role == "child"
+    assert np.isnan(missing)
+
+
+@pytest.mark.parametrize("present", ["", 0])
+def test_missing_roles_agree_only_with_missing_roles(
+    mapping_simulation: CountryTemplateSimulation, present: str | int
+) -> None:
+    sim = mapping_simulation
+    eternity = period("ETERNITY")
+    assert eternity is not None
+    name = "person_household_role"
+    sim.set_input(name, eternity, np.array([np.nan, present, None], dtype=object))
+    # The first and third people share a household, but the first two share a family.
+    missing, role = np.asarray(sim.calculate(name, eternity, map_to="household"))
+    assert np.isnan(missing)
+    assert role == present
+    with pytest.raises(
+        ValueError, match="Members of a family disagree on person_household_role"
+    ):
+        sim.calculate(name, eternity, map_to="family")
+
+
 def test_mapping_numeric_role_indices_reports_conflict(tmp_path: Path) -> None:
     path = tmp_path / "roles.csv"
     path.write_text(
@@ -109,19 +158,31 @@ def test_mapping_numeric_role_indices_reports_conflict(tmp_path: Path) -> None:
 def test_map_shared_numeric_zip_code_between_groups(
     mapping_simulation: CountryTemplateSimulation,
 ) -> None:
-    class ZipCode(Variable):
-        value_type = str
-        entity = Household
-        label = "ZIP code"
-        definition_period = YEAR
-
     sim = mapping_simulation
-    sim.tax_benefit_system.add_variable(ZipCode)
     year = period("2022")
     assert year is not None
     sim.set_input("ZipCode", year, np.array([50309, 50309]))
     mapped = sim.calculate("ZipCode", year, map_to="family")
     np.testing.assert_array_equal(mapped, [50309, 50309])
+
+
+def test_map_missing_zip_code_between_groups(
+    mapping_system: CountryTaxBenefitSystem, tmp_path: Path
+) -> None:
+    path = tmp_path / "zips.csv"
+    path.write_text(
+        "person_id,person_household_id,person_family_id,ZipCode__2022\n"
+        "1,10,1,50309\n2,20,2,\n",
+        encoding="utf-8",
+    )
+    sim = CountryTemplateSimulation(
+        tax_benefit_system=mapping_system, dataset=str(path)
+    )
+    year = period("2022")
+    assert year is not None
+    code, missing = np.asarray(sim.calculate("ZipCode", year, map_to="family"))
+    assert code == 50309.0
+    assert np.isnan(missing)
 
 
 @pytest.mark.parametrize(

@@ -30,6 +30,10 @@ id = "quality"
 title = "Code quality"
 
 [[category]]
+id = "dependencies"
+title = "Dependencies and locking"
+
+[[category]]
 id = "ci"
 title = "CI workflows and scripts"
 
@@ -1366,6 +1370,247 @@ count = 8499
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
 
+# --- Dependencies and locking ----------------------------------------------------
+
+[[rule]]
+id = "core.dependencies.uv-version-pinned"
+category = "dependencies"
+statement = "The one uv release is written once, as the line uv==X.Y.Z in .github/uv-version.txt: each astral-sh/setup-uv step reads it with version-file and writes no version:, any uv container image, install script, release download or package install of uv names it, and pyproject.toml's [tool.uv] required-version is a lower bound, written >=X.Y or >=X.Y.Z, that the release meets, so a uv release below that bound refuses the project."
+rationale = "docs/engineering/skills/dependencies.md#one-uv-release"
+scope = [
+  ".github/uv-version.txt",
+  "pyproject.toml",
+  ".github/workflows/*.yaml",
+  ".github/actions/*/action.yaml",
+  ".github/*.sh",
+  "Makefile",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "uv-version"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/uv_version/bad"
+good_fixture = "scripts/rules/tests/fixtures/uv_version/good"
+test = "scripts/rules/tests/test_uv_version.py::TestUvVersionProof::test_rule_proof_uv_version_pinned"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# The locked-installs guard names the next three rules by their ids.
+[[rule]]
+id = "core.dependencies.lock-committed"
+category = "dependencies"
+statement = "The repository commits a uv.lock that matches pyproject.toml, and pr.yaml's Lint job checks it with uv lock --check."
+rationale = "docs/engineering/skills/dependencies.md#changing-dependencies"
+scope = ["pyproject.toml", "uv.lock"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "locked-installs"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Lint"
+invocation = "uv lock --check"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/locked_installs/lock_bad"
+good_fixture = "scripts/rules/tests/fixtures/locked_installs/lock_good"
+test = "scripts/rules/tests/test_locked_installs.py::TestLockedInstallsProof::test_rule_proof_lock_committed"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.dependencies.install-from-lock"
+category = "dependencies"
+statement = "Every command that installs Python packages, in workflows, composite actions, shell scripts and the Makefile, and in each call in a Python script under .github/ whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the versions uv.lock records (uv sync --locked, uv run --locked); any other install is a registered exception with its reason, and a command a Python script builds any other way is not checked."
+rationale = "docs/engineering/skills/dependencies.md#installing-and-testing-from-uvlock"
+scope = [
+  "Makefile",
+  ".github/workflows/*.yaml",
+  ".github/actions/*/action.yaml",
+  ".github/*.sh",
+  ".github/*.py",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "locked-installs"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/locked_installs/install_bad"
+good_fixture = "scripts/rules/tests/fixtures/locked_installs/install_good"
+test = "scripts/rules/tests/test_locked_installs.py::TestLockedInstallsProof::test_rule_proof_install_from_lock"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uvx ruff@0.16.10"
+category = "pinned-tool"
+reason = "The Lint job runs only Ruff, so it runs the exact release pyproject.toml pins without installing core and its dev extra."
+
+[[rule.exception]]
+path = ".github/workflows/push.yaml"
+match = "uvx ruff@0.16.10"
+category = "pinned-tool"
+reason = "The release's Lint job runs only Ruff, so it runs the exact release pyproject.toml pins without installing core and its dev extra."
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv tool install shellcheck-py==0.11.0.1"
+category = "pinned-tool"
+reason = "shellcheck is a binary the rules tool's workflow-script tests run; the rules job has no project environment, so it installs the exact shellcheck-py release."
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv tool install ruff==0.16.10"
+category = "pinned-tool"
+reason = "The Ruff baseline check and its tests run Ruff; the rules job has no project environment, so it installs the exact release pyproject.toml pins."
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv run --no-project python -m scripts.rules pyright --sync"
+reason = "The rules tool uses only the standard library; with --sync it installs the project itself, with uv sync --frozen --all-extras, before it runs Pyright."
+removal = "scripts/rules needs a package beyond the standard library"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv run --no-project python -m unittest discover -s scripts/rules/tests"
+reason = "The rules tool uses only the standard library, so its tests run without installing the project."
+removal = "scripts/rules needs a package beyond the standard library"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv run --no-project python -m unittest discover -s scripts/ruff_baselines/tests"
+reason = "The Ruff baseline check uses only the standard library and Ruff, which the rules job installs at its exact release, so its tests run without installing the project."
+removal = "scripts/ruff_baselines needs a package beyond the standard library and Ruff"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv run --no-project python scripts/run_quality_guards.py"
+reason = "The quality guards are the rules tool and the Ruff baseline check, which use only the standard library and Ruff, so they run without installing the project."
+removal = "a quality guard needs a package beyond the standard library and Ruff"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv pip install --system . -r .github/requirements/legacy-country-smoke.txt"
+reason = "The country smoke job installs this core together with the country package releases legacy-country-smoke.txt pins, resolved as a user installing them gets them, not with core's locked versions."
+removal = "the country smoke job installs from a lock of its own"
+
+[[rule.exception]]
+path = ".github/actions/policyengine-us-main/action.yaml"
+match = "uv pip install --python .venv/bin/python --reinstall-package policyengine-core ../core"
+reason = "The policyengine-us jobs install policyengine-us from its own uv.lock (uv sync --frozen), then replace its locked core with this checkout on purpose, to test policyengine-us with this core."
+removal = "the policyengine-us jobs stop testing this core in policyengine-us's locked environment"
+
+[[rule.exception]]
+path = ".github/actions/policyengine-us-main/action.yaml"
+match = "uv run --no-sync python -c import json"
+reason = "Syncing policyengine-us's environment again would put its locked core back in place of this checkout, so the command runs without syncing."
+removal = "the policyengine-us jobs stop testing this core in policyengine-us's locked environment"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv run --no-sync python policyengine_us/tests/rest_python_shards.py"
+reason = "Syncing policyengine-us's environment again would put its locked core back in place of this checkout, so the command runs without syncing."
+removal = "the policyengine-us jobs stop testing this core in policyengine-us's locked environment"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "uv run --no-sync make test-"
+reason = "Syncing policyengine-us's environment again would put its locked core back in place of this checkout, so the command runs without syncing."
+removal = "the policyengine-us jobs stop testing this core in policyengine-us's locked environment"
+
+[[rule]]
+id = "core.dependencies.test-from-lock"
+category = "dependencies"
+statement = "Every test command (pytest, coverage run, python -m unittest) in workflows, composite actions, shell scripts and the Makefile, and in each call in a Python script under .github/ whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, runs through uv run --locked, in the environment uv.lock describes; any other test run is a registered exception with its reason, and a command a Python script builds any other way is not checked."
+rationale = "docs/engineering/skills/dependencies.md#installing-and-testing-from-uvlock"
+scope = [
+  "Makefile",
+  ".github/workflows/*.yaml",
+  ".github/actions/*/action.yaml",
+  ".github/*.sh",
+  ".github/*.py",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "locked-installs"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/locked_installs/test_bad"
+good_fixture = "scripts/rules/tests/fixtures/locked_installs/test_good"
+test = "scripts/rules/tests/test_locked_installs.py::TestLockedInstallsProof::test_rule_proof_test_from_lock"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "python -m unittest discover -s scripts/rules/tests"
+reason = "The rules tool uses only the standard library and is no part of the published package, so its tests run without the locked environment."
+removal = "scripts/rules needs a package beyond the standard library"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "python -m unittest discover -s scripts/ruff_baselines/tests"
+reason = "The Ruff baseline check uses only the standard library and Ruff, which the rules job installs at its exact release, and is no part of the published package, so its tests run without the locked environment."
+removal = "scripts/ruff_baselines needs a package beyond the standard library and Ruff"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "python -m pytest --version"
+reason = "The country smoke job checks the pytest it installed together with the pinned country package releases, outside core's locked environment."
+removal = "the country smoke job installs from a lock of its own"
+
+[[rule.exception]]
+path = ".github/workflows/pr.yaml"
+match = "python -m pytest -m smoke"
+reason = "The country smoke job tests this core with the country package releases legacy-country-smoke.txt pins, resolved together as a user installing them gets them, outside core's locked environment."
+removal = "the country smoke job installs from a lock of its own"
+
+[[rule]]
+id = "core.dependencies.dependabot-relock"
+category = "dependencies"
+statement = "Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only); it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code resolving runs."
+rationale = "docs/engineering/skills/dependencies.md#weekly-lock-updates"
+scope = [".github/dependabot.yml", "uv.lock"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = ["tests/core/test_dependency_locking.py::test_dependabot_proposes_weekly_lock_only_updates"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
 # --- CI workflows and scripts ----------------------------------------------------
 
 [[rule]]
@@ -1430,9 +1675,9 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.process.changelog-fragment"
 category = "process"
-statement = "Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep."
+statement = "Every pull request, except one that Dependabot opened and that changes only uv.lock, adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails any other pull request whose changelog.d/ holds no file other than .gitkeep."
 rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
-scope = ["changelog.d/.gitkeep"]
+scope = ["changelog.d/.gitkeep", ".github/check-changelog.sh"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
@@ -1441,7 +1686,7 @@ kind = "workflow-job"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "check-changelog"
-invocation = "find changelog.d"
+invocation = "check-changelog.sh"
 
 # --- Distributions and releases --------------------------------------------------
 
@@ -1460,6 +1705,31 @@ kind = "workflow-job"
 workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make build"
+
+[[rule]]
+id = "core.distributions.lock-only-merges-release-nothing"
+category = "distributions"
+statement = "A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement of the published package, and a merge without fragments releases nothing: .github/update-version.sh changes no file and push.yaml makes no version commit, so nothing is tested again, tagged or published. A merge with fragments raises the version and relocks uv.lock, which records that version, in the same commit."
+rationale = "docs/engineering/skills/dependencies.md#releases-relock"
+scope = [".github/check-changelog.sh", ".github/update-version.sh", ".github/workflows/pr.yaml", ".github/workflows/push.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_dependency_locking.py::test_a_dependabot_lock_update_needs_no_fragment",
+  "tests/core/test_dependency_locking.py::test_other_pull_requests_need_a_fragment",
+  "tests/core/test_dependency_locking.py::test_a_pull_request_with_a_fragment_passes",
+  "tests/core/test_dependency_locking.py::test_the_changelog_job_passes_the_author_and_base_branch",
+  "tests/core/test_dependency_locking.py::test_a_merge_without_a_fragment_releases_nothing",
+  "tests/core/test_dependency_locking.py::test_a_merge_with_a_fragment_bumps_the_version_and_relocks",
+  "tests/core/test_dependency_locking.py::test_versioning_commits_only_a_release",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
 
 # --- Documentation ---------------------------------------------------------------
 
@@ -1502,7 +1772,7 @@ invocation = "pytest -m smoke"
 [[rule]]
 id = "core.compatibility.policyengine-us-main-python-tests"
 category = "compatibility"
-statement = "On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
+statement = "On every pull request that is not a draft and that Dependabot did not open, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
 rationale = "docs/engineering/skills/github-prs.md#policyengine-us-compatibility"
 scope = [".github/country_main_tests.py", ".github/actions/policyengine-us-main/action.yaml"]
 tier = "mechanical"

@@ -427,9 +427,11 @@ def test_the_policyengine_us_jobs_run_on_prs_marked_ready():
     assert {"opened", "synchronize", "reopened"} <= set(triggers["types"])
     jobs = workflow()["jobs"]
     assert jobs["PolicyEngineUSPlan"]["if"] == (
-        "${{ !github.event.pull_request.draft }}"
+        "${{ !github.event.pull_request.draft"
+        " && github.event.pull_request.user.login != 'dependabot[bot]' }}"
     )
-    # Every other job waits for the plan, so a draft skips them all.
+    # Every other job waits for the plan, so a draft, or a pull request that
+    # Dependabot opened, skips them all.
     for name in POLICYENGINE_US_JOBS[1:]:
         needs = jobs[name]["needs"]
         assert "PolicyEngineUSPlan" in ([needs] if isinstance(needs, str) else needs)

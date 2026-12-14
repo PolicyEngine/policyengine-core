@@ -128,7 +128,9 @@ def test_documentation_build_matches_deploy_folder():
 
     # ``jb build docs`` writes HTML to docs/_build/html, the deployed folder.
     assert recipe is not None
-    assert "jb build docs" in [line.strip() for line in recipe.group(1).splitlines()]
+    assert "uv run --locked --extra dev jb build docs" in [
+        line.strip() for line in recipe.group(1).splitlines()
+    ]
     # Pages builds a branch source with Jekyll unless its root has .nojekyll,
     # which this extension writes into the HTML output.
     assert "sphinx.ext.githubpages" in extensions

@@ -6,16 +6,86 @@ import pandas as pd
 import pytest
 
 import policyengine_core.simulations.simulation as simulation_module
+from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
 from policyengine_core.country_template.entities import Person
 from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import MONTH, period
+from policyengine_core.parameters import Parameter, ParameterNode
+from policyengine_core.periods import MONTH, YEAR, Instant, period
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
+
+
+def _abolition_simulation(
+    variable: str, start: Instant, stop: Instant
+) -> simulation_module.Simulation:
+    monthly_benefits = ["basic_income"]
+
+    class AnnualBenefit(Variable):
+        value_type = float
+        entity = Person
+        definition_period = YEAR
+        label = "Annual basic income"
+        adds = monthly_benefits
+
+    system = CountryTaxBenefitSystem()
+    system.add_variable(AnnualBenefit)
+    assert system.parameters is not None
+    system.parameters.add_child("gov", ParameterNode("gov", data={}))
+    system.add_abolition_parameters()
+    switch = system.parameters.get_child("gov.abolitions").children[variable]
+    assert isinstance(switch, Parameter)
+    switch.update(start=start, stop=stop, value=True)
+    return SimulationBuilder().build_default_simulation(system)
+
+
+@pytest.mark.parametrize("variable", ["basic_income", "AnnualBenefit"])
+def test_annual_sum_checks_abolition_for_each_month(variable: str) -> None:
+    year = period(2026)
+    assert year is not None
+    months = year.get_subperiods(MONTH)
+    # Pay the month number so the two halves have different totals.
+    for abolished, expected in ((months, 0), (months[6:], 21), (months[:6], 57)):
+        simulation = _abolition_simulation(
+            "basic_income", abolished[0].start, abolished[-1].stop
+        )
+        for month in months:
+            simulation.set_input("basic_income", month, [month.start.month])
+
+        total = simulation.calculate(variable, year)
+        np.testing.assert_array_equal(
+            total, simulation.calculate_add("basic_income", year)
+        )
+        np.testing.assert_array_equal(total, [expected])
+
+
+def test_annual_stock_checks_december_abolition() -> None:
+    december = period("2026-12")
+    assert december is not None
+    year = december.this_year
+    for abolished, expected in ((december, 0), (year.first_month, 42)):
+        simulation = _abolition_simulation("age", abolished.start, abolished.stop)
+        simulation.set_input("age", december, [42])
+        np.testing.assert_array_equal(simulation.calculate("age", year), [expected])
+
+
+def test_monthly_share_checks_annual_abolition_in_january() -> None:
+    july = period("2026-07")
+    assert july is not None
+    year = july.this_year
+    simulation = _abolition_simulation("AnnualBenefit", july.start, year.stop)
+    simulation.set_input("AnnualBenefit", year, [1200])
+
+    share = simulation.calculate("AnnualBenefit", july)
+    np.testing.assert_array_equal(simulation.calculate("AnnualBenefit", year), [1200])
+    np.testing.assert_array_equal(
+        share, simulation.calculate_divide("AnnualBenefit", july)
+    )
+    np.testing.assert_array_equal(share, [100])
 
 
 def test_calculate_full_tracer(tax_benefit_system):

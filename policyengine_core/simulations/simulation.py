@@ -2641,17 +2641,20 @@ class Simulation:
             variable_name, check_existence=True
         )
 
-        # Check if we've neutralized via parameters.
-        try:
-            if (
-                variable.is_neutralized
-                or _untraced(self.tax_benefit_system.parameters(period)).gov.abolitions[
-                    variable.name
-                ]
-            ):
-                return holder.default_array()
-        except Exception:
-            pass
+        if variable.is_neutralized:
+            return holder.default_array()
+
+        # For conversions, the source calculations check their own switches.
+        month_to_year = variable.definition_period == MONTH and period.unit == YEAR
+        year_to_month = variable.definition_period == YEAR and period.unit == MONTH
+        alternate_period_handling = month_to_year or year_to_month
+        if not alternate_period_handling:
+            try:
+                parameters = _untraced(self.tax_benefit_system.parameters(period))
+                if parameters.gov.abolitions[variable.name]:
+                    return holder.default_array()
+            except Exception:
+                pass
 
         # First look for a value already cached
         cached_array = holder.get_array(period, self.branch_name)
@@ -2727,8 +2730,7 @@ class Simulation:
                 raise ValueError(
                     f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
                 )
-        alternate_period_handling = False
-        if variable.definition_period == MONTH and period.unit == YEAR:
+        if month_to_year:
             if variable.quantity_type == QuantityType.STOCK:
                 contained_months = period.get_subperiods(MONTH)
                 source = contained_months[-1]
@@ -2740,9 +2742,7 @@ class Simulation:
                 )
             else:
                 values = self.calculate_add(variable_name, period)
-            alternate_period_handling = True
-        elif variable.definition_period == YEAR and period.unit == MONTH:
-            alternate_period_handling = True
+        elif year_to_month:
             if variable.quantity_type == QuantityType.STOCK:
                 values = self._calculate(variable_name, period.this_year)
                 self._set_fallback_cache_status(

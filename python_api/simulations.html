@@ -2725,6 +2725,10 @@ another reform wraps it, and a hook set on the country system instance itself
 stays bound to that instance and reads the baseline’s values. Dataset and
 variable-only construction do not call the hook. The default hook returns its
 input unchanged.</p>
+<p><code class="docutils literal notranslate"><span class="pre">SimulationBuilder.expand_axes</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before expansion if two
+axes target the same variable, period string and entity index, even across
+groups. An omitted index defaults to zero. An omitted or <code class="docutils literal notranslate"><span class="pre">None</span></code> period uses
+the builder’s default period. A year and one of its months have distinct keys.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.simulation_builder.</span></span><span class="sig-name descname"><span class="pre">SimulationBuilder</span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder" title="Permalink to this definition">#</a></dt>

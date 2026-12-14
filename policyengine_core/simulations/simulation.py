@@ -945,6 +945,24 @@ def _untraced(parameters_at_instant: object) -> object:
     return parameters_at_instant
 
 
+def _root_entity_keys(system) -> set:
+    """Keys of ``system``'s root entities (see ``RootEntity``); none for a
+    system pickled by an earlier core, or no system."""
+    return set(getattr(system, "root_entity_keys", None) or ())
+
+
+def _own_entities(system) -> dict:
+    """``system``'s person, group and root entities, by key."""
+    return {
+        entity.key: entity
+        for entity in [
+            system.person_entity,
+            *system.group_entities,
+            *getattr(system, "root_entities", ()),
+        ]
+    }
+
+
 class Simulation:
     """Represents a simulation, and handles the calculation logic"""
 
@@ -2108,6 +2126,40 @@ class Simulation:
                 person_roles,
             )
 
+        # A root population (see ``RootPopulation``) has its own records,
+        # given by its ``<key>_id`` array; without one it has none.
+        variables = self.tax_benefit_system.variables
+        for root_entity in getattr(self.tax_benefit_system, "root_entities", ()):
+            root_id_field = f"{root_entity.key}_id"
+            root_columns: list[str] = []
+            for column in data:
+                name = str(column).split("__")[0]
+                variable = variables.get(name)
+                if name == root_id_field or (
+                    variable is not None and variable.entity.key == root_entity.key
+                ):
+                    root_columns.append(str(column))
+            root_columns.sort()
+            if self.dataset.data_format == Dataset.FLAT_FILE:
+                if root_columns:
+                    raise ValueError(
+                        f"A flat file has one row per {person_entity.key}, so it "
+                        f"cannot hold the {root_entity.plural} (a root entity, "
+                        f"with no members), but it has the column(s) "
+                        f"{', '.join(root_columns[:5])}. Load them from a "
+                        "dataset of arrays instead."
+                    )
+            elif root_id_field in data:
+                builder.declare_entity(
+                    root_entity.key, np.asarray(get_eternity_array(root_id_field))
+                )
+            elif root_columns:
+                raise ValueError(
+                    f"The dataset gives {root_entity.key} variables "
+                    f"({', '.join(root_columns[:5])}) but no {root_id_field} "
+                    f"array, which sets the {root_entity.plural}."
+                )
+
         self.build_from_populations(builder.populations)
 
         if self.dataset.data_format == Dataset.FLAT_FILE:
@@ -2154,7 +2206,11 @@ class Simulation:
                 # order, when every group had one person.)
                 # With no person rows there are no groups or first members;
                 # pass the empty column through without member extraction.
-                if not population.entity.is_person and population.count > 0:
+                if (
+                    not population.entity.is_person
+                    and not getattr(population.entity, "is_root", False)
+                    and population.count > 0
+                ):
                     population: GroupPopulation
                     entity_level_data = population.value_from_first_person(
                         data[variable]
@@ -2249,10 +2305,7 @@ class Simulation:
             # A reform simulation of a class with no default system instance
             # gets a baseline without a system; there is nothing to bind to.
             return
-        entities = {
-            entity.key: entity
-            for entity in [system.person_entity, *system.group_entities]
-        }
+        entities = _own_entities(system)
         variables = system.variables
         dropped = set()
         for population in self.populations.values():
@@ -2538,6 +2591,16 @@ class Simulation:
             np.array: The mapped values.
 
         """
+        roots = _root_entity_keys(self.tax_benefit_system)
+        if source_entity != target_entity and (
+            source_entity in roots or target_entity in roots
+        ):
+            root = source_entity if source_entity in roots else target_entity
+            raise ValueError(
+                f"Cannot map values from {source_entity} to {target_entity}: "
+                f"a {root} has no members, so its values map to no other "
+                "entity, and no other entity's values map to it."
+            )
         entity_pop = self.populations[source_entity]
         target_pop = self.populations[target_entity]
         if (
@@ -4108,6 +4171,14 @@ class Simulation:
             setattr(
                 new, entity.key, population
             )  # create shortcut simulation.household (for instance)
+        # Root populations (see ``RootPopulation``) have no members.
+        for key in sorted(_root_entity_keys(self.tax_benefit_system)):
+            source = self.populations.get(key)
+            if source is None:
+                continue
+            population = source.clone(new, **sharing)
+            new.populations[key] = population
+            setattr(new, key, population)
         if clone_tax_benefit_system:
             system = self.tax_benefit_system.clone()
             new.tax_benefit_system = system
@@ -4118,10 +4189,7 @@ class Simulation:
             # reform added to the clone's was not found, and the clone kept
             # this simulation alive through it.
             system.simulation = new
-            entities = {
-                entity.key: entity
-                for entity in [system.person_entity, *system.group_entities]
-            }
+            entities = _own_entities(system)
             for population in new.populations.values():
                 population.entity = entities[population.entity.key]
         else:
@@ -4663,7 +4731,11 @@ class Simulation:
 
         for population in self.populations.values():
             entity = population.entity
-            if not population.entity.is_person and entity.key not in exclude_entities:
+            if (
+                not population.entity.is_person
+                and not getattr(entity, "is_root", False)
+                and entity.key not in exclude_entities
+            ):
                 situation[entity.plural] = {
                     entity.key: {
                         "members": [],
@@ -4881,9 +4953,14 @@ class Simulation:
     ) -> pd.DataFrame:
         """Person-level DataFrame of each variable at ``get_periods(variable)``."""
         df = pd.DataFrame()
+        # A root population's values (see ``RootPopulation``) do not map to
+        # people, so they are left out.
+        roots = _root_entity_keys(self.tax_benefit_system)
 
         for variable in self.tax_benefit_system.variables:
             variable_meta = self.tax_benefit_system.variables[variable]
+            if variable_meta.entity.key in roots:
+                continue
             for period in get_periods(variable):
                 # Test if period matches entity definition period
                 if variable_meta.definition_period != period.unit:
@@ -4918,8 +4995,13 @@ class Simulation:
 
         """
         data = {}
+        # A root population's values (see ``RootPopulation``) do not map to
+        # people, so they are left out.
+        roots = _root_entity_keys(self.tax_benefit_system)
 
         for variable in self.tax_benefit_system.variables:
+            if self.tax_benefit_system.variables[variable].entity.key in roots:
+                continue
             data[variable] = {}
             for period in self._get_exportable_input_periods(
                 variable, include_computed_variables
@@ -5042,6 +5124,20 @@ class Simulation:
 
         """
         refuse_on_read_only(self, "subsample")
+        # Subsampling rebuilds the simulation from one row per person, which
+        # cannot hold a root population's records (see ``RootPopulation``).
+        populated_roots = [
+            key
+            for key in sorted(_root_entity_keys(self.tax_benefit_system))
+            if key in self.populations and self.populations[key].count > 0
+        ]
+        if populated_roots:
+            raise ValueError(
+                "Cannot subsample a simulation whose root populations have "
+                f"records ({', '.join(populated_roots)}): subsampling samples "
+                "households, and a root population has no members to sample "
+                "with them."
+            )
         default_calculation_period = self.default_calculation_period
         # Set default key if not provided
         if seed is None:

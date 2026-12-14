@@ -172,7 +172,8 @@ def for_each_variable(
     agg_func = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
     )[agg_func]
-    if not entity.entity.is_person:
+    entity_is_root = getattr(entity.entity, "is_root", False)
+    if not entity.entity.is_person and not entity_is_root:
         group_agg_func = dict(
             add=entity.sum, all=entity.all, max=entity.max, min=entity.min
         )[group_agg_func]
@@ -180,6 +181,14 @@ def for_each_variable(
         variable_entity = entity.entity.get_variable(variable).entity
         if variable_entity.key == entity.entity.key:
             values = entity(variable, period, options=options)
+        elif entity_is_root or getattr(variable_entity, "is_root", False):
+            # A root population (see ``RootPopulation``) has no members.
+            raise ValueError(
+                f"You requested to aggregate {variable} (defined for "
+                f"{variable_entity.plural}) to {entity.entity.plural}, but "
+                "values do not aggregate between a root entity and any other "
+                "entity."
+            )
         elif variable_entity.is_person:
             values = group_agg_func(entity.members(variable, period, options=options))
         elif entity.entity.is_person:

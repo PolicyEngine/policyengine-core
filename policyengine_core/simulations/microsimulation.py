@@ -11,7 +11,7 @@ from policyengine_core.periods import Period
 from policyengine_core.periods import period as get_period
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations.simulation import Simulation
-from policyengine_core.types import ArrayLike
+from policyengine_core.types import ArrayLike, ArrayType
 
 
 class _RunningCall:
@@ -95,13 +95,22 @@ class Microsimulation(Simulation):
 
     def get_weights(
         self, variable_name: str, period: Period, map_to: str = None
-    ) -> ArrayLike:
-        """Return weights for a variable's entity from ``household_weight``."""
+    ) -> ArrayLike | ArrayType | None:
+        """Return weights for a variable's entity: from ``household_weight``,
+        or, for a root entity (see ``RootEntity``), from its own
+        ``<key>_weight``. None when no weights apply to ``period``."""
         time_period = get_period(period)
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
         entity_key = map_to or variable.entity.key
+        if entity_key in set(
+            getattr(self.tax_benefit_system, "root_entity_keys", None) or ()
+        ):
+            # A root population (see ``RootPopulation``) has no members, so
+            # household weights do not reach it: it takes its own
+            # ``<key>_weight``, or no weights.
+            return self._get_root_weights(entity_key, time_period)
         weight_variable = self.tax_benefit_system.get_variable(
             "household_weight", check_existence=True
         )
@@ -125,6 +134,36 @@ class Microsimulation(Simulation):
             decode_enums=False,
         )
         return self._project_household_weights(household_weights, entity_key)
+
+    def _get_root_weights(
+        self, entity_key: str, time_period: Period | None
+    ) -> ArrayType | None:
+        """A root entity's own ``<entity_key>_weight`` for ``time_period``,
+        or None if the system has no such variable or the period does not
+        fit it (as for household weights)."""
+        weight_variable = self.tax_benefit_system.get_variable(f"{entity_key}_weight")
+        if (
+            time_period is None
+            or weight_variable is None
+            or weight_variable.entity.key != entity_key
+        ):
+            return None
+        if time_period.unit == weight_variable.definition_period:
+            weight_period = time_period
+        elif (time_period.unit == MONTH) and (
+            weight_variable.definition_period == YEAR
+        ):
+            weight_period = time_period.this_year
+        else:
+            return None
+        return np.asarray(
+            self.calculate(
+                weight_variable.name,
+                weight_period,
+                use_weights=False,
+                decode_enums=False,
+            )
+        )
 
     def _project_household_weights(
         self,

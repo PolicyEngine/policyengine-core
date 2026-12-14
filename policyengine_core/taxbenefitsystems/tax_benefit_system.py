@@ -56,7 +56,7 @@ from policyengine_core.parameters.operations.uprate_parameters import (
 )
 from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.periods import Instant, Period
-from policyengine_core.populations import GroupPopulation, Population
+from policyengine_core.populations import GroupPopulation, Population, RootPopulation
 from policyengine_core.variables import Variable
 from policyengine_core.variables.variable import NUMERIC_VALUE_TYPES
 
@@ -214,8 +214,16 @@ class TaxBenefitSystem:
             raise Exception("A tax and benefit sytem must have at least an entity.")
         self.entities = [copy.copy(entity) for entity in entities]
         self.person_entity = [entity for entity in self.entities if entity.is_person][0]
+        # Root entities (see ``RootEntity``) are populations of their own,
+        # with no members: neither the person entity nor groups of persons.
+        self.root_entities = [
+            entity for entity in self.entities if getattr(entity, "is_root", False)
+        ]
+        self.root_entity_keys = [entity.key for entity in self.root_entities]
         self.group_entities = [
-            entity for entity in self.entities if not entity.is_person
+            entity
+            for entity in self.entities
+            if not entity.is_person and not getattr(entity, "is_root", False)
         ]
         self.group_entity_keys = [entity.key for entity in self.group_entities]
         for entity in self.entities:
@@ -310,10 +318,15 @@ class TaxBenefitSystem:
     def instantiate_entities(self) -> dict[str, Population]:
         person = self.person_entity
         members = Population(person)
-        entities: dict[Entity.key, Entity] = {person.key: members}
+        entities: dict[str, Population] = {person.key: members}
 
         for entity in self.group_entities:
             entities[entity.key] = GroupPopulation(entity, members)
+
+        # Each root entity's population has no records until a situation or
+        # dataset gives it some.
+        for entity in getattr(self, "root_entities", ()):
+            entities[entity.key] = RootPopulation(entity)
 
         return entities
 
@@ -782,6 +795,8 @@ class TaxBenefitSystem:
                 "entities",
                 "person_entity",
                 "group_entities",
+                "root_entities",
+                "root_entity_keys",
             ):
                 new_dict[key] = value
 
@@ -805,6 +820,18 @@ class TaxBenefitSystem:
         for entity in new_dict["group_entities"]:
             entity.set_tax_benefit_system(new)
         new_dict["person_entity"].set_tax_benefit_system(new)
+
+        # The clone's root entities are its own copies in ``entities``, bound
+        # to it. A system pickled by an earlier core has no root entities.
+        if "root_entities" in self.__dict__:
+            new_dict["root_entities"] = [
+                entity
+                for entity in new_dict["entities"]
+                if getattr(entity, "is_root", False)
+            ]
+            new_dict["root_entity_keys"] = [
+                entity.key for entity in new_dict["root_entities"]
+            ]
 
         return new
 

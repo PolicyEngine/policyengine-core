@@ -12,3 +12,4 @@ from policyengine_core.projectors.helpers import (
 from .config import ADD, DIVIDE
 from .group_population import GroupPopulation
 from .population import Population
+from .root_population import RootPopulation

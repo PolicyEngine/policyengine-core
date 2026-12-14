@@ -8,6 +8,11 @@ from policyengine_core.entities.role import Role
 class Entity:
     """Represents an entity (e.g. a person, a household, etc.) on which calculations can be run."""
 
+    # Whether the entity's population stands on its own, with no members (see
+    # ``RootEntity``). A class attribute, so entities pickled by an earlier
+    # core read it as False.
+    is_root = False
+
     def __init__(self, key: str, plural: str, label: str, doc: str):
         self.key = key
         self.label = label

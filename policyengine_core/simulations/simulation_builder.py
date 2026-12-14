@@ -300,9 +300,30 @@ class SimulationBuilder:
             else:
                 self.add_default_group_entity(persons_ids, entity_class)
 
+        root_entities = list(getattr(tax_benefit_system, "root_entities", ()))
         if axes:
+            # Axes replicate the people and their groups. A root population
+            # (see ``RootPopulation``) is not replicated, so it cannot be
+            # varied along an axis either.
+            root_keys = {entity.key for entity in root_entities}
+            for parallel_axes in axes:
+                for axis in parallel_axes:
+                    variable = tax_benefit_system.get_variable(axis.get("name"))
+                    if variable is not None and variable.entity.key in root_keys:
+                        raise SituationParsingError(
+                            ["axes"],
+                            f"Cannot vary {axis.get('name')} along an axis: "
+                            f"axes replicate people and their groups, and "
+                            f"{variable.entity.plural} have no members.",
+                        )
             self.axes = axes
             self.expand_axes()
+
+        # Each root population's records are its own block (``firms:``, say),
+        # declared after the axes so that they do not replicate it. Without a
+        # block it has none.
+        for entity_class in root_entities:
+            self.add_root_entity(entity_class, input_dict.get(entity_class.plural))
 
         try:
             self.finalize_variables_init(simulation.persons)
@@ -315,6 +336,17 @@ class SimulationBuilder:
                 self.finalize_variables_init(population)
             except PeriodMismatchError as e:
                 self.raise_period_mismatch(population.entity, instances_json, e)
+
+        for entity_class in root_entities:
+            population = simulation.populations.get(entity_class.key)
+            if population is None:
+                continue
+            try:
+                self.finalize_variables_init(population)
+            except PeriodMismatchError as e:
+                self.raise_period_mismatch(
+                    population.entity, input_dict.get(entity_class.plural) or {}, e
+                )
 
         return simulation
 
@@ -335,6 +367,20 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_variables")
+        # The default simulation gives each root population no records (see
+        # ``build_default_simulation``), so it has nowhere to put a root
+        # entity's values.
+        root_keys = set(getattr(tax_benefit_system, "root_entity_keys", None) or ())
+        for variable_name in input_dict:
+            variable = tax_benefit_system.get_variable(variable_name)
+            if variable is not None and variable.entity.key in root_keys:
+                raise SituationParsingError(
+                    [variable_name],
+                    f"{variable_name} is defined for {variable.entity.plural}, "
+                    "a root entity, which a situation of variables alone "
+                    f"gives no records. Give the {variable.entity.plural} in "
+                    "their own block of a situation with entities.",
+                )
         count = _get_person_count(input_dict)
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
@@ -380,6 +426,10 @@ class SimulationBuilder:
                 populations=tax_benefit_system.instantiate_entities(),
             )
         for population in simulation.populations.values():
+            if getattr(population.entity, "is_root", False):
+                # A root population (see ``RootPopulation``) has no members
+                # and no records by default.
+                continue
             population.count = count
             population.ids = np.arange(id_count, dtype=np.int64)
             if not population.entity.is_person:
@@ -514,6 +564,20 @@ class SimulationBuilder:
             self.init_variable_values(entity, instance_object, str(instance_id))
 
         return self.get_ids(entity.plural)
+
+    def add_root_entity(self, entity: Entity, instances_json: dict | None) -> None:
+        """Add the instances of a root entity (see ``RootEntity``) described in
+        ``instances_json``, its own block of the situation; none without one."""
+        if instances_json is None:
+            instances_json = {}
+        check_type(instances_json, dict, [entity.plural])
+        entity_ids: list = [str(instance_id) for instance_id in instances_json]
+        self.entity_ids[entity.plural] = entity_ids
+        self.entity_counts[entity.plural] = len(entity_ids)
+
+        for instance_id, instance_object in instances_json.items():
+            check_type(instance_object, dict, [entity.plural, instance_id])
+            self.init_variable_values(entity, instance_object, str(instance_id))
 
     def add_default_group_entity(self, persons_ids: ArrayLike, entity: Entity) -> None:
         persons_count = len(persons_ids)

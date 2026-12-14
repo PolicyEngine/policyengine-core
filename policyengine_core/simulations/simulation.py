@@ -2463,7 +2463,10 @@ class Simulation:
                     if self._may_keep(keep_state):
                         if hasattr(self, "_fast_cache"):
                             self._fast_cache[(variable_name, period)] = result
-                        if self.check_macro_cache(variable_name, str(period)):
+                        if (
+                            self.check_macro_cache(variable_name, str(period))
+                            and (variable_name, period) not in self.invalidated_caches
+                        ):
                             macro = SimulationMacroCache(self.tax_benefit_system)
                             macro.set_cache_path(
                                 self.dataset.file_path.parent,
@@ -2767,6 +2770,7 @@ class Simulation:
                 is_cache_available
                 and not self._fallback_is_uncached(variable_name, period)
                 and self._may_keep(input_state)
+                and (variable_name, period) not in self.invalidated_caches
             ):
                 smc.set_cache_value(cache_path, values)
             return values
@@ -3008,7 +3012,13 @@ class Simulation:
         # Neither cache keeps a result an input change may have made obsolete
         # (see ``_cache_result``).
         unchanged = self._may_keep(input_state)
-        if is_cache_available and unchanged:
+        # A spiral's temporary values are purged from memory when calculate()
+        # ends, but a macro-cache file would survive that purge.
+        if (
+            is_cache_available
+            and unchanged
+            and (variable_name, period) not in self.invalidated_caches
+        ):
             smc.set_cache_value(cache_path, array)
 
         if hasattr(self, "_fast_cache") and unchanged:

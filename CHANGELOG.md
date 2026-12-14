@@ -1,3 +1,11 @@
+## [3.49.5] - 2026-12-14
+
+### Fixed
+
+- Core now rejects axes that set the same variable for the same entity index and period before either axis can overwrite the other.
+- Fixed stale parameter reads after a reform adds or removes scale brackets in `modify_parameters`.
+
+
 ## [3.49.4] - 2026-12-13
 
 ### Fixed

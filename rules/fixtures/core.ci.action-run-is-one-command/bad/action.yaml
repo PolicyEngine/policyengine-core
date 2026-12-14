@@ -1,0 +1,18 @@
+name: Steps that hold more than one command
+description: Each step here must be reported.
+runs:
+  using: composite
+  steps:
+    - name: Two commands on two rows
+      shell: bash
+      run: |
+        uv sync --frozen --extra dev
+        bash ./update_itemization.sh
+    - name: Two chained commands
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install --yes ca-certificates
+    - name: One command folded over two rows
+      shell: bash
+      run: >
+        uv sync --frozen
+        --extra dev

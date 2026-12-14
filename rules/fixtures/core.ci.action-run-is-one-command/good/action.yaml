@@ -1,0 +1,22 @@
+name: Steps that hold one command
+description: No step here may be reported.
+inputs:
+  ref:
+    description: The commit to check out
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check out the repository
+      uses: actions/checkout@v6
+    - name: One command
+      shell: bash
+      run: uv sync --frozen --extra dev
+    - name: One command under a comment
+      shell: bash
+      run: |
+        # Install first; then test && report.
+        uv sync --frozen --extra dev
+    - name: One pipeline
+      shell: bash
+      run: find tests -name 'test*.py' -print | sort > tests.txt

@@ -1,7 +1,9 @@
 import copy
 import operator
 import typing
-from typing import TYPE_CHECKING, Any, List
+from collections.abc import Callable
+from functools import wraps
+from typing import TYPE_CHECKING, Any, Concatenate, List, ParamSpec
 
 import dpath.util
 import numpy as np
@@ -143,7 +145,96 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     )
 
 
+def _protected_counts(
+    simulation: Simulation | None, tax_benefit_system: "TaxBenefitSystem"
+) -> dict[str, int]:
+    """Capture the supplied simulation's sizes before parsing any inputs."""
+    if simulation is None:
+        return {}
+
+    plurals = tax_benefit_system.entities_plural()
+    populations = [
+        pop for pop in simulation.populations.values() if pop.entity.plural in plurals
+    ]
+    # Rebuilding declared populations can link them to a different simulation.
+    # Only the supplied simulation's fast cache belongs to this update.
+    if getattr(simulation, "_fast_cache", None) or any(
+        map(Population.has_stored_values, populations)
+    ):
+        return {pop.entity.plural: pop.count for pop in populations}
+    return {}
+
+
+def _check_count(plural: str, previous: int, count: int) -> None:
+    if previous != count:
+        message = (
+            f"Cannot change the number of {plural} from "
+            f"{previous} to {count} in a simulation with inputs or results. "
+            "Build a new simulation instead."
+        )
+        raise ValueError(message)
+
+
+def _check_entity_counts(
+    builder: "SimulationBuilder", protected_counts: dict[str, int]
+) -> None:
+    """Check all expanded counts before writing the first person."""
+    for plural, previous in protected_counts.items():
+        if plural in builder.entity_counts:
+            _check_count(plural, previous, builder.get_count(plural))
+
+
 from datetime import datetime
+
+_BuildArgs = ParamSpec("_BuildArgs")
+
+
+def _snapshot_build_state(builder: "SimulationBuilder") -> dict[str, object]:
+    """Copy the builder's mutable buffers, keeping model and population identities."""
+    # Country tests also bind the build methods to builders with fewer fields.
+    state: dict[str, object] = {}
+    for name, value in vars(builder).items():
+        if name in {"input_buffer", "axes"}:
+            state[name] = copy.deepcopy(value)
+        elif name in {
+            "entity_ids",
+            "memberships",
+            "roles",
+            "axes_entity_ids",
+            "axes_memberships",
+            "axes_roles",
+        }:
+            # Copy each list or array without cloning the model's Role objects.
+            state[name] = {key: items.copy() for key, items in value.items()}
+        elif name in {
+            "persons_plural",
+            "has_axes",
+            "entity_counts",
+            "axes_entity_counts",
+            "variable_entities",
+            "populations",
+        }:
+            state[name] = copy.copy(value)
+    return state
+
+
+def _rollback_on_failure(
+    build: Callable[Concatenate["SimulationBuilder", _BuildArgs], Simulation],
+) -> Callable[Concatenate["SimulationBuilder", _BuildArgs], Simulation]:
+    """Keep the builder's prepared state if any part of a build fails."""
+
+    @wraps(build)
+    def wrapped(
+        self: "SimulationBuilder", *args: _BuildArgs.args, **kwargs: _BuildArgs.kwargs
+    ) -> Simulation:
+        state = _snapshot_build_state(self)
+        try:
+            return build(self, *args, **kwargs)
+        except BaseException:
+            self.__dict__.update(state)
+            raise
+
+    return wrapped
 
 
 class SimulationBuilder:
@@ -176,6 +267,7 @@ class SimulationBuilder:
         self.axes_memberships: dict[Entity.plural, list[int]] = {}
         self.axes_roles: dict[Entity.plural, list[int]] = {}
 
+    @_rollback_on_failure
     def build_from_dict(
         self,
         tax_benefit_system: "TaxBenefitSystem",
@@ -185,6 +277,9 @@ class SimulationBuilder:
         """Build a simulation from ``input_dict``. Optionally overwrites an existing simulation.
 
         This method uses :any:`build_from_entities` if entities are fully specified, or :any:`build_from_variables` if not.
+
+        Once a simulation holds inputs or results, updates must keep the same
+        number of people and groups of each kind.
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_dict")
 
@@ -216,6 +311,7 @@ class SimulationBuilder:
 
         return simulation
 
+    @_rollback_on_failure
     def build_from_entities(
         self,
         tax_benefit_system: "TaxBenefitSystem",
@@ -232,6 +328,7 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
+        protected_counts = _protected_counts(simulation, tax_benefit_system)
         input_dict = copy.deepcopy(input_dict)
 
         if simulation is None:
@@ -304,6 +401,8 @@ class SimulationBuilder:
             self.axes = axes
             self.expand_axes()
 
+        _check_entity_counts(self, protected_counts)
+
         try:
             self.finalize_variables_init(simulation.persons)
         except PeriodMismatchError as e:
@@ -318,6 +417,7 @@ class SimulationBuilder:
 
         return simulation
 
+    @_rollback_on_failure
     def build_from_variables(
         self,
         tax_benefit_system: "TaxBenefitSystem",
@@ -339,17 +439,20 @@ class SimulationBuilder:
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
         )
-        for variable, value in input_dict.items():
-            if not isinstance(value, dict):
+        for variable, values in input_dict.items():
+            if isinstance(values, dict):
+                dated_values = values.items()
+            else:
                 if self.default_period is None:
                     raise SituationParsingError(
                         [variable],
                         "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
                     )
-                simulation.set_input(variable, self.default_period, value)
-            else:
-                for period_str, dated_value in value.items():
-                    simulation.set_input(variable, period_str, dated_value)
+                dated_values = [(self.default_period, values)]
+            for period, value in dated_values:
+                # A later parse can write into an array returned by get_input.
+                data = value.copy() if isinstance(value, np.ndarray) else value
+                simulation.set_input(variable, period, data)
         return simulation
 
     def build_default_simulation(
@@ -366,6 +469,8 @@ class SimulationBuilder:
         Raises:
             TypeError: if ``count`` is not an integer, as ``range(count)``
                 would.
+            ValueError: if ``count`` would resize a population in a simulation
+                that already holds inputs or results.
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_default_simulation")
@@ -379,6 +484,10 @@ class SimulationBuilder:
                 tax_benefit_system=tax_benefit_system,
                 populations=tax_benefit_system.instantiate_entities(),
             )
+        else:
+            protected_counts = _protected_counts(simulation, tax_benefit_system)
+            for plural, previous in protected_counts.items():
+                _check_count(plural, previous, id_count)
         for population in simulation.populations.values():
             population.count = count
             population.ids = np.arange(id_count, dtype=np.int64)

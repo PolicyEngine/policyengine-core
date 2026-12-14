@@ -47,6 +47,12 @@ class Population:
     def has_any_input(self, variable_name: str) -> bool:
         return len(self.get_holder(variable_name).get_known_periods()) > 0
 
+    def has_stored_values(self) -> bool:
+        """Return whether any existing holder contains inputs or results."""
+        return any(
+            holder.get_known_branch_periods() for holder in self._holders.values()
+        )
+
     def empty_array(self) -> numpy.ndarray:
         return numpy.zeros(self.count)
 

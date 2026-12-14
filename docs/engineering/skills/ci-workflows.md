@@ -25,6 +25,8 @@ inside quotes or `${{ }}` expressions don't count, and a single pipeline
 
 ## Writing a workflow script
 
+- Put a shell script directly in `.github/`, not in a folder below it: the
+  `ci-scripts` check reads only those.
 - Start with `#!/usr/bin/env bash` and `set -euo pipefail`.
 - Say in a comment which job calls the script and which environment variables
   it reads.
@@ -38,7 +40,7 @@ inside quotes or `${{ }}` expressions don't count, and a single pipeline
 
 ## Testing a workflow script
 
-Every shell script a workflow calls must be named in a test file under `tests/`
+Every shell script in `.github/` that a workflow calls must be named in a test file under `tests/`
 (rule `core.ci.workflow-scripts-tested`). The check only looks for the name, so
 make the test run the script: start it with `subprocess`, put stand-ins for the
 commands it calls (`gh`, `git`) first on `PATH`, and check what they were called
@@ -50,12 +52,15 @@ Examples: `tests/core/test_policyengine_us_job_scripts.py`, and
 
 ## Composite actions and Python scripts
 
-The `ci-scripts` check reads only workflow files and shell scripts.
-`tests/core/test_workflow_scripts.py` covers the rest: each `run:` step of a
-composite action under `.github/actions/` holds one command, by the same
-definition (rule `core.ci.action-run-is-one-command`), and each Python script
-under `.github/` is named in a test file (rule
+The `ci-scripts` check reads only workflow files and shell scripts, so
+`tests/core/test_workflow_scripts.py` checks two more things. Each `run:` step
+of a composite action under `.github/actions/` holds one command, by the same
+definition (rule `core.ci.action-run-is-one-command`). Each Python script under
+`.github/` is named in a test file (rule
 `core.ci.python-workflow-scripts-tested`).
+
+Neither check asks for a test of a shell script that only a composite action
+calls, so add one yourself.
 
 ## Enforcement
 

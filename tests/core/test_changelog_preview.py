@@ -11,11 +11,22 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 PREVIEW_SCRIPT = ROOT / ".github" / "get-changelog-diff.sh"
 
+# A developer's own Git settings, such as signed commits, must not change a
+# result, and Git refuses any transport but files, so no test reaches the
+# network.
+GIT_ENVIRONMENT = {
+    **os.environ,
+    "GIT_ALLOW_PROTOCOL": "file",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
+
 
 def run_git(*arguments: str, cwd: Path) -> str:
     return subprocess.run(
         ["git", *arguments],
         cwd=cwd,
+        env=GIT_ENVIRONMENT,
         check=True,
         capture_output=True,
         text=True,
@@ -23,11 +34,11 @@ def run_git(*arguments: str, cwd: Path) -> str:
 
 
 def run_preview(repository: Path) -> subprocess.CompletedProcess[str]:
+    assert PREVIEW_SCRIPT.is_file(), f"{PREVIEW_SCRIPT.name} does not exist"
     return subprocess.run(
         ["bash", str(PREVIEW_SCRIPT)],
         cwd=repository,
-        # Git refuses any other transport, so no test reaches the network.
-        env={**os.environ, "GIT_ALLOW_PROTOCOL": "file"},
+        env=GIT_ENVIRONMENT,
         check=False,
         capture_output=True,
         text=True,

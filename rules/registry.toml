@@ -53,7 +53,8 @@ title = "Country package compatibility"
 # Every job of the pull-request workflow needs a rule. push.yaml stays out: its
 # jobs run after merging.
 workflows = [".github/workflows/pr.yaml"]
-# No structure tests are registered yet. The structure tests in tests/core
+# The guard need not find any structure test by its path. Those in
+# tests/core/test_workflow_scripts.py enforce rules of their own; the others
 # (test_release_tagging.py, test_docs_deployment.py and
 # test_country_main_tests.py) run under the tests rule.
 guard_test_globs = []
@@ -1418,7 +1419,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.ci.workflow-scripts-tested"
 category = "ci"
-statement = "Every shell script under .github that a workflow calls is named in a test file under tests/."
+statement = "Every shell script directly under .github that a workflow calls is named in a test file under tests/."
 rationale = "docs/engineering/skills/ci-workflows.md#testing-a-workflow-script"
 scope = [".github/*.sh"]
 tier = "mechanical"
@@ -1442,7 +1443,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.ci.shell-scripts-pass-shellcheck"
 category = "ci"
-statement = "Every shell script under .github passes shellcheck, which the Rules registry job installs as shellcheck-py 0.11.0.1."
+statement = "Every shell script directly under .github passes shellcheck, which the Rules registry job installs as shellcheck-py 0.11.0.1."
 rationale = "docs/engineering/skills/ci-workflows.md#writing-a-workflow-script"
 scope = [".github/*.sh"]
 tier = "mechanical"
@@ -1468,7 +1469,7 @@ id = "core.ci.action-run-is-one-command"
 category = "ci"
 statement = "Every run: step of a composite action under .github/actions holds one command, by the definition core.ci.multiline-run-is-script uses."
 rationale = "docs/engineering/skills/ci-workflows.md#composite-actions-and-python-scripts"
-scope = [".github/actions/*/action.yaml"]
+scope = [".github/actions/**/action.yaml"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
@@ -1479,6 +1480,10 @@ nodes = ["tests/core/test_workflow_scripts.py::test_every_composite_action_run_s
 workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.ci.action-run-is-one-command/bad/action.yaml"
+good_fixture = "rules/fixtures/core.ci.action-run-is-one-command/good/action.yaml"
+test = "tests/core/test_workflow_scripts.py::test_rule_proof_action_run_is_one_command"
 
 [[rule]]
 id = "core.ci.python-workflow-scripts-tested"
@@ -1496,6 +1501,10 @@ nodes = ["tests/core/test_workflow_scripts.py::test_every_python_script_under_gi
 workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.ci.python-workflow-scripts-tested/bad"
+good_fixture = "rules/fixtures/core.ci.python-workflow-scripts-tested/good"
+test = "tests/core/test_workflow_scripts.py::test_rule_proof_python_workflow_scripts_tested"
 
 # --- Process and repository hygiene --------------------------------------------
 

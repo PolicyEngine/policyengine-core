@@ -26,8 +26,6 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Unproven (no proof that the checker rejects a bad example)
 
-- `core.ci.action-run-is-one-command`
-- `core.ci.python-workflow-scripts-tested`
 - `core.process.rules-registry`
 - `core.quality.ruff-baseline-eradicate`
 - `core.quality.ruff-baseline-flake8-annotations`
@@ -369,11 +367,11 @@ flowchart LR
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `core.ci.action-run-is-one-command` | Every run: step of a composite action under .github/actions holds one command, by the definition core.ci.multiline-run-is-script uses. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
+| `core.ci.action-run-is-one-command` | Every run: step of a composite action under .github/actions holds one command, by the definition core.ci.multiline-run-is-script uses. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | yes |
 | `core.ci.multiline-run-is-script` | Every run: step of a workflow under .github/workflows holds one command: one line of code, with no commands chained by &&, \|\| or ;. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
-| `core.ci.python-workflow-scripts-tested` | Every Python script under .github is named in a test file under tests/. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
-| `core.ci.shell-scripts-pass-shellcheck` | Every shell script under .github passes shellcheck, which the Rules registry job installs as shellcheck-py 0.11.0.1. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
-| `core.ci.workflow-scripts-tested` | Every shell script under .github that a workflow calls is named in a test file under tests/. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
+| `core.ci.python-workflow-scripts-tested` | Every Python script under .github is named in a test file under tests/. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | yes |
+| `core.ci.shell-scripts-pass-shellcheck` | Every shell script directly under .github passes shellcheck, which the Rules registry job installs as shellcheck-py 0.11.0.1. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
+| `core.ci.workflow-scripts-tested` | Every shell script directly under .github that a workflow calls is named in a test file under tests/. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
 | `core.ci.workflows-pass-actionlint` | Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step. | mechanical | enforced | yes | CI job `lint-workflows` | `pr.yaml:lint-workflows` | — |
 
 ```mermaid

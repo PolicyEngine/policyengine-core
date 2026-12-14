@@ -267,7 +267,25 @@ def test_finished_jobs_pass(script_run: ScriptRun):
     assert result.stdout == ""
 
 
-def test_each_unfinished_job_is_reported(script_run: ScriptRun):
+@pytest.mark.parametrize(
+    ("variable", "job"),
+    [
+        ("REST", "Rest Python"),
+        ("MICROSIMULATION", "Microsimulation"),
+        ("SPM", "SPM"),
+        ("CONTRIB", "Contrib Python"),
+    ],
+)
+def test_an_unfinished_job_is_reported(script_run: ScriptRun, variable: str, job: str):
+    result = script_run.run(JOBS_SCRIPT, **{**FINISHED_JOBS, variable: "cancelled"})
+
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [
+        f"::error::The {job} job did not finish: cancelled."
+    ]
+
+
+def test_every_unfinished_job_is_reported(script_run: ScriptRun):
     results = {**FINISHED_JOBS, "REST": "failure", "CONTRIB": "skipped"}
 
     result = script_run.run(JOBS_SCRIPT, **results)

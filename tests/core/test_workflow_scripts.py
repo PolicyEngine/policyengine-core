@@ -4,26 +4,45 @@ That check reads the files under .github/workflows and the shell scripts they
 call. These tests read the composite actions and the Python scripts.
 """
 
+import re
+import textwrap
 from pathlib import Path
 
 import yaml
 
-from scripts.rules.workflows import chains_commands, code_lines
+from scripts.rules.workflows import RunBlock, parse_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "rules" / "fixtures"
 
 
+def run_blocks(action: Path) -> tuple[RunBlock, ...]:
+    """Read a composite action's run: steps as the rules tool reads a workflow's.
+
+    The tool reads only workflows, so it gets the action's steps as one job.
+    """
+    text = action.read_text(encoding="utf-8")
+    steps = yaml.safe_load(text)["runs"].get("steps", [])
+    runs = re.search(r"^runs:[ ]*\n((?:[ #].*\n|\n)*)", text + "\n", re.MULTILINE)
+    assert runs, f"{action} has no runs: block"
+    jobs, problems = parse_jobs(
+        "jobs:\n  action:\n" + textwrap.indent(runs.group(1), "  ")
+    )
+    assert problems == [], action
+    blocks = tuple(jobs["action"].run_blocks)
+    assert len(blocks) == sum("run" in step for step in steps), action
+    return blocks
+
+
 def steps_with_several_commands(folder: Path) -> list[str]:
     """Name each run: step, in the actions under a folder, that isn't one command."""
-    actions = sorted(folder.glob("*/action.y*ml"))
+    actions = sorted(folder.rglob("action.y*ml"))
     assert actions, f"no action under {folder}"
     return [
-        f"{action.parent.name}: {step.get('name', step['run'])}"
+        f"{action.parent.name}: {block.step}"
         for action in actions
-        for step in yaml.safe_load(action.read_text(encoding="utf-8"))["runs"]["steps"]
-        if "run" in step
-        and (code_lines(step["run"]) > 1 or chains_commands(step["run"]))
+        for block in run_blocks(action)
+        if not block.single_line
     ]
 
 

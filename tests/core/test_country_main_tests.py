@@ -460,6 +460,12 @@ def test_every_job_installs_this_core_at_the_release_runs_commit():
         "PolicyEngine/policyengine-us",
         "${{ inputs.ref }}",
     )
+    # policyengine-us's CI turns default branching off before its tests, so the
+    # release run these tests are compared with had it off.
+    branching = action["Turn off default branching"]
+    assert branching["run"] == "bash ./update_itemization.sh"
+    assert branching["working-directory"] == "policyengine-us"
+    assert_runs_before(action, "Install policyengine-us", "Turn off default branching")
     # The candidate replaces the locked Core even at the same version number,
     # the next step checks that it was installed from the checkout, and the
     # dependency set must still resolve.

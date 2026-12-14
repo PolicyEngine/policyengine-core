@@ -59,6 +59,13 @@ workflows = [".github/workflows/pr.yaml"]
 guard_test_globs = []
 extra_guard_tests = []
 
+[ci_scripts]
+workflows = [".github/workflows/*.yaml", ".github/workflows/*.yml"]
+test_globs = ["tests/**/test_*.py"]
+multiline_baseline = "rules/baselines/ci-multiline-run.txt"
+untested_baseline = "rules/baselines/ci-untested-scripts.txt"
+shellcheck_baseline = "rules/baselines/ci-shellcheck.txt"
+
 [agents]
 instructions = "AGENTS.md"
 adapters = ["CLAUDE.md"]
@@ -1383,6 +1390,112 @@ kind = "workflow-job"
 workflow = ".github/workflows/pr.yaml"
 job = "lint-workflows"
 invocation = "rhysd/actionlint"
+
+[[rule]]
+id = "core.ci.multiline-run-is-script"
+category = "ci"
+statement = "Every run: step of a workflow under .github/workflows holds one command: one line of code, with no commands chained by &&, || or ;."
+rationale = "docs/engineering/skills/ci-workflows.md#one-line-of-code-per-run-step"
+scope = [".github/workflows/*.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/multiline_bad"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/multiline_good"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_multiline_run"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.workflow-scripts-tested"
+category = "ci"
+statement = "Every shell script under .github that a workflow calls is named in a test file under tests/."
+rationale = "docs/engineering/skills/ci-workflows.md#testing-a-workflow-script"
+scope = [".github/*.sh"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/untested_bad"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/untested_good"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_untested_script"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.shell-scripts-pass-shellcheck"
+category = "ci"
+statement = "Every shell script under .github passes shellcheck, which the Rules registry job installs as shellcheck-py 0.11.0.1."
+rationale = "docs/engineering/skills/ci-workflows.md#writing-a-workflow-script"
+scope = [".github/*.sh"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/shellcheck/bad_script.sh"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/shellcheck/good_script.sh"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_shellcheck"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.action-run-is-one-command"
+category = "ci"
+statement = "Every run: step of a composite action under .github/actions holds one command, by the definition core.ci.multiline-run-is-script uses."
+rationale = "docs/engineering/skills/ci-workflows.md#composite-actions-and-python-scripts"
+scope = [".github/actions/*/action.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = ["tests/core/test_workflow_scripts.py::test_every_composite_action_run_step_holds_one_command"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.ci.python-workflow-scripts-tested"
+category = "ci"
+statement = "Every Python script under .github is named in a test file under tests/."
+rationale = "docs/engineering/skills/ci-workflows.md#composite-actions-and-python-scripts"
+scope = [".github/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = ["tests/core/test_workflow_scripts.py::test_every_python_script_under_github_is_named_in_a_test"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
 
 # --- Process and repository hygiene --------------------------------------------
 

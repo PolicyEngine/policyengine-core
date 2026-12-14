@@ -421,6 +421,11 @@ def steps_of(job):
     return {step["name"]: step for step in workflow()["jobs"][job]["steps"]}
 
 
+def assert_runs_before(steps, first, second):
+    names = list(steps)
+    assert names.index(first) < names.index(second)
+
+
 def test_the_policyengine_us_jobs_run_on_prs_marked_ready():
     triggers = workflow()[True]["pull_request"]
     assert "ready_for_review" in triggers["types"]
@@ -456,25 +461,32 @@ def test_every_job_installs_this_core_at_the_release_runs_commit():
         "${{ inputs.ref }}",
     )
     # The candidate replaces the locked Core even at the same version number,
-    # the step checks that it was installed from the checkout, and the
+    # the next step checks that it was installed from the checkout, and the
     # dependency set must still resolve.
-    install = action["Install this Core"]["run"]
-    assert "--reinstall-package policyengine-core ../core" in install
-    assert "assert url.startswith('file://')" in install
-    assert "uv pip check --python .venv/bin/python" in install
+    names = list(action)
+    install = names.index("Install this Core")
+    assert names[install:] == [
+        "Install this Core",
+        "Check this Core came from the checkout",
+        "Check the dependency set still resolves",
+    ]
+    commands = [action[name]["run"] for name in names[install:]]
+    assert "--reinstall-package policyengine-core ../core" in commands[0]
+    assert "assert url.startswith('file://')" in commands[1]
+    assert commands[2] == "uv pip check --python .venv/bin/python"
+    for name in names[install:]:
+        assert action[name]["working-directory"] == "policyengine-us"
 
 
 def test_the_plan_uses_the_release_runs_reports_and_policyengine_uss_planner():
     steps = steps_of("PolicyEngineUSPlan")
-    release = steps["Download the latest successful release run's reports"]["run"]
-    assert "--status success" in release
-    assert '.displayTitle == "Update PolicyEngine US" and .attempt == 1' in release
-    for pattern in (
-        "'rest-python-test-timings-*'",
-        "simulation-test-timings",
-        "spm-test-timings",
-    ):
-        assert f"--pattern {pattern}" in release
+    # tests/core/test_policyengine_us_job_scripts.py runs the script.
+    release = steps["Download the latest successful release run's reports"]
+    assert release["id"] == "release"
+    assert release["run"] == (
+        "bash core/.github/download-policyengine-us-release-reports.sh"
+    )
+    assert release["env"] == {"GH_TOKEN": "${{ github.token }}"}
     plan = steps["Plan the Rest Python shards"]["run"]
     assert plan.startswith(
         "uv run --no-sync python policyengine_us/tests/rest_python_shards.py plan "
@@ -496,9 +508,23 @@ def test_test_jobs_report_every_test_for_compare_to_judge():
         # run left out.
         assert step["continue-on-error"] is True
         assert "--continue-on-collection-errors" in step["env"]["PYTEST_ADDOPTS"]
-    # The step's block scalar ends with a newline.
-    rest = steps_of("PolicyEngineUSRest")[tests["PolicyEngineUSRest"]]["run"]
-    assert rest.rstrip().endswith("rest_python_shards.py run --report-dir ../candidate")
+    rest = steps_of("PolicyEngineUSRest")
+    assert rest[tests["PolicyEngineUSRest"]]["run"] == (
+        "uv run --no-sync python policyengine_us/tests/rest_python_shards.py run "
+        "--report-dir ../candidate"
+    )
+    # The folder is ../candidate from policyengine-us.
+    folder = rest["Make the report folder"]
+    assert folder["run"] == "mkdir -p candidate"
+    assert "working-directory" not in folder
+    assert_runs_before(rest, "Make the report folder", tests["PolicyEngineUSRest"])
+    microsimulation = steps_of("PolicyEngineUSMicrosimulation")
+    fetch = "Fetch the commits policyengine-us's Python tests read"
+    assert microsimulation[fetch]["run"] == (
+        "bash ../core/.github/fetch-policyengine-us-reference-commits.sh"
+    )
+    assert microsimulation[fetch]["working-directory"] == "policyengine-us"
+    assert_runs_before(microsimulation, fetch, tests["PolicyEngineUSMicrosimulation"])
     assert (
         steps_of("PolicyEngineUSMicrosimulation")["Run the microsimulation tests"][
             "run"
@@ -511,11 +537,18 @@ def test_test_jobs_report_every_test_for_compare_to_judge():
     )
     # No report lists the contrib tests that ran, so the script's run fails
     # the job if pytest stops early.
-    contrib = steps_of("PolicyEngineUSContrib")["Run the contrib Python tests"]
-    assert "continue-on-error" not in contrib
-    assert contrib["run"].splitlines()[-1] == (
+    contrib = steps_of("PolicyEngineUSContrib")
+    run = contrib["Run the contrib Python tests"]
+    assert "continue-on-error" not in run
+    assert run["run"] == (
         "python ../core/.github/country_main_tests.py run ../contrib.txt "
         "../candidate/contrib-python.xml"
+    )
+    files = contrib["List the contrib Python tests"]
+    assert files["run"].endswith("| sort > ../contrib.txt")
+    assert files["working-directory"] == run["working-directory"] == "policyengine-us"
+    assert_runs_before(
+        contrib, "List the contrib Python tests", "Run the contrib Python tests"
     )
     # Each job keeps its reports where compare downloads them from.
     for job in TEST_JOBS:
@@ -550,10 +583,16 @@ def test_compare_puts_the_result_on_the_pr():
     assert names.index("Check every test job finished") < names.index(
         "Report the result on the PR"
     )
-    finished = steps["Check every test job finished"]["env"]
-    assert sorted(finished.values()) == sorted(
-        f"${{{{ needs.{job}.result }}}}" for job in TEST_JOBS
+    finished = steps["Check every test job finished"]
+    assert finished["run"] == (
+        "bash core/.github/check-policyengine-us-jobs-finished.sh"
     )
+    assert finished["env"] == {
+        "REST": "${{ needs.PolicyEngineUSRest.result }}",
+        "MICROSIMULATION": "${{ needs.PolicyEngineUSMicrosimulation.result }}",
+        "SPM": "${{ needs.PolicyEngineUSSPM.result }}",
+        "CONTRIB": "${{ needs.PolicyEngineUSContrib.result }}",
+    }
     # The job summary has the full result, as the PR comment and the warning
     # without write access say.
     compare = steps["Compare this Core's runs with the release run"]

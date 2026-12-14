@@ -16,8 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "rules" / "fixtures"
 
 
-def fields(mapping: yaml.MappingNode) -> dict[str, yaml.Node]:
-    return {key.value: value for key, value in mapping.value}
+def fields(node: yaml.Node | None) -> dict[str, yaml.Node]:
+    assert isinstance(node, yaml.MappingNode)
+    return {key.value: value for key, value in node.value}
 
 
 def run_steps(action: Path) -> list[tuple[str, str]]:
@@ -29,6 +30,7 @@ def run_steps(action: Path) -> list[tuple[str, str]]:
         if "run" not in step:
             continue
         run = step["run"]
+        assert isinstance(run, yaml.ScalarNode)
         commands = run.value
         if run.style == ">":
             # YAML joins a folded block's rows, but the rules tool counts each.

@@ -41,8 +41,11 @@ for one in another module where you can.
 
 **After splitting a listed file**, remove its entry, lower the rule's baseline
 count, and run `python -m scripts.rules render`. The pull request that splits
-the last one deletes the list, sets the rule's status to `enforced`, and
-removes its `[rule.baseline]` and `[rule.downgrade]` sections.
+the last one deletes the list and changes the rule in `rules/registry.toml`
+before rendering: its status becomes `enforced`, its `[rule.baseline]` and
+`[rule.downgrade]` sections go, and so do the list's path in its `scope` and
+the part of its `statement` about the list. The registry check fails while
+`scope` names a file that doesn't exist.
 
 ## Splitting a module
 
@@ -60,9 +63,24 @@ removes its `[rule.baseline]` and `[rule.downgrade]` sections.
   `__all__` the ones it no longer uses itself, underscore names included. If
   it has no `__all__` yet, the new one also lists every public name the module
   has today, defined or imported there, so that `import *` gives at least what
-  it gave before. The other two ways to write it fail the `ruff-baselines`
-  check: Ruff reports `from ._new import name as name` as PLC0414, and an
-  unused import that `__all__` doesn't list as F401.
+  it gave before.
+- **Write `__all__` so the `ruff-baselines` check passes.** Ruff reports
+  `from ._new import name as name` as PLC0414, and an unused import that
+  `__all__` doesn't list as F401. Keep the list sorted (RUF022), and import by
+  name any listed name that comes from an `import *` (F405). Leave out names
+  imported only under `TYPE_CHECKING` (TC004): they don't exist at run time,
+  so listing one makes `import *` fail.
+- **Check how the file is run, not only how it is imported.**
+  `compare-versions` runs `recorder.py` by its path with `python -I`, in an
+  environment whose core can be an older release, and
+  `scripts/benchmark_country_packages.py` runs itself the same way. There, a
+  relative import, an import of a file beside the script and an import of the
+  new module from the installed core all fail. Run such a file after the split
+  as the command runs it, with an older released core installed.
+- **Keep moved methods on their class.** Country packages override methods of
+  classes such as `Simulation` and `Holder`, or replace them at run time, so a
+  method whose body moves to another module is still an attribute of the class
+  and is still called through the instance.
 - **Don't rename what you move.** A private name that two modules now need
   keeps its underscore and is imported from the module that defines it, even
   though a leading underscore normally means that only one class or module

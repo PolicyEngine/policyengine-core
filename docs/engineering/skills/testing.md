@@ -4,14 +4,14 @@ Use this skill whenever adding, moving, or reviewing tests.
 
 ## Commands
 
-Use `uv run` for Python commands so the repo environment is selected
-consistently.
+Use `uv run --locked --extra dev` for Python commands, so that they run in
+`.venv` with the versions `uv.lock` records (`dependencies.md`).
 
 Common checks:
 
 ```bash
-uv run pytest tests/core/enums/test_enum.py -v
-uv run pytest tests/core/test_file.py::test_name -v
+uv run --locked --extra dev pytest tests/core/enums/test_enum.py -v
+uv run --locked --extra dev pytest tests/core/test_file.py::test_name -v
 make format
 make test
 make documentation

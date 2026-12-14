@@ -53,6 +53,9 @@ tooling, or refactors, `removed` for removals, and `breaking` only for changes
 that intentionally break compatibility. Prefer updating an existing branch
 fragment over adding duplicate fragments for the same PR.
 
+A PR that Dependabot opens and that changes only `uv.lock` needs no fragment:
+see [Weekly lock updates](dependencies.md#weekly-lock-updates).
+
 Do not run `make changelog` for a PR. The release workflow builds
 `CHANGELOG.md` from fragments after merge.
 
@@ -77,7 +80,7 @@ policyengine-us right after it is released. On every push to a PR marked ready
 (not a draft), CI runs policyengine-us main's Python tests (not its YAML tests)
 against the PR's Core and compares them with policyengine-us's latest
 successful release run. It takes about 30 minutes. Mark a draft ready to start
-it.
+it. PRs that Dependabot opens skip it.
 
 Before reporting a PR as ready for review or merge, wait for the bot comment
 headed **policyengine-us main against this Core**. The bot keeps one comment

@@ -28,14 +28,14 @@ See the [documentation](https://policyengine.github.io/policyengine-core/) for A
 ## Development
 
 ```bash
-# Install dev dependencies (uses uv)
+# Create .venv with core and the versions uv.lock records (needs uv 0.13 or newer)
 make install
 
 # Run the full test suite
 make test
 
 # Run a single test
-uv run pytest tests/core/test_file.py::test_name -v
+uv run --locked --extra dev pytest tests/core/test_file.py::test_name -v
 
 # Format before committing (CI enforces)
 make format
@@ -45,7 +45,7 @@ make format
 uvx --from actionlint-py==1.7.12.25 actionlint
 ```
 
-**Always use `uv run`** for Python commands; bare `python` / `pytest` / `pip` may pick up the wrong environment.
+**Always use `uv run --locked --extra dev`** for Python commands; bare `python` / `pytest` / `pip` may pick up the wrong environment. After changing a dependency in `pyproject.toml`, run `uv lock` and commit `uv.lock` (CI enforces); see [Dependencies and locking](./docs/engineering/skills/dependencies.md).
 
 Contributions: see [CONTRIBUTING.md](./CONTRIBUTING.md) for branching, PR conventions, and the towncrier `changelog.d/` workflow. Default branch is `master`.
 

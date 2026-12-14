@@ -19,8 +19,8 @@ make benchmark-country-packages ARGS="--country-package policyengine_us \
   --candidate-python ../policyengine-us/.venv/bin/python"
 ```
 
-or `python scripts/benchmark_country_packages.py run` with the same
-arguments. Give each side either an existing environment
+or `uv run --locked --extra dev python scripts/benchmark_country_packages.py run`
+with the same arguments. Give each side either an existing environment
 (`--baseline-python`, `--candidate-python`: the Python interpreter inside it)
 or the requirement specifiers to install into a new one with
 [uv](https://docs.astral.sh/uv/) (`--baseline-install`, `--candidate-install`;

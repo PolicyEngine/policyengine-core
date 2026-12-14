@@ -25,7 +25,7 @@ Pyright type-checks core on every pull request, in the `pyright` job of
 From the repository root, on Linux or macOS:
 
 ```bash
-make pyright                                 # the same as the next command
+make pyright                                 # runs the next command in .venv
 python -m scripts.rules pyright --sync
 python -m scripts.rules pyright --list-packages
 ```

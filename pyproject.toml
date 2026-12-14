@@ -100,6 +100,11 @@ directory = "removed"
 name = "Removed"
 showcontent = true
 
+[tool.uv]
+# A lower bound, not the release CI installs (.github/uv-version.txt):
+# Dependabot relocks with its own uv release.
+required-version = ">=0.13"
+
 [tool.ruff]
 # .github and scripts hold scripts, not packages, so they have no __init__.py.
 namespace-packages = [".github", "scripts"]

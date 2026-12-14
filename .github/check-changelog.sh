@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Refuse a pull request that leaves changelog.d/ without a changelog fragment.
+#
+# A pull request that Dependabot opened and that changes only uv.lock needs
+# none: it changes no requirement of the published package, and
+# .github/update-version.sh releases nothing for a merge without fragments.
+#
+# Environment:
+#   PR_AUTHOR  the login of the pull request's author
+#   BASE_REF   the branch it merges into, fetched as origin/<BASE_REF>
+
+if [[ "${PR_AUTHOR:-}" == "dependabot[bot]" ]]; then
+  : "${BASE_REF:?BASE_REF is required}"
+  changed="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+  if [[ "${changed}" == "uv.lock" ]]; then
+    echo "Dependabot's pull request changes only uv.lock, which releases nothing; it needs no fragment."
+    exit 0
+  fi
+fi
+
+if [[ -z "$(find changelog.d -type f ! -name .gitkeep -print -quit)" ]]; then
+  echo "::error::No changelog fragment found in changelog.d/"
+  echo "Add one with: echo 'Description.' > changelog.d/\$(git branch --show-current).<type>.md"
+  echo "Types: added, changed, fixed, removed, breaking"
+  exit 1
+fi

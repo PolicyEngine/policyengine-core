@@ -23,6 +23,10 @@ runs:
         python-version: "3.14"
     - name: Install uv
       uses: astral-sh/setup-uv@v8.1.0
+      with:
+        # This core's uv release: version-file is read from working-directory.
+        working-directory: core
+        version-file: .github/uv-version.txt
     # As policyengine-us's setup-system-ca action does before its tests.
     - name: Update system certificate authorities
       shell: bash

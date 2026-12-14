@@ -11,7 +11,10 @@ from policyengine_core.country_template import Simulation as TemplateSimulation
 from policyengine_core.data import Dataset
 from policyengine_core.errors import CycleError
 from policyengine_core.simulations import Simulation, SimulationBuilder
-from policyengine_core.variables import Variable
+from policyengine_core.variables import QuantityType, Variable
+from tests.core.test_branch_input_fixed_point import (
+    _simulation as _fixed_point_simulation,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -180,7 +183,50 @@ class Deposit(Variable):
     formula = _annual_deposit
 
 
-def _macro_simulation(folder: Path, opening_balance: int | None = None) -> Simulation:
+def _monthly(person: Population, period: periods.Period) -> np.ndarray:
+    if str(period) == "2014-12":
+        return person.empty_array() + 1_000
+    return np.asarray(person("Monthly", period.last_year)) + 1
+
+
+class Monthly(Variable):
+    value_type = int
+    entity = entities.Person
+    definition_period = periods.MONTH
+    label = "Monthly"
+    formula = _monthly
+
+
+def _january(person: Population, period: periods.Period) -> np.ndarray:
+    if str(period) == "2014":
+        return person.empty_array() + 1_000
+    return np.asarray(person("January", period.last_year.first_month)) + 1
+
+
+class January(Variable):
+    value_type = float
+    entity = entities.Person
+    definition_period = periods.YEAR
+    quantity_type = QuantityType.STOCK
+    label = "January"
+    formula = _january
+
+
+def _two_months(person: Population, period: periods.Period) -> np.ndarray:
+    first = person("January", period.first_month)
+    second = person("January", period.offset(-2).first_month.offset(1))
+    return np.asarray(first) + np.asarray(second)
+
+
+class TwoMonths(Variable):
+    value_type = float
+    entity = entities.Person
+    definition_period = periods.YEAR
+    label = "Two months"
+    formula = _two_months
+
+
+def _savings_dataset(folder: Path, opening_balance: int | None = None) -> type[Dataset]:
     class Savings(Dataset):
         name = "savings"
         label = "Savings"
@@ -197,10 +243,17 @@ def _macro_simulation(folder: Path, opening_balance: int | None = None) -> Simul
                 data["Deposit"] = {"2014": [opening_balance]}
             self.save_dataset(data)
 
+    return Savings
+
+
+def _macro_simulation(folder: Path, opening_balance: int | None = None) -> Simulation:
     system = CountryTaxBenefitSystem()
-    system.add_variable(Deposit).exhaustive_parameter_dependencies = []
-    system.add_variable(cotisation).exhaustive_parameter_dependencies = []
-    simulation = TemplateSimulation(tax_benefit_system=system, dataset=Savings)
+    system.add_variable(TwoMonths)
+    for variable in (Deposit, cotisation, Monthly, January):
+        system.add_variable(variable).exhaustive_parameter_dependencies = []
+    simulation = TemplateSimulation(
+        tax_benefit_system=system, dataset=_savings_dataset(folder, opening_balance)
+    )
     simulation.macro_cache_read = True
     simulation.max_spiral_loops = 3
     return simulation
@@ -246,3 +299,124 @@ def test_macro_cache_keeps_only_unaffected_values(tmp_path: Path) -> None:
     tools.assert_near(fresh.calculate("cotisation", november), [1])
     # A macro-cache hit returns before running the formula or storing its result.
     assert fresh.get_holder("cotisation").get_array(november) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "requested", "later", "expected"),
+    [
+        ("Monthly", "2018-12", "2015-12", 1_001),
+        ("Deposit", "2018-01", "2019", 3),
+        ("January", "2018-01", "2015", 1_001),
+    ],
+)
+def test_macro_cache_excludes_converted_spiral_sources(
+    tmp_path: Path, name: str, requested: str, later: str, expected: int
+) -> None:
+    first = periods.period(requested)
+    follow_up = periods.period(later)
+    assert first is not None
+    assert follow_up is not None
+    simulation = _macro_simulation(tmp_path, 1_000)
+    tools.assert_near(simulation.calculate(name, first), [3])
+    files = list((tmp_path / "savings_variable_cache").glob("*.h5"))
+
+    cold = _macro_simulation(tmp_path / "cold", 1_000).calculate(name, follow_up)
+    tools.assert_near(cold, [expected])
+    fresh = _macro_simulation(tmp_path, 1_000)
+    tools.assert_near(fresh.calculate(name, follow_up), cold)
+    assert not files
+
+
+@pytest.mark.parametrize("separate_calls", [False, True])
+def test_macro_cache_excludes_reused_stock_source(
+    tmp_path: Path, *, separate_calls: bool
+) -> None:
+    year = periods.period("2018")
+    february = periods.period("2016-02")
+    assert year is not None
+    assert february is not None
+    simulation = _macro_simulation(tmp_path)
+    # January 2018 hits the cutoff. February 2016 then reuses the temporary
+    # annual value in the holder without hitting another cutoff.
+    if separate_calls:
+        tools.assert_near(simulation.calculate("January", year.first_month), [3])
+        tools.assert_near(simulation.calculate("January", february), [1])
+    else:
+        tools.assert_near(simulation.calculate("TwoMonths", year), [4])
+    cache = tmp_path / "savings_variable_cache"
+    assert not list(cache.glob("*.h5"))
+    fresh = _macro_simulation(tmp_path)
+    tools.assert_near(fresh.calculate("January", february), [1_002])
+    simulation.delete_arrays("January")
+    march = february.offset(1)
+    tools.assert_near(simulation.calculate("January", march), [1_002])
+    assert (cache / "January_2016-03_default.h5").exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "requested"), [("Monthly", "2018"), ("January", "2018-01")]
+)
+def test_macro_cache_excludes_flow_from_invalid_source(
+    tmp_path: Path, name: str, requested: str
+) -> None:
+    simulation = _macro_simulation(tmp_path)
+    simulation.tax_benefit_system.get_variable(name).quantity_type = QuantityType.FLOW
+    # Both the conversion and its source count towards the limit. The walk
+    # stops at the source before reaching the outermost conversion.
+    simulation.max_spiral_loops = 2
+    period = periods.period(requested)
+    assert period is not None
+    simulation.calculate(name, period)
+    cache = tmp_path / "savings_variable_cache"
+    assert not list(cache.glob("*.h5"))
+
+
+@pytest.mark.parametrize("state", ["missing", "none"])
+def test_macro_cache_without_invalidations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    simulation = _macro_simulation(tmp_path)
+    # A subclass can build the dataset without initializing either cache.
+    del simulation._fast_cache
+    if state == "missing":
+        del simulation.invalidated_caches
+    else:
+        monkeypatch.setattr(simulation, "invalidated_caches", None)
+    november = periods.period("2020-11")
+    assert november is not None
+    tools.assert_near(simulation.calculate("cotisation", november), [1])
+    fresh = _macro_simulation(tmp_path)
+    tools.assert_near(fresh.calculate("cotisation", november), [1])
+    assert fresh.get_array("cotisation", november) is None
+
+
+@pytest.mark.parametrize("key", ["2015", "2015-01"], ids=["ordinary", "converted"])
+def test_macro_cache_respects_pending_string_period(tmp_path: Path, key: str) -> None:
+    simulation = _macro_simulation(tmp_path, 1_000)
+    period = periods.period(key)
+    assert period is not None
+    # invalidate_cache_entry keeps the caller's raw string in the set.
+    simulation.invalidated_caches.add(("Deposit", key))
+    path = tmp_path / "savings_variable_cache" / f"Deposit_{key}_default.h5"
+    tools.assert_near(simulation.calculate("Deposit", period), [1_001])
+    assert not path.exists()
+    tools.assert_near(simulation.calculate("Deposit", period), [1_001])
+    assert path.exists()
+
+
+def test_macro_cache_respects_pending_fixed_point(tmp_path: Path) -> None:
+    simulation, calls = _fixed_point_simulation([40.0])
+    simulation.dataset = _savings_dataset(tmp_path)(require=True)
+    simulation.is_over_dataset = True
+    simulation.macro_cache_read = True
+    outer = simulation.tax_benefit_system.get_variable("fp_outer")
+    outer.exhaustive_parameter_dependencies = []
+    year = periods.period("2020")
+    assert year is not None
+    simulation.invalidated_caches.add(("fp_outer", "2020"))
+    path = tmp_path / "savings_variable_cache" / "fp_outer_2020_default.h5"
+    tools.assert_near(simulation.calculate("fp_outer", year), [25])
+    assert len(calls) >= 2
+    assert not path.exists()
+    tools.assert_near(simulation.calculate("fp_outer", year), [25])
+    assert path.exists()

@@ -958,6 +958,7 @@ class Simulation:
     _inputs_set: int = 0  # inputs stored through ``Holder.set_input``
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
+    _macro_spiral_keys: frozenset[tuple[str, Period | str]] = frozenset()
     _requested_variables: set | None = None
     _store_history: StoreHistory | None = None  # see ``_get_store_history``
     _open_frames: set | None = None  # the ``_Frame``s open here, any thread
@@ -2398,6 +2399,8 @@ class Simulation:
                 if counts is not None:
                     counts._count_cache(self, COMPUTED_VALUES, _cached is not None)
                 if _cached is not None:
+                    if _fast_key in getattr(self, "_macro_spiral_keys", ()):
+                        self._mark_macro_spiral()
                     if _open_dependency_recordings:
                         # Served without calculating: still a use of this
                         # simulation by the formula running, if it records.
@@ -2463,10 +2466,9 @@ class Simulation:
                     if self._may_keep(keep_state):
                         if hasattr(self, "_fast_cache"):
                             self._fast_cache[(variable_name, period)] = result
-                        if (
-                            self.check_macro_cache(variable_name, str(period))
-                            and (variable_name, period) not in self.invalidated_caches
-                        ):
+                        if self.check_macro_cache(
+                            variable_name, str(period)
+                        ) and self._may_write_macro_cache(variable_name, period):
                             macro = SimulationMacroCache(self.tax_benefit_system)
                             macro.set_cache_path(
                                 self.dataset.file_path.parent,
@@ -2658,6 +2660,12 @@ class Simulation:
 
         # First look for a value already cached
         cached_array = holder.get_array(period, self.branch_name)
+        key = (variable_name, period)
+        if key in getattr(self, "_macro_spiral_keys", ()):
+            if cached_array is None or self._holds_input_for(variable, period):
+                self._macro_spiral_keys -= {key}
+            else:
+                self._mark_macro_spiral()
         if counts is not None:
             counts._count_cache(self, STORED_VALUES, cached_array is not None)
         if cached_array is not None:
@@ -2770,7 +2778,7 @@ class Simulation:
                 is_cache_available
                 and not self._fallback_is_uncached(variable_name, period)
                 and self._may_keep(input_state)
-                and (variable_name, period) not in self.invalidated_caches
+                and self._may_write_macro_cache(variable_name, period)
             ):
                 smc.set_cache_value(cache_path, values)
             return values
@@ -3012,13 +3020,13 @@ class Simulation:
         # Neither cache keeps a result an input change may have made obsolete
         # (see ``_cache_result``).
         unchanged = self._may_keep(input_state)
-        # A spiral's temporary values are purged from memory when calculate()
-        # ends, but a macro-cache file would survive that purge.
-        if (
-            is_cache_available
-            and unchanged
-            and (variable_name, period) not in self.invalidated_caches
-        ):
+        # A STOCK source shares the requested period's tracer frame.
+        spiral = getattr(self, "_macro_spiral_keys", None)
+        if spiral and self.tracer.stack:
+            requested = self.tracer.stack[-1]["period"]
+            if requested != period and (variable_name, requested) in spiral:
+                self._macro_spiral_keys = spiral.union({key})
+        if is_cache_available and unchanged and self._may_write_macro_cache(*key):
             smc.set_cache_value(cache_path, array)
 
         if hasattr(self, "_fast_cache") and unchanged:
@@ -3134,6 +3142,18 @@ class Simulation:
                 frames[-1].remember(holder.variable.name, period, array)
         return array
 
+    def _mark_macro_spiral(self) -> None:
+        # A cutoff or a later read of its temporary value affects every caller.
+        self._macro_spiral_keys = self._macro_spiral_keys.union(
+            (str(frame["name"]), frame["period"]) for frame in self.tracer.stack
+        )
+
+    def _may_write_macro_cache(self, name: str, key: Period) -> bool:
+        if (name, key) in self._macro_spiral_keys:
+            return False
+        pending = getattr(self, "invalidated_caches", None) or ()
+        return (name, key) not in pending and (name, str(key)) not in pending
+
     def purge_cache_of_invalid_values(self) -> None:
         # We wait for the end of calculate(), signalled by an empty stack, before purging the cache
         if self.tracer.stack:
@@ -3155,6 +3175,8 @@ class Simulation:
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()
+        if getattr(self, "_macro_spiral_keys", None):
+            self._macro_spiral_keys -= invalidated_caches
 
     @_opens_recording_frame(own_key=False)
     def calculate_add(
@@ -3571,6 +3593,8 @@ class Simulation:
             )
         spiral = len(previous_periods) >= self.max_spiral_loops
         if spiral:
+            if getattr(self, "macro_cache_read", False):
+                self._mark_macro_spiral()
             self.invalidate_spiral_variables(variable)
             message = f"Quasicircular definition detected on formula {variable}@{period} involving {self.tracer.stack}"
             raise SpiralError(message, variable)

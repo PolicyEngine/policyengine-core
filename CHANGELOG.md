@@ -1,3 +1,25 @@
+## [3.49.7] - 2026-12-14
+
+### Fixed
+
+- `Simulation.subsample` now keeps person IDs, group IDs and roles with distinct keys even without matching variables, and text and byte IDs survive a dump and restore.
+
+
+## [3.49.6] - 2026-12-14
+
+### Fixed
+
+- The `data` and `dependency-map` commands now select a country package with the exports they need, and the template dataset reports its storage status correctly and supports generation.
+
+
+## [3.49.5] - 2026-12-14
+
+### Fixed
+
+- Core now rejects axes that set the same variable for the same entity index and period before either axis can overwrite the other.
+- Fixed stale parameter reads after a reform adds or removes scale brackets in `modify_parameters`.
+
+
 ## [3.49.4] - 2026-12-13
 
 ### Fixed

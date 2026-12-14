@@ -1,1 +1,1 @@
-Current-law baselines now use their own defaults, keep household inputs that reforms neutralize, and honor annual amounts and deletions made before the first read.
+Current-law baselines keep household inputs that reforms neutralize and use current-law defaults for missing values and reform-only enum members.

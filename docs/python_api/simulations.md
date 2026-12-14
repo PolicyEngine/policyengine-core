@@ -67,6 +67,9 @@ makes it read-only (see above). A read-only simulation registers the copy it
 builds in `branches`, unlike its other branches. Branches read their parent's
 copy; `clone()` and `subsample()` keep a copy only if one was built.
 
+For household reforms, current law keeps supplied inputs even when the reform neutralizes them. It fills omissions and unknown enum names with its own defaults and honors edits and deletions until the first read.
+Custom handlers run once on the reform. For affected inputs, Core raises `ValueError` when building the copy if a custom handler expands inputs during construction or fails after writing, or if a value or changed definition is incompatible.
+
 `simulation.baseline` is deprecated. It returns the copy (built if needed, and
 left writable) or `None`, and each read is reported to the tracer. Assigning a
 simulation to it makes that simulation the copy, kept as it is given;
@@ -257,6 +260,11 @@ another reform wraps it, and a hook set on the country system instance itself
 stays bound to that instance and reads the baseline's values. Dataset and
 variable-only construction do not call the hook. The default hook returns its
 input unchanged.
+
+`SimulationBuilder.expand_axes` raises `ValueError` before expansion if two
+axes target the same variable, period string and entity index, even across
+groups. An omitted index defaults to zero. An omitted or `None` period uses
+the builder's default period. A year and one of its months have distinct keys.
 
 ```{eval-rst}
 .. autoclass:: policyengine_core.simulations.simulation_builder.SimulationBuilder

@@ -5,7 +5,7 @@ import logging
 import os
 import random
 import types
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -54,6 +54,7 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders.helpers import PERIOD_HANDLERS, _store_input
 from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
@@ -238,6 +239,9 @@ _formula_simulation: ContextVar[Optional["Simulation"]] = ContextVar(
 # that changes an input on every run is kept from looping; its last result is
 # returned but not kept.
 _RERUNS_AFTER_INPUT_CHANGE = 10
+
+# Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
+_PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
 
 # The calculations running in this context, innermost last (``_Frame``).
 _calculation_frames: ContextVar[tuple] = ContextVar("_calculation_frames", default=())
@@ -802,6 +806,141 @@ def _taint_waiting_frames(simulation: "Simulation") -> None:
         simulation = getattr(simulation, "parent_branch", None)
 
 
+def _input_definition(v: Variable) -> tuple:
+    default = v.default_value
+    if isinstance(default, Enum):
+        default = default.name, tuple(type(default).__members__)
+    storage = v.entity.key, v.definition_period
+    return storage, v.dtype, v.value_type, default, v.is_neutralized
+
+
+def _law_array(base: Variable, source: object, data: ArrayLike, n: int) -> np.ndarray:
+    row = np.atleast_1d(np.asarray(data, dtype=object))
+    if row.shape != (n,):
+        message = f"invalid input shape {row.shape}"
+        raise ValueError(message)
+    array = base.default_array(n)
+    default = base.default_value
+    enum = source if isinstance(source, Enum) else default
+    for i, cell in enumerate(row):
+        if cell is None:
+            continue
+        value = cell.decode() if isinstance(cell, bytes) else cell
+        if isinstance(value, Enum):
+            value = value.name
+        if isinstance(enum, Enum) and not isinstance(value, str):
+            names = tuple(type(enum).__members__)
+            if not isinstance(value, (int, np.integer)) or not 0 <= value < len(names):
+                message = f"invalid index {value}"
+                raise ValueError(message)
+            value = names[value]
+        if isinstance(default, Enum):
+            value = type(default).__members__.get(value, default).index
+        array[i] = base.check_set_value(value)
+    return array
+
+
+class _HouseholdInputs:
+    """Keep only affected inputs, in physical periods under current law."""
+
+    error: str | None = None
+    last: str | None = None
+    top: str | None = None
+    generated: tuple[Holder, Period] | None = None
+
+    def __init__(self, variables: dict[str, Variable]) -> None:
+        self.variables = variables
+        self.holders: dict[str, Holder] = {}
+        self.definitions: dict[str, tuple] = {}
+        self.raw: dict[tuple[str, str], np.ndarray] | None = {}
+
+    def clone(self) -> "_HouseholdInputs":
+        other = _HouseholdInputs(self.variables)
+        other.raw = None
+        other.error = self.error
+        other.definitions = self.definitions.copy()
+        other.holders = {
+            k: h.clone(h.population, share_arrays=True) for k, h in self.holders.items()
+        }
+        return other
+
+    def affected(self, v: Variable) -> bool:
+        base = self.variables.get(v.name)
+        if base is None or base.is_neutralized:
+            return False
+        law, reform = _input_definition(base), _input_definition(v)
+        return law[0] == reform[0] and law != reform
+
+    def capture(
+        self, v: Variable, when: str, size: int, slot: int | slice, value: object
+    ) -> None:
+        if self.raw is None or not self.affected(v):
+            return
+        key = v.name, str(periods.period(when))
+        row = self.raw.get(key)
+        if row is None:
+            row = np.full(size, None)
+        elif len(row) != size:
+            row = np.tile(row, size // len(row))
+        row[slot] = value
+        self.raw[key] = row
+
+    def store(self, h: Holder, when: Period, values: ArrayLike, put: Callable) -> None:
+        v = h.variable
+        name = v.name
+        initial = put is Holder.set_input
+        if initial:
+            self.top = name
+        elif self.generated == (h, when) or (self.raw is not None and name == self.top):
+            return
+        if self.error or not self.affected(v):
+            return
+        base = self.variables[name]
+        self.last = f"{name} ({when})"
+        count = h.population.count
+        prefix = f"Unsupported current-law input for {self.last}"
+        if self.raw is not None:
+            handlers = v.set_input, base.set_input
+            custom = any(f and f not in PERIOD_HANDLERS for f in handlers)
+            if not initial or (custom and when.unit != base.definition_period):
+                self.error = f"{prefix}: custom period handling during construction"
+                return
+            row = self.raw.get((name, str(when)))
+            if row is not None:
+                values = row if len(row) == count else np.tile(row, count // len(row))
+        if name not in self.holders:
+            population = Population(base.entity)
+            population.count = count
+            self.holders[name] = Holder(base, population)
+            self.definitions[name] = when, _input_definition(v)
+        if base.end is not None and when.start.date > base.end:
+            return
+        try:
+            array = _law_array(base, v.default_value, values, count)
+            put(self.holders[name], when, array)
+        except (TypeError, ValueError, OverflowError) as error:
+            self.error = f"{prefix}: {error}"
+
+    def install(self, simulation: "Simulation", variables: dict[str, Variable]) -> None:
+        if self.error:
+            raise ValueError(self.error)
+        for name, source in self.holders.items():
+            when, definition = self.definitions[name]
+            v = variables.get(name)
+            if v is None or _input_definition(v) != definition:
+                message = f"Input definition changed for {name} ({when})"
+                raise ValueError(message)
+            target = simulation.get_holder(name)
+            target.delete_arrays()
+            keys = source.get_known_periods()
+            for key in keys:
+                array = np.asanyarray(source.get_array(key)).copy()
+                _store_input(target, key, array, "default")
+            names = simulation.input_variables
+            if bool(keys) != (name in names):
+                (names.append if keys else names.remove)(name)
+
+
 class _CurrentLawSource:
     """Where a simulation's current-law values come from.
 
@@ -847,6 +986,9 @@ class _CurrentLawSource:
             self.building = True
             try:
                 copy = self.owner._build_current_law_simulation()
+            except Exception:
+                self.owner.branches.pop("baseline", None)
+                raise
             finally:
                 self.building = False
             # The copy is current law: it compares with nothing.
@@ -954,12 +1096,10 @@ class Simulation:
     _input_epoch: int = 0  # drops on this simulation
     _inputs_set: int = 0  # inputs stored through ``Holder.set_input``
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
+    _current_law_inputs: _HouseholdInputs | None = None
     _calculations_started: int = 0  # ``_calculate`` calls begun
     _requested_variables: set | None = None
     _store_history: StoreHistory | None = None  # see ``_get_store_history``
-    # Until the first current-law read, keep the original inputs in order.
-    # A later deletion has no array, and a whole-variable deletion clears the list.
-    _current_law_inputs: dict[str, list[tuple[Period, np.ndarray | None]]] | None = None
     _open_frames: set | None = None  # the ``_Frame``s open here, any thread
     # Set while ``count_calculations`` runs; see ``_calculation_counts.py``.
     _calculation_counts: CalculationCounts | None = None
@@ -1164,15 +1304,13 @@ class Simulation:
 
             builder = SimulationBuilder()
             builder.default_period = self.default_input_period
-            current_law = self.default_tax_benefit_system_instance
-            if reform is not None and populations is None and current_law is not None:
-                builder.current_law_variables = current_law.variables
+            law = self.default_tax_benefit_system_instance
+            if reform is not None and populations is None and law is not None:
+                builder.law_inputs = _HouseholdInputs(law.variables)
+                self._current_law_inputs = builder.law_inputs
             builder.build_from_dict(self.tax_benefit_system, situation, self)
-            if builder.current_law_inputs:
-                self._current_law_inputs = {
-                    name: list[tuple[Period, np.ndarray | None]](inputs.items())
-                    for name, inputs in builder.current_law_inputs.items()
-                }
+            if self._current_law_inputs:
+                self._current_law_inputs.raw = None
             self.has_axes = builder.has_axes
 
         if populations is not None:
@@ -1791,15 +1929,8 @@ class Simulation:
         # macro-cache files as this simulation does.
         macro_cache_read = self.macro_cache_read
         copy.drop_computed_arrays()
-        # The reform's arrays already include its defaults and omit neutralized
-        # inputs. Only those variables need the original situation values.
-        for name, inputs in (self._current_law_inputs or {}).items():
-            holder = copy.get_holder(name)
-            reform_variable = self.tax_benefit_system.variables[name]
-            holder.restore_situation_inputs(inputs, reform_variable.default_value)
-            if name not in copy.input_variables and holder.get_input_periods():
-                copy.input_variables.append(name)
-        self._current_law_inputs = None
+        if inputs := self._current_law_inputs:
+            inputs.install(copy, self.tax_benefit_system.variables)
         copy.macro_cache_read = macro_cache_read
         # Nor has the copy requested what this simulation requested, which
         # ``requires_computation_after`` reads, or anything to delete once a
@@ -2009,20 +2140,27 @@ class Simulation:
                 "Make sure you have downloaded or built it using the `policyengine-core data` command."
             ) from e
 
+        preserve_group_ids = (
+            isinstance(data, pd.DataFrame)
+            and data.attrs.get(_PRESERVE_GROUP_IDS) is True
+        )
         if self.dataset.data_format == Dataset.FLAT_FILE:
             data_copy = {col: data[col].values for col in data.copy().columns}
             data = {col: data[col].values for col in data.columns}
 
         person_entity = self.tax_benefit_system.person_entity
         entity_id_field = f"{person_entity.key}_id"
+        structural_columns = set()
 
         def get_eternity_array(name):
             if self.dataset.data_format == Dataset.FLAT_FILE:
                 # Look for any column with variablename__timeperiod
                 for col in data:
                     if col.split("__")[0] == name:
+                        structural_columns.add(col)
                         return data[col]
-            elif self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
+            structural_columns.add(name)
+            if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
                 return data[name][list(data[name].keys())[0]]
             return data[name]
 
@@ -2052,8 +2190,8 @@ class Simulation:
                 # A flat file has one row per person, so it declares each
                 # group only through its members' rows: their membership
                 # column or, failing that, the group's ID column repeated on
-                # each member's row. Number the distinct IDs 0, 1, ... and
-                # give each person their group's number.
+                # each member's row. Ordinary flat files number groups from
+                # zero. A sample already has group IDs to keep.
                 membership_field = next(
                     (
                         field
@@ -2073,7 +2211,11 @@ class Simulation:
                 distinct_ids, person_membership_ids = np.unique(
                     membership_values, return_inverse=True
                 )
-                entity_ids = np.arange(len(distinct_ids))
+                if preserve_group_ids:
+                    entity_ids = distinct_ids
+                    person_membership_ids = membership_values
+                else:
+                    entity_ids = np.arange(len(distinct_ids))
 
             builder.declare_entity(group_entity.key, entity_ids)
 
@@ -2170,6 +2312,10 @@ class Simulation:
 
                 self.set_input(variable_name, time_period, entity_level_data)
 
+        # A structural column can be used even without a matching variable.
+        unknown_columns = [
+            col for col in unknown_columns if col not in structural_columns
+        ]
         if unknown_columns:
             # A skipped column usually means the dataset was built for a
             # different model version (e.g. an input variable was renamed or
@@ -4089,10 +4235,7 @@ class Simulation:
         if hasattr(self, "_user_input_keys"):
             new._user_input_keys = set(self._user_input_keys)
         if self._current_law_inputs:
-            # The arrays are snapshots. Only the lists of edits can change.
-            new_dict["_current_law_inputs"] = {
-                name: inputs.copy() for name, inputs in self._current_law_inputs.items()
-            }
+            new_dict["_current_law_inputs"] = self._current_law_inputs.clone()
         # Each records its own invalidations, too. With one set, a spiral in
         # one (in a branch, say) made the other delete, at its next purge,
         # its own cached values for those variables and periods, inputs
@@ -5030,9 +5173,11 @@ class Simulation:
         Calculated weights and other formula results are recomputed on the
         sample. Calculation branches are recreated on its populations;
         baseline policy is kept.
-        If structural inputs are absent, loaded population IDs, memberships
-        and roles supply the leaves needed to rebuild the same partition.
-        This also supports structural variables whose IDs have formulas.
+        Recorded inputs take precedence. Otherwise the sample keeps the
+        loaded person IDs, group memberships and roles, even when no
+        variable represents them. Membership labels identify sampled groups.
+        Reloading the sampled DataFrame preserves those labels while it
+        retains its metadata. Ordinary flat files number groups from zero.
 
         Args:
             n (int, optional): The number of households to sample. Defaults to 10_000.
@@ -5068,11 +5213,11 @@ class Simulation:
 
         def retain_structure(name, values):
             variable = self.tax_benefit_system.get_variable(name)
-            if variable is None or any(column.split("__")[0] == name for column in df):
+            if any(column.split("__")[0] == name for column in df):
                 return
             structural_period = (
                 ETERNITY
-                if variable.definition_period == ETERNITY
+                if variable is None or variable.definition_period == ETERNITY
                 else periods.period(self.dataset.time_period).start.period(
                     variable.definition_period
                 )
@@ -5217,6 +5362,7 @@ class Simulation:
         # no longer match its IDs.
         self._drop_supplied_current_law("the simulation was subsampled")
         # Rebuilding replaces storage, its input record, and store history.
+        df.attrs[_PRESERVE_GROUP_IDS] = True
         self.dataset = Dataset.from_dataframe(df, self.dataset.time_period)
         self._store_history = StoreHistory()
         self._user_input_keys = set()

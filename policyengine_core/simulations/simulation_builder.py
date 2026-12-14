@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, List
 
 import dpath.util
 import numpy as np
+import pandas as pd
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
@@ -25,11 +26,25 @@ from policyengine_core.simulations.helpers import (
 from policyengine_core.simulations.simulation import Simulation
 
 if TYPE_CHECKING:
+    from policyengine_core.simulations.simulation import _HouseholdInputs
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
 
 from policyengine_core.variables import Variable
+
+
+def _id_array(ids: typing.Iterable[object]) -> np.ndarray:
+    """Keep text and byte IDs loadable from NumPy dumps without pickle."""
+    values = np.array(ids)
+    # Pandas can turn fixed-width strings into objects. Let NumPy infer
+    # the width again, without coercing mixed IDs to strings.
+    if values.dtype.kind == "O" and pd.api.types.infer_dtype(values, skipna=False) in (
+        "string",
+        "bytes",
+    ):
+        return np.array(values.tolist())
+    return values
 
 
 def group_positions(
@@ -133,6 +148,8 @@ from datetime import datetime
 
 
 class SimulationBuilder:
+    law_inputs: "_HouseholdInputs | None" = None
+
     def __init__(self):
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
@@ -143,8 +160,6 @@ class SimulationBuilder:
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
         self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
-        self.current_law_variables: dict[str, Variable] = {}
-        self.current_law_inputs: dict[str, dict[Period, np.ndarray]] = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
         self.entity_counts: dict[Entity.plural, int] = {}
@@ -163,33 +178,6 @@ class SimulationBuilder:
         self.axes_entity_ids: dict[Entity.plural, list[int]] = {}
         self.axes_memberships: dict[Entity.plural, list[int]] = {}
         self.axes_roles: dict[Entity.plural, list[int]] = {}
-
-    def _remember_input(
-        self,
-        variable: "Variable",
-        when: "str | Period",
-        value: ArrayLike,
-        size: int,
-        index: int | slice = slice(None),
-    ) -> None:
-        """Keep raw values only where copying the reform's inputs loses information."""
-        base = self.current_law_variables.get(variable.name)
-        if base is None or base.entity.key != variable.entity.key:
-            return
-        if base.is_neutralized or base.definition_period != variable.definition_period:
-            return
-        if not variable.is_neutralized and base.default_value == variable.default_value:
-            return
-        key = periods.period(when)
-        if key is None:
-            return
-        inputs = self.current_law_inputs.setdefault(variable.name, {})
-        if key not in inputs:
-            inputs[key] = np.full(size, None)
-        elif len(inputs[key]) != size:
-            # An axis repeats the original entities before setting its own slots.
-            inputs[key] = np.tile(inputs[key], size // len(inputs[key]))
-        inputs[key][index] = value
 
     def build_from_dict(
         self,
@@ -361,14 +349,10 @@ class SimulationBuilder:
                         [variable],
                         "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
                     )
-                dated_values = {self.default_period: value}
+                simulation.set_input(variable, self.default_period, value)
             else:
-                dated_values = value
-            for period_str, dated_value in dated_values.items():
-                simulation.set_input(variable, period_str, dated_value)
-                if self.current_law_variables:
-                    definition = tax_benefit_system.variables[variable]
-                    self._remember_input(definition, period_str, dated_value, count)
+                for period_str, dated_value in value.items():
+                    simulation.set_input(variable, period_str, dated_value)
         return simulation
 
     def build_default_simulation(
@@ -414,7 +398,7 @@ class SimulationBuilder:
         self, person_singular: str, persons_ids: typing.Iterable
     ) -> None:
         person_instance = self.populations[person_singular]
-        person_instance.ids = np.array(persons_ids)
+        person_instance.ids = _id_array(persons_ids)
         person_instance.count = len(person_instance.ids)
 
         self.persons_plural = person_instance.entity.plural
@@ -423,7 +407,7 @@ class SimulationBuilder:
         self, entity_singular: str, entity_ids: typing.Iterable
     ) -> Population:
         entity_instance = self.populations[entity_singular]
-        entity_instance.ids = np.array(entity_ids)
+        entity_instance.ids = _id_array(entity_ids)
         entity_instance.count = len(entity_instance.ids)
         return entity_instance
 
@@ -719,7 +703,8 @@ class SimulationBuilder:
             array_size = self.get_count(entity.plural)
             array = variable.default_array(array_size)
 
-        self._remember_input(variable, period_str, value, len(array), instance_index)
+        if law := self.law_inputs:
+            law.capture(variable, period_str, len(array), instance_index, value)
         try:
             value = variable.check_set_value(value)
         except ValueError as error:
@@ -757,12 +742,6 @@ class SimulationBuilder:
             ]
             # We need to handle small periods first for set_input to work
             sorted_periods = sorted(unsorted_periods, key=periods.key_period_size)
-            # Flat inputs keep their supplied order. Entity inputs use this order.
-            raw = self.current_law_inputs.get(variable_name)
-            if raw:
-                self.current_law_inputs[variable_name] = {
-                    p: raw[p] for p in sorted_periods if p is not None
-                }
             for period_value in sorted_periods:
                 values = buffer[str(period_value)]
                 # Hack to replicate the values in the persons entity
@@ -824,15 +803,31 @@ class SimulationBuilder:
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
+    def _axis_target(self, axis: dict[str, Any]) -> tuple[str, str, int]:
+        period = axis.get("period")
+        if period is None:
+            period = self.default_period
+        return axis["name"], str(period), axis.get("index", 0)
+
     def expand_axes(self):
         # This method should be idempotent & allow change in axes
         perpendicular_dimensions = self.axes
 
+        seen: dict[tuple[str, str, int], str] = {}
         cell_count = 1
-        for parallel_axes in perpendicular_dimensions:
-            first_axis = parallel_axes[0]
-            axis_count = first_axis["count"]
-            cell_count *= axis_count
+        for group, parallel_axes in enumerate(perpendicular_dimensions):
+            cell_count *= parallel_axes[0]["count"]
+            for position, axis in enumerate(parallel_axes):
+                target = self._axis_target(axis)
+                location = f"group {group}, position {position}"
+                if target in seen:
+                    name, period, index = target
+                    message = (
+                        f"Duplicate axes for {name}, period {period}, index {index} "
+                        f"at {seen[target]} and {location}."
+                    )
+                    raise ValueError(message)
+                seen[target] = location
 
         # Scale the "prototype" situation, repeating it cell_count times
         for entity_name in self.entity_counts.keys():
@@ -876,26 +871,24 @@ class SimulationBuilder:
             axis_entity_step_size = self.entity_counts[axis_entity.plural]
             # Distribute values along axes
             for axis in parallel_axes:
-                axis_index = axis.get("index", 0)
-                axis_period = axis.get("period", self.default_period)
-                axis_name = axis["name"]
+                axis_name, axis_period, axis_index = self._axis_target(axis)
                 variable = axis_entity.get_variable(axis_name)
-                array = self.get_input(axis_name, str(axis_period))
+                array = self.get_input(axis_name, axis_period)
                 if array is None:
                     array = variable.default_array(axis_count * axis_entity_step_size)
                 elif array.size == axis_entity_step_size:
                     array = np.tile(array, axis_count)
-                array[axis_index::axis_entity_step_size] = np.linspace(
+                points = np.linspace(
                     axis["min"],
                     axis["max"],
                     num=axis_count,
                 )
+                slot = slice(axis_index, None, axis_entity_step_size)
+                if law := self.law_inputs:
+                    law.capture(variable, axis_period, len(array), slot, points)
+                array[slot] = points
                 # Set input
-                self.input_buffer[axis_name][str(axis_period)] = array
-                slots = slice(axis_index, None, axis_entity_step_size)
-                self._remember_input(
-                    variable, axis_period, array[slots], len(array), slots
-                )
+                self.input_buffer[axis_name][axis_period] = array
         else:
             first_axes_count: list[int] = (
                 parallel_axes[0]["count"] for parallel_axes in self.axes
@@ -912,11 +905,9 @@ class SimulationBuilder:
                 axis_entity_step_size = self.entity_counts[axis_entity.plural]
                 # Distribute values along the grid
                 for axis in parallel_axes:
-                    axis_index = axis.get("index", 0)
-                    axis_period = axis.get("period") or self.default_period
-                    axis_name = axis["name"]
+                    axis_name, axis_period, axis_index = self._axis_target(axis)
                     variable = axis_entity.get_variable(axis_name)
-                    array = self.get_input(axis_name, str(axis_period))
+                    array = self.get_input(axis_name, axis_period)
                     if array is None:
                         array = variable.default_array(
                             cell_count * axis_entity_step_size
@@ -927,18 +918,16 @@ class SimulationBuilder:
                         # Single-point axes: just return the min value for
                         # that axis (previously this divided by zero and
                         # crashed on single-point axes — bug M8).
-                        array[axis_index::axis_entity_step_size] = axis["min"]
+                        points = axis["min"]
                     else:
-                        array[axis_index::axis_entity_step_size] = axis[
-                            "min"
-                        ] + mesh.reshape(cell_count) * (axis["max"] - axis["min"]) / (
-                            axis_count - 1
-                        )
-                    self.input_buffer[axis_name][str(axis_period)] = array
-                    slots = slice(axis_index, None, axis_entity_step_size)
-                    self._remember_input(
-                        variable, axis_period, array[slots], len(array), slots
-                    )
+                        points = axis["min"] + mesh.reshape(cell_count) * (
+                            axis["max"] - axis["min"]
+                        ) / (axis_count - 1)
+                    slot = slice(axis_index, None, axis_entity_step_size)
+                    if law := self.law_inputs:
+                        law.capture(variable, axis_period, len(array), slot, points)
+                    array[slot] = points
+                    self.input_buffer[axis_name][axis_period] = array
 
         self.has_axes = True
 

@@ -45,7 +45,9 @@ the last one deletes the list and changes the rule in `rules/registry.toml`
 before rendering: its status becomes `enforced`, its `[rule.baseline]` and
 `[rule.downgrade]` sections go, and so do the list's path in its `scope` and
 the part of its `statement` about the list. The registry check fails while
-`scope` names a file that doesn't exist.
+`scope` names a file that doesn't exist. That pull request closes issue #793;
+closing it earlier fails the registry check on every pull request, because the
+`[rule.downgrade]` section names it.
 
 ## Splitting a module
 
@@ -72,25 +74,35 @@ the part of its `statement` about the list. The registry check fails while
   so listing one makes `import *` fail.
 - **Check how the file is run, not only how it is imported.**
   `compare-versions` runs `recorder.py` by its path with `python -I`, in an
-  environment whose core can be an older release, and
-  `scripts/benchmark_country_packages.py` runs itself the same way. There, a
-  relative import, an import of a file beside the script and an import of the
-  new module from the installed core all fail. Run such a file after the split
-  as the command runs it, with an older released core installed.
+  environment whose core can be an older release.
+  `scripts/benchmark_country_packages.py` and `scripts/template_values.py` run
+  themselves the same way. There, a relative import, an import of a file
+  beside the script and an import of the new module from the installed core
+  all fail. Run such a file after the split as the command runs it, with an
+  older released core installed.
 - **Keep moved methods on their class.** Country packages override methods of
   classes such as `Simulation` and `Holder`, or replace them at run time, so a
   method whose body moves to another module is still an attribute of the class
   and is still called through the instance.
+- **Look for code that reads the file's source.** policyengine-us's
+  `policyengine_us/tests/core/_social_security_state_backend.py` parses
+  `simulation.py`, `simulation_builder.py` and `holder.py`, finds functions and
+  methods by name in it, and runs them. A function it looks for that has moved
+  isn't found, although every import still works, so change that test first or
+  leave in the file what it reads.
 - **Don't rename what you move.** A private name that two modules now need
   keeps its underscore and is imported from the module that defines it, even
   though a leading underscore normally means that only one class or module
   uses the name. Renaming is separate work, so that a split can be checked as
   moves alone. A name first written during a split has no leading underscore
   if another module uses it.
-- **Keep a reassigned module-level value with its readers.** When a function
-  changes a module's value with a `global` statement, another module that
-  imported the value keeps the old one. Every function that changes or reads
-  it stays in one module.
+- **Give a reassigned module-level value one home.** When a function changes a
+  module's value with a `global` statement, another module that imported the
+  value keeps the old one. Keep every function that changes or reads it in one
+  module. When they don't fit in one, hold the value in an object that they
+  all import and change in place, or read it through a function in the module
+  that holds it. Reading `module._name` from another module adds an SLF001
+  finding.
 - **Patch the module that looks the name up.** `monkeypatch.setattr` and
   `mock.patch` replace a name in one module only. After a move, a patch that
   still targets the original module no longer reaches the moved code, and the
@@ -98,8 +110,8 @@ the part of its `statement` about the list. The registry check fails while
   reads the name now.
 - **Keep tests intact.** A split test file keeps every test's name and body,
   apart from imports and patch targets, and the number of tests stays the
-  same. Shared helpers move to a support module next to the tests that use
-  them.
+  same. Shared helpers move to `tests/fixtures/`, as [testing.md](testing.md)
+  says.
 - **Update the other baselines that name the file.** The Ruff, inline
   suppression and Pyright baselines list findings by path, so a move changes
   their entries, but no count may rise. For Ruff, run

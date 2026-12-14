@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, List
 
 import dpath.util
 import numpy as np
+import pandas as pd
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
@@ -30,6 +31,19 @@ if TYPE_CHECKING:
     )
 
 from policyengine_core.variables import Variable
+
+
+def _id_array(ids: typing.Iterable[object]) -> np.ndarray:
+    """Keep text and byte IDs loadable from NumPy dumps without pickle."""
+    values = np.array(ids)
+    # Pandas can turn fixed-width strings into objects. Let NumPy infer
+    # the width again, without coercing mixed IDs to strings.
+    if values.dtype.kind == "O" and pd.api.types.infer_dtype(values, skipna=False) in (
+        "string",
+        "bytes",
+    ):
+        return np.array(values.tolist())
+    return values
 
 
 def group_positions(
@@ -381,7 +395,7 @@ class SimulationBuilder:
         self, person_singular: str, persons_ids: typing.Iterable
     ) -> None:
         person_instance = self.populations[person_singular]
-        person_instance.ids = np.array(persons_ids)
+        person_instance.ids = _id_array(persons_ids)
         person_instance.count = len(person_instance.ids)
 
         self.persons_plural = person_instance.entity.plural
@@ -390,7 +404,7 @@ class SimulationBuilder:
         self, entity_singular: str, entity_ids: typing.Iterable
     ) -> Population:
         entity_instance = self.populations[entity_singular]
-        entity_instance.ids = np.array(entity_ids)
+        entity_instance.ids = _id_array(entity_ids)
         entity_instance.count = len(entity_instance.ids)
         return entity_instance
 
@@ -784,15 +798,31 @@ class SimulationBuilder:
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
+    def _axis_target(self, axis: dict[str, Any]) -> tuple[str, str, int]:
+        period = axis.get("period")
+        if period is None:
+            period = self.default_period
+        return axis["name"], str(period), axis.get("index", 0)
+
     def expand_axes(self):
         # This method should be idempotent & allow change in axes
         perpendicular_dimensions = self.axes
 
+        seen: dict[tuple[str, str, int], str] = {}
         cell_count = 1
-        for parallel_axes in perpendicular_dimensions:
-            first_axis = parallel_axes[0]
-            axis_count = first_axis["count"]
-            cell_count *= axis_count
+        for group, parallel_axes in enumerate(perpendicular_dimensions):
+            cell_count *= parallel_axes[0]["count"]
+            for position, axis in enumerate(parallel_axes):
+                target = self._axis_target(axis)
+                location = f"group {group}, position {position}"
+                if target in seen:
+                    name, period, index = target
+                    message = (
+                        f"Duplicate axes for {name}, period {period}, index {index} "
+                        f"at {seen[target]} and {location}."
+                    )
+                    raise ValueError(message)
+                seen[target] = location
 
         # Scale the "prototype" situation, repeating it cell_count times
         for entity_name in self.entity_counts.keys():
@@ -836,11 +866,9 @@ class SimulationBuilder:
             axis_entity_step_size = self.entity_counts[axis_entity.plural]
             # Distribute values along axes
             for axis in parallel_axes:
-                axis_index = axis.get("index", 0)
-                axis_period = axis.get("period", self.default_period)
-                axis_name = axis["name"]
+                axis_name, axis_period, axis_index = self._axis_target(axis)
                 variable = axis_entity.get_variable(axis_name)
-                array = self.get_input(axis_name, str(axis_period))
+                array = self.get_input(axis_name, axis_period)
                 if array is None:
                     array = variable.default_array(axis_count * axis_entity_step_size)
                 elif array.size == axis_entity_step_size:
@@ -851,7 +879,7 @@ class SimulationBuilder:
                     num=axis_count,
                 )
                 # Set input
-                self.input_buffer[axis_name][str(axis_period)] = array
+                self.input_buffer[axis_name][axis_period] = array
         else:
             first_axes_count: list[int] = (
                 parallel_axes[0]["count"] for parallel_axes in self.axes
@@ -868,11 +896,9 @@ class SimulationBuilder:
                 axis_entity_step_size = self.entity_counts[axis_entity.plural]
                 # Distribute values along the grid
                 for axis in parallel_axes:
-                    axis_index = axis.get("index", 0)
-                    axis_period = axis.get("period") or self.default_period
-                    axis_name = axis["name"]
+                    axis_name, axis_period, axis_index = self._axis_target(axis)
                     variable = axis_entity.get_variable(axis_name)
-                    array = self.get_input(axis_name, str(axis_period))
+                    array = self.get_input(axis_name, axis_period)
                     if array is None:
                         array = variable.default_array(
                             cell_count * axis_entity_step_size
@@ -890,7 +916,7 @@ class SimulationBuilder:
                         ] + mesh.reshape(cell_count) * (axis["max"] - axis["min"]) / (
                             axis_count - 1
                         )
-                    self.input_buffer[axis_name][str(axis_period)] = array
+                    self.input_buffer[axis_name][axis_period] = array
 
         self.has_axes = True
 

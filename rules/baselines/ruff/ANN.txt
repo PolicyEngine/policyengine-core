@@ -430,7 +430,6 @@ policyengine_core/scripts/__init__.py: ANN001
 policyengine_core/scripts/__init__.py: ANN001
 policyengine_core/scripts/__init__.py: ANN201
 policyengine_core/scripts/__init__.py: ANN201
-policyengine_core/scripts/__init__.py: ANN201
 policyengine_core/scripts/policyengine_command.py: ANN001
 policyengine_core/scripts/policyengine_command.py: ANN001
 policyengine_core/scripts/policyengine_command.py: ANN001

@@ -11,6 +11,10 @@ updates:
     # no changelog fragment and releases nothing (.github/check-changelog.sh and
     # .github/update-version.sh).
     versioning-strategy: "lockfile-only"
+    # Every locked package, not only those pyproject.toml names, so that CI tests
+    # versions close to the ones a new install of core gets.
+    allow:
+      - dependency-type: "all"
     groups:
       locked-dependencies:
         patterns:

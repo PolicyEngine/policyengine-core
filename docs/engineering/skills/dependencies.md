@@ -64,11 +64,13 @@ package to its newest allowed version, run `uv lock --upgrade-package <name>`.
 ## Weekly lock updates
 
 Dependabot (`.github/dependabot.yml`) opens one pull request a week that moves
-the packages `pyproject.toml` names to the newest versions it allows (rule
-`core.dependencies.dependabot-relock`). It changes only `uv.lock`. Most locked
-packages are there only because another package needs them, and Dependabot moves
-one of those only when an update requires it. To move every locked package, run
-`uv lock --upgrade` and open a pull request with the result.
+the locked packages to the newest versions that `pyproject.toml` and the other
+packages allow (rule `core.dependencies.dependabot-relock`). It changes only
+`uv.lock`. Most locked packages are there only because another package needs
+them. By default Dependabot updates only the packages `pyproject.toml` names;
+`allow` with `dependency-type: "all"` adds the others, so CI tests versions close
+to the ones a new install of core gets. To do the same by hand, run
+`uv lock --upgrade`.
 
 CI treats Dependabot's pull requests differently from others in two ways:
 

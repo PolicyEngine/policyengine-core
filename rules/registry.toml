@@ -1597,7 +1597,7 @@ removal = "the country smoke job installs from a lock of its own"
 [[rule]]
 id = "core.dependencies.dependabot-relock"
 category = "dependencies"
-statement = "Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only) and moves the packages pyproject.toml names; it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code resolving runs."
+statement = "Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only) and covers every locked package, not only those pyproject.toml names (allow dependency-type all); it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code resolving runs."
 rationale = "docs/engineering/skills/dependencies.md#weekly-lock-updates"
 scope = [".github/dependabot.yml", "uv.lock"]
 tier = "mechanical"

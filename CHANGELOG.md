@@ -1,3 +1,10 @@
+## [3.49.8] - 2026-12-14
+
+### Fixed
+
+- Parameter uprating now preserves recorded values and end dates, respects self-projection limits on repeat runs, finds leap-day index values, and rounds fractional amounts exactly.
+
+
 ## [3.49.7] - 2026-12-14
 
 ### Fixed

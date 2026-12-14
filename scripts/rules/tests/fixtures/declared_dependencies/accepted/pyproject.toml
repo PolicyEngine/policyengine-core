@@ -1,0 +1,11 @@
+[project]
+name = "deptry-proof-accepted"
+version = "0"
+dependencies = ["requests", "python-dateutil"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.deptry]
+known_first_party = ["policyengine_core"]
+optional_dependencies_dev_groups = ["dev"]

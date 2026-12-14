@@ -86,10 +86,11 @@ closing it earlier fails the registry check on every pull request, because the
   and is still called through the instance.
 - **Look for code that reads the file's source.** policyengine-us's
   `policyengine_us/tests/core/_social_security_state_backend.py` parses
-  `simulation.py`, `simulation_builder.py` and `holder.py`, finds functions and
-  methods by name in it, and runs them. A function it looks for that has moved
-  isn't found, although every import still works, so change that test first or
-  leave in the file what it reads.
+  `simulation.py`, `simulation_builder.py` and `holder.py`, finds functions,
+  methods and a module-level value by name in them, and uses their source. One
+  that has moved isn't found, although every import still works. So change that
+  test first, or leave what it looks for in the file; for a method, a short one
+  that calls the moved function is enough.
 - **Don't rename what you move.** A private name that two modules now need
   keeps its underscore and is imported from the module that defines it, even
   though a leading underscore normally means that only one class or module

@@ -1675,7 +1675,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.process.changelog-fragment"
 category = "process"
-statement = "Every pull request, except one that Dependabot opened and that changes only uv.lock, adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails any other pull request with no file directly in changelog.d/ other than .gitkeep."
+statement = "Every pull request, except one that Dependabot opened and that changes only uv.lock, adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails any other pull request with no file directly in changelog.d/ whose name ends in one of those types and .md."
 rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
 scope = ["changelog.d/.gitkeep", ".github/check-changelog.sh"]
 tier = "mechanical"

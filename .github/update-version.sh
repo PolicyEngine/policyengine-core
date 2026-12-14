@@ -5,9 +5,10 @@ set -euo pipefail
 # fragments in changelog.d/, record the new version in uv.lock, which
 # `uv sync --locked` checks, and collect the fragments into CHANGELOG.md.
 #
-# A merge without fragments, such as a Dependabot pull request that changes
-# only uv.lock, releases nothing: the script changes no file, and push.yaml
-# then makes no version commit, so nothing is tagged or published.
+# Fragments are the files .github/check-changelog.sh accepts. A merge without
+# fragments, such as a Dependabot pull request that changes only uv.lock,
+# releases nothing: the script changes no file, and push.yaml then makes no
+# version commit, so nothing is tagged or published.
 #
 # Environment:
 #   GITHUB_OUTPUT  receives released: true when there is a release to commit
@@ -18,7 +19,9 @@ released() {
   fi
 }
 
-if [[ -z "$(find changelog.d -maxdepth 1 -type f ! -name .gitkeep -print -quit)" ]]; then
+shopt -s nullglob
+fragments=(changelog.d/*.{breaking,added,changed,fixed,removed}.md)
+if [[ ${#fragments[@]} -eq 0 ]]; then
   echo "No changelog fragment: this merge releases nothing."
   released false
   exit 0

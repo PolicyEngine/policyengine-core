@@ -80,15 +80,15 @@ CI treats Dependabot's pull requests differently from others in two ways:
   skipped when someone pushes other commits to Dependabot's branch, so change
   core's code in a pull request of your own.
 
-**An update to numpy or pandas can fail the Pyright check.** The list of errors
-the check tolerates quotes types from both packages, so a new version can change
-the text of listed errors and add errors. `uv.lock` alone can't fix that, and
-the updates in the same pull request wait for it. Make the update in a pull
-request of your own, with a changelog fragment: relock, fix the added errors and
-change the list as
-[When errors stay but their entries change](type-checking.md#when-errors-stay-but-their-entries-change)
-says. Rewriting the list is a decision for a person. Don't merge Dependabot's
-pull request while the check fails: every later pull request would fail it too.
+**Any of these updates can fail the Pyright check.** The check compares core's
+type errors with a list, and a package's new version can add errors, change the
+text of listed ones or make them go away. Each of the three fails the check. In
+December 2026, updates to numpy, pandas, `microdf-python` and `hypothesis` did.
+`uv.lock` alone can't fix that, so make the update in a pull request of your own,
+with a changelog fragment: relock, fix the added errors, and change the list as
+[Baselines](type-checking.md#baselines) says. Rewriting the list, as opposed to
+removing entries, is a decision for a person. Don't merge Dependabot's pull
+request while the check fails: every later pull request would fail it too.
 
 ## Releases relock
 

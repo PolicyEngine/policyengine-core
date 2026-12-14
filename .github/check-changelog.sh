@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Refuse a pull request that leaves changelog.d/ without a changelog fragment.
-# Only files directly in changelog.d/ count: the release reads no others.
+# Only files directly in changelog.d/ and named <slug>.<type>.md count: the
+# release puts no others in the changelog.
 #
 # A pull request that Dependabot opened and that changes only uv.lock needs
 # none: it changes no requirement of the published package, and
@@ -21,9 +22,11 @@ if [[ "${PR_AUTHOR:-}" == "dependabot[bot]" ]]; then
   fi
 fi
 
-if [[ -z "$(find changelog.d -maxdepth 1 -type f ! -name .gitkeep -print -quit)" ]]; then
+shopt -s nullglob
+fragments=(changelog.d/*.{breaking,added,changed,fixed,removed}.md)
+if [[ ${#fragments[@]} -eq 0 ]]; then
   echo "::error::No changelog fragment found in changelog.d/"
-  echo "Add one with: echo 'Description.' > changelog.d/\$(git branch --show-current).<type>.md"
+  echo "Add one with: echo 'Description.' > changelog.d/<slug>.<type>.md"
   echo "Types: added, changed, fixed, removed, breaking"
   exit 1
 fi

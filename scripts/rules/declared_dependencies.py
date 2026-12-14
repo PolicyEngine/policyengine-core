@@ -128,8 +128,8 @@ UNPARSED_FILE = re.compile(
     re.MULTILINE,
 )
 _HIDDEN_FIX = (
-    "remove it; tolerate a finding in the rule's baseline, or as a "
-    "not-imported-package exception in rules/registry.toml"
+    "remove it and fix what deptry then reports; only a package core loads by name "
+    f"may be tolerated, as a {NOT_IMPORTED} exception in rules/registry.toml"
 )
 # uv runs deptry on the Python of the CI job that runs the guards, unless
 # UV_PYTHON says otherwise, so a run on a developer's computer reports what CI
@@ -325,8 +325,8 @@ def settings_violations(root: Path, rule_id: str) -> list[Violation]:
     settings = pyproject.get("tool", {}).get("deptry", {})
     fix = (
         f"set [tool.deptry] in pyproject.toml to exactly {REQUIRED_SETTINGS}; "
-        f"tolerate a finding in the rule's baseline, or as a {NOT_IMPORTED} "
-        "exception in rules/registry.toml, not in a deptry setting"
+        "only a package core loads by name may be tolerated, as a "
+        f"{NOT_IMPORTED} exception in rules/registry.toml, not in a deptry setting"
     )
     violations = []
     for key, required in REQUIRED_SETTINGS.items():

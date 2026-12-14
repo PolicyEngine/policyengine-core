@@ -108,8 +108,7 @@ jobs:
       # so a tool that imports anything but the standard library fails here.
       - name: Install the locked environment for deptry
         run: uv sync --frozen --all-extras
-      # The rules tool's workflow-script tests run shellcheck; the tool itself
-      # needs only the standard library.
+      # The rules tool's workflow-script tests run shellcheck.
       - name: Install shellcheck
         run: uv tool install shellcheck-py==0.11.0.1
       - name: Test the rules tool

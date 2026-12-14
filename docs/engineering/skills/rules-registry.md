@@ -17,14 +17,16 @@ registry, the checkers and the rendered views disagree.
 uv run --no-project python -m scripts.rules validate     # schema and file checks only
 uv run --no-project python -m scripts.rules render       # rewrite rules.md and the AGENTS.md block
 uv run --no-project python -m scripts.rules guard --base-ref origin/master   # everything CI checks
-GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
-uv run --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
+GITHUB_BASE_REF=master uv run --isolated --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
+uv run --isolated --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
 uv run --no-project python -m scripts.ruff_baselines           # the Ruff baselines alone; needs the pinned Ruff on PATH
 uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them after fixing findings
 ```
 
 The tools import only the standard library (Python 3.11 or later), so any
-`python3` works in place of `uv run --no-project python`. Two of the commands
+`python3` works in place of `uv run --no-project python`. `--isolated`, which CI
+uses, keeps the packages in `.venv` out of reach, so a tool that imports one of
+them fails. Two of the commands
 also need uv: `scripts/run_quality_guards.py` and the tool's own tests run
 deptry in the `uv.lock` environment, so they rebuild a `.venv` that is on
 another Python than 3.13 ([Dependencies](dependencies.md#running-the-check)).

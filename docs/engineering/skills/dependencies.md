@@ -30,7 +30,7 @@ Each error message says how to fix the finding. After changing a dependency, run
 ## Running the check
 
 ```bash
-GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py
+GITHUB_BASE_REF=master uv run --isolated --no-project python scripts/run_quality_guards.py
 ```
 
 That runs every quality guard, as the `rules` job of `.github/workflows/pr.yaml`
@@ -53,7 +53,8 @@ so a package that only an extra declares passes wherever it is imported. Import
 it only where its feature is used, and raise an error that says what to install.
 
 To add an extra for another optional feature, add its name to `OPTIONAL_EXTRAS`
-in `scripts/rules/declared_dependencies.py`.
+in `scripts/rules/declared_dependencies.py`, and to the test that lists them,
+`test_the_optional_extras_pass`.
 
 ## A package core loads by name
 
@@ -97,7 +98,8 @@ Look for these in review:
   deptry accepts an import of any of them, and counts any import of `google` as
   a use of each one that is declared. Declare each one core imports, and no
   other;
-- **Imports under `if TYPE_CHECKING:`**, which deptry skips, since they don't run;
+- **Imports in an `if TYPE_CHECKING:` statement.** deptry skips the whole
+  statement, including an `else` branch, which does run;
 - **Modules imported by name**: deptry reads
   `importlib.import_module("package")` only when the call is a statement of its
   own, not when its result is assigned or the name is a variable;

@@ -548,6 +548,16 @@ class TestSettings(unittest.TestCase):
             ["pyproject.toml's [tool.deptry] sets per_rule_ignores"],
         )
 
+    def test_the_fix_does_not_suggest_a_baseline(self) -> None:
+        """The registry guard refuses a baseline on an enforced rule, as core's is."""
+        violation = _only(
+            self._settings_violations(
+                REQUIRED_TABLE + "[tool.deptry.per_rule_ignores]\nDEP003 = ['numpy']\n"
+            )
+        )
+        self.assertNotIn("baseline", violation.fix)
+        self.assertIn(f"{NOT_IMPORTED} exception", violation.fix)
+
     def test_a_changed_setting_fails(self) -> None:
         messages = self._violations_for(
             "[tool.deptry]\nknown_first_party = ['policyengine_core', 'scripts']\n"
@@ -712,6 +722,14 @@ class TestIgnoreComments(unittest.TestCase):
                 "policyengine_core/notebook.ipynb:1 has a deptry ignore comment",
             ],
         )
+
+    def test_the_fix_does_not_suggest_a_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _write(root, "policyengine_core/module.py", "import yaml  # deptry: ignore")
+            violation = _only(inline_ignore_violations(root, RULE_ID))
+        self.assertNotIn("baseline", violation.fix)
+        self.assertIn(f"{NOT_IMPORTED} exception", violation.fix)
 
     def test_the_package_has_no_inline_ignore_comment(self) -> None:
         self.assertEqual(inline_ignore_violations(REPO_ROOT, RULE_ID), [])

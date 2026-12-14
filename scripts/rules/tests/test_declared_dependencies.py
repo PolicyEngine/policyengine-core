@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -248,6 +249,17 @@ class TestFindingMessages(unittest.TestCase):
                 violation = _only(compare(REPO_ROOT, [finding], set(), _rule()))
                 self.assertEqual(violation.message, message)
                 self.assertIn(fix_text, violation.fix)
+
+    def test_each_fix_allows_for_an_optional_features_extra(self) -> None:
+        for code in ("DEP001", "DEP003", "DEP004"):
+            with self.subTest(code=code):
+                finding = _finding(code, "boto3", "policyengine_core/storage.py")
+                violation = _only(compare(REPO_ROOT, [finding], set(), _rule()))
+                self.assertIn("an optional feature's extra", violation.fix)
+        unused = _finding("DEP002", "google-cloud-storage")
+        violation = _only(compare(REPO_ROOT, [unused], set(), _rule()))
+        self.assertIn("remove it from pyproject.toml", violation.fix)
+        self.assertNotIn("[project].dependencies", violation.fix)
 
     def test_repeated_imports_are_one_violation_naming_the_others(self) -> None:
         findings = [
@@ -826,6 +838,54 @@ class TestWorkflows(unittest.TestCase):
                     )
                     self.assertIn("uv sync --frozen --all-extras", job.run_text)
         self.assertEqual(guard_jobs, ["pr.yaml:rules"])
+
+    def test_the_tools_in_the_rules_job_cannot_import_locked_packages(self) -> None:
+        """The tools use only the standard library, and the job's .venv has more."""
+        jobs, _problems = workflow_jobs(REPO_ROOT / ".github/workflows/pr.yaml")
+        commands = [
+            command.strip()
+            for command in jobs["rules"].run_text.splitlines()
+            if "uv run" in command
+        ]
+        self.assertEqual(len(commands), 3)
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertIn("uv run --isolated --no-project python", command)
+
+
+class TestDeptryCommand(unittest.TestCase):
+    """deptry runs with every extra installed, on the CI job's Python."""
+
+    def _command_and_environment(
+        self, environment: dict[str, str]
+    ) -> tuple[list[str], dict[str, str]]:
+        """Return what ``run_deptry`` passes to ``subprocess.run``."""
+        no_report = subprocess.CompletedProcess(args=[], returncode=2, stderr="")
+        with (
+            mock.patch.dict(os.environ, environment),
+            mock.patch(
+                "scripts.rules.declared_dependencies.subprocess.run",
+                return_value=no_report,
+            ) as run,
+        ):
+            if "UV_PYTHON" not in environment:
+                os.environ.pop("UV_PYTHON", None)
+            with self.assertRaises(DeptryUnavailableError):
+                run_deptry(FIXTURES / "accepted")
+        return run.call_args.args[0], run.call_args.kwargs["env"]
+
+    def test_every_extra_of_the_locked_environment_is_installed(self) -> None:
+        command, _environment = self._command_and_environment({})
+        self.assertEqual(command[1:4], ["run", "--frozen", "--all-extras"])
+
+    def test_uv_python_decides_the_python_and_defaults_to_the_jobs(self) -> None:
+        for environment, expected in (
+            ({}, DEFAULT_UV_PYTHON),
+            ({"UV_PYTHON": "3.14"}, "3.14"),
+        ):
+            with self.subTest(environment=environment):
+                _command, passed = self._command_and_environment(environment)
+                self.assertEqual(passed["UV_PYTHON"], expected)
 
 
 class TestDeptryUnavailable(unittest.TestCase):

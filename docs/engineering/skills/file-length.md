@@ -14,6 +14,11 @@ counts as source code, including the other tests under `scripts/`. The
 line of each `.py` file that `git ls-files` lists, blank lines, comments and
 docstrings included.
 
+To run it, run `python scripts/run_quality_guards.py` from the repository
+root. That runs the other quality checks too; `ruff-baselines` needs the Ruff
+release `pyproject.toml` pins. `git add` a new file first, because the check
+reads only files Git tracks.
+
 Ruff has no file-length rule (it doesn't implement pylint's `C0302`), and its
 complexity, branch, statement and argument rules each measure one function, so
 a file can keep growing while every function in it passes. A long file usually

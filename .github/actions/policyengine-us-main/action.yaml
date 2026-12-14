@@ -24,26 +24,31 @@ runs:
     - name: Install uv
       uses: astral-sh/setup-uv@v8.1.0
     # As policyengine-us's setup-system-ca action does before its tests.
+    - name: Update the package lists
+      shell: bash
+      run: sudo apt-get update
     - name: Update system certificate authorities
       shell: bash
-      run: |
-        sudo apt-get update
-        sudo apt-get install --only-upgrade --yes ca-certificates
-    # update_itemization.sh turns off default branching, as policyengine-us's
-    # CI does before its tests.
+      run: sudo apt-get install --only-upgrade --yes ca-certificates
     - name: Install policyengine-us
       shell: bash
       working-directory: policyengine-us
-      run: |
-        uv sync --frozen --extra dev
-        bash ./update_itemization.sh
-    # The checkout replaces the locked Core even at the same version number,
-    # the step checks that it was installed from the checkout, and the
-    # dependency set must still resolve.
+      run: uv sync --frozen --extra dev
+    # As policyengine-us's CI does before its tests.
+    - name: Turn off default branching
+      shell: bash
+      working-directory: policyengine-us
+      run: bash ./update_itemization.sh
+    # The checkout replaces the locked Core even at the same version number.
     - name: Install this Core
       shell: bash
       working-directory: policyengine-us
-      run: |
-        uv pip install --python .venv/bin/python --reinstall-package policyengine-core ../core
-        uv run --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
-        uv pip check --python .venv/bin/python
+      run: uv pip install --python .venv/bin/python --reinstall-package policyengine-core ../core
+    - name: Check this Core came from the checkout
+      shell: bash
+      working-directory: policyengine-us
+      run: uv run --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
+    - name: Check the dependency set still resolves
+      shell: bash
+      working-directory: policyengine-us
+      run: uv pip check --python .venv/bin/python

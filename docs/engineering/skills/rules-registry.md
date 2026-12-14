@@ -34,11 +34,12 @@ weakened rule. When a rule has a `[rule.downgrade]` section,
 `.github/workflows/pr.yaml`.
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
-those are `rules-registry`, the registry check itself, and `ruff-baselines`
-([Ruff baselines](#ruff-baselines)). The tool also holds
-the checks for file length, inline suppressions, locked installs, the uv
-version, workflow scripts and Pyright coverage; each is added to `GUARDS`
-together with the rule that registers it.
+those are `rules-registry`, the registry check itself; `ruff-baselines`
+([Ruff baselines](#ruff-baselines)); `noqa-comments` and `suppressions`, which
+count inline suppressions; `pyright-coverage`; and `ci-scripts`, which checks
+workflow steps and scripts ([CI workflows](ci-workflows.md)). The tool also holds
+the checks for file length, locked installs and the uv version; each is added
+to `GUARDS` together with the rule that registers it.
 
 ## Adding or changing a rule
 

@@ -20,6 +20,9 @@ Before adding, changing, relaxing or removing a rule, a checker's
 configuration, or a CI job that enforces one, read
 `docs/engineering/skills/rules-registry.md`.
 
+Before changing a workflow, a composite action or a script under `.github/`,
+read `docs/engineering/skills/ci-workflows.md`.
+
 When the Pyright check fails, or before changing the Pyright settings, its
 baseline or its pinned version, read `docs/engineering/skills/type-checking.md`.
 
@@ -61,7 +64,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### CI workflows and scripts
 
-- Checked: `core.ci.workflows-pass-actionlint`
+- Checked: `core.ci.action-run-is-one-command`, `core.ci.multiline-run-is-script`, `core.ci.python-workflow-scripts-tested`, `core.ci.shell-scripts-pass-shellcheck`, `core.ci.workflow-scripts-tested`, `core.ci.workflows-pass-actionlint`
 
 ### Process and repository hygiene
 

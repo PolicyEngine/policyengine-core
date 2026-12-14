@@ -12,6 +12,8 @@ run `python -m scripts.rules render`.
 
 Current skills:
 
+- `ci-workflows.md`: one command per workflow `run:` step, and how to write and
+  test the scripts under `.github/` that steps call.
 - `documentation_review.md`: model-neutral review checklist for public API,
   architecture, documentation, and generated artifact changes.
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head

@@ -1,0 +1,1 @@
+CI fails on a workflow `run:` step with more than one command, on a workflow script no test names and on a shellcheck finding, and the steps that held several commands now call tested scripts or are separate steps.

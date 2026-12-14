@@ -137,6 +137,18 @@ def _missing_categories(values: np.ndarray) -> np.ndarray:
     )
 
 
+def _object_categories_equal(values: np.ndarray, projected: np.ndarray) -> bool:
+    """Compare codes without rounding Python integers to a NumPy float's precision."""
+
+    def as_python(value: object) -> object:
+        return value.item() if isinstance(value, np.generic) else value
+
+    return all(
+        as_python(value) == as_python(other)
+        for value, other in zip(values, projected, strict=True)
+    )
+
+
 def _stable_hash_to_seed(value: str) -> int:
     """Deterministically hash a string to an int suitable for numpy.random.seed.
 
@@ -2551,13 +2563,16 @@ class Simulation:
         default = 0 if isinstance(values, EnumArray) else ""
         shared = target_pop.value_nth_person(0, values, default=default)
         projected = target_pop.project(shared)
-        agree = np.array_equal(projected, values)
-        if not agree and isinstance(values, np.ndarray) and values.dtype.kind == "O":
-            # A blank CSV field can be NaN, which compares unequal to itself.
-            missing = _missing_categories(values)
-            agree = np.array_equal(
-                missing, _missing_categories(projected)
-            ) and np.array_equal(values[~missing], projected[~missing])
+        if isinstance(values, np.ndarray) and values.dtype.kind == "O":
+            agree = _object_categories_equal(values, projected)
+            if not agree:
+                # A blank CSV field can be NaN, which compares unequal to itself.
+                missing = _missing_categories(values)
+                agree = np.array_equal(
+                    missing, _missing_categories(projected)
+                ) and _object_categories_equal(values[~missing], projected[~missing])
+        else:
+            agree = np.array_equal(projected, values)
         if not agree:
             message = f"Members of a {target_entity} disagree on {variable_name}."
             raise ValueError(message)

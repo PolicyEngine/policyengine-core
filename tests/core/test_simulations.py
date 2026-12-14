@@ -186,6 +186,40 @@ def test_map_missing_zip_code_between_groups(
 
 
 @pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (np.float16(50304), 50309),
+        (50309, np.float16(50304)),
+        (np.float32(503091232), 503091233),
+    ],
+)
+def test_map_distinct_zip_codes_with_a_missing_zip_in_another_family(
+    mapping_system: CountryTaxBenefitSystem,
+    first: int | np.float16 | np.float32,
+    second: int | np.float16 | np.float32,
+) -> None:
+    frame = pd.DataFrame(
+        {
+            "person_id": [1, 2, 3, 4],
+            "person_household_id": [10, 20, 30, 40],
+            "person_family_id": [1, 1, 2, 3],
+            "ZipCode__2022": [first, second, np.nan, "02139-1234"],
+        }
+    )
+
+    class ZipCodeSimulation(CountryTemplateSimulation):
+        default_dataset: Dataset = Dataset.from_dataframe(frame, "2022")
+
+    sim = ZipCodeSimulation(tax_benefit_system=mapping_system)
+    year = period("2022")
+    assert year is not None
+    codes = np.asarray(sim.calculate("ZipCode", year))
+    assert [int(code) for code in codes[:2]] == [int(first), int(second)]
+    with pytest.raises(ValueError, match="Members of a family disagree on ZipCode"):
+        sim.calculate("ZipCode", year, map_to="family")
+
+
+@pytest.mark.parametrize(
     ("name", "when", "values"),
     [
         ("yearly_tenure", "2022", ["RENTER", "OWNER", "RENTER"]),

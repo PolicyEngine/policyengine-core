@@ -13,15 +13,22 @@ from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.model_api import Variable
 from policyengine_core.parameters import Parameter, ParameterNode
-from policyengine_core.periods import MONTH, YEAR, Instant, period
+from policyengine_core.periods import MONTH, YEAR, Instant, Period, period
+from policyengine_core.populations import Population
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
+from policyengine_core.variables import QuantityType
 
 
 def _abolition_simulation(
-    variable: str, start: Instant, stop: Instant
+    variable: str,
+    start: Instant,
+    stop: Instant,
+    *,
+    dataset: type[Dataset] | None = None,
+    abolished: bool = True,
 ) -> simulation_module.Simulation:
     monthly_benefits = ["basic_income"]
 
@@ -39,7 +46,10 @@ def _abolition_simulation(
     system.add_abolition_parameters()
     switch = system.parameters.get_child("gov.abolitions").children[variable]
     assert isinstance(switch, Parameter)
-    switch.update(start=start, stop=stop, value=True)
+    if abolished:
+        switch.update(start=start, stop=stop, value=True)
+    if dataset is not None:
+        return CountryTemplateSimulation(tax_benefit_system=system, dataset=dataset)
     return SimulationBuilder().build_default_simulation(system)
 
 
@@ -61,6 +71,58 @@ def test_annual_sum_checks_abolition_for_each_month(variable: str) -> None:
             total, simulation.calculate_add("basic_income", year)
         )
         np.testing.assert_array_equal(total, [expected])
+        # A cached sum still includes active months after an abolished January.
+        np.testing.assert_array_equal(
+            simulation.calculate("basic_income", year), [expected]
+        )
+
+
+def test_abolition_applies_to_twelve_month_input_stored_as_year() -> None:
+    months = period("month:2026-01:12")
+    assert months is not None
+    year = months.this_year
+    simulation = _abolition_simulation("basic_income", year.start, year.stop)
+    simulation.set_input("basic_income", months, [1200])
+
+    np.testing.assert_array_equal(simulation.calculate("basic_income", months), [0])
+    np.testing.assert_array_equal(simulation.calculate_add("basic_income", year), [0])
+    np.testing.assert_array_equal(simulation.calculate("basic_income", year), [0])
+
+
+@pytest.mark.parametrize("route", ["input", "calculate", "calculate_divide"])
+def test_abolition_applies_to_exact_month_input(
+    monkeypatch: pytest.MonkeyPatch, route: str
+) -> None:
+    july = period("2026-07")
+    assert july is not None
+    simulation = _abolition_simulation("AnnualBenefit", july.start, july.stop)
+
+    def supply_july(person: Population, year: Period) -> np.ndarray:
+        person.simulation.set_input("AnnualBenefit", year.first_month.offset(6), [123])
+        return np.array([1200.0])
+
+    class AnnualBenefit(Variable):
+        value_type = float
+        entity = Person
+        definition_period = YEAR
+        label = "Annual benefit with a July override"
+
+        formula = supply_july
+
+    system = simulation.tax_benefit_system
+    system.replace_variable(AnnualBenefit)
+    monkeypatch.setattr(system.get_variable("AnnualBenefit"), "set_input", None)
+    if route == "input":
+        simulation.set_input("AnnualBenefit", july, [123])
+    calculate = (
+        simulation.calculate_divide
+        if route == "calculate_divide"
+        else simulation.calculate
+    )
+    np.testing.assert_array_equal(calculate("AnnualBenefit", july), [0])
+    holder = simulation.get_holder("AnnualBenefit")
+    np.testing.assert_array_equal(holder.get_array(july), [123])
+    np.testing.assert_array_equal(simulation.calculate("AnnualBenefit", july), [0])
 
 
 def test_annual_stock_checks_december_abolition() -> None:
@@ -73,19 +135,101 @@ def test_annual_stock_checks_december_abolition() -> None:
         np.testing.assert_array_equal(simulation.calculate("age", year), [expected])
 
 
-def test_monthly_share_checks_annual_abolition_in_january() -> None:
+@pytest.mark.parametrize(
+    ("quantity", "amount", "expected"),
+    [(QuantityType.FLOW, 1200, 100), (QuantityType.STOCK, 42, 42)],
+)
+def test_july_uses_annual_switch_before_prerequisite(
+    quantity: str, amount: int, expected: int
+) -> None:
     july = period("2026-07")
     assert july is not None
     year = july.this_year
-    simulation = _abolition_simulation("AnnualBenefit", july.start, year.stop)
-    simulation.set_input("AnnualBenefit", year, [1200])
+    for start, stop, value in (
+        (july.start, year.stop, expected),
+        (year.start, july.last_month.stop, 0),
+        (year.start, year.stop, 0),
+    ):
+        simulation = _abolition_simulation("AnnualBenefit", start, stop)
+        variable = simulation.tax_benefit_system.get_variable("AnnualBenefit")
+        variable.quantity_type = quantity
+        variable.requires_computation_after = "salary"
+        if value:
+            with pytest.raises(ValueError, match="requires salary"):
+                simulation.calculate("AnnualBenefit", july)
+            simulation.calculate("salary", july)
+        simulation.set_input("AnnualBenefit", year, [amount])
 
-    share = simulation.calculate("AnnualBenefit", july)
-    np.testing.assert_array_equal(simulation.calculate("AnnualBenefit", year), [1200])
-    np.testing.assert_array_equal(
-        share, simulation.calculate_divide("AnnualBenefit", july)
+        np.testing.assert_array_equal(
+            simulation.calculate("AnnualBenefit", july), [value]
+        )
+        share = amount / 12 if value else 0
+        np.testing.assert_array_equal(
+            simulation.calculate_divide("AnnualBenefit", july), [share]
+        )
+        np.testing.assert_array_equal(
+            simulation.calculate("AnnualBenefit", july), [value]
+        )
+
+
+def test_monthly_prerequisite_only_applies_to_active_months() -> None:
+    year = period(2026)
+    assert year is not None
+    for stop in (year.first_month.stop, year.stop):
+        simulation = _abolition_simulation("basic_income", year.start, stop)
+        variable = simulation.tax_benefit_system.get_variable("basic_income")
+        variable.requires_computation_after = "salary"
+        if stop != year.stop:
+            with pytest.raises(ValueError, match="requires salary"):
+                simulation.calculate("basic_income", year)
+            continue
+        np.testing.assert_array_equal(simulation.calculate("basic_income", year), [0])
+        np.testing.assert_array_equal(
+            simulation.calculate_add("basic_income", year), [0]
+        )
+        np.testing.assert_array_equal(simulation.calculate("basic_income", year), [0])
+
+
+@pytest.mark.parametrize("abolished_first", [False, True])
+def test_annual_sum_ignores_macro_cache_across_abolitions(
+    tmp_path: Path, *, abolished_first: bool
+) -> None:
+    class OnePerson(Dataset):
+        name = "one_person"
+        label = "One person"
+        file_path = tmp_path / "one_person.h5"
+        data_format = Dataset.ARRAYS
+        time_period = "2026"
+
+    OnePerson().save_dataset(
+        {
+            "person_id": np.array([1]),
+            "household_id": np.array([1]),
+            "person_household_id": np.array([1]),
+            "person_household_role": np.array([0]),
+            "basic_income": np.array([1200.0]),
+        }
     )
-    np.testing.assert_array_equal(share, [100])
+    year = period(2026)
+    assert year is not None
+    for abolished in (abolished_first, not abolished_first):
+        simulation = _abolition_simulation(
+            "basic_income",
+            year.start,
+            year.stop,
+            dataset=OnePerson,
+            abolished=abolished,
+        )
+        variable = simulation.tax_benefit_system.get_variable("basic_income")
+        variable.exhaustive_parameter_dependencies = []
+        simulation.macro_cache_read = True
+        np.testing.assert_array_equal(
+            simulation.calculate("basic_income", year), [0 if abolished else 1200]
+        )
+
+    assert not (
+        tmp_path / "one_person_variable_cache" / "basic_income_2026_default.h5"
+    ).exists()
 
 
 def test_calculate_full_tracer(tax_benefit_system):

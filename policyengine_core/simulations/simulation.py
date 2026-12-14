@@ -945,6 +945,30 @@ def _untraced(parameters_at_instant: object) -> object:
     return parameters_at_instant
 
 
+def _is_abolished(
+    system: "TaxBenefitSystem", name: str, requested: Period | None
+) -> bool:
+    """Check the switch without recording it as a formula parameter."""
+    # An ETERNITY variable can be requested without a date.
+    if requested is None or system.parameters is None:
+        return False
+    try:
+        gov = getattr(_untraced(system.parameters(requested.start)), "gov", None)
+        if gov is not None and gov.abolitions[name]:
+            return True
+    except Exception:
+        # Country systems need not define an abolition switch for every variable.
+        pass
+    return False
+
+
+def _converts_period(variable: Variable, requested: Period) -> bool:
+    """Check whether a plain read converts between months and years."""
+    return (variable.definition_period == MONTH and requested.unit == YEAR) or (
+        variable.definition_period == YEAR and requested.unit == MONTH
+    )
+
+
 class Simulation:
     """Represents a simulation, and handles the calculation logic"""
 
@@ -2454,16 +2478,14 @@ class Simulation:
                     # result. Preserve holder input/blacklist rules and the
                     # existing fast-cache guard when keeping the fixed point.
                     keep_state = self._calculation_start()
-                    result = self._cache_result(
-                        self.get_holder(variable_name),
-                        result,
-                        period,
-                        keep_state,
-                    )
+                    holder = self.get_holder(variable_name)
+                    result = self._cache_result(holder, result, period, keep_state)
                     if self._may_keep(keep_state):
                         if hasattr(self, "_fast_cache"):
                             self._fast_cache[(variable_name, period)] = result
-                        if self.check_macro_cache(variable_name, str(period)):
+                        if not _converts_period(
+                            holder.variable, period
+                        ) and self.check_macro_cache(variable_name, str(period)):
                             macro = SimulationMacroCache(self.tax_benefit_system)
                             macro.set_cache_path(
                                 self.dataset.file_path.parent,
@@ -2644,23 +2666,24 @@ class Simulation:
         if variable.is_neutralized:
             return holder.default_array()
 
-        # For conversions, the source calculations check their own switches.
-        month_to_year = variable.definition_period == MONTH and period.unit == YEAR
-        year_to_month = variable.definition_period == YEAR and period.unit == MONTH
-        alternate_period_handling = month_to_year or year_to_month
-        if not alternate_period_handling:
-            try:
-                parameters = _untraced(self.tax_benefit_system.parameters(period))
-                if parameters.gov.abolitions[variable.name]:
-                    return holder.default_array()
-            except Exception:
-                pass
+        # An exact input belongs to the requested period. A derived sum or
+        # share already reflects the switches of its source periods.
+        converting = _converts_period(variable, period)
+        if not converting and _is_abolished(
+            self.tax_benefit_system, variable_name, period
+        ):
+            return holder.default_array()
 
-        # First look for a value already cached
         cached_array = holder.get_array(period, self.branch_name)
         if counts is not None:
             counts._count_cache(self, STORED_VALUES, cached_array is not None)
         if cached_array is not None:
+            if (
+                converting
+                and not holder.is_derived(period, self.branch_name)
+                and _is_abolished(self.tax_benefit_system, variable_name, period)
+            ):
+                return holder.default_array()
             return cached_array
 
         if frames and frames[-1].simulation is self:
@@ -2669,6 +2692,33 @@ class Simulation:
                 counts._count_cache(self, RETRY_RESULTS, cached_array is not None)
             if cached_array is not None:
                 return cached_array
+
+        # Only source calculations check prerequisites and use the macro
+        # cache. Its key omits the history of the automatic abolition switch.
+        if converting:
+            if variable.quantity_type == QuantityType.STOCK:
+                source = (
+                    period.get_subperiods(MONTH)[-1]
+                    if period.unit == YEAR
+                    else period.this_year
+                )
+                values = self._calculate(variable_name, source)
+                self._set_fallback_cache_status(
+                    variable_name,
+                    period,
+                    uncached=self._fallback_is_uncached(variable_name, source),
+                )
+            elif period.unit == YEAR:
+                values = self.calculate_add(variable_name, period)
+            else:
+                values = self.calculate_divide(variable_name, period)
+
+            # A source formula can supply the requested period itself.
+            stored_input = self._input_set_meanwhile(holder, period, input_state[2])
+            if stored_input is not None:
+                self._set_fallback_cache_status(variable_name, period, uncached=False)
+                return stored_input
+            return values
 
         # Check if cache can be used, if available, check if path exists
         is_cache_available = self.check_macro_cache(variable_name, str(period))
@@ -2730,46 +2780,6 @@ class Simulation:
                 raise ValueError(
                     f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
                 )
-        if month_to_year:
-            if variable.quantity_type == QuantityType.STOCK:
-                contained_months = period.get_subperiods(MONTH)
-                source = contained_months[-1]
-                values = self._calculate(variable_name, source)
-                self._set_fallback_cache_status(
-                    variable_name,
-                    period,
-                    uncached=self._fallback_is_uncached(variable_name, source),
-                )
-            else:
-                values = self.calculate_add(variable_name, period)
-        elif year_to_month:
-            if variable.quantity_type == QuantityType.STOCK:
-                values = self._calculate(variable_name, period.this_year)
-                self._set_fallback_cache_status(
-                    variable_name,
-                    period,
-                    uncached=self._fallback_is_uncached(
-                        variable_name, period.this_year
-                    ),
-                )
-            else:
-                values = self.calculate_divide(variable_name, period)
-
-        if alternate_period_handling:
-            # A formula for the source period can supply the requested
-            # period itself, including during STOCK selection. That input
-            # wins even when the converted fallback must stay uncached.
-            stored_input = self._input_set_meanwhile(holder, period, input_state[2])
-            if stored_input is not None:
-                values = stored_input
-                self._set_fallback_cache_status(variable_name, period, uncached=False)
-            if (
-                is_cache_available
-                and not self._fallback_is_uncached(variable_name, period)
-                and self._may_keep(input_state)
-            ):
-                smc.set_cache_value(cache_path, values)
-            return values
 
         self._check_period_consistency(period, variable)
 
@@ -3078,6 +3088,10 @@ class Simulation:
             and holder._is_input(period, stored_on)
             and (holder._stored_sequence_number(period, stored_on) or 0) > started_at
         ):
+            if _converts_period(holder.variable, period) and _is_abolished(
+                self.tax_benefit_system, holder.variable.name, period
+            ):
+                return holder.default_array()
             return holder._get_array_from_storage(period, stored_on)
         return None
 
@@ -3328,10 +3342,10 @@ class Simulation:
             variable.name, period
         ):
             return result
-        routed = (variable.definition_period == MONTH and period.unit == YEAR) or (
-            variable.definition_period == YEAR and period.unit == MONTH
-        )
-        if not routed or np.asarray(result).dtype != variable.dtype:
+        if (
+            not _converts_period(variable, period)
+            or np.asarray(result).dtype != variable.dtype
+        ):
             return result
         return self._cache_result(holder, result, period, input_state)
 

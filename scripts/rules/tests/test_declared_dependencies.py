@@ -933,6 +933,15 @@ class TestDeptryUnavailable(unittest.TestCase):
         self.assertIn("exited with 2", str(raised.exception))
         self.assertIn("error: no such option", str(raised.exception))
 
+    def test_the_guard_fails_when_deptry_cannot_run(self) -> None:
+        with mock.patch(
+            "scripts.rules.declared_dependencies.run_deptry",
+            side_effect=DeptryUnavailableError("no uv here"),
+        ):
+            violation = _only(run_check(REPO_ROOT))
+        self.assertEqual(violation.message, "deptry did not run: no uv here")
+        self.assertIn("uv sync --frozen --all-extras", violation.fix)
+
 
 class TestRepository(unittest.TestCase):
     """The repository has no deptry finding outside the baseline and exceptions."""

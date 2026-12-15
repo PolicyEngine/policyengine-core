@@ -1,3 +1,10 @@
+## [3.49.12] - 2026-12-15
+
+### Fixed
+
+- Deep calculations can again run without hitting Python's recursion limit early when dependency recording is off.
+
+
 ## [3.49.11] - 2026-12-15
 
 ### Fixed

@@ -909,7 +909,6 @@ policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: 
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "smc" is possibly unbound
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "values" is possibly unbound
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "values" is possibly unbound
-policyengine_core/simulations/simulation.py :: reportRedeclaration :: Function declaration "with_recording_frame" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "_data_storage_dir" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "_data_storage_dir" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "trace" is obscured by a declaration of the same name

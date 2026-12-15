@@ -1,1 +1,0 @@
-When a calculation reaches the spiral limit and returns a default, Core stops writing to the macro cache for the rest of the process. While a variable has a pending invalidation, Core doesn't write that variable to the macro cache for any period.

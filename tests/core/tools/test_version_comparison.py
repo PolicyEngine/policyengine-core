@@ -28,13 +28,15 @@ from policyengine_core.tools._version_comparison import (
     recorder,
     reforms,
 )
+from policyengine_core.variables import VALUE_TYPES
 
 TEMPLATE = "policyengine_core.country_template"
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "version_comparison"
 TEMPLATE_HOUSEHOLDS = FIXTURES / "country_template_households.yaml"
 SHIPPED_HOUSEHOLDS = Path(households.__file__).parent / "household_files"
-# The template calculates in float32, so 15% of 3,000 is 450.0000305...
-TAX_ON_3000 = float(np.float32(3000) * np.float32(0.15))
+# The recorder must preserve the exact result, including float32 rounding.
+FLOAT_DTYPE = VALUE_TYPES[float]["dtype"]
+TAX_ON_3000 = float(FLOAT_DTYPE(3000) * FLOAT_DTYPE(0.15))
 
 
 def describe(values):

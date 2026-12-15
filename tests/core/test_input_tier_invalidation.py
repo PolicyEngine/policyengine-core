@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from policyengine_core.variables import VALUE_TYPES
 from tests.core.test_user_input_keys import (
     JANUARY,
     _key,
@@ -94,7 +95,7 @@ else:
         if disk_input:
             if registered:
                 simulation.get_holder("rent")._disk_storage.put(
-                    np.array([disk_value], dtype=np.float32), JANUARY
+                    np.array([disk_value], dtype=VALUE_TYPES[float]["dtype"]), JANUARY
                 )
                 simulation._user_input_keys.add(_key("rent", JANUARY))
             else:

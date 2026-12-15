@@ -23,6 +23,7 @@ import pickle
 import sys
 import weakref
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import dataclass
 from unittest.mock import MagicMock
 
@@ -187,17 +188,20 @@ def _adds_chain(links):
     return simulation, previous
 
 
-def test_deep_unrecorded_adds_chain():
-    # 270 links cost 810 Python frames, or 1080 with a wrapper on every link.
+@pytest.mark.parametrize("recorded", [False, True])
+def test_deep_adds_chain(*, recorded: bool) -> None:
+    # 270 links cost 810 Python frames, or 1080 with one more frame per link.
     simulation, previous = _adds_chain(270)
+    recording = simulation.record_dependencies() if recorded else nullcontext()
     old_limit = sys.getrecursionlimit()
-    try:
-        sys.setrecursionlimit(1000)
-        result = simulation.calculate(previous, _period(JANUARY))
-        assert isinstance(result, np.ndarray)
-        assert result[0] == 7
-    finally:
-        sys.setrecursionlimit(old_limit)
+    with recording:
+        try:
+            sys.setrecursionlimit(1000)
+            result = simulation.calculate(previous, _period(JANUARY))
+            assert isinstance(result, np.ndarray)
+            assert result[0] == 7
+        finally:
+            sys.setrecursionlimit(old_limit)
 
 
 def test_profiler_survives_deep_recorded_adds_chain():

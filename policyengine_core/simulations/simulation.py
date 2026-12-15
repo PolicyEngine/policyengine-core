@@ -14,6 +14,7 @@ from threading import Lock
 from typing import (
     TYPE_CHECKING,
     Any,
+    ClassVar,
     Dict,
     List,
     Optional,
@@ -996,6 +997,13 @@ class Simulation:
 
     macro_cache_write: bool = False
     """Whether to write to the macro cache."""
+
+    _macro_writes_stopped: ClassVar[bool] = False
+    """Whether a calculation in this process has returned a spiral default.
+
+    Results built on it can reach any simulation here, so none writes the
+    macro cache again. Copies sent to another process don't carry this.
+    """
 
     start_instant: str = None
     """The earliest data input instant of the simulation."""
@@ -2463,7 +2471,9 @@ class Simulation:
                     if self._may_keep(keep_state):
                         if hasattr(self, "_fast_cache"):
                             self._fast_cache[(variable_name, period)] = result
-                        if self.check_macro_cache(variable_name, str(period)):
+                        if self.check_macro_cache(
+                            variable_name, str(period)
+                        ) and self._may_write_macro(variable_name):
                             macro = SimulationMacroCache(self.tax_benefit_system)
                             macro.set_cache_path(
                                 self.dataset.file_path.parent,
@@ -2767,6 +2777,7 @@ class Simulation:
                 is_cache_available
                 and not self._fallback_is_uncached(variable_name, period)
                 and self._may_keep(input_state)
+                and self._may_write_macro(variable_name)
             ):
                 smc.set_cache_value(cache_path, values)
             return values
@@ -2988,6 +2999,7 @@ class Simulation:
             array = self._cache_result(holder, array, period, input_state)
 
         except SpiralError:
+            Simulation._macro_writes_stopped = True
             array = holder.default_array()
             # Not stored, but what reads it is (see ``set_input``).
             holder._record_store(period, next_sequence_number())
@@ -3008,7 +3020,7 @@ class Simulation:
         # Neither cache keeps a result an input change may have made obsolete
         # (see ``_cache_result``).
         unchanged = self._may_keep(input_state)
-        if is_cache_available and unchanged:
+        if is_cache_available and unchanged and self._may_write_macro(variable_name):
             smc.set_cache_value(cache_path, array)
 
         if hasattr(self, "_fast_cache") and unchanged:
@@ -3123,6 +3135,13 @@ class Simulation:
             ):
                 frames[-1].remember(holder.variable.name, period, array)
         return array
+
+    def _may_write_macro(self, name: str) -> bool:
+        # Any pending invalidation blocks the variable: one period can be
+        # written several ways, so comparing periods would miss some.
+        return not Simulation._macro_writes_stopped and not any(
+            var == name for var, _ in getattr(self, "invalidated_caches", None) or ()
+        )
 
     def purge_cache_of_invalid_values(self) -> None:
         # We wait for the end of calculate(), signalled by an empty stack, before purging the cache

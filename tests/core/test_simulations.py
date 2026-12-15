@@ -7,7 +7,8 @@ import pytest
 
 import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
-from policyengine_core.country_template.entities import Person
+from policyengine_core.country_template.entities import Household, Person
+from policyengine_core.country_template.reforms.add_new_tax import has_car
 from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.model_api import Variable
@@ -190,6 +191,82 @@ class pseudo_input_for_safe_export(Variable):
 
 def _safe_export_dataset(dataframe):
     return Dataset.from_dataframe(dataframe, "2022-01")
+
+
+@pytest.mark.parametrize("layout", [Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS])
+@pytest.mark.parametrize("missing", [False, True])
+def test_boolean_input_from_hdf5(
+    isolated_tax_benefit_system, tmp_path, layout, missing
+):
+    isolated_tax_benefit_system.add_variable(has_car)
+
+    class Flags(Dataset):
+        name = "flags"
+        label = "Flags"
+        file_path = tmp_path / "flags.h5"
+        data_format = layout
+        time_period = "2022-01"
+
+    data = {
+        "person_id": np.array([0, 1]),
+        "household_id": np.array([0]),
+        "person_household_id": np.array([0, 0]),
+        "has_car": np.array([0, np.nan]) if missing else np.array([b"0", b"True"]),
+    }
+    Flags().save_dataset(
+        {key: {Flags.time_period: value} for key, value in data.items()}
+        if layout == Dataset.TIME_PERIOD_ARRAYS
+        else data
+    )
+    if missing:
+        with pytest.raises(ValueError, match=r"has_car.*NaN"):
+            CountryTemplateSimulation(isolated_tax_benefit_system, dataset=Flags)
+    else:
+        simulation = CountryTemplateSimulation(
+            isolated_tax_benefit_system, dataset=Flags
+        )
+        month = period(Flags.time_period)
+        assert month is not None
+        np.testing.assert_array_equal(
+            simulation.get_array("has_car", month), [False, True]
+        )
+
+
+@pytest.mark.parametrize("name", ["has_car", "Insured"])
+@pytest.mark.parametrize(
+    ("values", "error"),
+    [
+        ([" 0 ", "True", "1"], None),
+        (["no", "1", "0"], "'no'"),
+        (pd.Series([True, pd.NA, False], dtype="boolean"), "NaN"),
+    ],
+)
+def test_boolean_input_from_flat_file(isolated_tax_benefit_system, name, values, error):
+    class Insured(Variable):
+        value_type = bool
+        entity = Household
+        definition_period = MONTH
+        label = "Household has insurance"
+
+    isolated_tax_benefit_system.add_variables(has_car, Insured)
+    frame = pd.DataFrame(
+        {
+            "person_id": [0, 1, 2],
+            "person_household_id": [1, 0, 1],
+            f"{name}__2022-01": values,
+        }
+    )
+    simulation = CountryTemplateSimulation(isolated_tax_benefit_system)
+    simulation.dataset = _safe_export_dataset(frame)
+    if error:
+        with pytest.raises(ValueError, match=rf"{name}.*{error}"):
+            simulation.build_from_dataset()
+    else:
+        simulation.build_from_dataset()
+        month = period("2022-01")
+        assert month is not None
+        expected = [False, True, True] if name == "has_car" else [True, False]
+        np.testing.assert_array_equal(simulation.get_array(name, month), expected)
 
 
 def _safe_export_simulation(isolated_tax_benefit_system):

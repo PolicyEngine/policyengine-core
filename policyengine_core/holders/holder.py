@@ -707,7 +707,10 @@ class Holder:
             return warnings.warn(warning_message, Warning)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
-        self._raise_if_input_contains_nan(numpy.asarray(array))
+        if self.variable.value_type is bool:
+            array = self.variable.parse_boolean_input(array)
+        else:
+            self._raise_if_input_contains_nan(numpy.asarray(array))
         simulation = getattr(self, "simulation", None)
         if simulation is not None:
             # On a branch, drop what may have been calculated from the value
@@ -780,8 +783,10 @@ class Holder:
             )
 
     def _to_array(self, value: Any, validate_nan: bool = False) -> ArrayLike:
-        if not isinstance(value, numpy.ndarray):
-            value = numpy.asarray(value)
+        # Period handlers may also be called directly, without set_input.
+        if validate_nan and self.variable.value_type is bool:
+            value = self.variable.parse_boolean_input(value)
+        value = numpy.asanyarray(value)
         if value.ndim == 0:
             # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
             value = value.reshape(1)

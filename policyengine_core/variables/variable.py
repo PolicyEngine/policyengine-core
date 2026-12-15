@@ -6,7 +6,9 @@ from collections.abc import Callable
 from typing import List, Type
 
 import numpy
+import pandas as pd
 import sortedcontainers
+from numpy.typing import ArrayLike, NDArray
 
 from policyengine_core import periods, tools
 from policyengine_core.commons.misc import empty_clone
@@ -746,7 +748,40 @@ class Variable:
             clone.metadata = dict(self.metadata)
         return clone
 
+    def parse_boolean_input(self, value: ArrayLike) -> NDArray[numpy.bool_]:
+        """Read boolean inputs without treating missing values or text as truthy."""
+        if isinstance(value, numpy.ndarray) and value.dtype == bool:
+            return value
+        # Keep mixed lists from turning numbers and NaN into strings.
+        dtype = object if isinstance(value, (list, tuple)) else None
+        array = numpy.asarray(value, dtype=dtype)
+        if array.dtype.kind not in "biu" and numpy.any(pd.isna(array)):
+            message = (
+                f'Unable to set value for variable "{self.name}", '
+                "as the input contains NaN values."
+            )
+            raise ValueError(message)
+        if array.dtype.kind not in "OUST":
+            return array.astype(bool, copy=False)
+
+        result = numpy.empty(array.shape, dtype=bool)
+        for index, raw in enumerate(array.flat):
+            item = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+            if isinstance(item, str):
+                text = item.strip().lower()
+                if text not in ("true", "false", "1", "0"):
+                    message = (
+                        f'Unable to set value for variable "{self.name}": '
+                        f"{str(item)!r} is not true, false, 1 or 0."
+                    )
+                    raise ValueError(message)
+                item = text in ("true", "1")
+            result.flat[index] = item
+        return result
+
     def check_set_value(self, value):
+        if self.value_type is bool:
+            return self.parse_boolean_input([value])[0]
         if self.value_type == Enum and isinstance(value, str):
             try:
                 value = self.possible_values[value].index

@@ -1,12 +1,15 @@
 import numpy
+import pandas as pd
 import pytest
 
 from policyengine_core import holders, periods, tools
 from policyengine_core.country_template import situation_examples
+from policyengine_core.country_template.reforms.add_new_tax import has_car, new_tax
 from policyengine_core.country_template.variables import housing
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders import Holder
-from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations import Simulation, SimulationBuilder
+from policyengine_core.variables import Variable
 
 
 @pytest.fixture
@@ -279,3 +282,131 @@ def test__given_nan_cache_value__then_put_in_cache_keeps_internal_write_allowed(
     salary_holder.put_in_cache(numpy.asarray([numpy.nan]), period)
 
     assert numpy.isnan(salary_holder.get_array(period)).all()
+
+
+@pytest.fixture
+def car_simulation(isolated_tax_benefit_system) -> Simulation:
+    isolated_tax_benefit_system.add_variables(has_car, new_tax)
+    return SimulationBuilder().build_default_simulation(isolated_tax_benefit_system, 2)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        numpy.array([1.0, numpy.nan]),
+        [True, None],
+        ["false", numpy.nan],
+        pd.Series([False, pd.NA], dtype="boolean"),
+        pd.Series([False, pd.NaT], dtype=object),
+        numpy.array([0, "NaT"], dtype="datetime64[D]"),
+        pd.Series([pd.NaT, pd.NaT]),
+        pd.Series([True, None], dtype=object),
+        pd.Series([0, pd.NA], dtype="Int64"),
+        pd.Series(["True", pd.NA], dtype="string"),
+        pd.Series([True, None], dtype="category"),
+        pd.Series(["True", None], dtype="category"),
+        *(
+            numpy.array([True, x], dtype=object)
+            for x in (None, numpy.nan, pd.NA, pd.NaT)
+        ),
+    ],
+)
+def test_boolean_input_rejects_missing(car_simulation: Simulation, values):
+    assert period is not None
+    with pytest.raises(ValueError, match=r'variable "has_car".*contains NaN values'):
+        car_simulation.set_input("has_car", period, values)
+
+
+@pytest.mark.parametrize(
+    ("values", "dtype"),
+    [
+        ([True, False], "bool"),
+        ([True, False], "boolean"),
+        ([True, False], "category"),
+        ([1, 0], "Int64"),
+        ([1.0, 0.0], "float"),
+        (["True", "0"], "category"),
+        (["1", "false"], "string"),
+        ([True, "False"], object),
+    ],
+)
+def test_boolean_input_reads_table_columns(
+    car_simulation: Simulation, values: list, dtype
+):
+    """A country package can pass a table's column, with its rows reordered."""
+    year = periods.period(2017)
+    assert period is not None
+    assert year is not None
+    column = pd.DataFrame({"has_car": pd.Series(values, dtype=dtype)}).iloc[[1, 0]]
+    for given in (column["has_car"], column["has_car"].array):
+        car_simulation.set_input("has_car", year, given)
+        numpy.testing.assert_array_equal(
+            car_simulation.get_array("has_car", period), [False, True]
+        )
+        car_simulation.delete_arrays("has_car")
+
+
+@pytest.mark.parametrize("invalid", ["no", "", "  yes ", "2"])
+def test_boolean_input_reports_first_bad_text(car_simulation: Simulation, invalid: str):
+    assert period is not None
+    holder = car_simulation.get_holder("has_car")
+    with pytest.raises(ValueError, match="has_car") as error:
+        holder.set_input(period, numpy.array([invalid, "later"]))
+    assert f": {invalid!r} is not true, false, 1 or 0." in str(error.value)
+
+
+@pytest.mark.parametrize("invalid", [numpy.nan, "no"])
+def test_refused_boolean_input_preserves_branch(car_simulation: Simulation, invalid):
+    assert period is not None
+    branch = car_simulation.get_branch("cars")
+    branch.set_input("has_car", period, [True, False])
+    tax = branch.calculate("new_tax", period)
+    keys = branch._user_input_keys.copy()
+    writes = branch._inputs_set
+    year = periods.period(2017)
+    assert year is not None
+
+    for when in (period, year):
+        with pytest.raises(ValueError, match="has_car"):
+            branch.set_input("has_car", when, [False, invalid])
+
+    numpy.testing.assert_array_equal(branch.get_array("has_car", period), [True, False])
+    assert branch.get_array("new_tax", period) is tax
+    assert branch._user_input_keys == keys
+    assert branch._inputs_set == writes
+
+
+def test_boolean_input_dispatch(car_simulation: Simulation):
+    year = periods.period(2017)
+    assert year is not None
+    assert period is not None
+    holder = car_simulation.get_holder("has_car")
+    with pytest.raises(ValueError, match="NaN"):
+        holders.set_input_dispatch_by_period(holder, year, numpy.array([True, None]))
+    with pytest.raises(ValueError, match="'no'"):
+        car_simulation.set_input("has_car", year, ["1", "no"])
+    with pytest.raises(ValueError, match="NaN"):
+        car_simulation.set_input("has_car", year, numpy.array([0.0, numpy.nan]))
+    holders.set_input_dispatch_by_period(holder, year, numpy.array([b" FaLse ", b"1"]))
+    numpy.testing.assert_array_equal(holder.get_array(period), [False, True])
+
+
+def test_boolean_input_parsing_excludes_internal_writes(car_simulation: Simulation):
+    class CalculatedFlag(Variable):
+        value_type = bool
+        entity = has_car.entity
+        definition_period = periods.MONTH
+        label = "Calculated flag"
+
+        def formula(self, month):
+            return numpy.array([numpy.nan, 0.0])
+
+    assert period is not None
+    car_simulation.tax_benefit_system.add_variable(CalculatedFlag)
+    result = car_simulation.calculate("CalculatedFlag", period)
+    numpy.testing.assert_array_equal(result, [True, False])
+    holder = car_simulation.get_holder("has_car")
+    holder.put_in_cache(numpy.array([numpy.nan, 0.0]), period)
+    numpy.testing.assert_array_equal(holder.get_array(period), [True, False])
+    with pytest.raises(ValueError, match="NaN"):
+        holder.set_input(period, numpy.array([numpy.nan, 0.0]))

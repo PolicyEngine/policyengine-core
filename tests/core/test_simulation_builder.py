@@ -14,6 +14,7 @@ from policyengine_core.country_template import (
     entities,
     situation_examples,
 )
+from policyengine_core.country_template.reforms.add_new_tax import has_car
 from policyengine_core.country_template.variables import income
 from policyengine_core.data import Dataset
 from policyengine_core.enums import Enum
@@ -1172,6 +1173,57 @@ def test_simulation(tax_benefit_system):
     assert simulation.get_array("salary", "2016-10") == 12000
     simulation.calculate("income_tax", "2016-10")
     simulation.calculate("total_taxes", "2016-10")
+
+
+def test_boolean_inputs_from_variables(isolated_tax_benefit_system):
+    isolated_tax_benefit_system.add_variable(has_car)
+    inputs = {
+        "2017-01": [" FALSE ", "1", " 0 ", "TrUe"],
+        "2017-02": [False, -3, "false", 0.5],
+        "2017-03": np.array([0, -2, 0, 3]),
+        "2017-04": np.array([0.0, -0.5, -0.0, 2.5]),
+        "2017-05": np.array([False, True, False, True]),
+    }
+    simulation = SimulationBuilder().build_from_variables(
+        isolated_tax_benefit_system, {"has_car": inputs}
+    )
+    for month in inputs:
+        when = periods.period(month)
+        assert when is not None
+        np.testing.assert_array_equal(
+            simulation.calculate("has_car", when), [False, True, False, True]
+        )
+
+
+def test_boolean_household_input_keeps_none_unspecified(isolated_tax_benefit_system):
+    isolated_tax_benefit_system.add_variable(has_car)
+    values = [None, "FaLSe", " 0 ", " true ", "1", 0, -2]
+    people = {str(i): {"has_car": {"2017": value}} for i, value in enumerate(values)}
+    simulation = SimulationBuilder().build_from_entities(
+        isolated_tax_benefit_system, {"persons": people}
+    )
+    month = periods.period("2017-12")
+    assert month is not None
+    # The default for someone who did not give an answer is True.
+    np.testing.assert_array_equal(
+        simulation.calculate("has_car", month),
+        [True, False, False, True, True, False, True],
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "message"), [(np.nan, "NaN"), ("no", "'no'"), ("", "''")]
+)
+def test_boolean_household_error_names_input(
+    isolated_tax_benefit_system, value, message
+):
+    isolated_tax_benefit_system.add_variable(has_car)
+    situation = {"persons": {"Alex": {"has_car": {"2017-01": value}}}}
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_entities(isolated_tax_benefit_system, situation)
+    detail = error.value.error["persons"]["Alex"]["has_car"]["2017-01"]
+    assert "has_car" in detail
+    assert message in detail
 
 
 def test_vectorial_input(tax_benefit_system):

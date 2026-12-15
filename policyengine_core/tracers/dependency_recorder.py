@@ -43,6 +43,7 @@ import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from threading import local
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -68,6 +69,8 @@ from policyengine_core.simulations.dependency_record import (
 from policyengine_core.tracers.simple_tracer import SimpleTracer
 
 if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
     from policyengine_core.holders import Holder
     from policyengine_core.simulations import Simulation
 
@@ -373,6 +376,7 @@ class DependencyRecorder:
 
     def __init__(self) -> None:
         self._frames: list[_Frame] = []
+        self._reentry = local()
         self._keys: dict[DependencyKey, _KeyState] = {}
         self._branch_creations: dict[BranchPath, int] = {}
         self._system_changes: dict[BranchPath, _SystemChangeState] = {}
@@ -454,6 +458,45 @@ class DependencyRecorder:
         )
 
     # ----- Calculations (called by ``Simulation``) ----- #
+
+    def _recording_frame(
+        self,
+        simulation: Simulation,
+        variable: str,
+        period: periods.Period | None,
+        *,
+        own_key: bool = False,
+    ) -> AbstractContextManager[None] | None:
+        """Return a frame for the first call and None for its direct re-entry.
+
+        The direct call back into Core consumes the marker before any child
+        calculation can see it. Branches share a recorder and can run in a
+        worker thread, so the marker belongs to the calling thread.
+        """
+        if getattr(self._reentry, "simulation", None) is simulation:
+            self._reentry.simulation = None
+            return None
+        return self._record_call(simulation, variable, period, own_key=own_key)
+
+    @contextmanager
+    def _record_call(
+        self,
+        simulation: Simulation,
+        variable: str,
+        period: periods.Period | None,
+        *,
+        own_key: bool,
+    ) -> Iterator[None]:
+        # Only _calculate reads the abolition switch and returns the plain value.
+        frame = self._open(
+            simulation, variable, period, own_key=own_key, abolition_switch=own_key
+        )
+        try:
+            self._reentry.simulation = simulation
+            yield
+        finally:
+            self._reentry.simulation = None
+            self._close(frame)
 
     def _open(
         self,

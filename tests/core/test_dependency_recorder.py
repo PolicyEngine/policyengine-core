@@ -23,6 +23,7 @@ import pickle
 import sys
 import weakref
 from concurrent.futures import ThreadPoolExecutor
+from typing import cast
 
 import numpy as np
 import pytest
@@ -118,6 +119,12 @@ def _record_of(recorder, branch_path, variable, period):
     return record.keys[key]
 
 
+def _period(value: str) -> periods.Period:
+    result = periods.period(value)
+    assert result is not None
+    return result
+
+
 # ----- Switching recording on and off ----- #
 
 
@@ -180,7 +187,9 @@ def test_deep_unrecorded_adds_chain():
     old_limit = sys.getrecursionlimit()
     try:
         sys.setrecursionlimit(1000)
-        assert simulation.calculate(previous, JANUARY)[0] == 7
+        result = simulation.calculate(previous, _period(JANUARY))
+        assert isinstance(result, np.ndarray)
+        assert result[0] == 7
     finally:
         sys.setrecursionlimit(old_limit)
 
@@ -191,12 +200,13 @@ def test_recorded_call_runs_a_country_wrapper_only_once(monkeypatch):
 
     def replacement(self, variable_name, period=None):
         calls.append(variable_name)
+        assert period is not None
         return original(self, variable_name, period)
 
     simulation = _simulation()
     monkeypatch.setattr(Simulation, "_calculate", replacement)
     with simulation.record_dependencies() as recorder:
-        simulation.calculate("income_tax", JANUARY)
+        simulation.calculate("income_tax", _period(JANUARY))
 
     assert calls.count("income_tax") == 1
     assert (
@@ -205,29 +215,63 @@ def test_recorded_call_runs_a_country_wrapper_only_once(monkeypatch):
     )
 
 
+@pytest.mark.parametrize(
+    ("method", "unit", "requested", "expected"),
+    [
+        ("calculate_add", periods.MONTH, YEAR, 144),
+        ("calculate_divide", periods.YEAR, JANUARY, 1),
+    ],
+)
+def test_recorded_period_conversion_runs_a_country_wrapper_once(
+    monkeypatch, method, unit, requested, expected
+):
+    original = getattr(Simulation, method)
+    calls = []
+
+    def replacement(self, variable_name, period=None, decode_enums=None):
+        calls.append(variable_name)
+        return original(self, variable_name, period, decode_enums)
+
+    def amount(person, period):
+        return 12
+
+    simulation = _simulation(
+        _system_with(_person_variable("amount", amount, definition_period=unit))
+    )
+    monkeypatch.setattr(Simulation, method, replacement)
+    with simulation.record_dependencies() as recorder:
+        result = simulation.calculate("amount", _period(requested))
+
+    assert calls == ["amount"]
+    np.testing.assert_array_equal(result, [expected, expected])
+    assert _key(ROOT, "amount", requested) in recorder.record().keys
+
+
 def test_calculation_methods_accept_stand_ins_without_a_recorder():
     class StandIn:
         tax_benefit_system = CountryTaxBenefitSystem()
 
-    simulation = StandIn()
+    simulation = cast("Simulation", StandIn())
+    january = _period(JANUARY)
     with pytest.raises(ValueError, match="does not exist"):
-        Simulation._calculate(simulation, "missing")
+        Simulation._calculate(simulation, "missing", january)
     with pytest.raises(ValueError, match="Unable to compute"):
-        Simulation.calculate_add(simulation, "housing_tax", JANUARY)
+        Simulation.calculate_add(simulation, "housing_tax", january)
     with pytest.raises(ValueError, match="Unable to divide"):
-        Simulation.calculate_divide(simulation, "salary", JANUARY)
+        Simulation.calculate_divide(simulation, "salary", january)
 
 
 def test_recording_follows_a_temporary_branch_but_not_a_clone_in_a_worker():
     simulation = _simulation()
-    with ThreadPoolExecutor(max_workers=1) as worker:
-        with simulation.record_dependencies() as recorder:
-            clone = simulation.clone()
-            with simulation.temporary_branch("raised") as branch:
-                expected = worker.submit(
-                    clone.calculate, "income_tax", JANUARY
-                ).result()
-                actual = worker.submit(branch.calculate, "income_tax", JANUARY).result()
+    january = _period(JANUARY)
+    with (
+        ThreadPoolExecutor(max_workers=1) as worker,
+        simulation.record_dependencies() as recorder,
+    ):
+        clone = simulation.clone()
+        with simulation.temporary_branch("raised") as branch:
+            expected = worker.submit(clone.calculate, "income_tax", january).result()
+            actual = worker.submit(branch.calculate, "income_tax", january).result()
 
     np.testing.assert_array_equal(actual, expected)
     keys = recorder.record().keys

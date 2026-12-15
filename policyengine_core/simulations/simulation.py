@@ -548,18 +548,6 @@ def _note_unrecorded_simulation(simulation: "Simulation") -> None:
         recorder._note_outside_simulation()
 
 
-@contextmanager
-def _recording_frame(recorder, simulation, variable_name, period, *, own_key=False):
-    """Only _calculate reads the abolition switch and returns the plain value."""
-    frame = recorder._open(
-        simulation, variable_name, period, own_key=own_key, abolition_switch=own_key
-    )
-    try:
-        yield
-    finally:
-        recorder._close(frame)
-
-
 def _simulation_and_branches(simulation: "Simulation") -> list["Simulation"]:
     """``simulation`` and every branch it holds, at any depth (the
     current-law copy is one), each once.
@@ -2576,9 +2564,7 @@ class Simulation:
             df[variable_name] = self.calculate(variable_name, period, map_to)
         return df
 
-    def _calculate(
-        self, variable_name: str, period: Period = None, *, _frame_open: bool = False
-    ) -> ArrayLike:
+    def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
         """Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
 
         Args:
@@ -2591,10 +2577,15 @@ class Simulation:
         """
         # Check here so unrecorded calculations keep no wrapper on the stack.
         # Country packages also call these methods on stand-ins without a recorder.
-        recorder = None if _frame_open else getattr(self, "_dependency_recorder", None)
-        if recorder is not None:
-            with _recording_frame(recorder, self, variable_name, period, own_key=True):
-                return _calculate_body(self, variable_name, period, _frame_open=True)
+        recorder = getattr(self, "_dependency_recorder", None)
+        recording = (
+            recorder._recording_frame(self, variable_name, period, own_key=True)
+            if recorder is not None
+            else None
+        )
+        if recording is not None:
+            with recording:
+                return _calculate_body(self, variable_name, period)
 
         if variable_name not in self.tax_benefit_system.variables:
             raise ValueError(f"Variable {variable_name} does not exist.")
@@ -3120,15 +3111,16 @@ class Simulation:
         variable_name: str,
         period: Period = None,
         decode_enums: bool = False,
-        *,
-        _frame_open: bool = False,
     ) -> ArrayLike:
-        recorder = None if _frame_open else getattr(self, "_dependency_recorder", None)
-        if recorder is not None:
-            with _recording_frame(recorder, self, variable_name, period):
-                return _add_body(
-                    self, variable_name, period, decode_enums, _frame_open=True
-                )
+        recorder = getattr(self, "_dependency_recorder", None)
+        recording = (
+            recorder._recording_frame(self, variable_name, period)
+            if recorder is not None
+            else None
+        )
+        if recording is not None:
+            with recording:
+                return _add_body(self, variable_name, period, decode_enums)
 
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
@@ -3203,15 +3195,16 @@ class Simulation:
         variable_name: str,
         period: Period = None,
         decode_enums: bool = False,
-        *,
-        _frame_open: bool = False,
     ) -> ArrayLike:
-        recorder = None if _frame_open else getattr(self, "_dependency_recorder", None)
-        if recorder is not None:
-            with _recording_frame(recorder, self, variable_name, period):
-                return _divide_body(
-                    self, variable_name, period, decode_enums, _frame_open=True
-                )
+        recorder = getattr(self, "_dependency_recorder", None)
+        recording = (
+            recorder._recording_frame(self, variable_name, period)
+            if recorder is not None
+            else None
+        )
+        if recording is not None:
+            with recording:
+                return _divide_body(self, variable_name, period, decode_enums)
 
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
@@ -5262,7 +5255,7 @@ class Simulation:
 
 
 # Re-enter Core directly. A subclass override or a country package's replacement
-# of a Simulation method must run only once and need not accept _frame_open.
+# of a Simulation method must run only once.
 _calculate_body = Simulation._calculate
 _add_body = Simulation.calculate_add
 _divide_body = Simulation.calculate_divide

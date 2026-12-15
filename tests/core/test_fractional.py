@@ -172,3 +172,19 @@ def test_two_currency_views_keep_multiplication_commutative():
     # A large amount times a short rate fits when using a small denominator.
     large = money([6_000_000])
     np.testing.assert_array_equal(large * np.array([1.38]), large * 1.38)
+
+
+@pytest.mark.parametrize("months", range(1, 13))
+def test_rate_on_each_remaining_month_count(months):
+    # $55,720 split over 11 months at 165% should give exactly $8,358.
+    # The largest row also requires reducing the fraction before multiplying.
+    cents = np.array([5_572_000, 1_565_000, 27_288_001, 300_000_001])
+    monthly = money(cents / 100) / months
+    for rate_units in (1_650_000, 1_100_000, 1_003_000, 123_456):
+        expected = (cents * rate_units) / (months * 100 * 1_000_000)
+        rate = rate_units / 1_000_000
+        for rates in (rate, np.full(len(cents), rate), np.full_like(monthly, rate)):
+            for result in (monthly * rates, rates * monthly):
+                np.testing.assert_array_equal(result, expected)
+                assert not np.any(expected < result)
+                assert np.all(expected <= result)

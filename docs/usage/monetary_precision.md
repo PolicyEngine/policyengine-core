@@ -23,27 +23,29 @@ round and whether equality qualifies.
 
 When a population reads a variable with a `currency-` unit, Core can use
 integer numerators for addition, subtraction, multiplication and division.
-Multiplication uses 1,200 units per dollar, enough to represent each
-twelfth of an annual amount given in cents. For example, an annual income of 68,300
-and a guideline of 27,320 at a rate of 2.5 both yield the same monthly
-limit, even when the guideline is divided before the rate is applied.
+Multiplication first tries 1,200 units per dollar, enough to represent
+each twelfth of an annual amount given in cents. For example, an annual
+income of 68,300 and a guideline of 27,320 at a rate of 2.5 both yield
+the same monthly amount, even when the guideline is divided before
+the rate is applied.
 
 Addition, subtraction, division and household sums use a common denominator
 of 2,772,000 (100 times the least common multiple of 1 through 12). This
 also covers the case where January is specified separately and the
 remaining cents are divided equally over the other eleven months.
+When multiplying a share that needs this larger denominator, Core reduces
+the fraction first. For example, 55,720 divided by 11 and multiplied by
+1.65 gives exactly 8,358.
 Cached results are regular NumPy arrays.
 Core uses a numerator only when dividing it by the scale returns the
 original stored value exactly. It never widens the comparison by a tolerance.
 
 ## Limits
 
-- Each operand must round-trip at the scale for that operation. Products
-  use twelfths of a cent for the amount and can use up to six decimal
-  places for an array of rates. Scalar rates use their decimal spelling
-  with a reduced denominator up to one million. For example, a share of
-  an annual amount split over eleven months can be summed exactly but
-  may need ordinary arithmetic when multiplied by a rate.
+- Each operand must round-trip at a supported scale. Equal shares of
+  an annual cent amount over one to twelve months meet this condition.
+  Array rates can have up to six decimal places. Scalar rates use their
+  decimal spelling with a reduced denominator up to one million.
 - Absolute input numerators must be below 2⁵⁰ and arithmetic numerators
   below 2⁵³ so the integer operations fit exactly in float64. For a group
   sum, the bound applies to the sum of absolute numerators.

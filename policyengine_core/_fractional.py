@@ -5,7 +5,7 @@ float32 mode changes nothing. float64 widens floating variables. fraction
 also evaluates common decimal expressions with integer numerators, then
 performs one division. No rounding of stored amounts or comparisons.
 
-Monetary operands may include twelfths of a cent so a cached monthly
+Monetary operands may include fractions of a cent so a cached monthly
 share can participate in the next operation. Every supported value must
 round-trip exactly. Other rows retain NumPy's result.
 """
@@ -59,6 +59,31 @@ def _units(
     return units, (np.abs(units) < _MAX_UNITS) & (units / scale == amount)
 
 
+def _multiplicand(amount: _Operand) -> tuple[np.ndarray, int | np.ndarray, np.ndarray]:
+    """Recover equal monthly shares without multiplying by a large scale.
+
+    A cent amount split over n months reduces to a denominator of at most
+    100 * n. Keep the common twelfth-of-a-cent path for ordinary amounts.
+    Only reduce rows that need a different denominator.
+    """
+    units, valid = _units(amount)
+    numerators, usable = np.asarray(units), np.asarray(valid)
+    if np.all(usable):
+        return numerators, _SCALE, usable
+
+    shares, exact = _units(amount, _PERIOD_SCALE)
+    extra = ~usable & exact
+    if not np.any(extra):
+        return numerators, _SCALE, usable
+
+    integers = np.asarray(shares)[extra].astype(np.int64)
+    factors = np.gcd(integers, _PERIOD_SCALE)
+    denominators = np.full(numerators.shape, _SCALE, dtype=np.float64)
+    numerators[extra] = integers // factors
+    denominators[extra] = _PERIOD_SCALE // factors
+    return numerators, denominators, usable | extra
+
+
 def _array_product(
     amount: _Operand,
     rate: np.ndarray,
@@ -78,11 +103,15 @@ def _array_product(
     if both_views:
         candidates.append((rate, amount, _RATE_SCALE))
     for left, right, scale in candidates:
-        a, first = _units(left)
-        b, second = _units(right, scale)
+        a, left_scale, first = _multiplicand(left)
+        if both_views and scale == _SCALE:
+            b, right_scale, second = _multiplicand(right)
+        else:
+            b, second = _units(right, scale)
+            right_scale = scale
         numerator = a * b
         valid = first & second & (np.abs(numerator) < _MAX_INTEGER)
-        np.divide(numerator, _SCALE * scale, out=ordinary, where=valid)
+        np.divide(numerator, left_scale * right_scale, out=ordinary, where=valid)
         if np.all(valid):
             break
     return ordinary
@@ -108,9 +137,9 @@ def _evaluate(
             rate = _rate(float(right))
             if rate is None:
                 return ordinary
-            a, valid = _units(left)
+            a, scale, valid = _multiplicand(left)
             numerator = a * rate[0]
-            denominator = _SCALE * rate[1]
+            denominator = scale * rate[1]
         else:
             a, first = _units(left, _PERIOD_SCALE)
             b, second = _units(right, _PERIOD_SCALE)

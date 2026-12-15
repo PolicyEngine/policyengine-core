@@ -14,6 +14,7 @@ from threading import Lock
 from typing import (
     TYPE_CHECKING,
     Any,
+    ClassVar,
     Dict,
     List,
     Optional,
@@ -910,7 +911,6 @@ class _CurrentLawSource:
         # which a new branch would read as its own.
         new_copy = copy.clone(debug=debug, trace=trace, clone_tax_benefit_system=False)
         new_copy.parent_branch = clone
-        new_copy.__dict__["_macro_writes"] = clone.__dict__["_macro_writes"]
         # A copy traced in its simulation (as the builder makes it) is traced
         # in the clone.
         if copy.tracer is source.tracer:
@@ -944,13 +944,6 @@ def _untraced(parameters_at_instant: object) -> object:
     if isinstance(parameters_at_instant, TracingParameterNodeAtInstant):
         return parameters_at_instant.parameter_node_at_instant
     return parameters_at_instant
-
-
-@dataclass
-class _MacroWrites:
-    """Stop writes for the whole tree because branches can reuse a spiral default."""
-
-    stopped: bool = False
 
 
 class Simulation:
@@ -1004,6 +997,13 @@ class Simulation:
 
     macro_cache_write: bool = False
     """Whether to write to the macro cache."""
+
+    _macro_writes_stopped: ClassVar[bool] = False
+    """Whether a calculation in this process has returned a spiral default.
+
+    Results built on it can reach any simulation here, so none writes the
+    macro cache again.
+    """
 
     start_instant: str = None
     """The earliest data input instant of the simulation."""
@@ -2473,7 +2473,7 @@ class Simulation:
                             self._fast_cache[(variable_name, period)] = result
                         if self.check_macro_cache(
                             variable_name, str(period)
-                        ) and self._may_write_macro_cache(variable_name, period):
+                        ) and self._may_write_macro(variable_name):
                             macro = SimulationMacroCache(self.tax_benefit_system)
                             macro.set_cache_path(
                                 self.dataset.file_path.parent,
@@ -2777,7 +2777,7 @@ class Simulation:
                 is_cache_available
                 and not self._fallback_is_uncached(variable_name, period)
                 and self._may_keep(input_state)
-                and self._may_write_macro_cache(variable_name, period)
+                and self._may_write_macro(variable_name)
             ):
                 smc.set_cache_value(cache_path, values)
             return values
@@ -2999,7 +2999,7 @@ class Simulation:
             array = self._cache_result(holder, array, period, input_state)
 
         except SpiralError:
-            self._macro_writes.stopped = True
+            Simulation._macro_writes_stopped = True
             array = holder.default_array()
             # Not stored, but what reads it is (see ``set_input``).
             holder._record_store(period, next_sequence_number())
@@ -3020,11 +3020,7 @@ class Simulation:
         # Neither cache keeps a result an input change may have made obsolete
         # (see ``_cache_result``).
         unchanged = self._may_keep(input_state)
-        if (
-            is_cache_available
-            and unchanged
-            and self._may_write_macro_cache(variable_name, period)
-        ):
+        if is_cache_available and unchanged and self._may_write_macro(variable_name):
             smc.set_cache_value(cache_path, array)
 
         if hasattr(self, "_fast_cache") and unchanged:
@@ -3140,17 +3136,11 @@ class Simulation:
                 frames[-1].remember(holder.variable.name, period, array)
         return array
 
-    @functools.cached_property
-    def _macro_writes(self) -> _MacroWrites:
-        # Lazy for subclasses that skip Simulation.__init__.
-        return _MacroWrites()
-
-    def _may_write_macro_cache(self, name: str, key: Period) -> bool:
-        if self._macro_writes.stopped:
-            return False
-        pending = getattr(self, "invalidated_caches", None) or ()
-        return not any(
-            variable == name and periods.period(raw) == key for variable, raw in pending
+    def _may_write_macro(self, name: str) -> bool:
+        # Any pending invalidation blocks the variable: one period can be
+        # written several ways, so comparing periods would miss some.
+        return not Simulation._macro_writes_stopped and not any(
+            var == name for var, _ in getattr(self, "invalidated_caches", None) or ()
         )
 
     def purge_cache_of_invalid_values(self) -> None:
@@ -4012,6 +4002,23 @@ class Simulation:
             for population in self.populations.values()
         }
 
+    def __getstate__(self) -> object:
+        """Carry the process stop with any potentially affected values."""
+        state = object.__getstate__(self)
+        if not Simulation._macro_writes_stopped:
+            return state
+        marked = {**self.__dict__, "_macro_writes_stopped": True}
+        return (marked, state[1]) if isinstance(state, tuple) else marked
+
+    def __setstate__(self, state: dict | tuple) -> None:
+        """Restore the process stop and any slots on a subclass."""
+        attrs, slots = state if isinstance(state, tuple) else (state, {})
+        self.__dict__.update(attrs or {})
+        if self.__dict__.pop("_macro_writes_stopped", False):
+            Simulation._macro_writes_stopped = True
+        for name, value in slots.items():
+            setattr(self, name, value)
+
     def clone(
         self,
         debug: bool = False,
@@ -4089,7 +4096,6 @@ class Simulation:
             if isinstance(value, types.MethodType) and value.__self__ is self:
                 new_dict[key] = types.MethodType(value.__func__, new)
         new._fast_cache = {}
-        new_dict["_macro_writes"] = _MacroWrites(self._macro_writes.stopped)
         # The clone stores what it puts on disk in a folder of its own, made
         # when first needed, never in this simulation's. Disk storages the
         # two each made for a variable in one folder would write the same
@@ -4295,7 +4301,6 @@ class Simulation:
         # and the values supplied for it.
         branch.__dict__["_current_law"] = self._current_law_source()
         branch.__dict__["_supplied_current_law"] = self._supplied_current_law
-        branch.__dict__["_macro_writes"] = self._macro_writes
         if not self.read_only:
             self.branches[name] = branch
         branch.branch_name = name

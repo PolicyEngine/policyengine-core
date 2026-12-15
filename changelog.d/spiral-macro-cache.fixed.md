@@ -1,1 +1,1 @@
-Core now keeps values cut off by the spiral limit out of the macro cache so later simulations can calculate them afresh.
+Core stops writing to the macro cache for a simulation and all its branches once any of them returns a default at the spiral limit.

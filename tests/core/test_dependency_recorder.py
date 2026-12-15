@@ -23,7 +23,8 @@ import pickle
 import sys
 import weakref
 from concurrent.futures import ThreadPoolExecutor
-from typing import cast
+from dataclasses import dataclass
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -129,51 +130,50 @@ def _period(value: str) -> periods.Period:
 
 
 @pytest.mark.parametrize(
-    ("method", "period", "outer"),
+    ("method", "unit"),
     [
-        ("calculate", JANUARY, []),
-        ("calculate_add", JANUARY, ["total", "calculate_add"]),
-        ("calculate_divide", YEAR, ["calculate_divide"]),
+        ("_calculate", periods.MONTH),
+        ("calculate_add", periods.MONTH),
+        ("calculate_divide", periods.YEAR),
     ],
 )
-def test_only_recorded_calculations_have_recording_frames(method, period, outer):
+def test_calculation_body_runs_directly_in_the_called_method(method, unit):
     stacks = []
+    caller = sys._getframe().f_code
 
     def probe(person, period):
         stack = []
         frame = sys._getframe()
         while frame is not None:
-            if frame.f_globals["__name__"] == Simulation.__module__:
-                stack.append(frame.f_code.co_name)
+            stack.append(frame.f_code)
             frame = frame.f_back
         stacks.append(stack)
         return 7
 
-    unit = periods.YEAR if period == YEAR else periods.MONTH
+    january = _period(JANUARY)
     system = _system_with(_person_variable("probe", probe, definition_period=unit))
     recorded = _simulation(system)
     other = _simulation(system)
     # A caller can keep a bound method across the start of recording.
     calculate = getattr(recorded, method)
-    plain = ["_run_formula", "_calculate", "calculate", *outer]
-    getattr(_simulation(system), method)("probe", period)
+    getattr(_simulation(system), method)("probe", january)
     with recorded.record_dependencies() as recorder:
-        getattr(other, method)("probe", period)
-        calculate("probe", period)
+        getattr(other, method)("probe", january)
+        calculate("probe", january)
 
-    # During recording each guarded method wraps one call to its own body.
-    wrapped = ["_run_formula", "_calculate", "_calculate", "calculate", *outer]
-    if outer:
-        wrapped.append(method)
-    assert stacks == [plain, plain, wrapped]
-    assert _key(ROOT, "probe", period) in recorder.record().keys
+    assert len(stacks) == 3
+    for stack in stacks:
+        body = next(i for i, code in enumerate(stack) if code.co_name == method)
+        assert stack[body + 1] is caller
+    assert len(stacks[0]) == len(stacks[1]) == len(stacks[2])
+    stored_period = YEAR if unit == periods.YEAR else JANUARY
+    assert _key(ROOT, "probe", stored_period) in recorder.record().keys
 
 
-def test_deep_unrecorded_adds_chain():
+def _adds_chain(links):
     system = CountryTaxBenefitSystem()
     previous = "salary"
-    # 270 links cost 810 Python frames, or 1080 with a wrapper on every link.
-    for i in range(270):
+    for i in range(links):
         name = f"link_{i}"
         system.add_variable(_person_variable(name, adds=[previous]))
         previous = name
@@ -184,6 +184,12 @@ def test_deep_unrecorded_adds_chain():
             "households": {"h": {"parents": ["a"]}},
         },
     )
+    return simulation, previous
+
+
+def test_deep_unrecorded_adds_chain():
+    # 270 links cost 810 Python frames, or 1080 with a wrapper on every link.
+    simulation, previous = _adds_chain(270)
     old_limit = sys.getrecursionlimit()
     try:
         sys.setrecursionlimit(1000)
@@ -192,6 +198,137 @@ def test_deep_unrecorded_adds_chain():
         assert result[0] == 7
     finally:
         sys.setrecursionlimit(old_limit)
+
+
+def test_profiler_survives_deep_recorded_adds_chain():
+    simulation, last = _adds_chain(247)
+    january = _period(JANUARY)
+
+    def profile(frame, event, arg):
+        pass
+
+    # Give the calculation the same budget as a top-level call at limit 1000.
+    limit = 1000
+    frame = sys._getframe().f_back
+    while frame is not None:
+        limit += 1
+        frame = frame.f_back
+    old_limit = sys.getrecursionlimit()
+    old_profile = sys.getprofile()
+    with simulation.record_dependencies():
+        try:
+            sys.setrecursionlimit(limit)
+            sys.setprofile(profile)
+            result = simulation.calculate(last, january)
+            assert sys.getprofile() is profile
+        finally:
+            sys.setprofile(old_profile)
+            sys.setrecursionlimit(old_limit)
+    np.testing.assert_array_equal(result, [7])
+
+
+def _calculate_with_callback(simulation, recorder, callback):
+    """Run a callback once as the recorded income tax body starts."""
+    called = False
+
+    def hook(frame, event, arg):
+        nonlocal called
+        if called or len(recorder._frames) != 2:
+            return
+        # With inline recording the first built-in call is inside the try.
+        # Also catch entry under a decorator or a context manager.
+        if (event in ("call", "c_call") and frame.f_code.co_name == "_calculate") or (
+            event == "return"
+            and frame.f_code.co_name == "__enter__"
+            and frame.f_back.f_code.co_name == "_calculate"
+        ):
+            called = True
+            callback()
+
+    january = _period(JANUARY)
+    old_profile = sys.getprofile()
+    try:
+        sys.setprofile(hook)
+        simulation.calculate("income_tax", january)
+    finally:
+        sys.setprofile(old_profile)
+    assert called
+
+
+@pytest.mark.parametrize(
+    ("method", "variable", "requested", "sources"),
+    [
+        ("calculate_divide", "housing_tax", JANUARY, (YEAR,)),
+        (
+            "calculate_add",
+            "basic_income",
+            YEAR,
+            tuple(f"2022-{month:02d}" for month in range(1, 13)),
+        ),
+    ],
+)
+def test_profile_callback_records_its_own_reads(method, variable, requested, sources):
+    simulation = _simulation()
+
+    def calculate_option():
+        getattr(simulation, method)(variable, _period(requested))
+
+    with simulation.record_dependencies() as recorder:
+        _calculate_with_callback(simulation, recorder, calculate_option)
+
+    assert _record_of(recorder, ROOT, variable, requested).reads == tuple(
+        _key(ROOT, variable, source) for source in sources
+    )
+    assert _record_of(recorder, ROOT, "income_tax", JANUARY).reads == (
+        _key(ROOT, variable, requested),
+        _key(ROOT, "salary", JANUARY),
+    )
+
+
+def test_calculation_in_handler_after_interrupted_entry_records_its_reads():
+    simulation = _simulation()
+
+    def interrupt():
+        raise TimeoutError
+
+    with simulation.record_dependencies() as recorder:
+        try:
+            _calculate_with_callback(simulation, recorder, interrupt)
+        except TimeoutError:
+            simulation.calculate_divide("housing_tax", _period(JANUARY))
+        else:
+            pytest.fail("The calculation was not interrupted")
+        assert not recorder._frames
+        assert _record_of(recorder, ROOT, "housing_tax", JANUARY).reads == (
+            _key(ROOT, "housing_tax", YEAR),
+        )
+
+
+def test_recorded_formula_can_catch_a_frozen_exception():
+    @dataclass(frozen=True)
+    class DeclinedError(Exception):
+        code: int
+
+    def frozen(person, period):
+        person("income_tax", period)
+        raise DeclinedError(1)
+
+    def catch(person, period):
+        try:
+            return person("frozen", period)
+        except DeclinedError:
+            return person("salary", period)
+
+    simulation = _simulation(
+        _system_with(
+            _person_variable("frozen", frozen), _person_variable("catchfrozen", catch)
+        )
+    )
+    with simulation.record_dependencies() as recorder:
+        result = simulation.calculate("catchfrozen", _period(JANUARY))
+
+    np.testing.assert_array_equal(result, [4000, 1000])
+    assert _key(ROOT, "catchfrozen", JANUARY) in recorder.record().keys
 
 
 def test_recorded_call_runs_a_country_wrapper_only_once(monkeypatch):
@@ -247,18 +384,28 @@ def test_recorded_period_conversion_runs_a_country_wrapper_once(
     assert _key(ROOT, "amount", requested) in recorder.record().keys
 
 
-def test_calculation_methods_accept_stand_ins_without_a_recorder():
-    class StandIn:
-        tax_benefit_system = CountryTaxBenefitSystem()
+@pytest.mark.parametrize(
+    ("method", "variable", "message"),
+    [
+        (Simulation._calculate, "missing", "does not exist"),
+        (Simulation.calculate_add, "housing_tax", "Unable to compute"),
+        (Simulation.calculate_divide, "salary", "Unable to divide"),
+    ],
+)
+def test_calculation_methods_accept_stand_ins_without_a_recorder(
+    method, variable, message
+):
+    system = CountryTaxBenefitSystem()
 
-    simulation = cast("Simulation", StandIn())
+    class StandIn:
+        tax_benefit_system = system
+
     january = _period(JANUARY)
-    with pytest.raises(ValueError, match="does not exist"):
-        Simulation._calculate(simulation, "missing", january)
-    with pytest.raises(ValueError, match="Unable to compute"):
-        Simulation.calculate_add(simulation, "housing_tax", january)
-    with pytest.raises(ValueError, match="Unable to divide"):
-        Simulation.calculate_divide(simulation, "salary", january)
+    with pytest.raises(ValueError, match=message) as plain:
+        method(StandIn(), variable, january)
+    with pytest.raises(ValueError, match=message) as mock:
+        method(MagicMock(tax_benefit_system=system), variable, january)
+    assert str(mock.value) == str(plain.value)
 
 
 def test_recording_follows_a_temporary_branch_but_not_a_clone_in_a_worker():

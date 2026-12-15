@@ -99,13 +99,13 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-pyi`: 3 remaining in `rules/baselines/ruff/PYI.txt`
 - `core.quality.ruff-baseline-flake8-pytest-style`: 181 remaining in `rules/baselines/ruff/PT.txt`
 - `core.quality.ruff-baseline-flake8-return`: 43 remaining in `rules/baselines/ruff/RET.txt`
-- `core.quality.ruff-baseline-flake8-self`: 289 remaining in `rules/baselines/ruff/SLF.txt`
+- `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
 - `core.quality.ruff-baseline-flake8-simplify`: 62 remaining in `rules/baselines/ruff/SIM.txt`
 - `core.quality.ruff-baseline-flake8-slots`: 5 remaining in `rules/baselines/ruff/SLOT.txt`
 - `core.quality.ruff-baseline-flake8-tidy-imports`: 6 remaining in `rules/baselines/ruff/TID.txt`
 - `core.quality.ruff-baseline-flake8-todos`: 21 remaining in `rules/baselines/ruff/TD.txt`
 - `core.quality.ruff-baseline-flake8-type-checking`: 31 remaining in `rules/baselines/ruff/TC.txt`
-- `core.quality.ruff-baseline-flake8-unused-arguments`: 29 remaining in `rules/baselines/ruff/ARG.txt`
+- `core.quality.ruff-baseline-flake8-unused-arguments`: 31 remaining in `rules/baselines/ruff/ARG.txt`
 - `core.quality.ruff-baseline-flake8-use-pathlib`: 218 remaining in `rules/baselines/ruff/PTH.txt`
 - `core.quality.ruff-baseline-flynt`: 14 remaining in `rules/baselines/ruff/FLY.txt`
 - `core.quality.ruff-baseline-mccabe`: 66 remaining in `rules/baselines/ruff/C90.txt`

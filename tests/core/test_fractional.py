@@ -1,5 +1,9 @@
 """Compare short decimal population arithmetic to integer-cent expectations."""
 
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -13,6 +17,27 @@ from policyengine_core.variables import Variable
 
 def money(values):
     return as_operand(np.asarray(values, dtype=np.float64), "currency-USD")
+
+
+def test_default_precision_in_a_fresh_process():
+    env = os.environ.copy()
+    env.pop("POLICYENGINE_EXPERIMENTAL_PRECISION", None)
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import numpy as np
+from policyengine_core._fractional import PRECISION
+from policyengine_core.variables import VALUE_TYPES
+
+assert PRECISION == "fraction"
+assert VALUE_TYPES[float]["dtype"] == np.float64
+""",
+        ],
+        env=env,
+        check=True,
+    )
 
 
 @pytest.mark.parametrize("offset", [0, 50_000])

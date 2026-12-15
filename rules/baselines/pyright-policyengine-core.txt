@@ -4031,7 +4031,6 @@ tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot 
 tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot access attribute "tolist" for class "str"
 tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot access attribute "worker" for class "Simulation"
 tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot assign to attribute "cloned_by_country" for class "Simulation"
-tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot assign to attribute "dtype" for class "NDArray[floating[_32Bit]]"
 tests/core/test_branch_shared_arrays.py :: reportCallIssue :: No overloads for "__call__" match the provided arguments
 tests/core/test_branch_shared_arrays.py :: reportCallIssue :: No overloads for "getmaskarray" match the provided arguments
 tests/core/test_branch_shared_arrays.py :: reportIncompatibleMethodOverride :: Method "clone" overrides class "Population" in an incompatible manner

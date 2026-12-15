@@ -33,7 +33,7 @@ from policyengine_core.holders import (
 )
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import SimulationBuilder
-from policyengine_core.variables import Variable
+from policyengine_core.variables import VALUE_TYPES, Variable
 
 COUNT = 2
 BRANCH_NAME = "what_if"
@@ -221,10 +221,10 @@ def sub_periods(name: str, period: str) -> list[str]:
 
 def _dtype(name: str):
     return {
-        "flow_m": np.float32,
-        "dispatched_flow_m": np.float32,
-        "formula_flow_m": np.float32,
-        "flow_y": np.float32,
+        "flow_m": VALUE_TYPES[float]["dtype"],
+        "dispatched_flow_m": VALUE_TYPES[float]["dtype"],
+        "formula_flow_m": VALUE_TYPES[float]["dtype"],
+        "flow_y": VALUE_TYPES[float]["dtype"],
         "count_m": np.int32,
         "count_y": np.int32,
         "flag_m": np.bool_,
@@ -302,7 +302,7 @@ class Reference:
                 return known
         if name == "formula_flow_m":
             month = periods.period(period).start.month
-            return np.full(COUNT, 10.0 + month, dtype=np.float32)
+            return np.full(COUNT, 10.0 + month, dtype=_dtype(name))
         return np.zeros(COUNT, dtype=_dtype(name))
 
 

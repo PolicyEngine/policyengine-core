@@ -1,9 +1,9 @@
-"""Opt-in experiment for decimal arithmetic on monetary population reads.
+"""Experimental decimal arithmetic on monetary population reads.
 
-Set POLICYENGINE_EXPERIMENTAL_PRECISION before importing Core. The default
-float32 mode changes nothing. float64 widens floating variables. fraction
-also evaluates common decimal expressions with integer numerators, then
-performs one division. No rounding of stored amounts or comparisons.
+The default fraction mode stores floating variables as float64 and evaluates
+supported monetary expressions with integer numerators before a final
+division. Set POLICYENGINE_EXPERIMENTAL_PRECISION before importing Core to
+select ordinary NumPy arithmetic with float32 or float64 storage.
 
 Monetary operands may include fractions of a cent so a cached monthly
 share can participate in the next operation. Every supported value must
@@ -20,7 +20,7 @@ from typing import TypeGuard, TypeVar, cast
 
 import numpy as np
 
-PRECISION = os.environ.get("POLICYENGINE_EXPERIMENTAL_PRECISION", "float32")
+PRECISION = os.environ.get("POLICYENGINE_EXPERIMENTAL_PRECISION", "fraction")
 if PRECISION not in {"float32", "float64", "fraction"}:
     message = f"Unknown POLICYENGINE_EXPERIMENTAL_PRECISION: {PRECISION!r}"
     raise ValueError(message)

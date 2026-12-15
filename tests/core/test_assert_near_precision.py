@@ -29,7 +29,7 @@ def test_assert_near_still_passes_within_margin():
 
 
 def test_assert_near_accepts_float32_storage_rounding():
-    # PolicyEngine stores float Variables as float32. Literals like 8.91
+    # In float32 mode, literals like 8.91
     # can't be represented exactly in float32 — they round to about
     # 8.90999985. If a simulation returns the float32-rounded value and the
     # YAML test expects the Python literal 8.91 with

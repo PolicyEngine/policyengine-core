@@ -586,8 +586,7 @@ def assert_near(
         #   Under float32, ``25_000_001`` and ``25_000_000`` round to the
         #   same number and a test expecting one would pass on the other
         #   (bug H6).
-        # - But if ``value`` is already float32 (because it came out of a
-        #   float-typed Variable, which PolicyEngine stores as float32),
+        # - If ``value`` already uses float32 (e.g. under float32 mode),
         #   promoting to float64 would surface the float32 rounding that's
         #   baked into storage — e.g. ``8.91`` stored as float32 compares
         #   unequal to the Python-literal ``8.91``. That rounding is not a

@@ -30,6 +30,7 @@ from policyengine_core.enums import EnumArray
 from policyengine_core.model_api import ADD, DIVIDE, MONTH
 from policyengine_core.periods import period as make_period
 from policyengine_core.simulations import Microsimulation, Simulation
+from policyengine_core.variables import VALUE_TYPES
 from tests.fixtures.microsimulation_internal_calls import (
     RECEIVED,
     NoChange,
@@ -501,8 +502,7 @@ def test_enum_read_with_an_option_matches_a_simulation(variable, period, option)
     [
         ("owner_by_add", DATASET_YEAR, [True, False, True]),
         ("owner_by_divide", DATASET_YEAR, [True, False, True]),
-        # Stored as the variable's float32.
-        ("owner_twelfth", "2022-06", [0.0, np.float32(1 / 12), 0.0]),
+        ("owner_twelfth", "2022-06", [0.0, VALUE_TYPES[float]["dtype"](1 / 12), 0.0]),
     ],
 )
 def test_formula_reading_an_enum_with_an_option_matches_a_simulation(

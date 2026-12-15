@@ -1,18 +1,23 @@
 # Experimental monetary precision
 
-Core selects the default storage type for floating variables when Python
-imports the package. To compare modes, set
-`POLICYENGINE_EXPERIMENTAL_PRECISION` before starting each process.
+Core now uses `fraction` mode by default. Floating variables use float64
+storage. Supported currency calculations also use integer numerators.
+Existing country formulas keep their ordinary arithmetic and comparisons.
+
+To restore the previous behavior, set
+`POLICYENGINE_EXPERIMENTAL_PRECISION=float32` before Python imports Core.
+Run each mode in a separate process.
 
 | Value | Storage for floating variables | Arithmetic |
 | --- | --- | --- |
-| `float32` (default) | 4 bytes per value | Ordinary NumPy operations |
+| `fraction` (default) | 8 bytes per value | Additional handling for eligible currency operations |
+| `float32` | 4 bytes per value | Ordinary NumPy operations |
 | `float64` | 8 bytes per value | Ordinary NumPy operations |
-| `fraction` | 8 bytes per value | Additional handling for eligible currency operations |
 
 All three modes leave integer and boolean storage unchanged. Wider arrays
-increase memory use. Use fresh simulations for comparisons. Loading values
-previously rounded to float32 cannot recover lost cents.
+increase memory use. Use fresh simulations and separate caches for
+comparisons. Loading values previously rounded to float32 cannot recover
+lost cents.
 
 ## What fraction mode does
 
@@ -52,7 +57,8 @@ original stored value exactly. It never widens the comparison by a tolerance.
 - Unsupported rows or groups retain NumPy arithmetic. Explicit casts,
   masked operations, array transformations and other reductions can
   bypass this handling. A sequence of arbitrary fractions can still
-  accumulate rounding error.
+  accumulate rounding error. For example, dividing 68,300 and 27,320 by
+  52 before multiplying the second amount by 2.5 can miss equality.
 
 ## Run the US boundary examples
 
@@ -60,7 +66,7 @@ With this checkout and `policyengine-us` 2.229.0 installed
 in the same environment, run the following from the repository root.
 
 ```bash
-POLICYENGINE_EXPERIMENTAL_PRECISION=fraction policyengine-core test \
+policyengine-core test \
   tests/fixtures/monetary_precision/policyengine_us -c policyengine_us
 ```
 

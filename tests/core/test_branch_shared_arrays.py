@@ -255,7 +255,8 @@ def test_reshaping_a_read_only_parent_array_does_not_reach_the_branch(
     would read them differently.
     """
     simulation = build_simulation(tax_benefit_system)
-    salary = np.array([1.0, 2.0, 3.0, 4.0], dtype=np.float32)
+    salary_dtype = tax_benefit_system.get_variable("salary").dtype
+    salary = np.array([1.0, 2.0, 3.0, 4.0], dtype=salary_dtype)
     salary.flags.writeable = False
     simulation.set_input("salary", "2017-03", salary)
     assert simulation.get_array("salary", "2017-03") is salary
@@ -263,13 +264,11 @@ def test_reshaping_a_read_only_parent_array_does_not_reach_the_branch(
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        if attribute == "shape":
-            salary.shape = (2, 2)
-        else:
-            salary.dtype = np.int32
+        integer_dtype = np.int32 if salary_dtype == np.float32 else np.int64
+        setattr(salary, attribute, (2, 2) if attribute == "shape" else integer_dtype)
 
     value = branch.calculate("salary", "2017-03")
-    assert value.dtype == np.float32
+    assert value.dtype == salary_dtype
     assert value.shape == (4,)
     assert value.tolist() == [1.0, 2.0, 3.0, 4.0]
 

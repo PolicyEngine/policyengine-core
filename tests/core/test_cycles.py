@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import h5py
 import numpy as np
@@ -412,11 +412,12 @@ def test_macro_cache_without_invalidations(
 @pytest.mark.parametrize(
     "key", ["2015", "2015-01", "year:2015", "month:2015-01", "2015-1"]
 )
-def test_macro_cache_respects_pending_string_period(tmp_path: Path, key: str) -> None:
+def test_macro_cache_respects_pending_string_period(tmp_path: Path, key: Any) -> None:
     simulation = _macro_simulation(tmp_path, 1_000)
     period = periods.period(key)
     assert period is not None
-    # invalidate_cache_entry keeps the caller's raw string in the set.
+    # The set holds periods, but callers that aren't type-checked can add text,
+    # which is why ``key`` is ``Any``.
     simulation.invalidated_caches.add(("Deposit", key))
     path = tmp_path / "savings_variable_cache" / f"Deposit_{period}_default.h5"
     tools.assert_near(simulation.calculate("Deposit", period), [1_001])
@@ -436,7 +437,7 @@ def _macro_fixed_point(folder: Path) -> tuple[Simulation, list[str]]:
 
 
 @pytest.mark.parametrize("key", ["2020", "year:2020"])
-def test_macro_cache_respects_pending_fixed_point(tmp_path: Path, key: str) -> None:
+def test_macro_cache_respects_pending_fixed_point(tmp_path: Path, key: Any) -> None:
     simulation, calls = _macro_fixed_point(tmp_path)
     year = periods.period("2020")
     assert year is not None

@@ -1,1 +1,1 @@
-When a calculation reaches the spiral limit and returns a default, Core stops macro-cache writes for the entire process. Loading a simulation pickled after the cutoff also stops writes. A pending invalidation blocks writes for all periods of that variable until the invalidation is cleared.
+When a calculation reaches the spiral limit and returns a default, Core stops writing to the macro cache for the rest of the process. While a variable has a pending invalidation, Core doesn't write that variable to the macro cache for any period.

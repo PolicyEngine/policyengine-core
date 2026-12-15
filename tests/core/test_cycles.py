@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import copy
 import pickle
-import subprocess
-import sys
 from typing import TYPE_CHECKING, Any
 
 import h5py
@@ -788,15 +785,13 @@ def test_macro_cache_assigned_current_law(tmp_path: Path) -> None:
     _assert_fresh_matches_cold(tmp_path, build, "Later", year, 1_012)
 
 
-def test_macro_cache_branch_in_legacy_pickle(tmp_path: Path) -> None:
+def test_macro_cache_cutoff_after_loading_a_pickle(tmp_path: Path) -> None:
     system = CountryTaxBenefitSystem()
     system.add_variable(January)
     system.add_variable(cotisation).exhaustive_parameter_dependencies = []
     root = SimulationBuilder().build_default_simulation(system)
-    branch = root.get_branch("aux")
-    # Master had no per-tree write flag. Attach the local dataset after loading.
-    for simulation in (root, branch):
-        simulation.__dict__.pop("_macro_writes", None)
+    root.get_branch("aux")
+    # A pickle can't hold the local dataset class, so attach it after loading.
     restored = load_pickle(pickle.dumps(root))
     restored.dataset = _savings_dataset(tmp_path)(require=True)
     restored.is_over_dataset = restored.macro_cache_read = True
@@ -808,68 +803,6 @@ def test_macro_cache_branch_in_legacy_pickle(tmp_path: Path) -> None:
     tools.assert_near(aux.calculate("January", month), [3])
     tools.assert_near(restored.calculate("cotisation", month), [1])
     assert not list((tmp_path / "savings_variable_cache").glob("*.h5"))
-
-
-class MinimalSimulation(Simulation):
-    def __init__(self) -> None:
-        self.values = [42]
-
-
-def test_macro_cache_pickle_and_copy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    simulation = MinimalSimulation()
-    assert simulation.__getstate__() == {"values": [42]}
-    clean = pickle.dumps(simulation)
-    assert load_pickle(clean).__dict__ == simulation.__dict__
-    assert not Simulation._macro_writes_stopped
-
-    year = periods.period("2018")
-    assert year is not None
-    tools.assert_near(_macro_simulation(tmp_path).calculate("Deposit", year), [3])
-    stopped = pickle.dumps(simulation)
-    assert copy.copy(simulation).values is simulation.values
-    deep = copy.deepcopy(simulation)
-    assert deep.values == simulation.values
-    assert deep.values is not simulation.values
-    assert deep.__dict__ == simulation.__dict__ == {"values": [42]}
-    monkeypatch.setattr(Simulation, "_macro_writes_stopped", False)
-    assert load_pickle(stopped).__dict__ == simulation.__dict__
-    assert Simulation._macro_writes_stopped
-    load_pickle(clean)
-    assert Simulation._macro_writes_stopped
-
-
-class SlottedSimulation(MinimalSimulation):
-    __slots__ = ("values",)
-
-
-def test_macro_cache_pickle_stops_another_process(tmp_path: Path) -> None:
-    simulation = SlottedSimulation()
-    assert load_pickle(pickle.dumps(simulation)).values == [42]
-    year = periods.period("2018")
-    assert year is not None
-    tools.assert_near(_macro_simulation(tmp_path).calculate("Deposit", year), [3])
-    # Template variable modules have process-specific names. Send a minimal
-    # simulation so the new interpreter can import everything in the pickle.
-    subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import pickle
-import sys
-from policyengine_core.simulations import Simulation
-
-assert not Simulation._macro_writes_stopped
-simulation = pickle.load(sys.stdin.buffer)
-assert simulation.values == [42]
-assert Simulation._macro_writes_stopped
-""",
-        ],
-        input=pickle.dumps(simulation),
-        check=True,
-    )
 
 
 def test_macro_cache_cutoff_survives_drop(tmp_path: Path) -> None:

@@ -1002,7 +1002,7 @@ class Simulation:
     """Whether a calculation in this process has returned a spiral default.
 
     Results built on it can reach any simulation here, so none writes the
-    macro cache again.
+    macro cache again. Copies sent to another process don't carry this.
     """
 
     start_instant: str = None
@@ -4001,23 +4001,6 @@ class Simulation:
             population.entity.plural: population.ids
             for population in self.populations.values()
         }
-
-    def __getstate__(self) -> object:
-        """Carry the process stop with any potentially affected values."""
-        state = object.__getstate__(self)
-        if not Simulation._macro_writes_stopped:
-            return state
-        marked = {**self.__dict__, "_macro_writes_stopped": True}
-        return (marked, state[1]) if isinstance(state, tuple) else marked
-
-    def __setstate__(self, state: dict | tuple) -> None:
-        """Restore the process stop and any slots on a subclass."""
-        attrs, slots = state if isinstance(state, tuple) else (state, {})
-        self.__dict__.update(attrs or {})
-        if self.__dict__.pop("_macro_writes_stopped", False):
-            Simulation._macro_writes_stopped = True
-        for name, value in slots.items():
-            setattr(self, name, value)
 
     def clone(
         self,

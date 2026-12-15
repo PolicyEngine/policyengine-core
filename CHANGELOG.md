@@ -1,3 +1,10 @@
+## [3.49.10] - 2026-12-15
+
+### Fixed
+
+- Create the macro-cache folder again before writing to it, so the first calculation after a version upgrade no longer fails with `FileNotFoundError`.
+
+
 ## [3.49.9] - 2026-12-14
 
 ### Fixed

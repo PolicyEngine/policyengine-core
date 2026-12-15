@@ -25,6 +25,18 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+def _check_input_length(variable: "Variable", value: numpy.ndarray, count: int) -> None:
+    """Check the number of values before an input can invalidate results."""
+    length = len(value) if value.ndim else 1
+    if length != count:
+        message = (
+            f'Unable to set value "{value}" for variable "{variable.name}", '
+            f"as its length is {length} while there are {count} "
+            f"{variable.entity.plural} in the simulation."
+        )
+        raise ValueError(message)
+
+
 class Holder:
     """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
 
@@ -709,8 +721,9 @@ class Holder:
             array = tools.eval_expression(array)
         if self.variable.value_type is bool:
             array = self.variable.parse_boolean_input(array)
-        else:
-            self._raise_if_input_contains_nan(numpy.asarray(array))
+        values = numpy.asarray(array)
+        self._raise_if_input_contains_nan(values)
+        _check_input_length(self.variable, values, self.population.count)
         simulation = getattr(self, "simulation", None)
         if simulation is not None:
             # On a branch, drop what may have been calculated from the value
@@ -786,14 +799,12 @@ class Holder:
         # Period handlers may also be called directly, without set_input.
         if validate_nan and self.variable.value_type is bool:
             value = self.variable.parse_boolean_input(value)
-        value = numpy.asanyarray(value)
+        if not isinstance(value, numpy.ndarray):
+            value = numpy.asarray(value)
         if value.ndim == 0:
             # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
             value = value.reshape(1)
-        if len(value) != self.population.count:
-            raise ValueError(
-                f'Unable to set value "{value}" for variable "{self.variable.name}", as its length is {len(value)} while there are {self.population.count} {self.population.entity.plural} in the simulation.'
-            )
+        _check_input_length(self.variable, value, self.population.count)
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         if self.variable.value_type == Enum:

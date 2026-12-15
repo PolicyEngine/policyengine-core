@@ -755,18 +755,20 @@ class Variable:
         # Keep mixed lists from turning numbers and NaN into strings.
         dtype = object if isinstance(value, (list, tuple)) else None
         array = numpy.asarray(value, dtype=dtype)
-        if array.dtype.kind not in "biu" and numpy.any(pd.isna(array)):
-            message = (
-                f'Unable to set value for variable "{self.name}", '
-                "as the input contains NaN values."
-            )
-            raise ValueError(message)
+        missing = (
+            f'Unable to set value for variable "{self.name}", '
+            "as the input contains NaN values."
+        )
         if array.dtype.kind not in "OUST":
+            if array.dtype.kind not in "biuV" and numpy.any(pd.isna(array)):
+                raise ValueError(missing)
             return array.astype(bool, copy=False)
 
         result = numpy.empty(array.shape, dtype=bool)
         for index, raw in enumerate(array.flat):
-            item = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+            item = raw[()] if isinstance(raw, numpy.ndarray) and raw.ndim == 0 else raw
+            if isinstance(item, bytes):
+                item = item.decode(errors="replace")
             if isinstance(item, str):
                 text = item.strip().lower()
                 if text not in ("true", "false", "1", "0"):
@@ -776,6 +778,9 @@ class Variable:
                     )
                     raise ValueError(message)
                 item = text in ("true", "1")
+            # StringDType can yield None even when isna(array) is all false.
+            elif pd.isna(item):
+                raise ValueError(missing)
             result.flat[index] = item
         return result
 

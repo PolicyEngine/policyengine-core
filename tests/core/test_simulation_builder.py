@@ -14,7 +14,7 @@ from policyengine_core.country_template import (
     entities,
     situation_examples,
 )
-from policyengine_core.country_template.reforms.add_new_tax import has_car
+from policyengine_core.country_template.reforms.add_new_tax import has_car, new_tax
 from policyengine_core.country_template.variables import income
 from policyengine_core.data import Dataset
 from policyengine_core.enums import Enum
@@ -1173,6 +1173,61 @@ def test_simulation(tax_benefit_system):
     assert simulation.get_array("salary", "2016-10") == 12000
     simulation.calculate("income_tax", "2016-10")
     simulation.calculate("total_taxes", "2016-10")
+
+
+@pytest.mark.parametrize(
+    ("minimum", "maximum", "message"),
+    [
+        (0, np.nan, 'variable "has_car".*contains NaN values'),
+        (0, "no", """variable "has_car": 'no' is not true, false, 1 or 0"""),
+        (-np.inf, 1, 'variable "has_car".*contains NaN values'),
+    ],
+)
+def test_boolean_axis_rejects_invalid_values(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+    minimum: float,
+    maximum: float | str,
+    message: str,
+) -> None:
+    isolated_tax_benefit_system.add_variable(has_car)
+    axis = {
+        "name": "has_car",
+        "period": "2017-01",
+        "min": minimum,
+        "max": maximum,
+        "count": 2,
+    }
+    with np.errstate(invalid="ignore"), pytest.raises(ValueError, match=message):
+        SimulationBuilder().build_from_entities(
+            isolated_tax_benefit_system, {"persons": {"Alex": {}}, "axes": [[axis]]}
+        )
+
+
+@pytest.mark.parametrize("flag", ["False", "no"])
+def test_boolean_axis_on_grid(
+    isolated_tax_benefit_system: TaxBenefitSystem, flag: str
+) -> None:
+    isolated_tax_benefit_system.add_variables(has_car, new_tax)
+    month = periods.period("2017-01")
+    assert month is not None
+    axes = [
+        [{"name": "salary", "min": 1000, "max": 2000, "count": 2}],
+        [{"name": "has_car", "min": flag, "max": flag, "count": 1}],
+    ]
+    situation = {"persons": {"Alex": {}}, "axes": axes}
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    if flag == "no":
+        with pytest.raises(
+            ValueError, match="""variable "has_car": 'no' is not true, false, 1 or 0"""
+        ):
+            builder.build_from_entities(isolated_tax_benefit_system, situation)
+        return
+    simulation = builder.build_from_entities(isolated_tax_benefit_system, situation)
+    np.testing.assert_array_equal(
+        simulation.get_array("has_car", month), [False, False]
+    )
+    np.testing.assert_array_equal(simulation.calculate("new_tax", month), [0, 0])
 
 
 def test_boolean_inputs_from_variables(isolated_tax_benefit_system):

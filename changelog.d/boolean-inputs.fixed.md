@@ -1,1 +1,1 @@
-Boolean inputs no longer turn a missing value or the text `"False"` into true. Core refuses missing values (`NaN`, `None`, pandas `NA` and `NaT`), reads the text `true`, `false`, `1` and `0`, and refuses any other text. In a household file, `None` still means not given.
+Core now parses `true`, `false`, `1` and `0` in boolean inputs and rejects missing or unreadable flags before they can change a simulation.

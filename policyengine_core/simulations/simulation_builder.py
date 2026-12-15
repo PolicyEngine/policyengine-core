@@ -25,7 +25,7 @@ from policyengine_core.simulations.helpers import (
     check_type,
     transform_to_strict_syntax,
 )
-from policyengine_core.simulations.simulation import Simulation
+from policyengine_core.simulations.simulation import Simulation, _prepare_inputs
 
 if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
@@ -142,6 +142,30 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     raise ValueError(
         f"{count} person(s) belong to {entity_key} IDs that were not "
         f"declared: {undeclared[:5]}."
+    )
+
+
+def _axis_values(
+    variable: Variable, axis: dict, count: int, mesh: np.ndarray | None = None
+) -> np.ndarray:
+    """Validate flags before the axis buffer can cast them to bool."""
+    start = axis["min"]
+    stop = axis.get("max", start) if count == 1 else axis["max"]
+    if variable.value_type is bool:
+        # Preserve numeric endpoints: an axis from -1 to 1 crosses zero.
+        flags = variable.parse_boolean_input([start, stop])
+        if isinstance(start, (str, bytes, np.bool_)):
+            start = int(flags[0])
+        if isinstance(stop, (str, bytes, np.bool_)):
+            stop = int(flags[1])
+    if mesh is None:
+        values = np.linspace(start, stop, num=count)
+    elif count == 1:
+        values = np.asarray(start)
+    else:
+        values = start + mesh.ravel() * (stop - start) / (count - 1)
+    return (
+        variable.parse_boolean_input(values) if variable.value_type is bool else values
     )
 
 
@@ -436,9 +460,7 @@ class SimulationBuilder:
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_variables")
         count = _get_person_count(input_dict)
-        simulation = self.build_default_simulation(
-            tax_benefit_system, count, simulation
-        )
+        inputs = []
         for variable, values in input_dict.items():
             if isinstance(values, dict):
                 dated_values = values.items()
@@ -452,7 +474,13 @@ class SimulationBuilder:
             for period, value in dated_values:
                 # A later parse can write into an array returned by get_input.
                 data = value.copy() if isinstance(value, np.ndarray) else value
-                simulation.set_input(variable, period, data)
+                inputs.append((variable, period, data))
+        prepared = _prepare_inputs(tax_benefit_system, inputs, count)
+        simulation = self.build_default_simulation(
+            tax_benefit_system, count, simulation
+        )
+        for variable, when, data in prepared:
+            simulation.set_input(variable, when, data)
         return simulation
 
     def build_default_simulation(
@@ -982,10 +1010,8 @@ class SimulationBuilder:
                     array = variable.default_array(axis_count * axis_entity_step_size)
                 elif array.size == axis_entity_step_size:
                     array = np.tile(array, axis_count)
-                array[axis_index::axis_entity_step_size] = np.linspace(
-                    axis["min"],
-                    axis["max"],
-                    num=axis_count,
+                array[axis_index::axis_entity_step_size] = _axis_values(
+                    variable, axis, axis_count
                 )
                 # Set input
                 self.input_buffer[axis_name][axis_period] = array
@@ -1014,17 +1040,9 @@ class SimulationBuilder:
                         )
                     elif array.size == axis_entity_step_size:
                         array = np.tile(array, cell_count)
-                    if axis_count == 1:
-                        # Single-point axes: just return the min value for
-                        # that axis (previously this divided by zero and
-                        # crashed on single-point axes — bug M8).
-                        array[axis_index::axis_entity_step_size] = axis["min"]
-                    else:
-                        array[axis_index::axis_entity_step_size] = axis[
-                            "min"
-                        ] + mesh.reshape(cell_count) * (axis["max"] - axis["min"]) / (
-                            axis_count - 1
-                        )
+                    array[axis_index::axis_entity_step_size] = _axis_values(
+                        variable, axis, axis_count, mesh
+                    )
                     self.input_buffer[axis_name][axis_period] = array
 
         self.has_axes = True

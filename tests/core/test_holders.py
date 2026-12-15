@@ -290,6 +290,10 @@ def car_simulation(isolated_tax_benefit_system) -> Simulation:
     return SimulationBuilder().build_default_simulation(isolated_tax_benefit_system, 2)
 
 
+MISSING_CAR = 'variable "has_car", as the input contains NaN values'
+BAD_CAR = """variable "has_car": 'no' is not true, false, 1 or 0"""
+
+
 @pytest.mark.parametrize(
     "values",
     [
@@ -305,6 +309,11 @@ def car_simulation(isolated_tax_benefit_system) -> Simulation:
         pd.Series(["True", pd.NA], dtype="string"),
         pd.Series([True, None], dtype="category"),
         pd.Series(["True", None], dtype="category"),
+        numpy.array(["True", None], dtype=numpy.dtypes.StringDType(na_object=None)),
+        numpy.array([None, "False"], dtype=object).astype(
+            numpy.dtypes.StringDType(na_object=None)
+        ),
+        [numpy.array(numpy.nan), False],
         *(
             numpy.array([True, x], dtype=object)
             for x in (None, numpy.nan, pd.NA, pd.NaT)
@@ -313,8 +322,53 @@ def car_simulation(isolated_tax_benefit_system) -> Simulation:
 )
 def test_boolean_input_rejects_missing(car_simulation: Simulation, values):
     assert period is not None
-    with pytest.raises(ValueError, match=r'variable "has_car".*contains NaN values'):
+    with pytest.raises(ValueError, match=MISSING_CAR):
         car_simulation.set_input("has_car", period, values)
+    assert car_simulation.get_array("has_car", period) is None
+    assert not car_simulation._user_input_keys
+    assert car_simulation._inputs_set == 0
+
+
+def test_assigned_string_na_keeps_previous_flags(car_simulation: Simulation) -> None:
+    assert period is not None
+    values = numpy.array(["1", "0"], dtype=numpy.dtypes.StringDType(na_object=None))
+    car_simulation.set_input("has_car", period, values)
+    values[0] = None
+    with pytest.raises(ValueError, match=MISSING_CAR):
+        car_simulation.set_input("has_car", period, values)
+    numpy.testing.assert_array_equal(
+        car_simulation.get_array("has_car", period), [True, False]
+    )
+    assert car_simulation._inputs_set == 1
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        [numpy.array("False"), numpy.array(2)],
+        numpy.array([b"\x00", b"1"], dtype="V1"),
+    ],
+)
+def test_boolean_input_array_cells(
+    car_simulation: Simulation, values: list | numpy.ndarray
+) -> None:
+    assert period is not None
+    car_simulation.set_input("has_car", period, values)
+    numpy.testing.assert_array_equal(
+        car_simulation.get_array("has_car", period), [False, True]
+    )
+
+
+def test_input_wrapper_stores_plain_array(car_simulation: Simulation) -> None:
+    class Column:
+        def __array__(self, dtype=None, copy=None) -> numpy.ndarray:
+            return numpy.ma.array([1, 2], mask=[True, False], dtype=numpy.float32)
+
+    assert period is not None
+    car_simulation.set_input("salary", period, Column())
+    stored = car_simulation.get_array("salary", period)
+    assert not numpy.ma.isMaskedArray(stored)
+    numpy.testing.assert_array_equal(stored, [1, 2])
 
 
 @pytest.mark.parametrize(
@@ -350,30 +404,47 @@ def test_boolean_input_reads_table_columns(
 def test_boolean_input_reports_first_bad_text(car_simulation: Simulation, invalid: str):
     assert period is not None
     holder = car_simulation.get_holder("has_car")
-    with pytest.raises(ValueError, match="has_car") as error:
+    message = f'variable "has_car": {invalid!r} is not true, false, 1 or 0'
+    with pytest.raises(ValueError, match=message):
         holder.set_input(period, numpy.array([invalid, "later"]))
-    assert f": {invalid!r} is not true, false, 1 or 0." in str(error.value)
 
 
-@pytest.mark.parametrize("invalid", [numpy.nan, "no"])
-def test_refused_boolean_input_preserves_branch(car_simulation: Simulation, invalid):
+@pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
+@pytest.mark.parametrize(
+    ("values", "message"),
+    [
+        ([False, numpy.nan], MISSING_CAR),
+        ([False, "no"], BAD_CAR),
+        ([False, numpy.array("no")], BAD_CAR),
+        ([False], 'variable "has_car", as its length is 1 while there are 2 persons'),
+    ],
+)
+def test_refused_boolean_input_preserves_state(
+    car_simulation: Simulation, values: list, message: str, *, on_branch: bool
+) -> None:
     assert period is not None
-    branch = car_simulation.get_branch("cars")
-    branch.set_input("has_car", period, [True, False])
-    tax = branch.calculate("new_tax", period)
-    keys = branch._user_input_keys.copy()
-    writes = branch._inputs_set
+    simulation = car_simulation.get_branch("cars") if on_branch else car_simulation
+    simulation.set_input("has_car", period, [True, False])
+    tax = simulation.calculate("new_tax", period)
+    cache = simulation._fast_cache.copy()
+    assert cache["new_tax", period] is tax
+    keys = simulation._user_input_keys.copy()
+    counters = simulation._inputs_set, simulation._input_epoch
     year = periods.period(2017)
     assert year is not None
 
     for when in (period, year):
-        with pytest.raises(ValueError, match="has_car"):
-            branch.set_input("has_car", when, [False, invalid])
-
-    numpy.testing.assert_array_equal(branch.get_array("has_car", period), [True, False])
-    assert branch.get_array("new_tax", period) is tax
-    assert branch._user_input_keys == keys
-    assert branch._inputs_set == writes
+        with pytest.raises(ValueError, match=message):
+            simulation.set_input("has_car", when, values)
+        numpy.testing.assert_array_equal(
+            simulation.get_array("has_car", period), [True, False]
+        )
+        assert simulation.get_array("new_tax", period) is tax
+        assert simulation._fast_cache.keys() == cache.keys()
+        assert all(simulation._fast_cache[k] is v for k, v in cache.items())
+        assert simulation._user_input_keys == keys
+        assert (simulation._inputs_set, simulation._input_epoch) == counters
+        assert simulation.start_instant == period.start
 
 
 def test_boolean_input_dispatch(car_simulation: Simulation):
@@ -381,13 +452,24 @@ def test_boolean_input_dispatch(car_simulation: Simulation):
     assert year is not None
     assert period is not None
     holder = car_simulation.get_holder("has_car")
-    with pytest.raises(ValueError, match="NaN"):
+    with pytest.raises(ValueError, match=MISSING_CAR):
         holders.set_input_dispatch_by_period(holder, year, numpy.array([True, None]))
-    with pytest.raises(ValueError, match="'no'"):
+    with pytest.raises(ValueError, match=BAD_CAR):
         car_simulation.set_input("has_car", year, ["1", "no"])
-    with pytest.raises(ValueError, match="NaN"):
+    with pytest.raises(ValueError, match=MISSING_CAR):
         car_simulation.set_input("has_car", year, numpy.array([0.0, numpy.nan]))
     holders.set_input_dispatch_by_period(holder, year, numpy.array([b" FaLse ", b"1"]))
+    numpy.testing.assert_array_equal(holder.get_array(period), [False, True])
+
+
+def test_boolean_divide_helper_keeps_mixed_inputs(car_simulation: Simulation) -> None:
+    year = periods.period(2017)
+    assert year is not None
+    assert period is not None
+    holder = car_simulation.get_holder("has_car")
+    with pytest.raises(ValueError, match=MISSING_CAR):
+        holders.set_input_divide_by_period(holder, year, ["False", numpy.nan])
+    holders.set_input_divide_by_period(holder, year, ["False", 2])
     numpy.testing.assert_array_equal(holder.get_array(period), [False, True])
 
 
@@ -408,5 +490,5 @@ def test_boolean_input_parsing_excludes_internal_writes(car_simulation: Simulati
     holder = car_simulation.get_holder("has_car")
     holder.put_in_cache(numpy.array([numpy.nan, 0.0]), period)
     numpy.testing.assert_array_equal(holder.get_array(period), [True, False])
-    with pytest.raises(ValueError, match="NaN"):
+    with pytest.raises(ValueError, match=MISSING_CAR):
         holder.set_input(period, numpy.array([numpy.nan, 0.0]))

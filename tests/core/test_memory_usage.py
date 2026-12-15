@@ -19,10 +19,11 @@ from policyengine_core import periods
 from policyengine_core.country_template import Simulation, situation_examples
 from policyengine_core.data_storage import InMemoryStorage
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.variables import VALUE_TYPES
 
 MONTH = periods.period("2017-01")
-# Two persons' float32 salaries.
-SALARY_NB_BYTES = 2 * 4
+FLOAT_DTYPE = numpy.dtype(VALUE_TYPES[float]["dtype"])
+SALARY_NB_BYTES = 2 * FLOAT_DTYPE.itemsize
 
 
 def _figures(usage: dict, expected: dict) -> dict:
@@ -74,7 +75,7 @@ def test_a_holder_reports_memory_an_earlier_holder_counted_as_shared(
     tax_benefit_system,
 ):
     simulation = _couple(tax_benefit_system)
-    area = numpy.asarray([100.0], dtype=numpy.float32)
+    area = numpy.asarray([100.0], dtype=FLOAT_DTYPE)
     simulation.set_input("accommodation_size", MONTH, area)
     simulation.set_input("rent", MONTH, area)
 
@@ -85,11 +86,11 @@ def test_a_holder_reports_memory_an_earlier_holder_counted_as_shared(
         by_variable = usage["by_variable"]
         assert _figures(
             by_variable["accommodation_size"],
-            {"total_nb_bytes": 4, "shared_nb_bytes": 0},
-        ) == {"total_nb_bytes": 4, "shared_nb_bytes": 0}
+            {"total_nb_bytes": area.nbytes, "shared_nb_bytes": 0},
+        ) == {"total_nb_bytes": area.nbytes, "shared_nb_bytes": 0}
         assert _figures(
-            by_variable["rent"], {"total_nb_bytes": 0, "shared_nb_bytes": 4}
-        ) == {"total_nb_bytes": 0, "shared_nb_bytes": 4}
+            by_variable["rent"], {"total_nb_bytes": 0, "shared_nb_bytes": area.nbytes}
+        ) == {"total_nb_bytes": 0, "shared_nb_bytes": area.nbytes}
         assert usage["total_nb_bytes"] == _sum_of_holders(usage)
 
 
@@ -97,15 +98,16 @@ def test_the_variables_filter_leaves_each_holders_figures_unchanged(
     tax_benefit_system,
 ):
     simulation = _couple(tax_benefit_system)
-    area = numpy.asarray([100.0], dtype=numpy.float32)
+    area = numpy.asarray([100.0], dtype=FLOAT_DTYPE)
     simulation.set_input("accommodation_size", MONTH, area)
     simulation.set_input("rent", MONTH, area)
 
     usage = simulation.get_memory_usage(variables=["rent"])
 
     assert _figures(
-        usage["by_variable"]["rent"], {"total_nb_bytes": 0, "shared_nb_bytes": 4}
-    ) == {"total_nb_bytes": 0, "shared_nb_bytes": 4}
+        usage["by_variable"]["rent"],
+        {"total_nb_bytes": 0, "shared_nb_bytes": area.nbytes},
+    ) == {"total_nb_bytes": 0, "shared_nb_bytes": area.nbytes}
     assert usage["total_nb_bytes"] == 0
 
 
@@ -163,7 +165,7 @@ def test_an_array_only_the_fast_cache_holds_is_counted_for_its_variable(
     simulation.calculate("disposable_income", MONTH)
     # A spiral's default value is kept in the fast cache without being stored
     # (see ``Simulation._calculate``); this sets one up directly.
-    default = numpy.zeros(2, dtype=numpy.float32)
+    default = numpy.zeros(2, dtype=FLOAT_DTYPE)
     simulation._fast_cache[("income_tax", periods.period("2017-02"))] = default
 
     holder_usage = simulation.person.get_holder("income_tax").get_memory_usage()

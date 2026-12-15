@@ -35,6 +35,7 @@ from policyengine_core._calculation_counts import (
     STORED_VALUES,
     CalculationCounts,
 )
+from policyengine_core._fractional import PRECISION, FractionalArray
 from policyengine_core._step_timings import _call_step, _timed_step
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage._memory_usage import (
@@ -3529,6 +3530,9 @@ class Simulation:
             )
 
     def _cast_formula_result(self, value: Any, variable: str) -> ArrayLike:
+        if PRECISION == "fraction" and isinstance(value, FractionalArray):
+            # Arithmetic dispatch is for formula operands only, never the cache.
+            value = np.asarray(value)
         if variable.value_type == Enum and not isinstance(value, EnumArray):
             return variable.possible_values.encode(value)
 

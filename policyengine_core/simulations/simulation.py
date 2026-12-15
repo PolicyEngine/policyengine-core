@@ -46,6 +46,7 @@ from policyengine_core.data_storage.storage_directory import (
     TemporaryStorageDirectory,
     directory_containing,
 )
+from policyengine_core.data_storage.storage_keys import check_branch_name
 from policyengine_core.data_storage.store_history import (
     StoreHistory,
     next_sequence_number,
@@ -4231,6 +4232,9 @@ class Simulation:
         Returns:
             Simulation: The cloned simulation.
 
+        Raises:
+            ValueError: A new branch name contains ``:``.
+
         """
         if name == self.branch_name:
             return self
@@ -4254,6 +4258,7 @@ class Simulation:
                 # name, so retain the registration actually resolved.
                 frames[-1].registrations.add((self, name, branch))
             return branch
+        check_branch_name(name)
         request = _BranchClone(self)
         token = _branch_clone.set(request)
         try:
@@ -4539,9 +4544,9 @@ class Simulation:
         A name this simulation already holds in ``branches``, or its own
         ``branch_name``, raises ``ValueError`` before anything changes:
         :meth:`get_branch` would return that branch, or this simulation
-        itself, which the block would then change and remove. Other names
-        are accepted, as by :meth:`get_branch`, including the branch name of
-        a simulation this one was branched from.
+        itself, which the block would then change and remove. As with
+        :meth:`get_branch`, a new branch name cannot contain a colon (``:``).
+        You can use an ancestor's name if it meets these conditions.
 
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".
@@ -4553,8 +4558,8 @@ class Simulation:
             Simulation: The new branch.
 
         Raises:
-            ValueError: ``name`` is this simulation's branch name, or the
-                name of a branch this simulation holds.
+            ValueError: ``name`` contains a colon, matches this simulation's
+                branch name, or names a branch this simulation holds.
 
         """
         if name == self.branch_name:

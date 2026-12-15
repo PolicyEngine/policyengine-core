@@ -5,6 +5,7 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
+from policyengine_core._fractional import PRECISION, as_operand, as_plain
 from policyengine_core.data_storage.store_history import _period_from_storage_key
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder
@@ -333,19 +334,21 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     # Find the elementary periods to change, and the difference with the inputs already known.
     branch_name = get_input_branch(holder)
     remaining_array = array.copy()
+    if PRECISION == "fraction":
+        remaining_array = as_operand(remaining_array, holder.variable.unit)
     sub_period = period.start.period(cached_period_unit)
     sub_periods_to_set = []
     while sub_period.start < after_instant:
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is not None:
-            remaining_array -= existing_input
+            remaining_array = remaining_array - existing_input
         else:
             sub_periods_to_set.append(sub_period)
         sub_period = sub_period.offset(1)
 
     # Store the input data
     if sub_periods_to_set:
-        divided_array = remaining_array / len(sub_periods_to_set)
+        divided_array = as_plain(remaining_array / len(sub_periods_to_set))
         for sub_period in sub_periods_to_set:
             _store_input(holder, sub_period, divided_array, branch_name)
     elif not (remaining_array == 0).all():

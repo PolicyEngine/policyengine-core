@@ -5,6 +5,7 @@ import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import projectors
+from policyengine_core._fractional import FractionalArray, sum_by_group
 from policyengine_core.entities import Entity, Role
 from policyengine_core.enums import EnumArray
 from policyengine_core.periods.period_ import Period
@@ -142,20 +143,22 @@ class GroupPopulation(Population):
         """
         self.entity.check_role_validity(role)
         self.members.check_array_compatible_with_entity(array)
+        ids = self.members_entity_id
         if role is not None:
             role_filter = self.members.has_role(role)
-            return numpy.bincount(
-                self.members_entity_id[role_filter],
-                weights=array[role_filter],
-                minlength=self.count,
-            )
+            ids = ids[role_filter]
+            array = array[role_filter]
+        if (
+            isinstance(array, FractionalArray)
+            and array.dtype == numpy.float64
+            and array.size
+        ):
+            return sum_by_group(numpy.asarray(ids), array, self.count)
         # Pass ``minlength=self.count`` so the result has one cell per
         # entity even when the highest-indexed entity has zero members.
         # Without it, ``bincount`` returns a shorter array that
         # misaligns downstream broadcasting (bug H4).
-        return numpy.bincount(
-            self.members_entity_id, weights=array, minlength=self.count
-        )
+        return numpy.bincount(ids, weights=array, minlength=self.count)
 
     @projectors.projectable
     def any(self, array: ArrayLike, role: Role = None) -> ArrayLike:

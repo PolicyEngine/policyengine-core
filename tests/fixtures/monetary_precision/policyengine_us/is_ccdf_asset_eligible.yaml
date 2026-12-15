@@ -1,0 +1,6 @@
+- name: One cent above the asset limit is over the limit
+  period: 2026
+  input:
+    spm_unit_assets: [999_999.99, 1_000_000.00, 1_000_000.01]
+  output:
+    is_ccdf_asset_eligible: [true, true, false]

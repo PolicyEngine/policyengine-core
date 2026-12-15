@@ -15,6 +15,7 @@ parts:
     - file: usage/reforms
     - file: usage/compare_versions
     - file: usage/benchmark_country_packages
+    - file: usage/monetary_precision
     - file: usage/charts
   - caption: Python API
     chapters:

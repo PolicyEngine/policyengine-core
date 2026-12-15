@@ -34,7 +34,7 @@ from policyengine_core._calculation_counts import (
     STORED_VALUES,
     CalculationCounts,
 )
-from policyengine_core._fractional import PRECISION, FractionalArray
+from policyengine_core._fractional import PRECISION, as_operand, as_plain
 from policyengine_core._step_timings import _call_step, _timed_step
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage._memory_usage import (
@@ -3184,12 +3184,15 @@ class Simulation:
             result = 0
             uncached = False
             for sub_period in sub_periods:
-                result = result + self.calculate(variable_name, sub_period)
+                term = self.calculate(variable_name, sub_period)
+                if PRECISION == "fraction":
+                    term = as_operand(term, variable.unit)
+                result = result + term
                 # Preserve each returned term's status: a later term can
                 # recalculate an earlier period without changing this sum.
                 uncached |= self._fallback_is_uncached(variable_name, sub_period)
             self._set_fallback_cache_status(variable_name, period, uncached=uncached)
-            return result
+            return as_plain(result)
 
         # As in ``calculate``: only an outermost sum runs again, and while it
         # sums it is in flight, so its terms do not run again on their own
@@ -3252,7 +3255,10 @@ class Simulation:
             with frame if frame is not None else nullcontext():
                 input_state = self._calculation_start()
                 computation_period = period.this_year
-                result = self.calculate(variable_name, period=computation_period) / 12.0
+                annual = self.calculate(variable_name, period=computation_period)
+                if PRECISION == "fraction":
+                    annual = as_operand(annual, variable.unit)
+                result = as_plain(annual / 12.0)
                 self._set_fallback_cache_status(
                     variable_name,
                     period,
@@ -3511,9 +3517,9 @@ class Simulation:
             )
 
     def _cast_formula_result(self, value: Any, variable: str) -> ArrayLike:
-        if PRECISION == "fraction" and isinstance(value, FractionalArray):
+        if PRECISION == "fraction":
             # Arithmetic dispatch is for formula operands only, never the cache.
-            value = np.asarray(value)
+            value = as_plain(value)
         if variable.value_type == Enum and not isinstance(value, EnumArray):
             return variable.possible_values.encode(value)
 

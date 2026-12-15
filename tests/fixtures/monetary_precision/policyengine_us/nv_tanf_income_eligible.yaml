@@ -1,0 +1,10 @@
+- name: Gross earnings at the monthly limit pass the Nevada income test
+  period: 2026-01
+  input:
+    state_code: [NV, NV, NV]
+    spm_unit_size: [4, 4, 4]
+    tanf_gross_earned_income: [3_574.99, 3_575.00, 3_575.01]
+    tanf_gross_unearned_income: [0, 0, 0]
+    nv_tanf_countable_income: [0, 0, 0]
+  output:
+    nv_tanf_income_eligible: [true, true, false]

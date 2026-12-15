@@ -28,6 +28,7 @@ from policyengine_core.tools.simulation_dumper import (
     dump_simulation,
     restore_simulation,
 )
+from policyengine_core.variables import VALUE_TYPES
 from tests.fixtures.set_input_helper_order import (
     BRANCH_NAME,
     MONTHS,
@@ -38,6 +39,7 @@ from tests.fixtures.set_input_helper_order import (
     read,
 )
 
+FLOAT_DTYPE = VALUE_TYPES[float]["dtype"]
 MONTHS_2013 = MONTHS[:12]
 YEARLY_INPUT = np.array([1200.0, 2400.0], dtype=np.float32)
 MONTHLY_SHARE = np.array([100.0, 200.0], dtype=np.float32)
@@ -101,7 +103,7 @@ def test_divided_input_keeps_month_inputs():
 
     simulation.set_input("flow_m", "2013", YEARLY_INPUT)
 
-    rest = (np.array([900.0, 1800.0], dtype=np.float32) / 11).astype(np.float32)
+    rest = np.array([900.0, 1800.0], dtype=FLOAT_DTYPE) / 11
     assert_reads(
         simulation,
         "flow_m",
@@ -116,7 +118,7 @@ def test_divided_input_keeps_month_inputs_and_replaces_calculated_months():
 
     simulation.set_input("flow_m", "2013", YEARLY_INPUT)
 
-    rest = (np.array([900.0, 1800.0], dtype=np.float32) / 11).astype(np.float32)
+    rest = np.array([900.0, 1800.0], dtype=FLOAT_DTYPE) / 11
     assert_reads(
         simulation,
         "flow_m",
@@ -130,7 +132,7 @@ def test_divided_input_is_set_from_a_situation_with_a_month_and_its_year():
         {"persons": {"a": {"flow_m": {"2013": 1200, "2013-01": 300}}}},
     )
 
-    rest = (np.array([900.0], dtype=np.float32) / 11).astype(np.float32)
+    rest = np.array([900.0], dtype=FLOAT_DTYPE) / 11
     assert_reads(simulation, "flow_m", {"2013-01": [300], "2013-07": rest})
 
 
@@ -611,7 +613,7 @@ def test_every_stored_value_counts_as_an_input_without_a_record():
 
     set_input_divide_by_period(holder, periods.period("2013"), YEARLY_INPUT)
 
-    rest = (np.array([900.0, 1800.0], dtype=np.float32) / 11).astype(np.float32)
+    rest = np.array([900.0, 1800.0], dtype=FLOAT_DTYPE) / 11
     np.testing.assert_array_equal(holder.get_array("2013-01"), [300, 600])
     np.testing.assert_array_equal(holder.get_array("2013-02"), rest)
 
@@ -697,10 +699,10 @@ def test_a_restored_month_keeps_its_value_under_a_yearly_input(
     restored.set_input(name, "2013", np.array(year_value))
 
     if later_value is None:
-        rest = np.array(year_value, dtype=np.float32) - np.array(
-            month_value, dtype=np.float32
+        rest = np.array(year_value, dtype=FLOAT_DTYPE) - np.array(
+            month_value, dtype=FLOAT_DTYPE
         )
-        later_value = (rest / 11).astype(np.float32)
+        later_value = rest / 11
     assert_reads(restored, name, {month: month_value, later: later_value})
 
 

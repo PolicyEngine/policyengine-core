@@ -1,0 +1,8 @@
+- name: The discretionary Head Start test excludes exact equality
+  period: 2026
+  input:
+    spm_unit_size: [2, 2, 2]
+    head_start_uses_discretionary_income_limit: [true, true, true]
+    head_start_countable_income: [28_131.99, 28_132.00, 28_132.01]
+  output:
+    is_head_start_income_eligible: [true, false, false]

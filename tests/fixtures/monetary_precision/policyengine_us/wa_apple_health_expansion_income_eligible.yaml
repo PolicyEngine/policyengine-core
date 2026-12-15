@@ -1,0 +1,8 @@
+- name: The income ratio includes exactly 138 percent for two people
+  period: 2026
+  input:
+    state_code: [WA, WA, WA]
+    medicaid_household_size: [2, 2, 2]
+    medicaid_household_income: [29_863.19, 29_863.20, 29_863.21]
+  output:
+    wa_apple_health_expansion_income_eligible: [true, true, false]

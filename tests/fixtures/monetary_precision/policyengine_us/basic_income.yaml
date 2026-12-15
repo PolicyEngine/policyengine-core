@@ -1,0 +1,33 @@
+# One cent below, exactly at and one cent above a zero-width phase-out.
+# Supply the guideline and initial payment to isolate the comparison.
+- name: Joint filers keep the payment through 130 percent of the guideline
+  period: 2026
+  absolute_error_margin: 0
+  input:
+    gov.contrib.ubi_center.basic_income.phase_out.by_rate: false
+    gov.contrib.ubi_center.basic_income.phase_out.fpg_percent: 1.30
+    filing_status: [JOINT, JOINT, JOINT]
+    tax_unit_fpg: [21_640, 21_640, 21_640]
+    basic_income_eligible: [true, true, true]
+    basic_income_before_phase_out: [2_000, 2_000, 2_000]
+    adjusted_gross_income: [28_131.99, 28_132.00, 28_132.01]
+  output:
+    basic_income_phase_out: [0, 0, 2_000]
+    basic_income: [2_000, 2_000, 0]
+
+- name: Joint filers keep the payment through 50,000 plus 138 percent of the guideline
+  period: 2026
+  absolute_error_margin: 0
+  input:
+    gov.contrib.ubi_center.basic_income.phase_out.by_rate: false
+    gov.contrib.ubi_center.basic_income.phase_out.fpg_percent: 1.38
+    gov.contrib.ubi_center.basic_income.phase_out.threshold.JOINT: 50_000
+    gov.contrib.ubi_center.basic_income.phase_out.end.JOINT: 50_000
+    filing_status: [JOINT, JOINT, JOINT]
+    tax_unit_fpg: [21_640, 21_640, 21_640]
+    basic_income_eligible: [true, true, true]
+    basic_income_before_phase_out: [2_000, 2_000, 2_000]
+    adjusted_gross_income: [79_863.19, 79_863.20, 79_863.21]
+  output:
+    basic_income_phase_out: [0, 0, 2_000]
+    basic_income: [2_000, 2_000, 0]

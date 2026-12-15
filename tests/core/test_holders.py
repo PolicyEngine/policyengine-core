@@ -2,6 +2,7 @@ import numpy
 import pytest
 
 from policyengine_core import holders, periods, tools
+from policyengine_core._fractional import PRECISION
 from policyengine_core.country_template import situation_examples
 from policyengine_core.country_template.variables import housing
 from policyengine_core.experimental import MemoryConfig
@@ -108,12 +109,12 @@ def test_get_memory_usage(single):
     assert memory_usage["total_nb_bytes"] == 0
     salary_holder.set_input(periods.period(2017), numpy.asarray([30000]))
     memory_usage = salary_holder.get_memory_usage()
-    assert memory_usage["nb_cells_by_array"] == 1
-    assert memory_usage["cell_size"] == 4  # float 32
+    bytes_per_float = 4 if PRECISION == "float32" else 8
+    assert memory_usage["cell_size"] == bytes_per_float
     assert memory_usage["nb_cells_by_array"] == 1  # one person
     assert memory_usage["nb_arrays"] == 12  # 12 months
     # The year's input is divided into one array, stored for each month.
-    assert memory_usage["total_nb_bytes"] == 4 * 1
+    assert memory_usage["total_nb_bytes"] == bytes_per_float
 
 
 def test_get_memory_usage_with_trace(single):

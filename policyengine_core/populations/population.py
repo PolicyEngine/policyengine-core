@@ -7,6 +7,7 @@ import pandas as pd
 from numpy.typing import ArrayLike
 
 from policyengine_core import projectors
+from policyengine_core._fractional import PRECISION, as_operand
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
     _ByteCounter,
@@ -168,7 +169,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 variable_name, period, **calculate_kwargs
             )
         else:
-            return self.simulation.calculate(variable_name, period, **calculate_kwargs)
+            result = self.simulation.calculate(
+                variable_name, period, **calculate_kwargs
+            )
+            if PRECISION == "fraction":
+                return as_operand(result, self.entity.get_variable(variable_name).unit)
+            return result
         # In a Microsimulation these reads return a MicroSeries. pandas pairs
         # two Series' values by index label, and ``GroupPopulation.project``
         # labels each member's value with its group's position, so combining a
@@ -179,7 +185,9 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         # ``MicroSeries.to_numpy`` or ``MicroSeries.values``, and microdf warns
         # on each of those calls that the result carries no weights.
         if isinstance(result, pd.Series):
-            return numpy.array(result)
+            result = numpy.array(result)
+        if PRECISION == "fraction":
+            return as_operand(result, self.entity.get_variable(variable_name).unit)
         return result
 
     # Helpers

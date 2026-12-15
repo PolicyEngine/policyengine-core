@@ -3,6 +3,7 @@ import datetime
 import numpy
 
 from policyengine_core import enums
+from policyengine_core._fractional import PRECISION
 from policyengine_core.enums import Enum
 
 VALUE_TYPES = {
@@ -21,7 +22,7 @@ VALUE_TYPES = {
         "is_period_size_independent": False,
     },
     float: {
-        "dtype": numpy.float32,
+        "dtype": numpy.float32 if PRECISION == "float32" else numpy.float64,
         "default": 0,
         "json_type": "number",
         "formatted_value_type": "Float",

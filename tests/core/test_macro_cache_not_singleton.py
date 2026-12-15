@@ -13,12 +13,15 @@ Previously it used a ``Singleton`` metaclass, which meant:
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import numpy as np
 
 from policyengine_core.simulations.simulation_macro_cache import SimulationMacroCache
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _make_tbs(version: str):

@@ -1,7 +1,8 @@
 import numpy
-from pytest import approx, fixture
+from pytest import approx, fixture, raises
 
 from policyengine_core import commons, periods
+from policyengine_core.commons.formulas import add, and_, for_each_variable
 from policyengine_core.country_template import entities
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
@@ -100,6 +101,14 @@ def test_compare_multiplication_and_switch(simulation, month):
     uses_multiplication = simulation.calculate("uses_multiplication", period=month)
     uses_switch = simulation.calculate("uses_switch", period=month)
     assert numpy.all(uses_switch == uses_multiplication)
+
+
+def test_for_each_variable_with_no_variables(simulation, month):
+    person = simulation.populations["person"]
+    assert numpy.array_equal(add(person, month, []), numpy.zeros(person.count))
+    assert numpy.array_equal(and_(person, month, []), numpy.ones(person.count))
+    with raises(ValueError, match="empty list"):
+        for_each_variable(person, month, [], agg_func="max")
 
 
 def test_group_encapsulation():

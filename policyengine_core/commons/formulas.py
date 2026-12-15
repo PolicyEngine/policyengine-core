@@ -165,9 +165,18 @@ def for_each_variable(
         ValueError: If any target variable is not at or below the target entity level.
 
     Returns:
-        ArrayLike: The result of the operation.
+        ArrayLike: The result of the operation.  With an empty list of variables,
+        this is zeros for ``add`` and ones for ``multiply``.
 
     """
+    if not variables:
+        if agg_func == "add":
+            return entity.empty_array()
+        if agg_func == "multiply":
+            return numpy.ones(entity.count)
+        raise ValueError(
+            f"Cannot aggregate an empty list of variables with {agg_func!r}."
+        )
     result = None
     agg_func = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_

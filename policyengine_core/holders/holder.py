@@ -81,6 +81,8 @@ class Holder:
             variable.definition_period == periods.ETERNITY
         ) != self._memory_storage.is_eternal:
             return
+        if inputs := getattr(self.simulation, "_current_law_inputs", None):
+            inputs.seed(self, variable)
         self.variable = variable
 
     def clone(self, population: "Population", share_arrays: bool = False) -> "Holder":
@@ -165,6 +167,10 @@ class Holder:
         """
         refuse_on_read_only(getattr(self, "simulation", None), "delete_arrays")
         self._delete_arrays(period, branch_name)
+        inputs = getattr(self.simulation, "_current_law_inputs", None)
+        name = self.variable.name
+        if inputs and branch_name == "default" and name in inputs.holders:
+            inputs.delete(name, period)
 
     def _delete_arrays(
         self, period: Period = None, branch_name: str = "default"
@@ -613,7 +619,7 @@ class Holder:
         usage.update(self._memory_storage._memory_usage(counter))
         usage["fast_cache_nb_bytes"] = 0
 
-        if self.simulation.trace:
+        if self.simulation is not None and self.simulation.trace:
             nb_requests = self.simulation.tracer.get_nb_requests(self.variable.name)
             usage.update(
                 dict(
@@ -702,6 +708,11 @@ class Holder:
                 self.variable.definition_period,
                 error_message,
             )
+        inputs = getattr(self.simulation, "_current_law_inputs", None)
+        contexts = getattr(self.simulation, "_user_input_contexts", None)
+        if inputs and inputs.raw is not None and not contexts:
+            # Flat inputs arrive intact here, before encoding or neutralization.
+            inputs.store(self, period, array, Holder.set_input)
         if self.variable.is_neutralized:
             warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
             return warnings.warn(warning_message, Warning)
@@ -739,8 +750,13 @@ class Holder:
                 and period.unit != self.variable.definition_period
             ):
                 started = getattr(simulation, "_calculations_started", 0)
+                before = getattr(inputs, "changes", 0)
                 try:
                     return self.variable.set_input(self, period, array)
+                except Exception:
+                    if inputs and inputs.changes != before:
+                        inputs.error = f"Handler failed after changing {inputs.last}"
+                    raise
                 finally:
                     if (
                         simulation is not None
@@ -828,6 +844,7 @@ class Holder:
             is_input = bool(user_input_contexts)
         if is_input and user_input_contexts and branch_name == "default":
             branch_name = user_input_contexts[-1]
+        supplied = value
         value = self._to_array(value, validate_nan=validate_nan)
         if self.variable.definition_period != periods.ETERNITY:
             if period is None:
@@ -909,6 +926,9 @@ class Holder:
             simulation._user_input_keys.add(
                 (self.variable.name, branch_name, stored_period)
             )
+            inputs = getattr(simulation, "_current_law_inputs", None)
+            if inputs and branch_name == "default" and stored_period is not None:
+                inputs.store(self, stored_period, supplied, Holder._set)
         if recorder is not None:
             recorder._note_value_stored(
                 self, period, branch_name, value, previous, is_input

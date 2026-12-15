@@ -18,6 +18,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import Holder
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -28,6 +29,7 @@ from policyengine_core.simulations.helpers import (
 from policyengine_core.simulations.simulation import Simulation
 
 if TYPE_CHECKING:
+    from policyengine_core.simulations.simulation import _HouseholdInputs
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
@@ -238,6 +240,8 @@ def _rollback_on_failure(
 
 
 class SimulationBuilder:
+    law_inputs: "_HouseholdInputs | None" = None
+
     def __init__(self):
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
@@ -809,6 +813,8 @@ class SimulationBuilder:
             array_size = self.get_count(entity.plural)
             array = variable.default_array(array_size)
 
+        if law := self.law_inputs:
+            law.capture(variable, period_str, len(array), instance_index, value)
         try:
             value = variable.check_set_value(value)
         except ValueError as error:
@@ -856,6 +862,8 @@ class SimulationBuilder:
                 # fixing that requires improving Simulation's handling of entities
                 if (variable.end is None) or (period_value.start.date <= variable.end):
                     holder.set_input(period_value, array)
+                elif self.law_inputs and period_value is not None:
+                    self.law_inputs.store(holder, period_value, array, Holder.set_input)
 
     def raise_period_mismatch(self, entity, json, e):
         # This error happens when we try to set a variable value for a period that doesn't match its definition period
@@ -982,11 +990,15 @@ class SimulationBuilder:
                     array = variable.default_array(axis_count * axis_entity_step_size)
                 elif array.size == axis_entity_step_size:
                     array = np.tile(array, axis_count)
-                array[axis_index::axis_entity_step_size] = np.linspace(
+                points = np.linspace(
                     axis["min"],
                     axis["max"],
                     num=axis_count,
                 )
+                slot = slice(axis_index, None, axis_entity_step_size)
+                if law := self.law_inputs:
+                    law.capture(variable, axis_period, len(array), slot, points)
+                array[slot] = points
                 # Set input
                 self.input_buffer[axis_name][axis_period] = array
         else:
@@ -1018,13 +1030,15 @@ class SimulationBuilder:
                         # Single-point axes: just return the min value for
                         # that axis (previously this divided by zero and
                         # crashed on single-point axes — bug M8).
-                        array[axis_index::axis_entity_step_size] = axis["min"]
+                        points = axis["min"]
                     else:
-                        array[axis_index::axis_entity_step_size] = axis[
-                            "min"
-                        ] + mesh.reshape(cell_count) * (axis["max"] - axis["min"]) / (
-                            axis_count - 1
-                        )
+                        points = axis["min"] + mesh.reshape(cell_count) * (
+                            axis["max"] - axis["min"]
+                        ) / (axis_count - 1)
+                    slot = slice(axis_index, None, axis_entity_step_size)
+                    if law := self.law_inputs:
+                        law.capture(variable, axis_period, len(array), slot, points)
+                    array[slot] = points
                     self.input_buffer[axis_name][axis_period] = array
 
         self.has_axes = True

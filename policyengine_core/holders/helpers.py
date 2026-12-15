@@ -85,7 +85,13 @@ def _store_input(
     # Let the holder normalize and record the supplied-input tier, including
     # direct helper calls. Keep a legacy holder without an input record in
     # that mode for the whole call, rather than creating a partial record.
-    holder._set(period, array, branch_name, is_input=input_keys is not None)
+    if inputs := getattr(simulation, "_current_law_inputs", None):
+        inputs.generated = holder, period
+    try:
+        holder._set(period, array, branch_name, is_input=input_keys is not None)
+    finally:
+        if inputs:
+            inputs.generated = None
 
 
 def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None:
@@ -266,6 +272,7 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
+    original = array
     array = holder._to_array(array, validate_nan=True)
 
     period_size = period.size
@@ -295,6 +302,9 @@ def set_input_dispatch_by_period(holder: Holder, period: Period, array: ArrayLik
             array = existing_input
         sub_period = sub_period.offset(1)
     _drop_calculated_overlapping(holder, period, branch_name)
+    inputs = getattr(holder.simulation, "_current_law_inputs", None)
+    if inputs and branch_name == "default":
+        inputs.store(holder, period, original, set_input_dispatch_by_period)
 
 
 def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike):
@@ -315,6 +325,7 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     if not isinstance(array, numpy.ndarray):
         array = numpy.array(array)
+    original = array
     array = holder._to_array(array, validate_nan=True)
     period_size = period.size
     period_unit = period.unit
@@ -353,3 +364,9 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
             f"Inconsistent input: variable {holder.variable.name} has already been set for all months contained in period {period}, and value {array} provided for {period} doesn't match the total ({array - remaining_array}). This error may also be thrown if you try to call set_input twice for the same variable and period."
         )
     _drop_calculated_overlapping(holder, period, branch_name)
+    inputs = getattr(holder.simulation, "_current_law_inputs", None)
+    if inputs and branch_name == "default":
+        inputs.store(holder, period, original, set_input_divide_by_period)
+
+
+PERIOD_HANDLERS = (set_input_dispatch_by_period, set_input_divide_by_period)

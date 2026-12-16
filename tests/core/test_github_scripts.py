@@ -44,6 +44,13 @@ def skip_on_windows():
         pytest.skip("the Bash release script is not exercised by Windows jobs")
 
 
+def environment_without_git_variables() -> dict[str, str]:
+    """Return this process's environment without the GIT_ variables a git hook sets."""
+    return {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+
+
 def real_git() -> str:
     """Return the path of the git that the git stand-in hands calls to."""
     git = shutil.which("git")
@@ -98,11 +105,7 @@ class Workspace:
         self, script: str, cwd: Path, **variables: str
     ) -> subprocess.CompletedProcess[str]:
         """Run .github/<script> with bash from cwd, as its step does."""
-        environment = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith("GIT_")
-        }
+        environment = environment_without_git_variables()
         environment.update(
             PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             STAND_IN_CALLS=str(self.calls_file),
@@ -568,7 +571,7 @@ def git(repository: Path, *arguments: str) -> None:
         ],
         cwd=repository,
         env={
-            **os.environ,
+            **environment_without_git_variables(),
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_CONFIG_NOSYSTEM": "1",
         },

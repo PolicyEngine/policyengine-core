@@ -51,7 +51,7 @@ def test_bump_version_resets_the_lower_numbers(bump, expected_version):
     assert version_script.bump_version("3.49.12", bump) == expected_version
 
 
-def test_update_file_changes_only_the_version_assignment(tmp_path):
+def test_update_file_replaces_the_old_version_and_keeps_other_values(tmp_path):
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text(
         "[project]\n"

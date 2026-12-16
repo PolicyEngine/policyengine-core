@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from scripts.rules.workflows import parse_jobs
+from scripts.rules.workflows import chains_commands, code_lines, parse_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"
@@ -58,12 +58,28 @@ def steps_as_workflow(action_text: str) -> str:
     return "\n".join(["jobs:", "  action:", *(f"  {line}" for line in steps)])
 
 
+def is_one_command(script: str) -> bool:
+    """Return whether a run: script, as YAML gives it, is one command.
+
+    It is when it holds at most one text line of code, comment text lines
+    aside, and chains no commands with &&, || or ;, as the ci-scripts check
+    counts them.
+    """
+    code = "\n".join(
+        line for line in script.splitlines() if not line.lstrip().startswith("#")
+    )
+    return code_lines(code) <= 1 and not chains_commands(code)
+
+
 def longer_run_steps(action_text: str) -> list[str]:
     """Return the name of each run: step of a composite action that isn't one command.
 
     The ci-scripts check's workflow reader reads each step as it reads a
-    workflow's, and a step fails when its script has more than one line of
-    code or chains commands with &&, || or ;.
+    workflow's, counting each text line of a folded (>) script. A YAML parser
+    reads the script as the runner gets it, joining a plain or quoted value
+    continued on another text line, which the reader doesn't follow. A step
+    fails when either finds more than one line of code or a command chained
+    with &&, || or ;.
     """
     jobs, problems = parse_jobs(steps_as_workflow(action_text))
     assert problems == []
@@ -74,7 +90,11 @@ def longer_run_steps(action_text: str) -> list[str]:
         step for step in yaml.safe_load(action_text)["runs"]["steps"] if "run" in step
     ]
     assert len(run_blocks) == len(run_steps)
-    return [block.step for block in run_blocks if not block.single_line]
+    return [
+        block.step
+        for block, step in zip(run_blocks, run_steps, strict=True)
+        if not block.single_line or not is_one_command(step["run"])
+    ]
 
 
 def test_composite_action_run_steps_are_one_command():

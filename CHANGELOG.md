@@ -1,3 +1,10 @@
+## [3.49.13] - 2026-12-16
+
+### Fixed
+
+- Situation errors keep years, numeric IDs and names with slashes as dictionary keys, where 2025 used to print 2,025 empty list entries. A value given for a period its variable doesn't use is now looked for in the right group's input.
+
+
 ## [3.49.12] - 2026-12-15
 
 ### Fixed

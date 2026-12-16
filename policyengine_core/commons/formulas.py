@@ -16,6 +16,7 @@ from numpy import select, where
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
 from policyengine_core.populations.population import Population
+from policyengine_core.projectors.projector import Projector
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
 
@@ -171,12 +172,17 @@ def for_each_variable(
     """
     if not variables:
         if agg_func == "add":
-            return entity.empty_array()
-        if agg_func == "multiply":
-            return numpy.ones(entity.count)
-        raise ValueError(
-            f"Cannot aggregate an empty list of variables with {agg_func!r}."
-        )
+            identity = entity.empty_array()
+        elif agg_func == "multiply":
+            identity = numpy.ones(entity.count)
+        else:
+            raise ValueError(
+                f"Cannot aggregate an empty list of variables with {agg_func!r}."
+            )
+        if isinstance(entity, Projector):
+            # One value per person for ``person.household``, as for its variables.
+            return entity.transform_and_bubble_up(identity)
+        return identity
     result = None
     agg_func = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_

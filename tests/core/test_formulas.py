@@ -111,6 +111,23 @@ def test_for_each_variable_with_no_variables(simulation, month):
         for_each_variable(person, month, [], agg_func="max")
 
 
+def test_no_variables_through_a_projector(tax_benefit_system, month):
+    """A formula for people can add up a list of their household's variables."""
+    simulation = SimulationBuilder().build_from_entities(
+        tax_benefit_system,
+        {
+            "persons": {"Ana": {}, "Ben": {}, "Cai": {}},
+            "households": {
+                "first": {"parents": ["Ana", "Ben"]},
+                "second": {"parents": ["Cai"]},
+            },
+        },
+    )
+    household = simulation.populations["person"].household
+    assert add(household, month, []).tolist() == [0, 0, 0]
+    assert and_(household, month, []).tolist() == [1, 1, 1]
+
+
 def test_group_encapsulation():
     """Projects a calculation to all members of an entity.
 

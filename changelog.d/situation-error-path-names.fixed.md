@@ -1,0 +1,1 @@
+Situation errors keep years, numeric IDs and names with slashes as dictionary keys, where 2025 used to print 2,025 empty list entries. A value given for a period its variable doesn't use is now looked for in the right group's input.

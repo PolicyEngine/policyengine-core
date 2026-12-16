@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 dependencies = [
-    "dpath<3",
+    "dpath<3", # policyengine-api and policyengine-household-api import it through Core
     "h5py>=3,<4",
     "huggingface_hub>=0.25.1",
     "ipython>=8,<9",

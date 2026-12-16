@@ -125,16 +125,30 @@ credential variable. The autouse fixture `no_network_or_credentials` in
 - removes `HUGGING_FACE_TOKEN`, `HF_TOKEN`, `GOOGLE_APPLICATION_CREDENTIALS`,
   `POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN`, `GITHUB_TOKEN` and `GH_TOKEN`
   from the environment for the test's duration;
-- replaces `socket.getaddrinfo`, `socket.socket.connect` and
+- enters `network_guard()` (`tests/fixtures/network_guard.py`), which
+  replaces `socket.getaddrinfo`, `socket.socket.connect` and
   `socket.socket.connect_ex` with functions that fail the test, naming the
   host, unless the host is this machine: no host (`None` or `""`),
   `localhost`, an address in 127.0.0.0/8 or `::1`. A Unix socket may connect
   anywhere;
 - holds these changes apart from the test's own `monkeypatch`, so a test that
   calls `monkeypatch.undo()` keeps them, and puts the original functions back
-  after the test's `monkeypatch` has undone its own changes;
-- records the host when a thread the test started is refused, and fails the
-  test when it ends, since the refusal raises only in that thread.
+  after the test's `monkeypatch` has undone its own changes. If a monkeypatch
+  or fixture ever put one of the replacements back after that, the next test
+  without the smoke mark fails at setup, naming the function.
+
+A refusal raises pytest's `Failed` in the thread that made the call. In a
+thread other than the test's own, code may swallow it, or pass it to the test
+only through a future (asyncio's host lookups and `concurrent.futures` do), so
+`network_guard()` also records the host and the thread's name and fails the
+test when it ends, even if the test caught the exception from the future. The
+message says whether the thread started while the test ran or was already
+running when it began: one left running by an earlier test, or started by a
+fixture with a wider scope or by a library, fails whichever test is running
+when it makes the call. `make test` reruns a failed test up to twice, so such
+a refusal may show only as a rerun. A test that checks a refusal in another
+thread enters `network_guard()` itself, inside the fixture's, as
+`tests/core/test_no_network.py` does.
 
 `requests`, `urllib`, `httpx`, `huggingface_hub` and the Google Cloud
 Storage client all look hosts up and connect through these functions, so a
@@ -159,15 +173,15 @@ What the fixture doesn't reach:
   on Windows (`ProactorEventLoop`), which connects without calling
   `socket.socket.connect`; a host name still goes through
   `socket.getaddrinfo`;
-- a thread still running when the test ends: the fixture has put the
-  original functions back by the time it calls them;
+- a thread's calls between tests, or during a smoke test, when the original
+  functions are in place;
 - fixtures with module, class, package or session scope, which run before the
   function-scope fixture does;
 - credential files, such as the token `hf auth login` writes under the
   Hugging Face home folder. A test can't send one anywhere once connections
   to other hosts fail.
 
-`tests/core/test_no_network.py` tests the fixture.
+`tests/core/test_no_network.py` tests the fixture and `network_guard()`.
 
 ## Comparing calculated values with a base version
 

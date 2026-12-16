@@ -12,6 +12,7 @@ import contextlib
 import ipaddress
 import socket
 import threading
+import weakref
 from typing import TYPE_CHECKING, Any, NoReturn
 
 import pytest
@@ -29,6 +30,10 @@ CREDENTIAL_VARIABLES = (
     "GH_TOKEN",
 )
 NETWORK_RULE = "docs/engineering/skills/testing.md#tests-stay-off-the-network"
+
+# The replacement functions network_guard() has installed, so that one left in
+# place after its block ended can be found.
+_REPLACEMENTS: weakref.WeakSet[Callable[..., Any]] = weakref.WeakSet()
 
 
 def _is_this_machine(host: object) -> bool:
@@ -87,25 +92,52 @@ def _replace_socket_functions(
             refuse("look up", host)
         return getaddrinfo(host, *args, **kwargs)
 
+    _REPLACEMENTS.update((guarded_connect, guarded_connect_ex, guarded_getaddrinfo))
     guard.setattr(socket.socket, "connect", guarded_connect)
     guard.setattr(socket.socket, "connect_ex", guarded_connect_ex)
     guard.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
+
+
+def replacements_left() -> list[str]:
+    """Name each socket function that holds a replacement from ``network_guard()``."""
+    current_functions = {
+        "socket.getaddrinfo": socket.getaddrinfo,
+        "socket.socket.connect": socket.socket.connect,
+        "socket.socket.connect_ex": socket.socket.connect_ex,
+    }
+    return [
+        name
+        for name, function in current_functions.items()
+        if function in _REPLACEMENTS
+    ]
 
 
 @contextlib.contextmanager
 def network_guard() -> Iterator[None]:
     """Refuse host lookups and connections to hosts other than this machine.
 
-    A refusal raises pytest's ``Failed`` in the calling thread. A refusal in a
-    thread other than the one that entered the block raises only there, so the
-    block also records its host and fails when it ends.
+    A refusal raises pytest's ``Failed`` in the calling thread. In a thread
+    other than the one that entered the block, code may swallow that exception
+    or pass it to the test only through a future, so the block also records
+    the host and the thread, and fails when it ends. A thread that was already
+    running when the block began is named as such: it may be left from an
+    earlier test, or belong to a fixture with a wider scope or to a library.
     """
     guard_thread = threading.current_thread()
-    refused_in_other_threads: list[object] = []
+    threads_before = set(threading.enumerate())
+    refused_in_other_threads: list[str] = []
 
     def refuse(action: str, host: object) -> NoReturn:
-        if threading.current_thread() is not guard_thread:
-            refused_in_other_threads.append(host)
+        thread = threading.current_thread()
+        if thread is not guard_thread:
+            started = (
+                "already running when the test began"
+                if thread in threads_before
+                else "started while the test ran"
+            )
+            refused_in_other_threads.append(
+                f"{host!r} from thread {thread.name!r}, {started}"
+            )
         _refuse(action, host)
 
     with pytest.MonkeyPatch.context() as guard:
@@ -114,7 +146,7 @@ def network_guard() -> Iterator[None]:
 
     if refused_in_other_threads:
         pytest.fail(
-            "a thread started by a test without the smoke mark tried to reach "
-            f"{refused_in_other_threads!r}, hosts other than this machine; mock "
-            f"the call, or mark the test smoke ({NETWORK_RULE})"
+            "threads other than the test's own tried to reach hosts other than "
+            f"this machine: {'; '.join(refused_in_other_threads)}. Mock the call, "
+            f"or mark the test smoke ({NETWORK_RULE})"
         )

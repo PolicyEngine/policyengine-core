@@ -7,7 +7,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from policyengine_core.simulations import Simulation
-from tests.fixtures.network_guard import CREDENTIAL_VARIABLES, network_guard
+from tests.fixtures.network_guard import (
+    CREDENTIAL_VARIABLES,
+    NETWORK_RULE,
+    network_guard,
+    replacements_left,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -35,12 +40,23 @@ def no_network_or_credentials(request: pytest.FixtureRequest) -> Iterator[None]:
     changes are held apart from the test's own ``monkeypatch``, so
     ``monkeypatch.undo()`` keeps them.
     """
-    # This fixture asks for no monkeypatch and sorts before reset_macro_writes,
-    # so pytest sets it up before the test's monkeypatch and tears it down
-    # after it (test_the_fixture_is_set_up_before_the_tests_monkeypatch).
+    # pytest sets this fixture up before the test's monkeypatch: autouse
+    # fixtures come first, this one asks for no monkeypatch, and it sorts
+    # before reset_macro_writes, which does. Teardown runs in reverse, so the
+    # test's monkeypatch puts back what it replaced before this fixture puts
+    # back the original socket functions. Had a monkeypatch or fixture put a
+    # replacement back after that, the next test fails here.
     if request.node.get_closest_marker("smoke") is not None:
         yield
         return
+    replacements = replacements_left()
+    if replacements:
+        pytest.fail(
+            "network_guard()'s replacement is still installed in "
+            f"{', '.join(replacements)} after an earlier test ended: a monkeypatch "
+            "or fixture torn down after no_network_or_credentials put it back "
+            f"({NETWORK_RULE})"
+        )
     with pytest.MonkeyPatch.context() as environment:
         for name in CREDENTIAL_VARIABLES:
             environment.delenv(name, raising=False)

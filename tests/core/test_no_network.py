@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.fixtures.network_guard import network_guard
+from tests.fixtures.network_guard import network_guard, replacements_left
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -136,8 +136,6 @@ def test_a_test_that_undoes_its_monkeypatch_stays_guarded(monkeypatch):
 
 
 def test_the_guards_replacements_are_found_while_installed():
-    from tests.fixtures.network_guard import replacements_left
-
     assert replacements_left() == [
         "socket.getaddrinfo",
         "socket.socket.connect",

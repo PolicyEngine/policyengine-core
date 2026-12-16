@@ -144,6 +144,22 @@ def switch(
     return numpy.select(condlist, value_by_condition.values())
 
 
+def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
+    """Aggregate an empty list of variables: zeros to add, ones to multiply."""
+    if agg_func == "add":
+        identity = entity.empty_array()
+    elif agg_func == "multiply":
+        identity = numpy.ones(entity.count)
+    else:
+        message = f"Cannot aggregate an empty list of variables with {agg_func!r}."
+        raise ValueError(message)
+    if isinstance(entity, Projector):
+        # One value per person for ``person.household``, as for its variables.
+        return entity.transform_and_bubble_up(identity)
+    # ArrayLike is Sequence[T], which NumPy arrays do not satisfy.
+    return cast("ArrayLike", identity)
+
+
 def for_each_variable(
     entity: Population,
     period: Period,
@@ -171,19 +187,7 @@ def for_each_variable(
 
     """
     if not variables:
-        if agg_func == "add":
-            identity = entity.empty_array()
-        elif agg_func == "multiply":
-            identity = numpy.ones(entity.count)
-        else:
-            raise ValueError(
-                f"Cannot aggregate an empty list of variables with {agg_func!r}."
-            )
-        if isinstance(entity, Projector):
-            # One value per person for ``person.household``, as for its variables.
-            return entity.transform_and_bubble_up(identity)
-        # ArrayLike is Sequence[T], which NumPy arrays do not satisfy.
-        return cast(ArrayLike, identity)
+        return _no_variables(entity, agg_func)
     result = None
     agg_func = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_

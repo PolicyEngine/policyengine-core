@@ -9,9 +9,11 @@ and removes the credential variables for the test's duration
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import socket
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
@@ -69,13 +71,45 @@ def test_a_test_can_connect_to_this_machine():
     assert peer_address[0] == "127.0.0.1"
 
 
+def test_a_test_can_look_up_this_machine():
+    assert socket.getaddrinfo("localhost", 80, type=socket.SOCK_STREAM) != []
+    assert socket.getaddrinfo(None, 80, type=socket.SOCK_STREAM) != []
+
+
+def test_a_refusal_in_another_thread_fails_the_test(no_network_or_credentials):
+    def look_up_another_host():
+        with contextlib.suppress(pytest.fail.Exception):
+            socket.getaddrinfo("example.com", 80)
+
+    thread = threading.Thread(target=look_up_another_host)
+    thread.start()
+    thread.join()
+
+    # The fixture fails the test when it ends; this test empties the record
+    # it checks, so that it passes.
+    refused_hosts = list(no_network_or_credentials)
+    no_network_or_credentials.clear()
+    assert refused_hosts == ["example.com"]
+
+
+@pytest.mark.usefixtures("credential_variables_set_for_the_module")
+def test_a_test_that_undoes_its_monkeypatch_stays_guarded(monkeypatch):
+    monkeypatch.undo()
+
+    assert [name for name in CREDENTIAL_VARIABLES if name in os.environ] == []
+    with pytest.raises(pytest.fail.Exception, match=re.escape("example.com")):
+        socket.getaddrinfo("example.com", 80)
+
+
 @pytest.mark.usefixtures("credential_variables_set_for_the_module")
 def test_credential_variables_are_removed():
     assert [name for name in CREDENTIAL_VARIABLES if name in os.environ] == []
 
 
 @pytest.mark.smoke
+@pytest.mark.usefixtures("credential_variables_set_for_the_module")
 def test_smoke_tests_keep_network_access():
     assert socket.socket.connect is CONNECT_WHEN_IMPORTED
     assert socket.socket.connect_ex is CONNECT_EX_WHEN_IMPORTED
     assert socket.getaddrinfo is GETADDRINFO_WHEN_IMPORTED
+    assert [name for name in CREDENTIAL_VARIABLES if name not in os.environ] == []

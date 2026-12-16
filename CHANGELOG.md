@@ -1,3 +1,18 @@
+## [3.49.14] - 2026-12-16
+
+### Fixed
+
+- Fixed the changelog check to count only fragments directly in changelog.d/, reject fragments in subdirectories, and suggest a slug without a slash.
+- `make install` now installs into the active virtual environment instead of passing `--system` when one is activated.
+
+
+## [3.49.13] - 2026-12-16
+
+### Fixed
+
+- Situation errors keep years, numeric IDs and names with slashes as dictionary keys, where 2025 used to print 2,025 empty list entries. A value given for a period its variable doesn't use is now looked for in the right group's input.
+
+
 ## [3.49.12] - 2026-12-15
 
 ### Fixed

@@ -624,6 +624,14 @@ def test_changelog_diff_prints_the_changelog_since_the_last_tag(tmp_path):
     ]
 
 
+def test_changelog_repositories_ignore_the_callers_git_variables(tmp_path, monkeypatch):
+    # A git hook that runs the tests sets GIT_INDEX_FILE to its own index.
+    callers_index = tmp_path / "callers-index"
+    monkeypatch.setenv("GIT_INDEX_FILE", str(callers_index))
+    core_repository(Workspace(tmp_path))
+    assert not callers_index.exists()
+
+
 def test_changelog_diff_fails_without_a_tag(tmp_path):
     workspace = Workspace(tmp_path)
     repository = core_repository(workspace)

@@ -58,30 +58,63 @@ def steps_as_workflow(action_text: str) -> str:
     return "\n".join(["jobs:", "  action:", *(f"  {line}" for line in steps)])
 
 
+def longer_run_steps(action_text: str) -> list[str]:
+    """Return the name of each run: step of a composite action that isn't one command.
+
+    The ci-scripts check's workflow reader reads each step as it reads a
+    workflow's, and a step fails when its script has more than one line of
+    code or chains commands with &&, || or ;.
+    """
+    jobs, problems = parse_jobs(steps_as_workflow(action_text))
+    assert problems == []
+    run_blocks = jobs["action"].run_blocks
+    # The reader found every run step that a YAML parser finds, so no step
+    # goes unchecked.
+    run_steps = [
+        step for step in yaml.safe_load(action_text)["runs"]["steps"] if "run" in step
+    ]
+    assert len(run_blocks) == len(run_steps)
+    return [block.step for block in run_blocks if not block.single_line]
+
+
 def test_composite_action_run_steps_are_one_command():
     actions = composite_actions()
     assert actions, "no composite action under .github/actions"
-    longer_steps = []
-    for action in actions:
-        text = action.read_text(encoding="utf-8")
-        jobs, problems = parse_jobs(steps_as_workflow(text))
-        assert problems == [], action
-        run_blocks = jobs["action"].run_blocks
-        # The reader found every run step that a YAML parser finds, so no
-        # step goes unchecked.
-        run_steps = [
-            step for step in yaml.safe_load(text)["runs"]["steps"] if "run" in step
-        ]
-        assert len(run_blocks) == len(run_steps), action
-        relative = action.relative_to(ROOT).as_posix()
-        longer_steps += [
-            f"{relative} :: {block.step}"
-            for block in run_blocks
-            if not block.single_line
-        ]
+    longer_steps = [
+        f"{action.relative_to(ROOT).as_posix()} :: {step}"
+        for action in actions
+        for step in longer_run_steps(action.read_text(encoding="utf-8"))
+    ]
     # Move each step's commands into a tested script directly under .github,
     # and call it with one command.
     assert longer_steps == []
+
+
+def test_a_command_continued_on_another_text_line_is_not_one_command():
+    action = (
+        "runs:\n"
+        "  using: composite\n"
+        "  steps:\n"
+        "    - name: Continued\n"
+        "      shell: bash\n"
+        "      run: echo one\n"
+        "        && echo two\n"
+        "    - name: Quoted\n"
+        "      shell: bash\n"
+        '      run: "echo one;\n'
+        '        echo two"\n'
+        "    - name: Folded\n"
+        "      shell: bash\n"
+        "      run: >\n"
+        "        echo one\n"
+        "        echo two\n"
+        "    - name: One command\n"
+        "      shell: bash\n"
+        "      run: |\n"
+        "        # A comment text line runs nothing.\n"
+        "        bash core/.github/example.sh\n"
+    )
+    assert longer_run_steps(action) == ["Continued", "Quoted", "Folded"]
 
 
 def test_every_python_script_under_github_is_named_by_a_test():

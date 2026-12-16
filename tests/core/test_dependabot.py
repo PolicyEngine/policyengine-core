@@ -25,16 +25,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB_DIRECTORY = ROOT / ".github"
 PR_WORKFLOW = GITHUB_DIRECTORY / "workflows" / "pr.yaml"
+PUSH_WORKFLOW = GITHUB_DIRECTORY / "workflows" / "push.yaml"
 DEPENDABOT = "dependabot[bot]"
 BASE_BRANCH = "master"
 VERSION = "1.2.3"
 # The three lines the changelog job prints when a fragment is missing.
 MISSING_FRAGMENT = [
     "::error::No changelog fragment found in changelog.d/",
-    (
-        "Add one with: echo 'Description.' > "
-        "changelog.d/$(git branch --show-current).<type>.md"
-    ),
+    "Add one with: echo 'Description.' > changelog.d/<short-slug>.<type>.md",
     "Types: added, changed, fixed, removed, breaking",
 ]
 # Records each call, one per text line, and runs `uv run <options> python ...`
@@ -131,6 +129,9 @@ def test_dependabot_proposes_uv_lock_updates_weekly():
     # One pull request that changes only uv.lock, never pyproject.toml's ranges.
     assert update["versioning-strategy"] == "lockfile-only"
     assert update["groups"] == {"locked-dependencies": {"patterns": ["*"]}}
+    # No private registry, so Dependabot needs no secret to resolve.
+    assert "registries" not in config
+    assert "registries" not in update
 
 
 # --- .github/check_changelog.py ----------------------------------------------
@@ -147,6 +148,58 @@ def test_a_dependabot_lock_update_needs_no_fragment(repository):
             "Dependabot's pull request changes only uv.lock, which releases "
             "nothing; it needs no fragment."
         )
+    ]
+
+
+def test_the_check_finds_dependabots_changes_after_master_moves(repository):
+    """Compare from where the pull request left master, not from master's tip.
+
+    GitHub checks out a merge of the pull request into master; master can move
+    again before the job fetches it.
+    """
+    open_pull_request(repository, ["uv.lock"])
+    run_git(repository, "checkout", "--quiet", BASE_BRANCH)
+    (repository / "README.md").write_text("Merged before the run.\n")
+    commit_all(repository, "A change merged before the run")
+    run_git(repository, "checkout", "--quiet", "--detach", "update")
+    run_git(repository, "merge", "--quiet", "--no-edit", BASE_BRANCH)
+    merge_commit = run_git(repository, "rev-parse", "HEAD").strip()
+    run_git(repository, "checkout", "--quiet", BASE_BRANCH)
+    (repository / "CHANGELOG.md").write_text("Merged during the run.\n")
+    commit_all(repository, "A change merged during the run")
+    run_git(repository, "update-ref", f"refs/remotes/origin/{BASE_BRANCH}", "HEAD")
+    run_git(repository, "checkout", "--quiet", merge_commit)
+
+    result = check_changelog(repository, DEPENDABOT)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "fragments",
+    [
+        ["update.fixed.md", "claude/update.fixed.md"],
+        ["claude/update.fixed.md"],
+    ],
+    ids=["beside-a-fragment", "alone"],
+)
+def test_a_fragment_in_a_subdirectory_fails_the_check(repository, fragments):
+    """The release reads only files directly in changelog.d, so refuse others."""
+    open_pull_request(repository, ["pyproject.toml"])
+    for name in fragments:
+        fragment = repository / "changelog.d" / name
+        fragment.parent.mkdir(exist_ok=True)
+        fragment.write_text("A fix.\n")
+
+    result = check_changelog(repository, "someone")
+
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [
+        (
+            "::error::Changelog fragments must be files directly in "
+            "changelog.d/, not in subdirectories"
+        ),
+        "changelog.d/claude",
     ]
 
 
@@ -223,6 +276,28 @@ def test_a_merge_without_a_fragment_releases_nothing(repository):
     # No file changed, so push.yaml's versioning job makes no version commit.
     assert run_git(repository, "status", "--porcelain") == ""
     assert uv_calls == [BUMP]
+
+
+def test_the_release_job_runs_the_release_script():
+    """push.yaml's versioning job commits what update-version.sh changed.
+
+    add-and-commit commits nothing when no file changed. It adds every file
+    git doesn't ignore, so the .venv that uv run creates must be ignored.
+    """
+    steps = yaml.safe_load(PUSH_WORKFLOW.read_text())["jobs"]["versioning"]["steps"]
+    names = [step.get("name") for step in steps]
+    build = steps[names.index("Build changelog")]
+    commit = steps[names.index("Update changelog")]
+
+    assert build["run"].strip() == "bash .github/update-version.sh"
+    assert names.index("Build changelog") < names.index("Update changelog")
+    assert commit["uses"].startswith("EndBug/add-and-commit@")
+    ignored = subprocess.run(
+        ["git", "check-ignore", "--quiet", "--no-index", ".venv/"],
+        cwd=ROOT,
+        check=False,
+    )
+    assert ignored.returncode == 0, ".venv is not ignored"
 
 
 def test_a_merge_with_a_fragment_is_released(repository):

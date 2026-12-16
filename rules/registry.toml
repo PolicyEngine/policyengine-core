@@ -1620,8 +1620,11 @@ autofix = false
 kind = "pytest"
 nodes = [
   "tests/core/test_dependabot.py::test_a_dependabot_lock_update_needs_no_fragment",
+  "tests/core/test_dependabot.py::test_the_check_finds_dependabots_changes_after_master_moves",
+  "tests/core/test_dependabot.py::test_a_fragment_in_a_subdirectory_fails_the_check",
   "tests/core/test_dependabot.py::test_other_pull_requests_need_a_fragment",
   "tests/core/test_dependabot.py::test_the_changelog_job_tells_the_script_who_opened_the_pull_request",
+  "tests/core/test_dependabot.py::test_the_release_job_runs_the_release_script",
   "tests/core/test_dependabot.py::test_a_merge_without_a_fragment_releases_nothing",
   "tests/core/test_dependabot.py::test_a_merge_with_a_fragment_is_released",
 ]

@@ -426,8 +426,11 @@ def test_the_policyengine_us_jobs_run_on_prs_marked_ready():
     assert "ready_for_review" in triggers["types"]
     assert {"opened", "synchronize", "reopened"} <= set(triggers["types"])
     jobs = workflow()["jobs"]
+    # Dependabot's pull requests change only uv.lock, which no policyengine-us
+    # job reads, so they skip the jobs too.
     assert jobs["PolicyEngineUSPlan"]["if"] == (
-        "${{ !github.event.pull_request.draft }}"
+        "${{ !github.event.pull_request.draft "
+        "&& github.event.pull_request.user.login != 'dependabot[bot]' }}"
     )
     # Every other job waits for the plan, so a draft skips them all.
     for name in POLICYENGINE_US_JOBS[1:]:
@@ -477,7 +480,8 @@ def test_the_plan_uses_the_release_runs_reports_and_policyengine_uss_planner():
         assert f"--pattern {pattern}" in release
     plan = steps["Plan the Rest Python shards"]["run"]
     assert plan.startswith(
-        "uv run --no-sync python policyengine_us/tests/rest_python_shards.py plan "
+        "uv run --frozen --no-sync python "
+        "policyengine_us/tests/rest_python_shards.py plan "
         "--timings ../released"
     )
     kept = steps["Keep the release run's reports for the comparison"]["with"]
@@ -503,11 +507,11 @@ def test_test_jobs_report_every_test_for_compare_to_judge():
         steps_of("PolicyEngineUSMicrosimulation")["Run the microsimulation tests"][
             "run"
         ]
-        == "uv run --no-sync make test-microsimulation"
+        == "uv run --frozen --no-sync make test-microsimulation"
     )
     assert (
         steps_of("PolicyEngineUSSPM")["Run the SPM tests"]["run"]
-        == "uv run --no-sync make test-other-python-spm"
+        == "uv run --frozen --no-sync make test-other-python-spm"
     )
     # No report lists the contrib tests that ran, so the script's run fails
     # the job if pytest stops early.

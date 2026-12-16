@@ -1,3 +1,17 @@
+## [3.49.18] - 2026-12-16
+
+### Fixed
+
+- Skip `__pycache__` and hidden subdirectories when loading a parameter directory, so the parameter tree no longer depends on whether Python has written bytecode caches.
+
+
+## [3.49.17] - 2026-12-16
+
+### Changed
+
+- Pull-request CI now fails on a tracked Python file over 800 lines, or a test file over 1,500, apart from the 9 files listed in `rules/baselines/long-files.txt`, a list that may only shrink.
+
+
 ## [3.49.16] - 2026-12-16
 
 ### Fixed

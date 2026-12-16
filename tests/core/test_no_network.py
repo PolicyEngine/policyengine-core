@@ -100,6 +100,16 @@ def test_a_test_that_undoes_its_monkeypatch_stays_guarded(monkeypatch):
         socket.getaddrinfo("example.com", 80)
 
 
+def test_the_fixture_is_set_up_before_the_tests_monkeypatch(request, monkeypatch):
+    # Teardown runs in reverse: the test's monkeypatch undoes its changes
+    # first, and the fixture then puts back the socket functions it replaced,
+    # so a test that patches them with monkeypatch leaves no guard behind.
+    setup_order = request.fixturenames
+    assert setup_order.index("no_network_or_credentials") < setup_order.index(
+        "monkeypatch"
+    )
+
+
 @pytest.mark.usefixtures("credential_variables_set_for_the_module")
 def test_credential_variables_are_removed():
     assert [name for name in CREDENTIAL_VARIABLES if name in os.environ] == []

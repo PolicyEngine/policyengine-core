@@ -104,8 +104,10 @@ in both branches of an `if` is read once, from the branch that comes last.
 
 A test that only shows that a call doesn't raise checks nothing: assert what
 the call returns or what it changes instead. A test that shows a call gives
-no warning records the warnings with `warnings.catch_warnings(record=True)`
-and asserts that the list is empty. A helper reached any other way
+no warning of a kind records the warnings with
+`warnings.catch_warnings(record=True)` and
+`warnings.simplefilter("always", <the warning class>)`, and asserts that none
+of the recorded warnings is of that class. A helper reached any other way
 (`support.check(...)` after `import tests.core.support as support`, or a
 method of another object) isn't followed, so name it `assert_...` or import
 it by name.
@@ -127,7 +129,12 @@ credential variable. The autouse fixture `no_network_or_credentials` in
   `socket.socket.connect_ex` with functions that fail the test, naming the
   host, unless the host is this machine: no host (`None` or `""`),
   `localhost`, an address in 127.0.0.0/8 or `::1`. A Unix socket may connect
-  anywhere.
+  anywhere;
+- holds these changes apart from the test's own `monkeypatch`, so a test that
+  calls `monkeypatch.undo()` keeps them, and puts the original functions back
+  after the test's `monkeypatch` has undone its own changes;
+- records the host when a thread the test started is refused, and fails the
+  test when it ends, since the refusal raises only in that thread.
 
 `requests`, `urllib`, `httpx`, `huggingface_hub` and the Google Cloud
 Storage client all look hosts up and connect through these functions, so a
@@ -148,6 +155,12 @@ What the fixture doesn't reach:
   credential variables, but not the replaced socket functions;
 - host lookups through `socket.gethostbyname`, which the fixture doesn't
   replace; a connection to the address it returns still fails;
+- a connection to a literal IP address through asyncio's default event loop
+  on Windows (`ProactorEventLoop`), which connects without calling
+  `socket.socket.connect`; a host name still goes through
+  `socket.getaddrinfo`;
+- a thread still running when the test ends: the fixture has put the
+  original functions back by the time it calls them;
 - fixtures with module, class, package or session scope, which run before the
   function-scope fixture does;
 - credential files, such as the token `hf auth login` writes under the

@@ -100,17 +100,19 @@ def test_wrong_period_for_a_person(person_id):
 
 
 def test_wrong_period_for_a_group_listed_before_another():
+    household_then_family = [
+        entities.Household,
+        build_entity(
+            key="family",
+            plural="families",
+            label="Family",
+            roles=[{"key": "member", "plural": "members", "label": "Member"}],
+        ),
+        entities.Person,
+    ]
+
     class HouseholdsAndFamilies(CountryTaxBenefitSystem):
-        entities = [
-            entities.Household,
-            build_entity(
-                key="family",
-                plural="families",
-                label="Family",
-                roles=[{"key": "member", "plural": "members", "label": "Member"}],
-            ),
-            entities.Person,
-        ]
+        entities = household_then_family
 
     with pytest.raises(SituationParsingError) as error:
         SimulationBuilder().build_from_dict(

@@ -8,7 +8,6 @@ directly under .github, whose file names a test file must contain, as the
 check requires of the shell scripts a workflow calls.
 """
 
-import re
 from pathlib import Path
 
 import pytest
@@ -19,10 +18,6 @@ from scripts.rules.workflows import parse_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"
-# A composite action's steps: key sits under runs:, two spaces in, and may
-# have a comment after it.
-STEPS_INDENT = 2
-STEPS_KEY = re.compile(rf"^ {{{STEPS_INDENT}}}steps:(\s+#.*)?\s*$")
 
 
 def composite_actions() -> list[Path]:
@@ -38,35 +33,49 @@ def composite_actions() -> list[Path]:
     ]
 
 
-def steps_as_workflow(action_text: str) -> str:
-    """Return a workflow whose one job, ``action``, has the action's steps.
-
-    The ``steps:`` block under ``runs:`` moves two spaces in, under ``jobs:``
-    and ``  action:``, so the workflow reader of the ci-scripts check reads
-    each step's ``run:`` as it reads a workflow's.
-    """
-    lines = action_text.splitlines()
-    start = next(
-        (index for index, line in enumerate(lines) if STEPS_KEY.match(line)), None
+def mapping_value(node: yaml.Node | None, key: str) -> yaml.Node | None:
+    """Return the node under ``key`` in a YAML mapping node, or None."""
+    assert isinstance(node, yaml.MappingNode), f"{key}: is not under a mapping"
+    return next(
+        (value for key_node, value in node.value if key_node.value == key), None
     )
-    assert start is not None, f"no steps: key {STEPS_INDENT} spaces in, under runs:"
-    steps = [lines[start]]
-    for line in lines[start + 1 :]:
-        # The block ends at the first line after it that isn't blank and isn't
-        # indented past the steps: key.
-        if line.strip() and len(line) - len(line.lstrip(" ")) <= STEPS_INDENT:
-            break
-        steps.append(line)
-    return "\n".join(["jobs:", "  action:", *(f"  {line}" for line in steps)])
+
+
+def run_scripts(action_text: str) -> list[tuple[str, str]]:
+    """Return the label and script of each run: step of a composite action.
+
+    A step's label is its name, or ``step <number>`` counting from 1. Its
+    script is the text YAML gives the runner, which joins a plain or quoted
+    value continued on another text line; a folded (>) script keeps each of
+    its text lines, because the ci-scripts check counts each line written in
+    a workflow.
+    """
+    steps = mapping_value(mapping_value(yaml.compose(action_text), "runs"), "steps")
+    assert isinstance(steps, yaml.SequenceNode), "runs: has no list of steps"
+    scripts = []
+    for number, step in enumerate(steps.value, 1):
+        run = mapping_value(step, "run")
+        if run is None:
+            continue
+        assert isinstance(run, yaml.ScalarNode), f"step {number}'s run: isn't text"
+        name = mapping_value(step, "name")
+        label = (isinstance(name, yaml.ScalarNode) and name.value) or f"step {number}"
+        script = run.value
+        if run.style == ">":
+            # The text lines after the > indicator, as written.
+            written = action_text[run.start_mark.index : run.end_mark.index]
+            script = "\n".join(written.splitlines()[1:])
+        scripts.append((label, script))
+    return scripts
 
 
 def is_one_command(script: str) -> bool:
-    """Return whether a run: script, as YAML gives it, is one command.
+    """Return whether a run: script is one command, as the ci-scripts check counts.
 
-    The ci-scripts check's workflow reader reads the script as a literal (|)
-    script. It is one command when it holds at most one text line of code,
-    comments aside, and chains no commands with &&, || or ; outside quotes
-    and ${{ }} expressions.
+    The check's workflow reader reads the script as a literal (|) script. It
+    is one command when it holds at most one text line of code, comments
+    aside, and chains no commands with &&, || or ; outside quotes and ${{ }}
+    expressions.
     """
     indented = "".join(f"          {line}\n" for line in script.splitlines())
     jobs, problems = parse_jobs(
@@ -76,45 +85,12 @@ def is_one_command(script: str) -> bool:
     return all(block.single_line for block in jobs["check"].run_blocks)
 
 
-def run_steps(action_text: str) -> list[tuple[str, str]]:
-    """Return the label and script of each run: step of a composite action.
-
-    A step's label is its name, or ``step <number>`` counting from 1, as the
-    workflow reader labels the steps it reads.
-    """
-    steps = yaml.safe_load(action_text)["runs"]["steps"]
-    return [
-        (str(step.get("name") or f"step {number}"), step["run"])
-        for number, step in enumerate(steps, 1)
-        if "run" in step
-    ]
-
-
 def longer_run_steps(action_text: str) -> list[str]:
-    """Return the label of each run: step of a composite action that isn't one command.
-
-    The ci-scripts check's workflow reader reads each step as it reads a
-    workflow's, counting each text line of a folded (>) script. A YAML parser
-    reads the script as the runner gets it, joining a plain or quoted value
-    continued on another text line, which the reader doesn't follow. A step
-    fails when either finds more than one line of code or a command chained
-    with &&, || or ;.
-    """
-    jobs, problems = parse_jobs(steps_as_workflow(action_text))
-    assert problems == [], problems
-    run_blocks = jobs["action"].run_blocks
-    steps = run_steps(action_text)
-    # The reader read every run step that a YAML parser finds, so no step goes
-    # unchecked. It also reads an action input named run, under a uses: step's
-    # with:, as a run: script; that belongs to no run step and is left out.
-    read = {block.step for block in run_blocks}
-    unread = [label for label, _script in steps if label not in read]
-    assert unread == [], f"the workflow reader read no run: script for {unread}"
+    """Return the label of each composite-action run: step that isn't one command."""
     return [
         label
-        for label, script in steps
+        for label, script in run_scripts(action_text)
         if not is_one_command(script)
-        or not all(block.single_line for block in run_blocks if block.step == label)
     ]
 
 

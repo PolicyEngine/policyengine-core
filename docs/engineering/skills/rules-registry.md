@@ -376,9 +376,10 @@ a test runs. Five enforced rules say so:
   `#!/usr/bin/env bash` and `set -euo pipefail`.
 - `core.ci.composite-action-run-is-one-command`: every `run:` step of a
   composite action under `.github/actions` is one command too. The test
-  reads each step both as the `ci-scripts` check reads a workflow's and as
-  YAML gives its script, so a command continued on another text line of a
-  plain or quoted value fails as well.
+  reads each step's script as YAML gives it, so a command continued on
+  another text line of a plain or quoted value fails as well, and counts its
+  lines of code and chained commands as the `ci-scripts` check does, each
+  text line of a folded (`>`) script included.
 - `core.ci.python-workflow-scripts-tested`: every Python script directly
   under `.github` is named by a test file under `tests/` or
   `scripts/rules/tests/`.

@@ -101,11 +101,13 @@ def open_pull_request(repository: Path, changed: list[str]) -> None:
     commit_all(repository, "Update")
 
 
-def check_changelog(repository: Path, author: str) -> subprocess.CompletedProcess:
+def check_changelog(
+    repository: Path, author: str, base_ref: str = BASE_BRANCH
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, ".github/check_changelog.py"],
         cwd=repository,
-        env={**os.environ, "PR_AUTHOR": author, "BASE_REF": BASE_BRANCH},
+        env={**os.environ, "PR_AUTHOR": author, "BASE_REF": base_ref},
         capture_output=True,
         text=True,
         check=False,
@@ -176,22 +178,25 @@ def test_the_check_finds_dependabots_changes_after_master_moves(repository):
 
 
 @pytest.mark.parametrize(
-    "fragments",
+    ("author", "changed", "fragments"),
     [
-        ["update.fixed.md", "claude/update.fixed.md"],
-        ["claude/update.fixed.md"],
+        ("someone", ["pyproject.toml"], ["update.fixed.md", "claude/update.fixed.md"]),
+        ("someone", ["pyproject.toml"], ["claude/update.fixed.md"]),
+        (DEPENDABOT, ["uv.lock"], ["claude/update.fixed.md"]),
     ],
-    ids=["beside-a-fragment", "alone"],
+    ids=["beside-a-fragment", "alone", "dependabot-lock-update"],
 )
-def test_a_fragment_in_a_subdirectory_fails_the_check(repository, fragments):
+def test_a_fragment_in_a_subdirectory_fails_the_check(
+    repository, author, changed, fragments
+):
     """The release reads only files directly in changelog.d, so refuse others."""
-    open_pull_request(repository, ["pyproject.toml"])
+    open_pull_request(repository, changed)
     for name in fragments:
         fragment = repository / "changelog.d" / name
         fragment.parent.mkdir(exist_ok=True)
         fragment.write_text("A fix.\n")
 
-    result = check_changelog(repository, "someone")
+    result = check_changelog(repository, author)
 
     assert result.returncode == 1
     assert result.stdout.splitlines() == [
@@ -200,6 +205,18 @@ def test_a_fragment_in_a_subdirectory_fails_the_check(repository, fragments):
             "changelog.d/, not in subdirectories"
         ),
         "changelog.d/claude",
+    ]
+
+
+def test_a_dependabot_pull_request_needs_the_base_branch(repository):
+    """Without BASE_REF the script can't list Dependabot's changes, so it fails."""
+    open_pull_request(repository, ["uv.lock"])
+
+    result = check_changelog(repository, DEPENDABOT, base_ref="")
+
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [
+        "::error::BASE_REF, the branch the pull request merges into, is unset"
     ]
 
 

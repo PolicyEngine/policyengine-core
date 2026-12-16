@@ -820,6 +820,22 @@ def test_test_job_cannot_pass_with_failing_tests():
     assert_make_test_fails_when_tests_fail(MAKEFILE)
 
 
+def test_pr_test_job_runs_each_python_of_its_matrix():
+    """The job's make install and make test use .venv, whose Python uv picks.
+
+    Without UV_PYTHON, uv picks .python-version's Python in every matrix cell.
+    """
+    job = yaml.safe_load((WORKFLOWS / "pr.yaml").read_text())["jobs"]["Test"]
+
+    assert job["strategy"]["matrix"]["python-version"] == [
+        "3.11",
+        "3.12",
+        "3.13",
+        "3.14",
+    ]
+    assert job["env"]["UV_PYTHON"] == "${{ matrix.python-version }}"
+
+
 def find_test_step(workflow: dict) -> dict:
     return next(
         step

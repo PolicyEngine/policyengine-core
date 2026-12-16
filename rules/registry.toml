@@ -1610,7 +1610,7 @@ invocation = "make build"
 [[rule]]
 id = "core.distributions.lock-only-merges-release-nothing"
 category = "distributions"
-statement = "A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml's versioning job makes no version commit and nothing is tagged or published."
+statement = "A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml's versioning job makes no version commit and nothing is tagged or published. .github/check_changelog.py finds such a pull request from its author and from the files it changes since it left the base branch (BASE_REF, which it requires), and counts as fragments only files directly in changelog.d/, failing every pull request whose changelog.d/ holds a subdirectory, since the release would skip it; with fragments, update-version.sh bumps the version, builds CHANGELOG.md and runs uv lock, so the version commit carries a current uv.lock."
 rationale = "docs/engineering/skills/rules-registry.md#dependencies"
 scope = [".github/check_changelog.py", ".github/update-version.sh", ".github/bump_version.py", ".github/workflows/pr.yaml", ".github/workflows/push.yaml"]
 tier = "mechanical"
@@ -1622,6 +1622,7 @@ nodes = [
   "tests/core/test_dependabot.py::test_a_dependabot_lock_update_needs_no_fragment",
   "tests/core/test_dependabot.py::test_the_check_finds_dependabots_changes_after_master_moves",
   "tests/core/test_dependabot.py::test_a_fragment_in_a_subdirectory_fails_the_check",
+  "tests/core/test_dependabot.py::test_a_dependabot_pull_request_needs_the_base_branch",
   "tests/core/test_dependabot.py::test_other_pull_requests_need_a_fragment",
   "tests/core/test_dependabot.py::test_the_changelog_job_tells_the_script_who_opened_the_pull_request",
   "tests/core/test_dependabot.py::test_the_release_job_runs_the_release_script",

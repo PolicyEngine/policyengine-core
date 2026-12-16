@@ -1486,6 +1486,7 @@ kind = "pytest"
 nodes = [
   "tests/core/test_workflow_scripts.py::test_composite_action_run_steps_are_one_command",
   "tests/core/test_workflow_scripts.py::test_a_command_continued_on_another_text_line_is_not_one_command",
+  "tests/core/test_workflow_scripts.py::test_a_step_that_runs_one_command_passes",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"

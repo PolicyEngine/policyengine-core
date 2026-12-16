@@ -10,6 +10,7 @@ must contain, as the check requires of the shell scripts a workflow calls.
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.rules.workflows import chains_commands, code_lines, parse_jobs
@@ -135,6 +136,64 @@ def test_a_command_continued_on_another_text_line_is_not_one_command():
         "        bash core/.github/example.sh\n"
     )
     assert longer_run_steps(action) == ["Continued", "Quoted", "Folded"]
+
+
+# Composite actions whose one run: step is one command, each written in a way
+# the check must accept.
+ONE_COMMAND_ACTIONS = {
+    "comment-after-the-command": """\
+runs:
+  using: composite
+  steps:
+    - name: Run
+      shell: bash
+      run: |
+        bash core/.github/example.sh  # then a; b && c || d
+""",
+    "quoted-operators": """\
+runs:
+  using: composite
+  steps:
+    - name: Run
+      shell: bash
+      run: echo "one; two && three || four"
+""",
+    "expression-operators": """\
+runs:
+  using: composite
+  steps:
+    - name: Run
+      shell: bash
+      run: bash core/.github/example.sh "${{ inputs.first && inputs.second }}"
+""",
+    "action-input-named-run": """\
+runs:
+  using: composite
+  steps:
+    - name: Action
+      uses: example/action@v1
+      with:
+        run: one; two
+    - name: Run
+      shell: bash
+      run: bash core/.github/example.sh
+""",
+    "comment-after-the-steps-key": """\
+runs:
+  using: composite
+  steps:  # The steps run in order.
+    - name: Run
+      shell: bash
+      run: bash core/.github/example.sh
+""",
+}
+
+
+@pytest.mark.parametrize(
+    "action", list(ONE_COMMAND_ACTIONS.values()), ids=list(ONE_COMMAND_ACTIONS)
+)
+def test_a_step_that_runs_one_command_passes(action):
+    assert longer_run_steps(action) == []
 
 
 def test_every_python_script_under_github_is_named_by_a_test():

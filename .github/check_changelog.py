@@ -1,9 +1,11 @@
 """Fail a pull request that adds no changelog fragment.
 
 A merge to master releases core from the fragments in changelog.d, so every
-pull request adds one. A Dependabot pull request that changes only uv.lock
-needs none: it changes no requirement a release declares, and a merge without
-fragments releases nothing (.github/update-version.sh).
+pull request adds one, directly in changelog.d: the release reads no
+subdirectory, so the check fails when changelog.d holds one. A Dependabot pull
+request that changes only uv.lock needs no fragment: it changes no requirement
+a release declares, and a merge without fragments releases nothing
+(.github/update-version.sh).
 
 Environment:
     PR_AUTHOR: the login of the pull request's author.
@@ -43,15 +45,29 @@ def is_lock_only_dependabot_update(author: str, files: list[str]) -> bool:
     return author == DEPENDABOT and files == [LOCK_FILE]
 
 
+def subdirectories(changelog_dir: Path) -> list[Path]:
+    """Return every directory below ``changelog_dir``, sorted."""
+    return sorted(path for path in changelog_dir.rglob("*") if path.is_dir())
+
+
 def has_fragment(changelog_dir: Path) -> bool:
-    """Say whether ``changelog_dir`` holds a file other than ``.gitkeep``."""
+    """Say whether ``changelog_dir`` directly holds a file other than ``.gitkeep``."""
     return any(
-        path.is_file() and path.name != ".gitkeep" for path in changelog_dir.rglob("*")
+        path.is_file() and path.name != ".gitkeep" for path in changelog_dir.iterdir()
     )
 
 
 def main() -> int:
     """Return 0 when the pull request has a fragment or needs none, else 1."""
+    nested = subdirectories(CHANGELOG_DIRECTORY)
+    if nested:
+        print(
+            "::error::Changelog fragments must be files directly in changelog.d/, "
+            "not in subdirectories"
+        )
+        for directory in nested:
+            print(directory.relative_to(ROOT).as_posix())
+        return 1
     author = os.environ.get("PR_AUTHOR", "")
     if author == DEPENDABOT:
         base_ref = os.environ.get("BASE_REF", "")
@@ -69,10 +85,7 @@ def main() -> int:
     if has_fragment(CHANGELOG_DIRECTORY):
         return 0
     print("::error::No changelog fragment found in changelog.d/")
-    print(
-        "Add one with: echo 'Description.' > "
-        "changelog.d/$(git branch --show-current).<type>.md"
-    )
+    print("Add one with: echo 'Description.' > changelog.d/<short-slug>.<type>.md")
     print("Types: added, changed, fixed, removed, breaking")
     return 1
 

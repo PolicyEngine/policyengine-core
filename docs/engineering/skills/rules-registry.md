@@ -376,11 +376,12 @@ request changes them. Six rules cover this.
   check (`scripts/rules/locked_installs.py`) reads the workflows, the
   composite action, the shell scripts under `.github`, the Makefile and the
   commands the Python scripts under `.github` run, and fails on any other
-  install or test command. A `[[rule.exception]]` allows one site, named by
-  `path` and by `match`, a piece of its command; each needs a `reason` and a
-  `removal`, the condition for removing it. An exception that matches no site
-  fails the check, so a stale one goes. Three are registered: the smoke job's
-  install and its two `python -m pytest` commands, which test this core with
+  install or test command. A `[[rule.exception]]` allows the sites in the
+  file `path` names whose command holds `match`; each needs a `reason` and a
+  `removal`, the condition for removing it, written to follow "remove when".
+  An exception that matches no site fails the check, so a stale one goes.
+  Three are registered: the smoke job's install and its two
+  `python -m pytest` commands (one exception), which test this core with
   released country packages that pin older cores, and the policyengine-us
   jobs' install of this core over policyengine-us's own lock. The Makefile
   runs every Python command as `uv run --frozen --all-extras`, written out on

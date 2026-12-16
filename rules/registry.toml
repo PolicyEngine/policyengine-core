@@ -1435,7 +1435,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.process.changelog-fragment"
 category = "process"
-statement = "Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job (.github/check_changelog.py) fails a pull request whose changelog.d/ holds no file other than .gitkeep. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing)."
+statement = "Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job (.github/check_changelog.py) fails a pull request whose changelog.d/ holds a subdirectory, or holds no file directly in it other than .gitkeep. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing)."
 rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
 scope = ["changelog.d/.gitkeep", ".github/check_changelog.py"]
 tier = "mechanical"
@@ -1482,7 +1482,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.dependencies.install-from-lock"
 category = "dependencies"
-statement = "Every install of Python packages in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --frozen, uv run --frozen); any other install is a registered exception for that one site, and a command a Python script builds any other way is not checked."
+statement = "Every install of Python packages in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --frozen, uv run --frozen); any other install matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked."
 rationale = "docs/engineering/skills/rules-registry.md#dependencies"
 scope = [".github/workflows/*.yaml", ".github/actions/*/action.yaml", ".github/*.sh", ".github/*.py", "Makefile"]
 tier = "mechanical"
@@ -1507,18 +1507,18 @@ invocation = "unittest discover -s scripts/rules/tests"
 path = ".github/workflows/pr.yaml"
 match = "uv pip install --system . -r .github/requirements/legacy-country-smoke.txt"
 reason = "The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core's uv.lock."
-removal = "when the smoke job installs released country packages from a lock of their own"
+removal = "the smoke job installs released country packages from a lock of their own"
 
 [[rule.exception]]
 path = ".github/actions/policyengine-us-main/action.yaml"
 match = "--reinstall-package policyengine-core ../core"
 reason = "The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there."
-removal = "when the policyengine-us jobs stop testing this core in policyengine-us's environment"
+removal = "the policyengine-us jobs stop testing this core in policyengine-us's environment"
 
 [[rule]]
 id = "core.dependencies.test-from-lock"
 category = "dependencies"
-statement = "Every test command (pytest, coverage run, python -m unittest) in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, runs through uv run --frozen, in the locked environment; any other test run is a registered exception for that one site, and a command a Python script builds any other way is not checked."
+statement = "Every test command (pytest, coverage run, python -m unittest) in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, runs through uv run --frozen, in the locked environment; any other test run matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked."
 rationale = "docs/engineering/skills/rules-registry.md#dependencies"
 scope = [".github/workflows/*.yaml", ".github/actions/*/action.yaml", ".github/*.sh", ".github/*.py", "Makefile"]
 tier = "mechanical"
@@ -1543,7 +1543,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 path = ".github/workflows/pr.yaml"
 match = "python -m pytest"
 reason = "The smoke job runs pytest in the system Python it installed this core and the pinned country releases into, which core's uv.lock doesn't describe."
-removal = "when the smoke job installs released country packages from a lock of their own"
+removal = "the smoke job installs released country packages from a lock of their own"
 
 [[rule]]
 id = "core.dependencies.uv-version-pinned"

@@ -81,8 +81,10 @@ Core", and the jobs that run on that commit publish it.
 `core.distributions.package-builds`). It empties `dist/`, builds the source
 archive and then the wheel from it with `python -m build`, and then runs:
 
-1. `twine check --strict`, which checks both files' metadata and that PyPI can
-   render the README;
+1. `twine check --strict`, which reads both files' metadata and fails when the
+   README text or its content type is missing (twine renders only
+   reStructuredText, so it doesn't check how PyPI shows core's Markdown
+   README);
 2. `.github/check_distributions.py`, which requires `dist/` to hold exactly the
    source archive and the wheel at `pyproject.toml`'s version, and the source
    archive to hold only `policyengine_core/`, `pyproject.toml`, `README.md`,

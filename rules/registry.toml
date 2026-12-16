@@ -1541,7 +1541,7 @@ invocation = "make test"
 [[rule]]
 id = "core.distributions.version-from-fragments"
 category = "distributions"
-statement = "The release raises the version from the changelog fragments' types, read through .github/changelog_fragments.py as the pull-request check reads them: major for any breaking fragment, minor for any added or removed one, else patch, and nothing without a fragment; it stops, naming each file, when changelog.d/ holds anything that isn't a fragment, so the check and the release accept the same files."
+statement = "The release raises the version from the changelog fragments' types, read through .github/changelog_fragments.py as the pull-request check reads them: major for any breaking fragment, minor for any added or removed one, else patch, and nothing without a fragment; it stops, naming each file, when changelog.d/ holds anything that isn't a fragment, and the check fails on such a file for every pull request, Dependabot's included, so the check and the release accept the same files."
 rationale = "docs/engineering/skills/github-prs.md#changelog-fragment"
 scope = [".github/changelog_fragments.py", ".github/bump_version.py", ".github/check_changelog.py"]
 tier = "mechanical"
@@ -1554,6 +1554,10 @@ nodes = [
   "tests/core/test_changelog_fragments.py::test_a_fragment_in_a_subdirectory_is_refused",
   "tests/core/test_changelog_fragments.py::test_an_unknown_type_is_refused",
   "tests/core/test_changelog_fragments.py::test_the_check_and_the_release_agree",
+  "tests/core/test_changelog_fragments.py::test_a_dependabot_lock_update_still_fails_on_a_file_that_is_not_a_fragment",
+  "tests/core/test_changelog_fragments.py::test_a_fragment_that_cannot_be_read_is_named",
+  "tests/core/test_changelog_fragments.py::test_settings_without_fragment_types_are_refused",
+  "tests/core/test_changelog_fragments.py::test_the_release_script_stops_on_a_file_that_is_not_a_fragment",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"

@@ -5,7 +5,8 @@ pull request adds one. A Dependabot pull request that changes only uv.lock
 needs none: it changes no requirement a release declares, and a merge without
 fragments releases nothing (.github/update-version.sh). The check reads
 changelog.d through .github/changelog_fragments.py, as the release does, so it
-also fails on any file there that the release can't read as a fragment.
+also fails on any file there that the release can't read as a fragment, for
+every pull request.
 
 Environment:
     PR_AUTHOR: the login of the pull request's author.
@@ -70,14 +71,20 @@ changelog_fragments = load_changelog_fragments()
 
 
 def main() -> int:
-    """Return 0 when the pull request needs no fragment, or has fragments only.
+    """Return 0 when changelog.d holds fragments only, and has one if it must.
 
-    That is, changelog.d holds at least one fragment and no other file but
-    .gitkeep. Otherwise print an error for each file in changelog.d that
-    isn't a fragment, and one if there is no fragment, and return 1.
+    Every pull request fails on a file in changelog.d that isn't a fragment,
+    Dependabot's included, since the release stops on it whichever pull
+    request merges; print an error for each. Then a Dependabot pull request
+    that changes only uv.lock passes, and any other needs a fragment.
     """
+    problems = changelog_fragments.fragment_problems(CHANGELOG_DIRECTORY)
+    for problem in problems:
+        print(f"::error::{problem}")
     author = os.environ.get("PR_AUTHOR", "")
     if author == DEPENDABOT:
+        if problems:
+            return 1
         base_ref = os.environ.get("BASE_REF", "")
         if not base_ref:
             print(
@@ -90,9 +97,6 @@ def main() -> int:
                 "nothing; it needs no fragment."
             )
             return 0
-    problems = changelog_fragments.fragment_problems(CHANGELOG_DIRECTORY)
-    for problem in problems:
-        print(f"::error::{problem}")
     if not changelog_fragments.fragment_files(CHANGELOG_DIRECTORY):
         print("::error::No changelog fragment found in changelog.d/")
         print(

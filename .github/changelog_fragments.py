@@ -41,9 +41,18 @@ DOCUMENTATION = "docs/engineering/skills/github-prs.md#changelog-fragment"
 
 
 def read_fragment_types(pyproject: Path) -> tuple[str, ...]:
-    """Return the directory of each [[tool.towncrier.type]] table in ``pyproject``."""
+    """Return the directory of each [[tool.towncrier.type]] table in ``pyproject``.
+
+    Raise ValueError when there is none: no file could then be a fragment.
+    """
     settings = tomllib.loads(pyproject.read_text(encoding="utf-8"))
     tables = settings.get("tool", {}).get("towncrier", {}).get("type", [])
+    if not tables:
+        message = (
+            f"{pyproject} has no [[tool.towncrier.type]] tables, which name the "
+            "changelog fragment types."
+        )
+        raise ValueError(message)
     return tuple(table["directory"] for table in tables)
 
 
@@ -91,6 +100,9 @@ def _file_problem(directory: Path, entry: Path) -> str | None:
         text = entry.read_text(encoding="utf-8")
     except UnicodeDecodeError:
         return f"{shown} is not UTF-8 text. Save it as UTF-8."
+    except OSError as error:
+        # For example a symbolic link to a file that doesn't exist.
+        return f"{shown} can't be read ({error.strerror}). Replace it with a file."
     if not text.strip():
         return f"{shown} holds no text. Write a sentence in it saying what changed."
     return None

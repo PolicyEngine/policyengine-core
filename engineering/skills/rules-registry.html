@@ -272,10 +272,12 @@ weakened rule. When a rule has a <code class="docutils literal notranslate"><spa
 <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> in the “Rules registry” job (<code class="docutils literal notranslate"><span class="pre">rules</span></code>) of
 <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> runs each guard in its <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code> list. Today
-those are <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code>, the registry check itself, and <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code>
-(<span class="xref myst">Ruff baselines</span>). The tool also holds
-the checks for file length, inline suppressions, locked installs, the uv
-version, workflow scripts and Pyright coverage; each is added to <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code>
+those are <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code>, the registry check itself; <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code>
+(<span class="xref myst">Ruff baselines</span>); <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code> and <code class="docutils literal notranslate"><span class="pre">suppressions</span></code>
+(<span class="xref myst">Inline suppressions</span>); <code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code>, which
+requires a Pyright rule for every package; and <code class="docutils literal notranslate"><span class="pre">file-length</span></code>
+(<span class="xref myst">File length</span>). The tool also holds the checks for locked
+installs, the uv version and workflow scripts; each is added to <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code>
 together with the rule that registers it.</p>
 </section>
 <section id="adding-or-changing-a-rule">
@@ -719,6 +721,38 @@ finding.</p></li>
 <p>Each guard prints every mismatch, naming the entry to add or remove.</p>
 </section>
 </section>
+<section id="file-length">
+<h2>File length<a class="headerlink" href="#file-length" title="Permalink to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">core.quality.python-file-length</span></code>: the <code class="docutils literal notranslate"><span class="pre">file-length</span></code> guard
+(<code class="docutils literal notranslate"><span class="pre">scripts/rules/file_length.py</span></code>) counts the lines of every Python file git
+tracks, including a last line without a newline, and fails on a file over its
+limit:</p>
+<ul class="simple">
+<li><p><strong>1,500 lines for test code</strong>: a file under one of the registry’s
+<code class="docutils literal notranslate"><span class="pre">[repository].test_directories</span></code>, each a path from the repository root (here
+<code class="docutils literal notranslate"><span class="pre">tests</span></code>), or under the rules tool’s own tests and their fixtures
+(<code class="docutils literal notranslate"><span class="pre">scripts/rules/tests</span></code>).</p></li>
+<li><p><strong>800 lines for everything else.</strong> A <code class="docutils literal notranslate"><span class="pre">fixtures</span></code> or <code class="docutils literal notranslate"><span class="pre">tests</span></code> directory inside a
+package ships in its wheel, and a <code class="docutils literal notranslate"><span class="pre">conftest.py</span></code> outside the test directories
+is source code too.</p></li>
+</ul>
+<p>Split a long file by moving code, not by changing it: each new module holds
+one responsibility and stays within its limit, and every name that could be
+imported from the original module still can be, so every old import path
+keeps working.</p>
+<p>The rule is ratcheted. <code class="docutils literal notranslate"><span class="pre">rules/baselines/long-files.txt</span></code> lists the files that
+were over their limit when the check was added, one path per line, and the
+list may only shrink: the guard fails on a long file the list doesn’t name, and
+on a listed file that is within its limit or no longer tracked. After
+splitting a listed file, delete its line and lower the rule’s <code class="docutils literal notranslate"><span class="pre">baseline.count</span></code>
+in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> by one. The registry check refuses a count that grows
+against the base branch, so a new long file is split, never listed; it
+compares counts only, so review catches a swap of one listed file for another.
+Issue #793 tracks splitting the listed files. The pull request that splits the
+last of them deletes the list, makes the rule <code class="docutils literal notranslate"><span class="pre">enforced</span></code>, removes its
+<code class="docutils literal notranslate"><span class="pre">[rule.baseline]</span></code> and <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> sections, takes the list out of its
+statement, and closes the issue.</p>
+</section>
 <section id="file-level-exceptions">
 <h2>File-level exceptions<a class="headerlink" href="#file-level-exceptions" title="Permalink to this heading">#</a></h2>
 <p>A Ruff <code class="docutils literal notranslate"><span class="pre">per-file-ignores</span></code> entry switches rules off for whole files. It is
@@ -844,6 +878,7 @@ copy the new commit here and record it.</p>
 <li><a class="reference internal" href="#updating-the-baselines">Updating the baselines</a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#file-length">File length</a></li>
 <li><a class="reference internal" href="#file-level-exceptions">File-level exceptions</a></li>
 <li><a class="reference internal" href="#hidden-rules">Hidden rules</a></li>
 <li><a class="reference internal" href="#the-tool-in-other-repositories">The tool in other repositories</a></li>

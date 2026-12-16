@@ -1419,7 +1419,7 @@ wheels = [
 
 [[package]]
 name = "policyengine-core"
-version = "3.49.13"
+version = "3.49.16"
 source = { editable = "." }
 dependencies = [
     { name = "dpath" },

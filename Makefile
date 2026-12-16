@@ -34,8 +34,14 @@ compare-template-values:
 benchmark-country-packages:
 	python scripts/benchmark_country_packages.py run $(ARGS)
 
+# Build the source archive, then the wheel from it, into an empty dist/, and
+# check what the upload would send: twine check --strict, then
+# .github/check_distributions.py (rule core.distributions.package-builds).
 build:
-	python -m build
+	rm -rf dist
+	uv run --frozen --all-extras python -m build --outdir dist
+	uv run --frozen --all-extras twine check --strict dist/*
+	uv run --frozen --all-extras python .github/check_distributions.py dist
 
 changelog:
 	python .github/bump_version.py

@@ -68,18 +68,24 @@ def check(directory: Path) -> subprocess.CompletedProcess:
 
 
 def release(directory: Path, capsys) -> tuple[str | None, list[str]]:
-    """Return the release's bump for ``directory``, and the problems it stops on."""
+    """Return the release's bump for ``directory``, and the problems it stops on.
+
+    The release must stop with status 1, naming each problem, exactly when
+    there are problems.
+    """
     fragments = load_fragments_module()
-    try:
+    problems = fragments.fragment_problems(directory)
+    if not problems:
         bump = fragments.release_bump(directory)
-    except SystemExit as stop:
-        assert stop.code == 1
-        return None, fragments.fragment_problems(directory)
-    finally:
-        printed = capsys.readouterr().err
-    assert fragments.fragment_problems(directory) == []
-    assert printed == ""
-    return bump, []
+        assert capsys.readouterr().err == ""
+        return bump, []
+    with pytest.raises(SystemExit) as stop:
+        fragments.release_bump(directory)
+    assert stop.value.code == 1
+    printed = capsys.readouterr().err.splitlines()
+    for problem in problems:
+        assert problem in printed
+    return None, problems
 
 
 @pytest.mark.parametrize(

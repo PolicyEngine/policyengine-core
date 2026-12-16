@@ -32,13 +32,26 @@ Use towncrier fragments in this format:
 changelog.d/<short-slug>.<type>.md
 ```
 
-Allowed `<type>` values are configured in `pyproject.toml`:
+A fragment is a file directly in `changelog.d/`, not in a folder there, where:
 
-- `breaking`
-- `added`
-- `changed`
-- `fixed`
-- `removed`
+- `<short-slug>` is lowercase letters, digits and hyphens, starting with a
+  letter or digit. Don't name it after a branch whose name holds `/`, such as
+  `claude/fix-enum`: that puts the fragment in a folder.
+- `<type>` is one of the `[[tool.towncrier.type]]` directories in
+  `pyproject.toml`:
+  - `breaking`
+  - `added`
+  - `changed`
+  - `fixed`
+  - `removed`
+- the file holds text, not only white space.
+
+`.github/changelog_fragments.py` holds this definition, and both the PR check
+(`.github/check_changelog.py`) and the release's version bump
+(`.github/bump_version.py`) read `changelog.d/` through it (rule
+`core.distributions.version-from-fragments`). So the PR check fails on any
+other file in `changelog.d/`, and if one reaches `master`, the release stops on
+it rather than releasing without it.
 
 Examples:
 
@@ -55,6 +68,53 @@ fragment over adding duplicate fragments for the same PR.
 
 Do not run `make changelog` for a PR. The release workflow builds
 `CHANGELOG.md` from fragments after merge.
+
+## Releases
+
+A merge to `master` releases core: push.yaml's `versioning` job raises the
+version in `pyproject.toml` from the changelog fragments' types (a `breaking`
+fragment makes a major release, `added` or `removed` a minor one, anything
+else a patch) and commits it with `CHANGELOG.md` as "Update PolicyEngine
+Core", and the jobs that run on that commit publish it.
+
+`make build` builds and checks what PyPI receives (rule
+`core.distributions.package-builds`). It empties `dist/`, builds the source
+archive and then the wheel from it with `python -m build`, and then runs:
+
+1. `twine check --strict`, which checks both files' metadata and that PyPI can
+   render the README;
+2. `.github/check_distributions.py`, which requires `dist/` to hold exactly the
+   source archive and the wheel at `pyproject.toml`'s version, and the source
+   archive to hold only `policyengine_core/`, `pyproject.toml`, `README.md`,
+   `LICENSE` and `CHANGELOG.md` (the `only-include` list in `pyproject.toml`'s
+   `[tool.hatch.build.targets.sdist]`), plus the `.gitignore` and `PKG-INFO`
+   hatchling adds (rule `core.distributions.archive-holds-only-the-package`);
+3. an install check in the same script: it installs the wheel with
+   `uv pip install`, resolving core's dependencies from PyPI as a user's
+   install does, into a new virtual environment in a temporary folder outside
+   the checkout, and runs `import policyengine_core` and
+   `policyengine-core --help` there. Those commands get only the `PATH`,
+   `HOME` and `UV_*` variables, so no credential reaches them (rule
+   `core.distributions.install-check-outside-the-checkout`).
+
+pr.yaml's "Build and check distributions" job (`build-packages`) runs
+`make build` once for each pull request, and push.yaml's `Publish` job runs it
+again on the release commit before uploading the two files.
+
+Publishing follows a fixed order (rule `core.distributions.release-order`):
+`Publish` runs only after the release commit's `Test` job passes, uploads to
+PyPI, and only then pushes the git tag of the version with
+`.github/publish-git-tag.sh`. PyPI accepts the upload through trusted
+publishing: only `Publish`, in the `pypi` environment with `id-token: write`,
+can upload, and no other job, composite action or Makefile recipe declares
+those or runs an upload command (rule `core.distributions.release-credentials`).
+There is no stored PyPI token.
+
+push.yaml's `Test` job, which `Publish` waits for, fails whenever a test
+fails: it runs exactly `make test`, with nothing in the workflow or the
+Makefile that ignores or hides a failing command (rule
+`core.ci.test-failures-fail-the-test-job`). `tests/core/test_release_tagging.py`
+holds the tests behind these three rules.
 
 ## PR title
 

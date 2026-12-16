@@ -61,7 +61,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### CI workflows and scripts
 
-- Checked: `core.ci.workflows-pass-actionlint`
+- Checked: `core.ci.test-failures-fail-the-test-job`, `core.ci.workflows-pass-actionlint`
 
 ### Process and repository hygiene
 
@@ -69,7 +69,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### Distributions and releases
 
-- Checked: `core.distributions.package-builds`
+- Checked: `core.distributions.archive-holds-only-the-package`, `core.distributions.install-check-outside-the-checkout`, `core.distributions.package-builds`, `core.distributions.release-credentials`, `core.distributions.release-order`, `core.distributions.version-from-fragments`
 
 ### Documentation
 

@@ -1,8 +1,35 @@
-"""Infer semver bump from towncrier fragment types and update version."""
+"""Infer semver bump from towncrier fragment types and update version.
 
+The fragments are read through .github/changelog_fragments.py, as the
+pull-request check reads them: the script stops, naming each file, when
+changelog.d holds anything that isn't a fragment. With no fragment there is
+nothing to release: the script says so and changes no file.
+"""
+
+import importlib.util
 import re
 import sys
 from pathlib import Path
+from types import ModuleType
+
+
+def load_changelog_fragments() -> ModuleType:
+    """Load .github/changelog_fragments.py from this script's folder, by its path.
+
+    This works when the release runs the script and when a test loads it by
+    path; a plain import would find the module only in the first case.
+    """
+    location = Path(__file__).with_name("changelog_fragments.py")
+    spec = importlib.util.spec_from_file_location("changelog_fragments", location)
+    if spec is None or spec.loader is None:
+        message = f"Could not load {location}"
+        raise ImportError(message)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+changelog_fragments = load_changelog_fragments()
 
 
 def get_current_version(pyproject_path: Path) -> str:
@@ -17,25 +44,13 @@ def get_current_version(pyproject_path: Path) -> str:
     return match.group(1)
 
 
-def infer_bump(changelog_dir: Path) -> str:
-    fragments = [
-        f for f in changelog_dir.iterdir() if f.is_file() and f.name != ".gitkeep"
-    ]
-    if not fragments:
-        print("No changelog fragments found", file=sys.stderr)
-        sys.exit(1)
+def infer_bump(changelog_dir: Path) -> str | None:
+    """Return "major", "minor" or "patch" from the fragments, or None without any.
 
-    categories = {f.suffix.lstrip(".") for f in fragments}
-    for f in fragments:
-        parts = f.stem.split(".")
-        if len(parts) >= 2:
-            categories.add(parts[-1])
-
-    if "breaking" in categories:
-        return "major"
-    if "added" in categories or "removed" in categories:
-        return "minor"
-    return "patch"
+    Exits with status 1, naming each file, when ``changelog_dir`` holds
+    anything that isn't a fragment.
+    """
+    return changelog_fragments.release_bump(changelog_dir)
 
 
 def bump_version(version: str, bump: str) -> str:
@@ -65,6 +80,9 @@ def main():
 
     current = get_current_version(pyproject)
     bump = infer_bump(changelog_dir)
+    if bump is None:
+        print("No changelog fragments: nothing to release")
+        return
     new = bump_version(current, bump)
 
     print(f"Version: {current} -> {new} ({bump})")

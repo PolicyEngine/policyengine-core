@@ -343,6 +343,9 @@ def test_publish_workflow_publishes_only_after_tests_pass():
 WORKFLOWS = ROOT / ".github" / "workflows"
 ACTIONS = ROOT / ".github" / "actions"
 MAKEFILE = ROOT / "Makefile"
+# The first text lines of the Makefile's build recipe, which the tests of the
+# PyPI upload check edit.
+BUILD_RECIPE = "build:\n\trm -rf dist\n"
 PYPI_UPLOAD_COMMAND = re.compile(
     r"\b(twine\s+upload|(uv|poetry|flit|hatch|pdm|maturin)\s+publish)\b"
 )
@@ -675,8 +678,8 @@ def test_pypi_upload_check_finds_upload_in_makefile_recipe(tmp_path):
     makefile = tmp_path / "Makefile"
     makefile.write_text(
         MAKEFILE.read_text().replace(
-            "build:\n\tpython -m build\n",
-            "build:\n\tpython -m build\n\ttwine upload dist/*\n",
+            BUILD_RECIPE,
+            BUILD_RECIPE + "\ttwine upload dist/*\n",
         )
     )
 
@@ -1154,8 +1157,8 @@ def test_make_rules_reads_crlf_makefile_as_lf(tmp_path):
 def test_pypi_upload_check_reads_past_comment_line(tmp_path):
     makefile = edit_makefile(
         tmp_path,
-        "build:\n\tpython -m build\n",
-        "build:\n\tpython -m build\n# upload\n\ttwine upload dist/*\n",
+        BUILD_RECIPE,
+        BUILD_RECIPE + "# upload\n\ttwine upload dist/*\n",
     )
 
     assert pypi_uploading_recipe_lines(makefile) == ["build: twine upload dist/*"]
@@ -1173,7 +1176,7 @@ def test_pypi_upload_check_reads_past_comment_line(tmp_path):
     ],
 )
 def test_pypi_upload_check_rejects_recipe_it_cannot_read(tmp_path, new):
-    makefile = edit_makefile(tmp_path, "build:\n\tpython -m build\n", new)
+    makefile = edit_makefile(tmp_path, BUILD_RECIPE, new)
 
     assert make_targets_make_rules_misreads(makefile) == ["build"]
 

@@ -18,6 +18,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders.holder import _input_period
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -145,6 +146,13 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     )
 
 
+def _axis_flags(variable: Variable, values: ArrayLike) -> np.ndarray:
+    try:
+        return variable.parse_boolean_input(values)
+    except ValueError as error:
+        raise SituationParsingError(["axes", variable.name], str(error)) from error
+
+
 def _axis_values(
     variable: Variable, axis: dict, count: int, mesh: np.ndarray | None = None
 ) -> np.ndarray:
@@ -153,7 +161,11 @@ def _axis_values(
     stop = axis.get("max", start) if count == 1 else axis["max"]
     if variable.value_type is bool:
         # Preserve numeric endpoints: an axis from -1 to 1 crosses zero.
-        flags = variable.parse_boolean_input([start, stop])
+        flags = _axis_flags(variable, [start, stop])
+        start, stop = (
+            x[()] if isinstance(x, np.ndarray) and x.ndim == 0 else x
+            for x in (start, stop)
+        )
         if isinstance(start, (str, bytes, np.bool_)):
             start = int(flags[0])
         if isinstance(stop, (str, bytes, np.bool_)):
@@ -164,9 +176,7 @@ def _axis_values(
         values = np.asarray(start)
     else:
         values = start + mesh.ravel() * (stop - start) / (count - 1)
-    return (
-        variable.parse_boolean_input(values) if variable.value_type is bool else values
-    )
+    return _axis_flags(variable, values) if variable.value_type is bool else values
 
 
 def _protected_counts(
@@ -206,6 +216,16 @@ def _check_entity_counts(
     for plural, previous in protected_counts.items():
         if plural in builder.entity_counts:
             _check_count(plural, previous, builder.get_count(plural))
+
+
+def _check_input_periods(
+    builder: "SimulationBuilder", system: "TaxBenefitSystem"
+) -> None:
+    """Check every entity and axis before installing the first population."""
+    for name, buffer in builder.input_buffer.items():
+        variable = system.get_variable(name)
+        for date in buffer:
+            _input_period(variable, date)
 
 
 from datetime import datetime
@@ -428,16 +448,13 @@ class SimulationBuilder:
         _check_entity_counts(self, protected_counts)
 
         try:
+            _check_input_periods(self, tax_benefit_system)
             self.finalize_variables_init(simulation.persons)
-        except PeriodMismatchError as e:
-            self.raise_period_mismatch(simulation.persons.entity, persons_json, e)
-
-        for entity_class in tax_benefit_system.group_entities:
-            try:
-                population = simulation.populations[entity_class.key]
-                self.finalize_variables_init(population)
-            except PeriodMismatchError as e:
-                self.raise_period_mismatch(population.entity, instances_json, e)
+            for entity_class in tax_benefit_system.group_entities:
+                self.finalize_variables_init(simulation.populations[entity_class.key])
+        except PeriodMismatchError as error:
+            entity = self.get_variable_entity(error.variable_name)
+            self.raise_period_mismatch(entity, input_dict.get(entity.plural, {}), error)
 
         return simulation
 
@@ -886,9 +903,8 @@ class SimulationBuilder:
                     holder.set_input(period_value, array)
 
     def raise_period_mismatch(self, entity, json, e):
-        # This error happens when we try to set a variable value for a period that doesn't match its definition period
-        # It is only raised when we consume the buffer. We thus don't know which exact key caused the error.
-        # We do a basic research to find the culprit path
+        # The buffer combines values from several entities. Recover the
+        # original field path for the error.
         culprit_path = next(
             dpath.util.search(
                 json,

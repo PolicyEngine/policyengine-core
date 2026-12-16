@@ -1175,12 +1175,16 @@ def test_simulation(tax_benefit_system):
     simulation.calculate("total_taxes", "2016-10")
 
 
+MISSING_CAR = 'variable "has_car", as the input contains NaN values'
+BAD_CAR = """variable "has_car": 'no' is not true, false, 1 or 0"""
+
+
 @pytest.mark.parametrize(
     ("minimum", "maximum", "message"),
     [
-        (0, np.nan, 'variable "has_car".*contains NaN values'),
-        (0, "no", """variable "has_car": 'no' is not true, false, 1 or 0"""),
-        (-np.inf, 1, 'variable "has_car".*contains NaN values'),
+        (0, np.nan, MISSING_CAR),
+        (0, "no", BAD_CAR),
+        (-np.inf, 1, MISSING_CAR),
     ],
 )
 def test_boolean_axis_rejects_invalid_values(
@@ -1197,15 +1201,18 @@ def test_boolean_axis_rejects_invalid_values(
         "max": maximum,
         "count": 2,
     }
-    with np.errstate(invalid="ignore"), pytest.raises(ValueError, match=message):
+    with np.errstate(invalid="ignore"), pytest.raises(SituationParsingError) as error:
         SimulationBuilder().build_from_entities(
             isolated_tax_benefit_system, {"persons": {"Alex": {}}, "axes": [[axis]]}
         )
+    assert message in error.value.error["axes"]["has_car"]
 
 
-@pytest.mark.parametrize("flag", ["False", "no"])
+@pytest.mark.parametrize(
+    ("flag", "message"), [("False", None), ("no", BAD_CAR), (None, MISSING_CAR)]
+)
 def test_boolean_axis_on_grid(
-    isolated_tax_benefit_system: TaxBenefitSystem, flag: str
+    isolated_tax_benefit_system: TaxBenefitSystem, flag: str | None, message: str | None
 ) -> None:
     isolated_tax_benefit_system.add_variables(has_car, new_tax)
     month = periods.period("2017-01")
@@ -1217,17 +1224,49 @@ def test_boolean_axis_on_grid(
     situation = {"persons": {"Alex": {}}, "axes": axes}
     builder = SimulationBuilder()
     builder.set_default_period(str(month))
-    if flag == "no":
-        with pytest.raises(
-            ValueError, match="""variable "has_car": 'no' is not true, false, 1 or 0"""
-        ):
+    if message:
+        with pytest.raises(SituationParsingError) as error:
             builder.build_from_entities(isolated_tax_benefit_system, situation)
+        assert message in error.value.error["axes"]["has_car"]
         return
     simulation = builder.build_from_entities(isolated_tax_benefit_system, situation)
     np.testing.assert_array_equal(
         simulation.get_array("has_car", month), [False, False]
     )
     np.testing.assert_array_equal(simulation.calculate("new_tax", month), [0, 0])
+
+
+def test_boolean_axis_reads_boxed_text(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    isolated_tax_benefit_system.add_variable(has_car)
+    month = periods.period("2017-12")
+    assert month is not None
+    flag = np.array("False")
+    axis = {
+        "name": "has_car",
+        "period": str(month),
+        "min": flag,
+        "max": flag,
+        "count": 1,
+    }
+    simulation = SimulationBuilder().build_from_entities(
+        isolated_tax_benefit_system, {"persons": {"Alex": {}}, "axes": [[axis]]}
+    )
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False])
+
+
+def test_scalar_bytes_count_as_one_person(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    isolated_tax_benefit_system.add_variable(has_car)
+    month = periods.period("2017-12")
+    assert month is not None
+    simulation = SimulationBuilder().build_from_variables(
+        isolated_tax_benefit_system, {"has_car": {str(month): b"False"}}
+    )
+    assert simulation.persons.count == 1
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False])
 
 
 def test_boolean_inputs_from_variables(isolated_tax_benefit_system):
@@ -1267,7 +1306,12 @@ def test_boolean_household_input_keeps_none_unspecified(isolated_tax_benefit_sys
 
 
 @pytest.mark.parametrize(
-    ("value", "message"), [(np.nan, "NaN"), ("no", "'no'"), ("", "''")]
+    ("value", "message"),
+    [
+        (np.nan, MISSING_CAR),
+        ("no", BAD_CAR),
+        ("", """variable "has_car": '' is not true, false, 1 or 0"""),
+    ],
 )
 def test_boolean_household_error_names_input(
     isolated_tax_benefit_system, value, message
@@ -1277,7 +1321,6 @@ def test_boolean_household_error_names_input(
     with pytest.raises(SituationParsingError) as error:
         SimulationBuilder().build_from_entities(isolated_tax_benefit_system, situation)
     detail = error.value.error["persons"]["Alex"]["has_car"]["2017-01"]
-    assert "has_car" in detail
     assert message in detail
 
 

@@ -1,3 +1,5 @@
+import io
+
 import numpy
 import pandas as pd
 import pytest
@@ -313,6 +315,12 @@ BAD_CAR = """variable "has_car": 'no' is not true, false, 1 or 0"""
         numpy.array([None, "False"], dtype=object).astype(
             numpy.dtypes.StringDType(na_object=None)
         ),
+        *(
+            pd.Series([None, "False"]).to_numpy(
+                dtype=numpy.dtypes.StringDType(na_object=sentinel), na_value=sentinel
+            )
+            for sentinel in (-1, object())
+        ),
         [numpy.array(numpy.nan), False],
         *(
             numpy.array([True, x], dtype=object)
@@ -327,6 +335,94 @@ def test_boolean_input_rejects_missing(car_simulation: Simulation, values):
     assert car_simulation.get_array("has_car", period) is None
     assert not car_simulation._user_input_keys
     assert car_simulation._inputs_set == 0
+
+
+@pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
+@pytest.mark.parametrize(
+    "route", ["csv", "boolean", "holder", "dispatch", "divide", "variables"]
+)
+def test_masked_boolean_input_preserves_state(
+    car_simulation: Simulation, route: str, *, on_branch: bool
+) -> None:
+    assert period is not None
+    year = periods.period(2017)
+    assert year is not None
+    car_simulation.set_input("salary", period, [1000, 2000])
+    car_simulation.set_input("has_car", period, [False, False])
+    simulation = car_simulation.get_branch("cars") if on_branch else car_simulation
+    holder = simulation.get_holder("has_car")
+    tax = simulation.calculate("new_tax", period)
+    numpy.testing.assert_array_equal(tax, [0, 0])
+    keys = simulation._user_input_keys.copy()
+    writes = holder._memory_storage._sequence_numbers.copy()
+    count = simulation._inputs_set
+    values = numpy.ma.array([1, 0], mask=[True, False])
+    if route == "csv":
+        values = numpy.genfromtxt(
+            io.StringIO("10,\n11,0\n"), delimiter=",", dtype=int, usemask=True
+        )[:, 1]
+    elif route == "boolean":
+        values = values.astype(bool)
+
+    def write_input(month: periods.Period) -> None:
+        if route == "holder":
+            holder.set_input(month, values, simulation.branch_name)
+        elif route == "dispatch":
+            holders.set_input_dispatch_by_period(holder, year, values)
+        elif route == "divide":
+            holders.set_input_divide_by_period(holder, year, values)
+        elif route == "variables":
+            SimulationBuilder().build_from_variables(
+                simulation.tax_benefit_system,
+                {"has_car": {str(month): values}},
+                simulation=simulation,
+            )
+        else:
+            simulation.set_input("has_car", month, values)
+
+    with pytest.raises(ValueError, match=MISSING_CAR):
+        write_input(period)
+
+    numpy.testing.assert_array_equal(
+        simulation.get_array("has_car", period), [False, False]
+    )
+    assert simulation.get_array("new_tax", period) is tax
+    numpy.testing.assert_array_equal(tax, [0, 0])
+    assert simulation._user_input_keys == keys
+    assert holder._memory_storage._sequence_numbers == writes
+    assert simulation._inputs_set == count
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        numpy.array([(numpy.nan,), (0.0,)], dtype=[("has_car", "f8")]),
+        numpy.array([(b"no",), (b"False",)], dtype=[("has_car", "S5")]),
+        numpy.array(
+            [(1, numpy.nan), (2, 0.0)], dtype=[("id", "i4"), ("has_car", "f8")]
+        )[["has_car"]],
+    ],
+)
+def test_structured_boolean_input_requires_a_column(
+    car_simulation: Simulation, records: numpy.ndarray
+) -> None:
+    assert period is not None
+    with pytest.raises(ValueError, match=r'variable "has_car".*structured array'):
+        car_simulation.set_input("has_car", period, records)
+    assert car_simulation._inputs_set == 0
+
+
+def test_custom_handler_can_expand_compact_input(car_simulation: Simulation) -> None:
+    year = periods.period(2017)
+    assert year is not None
+    salary = car_simulation.get_holder("salary").variable
+    salary.set_input = lambda h, when, x: h._set(
+        when.first_month, numpy.repeat(x, h.population.count)
+    )
+    car_simulation.set_input("salary", year, [1000])
+    numpy.testing.assert_array_equal(
+        car_simulation.get_array("salary", year.first_month), [1000, 1000]
+    )
 
 
 def test_assigned_string_na_keeps_previous_flags(car_simulation: Simulation) -> None:

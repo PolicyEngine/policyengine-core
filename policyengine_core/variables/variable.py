@@ -750,22 +750,39 @@ class Variable:
 
     def parse_boolean_input(self, value: ArrayLike) -> NDArray[numpy.bool_]:
         """Read boolean inputs without treating missing values or text as truthy."""
+        missing = (
+            f'Unable to set value for variable "{self.name}", '
+            "as the input contains NaN values."
+        )
+        # asarray discards the mask and exposes the data under it.
+        if numpy.ma.is_masked(value):
+            raise ValueError(missing)
         if isinstance(value, numpy.ndarray) and value.dtype == bool:
             return value
         # Keep mixed lists from turning numbers and NaN into strings.
         dtype = object if isinstance(value, (list, tuple)) else None
         array = numpy.asarray(value, dtype=dtype)
-        missing = (
-            f'Unable to set value for variable "{self.name}", '
-            "as the input contains NaN values."
-        )
+        if array.dtype.names is not None:
+            message = (
+                f'Unable to set value for variable "{self.name}" from a structured '
+                "array. Pass the flag column on its own."
+            )
+            raise ValueError(message)
         if array.dtype.kind not in "OUST":
             if array.dtype.kind not in "biuV" and numpy.any(pd.isna(array)):
                 raise ValueError(missing)
             return array.astype(bool, copy=False)
+        return self._parse_boolean_cells(array, missing)
 
+    def _parse_boolean_cells(
+        self, array: numpy.ndarray, missing: str
+    ) -> NDArray[numpy.bool_]:
         result = numpy.empty(array.shape, dtype=bool)
+        # StringDType returns its declared missing object when indexed.
+        na_object = getattr(array.dtype, "na_object", None)
         for index, raw in enumerate(array.flat):
+            if raw is numpy.ma.masked or raw is na_object:
+                raise ValueError(missing)
             item = raw[()] if isinstance(raw, numpy.ndarray) and raw.ndim == 0 else raw
             if isinstance(item, bytes):
                 item = item.decode(errors="replace")
@@ -778,7 +795,6 @@ class Variable:
                     )
                     raise ValueError(message)
                 item = text in ("true", "1")
-            # StringDType can yield None even when isna(array) is all false.
             elif pd.isna(item):
                 raise ValueError(missing)
             result.flat[index] = item

@@ -54,7 +54,7 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder, _check_input_length
+from policyengine_core.holders.holder import Holder, _check_input_length, _input_period
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
@@ -900,14 +900,11 @@ def _prepare_inputs(
     inputs: list[tuple[str, str | int | Period, ArrayLike]],
     sizes: int | dict[str, Population],
 ) -> list[tuple[str, Period, ArrayLike]]:
-    """Check all flags before replacing populations or writing the first input."""
+    """Check periods and flags before replacing populations or writing inputs."""
     prepared: list[tuple[str, Period, ArrayLike]] = []
     for name, date, raw in inputs:
-        when = periods.period(date)
-        if when is None:
-            message = f"Missing period for {name}."
-            raise ValueError(message)
         variable = system.get_variable(name, check_existence=True)
+        when = _input_period(variable, date)
         value = raw
         if (
             variable.value_type is bool
@@ -918,7 +915,7 @@ def _prepare_inputs(
                 sizes if isinstance(sizes, int) else sizes[variable.entity.key].count
             )
             value = variable.parse_boolean_input(raw)
-            _check_input_length(variable, value, count)
+            _check_input_length(variable, value, count, when)
         prepared.append((name, when, value))
     return prepared
 

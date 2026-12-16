@@ -262,7 +262,6 @@ policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | No
 policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | None" is not assignable to declared type "Period"
 policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | None" is not assignable to declared type "Period"
 policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | None" is not assignable to declared type "Period"
-policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | None" is not assignable to declared type "Period"
 policyengine_core/holders/holder.py :: reportAttributeAccessIssue :: Cannot access attribute "_derived" for class "InMemoryStorage"
 policyengine_core/holders/holder.py :: reportAttributeAccessIssue :: Cannot access attribute "_files" for class "InMemoryStorage"
 policyengine_core/holders/holder.py :: reportAttributeAccessIssue :: Cannot access attribute "_inputs" for class "OnDiskStorage"
@@ -977,8 +976,6 @@ policyengine_core/simulations/simulation_builder.py :: reportInvalidTypeForm :: 
 policyengine_core/simulations/simulation_builder.py :: reportInvalidTypeForm :: Variable not allowed in type expression
 policyengine_core/simulations/simulation_builder.py :: reportOperatorIssue :: Operator "+" not supported for types "int" and "str"
 policyengine_core/simulations/simulation_builder.py :: reportOptionalMemberAccess :: "start" is not a known attribute of "None"
-policyengine_core/simulations/simulation_builder.py :: reportPossiblyUnboundVariable :: "instances_json" is possibly unbound
-policyengine_core/simulations/simulation_builder.py :: reportPossiblyUnboundVariable :: "population" is possibly unbound
 policyengine_core/simulations/simulation_macro_cache.py :: reportArgumentType :: Argument of type "Path | None" cannot be assigned to parameter "cache_folder_path" of type "Path" in function "clear_cache"
 policyengine_core/simulations/simulation_macro_cache.py :: reportArgumentType :: Argument of type "Path | None" cannot be assigned to parameter "cache_folder_path" of type "Path" in function "clear_cache"
 policyengine_core/simulations/simulation_macro_cache.py :: reportAttributeAccessIssue :: Cannot access attribute "decode" for class "Dataset"

@@ -38,6 +38,10 @@ id = "process"
 title = "Process and repository hygiene"
 
 [[category]]
+id = "dependencies"
+title = "Dependencies and uv.lock"
+
+[[category]]
 id = "distributions"
 title = "Distributions and releases"
 
@@ -1442,6 +1446,32 @@ kind = "workflow-job"
 workflow = ".github/workflows/pr.yaml"
 job = "check-changelog"
 invocation = "find changelog.d"
+
+# --- Dependencies and uv.lock ---------------------------------------------------
+
+[[rule]]
+id = "core.dependencies.declared-and-used"
+category = "dependencies"
+statement = "Every package policyengine_core imports is declared, in [project] dependencies or the gcs extra, and every declared runtime dependency is imported, as deptry reports with [tool.deptry]: deptry finds no import that no declared distribution provides (DEP001), no declared runtime dependency the package never imports (DEP002), no import of a module installed only as another package's dependency (DEP003), no import of a package declared only in the dev extra (DEP004) and no declared standard-library module (DEP005)."
+rationale = "docs/engineering/skills/rules-registry.md#declared-dependencies"
+scope = ["pyproject.toml", "policyengine_core/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "declared-dependencies"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/declared_dependencies/rejected"
+good_fixture = "scripts/rules/tests/fixtures/declared_dependencies/accepted"
+test = "scripts/rules/tests/test_declared_dependencies.py::TestDeclaredDependenciesProof::test_rule_proof_declared_and_used"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
 
 # --- Distributions and releases --------------------------------------------------
 

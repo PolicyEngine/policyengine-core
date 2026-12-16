@@ -34,11 +34,13 @@ weakened rule. When a rule has a `[rule.downgrade]` section,
 `.github/workflows/pr.yaml`.
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
-those are `rules-registry`, the registry check itself, and `ruff-baselines`
-([Ruff baselines](#ruff-baselines)). The tool also holds
-the checks for file length, inline suppressions, locked installs, the uv
-version, workflow scripts and Pyright coverage; each is added to `GUARDS`
-together with the rule that registers it.
+those are `rules-registry`, the registry check itself, `ruff-baselines`
+([Ruff baselines](#ruff-baselines)), `noqa-comments` and `suppressions`
+([Inline suppressions](#inline-suppressions)), `pyright-coverage` and
+`declared-dependencies` ([Declared dependencies](#declared-dependencies)).
+The tool also holds the checks for file length, locked installs, the uv
+version and workflow scripts; each is added to `GUARDS` together with the rule
+that registers it.
 
 ## Adding or changing a rule
 
@@ -351,6 +353,67 @@ the changed line as new and the entry as gone.
   finding.
 
 Each guard prints every mismatch, naming the entry to add or remove.
+
+## Dependencies
+
+What core installs and what it imports.
+
+### Declared dependencies
+
+`core.dependencies.declared-and-used`: `pyproject.toml` declares the
+distributions `policyengine_core` imports, and nothing it doesn't use. The
+`declared-dependencies` quality guard (`scripts/rules/declared_dependencies.py`,
+copied from API v1) runs [deptry](https://deptry.com/) on `policyengine_core`
+in the uv.lock environment (`uv run --frozen --all-extras`) and fails on:
+
+- **DEP001**: an import whose top-level module no declared distribution
+  provides. Declare the distribution in `[project] dependencies` and run
+  `uv lock`. deptry checks only the top-level name: `google.cloud.storage`
+  and `google.auth` both count as `google`, which google-cloud-storage and
+  google-auth both provide;
+- **DEP002**: a declared runtime dependency that the package never imports.
+  Remove it and run `uv lock`, or move it to the `dev` extra if only tests,
+  documentation or tools use it;
+- **DEP003**: an import of a module installed only because another package
+  depends on it, as PyYAML was through huggingface_hub. Declare it, so that a
+  change to the other package can't remove it from under core;
+- **DEP004**: an import of a package declared only in the `dev` extra. Move it
+  to `[project] dependencies`, or stop importing it from the package;
+- **DEP005**: a standard-library module declared as a dependency. Remove it.
+
+deptry counts every extra except `dev` as runtime dependencies. That is right
+for the `gcs` extra, which holds google-cloud-storage and google-auth:
+`policyengine_core/tools/google_cloud.py` imports both when it reads a
+`gs://` URL, and users who read one install `policyengine-core[gcs]`. A new
+extra fails the guard: packages that depend on core get only
+`[project] dependencies` unless they name an extra, so a runtime dependency
+goes there, and a group of development tools goes in the `dev` extra.
+
+Each message says how to fix the finding. Run the guard with
+`scripts/run_quality_guards.py`. uv syncs `.venv` to `uv.lock` with every extra
+before deptry runs, on the Python `UV_PYTHON` names (3.13 in the `rules` job),
+or `.python-version`'s when it is unset.
+
+The rule is enforced with no list of tolerated findings. A declared package
+that core loads by name rather than by import would be a `[[rule.exception]]`
+with `category = "not-imported-package"` (see the module's docstring); core
+has none. The guard also fails on anything else that would hide a finding
+from deptry:
+
+- `[tool.deptry]` in `pyproject.toml` holding anything but
+  `known_first_party = ["policyengine_core"]` and
+  `optional_dependencies_dev_groups = ["dev"]`;
+- a `[project] dependencies` entry with an environment marker, which deptry
+  ignores;
+- an inline `# deptry: ignore` comment in `policyengine_core`;
+- a tracked file in `policyengine_core` that deptry didn't scan, because a
+  `.gitignore`, `.git/info/exclude`, the global git excludes file or an
+  `.ignore` file lists it, or one it couldn't parse.
+
+deptry treats every module and directory directly in `policyengine_core/`
+(`parameters`, `tools`, `data`, ...) as core's own, so a new top-level module
+named after a third-party package would hide that package's imports. Don't
+name one so.
 
 ## File-level exceptions
 

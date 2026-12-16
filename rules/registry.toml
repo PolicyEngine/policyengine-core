@@ -1626,3 +1626,36 @@ test = "scripts/rules/tests/test_suppressions.py::TestSuppressionsProof::test_ru
 workflow = ".github/workflows/pr.yaml"
 job = "rules"
 invocation = "unittest discover -s scripts/rules/tests"
+
+# File length: the files already over their limit are listed, and the list may
+# only shrink.
+[[rule]]
+id = "core.quality.python-file-length"
+category = "quality"
+statement = "A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests; rules/baselines/long-files.txt lists the files already over their limit. The list may only shrink: a long file it doesn't list fails, and so does a listed file that is within its limit or no longer tracked."
+rationale = "docs/engineering/skills/rules-registry.md#file-length"
+scope = ["**/*.py"]
+tier = "metric"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "file-length"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/long-files.txt"
+count = 9
+[rule.downgrade]
+reason = "The rule starts ratcheted with the Python files that were over their limit when the check was added, rather than enforced with none; the issue tracks splitting them."
+issue = 793
+[rule.proof]
+below_fixture = "scripts/rules/tests/fixtures/file_length/good_files.toml"
+above_fixture = "scripts/rules/tests/fixtures/file_length/bad_files.toml"
+threshold = 800
+test = "scripts/rules/tests/test_file_length.py::TestFileLengthProof::test_rule_proof_python_file_length"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"

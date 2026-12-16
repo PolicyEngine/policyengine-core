@@ -1,3 +1,32 @@
+## [3.49.17] - 2026-12-16
+
+### Changed
+
+- Pull-request CI now fails on a tracked Python file over 800 lines, or a test file over 1,500, apart from the 9 files listed in `rules/baselines/long-files.txt`, a list that may only shrink.
+
+
+## [3.49.16] - 2026-12-16
+
+### Fixed
+
+- Fixed currency amounts in the parameter and simulation documentation so they render as written, and corrected the income tax example to €4,500.
+
+
+## [3.49.15] - 2026-12-16
+
+### Fixed
+
+- `add()` over an empty list of variables now returns zeros for the entity instead of `None`, and `and_()` returns ones; `for_each_variable()` raises `ValueError` for empty lists with `max` or `min`.
+
+
+## [3.49.14] - 2026-12-16
+
+### Fixed
+
+- Fixed the changelog check to count only fragments directly in changelog.d/, reject fragments in subdirectories, and suggest a slug without a slash.
+- `make install` now installs into the active virtual environment instead of passing `--system` when one is activated.
+
+
 ## [3.49.13] - 2026-12-16
 
 ### Fixed

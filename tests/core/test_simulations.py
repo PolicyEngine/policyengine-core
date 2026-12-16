@@ -316,7 +316,7 @@ MISSING_CAR = 'variable "has_car", as the input contains NaN values'
 
 def _blank_csv_cell() -> np.ndarray:
     return np.genfromtxt(
-        io.StringIO("10,\n"), delimiter=",", usecols=1, dtype=int, usemask=True
+        io.StringIO("10,\n"), delimiter=",", usecols=(1,), dtype=int, usemask=True
     )
 
 

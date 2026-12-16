@@ -149,8 +149,7 @@ class _AtInstantCache(dict):
 
 
 def _is_parameter_directory(directory_name: str) -> bool:
-    """
-    Whether a subdirectory of a parameter directory can hold parameters.
+    """Whether a subdirectory of a parameter directory can hold parameters.
 
     Python writes ``__pycache__`` into any parameter directory that is also an
     imported package, so loading it would make the tree depend on whether

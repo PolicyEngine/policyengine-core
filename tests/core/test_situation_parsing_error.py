@@ -110,6 +110,12 @@ def test_wrong_period_for_a_person(person_id):
             {"Ann": {"salary": 0}, "Bo": {"salary": {"eternity": 100}}},
             "ETERNITY",
         ),
+        # Cy and Bo have no value for the search to find.
+        (
+            "ETERNITY",
+            {"Cy": {}, "Bo": {"salary": None}, "Ann": {"salary": 100}},
+            "ETERNITY",
+        ),
     ],
 )
 def test_wrong_period_names_the_first_person_with_a_value(
@@ -121,7 +127,7 @@ def test_wrong_period_names_the_first_person_with_a_value(
     with pytest.raises(SituationParsingError) as error:
         builder.build_from_dict(
             CountryTaxBenefitSystem(),
-            {"persons": persons, "households": {"home": {"parents": list(persons)}}},
+            {"persons": persons, "households": {"home": {"children": list(persons)}}},
         )
 
     assert error.value.error == {
@@ -129,6 +135,35 @@ def test_wrong_period_names_the_first_person_with_a_value(
             "Ann": {"salary": {expected_period: ETERNITY_MESSAGE.format("salary")}}
         }
     }
+
+
+@pytest.mark.parametrize("default_period", [None, "ETERNITY"])
+@pytest.mark.parametrize("members", [["Bo"], "Bo"])
+def test_wrong_period_for_a_variable_named_like_a_role(members, default_period):
+    number_of_children = {
+        "value_type": int,
+        "entity": entities.Household,
+        "definition_period": periods.MONTH,
+        "label": "Number of children",
+    }
+    system = CountryTaxBenefitSystem()
+    system.add_variable(type("children", (Variable,), number_of_children))
+    situation = {
+        "persons": {"Ann": {}, "Bo": {}},
+        "households": {"home": {"parents": ["Ann"], "children": members}},
+        "axes": [
+            [{"name": "children", "period": "ETERNITY", "min": 0, "max": 2, "count": 2}]
+        ],
+    }
+    builder = SimulationBuilder()
+    if default_period is not None:
+        builder.set_default_period(default_period)
+
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(system, situation)
+
+    # The axis holds the value. The household's "children" are its members.
+    assert error.value.error == {"households": ETERNITY_MESSAGE.format("children")}
 
 
 def test_wrong_period_for_a_group_listed_before_another():

@@ -861,8 +861,12 @@ class SimulationBuilder:
         # This error happens when we try to set a variable value for a period that doesn't match its definition period
         # It is only raised when we consume the buffer. We thus don't know which exact key caused the error,
         # so we look for the first instance with a value for that variable and period.
+        # A key that names one of the group's roles holds its members, not a value.
+        role_names = {role.plural or role.key for role in getattr(entity, "roles", [])}
         for instance_id, instance in (json or {}).items():
             values = instance.get(e.variable_name)
+            if values is None or e.variable_name in role_names:
+                continue
             if not isinstance(values, dict):
                 # A value given without a period uses the default one.
                 values = {self.default_period: values}

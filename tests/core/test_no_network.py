@@ -1,9 +1,10 @@
 """Tests under tests/ stay off the network and see no credential variable.
 
 Rule core.quality.tests-stay-off-the-network: the autouse fixture
-``no_network_or_credentials`` in tests/conftest.py fails a test without the
-``smoke`` mark that looks up or connects to a host other than this machine,
-and removes the credential variables for the test's duration
+``no_network_or_credentials`` in tests/conftest.py removes the credential
+variables for the test's duration and, through ``network_guard()`` in
+tests/fixtures/network_guard.py, fails a test without the ``smoke`` mark that
+looks up or connects to a host other than this machine
 (docs/engineering/skills/testing.md#tests-stay-off-the-network).
 """
 
@@ -18,8 +19,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.fixtures.network_guard import network_guard
+
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 # The functions a test would call, as they were before any fixture ran.
 CONNECT_WHEN_IMPORTED = socket.socket.connect
@@ -45,6 +48,12 @@ def credential_variables_set_for_the_module() -> Iterator[None]:
         for name in CREDENTIAL_VARIABLES:
             module_monkeypatch.setenv(name, "placeholder-credential")
         yield
+
+
+def run_in_a_thread(target: Callable[[], None]) -> None:
+    thread = threading.Thread(target=target)
+    thread.start()
+    thread.join()
 
 
 def test_a_test_cannot_connect_to_another_host():
@@ -76,19 +85,18 @@ def test_a_test_can_look_up_this_machine():
     assert socket.getaddrinfo(None, 80, type=socket.SOCK_STREAM) != []
 
 
-def test_a_refusal_in_another_thread_fails_the_test(no_network_or_credentials):
+def test_a_refusal_in_another_thread_fails_the_guard():
     def look_up_another_host():
         with contextlib.suppress(pytest.fail.Exception):
             socket.getaddrinfo("example.com", 80)
 
-    thread = threading.Thread(target=look_up_another_host)
-    thread.start()
-    thread.join()
-
-    assert no_network_or_credentials == ["example.com"]
-    # The fixture fails a test whose record isn't empty when it ends; this
-    # test expected the refusal.
-    no_network_or_credentials.clear()
+    # The fixture's guard is entered too; this one, entered inside it, sees
+    # the refusal first.
+    with (
+        pytest.raises(pytest.fail.Exception, match=re.escape("['example.com']")),
+        network_guard(),
+    ):
+        run_in_a_thread(look_up_another_host)
 
 
 @pytest.mark.usefixtures("credential_variables_set_for_the_module")

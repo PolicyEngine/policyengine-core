@@ -51,7 +51,9 @@ def test_bytecode_cache_does_not_change_parameter_nodes(tmp_path):
     assert node_names_without_cache == ["benefit", "lookup"]
     assert node_names_with_cache == node_names_without_cache
     tree = ParameterNode("", directory_path=str(tmp_path))
-    assert tree.children["lookup"].children == {}
+    lookup = tree.children["lookup"]
+    assert isinstance(lookup, ParameterNode)
+    assert lookup.children == {}
 
 
 def test_hidden_directories_are_not_loaded(tmp_path):
@@ -62,4 +64,6 @@ def test_hidden_directories_are_not_loaded(tmp_path):
 
     tree = ParameterNode("", directory_path=str(tmp_path))
 
-    assert sorted(tree.children["benefit"].children) == ["amount"]
+    benefit = tree.children["benefit"]
+    assert isinstance(benefit, ParameterNode)
+    assert sorted(benefit.children) == ["amount"]

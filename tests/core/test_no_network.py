@@ -50,9 +50,19 @@ def credential_variables_set_for_the_module() -> Iterator[None]:
         yield
 
 
-def run_in_a_thread(target: Callable[[], None]) -> None:
-    thread = threading.Thread(target=target)
+def look_up_another_host() -> None:
+    with contextlib.suppress(pytest.fail.Exception):
+        socket.getaddrinfo("example.com", 80)
+
+
+def run_in_a_thread(target: Callable[[], None], name: str) -> None:
+    thread = threading.Thread(target=target, name=name)
     thread.start()
+    thread.join()
+
+
+def let_go_and_join(signal: threading.Event, thread: threading.Thread) -> None:
+    signal.set()
     thread.join()
 
 
@@ -85,18 +95,35 @@ def test_a_test_can_look_up_this_machine():
     assert socket.getaddrinfo(None, 80, type=socket.SOCK_STREAM) != []
 
 
-def test_a_refusal_in_another_thread_fails_the_guard():
-    def look_up_another_host():
-        with contextlib.suppress(pytest.fail.Exception):
-            socket.getaddrinfo("example.com", 80)
-
+def test_a_refusal_in_a_thread_started_inside_the_guard_fails_when_it_ends():
     # The fixture's guard is entered too; this one, entered inside it, sees
     # the refusal first.
+    expected = "'example.com' from thread 'look-up', started while the test ran"
     with (
-        pytest.raises(pytest.fail.Exception, match=re.escape("['example.com']")),
+        pytest.raises(pytest.fail.Exception, match=re.escape(expected)),
         network_guard(),
     ):
-        run_in_a_thread(look_up_another_host)
+        run_in_a_thread(look_up_another_host, name="look-up")
+
+
+def test_a_refusal_in_a_thread_already_running_is_named_as_such():
+    signal = threading.Event()
+
+    def look_up_when_signalled() -> None:
+        signal.wait(timeout=5)
+        look_up_another_host()
+
+    thread = threading.Thread(target=look_up_when_signalled, name="waiting-look-up")
+    thread.start()
+    expected = (
+        "'example.com' from thread 'waiting-look-up', already running when the "
+        "test began"
+    )
+    with (
+        pytest.raises(pytest.fail.Exception, match=re.escape(expected)),
+        network_guard(),
+    ):
+        let_go_and_join(signal, thread)
 
 
 @pytest.mark.usefixtures("credential_variables_set_for_the_module")
@@ -108,14 +135,14 @@ def test_a_test_that_undoes_its_monkeypatch_stays_guarded(monkeypatch):
         socket.getaddrinfo("example.com", 80)
 
 
-def test_the_fixture_is_set_up_before_the_tests_monkeypatch(request, monkeypatch):
-    # Teardown runs in reverse: the test's monkeypatch undoes its changes
-    # first, and the fixture then puts back the socket functions it replaced,
-    # so a test that patches them with monkeypatch leaves no guard behind.
-    setup_order = request.fixturenames
-    assert setup_order.index("no_network_or_credentials") < setup_order.index(
-        "monkeypatch"
-    )
+def test_the_guards_replacements_are_found_while_installed():
+    from tests.fixtures.network_guard import replacements_left
+
+    assert replacements_left() == [
+        "socket.getaddrinfo",
+        "socket.socket.connect",
+        "socket.socket.connect_ex",
+    ]
 
 
 @pytest.mark.usefixtures("credential_variables_set_for_the_module")
@@ -123,6 +150,22 @@ def test_credential_variables_are_removed():
     assert [name for name in CREDENTIAL_VARIABLES if name in os.environ] == []
 
 
+def test_a_test_may_patch_the_socket_functions_with_monkeypatch(monkeypatch):
+    connected_to = []
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        socket.socket, "connect", lambda sock, address: connected_to.append(address)
+    )
+
+    assert socket.getaddrinfo("example.com", 80) == []
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as client:
+        client.connect(("example.com", 80))
+    assert connected_to == [("example.com", 80)]
+
+
+# Keep this test after the one above: it checks that the original socket
+# functions are back once the test's monkeypatch and the fixture are torn
+# down, in that order.
 @pytest.mark.smoke
 @pytest.mark.usefixtures("credential_variables_set_for_the_module")
 def test_smoke_tests_keep_network_access():

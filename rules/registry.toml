@@ -1348,10 +1348,12 @@ nodes = [
     "tests/core/test_no_network.py::test_a_test_cannot_connect_to_another_host",
     "tests/core/test_no_network.py::test_a_test_can_connect_to_this_machine",
     "tests/core/test_no_network.py::test_a_test_can_look_up_this_machine",
-    "tests/core/test_no_network.py::test_a_refusal_in_another_thread_fails_the_guard",
+    "tests/core/test_no_network.py::test_a_refusal_in_a_thread_started_inside_the_guard_fails_when_it_ends",
+    "tests/core/test_no_network.py::test_a_refusal_in_a_thread_already_running_is_named_as_such",
     "tests/core/test_no_network.py::test_a_test_that_undoes_its_monkeypatch_stays_guarded",
-    "tests/core/test_no_network.py::test_the_fixture_is_set_up_before_the_tests_monkeypatch",
+    "tests/core/test_no_network.py::test_the_guards_replacements_are_found_while_installed",
     "tests/core/test_no_network.py::test_credential_variables_are_removed",
+    "tests/core/test_no_network.py::test_a_test_may_patch_the_socket_functions_with_monkeypatch",
     "tests/core/test_no_network.py::test_smoke_tests_keep_network_access",
 ]
 [[rule.ci]]

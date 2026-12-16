@@ -1,0 +1,1 @@
+Every test now checks its outcome (rule core.quality.tests-assert, from API v1's asserting-tests check), and pytest tests under tests/ without the smoke mark fail if they connect to another host and run without the credential variables (rule core.quality.tests-stay-off-the-network).

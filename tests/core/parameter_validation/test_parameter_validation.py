@@ -7,6 +7,7 @@ from policyengine_core.parameters import (
     ParameterParsingError,
     load_parameter_file,
 )
+from policyengine_core.periods import Instant
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 year = 2016
@@ -62,7 +63,10 @@ def test_parsing_errors(test):
 
 def test_array_type():
     path = os.path.join(BASE_DIR, "array_type.yaml")
-    load_parameter_file(path, "array_type")
+    parameter = load_parameter_file(path, "array_type")
+
+    assert parameter(Instant((2015, 1, 1))) == ["FR"]
+    assert parameter(Instant((2019, 1, 1))) == ["ES", "FR", "IT", "NZ"]
 
 
 def test_filesystem_hierarchy():

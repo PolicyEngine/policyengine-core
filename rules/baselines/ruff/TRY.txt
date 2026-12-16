@@ -314,10 +314,6 @@ tests/core/test_user_input_keys.py: TRY003
 tests/core/tools/test_dependency_map.py: TRY003
 tests/core/tools/test_version_comparison.py: TRY003
 tests/core/tools/test_version_comparison.py: TRY003
-tests/core/variables/test_adds.py: TRY002
-tests/core/variables/test_adds.py: TRY003
-tests/core/variables/test_subtracts.py: TRY002
-tests/core/variables/test_subtracts.py: TRY003
 tests/core/variables/test_variables.py: TRY003
 tests/fixtures/microsimulation_internal_calls.py: TRY003
 tests/fixtures/microsimulation_option_reads.py: TRY003

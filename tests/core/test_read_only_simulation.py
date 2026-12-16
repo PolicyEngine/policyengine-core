@@ -668,7 +668,13 @@ def test_a_parameter_change_before_make_read_only_is_accepted(change_parameters)
 
     simulation.make_read_only()
 
-    simulation.calculate("disposable_income", PERIOD)
+    # It calculates with the changed parameters, as a new simulation does.
+    month = periods.period(PERIOD)
+    assert month is not None
+    np.testing.assert_array_equal(
+        simulation.calculate("disposable_income", month),
+        build_simulation(system).calculate("disposable_income", month),
+    )
 
 
 def test_a_parameter_change_on_a_branch_with_its_own_system_is_accepted(

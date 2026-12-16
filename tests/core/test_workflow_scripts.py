@@ -3,26 +3,26 @@
 The ci-scripts check (scripts/rules/ci_scripts.py) reads the workflows under
 .github/workflows and the shell scripts directly under .github. These tests
 cover the two kinds of file it doesn't read: the composite actions under
-.github/actions, whose run steps must be one command as workflow steps are,
-and the Python scripts directly under .github, whose file names a test file
-must contain, as the check requires of the shell scripts a workflow calls.
+.github/actions, whose run steps must be one command, and the Python scripts
+directly under .github, whose file names a test file must contain, as the
+check requires of the shell scripts a workflow calls.
 """
 
+import re
 from pathlib import Path
 
 import pytest
 import yaml
 
-from scripts.rules.workflows import chains_commands, code_lines, parse_jobs
+from scripts.rules.load import load_registry
+from scripts.rules.workflows import parse_jobs
 
 ROOT = Path(__file__).resolve().parents[2]
 GITHUB = ROOT / ".github"
-# The test files the ci-scripts check searches for a script's name, as
-# [ci_scripts] test_globs in rules/registry.toml lists them.
-TEST_GLOBS = ("tests/**/*.py", "scripts/rules/tests/*.py")
-# A composite action's steps: key sits under runs:, two spaces in.
+# A composite action's steps: key sits under runs:, two spaces in, and may
+# have a comment after it.
 STEPS_INDENT = 2
-STEPS_KEY = " " * STEPS_INDENT + "steps:"
+STEPS_KEY = re.compile(rf"^ {{{STEPS_INDENT}}}steps:(\s+#.*)?\s*$")
 
 
 def composite_actions() -> list[Path]:
@@ -47,8 +47,9 @@ def steps_as_workflow(action_text: str) -> str:
     """
     lines = action_text.splitlines()
     start = next(
-        index for index, line in enumerate(lines) if line.rstrip() == STEPS_KEY
+        (index for index, line in enumerate(lines) if STEPS_KEY.match(line)), None
     )
+    assert start is not None, f"no steps: key {STEPS_INDENT} spaces in, under runs:"
     steps = [lines[start]]
     for line in lines[start + 1 :]:
         # The block ends at the first line after it that isn't blank and isn't
@@ -62,18 +63,35 @@ def steps_as_workflow(action_text: str) -> str:
 def is_one_command(script: str) -> bool:
     """Return whether a run: script, as YAML gives it, is one command.
 
-    It is when it holds at most one text line of code, comment text lines
-    aside, and chains no commands with &&, || or ;, as the ci-scripts check
-    counts them.
+    The ci-scripts check's workflow reader reads the script as a literal (|)
+    script. It is one command when it holds at most one text line of code,
+    comments aside, and chains no commands with &&, || or ; outside quotes
+    and ${{ }} expressions.
     """
-    code = "\n".join(
-        line for line in script.splitlines() if not line.lstrip().startswith("#")
+    indented = "".join(f"          {line}\n" for line in script.splitlines())
+    jobs, problems = parse_jobs(
+        f"jobs:\n  check:\n    steps:\n      - run: |\n{indented}"
     )
-    return code_lines(code) <= 1 and not chains_commands(code)
+    assert problems == [], problems
+    return all(block.single_line for block in jobs["check"].run_blocks)
+
+
+def run_steps(action_text: str) -> list[tuple[str, str]]:
+    """Return the label and script of each run: step of a composite action.
+
+    A step's label is its name, or ``step <number>`` counting from 1, as the
+    workflow reader labels the steps it reads.
+    """
+    steps = yaml.safe_load(action_text)["runs"]["steps"]
+    return [
+        (str(step.get("name") or f"step {number}"), step["run"])
+        for number, step in enumerate(steps, 1)
+        if "run" in step
+    ]
 
 
 def longer_run_steps(action_text: str) -> list[str]:
-    """Return the name of each run: step of a composite action that isn't one command.
+    """Return the label of each run: step of a composite action that isn't one command.
 
     The ci-scripts check's workflow reader reads each step as it reads a
     workflow's, counting each text line of a folded (>) script. A YAML parser
@@ -83,18 +101,20 @@ def longer_run_steps(action_text: str) -> list[str]:
     with &&, || or ;.
     """
     jobs, problems = parse_jobs(steps_as_workflow(action_text))
-    assert problems == []
+    assert problems == [], problems
     run_blocks = jobs["action"].run_blocks
-    # The reader found every run step that a YAML parser finds, so no step
-    # goes unchecked.
-    run_steps = [
-        step for step in yaml.safe_load(action_text)["runs"]["steps"] if "run" in step
-    ]
-    assert len(run_blocks) == len(run_steps)
+    steps = run_steps(action_text)
+    # The reader read every run step that a YAML parser finds, so no step goes
+    # unchecked. It also reads an action input named run, under a uses: step's
+    # with:, as a run: script; that belongs to no run step and is left out.
+    read = {block.step for block in run_blocks}
+    unread = [label for label, _script in steps if label not in read]
+    assert unread == [], f"the workflow reader read no run: script for {unread}"
     return [
-        block.step
-        for block, step in zip(run_blocks, run_steps, strict=True)
-        if not block.single_line or not is_one_command(step["run"])
+        label
+        for label, script in steps
+        if not is_one_command(script)
+        or not all(block.single_line for block in run_blocks if block.step == label)
     ]
 
 
@@ -196,13 +216,26 @@ def test_a_step_that_runs_one_command_passes(action):
     assert longer_run_steps(action) == []
 
 
+def ci_scripts_test_globs() -> tuple[str, ...]:
+    """Return the test files the ci-scripts check searches for a script's name.
+
+    They are the globs [ci_scripts] test_globs in rules/registry.toml lists.
+    """
+    registry, violations = load_registry(ROOT)
+    assert registry is not None, violations
+    assert registry.ci_scripts is not None, "rules/registry.toml has no [ci_scripts]"
+    return registry.ci_scripts.test_globs
+
+
 def test_every_python_script_under_github_is_named_by_a_test():
     this_file = Path(__file__).resolve()
+    # Read as the ci-scripts check reads them, leaving out a virtual
+    # environment, and this file, which names no script.
     test_texts = [
         path.read_text(encoding="utf-8", errors="replace")
-        for pattern in TEST_GLOBS
+        for pattern in ci_scripts_test_globs()
         for path in ROOT.glob(pattern)
-        if path.is_file() and path.resolve() != this_file
+        if path.is_file() and ".venv" not in path.parts and path.resolve() != this_file
     ]
     scripts = sorted(GITHUB.glob("*.py"))
     assert scripts, "no Python script directly under .github"

@@ -375,7 +375,10 @@ a test runs. Five enforced rules say so:
   `.github` passes shellcheck 0.11.0 with no finding. Start each with
   `#!/usr/bin/env bash` and `set -euo pipefail`.
 - `core.ci.composite-action-run-is-one-command`: every `run:` step of a
-  composite action under `.github/actions` is one command too.
+  composite action under `.github/actions` is one command too. The test
+  reads each step both as the `ci-scripts` check reads a workflow's and as
+  YAML gives its script, so a command continued on another text line of a
+  plain or quoted value fails as well.
 - `core.ci.python-workflow-scripts-tested`: every Python script directly
   under `.github` is named by a test file under `tests/` or
   `scripts/rules/tests/`.
@@ -384,8 +387,11 @@ The `ci-scripts` quality guard (`scripts/rules/ci_scripts.py`) checks the
 first three. It reads the workflows `[ci_scripts].workflows` lists, the test
 files `[ci_scripts].test_globs` lists, and the `.sh` files directly in each
 `[repository].script_directories` entry, not in folders below it. It doesn't
-read composite actions or Python scripts, so the two tests in
-`tests/core/test_workflow_scripts.py` check the last two. The three lists
+read composite actions or Python scripts, so tests in
+`tests/core/test_workflow_scripts.py` check the last two:
+`test_composite_action_run_steps_are_one_command` reads every composite
+action, and `test_every_python_script_under_github_is_named_by_a_test`
+searches the test files `[ci_scripts].test_globs` lists. The three lists
 `[ci_scripts]` names under `rules/baselines/ci/` stay empty, since the rules
 are enforced.
 

@@ -85,11 +85,10 @@ def test_a_refusal_in_another_thread_fails_the_test(no_network_or_credentials):
     thread.start()
     thread.join()
 
-    # The fixture fails the test when it ends; this test empties the record
-    # it checks, so that it passes.
-    refused_hosts = list(no_network_or_credentials)
+    assert no_network_or_credentials == ["example.com"]
+    # The fixture fails a test whose record isn't empty when it ends; this
+    # test expected the refusal.
     no_network_or_credentials.clear()
-    assert refused_hosts == ["example.com"]
 
 
 @pytest.mark.usefixtures("credential_variables_set_for_the_module")

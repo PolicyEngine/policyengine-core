@@ -92,7 +92,8 @@ def _files(folder):
 
 def _run(script, tmp_path, **environment):
     """Run ``script`` in a new interpreter that makes temporary folders in
-    ``tmp_path``, and return what it printed."""
+    ``tmp_path``, and return what it printed.
+    """
     result = subprocess.run(
         [sys.executable, "-c", textwrap.dedent(script)],
         cwd=REPO_ROOT,
@@ -584,7 +585,8 @@ def test_a_restored_storage_writes_over_no_file_a_forked_process_reads(
     """After forking, a storage, a clone made from it after the fork, or a
     clone made before it read the files back (``restore``) writes a new file
     for such a key rather than over the file the child reads, even after the
-    source dropped that key."""
+    source dropped that key.
+    """
     folder = tmp_path / "restored"
     folder.mkdir()
     printed = _run(
@@ -687,7 +689,8 @@ def test_a_disk_storage_preserving_its_folder_keeps_it_at_exit(tmp_path):
 
 def test_a_disk_storage_made_to_read_a_folder_another_removes_keeps_it_and_preserves_nothing():
     """It keeps the storage that removes the folder alive, and the folder
-    goes once both are collected."""
+    goes once both are collected.
+    """
     simulation = disk_simulation()
     simulation.set_input("disk_amount", "2015", values("disk_amount", 1))
     folder = simulation.data_storage_dir
@@ -709,7 +712,8 @@ def test_a_disk_storage_made_to_read_a_folder_another_removes_keeps_it_and_prese
 
 def _first_folder(first_stored):
     """A simulation and the folder it made, in which it stored a value or
-    nothing."""
+    nothing.
+    """
     first = disk_simulation()
     if first_stored:
         first.set_input("disk_level", "2015", values("disk_level", 0))

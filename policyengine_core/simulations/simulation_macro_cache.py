@@ -1,8 +1,9 @@
+import importlib.metadata
 import shutil
 from pathlib import Path
+
 import h5py
 from numpy.typing import ArrayLike
-import importlib.metadata
 
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
@@ -44,6 +45,8 @@ class SimulationMacroCache:
         )
 
     def set_cache_value(self, cache_file_path: Path, value: ArrayLike):
+        # Reading a file from another version removes the folder (see ``clear_cache``).
+        cache_file_path.parent.mkdir(exist_ok=True)
         with h5py.File(cache_file_path, "w") as f:
             f.create_dataset(
                 "metadata:core_version",

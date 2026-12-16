@@ -20,6 +20,34 @@ the branch is created does not reach the branch, and what the branch stores
 does not reach the parent. A branch of a branch reads its own values first,
 then its parent's, then those of the simulation at the root.
 
+## Temporary branches
+
+A formula that needs a branch only while it calculates, and should leave
+nothing behind, uses `temporary_branch`:
+
+```python
+with simulation.temporary_branch("raised_earnings") as branch:
+    branch.set_input("employment_income", 2026, raised_earnings)
+    raised_net_income = branch.calculate("household_net_income", 2026)
+```
+
+The branch is made by `get_branch`, so it starts with everything described
+above. The simulation holds it in `branches` only while the block runs: when
+the block ends, normally or by raising, the branch is removed, unless the block
+already removed it or put another branch under its name. A read-only
+simulation (see `make_read_only`) never keeps it, so each block gets a new
+branch and there is nothing to remove.
+
+Without `clone_system=True` the branch shares the simulation's tax-benefit
+system, so a change to the system or its parameters made through the branch
+also changes the simulation, and stays after the block. Use
+`clone_system=True` for such changes, as described under "Dropping calculated
+values" below.
+
+A name the simulation already holds, or its own branch name, raises
+`ValueError` before the block runs, because `get_branch` would return that
+branch or the simulation itself.
+
 ## Inputs set on a branch
 
 `set_input` on a branch stores the new value and drops every value the branch
@@ -237,7 +265,15 @@ depend on the input is calculated again) but not less, within these limits:
   input. Input helpers still remove overlapping calculated values of the
   variable they write. A formula's input for its own period is still returned
   as described above, and results calculated while an input is being set do not
-  enter the fast cache.
+  enter the fast cache. When uprating or automatic carry-over finds no source
+  input, the root returns the fallback default without caching it, including
+  when repeated branch mutations converge to a fixed point. Period conversion
+  preserves this rule: a divided, summed or stock-selected value containing
+  such a fallback also stays uncached. If a formula supplies an input for the
+  requested period during conversion, that input is returned on the first
+  call, before deciding whether to cache the converted result. Setting an
+  earlier input can therefore change the next calculation of the requested period.
+  Branches can cache these defaults because later inputs invalidate them.
 - **Existing child branches keep their values.** An input set on a branch does
   not reach branches already created from it.
 - **Values kept elsewhere stay.** A value one simulation calculated from
@@ -276,9 +312,9 @@ say what each value was calculated from, nor what was read without being kept,
 so the restored simulation records that values from that number on may depend
 on anything: an input set for any variable on a branch of it drops all of them.
 A dump written before calculated values were recorded is restored with every
-value as an input, as before, so such values never drop. With disk storage, a branch whose
-name contains `_` cannot be dumped yet: `OnDiskStorage.get_known_periods`
-splits its keys on every `_` (as on master).
+value as an input, as before, so such values never drop. Disk storage splits
+keys at the last underscore, so branch names containing `_` also round-trip
+through dumps and restoration.
 
 Two related behaviours: a branch stops reading macro-cache files once an input
 is set on it, even one it already reads, since they are keyed by branch name and

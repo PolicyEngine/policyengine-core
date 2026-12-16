@@ -5,7 +5,7 @@ property module, which pytest must be able to skip on its own when
 Hypothesis is not installed.
 """
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 import numpy as np
 
@@ -31,7 +31,7 @@ def make_probe(
     quantity_type: str,
     value_type: type = float,
     with_formula: bool = False,
-    set_input: Optional[Any] = "default",
+    set_input: Any | None = "default",
 ) -> type:
     """A Person variable named ``probe`` with the given time behaviour.
 
@@ -60,7 +60,7 @@ def make_probe(
 
 def build(
     probe: type,
-    inputs: Optional[Dict[str, Any]] = None,
+    inputs: dict[str, Any] | None = None,
     carry_over: bool = False,
 ):
     """One-person simulation of ``probe`` with ``inputs`` ({period: value})."""

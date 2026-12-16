@@ -1,28 +1,34 @@
-# -*- coding: utf-8 -*-
-
+import gc
 import logging
-import sys
 import os
-import traceback
+import sys
 import textwrap
-from typing import Dict, List
+import traceback
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Dict, List, cast
 
 import pytest
 
+from policyengine_core.entities import Entity
 from policyengine_core.enums import EnumArray
-from policyengine_core.tools import (
-    assert_enum_equals,
-    assert_datetime_equals,
-    eval_expression,
-)
-from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.errors import (
     SituationParsingError,
     VariableNotFoundError,
 )
-from policyengine_core.scripts import build_tax_benefit_system
-from policyengine_core.reforms import Reform, set_parameter
 from policyengine_core.populations import ADD, DIVIDE
+from policyengine_core.reforms import Reform, set_parameter
+from policyengine_core.scripts import build_tax_benefit_system
+from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.tools import (
+    assert_datetime_equals,
+    assert_enum_equals,
+    eval_expression,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from policyengine_core.parameters import ParameterNode
 
 log = logging.getLogger(__name__)
 
@@ -48,11 +54,9 @@ TEST_KEYWORDS = {
     "absolute_error_margin",
     "description",
     "extensions",
-    "ignore_variables",
     "input",
     "keywords",
     "name",
-    "only_variables",
     "output",
     "period",
     "reforms",
@@ -71,9 +75,21 @@ import weakref
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 
 
+def _inline_parameter_modifiers(
+    overrides: list[tuple[str, object]],
+) -> "list[Callable[[ParameterNode | None], ParameterNode]]":
+    """Build modifiers for undated YAML overrides that apply at every period."""
+    # set_parameter returns a callable when return_modifier is true.
+    make_modifier = cast(
+        "Callable[..., Callable[[ParameterNode | None], ParameterNode]]", set_parameter
+    )
+    return [
+        make_modifier(path, value, return_modifier=True) for path, value in overrides
+    ]
+
+
 def run_tests(tax_benefit_system, paths, options=None):
-    """
-    Runs all the YAML tests contained in a file or a directory.
+    """Runs all the YAML tests contained in a file or a directory.
 
     If `path` is a directory, subdirectories will be recursively explored.
 
@@ -96,7 +112,6 @@ def run_tests(tax_benefit_system, paths, options=None):
     +-------------------------------+-----------+-------------------------------------------+
 
     """
-
     # Add PyTest config arguments here. We use the tb (traceback) option of "no"
     # to avoid printing tons of traceback lines. Remove it to use the openfisca default.
 
@@ -119,7 +134,7 @@ def run_tests(tax_benefit_system, paths, options=None):
 
 class YamlFile(pytest.File):
     def __init__(self, *, tax_benefit_system, options, **kwargs):
-        super(YamlFile, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
@@ -136,7 +151,7 @@ class YamlFile(pytest.File):
             raise ValueError(message)
 
         if not isinstance(tests, list):
-            tests: List[Dict] = [tests]
+            tests: list[dict] = [tests]
 
         for test in tests:
             if not isinstance(test, dict):
@@ -171,13 +186,15 @@ class YamlFile(pytest.File):
         )
 
 
+class _VariableOwnershipError(ValueError):
+    """An entity-scoped YAML assertion uses a variable owned by another entity."""
+
+
 class YamlItem(pytest.Item):
-    """
-    Terminal nodes of the test collection tree.
-    """
+    """Terminal nodes of the test collection tree."""
 
     def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
-        super(YamlItem, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system
         self.options = options
         self.test = test
@@ -188,17 +205,13 @@ class YamlItem(pytest.Item):
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
             raise ValueError(
-                "Missing key 'output' in test '{}' in file '{}'".format(
-                    self.name, self.fspath
-                )
+                f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
             )
 
         if not TEST_KEYWORDS.issuperset(self.test.keys()):
             unexpected_keys = set(self.test.keys()).difference(TEST_KEYWORDS)
             raise ValueError(
-                "Unexpected keys {} in test '{}' in file '{}'".format(
-                    unexpected_keys, self.name, self.fspath
-                )
+                f"Unexpected keys {unexpected_keys} in test '{self.name}' in file '{self.fspath}'"
             )
 
         builder = SimulationBuilder()
@@ -207,22 +220,14 @@ class YamlItem(pytest.Item):
             unsafe_input = {}
         period = self.test.get("period")
         input = {}
-        inline_reforms = []
         parametric_reform_items = []
         for key, value in unsafe_input.items():
             if "." in key:
-                inline_reforms += [
-                    set_parameter(
-                        key,
-                        value,
-                        return_modifier=True,
-                        period=f"year:2000:40",
-                    )
-                ]
                 parametric_reform_items.append((key, value))
             else:
                 input[key] = value
 
+        inline_reforms = _inline_parameter_modifiers(parametric_reform_items)
         if len(inline_reforms) == 0:
             inline_reform = []
         else:
@@ -322,27 +327,49 @@ class YamlItem(pytest.Item):
         for key, expected_value in output.items():
             if self.tax_benefit_system.get_variable(key):  # If key is a variable
                 self.check_variable(key, expected_value, self.test.get("period"))
-            elif self.simulation.populations.get(key):  # If key is an entity singular
+            elif (population := self.simulation.populations.get(key)) is not None:
                 for variable_name, value in expected_value.items():
-                    self.check_variable(variable_name, value, self.test.get("period"))
+                    self.check_variable(
+                        variable_name,
+                        value,
+                        self.test.get("period"),
+                        scope=(population.entity, f"output.{key}"),
+                    )
             else:
                 population = self.simulation.get_population(plural=key)
                 if population is not None:  # If key is an entity plural
                     for instance_id, instance_values in expected_value.items():
                         for variable_name, value in instance_values.items():
                             entity_index = population.get_index(instance_id)
+                            assertion_path = f"output.{key}.{instance_id}"
                             self.check_variable(
                                 variable_name,
                                 value,
                                 self.test.get("period"),
                                 entity_index,
+                                scope=(population.entity, assertion_path),
                             )
                 else:
                     raise VariableNotFoundError(key, self.tax_benefit_system)
 
-    def check_variable(self, variable_name, expected_value, period, entity_index=None):
+    def check_variable(
+        self,
+        variable_name,
+        expected_value,
+        period,
+        entity_index=None,
+        *,
+        scope: tuple[Entity, str] | None = None,
+    ):
         if self.should_ignore_variable(variable_name):
-            return
+            return None
+        if scope is not None:
+            entity, assertion_path = scope
+            try:
+                entity.check_variable_defined_for_entity(variable_name)
+            except ValueError as error:
+                message = f"{assertion_path}.{variable_name}: {error}"
+                raise _VariableOwnershipError(message) from error
         if isinstance(expected_value, dict):
             for (
                 requested_period,
@@ -354,7 +381,7 @@ class YamlItem(pytest.Item):
                     requested_period,
                     entity_index,
                 )
-            return
+            return None
 
         actual_value = self.simulation.calculate(variable_name, period)
 
@@ -383,9 +410,14 @@ class YamlItem(pytest.Item):
     def repr_failure(self, excinfo):
         if not isinstance(
             excinfo.value,
-            (AssertionError, VariableNotFoundError, SituationParsingError),
+            (
+                AssertionError,
+                VariableNotFoundError,
+                SituationParsingError,
+                _VariableOwnershipError,
+            ),
         ):
-            return super(YamlItem, self).repr_failure(excinfo)
+            return super().repr_failure(excinfo)
 
         message = excinfo.value.args[0]
         if isinstance(excinfo.value, SituationParsingError):
@@ -393,21 +425,20 @@ class YamlItem(pytest.Item):
 
         return os.linesep.join(
             [
-                f"{str(self.fspath)}:",
-                f"  Test '{str(self.name)}':",
+                f"{self.fspath!s}:",
+                f"  Test '{self.name!s}':",
                 textwrap.indent(message, "    "),
             ]
         )
 
 
-class OpenFiscaPlugin(object):
+class OpenFiscaPlugin:
     def __init__(self, tax_benefit_system, options):
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
     def pytest_collect_file(self, parent, file_path):
-        """
-        Called by pytest for all plugins.
+        """Called by pytest for all plugins.
         :return: The collector for test methods.
         """
         if file_path.suffix in [".yaml", ".yml"]:
@@ -417,6 +448,53 @@ class OpenFiscaPlugin(object):
                 tax_benefit_system=self.tax_benefit_system,
                 options=self.options,
             )
+
+
+# A cache miss forces a full collection only while the cache holds fewer than
+# this many systems. That collection walks every object in the process, so
+# each cached system makes it dearer, while the automatic collector's full
+# collections grow rarer as the heap grows. In PR #643's model of
+# policyengine-us-sized systems, 3 gave the least collection CPU over 16 and
+# 32 misses; limits from 1 to 8 came within 20%, and no limit cost about three
+# times as much.
+_FULL_COLLECTION_CACHE_LIMIT = 3
+
+
+@contextmanager
+def _automatic_gc_paused(collect=True):
+    """Pause automatic garbage collection for a build, then maybe collect once.
+
+    Building a reform system copies the whole baseline. On policyengine-us
+    the copy's allocations set off six or seven full collections per build,
+    each walking every object in the process and freeing almost nothing.
+    Pausing collection skips them. When collection resumes, the copy's
+    objects pass through a young and a middle collection, and through a full
+    one only when CPython's growth rule allows it: an automatic full
+    collection waits until the objects moved into the oldest generation since
+    the last full collection number at least a quarter of those that survived
+    it.
+
+    With ``collect``, a build that returns ends with one ``gc.collect()``. That
+    full collection bypasses the growth rule and moves the copy straight into
+    the oldest generation, so its objects skip the young and middle
+    collections. It pays only while the copy is a large share of the heap, so
+    ``_get_tax_benefit_system`` asks for it only while the cache holds fewer
+    than ``_FULL_COLLECTION_CACHE_LIMIT`` systems and otherwise leaves the copy
+    to the automatic collector.
+
+    The caller's setting is restored when the build returns or raises. A
+    caller that had disabled collection gets no collection and keeps it
+    disabled, and a build that raises gets none.
+    """
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+        if was_enabled and collect:
+            gc.collect()
+    finally:
+        if was_enabled:
+            gc.enable()
 
 
 def _get_tax_benefit_system(
@@ -444,20 +522,24 @@ def _get_tax_benefit_system(
         if cached is not None:
             return cached
 
-    current_tax_benefit_system = baseline.clone()
+    # Only a cache miss builds a system, so only a miss touches collection.
+    # The count covers every baseline's entries.
+    cached_systems = sum(len(entry) for entry in _tax_benefit_system_cache.values())
+    with _automatic_gc_paused(collect=cached_systems < _FULL_COLLECTION_CACHE_LIMIT):
+        current_tax_benefit_system = baseline.clone()
 
-    for reform_path in reforms:
-        if isinstance(reform_path, str):
-            current_tax_benefit_system = current_tax_benefit_system.apply_reform(
-                reform_path
-            )
-        else:
-            current_tax_benefit_system = reform_path(current_tax_benefit_system)
-        current_tax_benefit_system._parameters_at_instant_cache = {}
+        for reform_path in reforms:
+            if isinstance(reform_path, str):
+                current_tax_benefit_system = current_tax_benefit_system.apply_reform(
+                    reform_path
+                )
+            else:
+                current_tax_benefit_system = reform_path(current_tax_benefit_system)
+            current_tax_benefit_system._parameters_at_instant_cache = {}
 
-    for extension in extensions:
-        current_tax_benefit_system = current_tax_benefit_system.clone()
-        current_tax_benefit_system.load_extension(extension)
+        for extension in extensions:
+            current_tax_benefit_system = current_tax_benefit_system.clone()
+            current_tax_benefit_system.load_extension(extension)
 
     if baseline_entry is None:
         baseline_entry = {}
@@ -474,9 +556,7 @@ def assert_near(
     message="",
     relative_error_margin=None,
 ):
-    """
-
-    :param value: Value returned by the test
+    """:param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized
     :param message: Error message to be displayed if the test fails
@@ -485,7 +565,6 @@ def assert_near(
     Limit : This function cannot be used to assert near periods.
 
     """
-
     import numpy as np
 
     if absolute_error_margin is None and relative_error_margin is None:
@@ -522,25 +601,17 @@ def assert_near(
         value = _value_array.astype(_compare_dtype)
     except ValueError:
         # Data type not translatable to floating point, assert complete equality
-        assert np.array(value) == np.array(target_value), "{}{} differs from {}".format(
-            message, value, target_value
+        assert np.array(value) == np.array(target_value), (
+            f"{message}{value} differs from {target_value}"
         )
-        return
+        return None
 
     diff = abs(target_value - value)
     if absolute_error_margin is not None:
         assert (diff <= absolute_error_margin).all(), (
-            "{}{} differs from {} with an absolute margin {} > {}".format(
-                message, value, target_value, diff, absolute_error_margin
-            )
+            f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
         )
     if relative_error_margin is not None:
         assert (diff <= abs(relative_error_margin * target_value)).all(), (
-            "{}{} differs from {} with a relative margin {} > {}".format(
-                message,
-                value,
-                target_value,
-                diff,
-                abs(relative_error_margin * target_value),
-            )
+            f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
         )

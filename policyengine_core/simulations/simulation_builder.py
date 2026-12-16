@@ -1,10 +1,12 @@
 import copy
 import operator
 import typing
-from typing import TYPE_CHECKING, Any, List
+from collections.abc import Callable
+from functools import wraps
+from typing import TYPE_CHECKING, Any, Concatenate, List, ParamSpec
 
-import dpath.util
 import numpy as np
+import pandas as pd
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
@@ -14,14 +16,15 @@ from policyengine_core.errors import (
     SituationParsingError,
     VariableNotFoundError,
 )
+from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
-from policyengine_core.simulations.simulation import Simulation
 from policyengine_core.simulations.helpers import (
-    check_type,
     _get_person_count,
+    check_type,
     transform_to_strict_syntax,
 )
+from policyengine_core.simulations.simulation import Simulation
 
 if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
@@ -29,6 +32,19 @@ if TYPE_CHECKING:
     )
 
 from policyengine_core.variables import Variable
+
+
+def _id_array(ids: typing.Iterable[object]) -> np.ndarray:
+    """Keep text and byte IDs loadable from NumPy dumps without pickle."""
+    values = np.array(ids)
+    # Pandas can turn fixed-width strings into objects. Let NumPy infer
+    # the width again, without coercing mixed IDs to strings.
+    if values.dtype.kind == "O" and pd.api.types.infer_dtype(values, skipna=False) in (
+        "string",
+        "bytes",
+    ):
+        return np.array(values.tolist())
+    return values
 
 
 def group_positions(
@@ -49,6 +65,7 @@ def group_positions(
     Raises:
         ValueError: if the declared IDs repeat, or a person belongs to an ID
             that was not declared.
+
     """
     group_ids = np.asarray(group_ids)
     persons_group_ids = np.asarray(persons_group_ids)
@@ -127,7 +144,96 @@ def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -
     )
 
 
+def _protected_counts(
+    simulation: Simulation | None, tax_benefit_system: "TaxBenefitSystem"
+) -> dict[str, int]:
+    """Capture the supplied simulation's sizes before parsing any inputs."""
+    if simulation is None:
+        return {}
+
+    plurals = tax_benefit_system.entities_plural()
+    populations = [
+        pop for pop in simulation.populations.values() if pop.entity.plural in plurals
+    ]
+    # Rebuilding declared populations can link them to a different simulation.
+    # Only the supplied simulation's fast cache belongs to this update.
+    if getattr(simulation, "_fast_cache", None) or any(
+        map(Population.has_stored_values, populations)
+    ):
+        return {pop.entity.plural: pop.count for pop in populations}
+    return {}
+
+
+def _check_count(plural: str, previous: int, count: int) -> None:
+    if previous != count:
+        message = (
+            f"Cannot change the number of {plural} from "
+            f"{previous} to {count} in a simulation with inputs or results. "
+            "Build a new simulation instead."
+        )
+        raise ValueError(message)
+
+
+def _check_entity_counts(
+    builder: "SimulationBuilder", protected_counts: dict[str, int]
+) -> None:
+    """Check all expanded counts before writing the first person."""
+    for plural, previous in protected_counts.items():
+        if plural in builder.entity_counts:
+            _check_count(plural, previous, builder.get_count(plural))
+
+
 from datetime import datetime
+
+_BuildArgs = ParamSpec("_BuildArgs")
+
+
+def _snapshot_build_state(builder: "SimulationBuilder") -> dict[str, object]:
+    """Copy the builder's mutable buffers, keeping model and population identities."""
+    # Country tests also bind the build methods to builders with fewer fields.
+    state: dict[str, object] = {}
+    for name, value in vars(builder).items():
+        if name in {"input_buffer", "axes"}:
+            state[name] = copy.deepcopy(value)
+        elif name in {
+            "entity_ids",
+            "memberships",
+            "roles",
+            "axes_entity_ids",
+            "axes_memberships",
+            "axes_roles",
+        }:
+            # Copy each list or array without cloning the model's Role objects.
+            state[name] = {key: items.copy() for key, items in value.items()}
+        elif name in {
+            "persons_plural",
+            "has_axes",
+            "entity_counts",
+            "axes_entity_counts",
+            "variable_entities",
+            "populations",
+        }:
+            state[name] = copy.copy(value)
+    return state
+
+
+def _rollback_on_failure(
+    build: Callable[Concatenate["SimulationBuilder", _BuildArgs], Simulation],
+) -> Callable[Concatenate["SimulationBuilder", _BuildArgs], Simulation]:
+    """Keep the builder's prepared state if any part of a build fails."""
+
+    @wraps(build)
+    def wrapped(
+        self: "SimulationBuilder", *args: _BuildArgs.args, **kwargs: _BuildArgs.kwargs
+    ) -> Simulation:
+        state = _snapshot_build_state(self)
+        try:
+            return build(self, *args, **kwargs)
+        except BaseException:
+            self.__dict__.update(state)
+            raise
+
+    return wrapped
 
 
 class SimulationBuilder:
@@ -140,39 +246,41 @@ class SimulationBuilder:
         )
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
-        self.input_buffer: typing.Dict[
-            Variable.name, typing.Dict[str(periods.period), np.array]
-        ] = {}
-        self.populations: typing.Dict[Entity.key, Population] = {}
+        self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
+        self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
-        self.entity_counts: typing.Dict[Entity.plural, int] = {}
+        self.entity_counts: dict[Entity.plural, int] = {}
         # JSON input - typing.List of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_counts``.
-        self.entity_ids: typing.Dict[Entity.plural, typing.List[int]] = {}
+        self.entity_ids: dict[Entity.plural, list[int]] = {}
 
         # Links entities with persons. For each person index in persons ids list, set entity index in entity ids id. E.g.: self.memberships[entity.plural][person_index] = entity_ids.index(instance_id)
-        self.memberships: typing.Dict[Entity.plural, typing.List[int]] = {}
-        self.roles: typing.Dict[Entity.plural, typing.List[int]] = {}
+        self.memberships: dict[Entity.plural, list[int]] = {}
+        self.roles: dict[Entity.plural, list[int]] = {}
 
-        self.variable_entities: typing.Dict[Variable.name, Entity] = {}
+        self.variable_entities: dict[Variable.name, Entity] = {}
 
         self.axes = [[]]
         self.has_axes = False
-        self.axes_entity_counts: typing.Dict[Entity.plural, int] = {}
-        self.axes_entity_ids: typing.Dict[Entity.plural, typing.List[int]] = {}
-        self.axes_memberships: typing.Dict[Entity.plural, typing.List[int]] = {}
-        self.axes_roles: typing.Dict[Entity.plural, typing.List[int]] = {}
+        self.axes_entity_counts: dict[Entity.plural, int] = {}
+        self.axes_entity_ids: dict[Entity.plural, list[int]] = {}
+        self.axes_memberships: dict[Entity.plural, list[int]] = {}
+        self.axes_roles: dict[Entity.plural, list[int]] = {}
 
+    @_rollback_on_failure
     def build_from_dict(
         self,
         tax_benefit_system: "TaxBenefitSystem",
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """
-        Build a simulation from ``input_dict``. Optionally overwrites an existing simulation.
+        """Build a simulation from ``input_dict``. Optionally overwrites an existing simulation.
 
         This method uses :any:`build_from_entities` if entities are fully specified, or :any:`build_from_variables` if not.
+
+        Once a simulation holds inputs or results, updates must keep the same
+        number of people and groups of each kind.
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_dict")
 
         input_dict = self.explicit_singular_entities(tax_benefit_system, input_dict)
         if any(
@@ -186,30 +294,40 @@ class SimulationBuilder:
                 tax_benefit_system, input_dict, simulation
             )
 
+        # A subclass that replaces ``__init__`` has no record until an input is
+        # stored.
+        recorded_input_names = {
+            name
+            for name, _branch_name, _period in getattr(
+                simulation, "_user_input_keys", ()
+            )
+        }
         simulation.input_variables = [
-            variable.name
-            for variable in simulation.tax_benefit_system.variables.values()
-            if len(simulation.get_holder(variable.name).get_known_periods()) > 0
+            name
+            for name in simulation.tax_benefit_system.variables
+            if name in recorded_input_names
         ]
 
         return simulation
 
+    @_rollback_on_failure
     def build_from_entities(
         self,
         tax_benefit_system: "TaxBenefitSystem",
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """
-        Build a simulation from a Python dict ``input_dict`` fully specifying entities.
+        """Build a simulation from a Python dict ``input_dict`` fully specifying entities.
 
         Examples:
-
         >>> simulation_builder.build_from_entities({
             'persons': {'Javier': { 'salary': {'2018-11': 2000}}},
             'households': {'household': {'parents': ['Javier']}}
             })
+
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
+        protected_counts = _protected_counts(simulation, tax_benefit_system)
         input_dict = copy.deepcopy(input_dict)
 
         if simulation is None:
@@ -226,6 +344,14 @@ class SimulationBuilder:
             )
 
         check_type(input_dict, dict, ["error"])
+        input_dict = tax_benefit_system.preprocess_situation(
+            input_dict, self.default_period
+        )
+        if not isinstance(input_dict, dict):
+            raise TypeError(
+                f"{type(tax_benefit_system).__name__}.preprocess_situation must "
+                f"return a dict, not {type(input_dict).__name__}."
+            )
         axes = input_dict.pop("axes", None)
 
         unexpected_entities = [
@@ -253,9 +379,7 @@ class SimulationBuilder:
         if not persons_json:
             raise SituationParsingError(
                 [tax_benefit_system.person_entity.plural],
-                "No {0} found. At least one {0} must be defined to run a simulation.".format(
-                    tax_benefit_system.person_entity.key
-                ),
+                f"No {tax_benefit_system.person_entity.key} found. At least one {tax_benefit_system.person_entity.key} must be defined to run a simulation.",
             )
 
         persons_ids = self.add_person_entity(simulation.persons.entity, persons_json)
@@ -276,6 +400,8 @@ class SimulationBuilder:
             self.axes = axes
             self.expand_axes()
 
+        _check_entity_counts(self, protected_counts)
+
         try:
             self.finalize_variables_init(simulation.persons)
         except PeriodMismatchError as e:
@@ -286,42 +412,47 @@ class SimulationBuilder:
                 population = simulation.populations[entity_class.key]
                 self.finalize_variables_init(population)
             except PeriodMismatchError as e:
-                self.raise_period_mismatch(population.entity, instances_json, e)
+                entity = population.entity
+                self.raise_period_mismatch(entity, input_dict.get(entity.plural), e)
 
         return simulation
 
+    @_rollback_on_failure
     def build_from_variables(
         self,
         tax_benefit_system: "TaxBenefitSystem",
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """
-        Build a simulation from a Python dict ``input_dict`` describing variables values without expliciting entities.
+        """Build a simulation from a Python dict ``input_dict`` describing variables values without expliciting entities.
 
         This method uses :any:`build_default_simulation` to infer an entity structure
 
         Example:
-
         >>> simulation_builder.build_from_variables(
             {'salary': {'2016-10': 12000}}
             )
+
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_from_variables")
         count = _get_person_count(input_dict)
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
         )
-        for variable, value in input_dict.items():
-            if not isinstance(value, dict):
+        for variable, values in input_dict.items():
+            if isinstance(values, dict):
+                dated_values = values.items()
+            else:
                 if self.default_period is None:
                     raise SituationParsingError(
                         [variable],
                         "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
                     )
-                simulation.set_input(variable, self.default_period, value)
-            else:
-                for period_str, dated_value in value.items():
-                    simulation.set_input(variable, period_str, dated_value)
+                dated_values = [(self.default_period, values)]
+            for period, value in dated_values:
+                # A later parse can write into an array returned by get_input.
+                data = value.copy() if isinstance(value, np.ndarray) else value
+                simulation.set_input(variable, period, data)
         return simulation
 
     def build_default_simulation(
@@ -330,8 +461,7 @@ class SimulationBuilder:
         count: int = 1,
         simulation: Simulation = None,
     ) -> Simulation:
-        """
-        Build a simulation where:
+        """Build a simulation where:
             - There are ``count`` persons
             - There are ``count`` instances of each group entity, containing one person
             - Every person has, in each entity, the first role
@@ -339,7 +469,11 @@ class SimulationBuilder:
         Raises:
             TypeError: if ``count`` is not an integer, as ``range(count)``
                 would.
+            ValueError: if ``count`` would resize a population in a simulation
+                that already holds inputs or results.
+
         """
+        refuse_on_read_only(simulation, "SimulationBuilder.build_default_simulation")
 
         # ``np.arange`` accepts 2.5 or 2.0, and the simulation then fails in
         # ``sum`` or ``calculate``; ``operator.index`` refuses what ``range``
@@ -350,6 +484,10 @@ class SimulationBuilder:
                 tax_benefit_system=tax_benefit_system,
                 populations=tax_benefit_system.instantiate_entities(),
             )
+        else:
+            protected_counts = _protected_counts(simulation, tax_benefit_system)
+            for plural, previous in protected_counts.items():
+                _check_count(plural, previous, id_count)
         for population in simulation.populations.values():
             population.count = count
             population.ids = np.arange(id_count, dtype=np.int64)
@@ -366,7 +504,7 @@ class SimulationBuilder:
         self, person_singular: str, persons_ids: typing.Iterable
     ) -> None:
         person_instance = self.populations[person_singular]
-        person_instance.ids = np.array(persons_ids)
+        person_instance.ids = _id_array(persons_ids)
         person_instance.count = len(person_instance.ids)
 
         self.persons_plural = person_instance.entity.plural
@@ -375,7 +513,7 @@ class SimulationBuilder:
         self, entity_singular: str, entity_ids: typing.Iterable
     ) -> Population:
         entity_instance = self.populations[entity_singular]
-        entity_instance.ids = np.array(entity_ids)
+        entity_instance.ids = _id_array(entity_ids)
         entity_instance.count = len(entity_instance.ids)
         return entity_instance
 
@@ -404,6 +542,7 @@ class SimulationBuilder:
             ValueError: if roles are not one dimensional with one entry per
                 membership, declared group IDs repeat, or a membership cannot
                 be matched by value to a declared group.
+
         """
         roles_array = np.array(roles)
         if roles_array.ndim != 1 or len(roles_array) != len(persons_group_assignment):
@@ -423,14 +562,13 @@ class SimulationBuilder:
         flattened_roles = group_population.entity.flattened_roles
         if np.issubdtype(roles_array.dtype, np.integer):
             group_population.members_role = np.array(flattened_roles)[roles_array]
+        elif len(flattened_roles) == 0:
+            group_population.members_role = np.int64(0)
         else:
-            if len(flattened_roles) == 0:
-                group_population.members_role = np.int64(0)
-            else:
-                group_population.members_role = np.select(
-                    [roles_array == role.key for role in flattened_roles],
-                    flattened_roles,
-                )
+            group_population.members_role = np.select(
+                [roles_array == role.key for role in flattened_roles],
+                flattened_roles,
+            )
 
     def build(self, tax_benefit_system: "TaxBenefitSystem") -> Simulation:
         return Simulation(
@@ -440,17 +578,15 @@ class SimulationBuilder:
     def explicit_singular_entities(
         self, tax_benefit_system: "TaxBenefitSystem", input_dict: dict
     ) -> dict:
-        """
-        Preprocess ``input_dict`` to explicit entities defined using the single-entity shortcut
+        """Preprocess ``input_dict`` to explicit entities defined using the single-entity shortcut
 
         Example:
-
         >>> simulation_builder.explicit_singular_entities(
             {'persons': {'Javier': {}, }, 'household': {'parents': ['Javier']}}
             )
         >>> {'persons': {'Javier': {}}, 'households': {'household': {'parents': ['Javier']}}
-        """
 
+        """
         axes = input_dict.get("axes")
 
         singular_keys = set(input_dict).intersection(
@@ -474,10 +610,8 @@ class SimulationBuilder:
 
         return result
 
-    def add_person_entity(self, entity: Entity, instances_json: dict) -> List[int]:
-        """
-        Add the simulation's instances of the persons entity as described in ``instances_json``.
-        """
+    def add_person_entity(self, entity: Entity, instances_json: dict) -> list[int]:
+        """Add the simulation's instances of the persons entity as described in ``instances_json``."""
         check_type(instances_json, dict, [entity.plural])
         entity_ids = list(map(str, instances_json.keys()))
         self.persons_plural = entity.plural
@@ -504,9 +638,7 @@ class SimulationBuilder:
         entity: Entity,
         instances_json: dict,
     ) -> None:
-        """
-        Add all instances of one of the model's entities as described in ``instances_json``.
-        """
+        """Add all instances of one of the model's entities as described in ``instances_json``."""
         check_type(instances_json, dict, [entity.plural])
         entity_ids = list(map(str, instances_json.keys()))
 
@@ -620,16 +752,12 @@ class SimulationBuilder:
         if person_id not in persons_ids:
             raise SituationParsingError(
                 [entity_plural, entity_id, role_id],
-                "Unexpected value: {0}. {0} has been declared in {1} {2}, but has not been declared in {3}.".format(
-                    person_id, entity_id, role_id, persons_plural
-                ),
+                f"Unexpected value: {person_id}. {person_id} has been declared in {entity_id} {role_id}, but has not been declared in {persons_plural}.",
             )
         if person_id not in persons_to_allocate:
             raise SituationParsingError(
                 [entity_plural, entity_id, role_id],
-                "{} has been declared more than once in {}".format(
-                    person_id, entity_plural
-                ),
+                f"{person_id} has been declared more than once in {entity_plural}",
             )
 
     def init_variable_values(self, entity, instance_object, instance_id):
@@ -693,6 +821,12 @@ class SimulationBuilder:
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
         # so that the months are set first and the years last.
+        # A read-only simulation's population is refused before anything in it
+        # changes (see ``Simulation.make_read_only``).
+        refuse_on_read_only(
+            getattr(population, "simulation", None),
+            "SimulationBuilder.finalize_variables_init",
+        )
         plural_key = population.entity.plural
         if plural_key in self.entity_counts:
             population.count = self.get_count(plural_key)
@@ -725,24 +859,26 @@ class SimulationBuilder:
 
     def raise_period_mismatch(self, entity, json, e):
         # This error happens when we try to set a variable value for a period that doesn't match its definition period
-        # It is only raised when we consume the buffer. We thus don't know which exact key caused the error.
-        # We do a basic research to find the culprit path
-        culprit_path = next(
-            dpath.util.search(
-                json,
-                "*/{}/{}".format(e.variable_name, str(e.period)),
-                yielded=True,
-            ),
-            None,
-        )
-        if culprit_path:
-            path = [entity.plural] + culprit_path[0].split("/")
-        else:
-            path = [
-                entity.plural
-            ]  # Fallback: if we can't find the culprit, just set the error at the entities level
+        # It is only raised when we consume the buffer. We thus don't know which exact key caused the error,
+        # so we look for the first instance with a value for that variable and period.
+        # A key that names one of the group's roles holds its members, not a value.
+        role_names = {role.plural or role.key for role in getattr(entity, "roles", [])}
+        for instance_id, instance in (json or {}).items():
+            values = instance.get(e.variable_name)
+            if values is None or e.variable_name in role_names:
+                continue
+            if not isinstance(values, dict):
+                # A value given without a period uses the default one.
+                values = {self.default_period: values}
+            for period_str, value in values.items():
+                if value is not None and periods.period(period_str) == e.period:
+                    raise SituationParsingError(
+                        [entity.plural, instance_id, e.variable_name, period_str],
+                        e.message,
+                    )
 
-        raise SituationParsingError(path, e.message)
+        # Fallback: if we can't find the culprit, just set the error at the entities level
+        raise SituationParsingError([entity.plural], e.message)
 
     # Returns the total number of instances of this entity, including when there is replication along axes
     def get_count(self, entity_name):
@@ -773,15 +909,31 @@ class SimulationBuilder:
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
+    def _axis_target(self, axis: dict[str, Any]) -> tuple[str, str, int]:
+        period = axis.get("period")
+        if period is None:
+            period = self.default_period
+        return axis["name"], str(period), axis.get("index", 0)
+
     def expand_axes(self):
         # This method should be idempotent & allow change in axes
         perpendicular_dimensions = self.axes
 
+        seen: dict[tuple[str, str, int], str] = {}
         cell_count = 1
-        for parallel_axes in perpendicular_dimensions:
-            first_axis = parallel_axes[0]
-            axis_count = first_axis["count"]
-            cell_count *= axis_count
+        for group, parallel_axes in enumerate(perpendicular_dimensions):
+            cell_count *= parallel_axes[0]["count"]
+            for position, axis in enumerate(parallel_axes):
+                target = self._axis_target(axis)
+                location = f"group {group}, position {position}"
+                if target in seen:
+                    name, period, index = target
+                    message = (
+                        f"Duplicate axes for {name}, period {period}, index {index} "
+                        f"at {seen[target]} and {location}."
+                    )
+                    raise ValueError(message)
+                seen[target] = location
 
         # Scale the "prototype" situation, repeating it cell_count times
         for entity_name in self.entity_counts.keys():
@@ -825,11 +977,9 @@ class SimulationBuilder:
             axis_entity_step_size = self.entity_counts[axis_entity.plural]
             # Distribute values along axes
             for axis in parallel_axes:
-                axis_index = axis.get("index", 0)
-                axis_period = axis.get("period", self.default_period)
-                axis_name = axis["name"]
+                axis_name, axis_period, axis_index = self._axis_target(axis)
                 variable = axis_entity.get_variable(axis_name)
-                array = self.get_input(axis_name, str(axis_period))
+                array = self.get_input(axis_name, axis_period)
                 if array is None:
                     array = variable.default_array(axis_count * axis_entity_step_size)
                 elif array.size == axis_entity_step_size:
@@ -840,9 +990,9 @@ class SimulationBuilder:
                     num=axis_count,
                 )
                 # Set input
-                self.input_buffer[axis_name][str(axis_period)] = array
+                self.input_buffer[axis_name][axis_period] = array
         else:
-            first_axes_count: typing.List[int] = (
+            first_axes_count: list[int] = (
                 parallel_axes[0]["count"] for parallel_axes in self.axes
             )
             axes_linspaces = [
@@ -857,11 +1007,9 @@ class SimulationBuilder:
                 axis_entity_step_size = self.entity_counts[axis_entity.plural]
                 # Distribute values along the grid
                 for axis in parallel_axes:
-                    axis_index = axis.get("index", 0)
-                    axis_period = axis.get("period") or self.default_period
-                    axis_name = axis["name"]
+                    axis_name, axis_period, axis_index = self._axis_target(axis)
                     variable = axis_entity.get_variable(axis_name)
-                    array = self.get_input(axis_name, str(axis_period))
+                    array = self.get_input(axis_name, axis_period)
                     if array is None:
                         array = variable.default_array(
                             cell_count * axis_entity_step_size
@@ -879,7 +1027,7 @@ class SimulationBuilder:
                         ] + mesh.reshape(cell_count) * (axis["max"] - axis["min"]) / (
                             axis_count - 1
                         )
-                    self.input_buffer[axis_name][str(axis_period)] = array
+                    self.input_buffer[axis_name][axis_period] = array
 
         self.has_axes = True
 

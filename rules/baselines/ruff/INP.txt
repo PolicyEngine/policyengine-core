@@ -1,0 +1,6 @@
+# Ruff's flake8-no-pep420 findings (INP) that core doesn't fix yet,
+# one "<path>: <code>" entry per finding, counted with Ruff 0.16.10.
+# The ruff-baselines check fails on a finding this file doesn't list and
+# on a listed finding that is gone; the count may only fall.
+# Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
+docs/add_plotly_to_book.py: INP001

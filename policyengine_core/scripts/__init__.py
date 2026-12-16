@@ -43,7 +43,7 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
         message = linesep.join(
             [
                 traceback.format_exc(),
-                "Could not import module `{}`.".format(country_package_name),
+                f"Could not import module `{country_package_name}`.",
                 "Are you sure it is installed in your environment? If so, look at the stack trace above to determine the origin of this error.",
                 "See more at <https://github.com/openfisca/country-template#installing>.",
             ]
@@ -52,9 +52,7 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
         raise ImportError(message)
     if not hasattr(country_package, "CountryTaxBenefitSystem"):
         raise ImportError(
-            "`{}` does not seem to be a valid Openfisca country package.".format(
-                country_package_name
-            )
+            f"`{country_package_name}` does not seem to be a valid Openfisca country package."
         )
 
     country_package = importlib.import_module(country_package_name)
@@ -71,18 +69,21 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
     return tax_benefit_system
 
 
-def detect_country_package():
+def detect_country_package(required_export: str | None = None) -> str:
+    """Find the first country package with the requested export, or use the template."""
     installed_country_packages = []
     for module_description in pkgutil.iter_modules():
         module_name = module_description[1]
         if "policyengine" in module_name.lower():
             try:
                 module = importlib.import_module(module_name)
-                if hasattr(module, "CountryTaxBenefitSystem"):
+                if hasattr(module, "CountryTaxBenefitSystem") and (
+                    required_export is None or hasattr(module, required_export)
+                ):
                     installed_country_packages.append(module_name)
             except ImportError:
                 pass
-    import policyengine_core.country_template as country_template
+    from policyengine_core import country_template
 
     installed_country_packages.append(country_template.__name__)
 

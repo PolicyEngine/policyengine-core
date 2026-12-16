@@ -8,7 +8,7 @@ from policyengine_core.data.dataset import Dataset
 from policyengine_core.scripts import detect_country_package
 
 
-def dataset_summary(datasets: List[Dataset]) -> str:
+def dataset_summary(datasets: list[Dataset]) -> str:
     df = pd.DataFrame(
         {
             "Label": [ds.label for ds in datasets],
@@ -17,7 +17,10 @@ def dataset_summary(datasets: List[Dataset]) -> str:
         index=[ds.name for ds in datasets],
     )
     df = df.sort_values(by=list(df.columns[::-1]), ascending=False)
-    return df.to_markdown(tablefmt="pretty")
+    try:
+        return df.to_markdown(tablefmt="pretty")
+    except ImportError:  # pandas uses the optional tabulate package for Markdown
+        return df.to_string()
 
 
 def main(parser: ArgumentParser):
@@ -27,9 +30,9 @@ def main(parser: ArgumentParser):
     country_package = args.country_package
 
     if country_package is None:
-        country_package = detect_country_package()
+        country_package = detect_country_package("DATASETS")
 
-    datasets: List[Dataset] = importlib.import_module(country_package).DATASETS
+    datasets: list[Dataset] = importlib.import_module(country_package).DATASETS
 
     if args.dataset == "datasets" and args.action == "list":
         print(dataset_summary(datasets))

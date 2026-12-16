@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Tests for warning on unknown keys placed beside ``values:`` in parameter YAML.
 
 Regression tests for issue #505: an ``uprating:`` block written as a sibling of

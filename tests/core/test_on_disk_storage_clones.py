@@ -62,7 +62,9 @@ def _stored(holder, period):
 
 @pytest.mark.parametrize("variable", list(HELPER_INPUTS), ids=["dispatch", "divide"])
 def test_helper_input_on_a_clone_leaves_the_source_unchanged(system, variable):
-    parent = simulation(system, {})
+    # A real uprating source makes December a stored derived value under
+    # both carry-over settings; a missing root input stays uncached.
+    parent = simulation(system, {variable: {"2011-12": [1.0, 2.0]}})
     holder = _on_disk(parent, variable)
     calculated = parent.calculate(variable, "2012-12").copy()
     assert holder._disk_storage.is_derived(periods.period("2012-12"))
@@ -153,7 +155,8 @@ def test_a_clone_of_a_clone_keeps_its_own_values(storage):
 
 def test_a_storage_writes_over_its_own_files(storage):
     """No file per write: a value the storage alone reads is replaced in
-    place, including one it moved to a new file of its own."""
+    place, including one it moved to a new file of its own.
+    """
     storage.put(np.array([1.0]), "2012")
     storage.put(np.array([2.0]), "2012", derived=True)
     assert len(_npy_files(storage)) == 1
@@ -172,7 +175,8 @@ def test_storages_not_cloned_from_one_another_write_over_each_others_files(
     storage,
 ):
     """Two storages made for one directory, as ``restore`` and a separate
-    writer are, still name the same file for a key."""
+    writer are, still name the same file for a key.
+    """
     storage.put(np.array([1.0]), "2012")
     writer = OnDiskStorage(storage.storage_dir, preserve_storage_dir=True)
     writer.put(np.array([2.0]), "2012")
@@ -256,7 +260,8 @@ def test_a_copied_storage_and_its_source_keep_their_own_values_for_a_new_key(
     storage, copier, copy_first
 ):
     """A key neither stored when copied names the same file for both; each
-    keeps its own value, whichever stores it first."""
+    keeps its own value, whichever stores it first.
+    """
     storage.put(np.array([1.0]), "2012")
     copied = copier(storage)
     writes = [(copied, 2.0), (storage, 3.0)]
@@ -275,7 +280,8 @@ def test_a_copied_storage_and_its_source_keep_their_own_values_for_a_new_key(
 @COPIERS
 def test_a_restored_storage_and_its_copy_keep_their_own_values(tmp_path, copier):
     """A file the storage read back (``restore``) rather than wrote is
-    shared with its copy all the same."""
+    shared with its copy all the same.
+    """
     np.save(tmp_path / "default_2012.npy", np.array([1.0, 2.0]))
     restored = OnDiskStorage(str(tmp_path))
     restored.restore()
@@ -289,7 +295,8 @@ def test_a_restored_storage_and_its_copy_keep_their_own_values(tmp_path, copier)
 
 def test_a_storage_unpickled_from_before_writes_over_none_of_its_files(storage):
     """A storage pickled before storages recorded the files they wrote may
-    share them with another, so it writes a new file for each."""
+    share them with another, so it writes a new file for each.
+    """
     storage.put(np.array([1.0]), "2012")
     state = pickle.loads(pickle.dumps(storage.__dict__))
     del state["_own_paths"], state["_family_files"]
@@ -304,7 +311,8 @@ def test_a_storage_unpickled_from_before_writes_over_none_of_its_files(storage):
 
 def test_a_storage_restored_then_written_still_writes_its_own_file(storage):
     """``restore`` shares nothing, so a storage that was never cloned keeps
-    writing over the files it wrote, which another storage reads."""
+    writing over the files it wrote, which another storage reads.
+    """
     storage.put(np.array([5.0]), "2013")
     storage.restore()
     storage.put(np.array([6.0]), "2013")

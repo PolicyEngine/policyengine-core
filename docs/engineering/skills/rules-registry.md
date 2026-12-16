@@ -384,7 +384,8 @@ against the base branch, so a new long file is split, never listed; it
 compares counts only, so review catches a swap of one listed file for another.
 Issue #793 tracks splitting the listed files. The pull request that splits the
 last of them deletes the list, makes the rule `enforced`, removes its
-`[rule.baseline]` and `[rule.downgrade]` sections, and closes the issue.
+`[rule.baseline]` and `[rule.downgrade]` sections, takes the list out of its
+statement, and closes the issue.
 
 ## File-level exceptions
 

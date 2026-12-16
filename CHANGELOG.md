@@ -1,3 +1,10 @@
+## [3.49.16] - 2026-12-16
+
+### Fixed
+
+- Fixed currency amounts in the parameter and simulation documentation so they render as written, and corrected the income tax example to €4,500.
+
+
 ## [3.49.15] - 2026-12-16
 
 ### Fixed

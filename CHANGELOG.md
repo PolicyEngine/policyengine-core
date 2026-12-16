@@ -1,3 +1,11 @@
+## [3.49.14] - 2026-12-16
+
+### Fixed
+
+- Fixed the changelog check to count only fragments directly in changelog.d/, reject fragments in subdirectories, and suggest a slug without a slash.
+- `make install` now installs into the active virtual environment instead of passing `--system` when one is activated.
+
+
 ## [3.49.13] - 2026-12-16
 
 ### Fixed

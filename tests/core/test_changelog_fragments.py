@@ -21,10 +21,10 @@ GITHUB_DIRECTORY = ROOT / ".github"
 SCRIPTS = ["changelog_fragments.py", "check_changelog.py"]
 
 
-def load_fragments_module():
-    """Load .github/changelog_fragments.py, a script rather than a package module."""
+def load_script(name: str):
+    """Load a script in .github/ by its path: they aren't package modules."""
     spec = importlib.util.spec_from_file_location(
-        "changelog_fragments", GITHUB_DIRECTORY / "changelog_fragments.py"
+        Path(name).stem, GITHUB_DIRECTORY / name
     )
     assert spec is not None
     assert spec.loader is not None
@@ -33,12 +33,18 @@ def load_fragments_module():
     return module
 
 
-def changelog(tmp_path: Path, fragments: dict[str, str]) -> Path:
+def load_fragments_module():
+    """Load .github/changelog_fragments.py."""
+    return load_script("changelog_fragments.py")
+
+
+def changelog(tmp_path: Path, fragments: dict[str, str | bytes]) -> Path:
     """Return a changelog.d/ folder holding .gitkeep and ``fragments``.
 
-    It sits in a folder like core's checkout: a copy of the two scripts in
-    .github/ and of core's pyproject.toml, whose [[tool.towncrier.type]]
-    tables list the types.
+    Each value is a file's text, or its bytes; a name ending in / is an empty
+    folder. The folder sits in a folder like core's checkout: a copy of the
+    two scripts in .github/ and of core's pyproject.toml, whose
+    [[tool.towncrier.type]] tables list the types.
     """
     repository = tmp_path / "repository"
     (repository / ".github").mkdir(parents=True)
@@ -48,22 +54,56 @@ def changelog(tmp_path: Path, fragments: dict[str, str]) -> Path:
     directory = repository / "changelog.d"
     directory.mkdir()
     (directory / ".gitkeep").touch()
-    for name, text in fragments.items():
+    for name, contents in fragments.items():
         path = directory / name
+        if name.endswith("/"):
+            path.mkdir(parents=True)
+            continue
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        if isinstance(contents, bytes):
+            path.write_bytes(contents)
+        else:
+            path.write_text(contents, encoding="utf-8")
     return directory
 
 
-def check(directory: Path) -> subprocess.CompletedProcess:
+# Git settings for the temporary repositories: none of the user's or the
+# system's, so a signing or hook setting can't change the commits.
+GIT_ENVIRONMENT = {
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
+}
+
+
+def check(directory: Path, author: str = "someone") -> subprocess.CompletedProcess:
     """Run the pull-request check from the repository folder, as CI runs it."""
     return subprocess.run(
         [sys.executable, ".github/check_changelog.py"],
         cwd=directory.parent,
-        env={**os.environ, "PR_AUTHOR": "someone", "BASE_REF": "master"},
+        env={
+            **os.environ,
+            **GIT_ENVIRONMENT,
+            "PR_AUTHOR": author,
+            "BASE_REF": "master",
+        },
         capture_output=True,
         text=True,
         check=False,
+    )
+
+
+def git(repository: Path, *arguments: str) -> None:
+    """Run git in ``repository``, failing the test if git fails."""
+    subprocess.run(
+        ["git", *arguments],
+        cwd=repository,
+        env={**os.environ, **GIT_ENVIRONMENT},
+        capture_output=True,
+        check=True,
     )
 
 
@@ -182,6 +222,10 @@ def test_an_unknown_type_is_refused(tmp_path, capsys, name):
             {"typo.changed.md": "A change.\n", "notes.txt": "Draft.\n"},
             id="fragment-beside-another-file",
         ),
+        pytest.param({"typo.changed.md": b"A change \xff.\n"}, id="not-utf-8"),
+        pytest.param(
+            {"typo.changed.md": "A change.\n", "drafts/": ""}, id="empty-folder"
+        ),
     ],
 )
 def test_the_check_and_the_release_agree(tmp_path, capsys, fragments):
@@ -202,3 +246,77 @@ def test_the_check_and_the_release_agree(tmp_path, capsys, fragments):
     empty = changelog(tmp_path / "empty", {})
     assert check(empty).returncode == 1
     assert release(empty, capsys) == (None, [])
+
+
+def test_a_dependabot_lock_update_still_fails_on_a_file_that_is_not_a_fragment(
+    tmp_path,
+):
+    """Dependabot's exemption from adding a fragment doesn't hide a bad file.
+
+    The release stops on any file in changelog.d/ that isn't a fragment,
+    whichever pull request merges, so the check fails on it for every pull
+    request, as master's check-changelog step did for folders (#807).
+    """
+    directory = changelog(tmp_path, {"claude/old-fix.fixed.md": "A fix.\n"})
+    repository = directory.parent
+    (repository / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+    git(repository, "init", "--initial-branch=master")
+    git(repository, "add", "--all")
+    git(repository, "commit", "--message=Master")
+    git(repository, "update-ref", "refs/remotes/origin/master", "HEAD")
+    git(repository, "checkout", "-b", "dependabot/uv/lock-update")
+    (repository / "uv.lock").write_text("version = 2\n", encoding="utf-8")
+    git(repository, "commit", "--all", "--message=Update uv.lock")
+    problems = load_fragments_module().fragment_problems(directory)
+
+    result = check(directory, author="dependabot[bot]")
+
+    assert len(problems) == 1
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"::error::{problems[0]}" in result.stdout.splitlines()
+    # Without the bad file, the same pull request needs no fragment.
+    shutil.rmtree(directory / "claude")
+    assert check(directory, author="dependabot[bot]").returncode == 0
+
+
+def test_a_fragment_that_cannot_be_read_is_named(tmp_path, capsys):
+    """A fragment's name on a broken symbolic link is a problem, not a crash."""
+    directory = changelog(tmp_path, {"typo.changed.md": "A change.\n"})
+    try:
+        (directory / "moved.changed.md").symlink_to(directory / "missing.md")
+    except (OSError, NotImplementedError):
+        pytest.skip("This system can't create symbolic links.")
+
+    result = check(directory)
+    bump, problems = release(directory, capsys)
+
+    assert bump is None
+    assert len(problems) == 1
+    assert "changelog.d/moved.changed.md" in problems[0]
+    assert result.returncode == 1
+    assert f"::error::{problems[0]}" in result.stdout.splitlines()
+
+
+def test_settings_without_fragment_types_are_refused(tmp_path):
+    """With no [[tool.towncrier.type]] table, no file could be a fragment."""
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[project]\nname = "example"\n', encoding="utf-8")
+    fragments = load_fragments_module()
+
+    with pytest.raises(ValueError, match=r"\[\[tool\.towncrier\.type\]\]"):
+        fragments.read_fragment_types(pyproject)
+
+
+def test_the_release_script_stops_on_a_file_that_is_not_a_fragment(tmp_path, capsys):
+    """.github/bump_version.py, which the release runs, reads the one definition."""
+    directory = changelog(
+        tmp_path,
+        {"typo.changed.md": "A change.\n", "new-helper.feature.md": "A change.\n"},
+    )
+    bump_version = load_script("bump_version.py")
+
+    with pytest.raises(SystemExit) as stop:
+        bump_version.infer_bump(directory)
+
+    assert stop.value.code == 1
+    assert "changelog.d/new-helper.feature.md" in capsys.readouterr().err

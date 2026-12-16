@@ -154,8 +154,25 @@ def test_a_command_continued_on_another_text_line_is_not_one_command():
         "      run: |\n"
         "        # A comment text line runs nothing.\n"
         "        bash core/.github/example.sh\n"
+        "    - name: Two lines\n"
+        "      shell: bash\n"
+        "      run: |\n"
+        "        echo one\n"
+        "        echo two\n"
+        "    - name: Chained\n"
+        "      shell: bash\n"
+        "      run: echo one && echo two\n"
+        "    - shell: bash\n"
+        "      run: echo one; echo two\n"
     )
-    assert longer_run_steps(action) == ["Continued", "Quoted", "Folded"]
+    assert longer_run_steps(action) == [
+        "Continued",
+        "Quoted",
+        "Folded",
+        "Two lines",
+        "Chained",
+        "step 7",
+    ]
 
 
 # Composite actions whose one run: step is one command, each written in a way
@@ -202,6 +219,79 @@ runs:
 runs:
   using: composite
   steps:  # The steps run in order.
+    - name: Run
+      shell: bash
+      run: bash core/.github/example.sh
+""",
+    "steps-at-the-steps-key-column": """\
+runs:
+  using: composite
+  steps:
+  - name: Run
+    shell: bash
+    run: bash core/.github/example.sh
+""",
+    "comment-between-steps": """\
+runs:
+  using: composite
+  steps:
+    - name: First
+      shell: bash
+      run: bash core/.github/example.sh
+# The second step runs after the first.
+    - name: Second
+      shell: bash
+      run: bash core/.github/example.sh
+""",
+    "four-space-indentation": """\
+runs:
+    using: composite
+    steps:
+        - name: Run
+          shell: bash
+          run: bash core/.github/example.sh
+""",
+    "name-continued-on-another-line": """\
+runs:
+  using: composite
+  steps:
+    - name: Run the
+        example script
+      shell: bash
+      run: bash core/.github/example.sh
+""",
+    "name-with-a-doubled-quote": """\
+runs:
+  using: composite
+  steps:
+    - name: 'Run the example''s script'
+      shell: bash
+      run: bash core/.github/example.sh
+""",
+    "name-read-as-a-boolean": """\
+runs:
+  using: composite
+  steps:
+    - name: Yes
+      shell: bash
+      run: bash core/.github/example.sh
+""",
+    "quoted-script-with-a-comment": """\
+runs:
+  using: composite
+  steps:
+    - name: Run
+      shell: bash
+      run: "bash core/.github/example.sh # then a; b && c || d"
+""",
+    "run-step-named-like-an-action-with-an-input-named-run": """\
+runs:
+  using: composite
+  steps:
+    - name: Run
+      uses: example/action@v1
+      with:
+        run: one; two
     - name: Run
       shell: bash
       run: bash core/.github/example.sh

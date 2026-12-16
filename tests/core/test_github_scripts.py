@@ -282,6 +282,50 @@ def test_download_reports_fails_when_no_run_has_every_report(tmp_path):
     assert workspace.calls() == [RUN_LIST, run_download("101"), run_download("102")]
 
 
+# The Python test reports a release run must have, as the download script
+# checks for them.
+REPORT_FILES = {
+    "rest": "released/rest-python-test-timings-1/rest-python-1.xml",
+    "microsimulation": (
+        "released/simulation-test-timings/simulation-microsimulation.xml"
+    ),
+    "spm": "released/spm-test-timings/simulation-spm.xml",
+}
+
+
+def gh_with_one_report_missing(missing_report: str) -> str:
+    """Return a gh stand-in whose run 101 lacks one report, and run 102 has all."""
+    every_report = " ".join(REPORT_FILES.values())
+    first_run_reports = " ".join(
+        report for name, report in REPORT_FILES.items() if name != missing_report
+    )
+    return f"""
+case "$1 $2" in
+  "run list")
+    printf "%s\\n" "101 {FIRST_COMMIT}" "102 {SECOND_COMMIT}"
+    ;;
+  "run download")
+    reports="{every_report}"
+    [ "$3" = 101 ] && reports="{first_run_reports}"
+    for report in $reports; do
+      mkdir -p "$(dirname "$report")"
+      touch "$report"
+    done
+    ;;
+esac
+"""
+
+
+@pytest.mark.parametrize("missing_report", list(REPORT_FILES))
+def test_download_reports_skips_a_run_that_lacks_one_report(tmp_path, missing_report):
+    workspace = Workspace(tmp_path)
+    workspace.stand_in("gh", gh_with_one_report_missing(missing_report))
+    result = workspace.run("download-policyengine-us-reports.sh", workspace.root)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [missing_report_warning("101")]
+    assert workspace.github_output.read_text().startswith("run=102\n")
+
+
 # --- run-policyengine-us-rest-shard.sh (PolicyEngineUSRest) -------------------
 
 
@@ -438,6 +482,15 @@ def test_contrib_tests_run_every_contrib_test_file(tmp_path, python_exit_status)
                 "::error::The SPM job did not finish: cancelled.",
                 "::error::The Contrib Python job did not finish: skipped.",
             ],
+        ),
+        (
+            {
+                "REST": "success",
+                "MICROSIMULATION": "failure",
+                "SPM": "success",
+                "CONTRIB": "success",
+            },
+            ["::error::The Microsimulation job did not finish: failure."],
         ),
     ],
 )

@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from policyengine_core import periods
@@ -37,7 +39,8 @@ def test_each_step_of_the_path_is_a_name(path, expected):
 
 
 def test_message_goes_on_one_line():
-    error = SituationParsingError(["persons"], "\nfirst\nsecond\n", code=404)
+    message = os.linesep.join(["", "first", "second", ""])
+    error = SituationParsingError(["persons"], message, code=404)
 
     assert error.error == {"persons": "first second"}
     assert error.code == 404

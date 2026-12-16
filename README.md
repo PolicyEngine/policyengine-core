@@ -27,15 +27,21 @@ See the [documentation](https://policyengine.github.io/policyengine-core/) for A
 
 ## Development
 
+`make install` creates `.venv` from `uv.lock` (`uv sync --frozen --all-extras`)
+and needs uv 0.13 or newer: `pyproject.toml` refuses older releases, and CI
+installs the release `.github/uv-version.txt` names. If an earlier
+`make install` put core into your system Python, run it again and use
+`uv run` from then on.
+
 ```bash
-# Install dev dependencies (uses uv)
+# Create .venv from uv.lock, with every extra
 make install
 
 # Run the full test suite
 make test
 
 # Run a single test
-uv run pytest tests/core/test_file.py::test_name -v
+uv run --frozen --all-extras pytest tests/core/test_file.py::test_name -v
 
 # Format before committing (CI enforces)
 make format
@@ -45,7 +51,14 @@ make format
 uvx --from actionlint-py==1.7.12.25 actionlint
 ```
 
-**Always use `uv run`** for Python commands; bare `python` / `pytest` / `pip` may pick up the wrong environment.
+**Always use `uv run --frozen --all-extras`** for Python commands, as the
+Makefile does: it runs them in `.venv` with the versions `uv.lock` records,
+while bare `python` / `pytest` / `pip` may pick up another environment.
+A pull request that changes a requirement in `pyproject.toml` runs `uv lock`
+and commits `uv.lock`, since the Rules registry job's `uv lock --check` fails
+otherwise.
+Dependabot proposes newer locked versions every week, in a pull request that
+changes only `uv.lock` and needs no changelog fragment.
 
 Contributions: see [CONTRIBUTING.md](./CONTRIBUTING.md) for branching, PR conventions, and the towncrier `changelog.d/` workflow. Default branch is `master`.
 

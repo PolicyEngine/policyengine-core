@@ -17,28 +17,36 @@ registry, the checkers and the rendered views disagree.
 uv run --no-project python -m scripts.rules validate     # schema and file checks only
 uv run --no-project python -m scripts.rules render       # rewrite rules.md and the AGENTS.md block
 uv run --no-project python -m scripts.rules guard --base-ref origin/master   # everything CI checks
-GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
-uv run --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
-uv run --no-project python -m scripts.ruff_baselines           # the Ruff baselines alone; needs the pinned Ruff on PATH
-uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them after fixing findings
+GITHUB_BASE_REF=master uv run --frozen --all-extras python -S scripts/run_quality_guards.py   # every quality guard, as CI runs them
+uv run --frozen --all-extras python -S -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
+uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .   # the Ruff baseline check's tests
+uv run --frozen --all-extras python -S -m scripts.ruff_baselines           # the Ruff baselines alone
+uv run --frozen --all-extras python -S -m scripts.ruff_baselines --write   # rewrite them after fixing findings
 ```
 
-All commands use only the standard library (Python 3.11 or later), so they run
-without installing the project; any `python3` works in place of
-`uv run --no-project python`. Without `GITHUB_BASE_REF` or `--base-ref`, the
+The tool uses only the standard library (Python 3.11 or later), so `validate`,
+`render` and `guard` run without installing the project; any `python3` works
+in place of `uv run --no-project python` there. The quality guards and the
+tests run other programs too: the Ruff baseline check runs Ruff, and the
+workflow-script tests run shellcheck. CI runs them as the commands above do,
+in the locked environment, so the Ruff and shellcheck releases `uv.lock`
+records come first on `PATH`, and with `python -S`, which leaves
+site-packages off the import path, so the checks and their tests still import
+only the standard library. Without `GITHUB_BASE_REF` or `--base-ref`, the
 registry check skips the comparison with the base branch, which refuses a
 weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see
-[Baselines](#baselines). CI runs the tool's tests and
-`scripts/run_quality_guards.py` in the "Rules registry" job (`rules`) of
-`.github/workflows/pr.yaml`.
+[Baselines](#baselines). CI runs the tool's tests,
+`scripts/run_quality_guards.py` and `uv lock --check` in the "Rules registry"
+job (`rules`) of `.github/workflows/pr.yaml`.
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
-those are `rules-registry`, the registry check itself, and `ruff-baselines`
-([Ruff baselines](#ruff-baselines)). The tool also holds
-the checks for file length, inline suppressions, locked installs, the uv
-version, workflow scripts and Pyright coverage; each is added to `GUARDS`
-together with the rule that registers it.
+those are `rules-registry`, the registry check itself, `ruff-baselines`
+([Ruff baselines](#ruff-baselines)), `noqa-comments` and `suppressions`
+([Inline suppressions](#inline-suppressions)), `pyright-coverage`, and
+`locked-installs` and `uv-version` ([Dependencies](#dependencies)). The tool
+also holds the checks for file length and workflow scripts; each is added to
+`GUARDS` together with the rule that registers it.
 
 ## Adding or changing a rule
 
@@ -351,6 +359,63 @@ the changed line as new and the entry as gone.
   finding.
 
 Each guard prints every mismatch, naming the entry to add or remove.
+
+## Dependencies
+
+Core's own installs and tests use the versions `uv.lock` records, so CI and
+every contributor run the same dependency versions, and only a reviewed pull
+request changes them. Six rules cover this.
+
+- `core.dependencies.lock-committed`: `uv.lock` is committed and matches
+  `pyproject.toml`. The Rules registry job runs `uv lock --check`, which fails
+  when a pull request changes a requirement without running `uv lock`.
+- `core.dependencies.install-from-lock` and
+  `core.dependencies.test-from-lock`: every install runs `uv sync --frozen`
+  or `uv run --frozen`, and every test command (`pytest`, `coverage run`,
+  `python -m unittest`) runs through `uv run --frozen`. The `locked-installs`
+  check (`scripts/rules/locked_installs.py`) reads the workflows, the
+  composite action, the shell scripts under `.github`, the Makefile and the
+  commands the Python scripts under `.github` run, and fails on any other
+  install or test command. A `[[rule.exception]]` allows one site, named by
+  `path` and by `match`, a piece of its command; each needs a `reason` and a
+  `removal`, the condition for removing it. An exception that matches no site
+  fails the check, so a stale one goes. Three are registered: the smoke job's
+  install and its two `python -m pytest` commands, which test this core with
+  released country packages that pin older cores, and the policyengine-us
+  jobs' install of this core over policyengine-us's own lock. The Makefile
+  runs every Python command as `uv run --frozen --all-extras`, written out on
+  each recipe line, because the check reads the recipe text and doesn't
+  expand Make variables. `--frozen` makes `uv run` and `uv sync` use
+  `uv.lock` as it is, without checking it against `pyproject.toml`;
+  `uv lock --check` does that check, once per pull request.
+- `core.dependencies.uv-version-pinned`: one uv release, the line
+  `uv==X.Y.Z` in `.github/uv-version.txt`, is what every
+  `astral-sh/setup-uv` step installs (`version-file`), and `[tool.uv]
+  required-version` in `pyproject.toml` is a lower bound (`>=0.13`) that the
+  release meets, so an older uv refuses the project. The `uv-version` check
+  (`scripts/rules/uv_version.py`) fails on a step without `version-file` or
+  with a `version:` of its own. The composite action reads the file through
+  `working-directory: core`, since its jobs check core out into `core/`. To
+  raise uv, change the file and relock with the new release.
+- `core.dependencies.dependabot-relock`: Dependabot (`.github/dependabot.yml`)
+  proposes newer locked versions once a week, as one pull request that
+  changes only `uv.lock`. Its pull requests skip the policyengine-us jobs,
+  which install this core into policyengine-us's environment and don't read
+  core's lock. The lower bound above lets Dependabot's own uv release relock
+  while it is 0.13 or newer.
+- `core.distributions.lock-only-merges-release-nothing`: such a pull request
+  needs no changelog fragment (`.github/check_changelog.py` passes a
+  Dependabot pull request that changes only `uv.lock`), and its merge
+  releases nothing: `.github/update-version.sh`, which push.yaml's versioning
+  job and `make changelog` run, changes no file when `changelog.d` holds no
+  fragment, so no version commit is made and no release job starts. With
+  fragments, it bumps the version, builds `CHANGELOG.md` and runs `uv lock`,
+  so the version commit records core's new version in `uv.lock` and the next
+  pull request's `uv lock --check` passes.
+
+The tests of the last two rules are in `tests/core/test_dependabot.py`, which
+`[discovery] guard_test_globs` lists, so each of its tests must be named by a
+rule.
 
 ## File-level exceptions
 

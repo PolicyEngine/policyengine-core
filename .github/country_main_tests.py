@@ -46,6 +46,7 @@ from xml.etree import ElementTree
 PYTEST = [
     "uv",
     "run",
+    "--frozen",
     "--no-sync",
     "python",
     "-m",

@@ -67,9 +67,13 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 - Checked: `core.agents.adapters-point-to-agents-md`, `core.process.changelog-fragment`, `core.process.rules-registry`
 
+### Dependencies
+
+- Checked: `core.dependencies.dependabot-relock`, `core.dependencies.install-from-lock`, `core.dependencies.lock-committed`, `core.dependencies.test-from-lock`, `core.dependencies.uv-version-pinned`
+
 ### Distributions and releases
 
-- Checked: `core.distributions.package-builds`
+- Checked: `core.distributions.lock-only-merges-release-nothing`, `core.distributions.package-builds`
 
 ### Documentation
 

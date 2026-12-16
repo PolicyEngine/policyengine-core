@@ -12,6 +12,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts import ruff_baselines  # noqa: E402  # needs the sys.path entry above
 from scripts.rules import (  # noqa: E402  # needs the sys.path entry above
+    asserting_tests,
     guard,
     noqa_comments,
     pyright,
@@ -30,6 +31,7 @@ GUARDS: tuple[Guard, ...] = (
     ("noqa-comments", noqa_comments.check),
     ("suppressions", suppressions.check),
     ("pyright-coverage", pyright.check_coverage),
+    ("asserting-tests", asserting_tests.check),
 )
 
 

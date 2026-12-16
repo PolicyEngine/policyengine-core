@@ -10,6 +10,7 @@ and removes the credential variables for the test's duration
 from __future__ import annotations
 
 import os
+import re
 import socket
 from typing import TYPE_CHECKING
 
@@ -45,13 +46,17 @@ def credential_variables_set_for_the_module() -> Iterator[None]:
 
 
 def test_a_test_cannot_connect_to_another_host():
-    with pytest.raises(pytest.fail.Exception, match="example.com"):
+    with pytest.raises(pytest.fail.Exception, match=re.escape("example.com")):
         socket.create_connection(("example.com", 80), timeout=5).close()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as client:
         client.settimeout(1)
-        with pytest.raises(pytest.fail.Exception, match=DOCUMENTATION_ADDRESS):
+        with pytest.raises(
+            pytest.fail.Exception, match=re.escape(DOCUMENTATION_ADDRESS)
+        ):
             client.connect((DOCUMENTATION_ADDRESS, 80))
-        with pytest.raises(pytest.fail.Exception, match=DOCUMENTATION_ADDRESS):
+        with pytest.raises(
+            pytest.fail.Exception, match=re.escape(DOCUMENTATION_ADDRESS)
+        ):
             client.connect_ex((DOCUMENTATION_ADDRESS, 80))
 
 

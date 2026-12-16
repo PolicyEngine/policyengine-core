@@ -2,8 +2,10 @@
 
 Copied from API v1 (PolicyEngine/policyengine-api) at commit 0a2e518. Core's
 changes: the rule's id comes from core's ``RULE_ID``, so the proof reads core's
-fixtures, and the unittest-discover case covers both of core's unittest
-directories, scripts/rules/tests and scripts/ruff_baselines/tests.
+fixtures; the unittest-discover case covers both of core's unittest
+directories, scripts/rules/tests and scripts/ruff_baselines/tests; and two
+expected messages put their joined strings in parentheses, as Ruff's ISC004
+asks.
 """
 
 from __future__ import annotations
@@ -1049,13 +1051,16 @@ class TestBaseline(unittest.TestCase):
         self.assertEqual(
             [str(violation) for violation in violations],
             [
-                f"[{RULE_ID}] asserting-tests: tests/test_a.py:9: "
-                "TestThing::test_new checks nothing: it has no assert, no "
-                "pytest.raises and no other check. Fix: check its outcome: assert "
-                "on what the code returns or changes, use pytest.raises for an "
-                "expected error, or call a helper that asserts; a test that only "
-                "shows that nothing raises can assert what the call returns "
-                "(docs/engineering/skills/testing.md#every-test-checks-something)."
+                (
+                    f"[{RULE_ID}] asserting-tests: tests/test_a.py:9: "
+                    "TestThing::test_new checks nothing: it has no assert, no "
+                    "pytest.raises and no other check. Fix: check its outcome: "
+                    "assert on what the code returns or changes, use pytest.raises "
+                    "for an expected error, or call a helper that asserts; a test "
+                    "that only shows that nothing raises can assert what the call "
+                    "returns "
+                    "(docs/engineering/skills/testing.md#every-test-checks-something)."
+                )
             ],
         )
 
@@ -1094,8 +1099,10 @@ class TestRunCheck(unittest.TestCase):
             messages,
             [
                 "tests/test_broken.py doesn't parse, so its tests can't be checked",
-                "tests/test_new.py:1: test_new checks nothing: it has no assert, no "
-                "pytest.raises and no other check",
+                (
+                    "tests/test_new.py:1: test_new checks nothing: it has no assert, "
+                    "no pytest.raises and no other check"
+                ),
             ],
         )
 

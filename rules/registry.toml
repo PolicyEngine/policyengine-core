@@ -53,10 +53,12 @@ title = "Country package compatibility"
 # Every job of the pull-request workflow needs a rule. push.yaml stays out: its
 # jobs run after merging.
 workflows = [".github/workflows/pr.yaml"]
-# No structure tests are registered yet. The structure tests in tests/core
-# (test_release_tagging.py, test_docs_deployment.py and
-# test_country_main_tests.py) run under the tests rule.
-guard_test_globs = []
+# tests/core/test_no_network.py holds the tests of rule
+# core.quality.tests-stay-off-the-network, which its pytest enforcer names. The
+# structure tests in tests/core (test_release_tagging.py,
+# test_docs_deployment.py and test_country_main_tests.py) run under the tests
+# rule.
+guard_test_globs = ["tests/core/test_no_network.py"]
 extra_guard_tests = []
 
 [agents]
@@ -1306,6 +1308,52 @@ kind = "workflow-job"
 workflow = ".github/workflows/pr.yaml"
 job = "rules"
 invocation = "unittest discover -s scripts/ruff_baselines/tests"
+
+[[rule]]
+id = "core.quality.tests-assert"
+category = "quality"
+statement = "Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest's self.assertEqual, a mock's assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test's class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template's tests and elsewhere), apart from the proof fixtures, and runs the files under scripts/rules/tests and scripts/ruff_baselines/tests as unittest does. It lists no tolerated tests."
+rationale = "docs/engineering/skills/testing.md#every-test-checks-something"
+scope = ["**/test_*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "asserting-tests"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.tests-assert/rejected_tests.txt"
+good_fixture = "rules/fixtures/core.quality.tests-assert/accepted_tests.txt"
+test = "scripts/rules/tests/test_asserting_tests.py::TestAssertingTestsProof::test_rule_proof_tests_assert"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.tests-stay-off-the-network"
+category = "quality"
+statement = "A pytest test under tests/ without the smoke mark opens no connection to a host other than this machine and runs with none of the credential variables HUGGING_FACE_TOKEN, HF_TOKEN, GOOGLE_APPLICATION_CREDENTIALS, POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN, GITHUB_TOKEN and GH_TOKEN set."
+rationale = "docs/engineering/skills/testing.md#tests-stay-off-the-network"
+scope = ["tests/conftest.py", "tests/core/test_no_network.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+    "tests/core/test_no_network.py::test_a_test_cannot_connect_to_another_host",
+    "tests/core/test_no_network.py::test_a_test_can_connect_to_this_machine",
+    "tests/core/test_no_network.py::test_credential_variables_are_removed",
+    "tests/core/test_no_network.py::test_smoke_tests_keep_network_access",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
 
 # --- Type checking ------------------------------------------------------------
 

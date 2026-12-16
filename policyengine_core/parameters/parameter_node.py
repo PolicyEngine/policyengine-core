@@ -151,9 +151,9 @@ class _AtInstantCache(dict):
 def _is_parameter_directory(directory_name: str) -> bool:
     """Whether a subdirectory of a parameter directory can hold parameters.
 
-    Python writes ``__pycache__`` into any parameter directory that is also an
-    imported package, so loading it would make the tree depend on whether
-    bytecode has been written. Hidden directories, such as
+    Importing a parameter directory as a regular Python package can write
+    ``__pycache__`` into it, so loading that folder would make the tree depend
+    on whether bytecode has been written. Hidden directories, such as
     ``.ipynb_checkpoints``, hold tool state rather than parameters.
     """
     return directory_name != "__pycache__" and not directory_name.startswith(".")

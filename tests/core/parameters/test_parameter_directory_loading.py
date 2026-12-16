@@ -1,8 +1,8 @@
 """Loading a parameter tree from directories that also hold non-parameter files.
 
 Country packages keep some lookup tables as CSV files beside an ``__init__.py``
-that variables import, so Python writes ``__pycache__`` into those parameter
-directories after the first import. The loaded tree must not depend on whether
+that variables import, so Python can write ``__pycache__`` into those parameter
+directories when it imports them. The loaded tree must not depend on whether
 that has happened.
 """
 
@@ -67,3 +67,18 @@ def test_hidden_directories_are_not_loaded(tmp_path):
     benefit = tree.children["benefit"]
     assert isinstance(benefit, ParameterNode)
     assert sorted(benefit.children) == ["amount"]
+
+
+def test_reference_directory_still_loads(tmp_path):
+    (tmp_path / "reference.yaml").write_text("values:\n  2020-01-01: 1\n")
+    (tmp_path / "__pycache__.yaml").write_text("values:\n  2020-01-01: 1\n")
+    reference = tmp_path / "reference"
+    reference.mkdir()
+    (reference / "amount.yaml").write_text("values:\n  2020-01-01: 100\n")
+
+    tree = ParameterNode("", directory_path=str(tmp_path))
+
+    assert sorted(tree.children) == ["reference"]
+    reference_node = tree.children["reference"]
+    assert isinstance(reference_node, ParameterNode)
+    assert sorted(reference_node.children) == ["amount"]

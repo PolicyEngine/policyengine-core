@@ -34,10 +34,11 @@ weakened rule. When a rule has a `[rule.downgrade]` section,
 `.github/workflows/pr.yaml`.
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
-those are `rules-registry`, the registry check itself, and `ruff-baselines`
-([Ruff baselines](#ruff-baselines)). The tool also holds
+those are `rules-registry`, the registry check itself, `ruff-baselines`
+([Ruff baselines](#ruff-baselines)) and `ci-scripts`
+([Workflow scripts](#workflow-scripts)). The tool also holds
 the checks for file length, inline suppressions, locked installs, the uv
-version, workflow scripts and Pyright coverage; each is added to `GUARDS`
+version and Pyright coverage; each is added to `GUARDS`
 together with the rule that registers it.
 
 ## Adding or changing a rule
@@ -351,6 +352,52 @@ the changed line as new and the entry as gone.
   finding.
 
 Each guard prints every mismatch, naming the entry to add or remove.
+
+## Workflow scripts
+
+A workflow step runs one command, and anything longer is a shell script that
+a test runs. Five enforced rules say so:
+
+- `core.ci.multiline-run-is-script`: every `run:` step of a workflow under
+  `.github/workflows` is one line of code, with no commands chained by `&&`,
+  `||` or `;` (one pipeline is one command). Move longer logic into a shell
+  script directly under `.github`, and call it from the step:
+  `bash core/.github/<script>.sh` in a job that checks core out into `core/`,
+  or `bash ../core/.github/<script>.sh` from the policyengine-us checkout.
+  The step keeps its `env:` block, and the script reads those variables.
+- `core.ci.workflow-scripts-tested`: every shell script directly under
+  `.github` that a workflow calls is named by a test file under `tests/` or
+  `scripts/rules/tests/`. `tests/core/test_github_scripts.py` runs the scripts
+  with stand-in `gh`, `uv`, `python`, `sudo` and `git` commands, so no test
+  reaches the network.
+- `core.ci.shell-scripts-pass-shellcheck`: every shell script directly under
+  `.github` passes shellcheck 0.11.0 with no finding. Start each with
+  `#!/usr/bin/env bash` and `set -euo pipefail`.
+- `core.ci.composite-action-run-is-one-command`: every `run:` step of a
+  composite action under `.github/actions` is one command too.
+- `core.ci.python-workflow-scripts-tested`: every Python script directly
+  under `.github` is named by a test file under `tests/` or
+  `scripts/rules/tests/`.
+
+The `ci-scripts` quality guard (`scripts/rules/ci_scripts.py`) checks the
+first three. It reads the workflows `[ci_scripts].workflows` lists, the test
+files `[ci_scripts].test_globs` lists, and the `.sh` files directly in each
+`[repository].script_directories` entry, not in folders below it. It doesn't
+read composite actions or Python scripts, so the two tests in
+`tests/core/test_workflow_scripts.py` check the last two. The three lists
+`[ci_scripts]` names under `rules/baselines/ci/` stay empty, since the rules
+are enforced.
+
+To run the checks locally, with shellcheck on `PATH` (for example after
+`uv tool install shellcheck-py==0.11.0.1`):
+
+```bash
+uv run --no-project python scripts/run_quality_guards.py   # every quality guard, ci-scripts included
+uv run --frozen --all-extras python -m pytest tests/core/test_workflow_scripts.py tests/core/test_github_scripts.py
+```
+
+Without shellcheck the guard skips the shellcheck check and says so, except
+on GitHub Actions, where it fails.
 
 ## File-level exceptions
 

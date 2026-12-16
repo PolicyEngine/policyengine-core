@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 17 | 48 | 1 | 0 | 66 |
+| mechanical | 22 | 48 | 1 | 0 | 71 |
 | metric | 0 | 0 | 0 | 0 | 0 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 65 of 66 rules.
+**Blocking:** 70 of 71 rules.
 
 ## Gaps
 
@@ -26,6 +26,8 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Unproven (no proof that the checker rejects a bad example)
 
+- `core.ci.composite-action-run-is-one-command`
+- `core.ci.python-workflow-scripts-tested`
 - `core.process.rules-registry`
 - `core.quality.ruff-baseline-eradicate`
 - `core.quality.ruff-baseline-flake8-annotations`
@@ -367,13 +369,34 @@ flowchart LR
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.ci.composite-action-run-is-one-command` | Every run: step of a composite action under .github/actions is one command, as workflow steps are; the ci-scripts check doesn't read composite actions, so a test checks them. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
+| `core.ci.multiline-run-is-script` | Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, \|\| or ;. Longer logic lives in a shell script directly under .github, which the step calls. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
+| `core.ci.python-workflow-scripts-tested` | Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
+| `core.ci.shell-scripts-pass-shellcheck` | Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
+| `core.ci.workflow-scripts-tested` | Every shell script directly under .github that a workflow under .github/workflows calls is named by a test file under tests/ or scripts/rules/tests/. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
 | `core.ci.workflows-pass-actionlint` | Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step. | mechanical | enforced | yes | CI job `lint-workflows` | `pr.yaml:lint-workflows` | — |
 
 ```mermaid
 flowchart LR
+  r_core_ci_composite_action_run_is_one_command("core.ci.composite-action-run-is-one-command (enforced)")
+  e_pytest_tests_core_test_workflow_scripts_py["pytest tests/core/test_workflow_scripts.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_ci_multiline_run_is_script("core.ci.multiline-run-is-script (enforced)")
+  e_quality_guard_ci_scripts["quality guard ci-scripts"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_ci_python_workflow_scripts_tested("core.ci.python-workflow-scripts-tested (enforced)")
+  r_core_ci_shell_scripts_pass_shellcheck("core.ci.shell-scripts-pass-shellcheck (enforced)")
+  r_core_ci_workflow_scripts_tested("core.ci.workflow-scripts-tested (enforced)")
   r_core_ci_workflows_pass_actionlint("core.ci.workflows-pass-actionlint (enforced)")
   e_CI_job_lint_workflows["CI job lint-workflows"]
   j_CI_pr_yaml_lint_workflows["CI pr.yaml:lint-workflows"]
+  r_core_ci_composite_action_run_is_one_command --> e_pytest_tests_core_test_workflow_scripts_py
+  e_pytest_tests_core_test_workflow_scripts_py --> j_CI_pr_yaml_Test
+  r_core_ci_multiline_run_is_script --> e_quality_guard_ci_scripts
+  e_quality_guard_ci_scripts --> j_CI_pr_yaml_rules
+  r_core_ci_python_workflow_scripts_tested --> e_pytest_tests_core_test_workflow_scripts_py
+  r_core_ci_shell_scripts_pass_shellcheck --> e_quality_guard_ci_scripts
+  r_core_ci_workflow_scripts_tested --> e_quality_guard_ci_scripts
   r_core_ci_workflows_pass_actionlint --> e_CI_job_lint_workflows
   e_CI_job_lint_workflows --> j_CI_pr_yaml_lint_workflows
 ```

@@ -1037,6 +1037,33 @@ def test_some_person_without_household(tax_benefit_system):
     ]  # household member default role is first_parent
 
 
+@pytest.mark.parametrize("flag", ["False", False], ids=["text", "native"])
+@pytest.mark.parametrize("with_axis", [False, True], ids=["plain", "axis"])
+def test_created_household_keeps_boolean_default(
+    isolated_tax_benefit_system: TaxBenefitSystem, *, flag: str | bool, with_axis: bool
+) -> None:
+    class PaysUtilities(Variable):
+        entity = entities.Household
+        definition_period = periods.YEAR
+        value_type = bool
+        default_value = True
+        label = "Tenant pays utilities"
+
+    isolated_tax_benefit_system.add_variable(PaysUtilities)
+    year = periods.period(2026)
+    assert year is not None
+    home = {"parents": ["Alicia"], "PaysUtilities": {"2026": flag}}
+    situation: dict = {"persons": {"Alicia": {}, "Bob": {}}, "households": {"A": home}}
+    if with_axis:
+        axis = {"name": "salary", "period": "2026-01", "min": 0, "max": 100, "count": 2}
+        situation["axes"] = [[axis]]
+    simulation = SimulationBuilder().build_from_entities(
+        isolated_tax_benefit_system, situation
+    )
+    expected = [False, True] * (2 if with_axis else 1)
+    np.testing.assert_array_equal(simulation.get_array("PaysUtilities", year), expected)
+
+
 def test_nb_persons_in_households(tax_benefit_system):
     persons_ids: Iterable = [2, 0, 1, 4, 3]
     households_ids: Iterable = ["c", "a", "b"]
@@ -1234,6 +1261,28 @@ def test_boolean_axis_on_grid(
         simulation.get_array("has_car", month), [False, False]
     )
     np.testing.assert_array_equal(simulation.calculate("new_tax", month), [0, 0])
+
+
+@pytest.mark.parametrize("spelling", ["month:2017-12:1", "2017-1", "2017-01"])
+def test_boolean_axis_overrides_same_month(
+    isolated_tax_benefit_system: TaxBenefitSystem, spelling: str
+) -> None:
+    isolated_tax_benefit_system.add_variables(has_car, new_tax)
+    month = periods.period(spelling)
+    assert month is not None
+    alex = {"salary": {str(month): 1000}, "has_car": {str(month): True}}
+    axis = {
+        "name": "has_car",
+        "period": spelling,
+        "min": "False",
+        "max": "False",
+        "count": 1,
+    }
+    simulation = SimulationBuilder().build_from_entities(
+        isolated_tax_benefit_system, {"persons": {"Alex": alex}, "axes": [[axis]]}
+    )
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False])
+    np.testing.assert_array_equal(simulation.calculate("new_tax", month), [0])
 
 
 def test_boolean_axis_reads_boxed_text(

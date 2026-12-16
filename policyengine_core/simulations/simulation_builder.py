@@ -17,7 +17,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import _input_period
+from policyengine_core.holders.holder import _check_input_length, _input_period
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -217,14 +217,26 @@ def _check_entity_counts(
             _check_count(plural, previous, builder.get_count(plural))
 
 
-def _check_input_periods(
+def _check_entity_inputs(
     builder: "SimulationBuilder", system: "TaxBenefitSystem"
 ) -> None:
     """Check every entity and axis before installing the first population."""
     for name, buffer in builder.input_buffer.items():
         variable = system.get_variable(name)
-        for date in buffer:
+        for date, values in buffer.items():
             _input_period(variable, date)
+            if variable.value_type is bool:
+                plural = variable.entity.plural
+                count = builder.get_count(plural)
+                # Finalization repeats a complete set of flags per axis cell.
+                # An axis targeting this flag has already expanded it.
+                if (
+                    builder.has_axes
+                    and len(values) == builder.entity_counts[plural]
+                    and count % len(values) == 0
+                ):
+                    continue
+                _check_input_length(variable, values, count)
 
 
 from datetime import datetime
@@ -447,7 +459,7 @@ class SimulationBuilder:
         _check_entity_counts(self, protected_counts)
 
         try:
-            _check_input_periods(self, tax_benefit_system)
+            _check_entity_inputs(self, tax_benefit_system)
             self.finalize_variables_init(simulation.persons)
             for entity_class in tax_benefit_system.group_entities:
                 self.finalize_variables_init(simulation.populations[entity_class.key])
@@ -697,6 +709,7 @@ class SimulationBuilder:
         self.entity_ids[entity.plural] = entity_ids
         self.entity_counts[entity.plural] = len(entity_ids)
 
+        flags_by_id: dict[str, dict] = {}
         for instance_id, instance_object in instances_json.items():
             check_type(instance_object, dict, [entity.plural, instance_id])
 
@@ -750,6 +763,12 @@ class SimulationBuilder:
                     )
                     self.roles[entity.plural][person_index] = person_role
 
+            # Wait for the implicit group IDs before sizing flag arrays.
+            flags_by_id[instance_id] = {
+                name: variables_json.pop(name)
+                for name in list(variables_json)
+                if getattr(entity.get_variable(name), "value_type", None) is bool
+            }
             self.init_variable_values(entity, variables_json, instance_id)
 
         if persons_to_allocate:
@@ -763,6 +782,9 @@ class SimulationBuilder:
             # Adjust previously computed ids and counts
             self.entity_ids[entity.plural] = entity_ids
             self.entity_counts[entity.plural] = len(entity_ids)
+
+        for instance_id, flags in flags_by_id.items():
+            self.init_variable_values(entity, flags, instance_id)
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()
@@ -957,7 +979,7 @@ class SimulationBuilder:
         period = axis.get("period")
         if period is None:
             period = self.default_period
-        return axis["name"], str(period), axis.get("index", 0)
+        return axis["name"], str(periods.period(period)), axis.get("index", 0)
 
     def expand_axes(self):
         # This method should be idempotent & allow change in axes

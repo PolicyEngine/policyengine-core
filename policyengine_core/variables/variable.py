@@ -781,7 +781,7 @@ class Variable:
         # StringDType returns its declared missing object when indexed.
         na_object = getattr(array.dtype, "na_object", None)
         for index, raw in enumerate(array.flat):
-            if raw is numpy.ma.masked or raw is na_object:
+            if raw is na_object or numpy.ma.is_masked(raw):
                 raise ValueError(missing)
             item = raw[()] if isinstance(raw, numpy.ndarray) and raw.ndim == 0 else raw
             if isinstance(item, bytes):

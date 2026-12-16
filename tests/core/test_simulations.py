@@ -1,4 +1,5 @@
 import importlib.metadata
+import io
 from pathlib import Path
 
 import numpy as np
@@ -298,14 +299,8 @@ def _eternal_car_export(system: TaxBenefitSystem, frame: pd.DataFrame) -> pd.Dat
     return exported
 
 
-@pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
-@pytest.mark.parametrize("route", ["masked", "export", "variables", "entities"])
-def test_refused_car_input_preserves_populated_simulation(
-    isolated_tax_benefit_system: TaxBenefitSystem, route: str, *, on_branch: bool
-) -> None:
-    system = isolated_tax_benefit_system
-    system.add_variables(has_car, new_tax, Insured)
-    frame = pd.DataFrame(
+def _car_frame() -> pd.DataFrame:
+    return pd.DataFrame(
         {
             "salary": [1000, 2000],
             "person_id": [10, 11],
@@ -314,6 +309,40 @@ def test_refused_car_input_preserves_populated_simulation(
             "Insured": [True, False],
         }
     )
+
+
+MISSING_CAR = 'variable "has_car", as the input contains NaN values'
+
+
+def _blank_csv_cell() -> np.ndarray:
+    return np.genfromtxt(
+        io.StringIO("10,\n"), delimiter=",", usecols=1, dtype=int, usemask=True
+    )
+
+
+def test_blank_csv_field_names_person_variable_and_month(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    isolated_tax_benefit_system.add_variable(has_car)
+    ann = {"salary": {"2017-12": 1000}, "has_car": {"2017-12": _blank_csv_cell()}}
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_entities(
+            isolated_tax_benefit_system, {"persons": {"Ann": ann}}
+        )
+    detail = error.value.error["persons"]["Ann"]["has_car"]["2017-12"]
+    assert MISSING_CAR in detail
+
+
+@pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
+@pytest.mark.parametrize(
+    "route", ["masked", "csv_cell", "export", "variables", "entities"]
+)
+def test_refused_car_input_preserves_populated_simulation(
+    isolated_tax_benefit_system: TaxBenefitSystem, route: str, *, on_branch: bool
+) -> None:
+    system = isolated_tax_benefit_system
+    system.add_variables(has_car, new_tax, Insured)
+    frame = _car_frame()
     root = _car_simulation(system, frame)
     simulation = root.get_branch("cars") if on_branch else root
     month = period("2017-12")
@@ -325,14 +354,17 @@ def test_refused_car_input_preserves_populated_simulation(
     keys = simulation._user_input_keys.copy()
     writes = simulation._inputs_set
     mismatch = r"variable has_car for periods\.ETERNITY"
-    if route == "masked":
+    if route == "csv_cell":
+        with pytest.raises(ValueError, match=MISSING_CAR):
+            simulation.set_input(
+                "has_car", month, pd.Series([_blank_csv_cell(), False], dtype=object)
+            )
+    elif route == "masked":
         replacement = frame.assign(
             has_car=pd.Series([np.ma.masked, False], dtype=object)
         )
         simulation.dataset = Dataset.from_dataframe(replacement, str(month))
-        with pytest.raises(
-            ValueError, match='variable "has_car", as the input contains NaN values'
-        ):
+        with pytest.raises(ValueError, match=MISSING_CAR):
             simulation.build_from_dataset()
     elif route == "export":
         exported = _eternal_car_export(system, frame)
@@ -377,6 +409,89 @@ def test_refused_car_input_preserves_populated_simulation(
         simulation.get_holder("has_car")._memory_storage._sequence_numbers == sequences
     )
     assert simulation._inputs_set == writes
+
+
+@pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
+@pytest.mark.parametrize("staged", [False, True], ids=["fresh", "short"])
+def test_household_flags_on_rebuild(
+    isolated_tax_benefit_system: TaxBenefitSystem, *, on_branch: bool, staged: bool
+) -> None:
+    system = isolated_tax_benefit_system
+    system.add_variables(has_car, new_tax, Insured)
+    frame = pd.DataFrame(
+        {
+            "salary": [1000, 2000, 3000],
+            "person_id": [10, 11, 12],
+            "person_household_id": [2, 1, 0],
+            "has_car": [True, False, True],
+            "Insured": [True, False, True],
+        }
+    )
+    root = _car_simulation(system, frame)
+    simulation = root.get_branch("cars") if on_branch else root
+    month = period("2017-12")
+    assert month is not None
+    tax = simulation.calculate("new_tax", month)
+    np.testing.assert_array_equal(tax, [250, 0, 550])
+    writes = simulation._inputs_set
+    households = {
+        "A": {"parents": ["Ann"], "Insured": {"2017-12": True}},
+        "B": {"parents": ["Bill"], "Insured": {"2017-12": False}},
+    }
+    people = {"Ann": {"salary": {"2017-12": 0}}, "Bill": {}, "Cy": {}}
+    situation = {"persons": people, "households": households}
+    builder = SimulationBuilder()
+    if not staged:
+        builder.build_from_entities(system, situation, simulation=simulation)
+        np.testing.assert_array_equal(
+            simulation.get_array("Insured", month), [True, False, False]
+        )
+        return
+
+    # A reused builder can still have a two-household input staged.
+    builder.build_from_entities(
+        system, {"persons": {"Ann": {}, "Bill": {}}, "households": households}
+    )
+    with pytest.raises(
+        ValueError, match=r'variable "Insured".*length is 2.*3 households'
+    ):
+        builder.build_from_entities(system, situation, simulation=simulation)
+
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    np.testing.assert_array_equal(simulation.persons.ids, [10, 11, 12])
+    np.testing.assert_array_equal(household.ids, [0, 1, 2])
+    np.testing.assert_array_equal(household.members_entity_id, [2, 1, 0])
+    np.testing.assert_array_equal(
+        simulation.get_array("salary", month), [1000, 2000, 3000]
+    )
+    np.testing.assert_array_equal(simulation.calculate("new_tax", month), [250, 0, 550])
+    assert simulation._inputs_set == writes
+
+
+def test_boolean_axis_without_base_field_on_populated_simulation(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    system = isolated_tax_benefit_system
+    system.add_variables(has_car, new_tax, Insured)
+    simulation = _car_simulation(system, _car_frame())
+    month = period("2017-12")
+    assert month is not None
+    axis = {
+        "name": "has_car",
+        "period": "month:2017-12:1",
+        "min": "False",
+        "max": "False",
+        "count": 1,
+    }
+    situation = {
+        "persons": {"Ann": {"salary": {"2017-12": 0}}, "Bill": {}},
+        "households": {"A": {"parents": ["Ann"]}, "B": {"parents": ["Bill"]}},
+        "axes": [[axis]],
+    }
+    SimulationBuilder().build_from_entities(system, situation, simulation=simulation)
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False, True])
+    np.testing.assert_array_equal(simulation.calculate("new_tax", month), [0, 100])
 
 
 @pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])

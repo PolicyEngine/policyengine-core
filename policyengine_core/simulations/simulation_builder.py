@@ -864,7 +864,8 @@ class SimulationBuilder:
         for instance_id, instance in (json or {}).items():
             values = instance.get(e.variable_name)
             if not isinstance(values, dict):
-                continue
+                # A value given without a period uses the default one.
+                values = {self.default_period: values}
             for period_str, value in values.items():
                 if value is not None and periods.period(period_str) == e.period:
                     raise SituationParsingError(

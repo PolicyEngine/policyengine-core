@@ -1,1 +1,1 @@
-Errors about a situation now show the exact person or group, variable and period they were given. Before, a year such as 2025 printed 2,025 empty list entries, and a value for a wrong period often named no household.
+Situation errors keep years, numeric IDs and names with slashes as dictionary keys, where 2025 used to print 2,025 empty list entries. A value given for a period its variable doesn't use is now looked for in the right group's input.

@@ -99,6 +99,38 @@ def test_wrong_period_for_a_person(person_id):
     }
 
 
+@pytest.mark.parametrize(
+    ("default_period", "persons", "expected_period"),
+    [
+        # Zero counts as a value, and the period keeps the spelling it was given in.
+        (None, {"Ann": {"salary": {"eternity": 0}}}, "eternity"),
+        # Ann's value has no period of its own, so it uses the default one.
+        (
+            "ETERNITY",
+            {"Ann": {"salary": 0}, "Bo": {"salary": {"eternity": 100}}},
+            "ETERNITY",
+        ),
+    ],
+)
+def test_wrong_period_names_the_first_person_with_a_value(
+    default_period, persons, expected_period
+):
+    builder = SimulationBuilder()
+    builder.set_default_period(default_period)
+
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(
+            CountryTaxBenefitSystem(),
+            {"persons": persons, "households": {"home": {"parents": list(persons)}}},
+        )
+
+    assert error.value.error == {
+        "persons": {
+            "Ann": {"salary": {expected_period: ETERNITY_MESSAGE.format("salary")}}
+        }
+    }
+
+
 def test_wrong_period_for_a_group_listed_before_another():
     household_then_family = [
         entities.Household,

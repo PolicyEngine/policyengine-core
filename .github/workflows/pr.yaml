@@ -55,10 +55,16 @@ jobs:
       - uses: actions/checkout@v6
       - name: Check for changelog fragment
         run: |
-          FRAGMENTS=$(find changelog.d -type f ! -name '.gitkeep' | wc -l)
+          SUBDIRECTORIES=$(find changelog.d -mindepth 1 -type d | wc -l)
+          if [ "$SUBDIRECTORIES" -ne 0 ]; then
+            echo "::error::Changelog fragments must be files directly in changelog.d/, not in subdirectories"
+            find changelog.d -mindepth 1 -type d
+            exit 1
+          fi
+          FRAGMENTS=$(find changelog.d -maxdepth 1 -type f ! -name '.gitkeep' | wc -l)
           if [ "$FRAGMENTS" -eq 0 ]; then
             echo "::error::No changelog fragment found in changelog.d/"
-            echo "Add one with: echo 'Description.' > changelog.d/\$(git branch --show-current).<type>.md"
+            echo "Add one with: echo 'Description.' > changelog.d/<short-slug>.<type>.md"
             echo "Types: added, changed, fixed, removed, breaking"
             exit 1
           fi

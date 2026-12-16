@@ -124,8 +124,8 @@ def test_no_variables_through_a_projector(tax_benefit_system, month):
         },
     )
     household = simulation.populations["person"].household
-    assert add(household, month, []).tolist() == [0, 0, 0]
-    assert and_(household, month, []).tolist() == [1, 1, 1]
+    assert numpy.array_equal(add(household, month, []), [0, 0, 0])
+    assert numpy.array_equal(and_(household, month, []), [1, 1, 1])
 
 
 def test_group_encapsulation():

@@ -1,7 +1,7 @@
 import json
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any, Dict, List, Type, TypeVar, Union
+from typing import Any, Dict, List, Type, TypeVar, Union, cast
 from warnings import warn
 
 import numpy
@@ -182,7 +182,8 @@ def for_each_variable(
         if isinstance(entity, Projector):
             # One value per person for ``person.household``, as for its variables.
             return entity.transform_and_bubble_up(identity)
-        return identity
+        # ArrayLike is Sequence[T], which NumPy arrays do not satisfy.
+        return cast(ArrayLike, identity)
     result = None
     agg_func = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_

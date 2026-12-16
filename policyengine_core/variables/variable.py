@@ -6,7 +6,6 @@ from collections.abc import Callable
 from typing import List, Type
 
 import numpy
-import pandas as pd
 import sortedcontainers
 from numpy.typing import ArrayLike, NDArray
 
@@ -21,6 +20,7 @@ from policyengine_core.holders import (
 from policyengine_core.periods import DAY, ETERNITY, Period
 
 from . import config, helpers
+from .boolean_input import read_boolean_input
 from .formula_randomness import check_formula_determinism
 
 
@@ -750,55 +750,7 @@ class Variable:
 
     def parse_boolean_input(self, value: ArrayLike) -> NDArray[numpy.bool_]:
         """Read boolean inputs without treating missing values or text as truthy."""
-        missing = (
-            f'Unable to set value for variable "{self.name}", '
-            "as the input contains NaN values."
-        )
-        # asarray discards the mask and exposes the data under it.
-        if numpy.ma.is_masked(value):
-            raise ValueError(missing)
-        if isinstance(value, numpy.ndarray) and value.dtype == bool:
-            return value
-        # Keep mixed lists from turning numbers and NaN into strings.
-        dtype = object if isinstance(value, (list, tuple)) else None
-        array = numpy.asarray(value, dtype=dtype)
-        if array.dtype.names is not None:
-            message = (
-                f'Unable to set value for variable "{self.name}" from a structured '
-                "array. Pass the flag column on its own."
-            )
-            raise ValueError(message)
-        if array.dtype.kind not in "OUST":
-            if array.dtype.kind not in "biuV" and numpy.any(pd.isna(array)):
-                raise ValueError(missing)
-            return array.astype(bool, copy=False)
-        return self._parse_boolean_cells(array, missing)
-
-    def _parse_boolean_cells(
-        self, array: numpy.ndarray, missing: str
-    ) -> NDArray[numpy.bool_]:
-        result = numpy.empty(array.shape, dtype=bool)
-        # StringDType returns its declared missing object when indexed.
-        na_object = getattr(array.dtype, "na_object", None)
-        for index, raw in enumerate(array.flat):
-            if raw is na_object or numpy.ma.is_masked(raw):
-                raise ValueError(missing)
-            item = raw[()] if isinstance(raw, numpy.ndarray) and raw.ndim == 0 else raw
-            if isinstance(item, bytes):
-                item = item.decode(errors="replace")
-            if isinstance(item, str):
-                text = item.strip().lower()
-                if text not in ("true", "false", "1", "0"):
-                    message = (
-                        f'Unable to set value for variable "{self.name}": '
-                        f"{str(item)!r} is not true, false, 1 or 0."
-                    )
-                    raise ValueError(message)
-                item = text in ("true", "1")
-            elif pd.isna(item):
-                raise ValueError(missing)
-            result.flat[index] = item
-        return result
+        return read_boolean_input(self.name, value)
 
     def check_set_value(self, value):
         if self.value_type is bool:

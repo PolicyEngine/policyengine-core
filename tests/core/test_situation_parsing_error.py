@@ -7,6 +7,7 @@ from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     entities,
 )
+from policyengine_core.entities import build_entity
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
@@ -26,6 +27,8 @@ from policyengine_core.variables import Variable
             ["households", "h", "parents", "1"],
             {"households": {"h": {"parents": {"1": "m"}}}},
         ),
+        (["", "age"], {"": {"age": "m"}}),
+        (["persons", "", "age"], {"persons": {"": {"age": "m"}}}),
         (["persons"], {"persons": "m"}),
         ([], {"": "m"}),
     ],
@@ -67,3 +70,58 @@ def test_wrong_yearly_value_for_a_person_with_a_numeric_id():
 
     message = "Can't deal with value: expected type number, received 'unknown'."
     assert error.value.error == {"persons": {"7": {"YearlyAmount": {"2025": message}}}}
+
+
+ETERNITY_MESSAGE = (
+    "Unable to set a value for variable {0} for periods.ETERNITY. "
+    "{0} is only defined for months. Please adapt your input."
+)
+
+
+@pytest.mark.parametrize("person_id", ["Ann/Bo", "7"])
+def test_wrong_period_for_a_person(person_id):
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(
+            CountryTaxBenefitSystem(),
+            {
+                "persons": {
+                    "Cy": {"salary": {"2025-01": 100, "ETERNITY": None}},
+                    person_id: {"salary": {"2025-01": 100, "ETERNITY": 100}},
+                },
+                "households": {"home": {"parents": ["Cy", person_id]}},
+            },
+        )
+
+    assert error.value.error == {
+        "persons": {
+            person_id: {"salary": {"ETERNITY": ETERNITY_MESSAGE.format("salary")}}
+        }
+    }
+
+
+def test_wrong_period_for_a_group_listed_before_another():
+    class HouseholdsAndFamilies(CountryTaxBenefitSystem):
+        entities = [
+            entities.Household,
+            build_entity(
+                key="family",
+                plural="families",
+                label="Family",
+                roles=[{"key": "member", "plural": "members", "label": "Member"}],
+            ),
+            entities.Person,
+        ]
+
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(
+            HouseholdsAndFamilies(),
+            {
+                "persons": {"Ann": {}},
+                "households": {"home": {"parents": ["Ann"], "rent": {"ETERNITY": 900}}},
+                "families": {"family": {"members": ["Ann"]}},
+            },
+        )
+
+    assert error.value.error == {
+        "households": {"home": {"rent": {"ETERNITY": ETERNITY_MESSAGE.format("rent")}}}
+    }

@@ -1,1 +1,1 @@
-Errors about a situation now show the year or the person they concern. Before, a year such as 2025 printed 2,025 empty list entries first.
+Errors about a situation now show the exact person or group, variable and period they were given. Before, a year such as 2025 printed 2,025 empty list entries, and a value for a wrong period often named no household.

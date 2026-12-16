@@ -5,7 +5,6 @@ from collections.abc import Callable
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Concatenate, List, ParamSpec
 
-import dpath.util
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
@@ -413,7 +412,8 @@ class SimulationBuilder:
                 population = simulation.populations[entity_class.key]
                 self.finalize_variables_init(population)
             except PeriodMismatchError as e:
-                self.raise_period_mismatch(population.entity, instances_json, e)
+                entity = population.entity
+                self.raise_period_mismatch(entity, input_dict.get(entity.plural), e)
 
         return simulation
 
@@ -859,24 +859,26 @@ class SimulationBuilder:
 
     def raise_period_mismatch(self, entity, json, e):
         # This error happens when we try to set a variable value for a period that doesn't match its definition period
-        # It is only raised when we consume the buffer. We thus don't know which exact key caused the error.
-        # We do a basic research to find the culprit path
-        culprit_path = next(
-            dpath.util.search(
-                json,
-                f"*/{e.variable_name}/{e.period!s}",
-                yielded=True,
-            ),
-            None,
-        )
-        if culprit_path:
-            path = [entity.plural] + culprit_path[0].split("/")
-        else:
-            path = [
-                entity.plural
-            ]  # Fallback: if we can't find the culprit, just set the error at the entities level
+        # It is only raised when we consume the buffer. We thus don't know which exact key caused the error,
+        # so we look for the first instance with a value for that variable and period.
+        # A key that names one of the group's roles holds its members, not a value.
+        role_names = {role.plural or role.key for role in getattr(entity, "roles", [])}
+        for instance_id, instance in (json or {}).items():
+            values = instance.get(e.variable_name)
+            if values is None or e.variable_name in role_names:
+                continue
+            if not isinstance(values, dict):
+                # A value given without a period uses the default one.
+                values = {self.default_period: values}
+            for period_str, value in values.items():
+                if value is not None and periods.period(period_str) == e.period:
+                    raise SituationParsingError(
+                        [entity.plural, instance_id, e.variable_name, period_str],
+                        e.message,
+                    )
 
-        raise SituationParsingError(path, e.message)
+        # Fallback: if we can't find the culprit, just set the error at the entities level
+        raise SituationParsingError([entity.plural], e.message)
 
     # Returns the total number of instances of this entity, including when there is replication along axes
     def get_count(self, entity_name):

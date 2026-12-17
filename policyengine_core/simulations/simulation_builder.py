@@ -231,15 +231,16 @@ def _check_entity_inputs(
             if variable.entity.key != entity.key:
                 continue
             count = builder.get_count(entity.plural)
-            dates = [periods.period(date) for date in buffer]
-            for date in sorted(dates, key=periods.key_period_size):
+            for date in sorted(
+                buffer, key=lambda date: periods.key_period_size(periods.period(date))
+            ):
                 when = _input_period(variable, date)
                 # Finalization ignores inputs to these variables.
                 if variable.is_neutralized or (
                     variable.end is not None and when.start.date > variable.end
                 ):
                     continue
-                values = buffer[str(date)]
+                values = buffer[date]
                 if count % len(values):
                     repeated = np.tile(values, count // len(values))
                     _check_input_length(variable, repeated, count, when)

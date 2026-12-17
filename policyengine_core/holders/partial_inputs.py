@@ -1,0 +1,146 @@
+"""Partial inputs: values supplied for some records of a variable.
+
+The variable's formula calculates the other records. An input array for a
+variable that can be calculated (it has a formula, ``adds`` or ``subtracts``)
+may mark some records as not supplied: ``NaN`` or ``None`` in the array, or
+an explicit ``supplied`` mask given to ``set_input``. The holder keeps the
+supplied values and the mask for that period and branch, apart from its
+storage. When the simulation calculates the variable for that period, it runs
+the formula for every record, then puts the supplied values back where the
+mask is true (after ``defined_for``), so a supplied value stands wherever an
+input for every record would.
+
+Before this, a missing value in a numeric input raised an error, so an input
+that was valid before means what it meant before. A variable that cannot be
+calculated takes no partial input: a missing value there still raises.
+"""
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+import pandas as pd
+
+from policyengine_core.enums import Enum, EnumArray
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.holders.holder import Holder
+    from policyengine_core.periods import Period
+    from policyengine_core.variables import Variable
+
+
+def can_calculate(variable: "Variable") -> bool:
+    """Say whether a formula can give ``variable`` to records not supplying it."""
+    return bool(variable.formulas or variable.adds or variable.subtracts)
+
+
+def missing_values(values: object) -> np.ndarray | None:
+    """Mark the records whose value is missing (``NaN`` or ``None``).
+
+    ``None`` if no record's is, or if the values are not one per record.
+    """
+    array = np.asarray(values, dtype=object)
+    if array.ndim != 1 or len(array) == 0:
+        return None
+    missing = np.asarray(pd.isna(array), dtype=bool)
+    return missing if missing.any() else None
+
+
+def supplied_mask(
+    variable: "Variable", values: object, supplied: object | None
+) -> np.ndarray | None:
+    """Mark the records that supply ``values``; ``None`` when they all do.
+
+    ``supplied``, if given, is the mask itself. Without it, a missing value
+    marks a record as not supplied, for a variable that can be calculated.
+    """
+    if supplied is not None:
+        if not can_calculate(variable):
+            message = (
+                f"{variable.name} has no formula, so every record must supply "
+                "it: a partial input (a supplied mask) is only for a variable "
+                "the simulation can calculate for the other records."
+            )
+            raise ValueError(message)
+        mask = np.asarray(supplied, dtype=bool)
+        return None if mask.all() else mask
+    if not can_calculate(variable):
+        return None
+    missing = missing_values(values)
+    # With every value missing nothing is supplied: that stays an error, as
+    # before, rather than an input that sets nothing.
+    if missing is None or missing.all():
+        return None
+    return ~missing
+
+
+def fill_missing(variable: "Variable", values: object, mask: np.ndarray) -> list:
+    """Give each record outside ``mask`` the variable's default.
+
+    The result is ready to cast to the variable's type.
+    """
+    array = np.asarray(values, dtype=object).copy()
+    default = variable.default_value
+    if variable.value_type == Enum and isinstance(default, Enum):
+        # The default in the form the supplied values take: an index among
+        # indices, a name among names.
+        supplied = array[mask]
+        numbers = len(supplied) and all(
+            isinstance(value, (int, float, np.integer, np.floating))
+            for value in supplied
+        )
+        default = default.index if numbers else default.name
+        if numbers:
+            array[mask] = [int(value) for value in supplied]
+    array[~mask] = default
+    return array.tolist()
+
+
+def merge(
+    holder: "Holder", array: "ArrayLike", period: "Period", branch_name: str
+) -> "ArrayLike":
+    """Put supplied values back into ``array``, calculated for ``period``.
+
+    Only where the holder has a partial input for the period.
+    """
+    partial = holder.get_partial_input(period, branch_name)
+    if partial is None:
+        return array
+    mask, values = partial
+    # A copy keeps an EnumArray's possible values.
+    merged = (
+        array.copy()
+        if isinstance(array, EnumArray)
+        else np.asarray(array).astype(holder.variable.dtype)
+    )
+    np.copyto(merged, np.asarray(values).astype(merged.dtype), where=mask)
+    return merged
+
+
+def enum_names(variable: "Variable", indices: object) -> np.ndarray:
+    """Give the names of an enum variable's values, stored as indices."""
+    names = np.asarray([item.name for item in variable.possible_values], dtype=object)
+    return names[np.asarray(indices, dtype=int)]
+
+
+def exported(
+    holder: "Holder", partial: tuple, *, decode_enums: bool = False
+) -> np.ndarray:
+    """Export a partial input as one value per record.
+
+    A record that does not supply it is missing: ``NaN`` for a number,
+    ``None`` otherwise. An enum value is its index, as stored, or with
+    ``decode_enums`` its name.
+    """
+    mask, values = partial
+    variable = holder.variable
+    if variable.value_type in (float, int):
+        return np.where(mask, values.astype(float), np.nan)
+    if variable.value_type == Enum and decode_enums:
+        out = enum_names(variable, values)
+    else:
+        out = np.asarray(values, dtype=object)
+    out = out.astype(object)
+    out[~mask] = None
+    return out

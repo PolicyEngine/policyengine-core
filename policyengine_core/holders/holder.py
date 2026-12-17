@@ -18,6 +18,7 @@ from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import partial_inputs
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
@@ -79,6 +80,9 @@ class Holder:
         self._memory_storage = InMemoryStorage(
             is_eternal=(self.variable.definition_period == periods.ETERNITY)
         )
+        # Partial inputs (see ``policyengine_core.holders.partial_inputs``):
+        # ``{(period, branch_name): (supplied mask, values)}``.
+        self._partial_inputs: dict[tuple[Period, str], tuple] = {}
 
         # By default, do not activate on-disk storage, or variable dropping
         self._disk_storage = None
@@ -145,6 +149,9 @@ class Holder:
                 "_user_input_storage",
             ):
                 new_dict[key] = value
+        # The partial inputs' masks and values are never written in place, so
+        # the clone needs only its own index.
+        new_dict["_partial_inputs"] = dict(new_dict.get("_partial_inputs", {}))
 
         new._memory_storage = (
             self._memory_storage.clone(share_arrays=True)
@@ -231,6 +238,7 @@ class Holder:
         if self._disk_storage:
             self._disk_storage.delete(period, branch_name)
         self._evict_fast_cache(period, branch_name, contained=True)
+        self._forget_partial_inputs(period, branch_name)
 
         if user_input_keys:
             self._forget_deleted_inputs(user_input_keys, stored_before)
@@ -702,7 +710,11 @@ class Holder:
         )
 
     def set_input(
-        self, period: Period, array: ArrayLike, branch_name: str = "default"
+        self,
+        period: Period,
+        array: ArrayLike,
+        branch_name: str = "default",
+        supplied: ArrayLike | None = None,
     ) -> None:
         """Set a variable's value (``array``) for a given period (``period``)
 
@@ -722,6 +734,12 @@ class Holder:
         ``holder.set_input``. Values written through ``put_in_cache`` are
         excluded from input export and reform replay.
 
+        A partial input supplies the value for some records only, and the
+        variable's formula calculates it for the others (see
+        ``policyengine_core.holders.partial_inputs``): ``NaN`` or ``None``
+        marks a record that does not supply it, or ``supplied`` gives the
+        mask of those that do.
+
         Raises ``ReadOnlySimulationError`` for a read-only simulation's
         holder (see ``Simulation.make_read_only``).
         """
@@ -731,13 +749,18 @@ class Holder:
         if self.variable.is_neutralized:
             warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
             return warnings.warn(warning_message, Warning)
-        if self.variable.value_type in (float, int) and isinstance(array, str):
-            array = tools.eval_expression(array)
-        if self.variable.value_type is bool:
-            array = self.variable.parse_boolean_input(array)
-        values = numpy.asarray(array)
-        self._raise_if_input_contains_nan(values)
-        _check_input_length(self.variable, values, self.population.count, period)
+        mask = partial_inputs.supplied_mask(self.variable, array, supplied)
+        if mask is None:
+            self._forget_partial_inputs(period, branch_name)
+            if self.variable.value_type in (float, int) and isinstance(array, str):
+                array = tools.eval_expression(array)
+            if self.variable.value_type is bool:
+                array = self.variable.parse_boolean_input(array)
+            values = numpy.asarray(array)
+            self._raise_if_input_contains_nan(values)
+            _check_input_length(self.variable, values, self.population.count, period)
+        else:
+            values = self._partial_input_values(period, array, mask)
         simulation = getattr(self, "simulation", None)
         if simulation is not None:
             # On a branch, drop what may have been calculated from the value
@@ -764,6 +787,8 @@ class Holder:
                 simulation._user_input_contexts = []
             simulation._user_input_contexts.append(branch_name)
         try:
+            if mask is not None:
+                return self._set_partial_input(period, values, mask, branch_name)
             if (
                 self.variable.set_input
                 and period.unit != self.variable.definition_period
@@ -793,6 +818,133 @@ class Holder:
         finally:
             if simulation is not None:
                 simulation._user_input_contexts.pop()
+
+    def _partial_input_values(
+        self, period: Period, array: ArrayLike, mask: numpy.ndarray
+    ) -> numpy.ndarray:
+        """Check a partial input and give its values, one per record.
+
+        Records outside ``mask`` take the variable's default; the formula
+        calculates them (see :meth:`set_input`).
+        """
+        if len(mask) != self.population.count:
+            message = (
+                f"The supplied mask for {self.variable.name} has {len(mask)} "
+                f"value(s), but there are {self.population.count} "
+                f"{self.variable.entity.plural} in the simulation."
+            )
+            raise ValueError(message)
+        if period.unit != self.variable.definition_period:
+            message = (
+                f"A partial input for {self.variable.name} must be for one "
+                f"{self.variable.definition_period}, as the variable is "
+                f"defined, not for {period}."
+            )
+            raise ValueError(message)
+        return numpy.asarray(
+            self._to_array(
+                partial_inputs.fill_missing(self.variable, array, mask),
+                validate_nan=True,
+            )
+        )
+
+    def _set_partial_input(
+        self,
+        period: Period,
+        values: numpy.ndarray,
+        mask: numpy.ndarray,
+        branch_name: str,
+    ) -> None:
+        """Keep the values ``mask`` marks as supplied for ``period``.
+
+        What was stored for the period, input or calculated, gives way to the
+        formula, under this branch and those it reads from.
+        """
+        for name in self._readable_branches(branch_name):
+            if self._stores(period, name):
+                self._delete_arrays(period, name)
+        self._forget_partial_inputs(period, branch_name)
+        if mask.any():
+            self._partial_inputs[(period, branch_name)] = (mask.copy(), values)
+
+    def get_partial_input(
+        self, period: Period, branch_name: str = "default"
+    ) -> tuple[numpy.ndarray, numpy.ndarray] | None:
+        """Give the partial input a calculation for ``period`` uses, if any.
+
+        It is the pair (supplied mask, values) read under ``branch_name``, or
+        ``None``.
+        """
+        partials = getattr(self, "_partial_inputs", None)
+        if not partials:
+            return None
+        for name in self._readable_branches(branch_name):
+            if self._stores(period, name) and not self.is_derived(period, name):
+                return None
+            partial = partials.get((period, name))
+            if partial is not None:
+                return partial
+        return None
+
+    def get_partial_input_periods(self, branch_name: str = "default") -> list[Period]:
+        """List the periods with a partial input that ``branch_name`` reads.
+
+        A partial input is one some records supplied, with the others left to
+        the formula (see ``set_input``'s ``supplied``). ``get_known_periods``
+        does not list them, as no value is stored for them until it is
+        calculated.
+        """
+        readable = set(self._readable_branches(branch_name))
+        return list(
+            dict.fromkeys(
+                period
+                for period, name in getattr(self, "_partial_inputs", {})
+                if name in readable
+            )
+        )
+
+    def _forget_partial_inputs(
+        self, period: Period | None = None, branch_name: str = "default"
+    ) -> None:
+        """Forget the partial inputs under ``branch_name``.
+
+        Only those for periods within ``period``, or every one without it.
+        """
+        partials = getattr(self, "_partial_inputs", None)
+        if not partials:
+            return
+        if period is not None:
+            period = periods.period(period)
+        for key in list(partials):
+            stored_period, name = key
+            if name != branch_name:
+                continue
+            if (
+                period is None
+                or stored_period == period
+                or period.contains(stored_period)
+            ):
+                del partials[key]
+
+    def supplied(
+        self, period: Period | str, branch_name: str = "default"
+    ) -> numpy.ndarray:
+        """Mark the records that supplied the value for ``period`` as an input.
+
+        All of them for an input, those its mask marks for a partial input,
+        none for a value the simulation calculated or holds no value for.
+        """
+        when = periods.period(period)
+        if when is None:
+            message = f"{period!r} is not a period."
+            raise ValueError(message)
+        partial = self.get_partial_input(when, branch_name)
+        if partial is not None:
+            return partial[0].copy()
+        for name in self._readable_branches(branch_name):
+            if self._stores(when, name):
+                return numpy.full(self.population.count, self._is_input(when, name))
+        return numpy.zeros(self.population.count, dtype=bool)
 
     def _raise_if_input_contains_nan(self, value: ArrayLike) -> None:
         if self.variable.value_type not in (float, int):

@@ -9,7 +9,7 @@ A firm, with its own records and weights, is one.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -20,177 +20,34 @@ from policyengine_core.country_template import Simulation as TemplateSimulation
 from policyengine_core.data import Dataset
 from policyengine_core.entities import RootEntity, build_entity
 from policyengine_core.errors import SituationParsingError
-from policyengine_core.model_api import ETERNITY, YEAR, Reform, Variable
-from policyengine_core.parameters import ParameterNode
-from policyengine_core.periods import Period, period
 from policyengine_core.populations import GroupPopulation, Population, RootPopulation
 from policyengine_core.simulations import (
-    Microsimulation,
-    Simulation,
     SimulationBuilder,
 )
-from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import simulation_dumper
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-YEAR_KEY = "2024"
-_period = period(YEAR_KEY)
-assert _period is not None
-PERIOD: Period = _period
-
-Person = build_entity(key="person", plural="people", label="Person", is_person=True)
-Household = build_entity(
-    key="household",
-    plural="households",
-    label="Household",
-    roles=[{"key": "member", "plural": "members", "label": "Member"}],
+from tests.fixtures.firms import (
+    DATASET_ARRAYS,
+    PERIOD,
+    REFORM,
+    SITUATION,
+    YEAR_KEY,
+    Firm,
+    FirmMicrosimulation,
+    FirmSimulation,
+    FirmSystem,
+    HalveCorporationTax,
+    Household,
+    Person,
+    as_dataset_argument,
+    firm_dataset,
+    firm_simulation,
+    firms,
+    read,
 )
-Firm = build_entity(key="firm", plural="firms", label="Firm", is_root=True)
-
-
-def variable(name: str, entity: Any, **attributes: Any) -> type[Variable]:
-    """Return a variable class named ``name`` (a variable's name is its class's)."""
-    attributes.setdefault("value_type", float)
-    attributes.setdefault("definition_period", YEAR)
-    attributes.setdefault("label", name)
-    return type(name, (Variable,), {"entity": entity, **attributes})
-
-
-def quarter_of_profit(firm: Population, period: Period) -> np.ndarray:
-    """Return a quarter of each firm's profit."""
-    return np.asarray(firm("profit", period)) * 0.25
-
-
-def eighth_of_profit(firm: Population, period: Period) -> np.ndarray:
-    """Return an eighth of each firm's profit."""
-    return np.asarray(firm("profit", period)) * 0.125
-
-
-VARIABLES = (
-    variable("salary", Person),
-    variable("household_income", Household, adds=["salary"]),
-    variable("household_weight", Household, default_value=1.0),
-    variable("firm_id", Firm, value_type=int, definition_period=ETERNITY),
-    variable("firm_weight", Firm, default_value=1.0),
-    variable("turnover", Firm),
-    variable("costs", Firm),
-    variable("profit", Firm, adds=["turnover"], subtracts=["costs"]),
-    variable("corporation_tax", Firm, formula=quarter_of_profit),
-    variable("is_company", Firm, value_type=bool),
-    variable("company_tax", Firm, formula=quarter_of_profit, defined_for="is_company"),
-)
-
-
-class FirmSystem(TaxBenefitSystem):
-    """People in households, and firms of their own."""
-
-    def __init__(self, reform: Any = None) -> None:
-        """Build the system, with ``reform`` applied if given."""
-        super().__init__(entities=[Person, Household, Firm])
-        # An empty tree, so the system can be cloned.
-        self.parameters = ParameterNode("", data={})
-        for variable_class in VARIABLES:
-            self.add_variable(variable_class)
-        if reform is not None:
-            self.apply_reform_set(reform)
-
-
-class HalveCorporationTax(Reform):
-    """Halve corporation tax."""
-
-    def apply(self) -> None:
-        """Tax an eighth of profit instead of a quarter."""
-        self.update_variable(
-            variable("corporation_tax", Firm, formula=eighth_of_profit)
-        )
-
-
-# ``Simulation`` and ``apply_reform`` take a ``Reform`` class (the annotations
-# name an instance).
-REFORM = cast("Any", HalveCorporationTax)
-
-
-class FirmSimulation(Simulation):
-    default_tax_benefit_system = FirmSystem
-    default_tax_benefit_system_instance = FirmSystem()
-    default_calculation_period = YEAR_KEY
-    default_input_period = YEAR_KEY
-
-
-class FirmMicrosimulation(Microsimulation):
-    default_tax_benefit_system = FirmSystem
-    default_tax_benefit_system_instance = FirmSystem()
-    default_calculation_period = YEAR_KEY
-    default_input_period = YEAR_KEY
-
-
-SITUATION = {
-    "people": {
-        "ann": {"salary": {YEAR_KEY: 100.0}},
-        "bob": {"salary": {YEAR_KEY: 50.0}},
-    },
-    "households": {"home": {"members": ["ann", "bob"]}},
-    "firms": {
-        "acme": {"turnover": {YEAR_KEY: 1_000.0}, "costs": {YEAR_KEY: 600.0}},
-        "bolt": {"turnover": {YEAR_KEY: 200.0}, "costs": {YEAR_KEY: 100.0}},
-        "cube": {"turnover": {YEAR_KEY: 0.0}},
-    },
-}
-
-
-def firms(simulation: Simulation) -> Population:
-    """Return ``simulation``'s firm population."""
-    return simulation.populations["firm"]
-
-
-def read(owner: object, name: str) -> object:
-    """Return the attribute ``name`` of ``owner``, such as a projection."""
-    return getattr(owner, name)
-
-
-def firm_simulation(situation=SITUATION, system=None, simulation_class=FirmSimulation):
-    return simulation_class(
-        tax_benefit_system=system or FirmSystem(), situation=situation
-    )
-
-
-def firm_dataset(data, data_format=Dataset.ARRAYS):
-    """Return a dataset whose ``load`` returns ``data``."""
-    return type(
-        "FirmDataset",
-        (Dataset,),
-        {
-            "name": "firm_dataset",
-            "label": "Firm dataset",
-            "data_format": data_format,
-            "file_path": "firm_dataset",
-            "time_period": YEAR_KEY,
-            "load": lambda self: data,
-        },
-    )()
-
-
-def as_dataset_argument(dataset: Dataset) -> Any:
-    """Return ``dataset`` for ``Simulation(dataset=...)``.
-
-    It takes an instance, though its annotation names only a name or a class.
-    """
-    return dataset
-
-
-DATASET_ARRAYS = {
-    "person_id": np.array([0, 1, 2]),
-    "household_id": np.array([10, 11]),
-    "person_household_id": np.array([10, 10, 11]),
-    "person_household_role": np.array(["member", "member", "member"]),
-    "salary": np.array([100.0, 50.0, 30.0]),
-    "firm_id": np.array([7, 8]),
-    "turnover": np.array([1_000.0, 200.0]),
-    "firm_weight": np.array([3.0, 5.0]),
-}
-
 
 # Entities
 
@@ -710,19 +567,29 @@ def test_flat_file_with_firm_columns_raises():
         }
     )
 
-    with pytest.raises(ValueError, match="flat file"):
+    with pytest.raises(ValueError, match="root_tables"):
         FirmSimulation(
             dataset=as_dataset_argument(Dataset.from_dataframe(frame, YEAR_KEY))
         )
 
 
-def test_subsample_refuses_a_simulation_with_firms():
-    simulation = FirmSimulation(
-        dataset=as_dataset_argument(firm_dataset(DATASET_ARRAYS))
-    )
+def test_subsample_keeps_every_firm_with_its_inputs_and_weights():
+    data = {**DATASET_ARRAYS, "household_weight": np.array([1.0, 3.0])}
+    simulation = FirmSimulation(dataset=as_dataset_argument(firm_dataset(data)))
 
-    with pytest.raises(ValueError, match="root populations"):
-        simulation.subsample(n=1)
+    simulation.subsample(n=1, seed=0)
+
+    assert simulation.populations["household"].count == 1
+    assert firms(simulation).count == 2
+    np.testing.assert_array_equal(firms(simulation).ids, [7, 8])
+    np.testing.assert_array_equal(
+        simulation.calculate("turnover", PERIOD), [1_000.0, 200.0]
+    )
+    np.testing.assert_array_equal(
+        simulation.calculate("firm_weight", PERIOD), [3.0, 5.0]
+    )
+    assert firms(simulation).simulation is simulation
+    assert "turnover" in simulation.to_entity_dataframe("firm", PERIOD).columns
 
 
 def test_dump_and_restore_keep_firms(tmp_path):

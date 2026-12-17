@@ -1,0 +1,1 @@
+Partial inputs: a variable with a formula can be supplied for some records and calculated for the others. `NaN` or `None` in an input array or table, `null` in a situation, or a `supplied=` mask given to `set_input` marks the records that do not supply it; `Population.supplied` says which did. The mask follows clones, branches, reforms and dumps.

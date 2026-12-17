@@ -67,6 +67,13 @@ class Dataset:
     """The time period of the dataset. This is used to automatically enter the values in the correct time period if the data type is `Dataset.ARRAYS`."""
     url: str = None
     """The URL to download the dataset from. This is used to download the dataset if it does not exist."""
+    root_tables: dict[str, pd.DataFrame] | None = None
+    """For a `Dataset.FLAT_FILE` dataset, a table for each root entity.
+
+    Keyed by entity key (see `RootEntity`): one row per record, with an
+    optional `<key>_id` column. A flat file has one row per person, so it
+    holds no root entity's values itself.
+    """
 
     # Data formats
     TABLES = "tables"
@@ -489,8 +496,18 @@ class Dataset:
         return dataset
 
     @staticmethod
-    def from_dataframe(dataframe: pd.DataFrame, time_period: str = None):
+    def from_dataframe(
+        dataframe: pd.DataFrame,
+        time_period: str = None,
+        root_tables: dict[str, pd.DataFrame] | None = None,
+    ):
         """Creates a dataset from a DataFrame.
+
+        Args:
+            dataframe: One row per person.
+            time_period: The period of columns that name none.
+            root_tables: A table for each root entity, by entity key (see
+                `Dataset.root_tables`).
 
         Returns:
             Dataset: The dataset.
@@ -505,6 +522,7 @@ class Dataset:
                 "data_format": Dataset.FLAT_FILE,
                 "file_path": "dataframe",
                 "time_period": time_period,
+                "root_tables": root_tables,
                 "load": lambda self: dataframe,
             },
         )()

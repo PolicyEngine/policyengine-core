@@ -12,6 +12,26 @@ The `policyengine_core.simulations` module contains the definition of `Simulatio
     :show-inheritance:
 ```
 
+### Partial inputs
+
+A variable that can be calculated (it has a formula, `adds` or `subtracts`)
+can be supplied for some records and calculated for the others. Give `NaN` or
+`None` for the records that do not supply it, in an array to `set_input` or a
+table to `set_inputs_from_table`, or `null` in a situation; or pass
+`set_input(..., supplied=mask)`. The formula runs for every record, and the
+supplied values replace its results where `mask` is true, also where
+`defined_for` is false. A variable without a formula refuses `NaN`, and a
+`null` in a situation leaves it at its default; a record that leaves a
+variable out of a situation takes the default, as before. An array with every
+value missing is still an error.
+
+`Population.supplied(variable, period)` says which records supplied a value
+for exactly that period. The record follows clones, branches, reforms,
+`build_from_populations` and dumps; a full `set_input` or `delete_arrays`
+clears it, and `drop_computed_arrays` keeps it.
+`Holder.get_partial_input_periods` lists the periods with one, which
+`get_known_periods` does not, as no value is stored until it is calculated.
+
 ### Read-only simulations
 
 `Simulation.make_read_only()` makes a simulation refuse every change to its

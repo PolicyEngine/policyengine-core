@@ -1,10 +1,12 @@
 import operator
 import os
 import warnings
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 
+from policyengine_core import periods
 from policyengine_core.data_storage import OnDiskStorage
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.periods import ETERNITY
@@ -19,6 +21,9 @@ if TYPE_CHECKING:
 # as calculated ones, which auto-carry-over and uprating never read and
 # ``apply_reform`` drops, and every other value as an input.
 DERIVED_PERIODS_FILE = "derived_periods.txt"
+# Partial inputs (see ``policyengine_core.holders.partial_inputs``): for each
+# period, the supplied mask and values.
+PARTIAL_INPUTS_FILE = "partial_inputs.npz"
 
 # In ``__entities__``, written last by every dump: it says the dump lists
 # every calculated value in ``DERIVED_PERIODS_FILE``, so a variable without
@@ -177,6 +182,14 @@ def _dump_holder(holder, directory):
         path = os.path.join(disk_storage.storage_dir, DERIVED_PERIODS_FILE)
         with open(path, "w") as file:
             file.write("\n".join(sorted(derived_periods)) + "\n")
+    partials = {}
+    for period in holder.get_partial_input_periods(branch_name):
+        partial = holder.get_partial_input(period, branch_name)
+        if partial is not None:
+            partials[f"{period}|mask"] = partial[0]
+            partials[f"{period}|values"] = partial[1]
+    if partials:
+        np.savez(Path(disk_storage.storage_dir) / PARTIAL_INPUTS_FILE, **partials)
 
 
 def _dump_entity(population, directory):
@@ -286,6 +299,20 @@ def _restore_holder(
             derived_periods = set(file.read().split())
 
     restored = 0
+    partials_path = Path(storage_dir) / PARTIAL_INPUTS_FILE
+    if inputs and partials_path.exists():
+        with np.load(partials_path, allow_pickle=False) as partials:
+            for key in partials.files:
+                period_string, _, part = key.rpartition("|")
+                if part != "mask":
+                    continue
+                holder.set_input(
+                    periods.period(period_string),
+                    partials[f"{period_string}|values"],
+                    simulation.branch_name,
+                    supplied=partials[key],
+                )
+                restored += 1
     for period in disk_storage.get_known_periods():
         derived = str(period) in derived_periods
         if derived == inputs:

@@ -788,7 +788,7 @@ class SimulationBuilder:
         for instance_id, flags in flags_by_id.items():
             self.init_variable_values(entity, flags, instance_id)
         self._copy_flags_to_created_groups(
-            flags_by_id, has_members, created=bool(persons_to_allocate)
+            entity, flags_by_id, has_members, persons_to_allocate
         )
 
         # Convert back to Python array
@@ -797,24 +797,35 @@ class SimulationBuilder:
 
     def _copy_flags_to_created_groups(
         self,
+        entity: Entity,
         flags_by_id: dict[str, dict],
         has_members: dict[str, bool],
-        *,
-        created: bool,
+        created_ids: set,
     ) -> None:
-        """Copy a lone memberless group's flags to the groups Core created.
+        """Give the groups Core created a lone memberless group's flags.
 
-        A singular key such as ``household: {...}`` declares one group with no
-        members, and Core creates a group for each person. Finalization repeats
-        that group's other inputs across the created groups, so its flags reach
-        them the same way. A group with members keeps its flags to itself.
+        When an entity declares exactly one group and it lists no members (a
+        singular key such as ``household: {...}`` declares one this way), Core
+        creates a group for each person. In a new build, finalization repeats
+        that group's other inputs across the created groups. Its flags reach
+        them too: each value this build gives is copied from the declared
+        group's position to theirs, so periods it doesn't give keep what an
+        earlier build set.
         """
-        if not created or len(flags_by_id) != 1 or any(has_members.values()):
+        if not created_ids or len(flags_by_id) != 1 or any(has_members.values()):
             return
-        for flags in flags_by_id.values():
-            for name in flags:
-                for array in self.input_buffer.get(name, {}).values():
-                    array[1:] = array[0]
+        instance_id, flags = next(iter(flags_by_id.items()))
+        ids = list(self.get_ids(entity.plural))
+        source = ids.index(instance_id)
+        targets = [ids.index(group_id) for group_id in created_ids if group_id in ids]
+        for name, given in flags.items():
+            by_period = (
+                given if isinstance(given, dict) else {self.default_period: given}
+            )
+            for period_str, value in by_period.items():
+                if value is not None:
+                    array = self.input_buffer[name][str(periods.period(period_str))]
+                    array[targets] = array[source]
 
     def set_default_period(self, period_str: str) -> None:
         if period_str:

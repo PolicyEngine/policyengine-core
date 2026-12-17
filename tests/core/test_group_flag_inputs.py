@@ -59,6 +59,14 @@ def _repeat_over_months(holder: Holder, _period: Period, values: np.ndarray) -> 
     holder.set_input(JANUARY, np.resize(values, count))
 
 
+class Settled(Variable):
+    entity = entities.Household
+    definition_period = periods.ETERNITY
+    value_type = bool
+    default_value = False
+    label = "Household has settled"
+
+
 class MonthlyHelp(Variable):
     entity = entities.Household
     definition_period = periods.MONTH
@@ -235,3 +243,68 @@ def test_inputs_are_checked_in_the_order_they_are_stored(
     situation = {"persons": {**people, "person2": {}}, "households": households}
     with pytest.raises(ValueError, match=r"length is 2 while there are 3"):
         builder.build_from_dict(system, situation)
+
+
+def _replace_on_branch(simulation: Simulation, name: str, period: str) -> Simulation:
+    """Return a branch whose system gives ``name`` a definition with other storage."""
+    branch = simulation.get_branch("reform", clone_system=True)
+    attributes = {
+        "entity": entities.Household,
+        "definition_period": period,
+        "value_type": bool,
+        "default_value": False,
+        "label": name,
+    }
+    branch.tax_benefit_system.replace_variable(type(name, (Variable,), attributes))
+    return branch
+
+
+def test_rebuild_checks_inputs_against_the_definition_its_holder_keeps(
+    system: TaxBenefitSystem,
+) -> None:
+    # The holder keeps its eternal definition when the branch's system
+    # replaces it with a yearly one, so an eternal input still fits.
+    system.add_variable(Settled)
+    households = {"a": {"parents": ["person0"], "Settled": {"ETERNITY": False}}}
+    branch = _replace_on_branch(_build(system, 1, households), "Settled", "year")
+    situation = {
+        "persons": {"person0": {}},
+        "households": {"a": {"parents": ["person0"], "Settled": {"ETERNITY": True}}},
+    }
+    SimulationBuilder().build_from_dict(system, situation, branch)
+    np.testing.assert_array_equal(branch.get_array("Settled", YEAR), [True])
+
+
+@pytest.mark.filterwarnings("ignore:You cannot set a value for the variable")
+def test_rebuild_refuses_uneven_inputs_its_holder_would_store(
+    system: TaxBenefitSystem,
+) -> None:
+    # The branch's system makes GetsHelp eternal and neutralized, but the
+    # holder keeps its yearly definition, so two flags can't fill three groups.
+    households = {"a": {"parents": ["person0"], "GetsHelp": {"2026": True}}}
+    branch = _replace_on_branch(_build(system, 1, households), "GetsHelp", "eternity")
+    branch.tax_benefit_system.neutralize_variable("GetsHelp")
+    situation = {
+        "persons": {"new0": {}, "new1": {}},
+        "households": {"d": {"parents": ["new1"], "GetsHelp": {"2026": True}}, "e": {}},
+    }
+    with pytest.raises(ValueError, match=r"length is 2 while there are 3"):
+        SimulationBuilder().build_from_dict(system, situation, branch)
+    np.testing.assert_array_equal(branch.persons.ids, ["person0"])
+
+
+def test_inputs_are_checked_where_finalization_reads_them(
+    system: TaxBenefitSystem,
+) -> None:
+    # Two spellings of one year: finalization reads the canonical entry twice.
+    builder = SimulationBuilder()
+    builder.input_buffer["GetsHelp"] = {
+        "2026": np.array([True]),
+        "year:2026": np.array([False, False]),
+    }
+    situation = {
+        "persons": {"person0": {}},
+        "households": {"a": {"parents": ["person0"]}},
+    }
+    simulation = builder.build_from_dict(system, situation)
+    np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [True])

@@ -225,11 +225,15 @@ def _check_entity_inputs(
     Inputs are checked in the order finalization stores them. A variable's own
     ``set_input`` handler still decides there which lengths it can spread.
     """
-    for entity in [population.entity for population in populations]:
+    for population in populations:
+        entity = population.entity
         for name, buffer in builder.input_buffer.items():
             variable = entity.get_variable(name, check_existence=True)
             if variable.entity.key != entity.key:
                 continue
+            # Finalization stores through the population's holder, which may
+            # keep its own definition.
+            variable = population.stored_definition(variable)
             count = builder.get_count(entity.plural)
             for date in sorted(
                 buffer, key=lambda date: periods.key_period_size(periods.period(date))
@@ -240,7 +244,8 @@ def _check_entity_inputs(
                     variable.end is not None and when.start.date > variable.end
                 ):
                     continue
-                values = buffer[date]
+                # Finalization reads each period's canonical entry.
+                values = buffer[str(periods.period(date))]
                 if count % len(values):
                     repeated = np.tile(values, count // len(values))
                     _check_input_length(variable, repeated, count, when)

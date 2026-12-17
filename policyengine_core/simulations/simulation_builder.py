@@ -322,6 +322,10 @@ class SimulationBuilder:
         self.axes_memberships: dict[Entity.plural, list[int]] = {}
         self.axes_roles: dict[Entity.plural, list[int]] = {}
 
+        # This build's flag copies to created groups: variable name, period,
+        # the given array and the working array the build reads instead.
+        self._flag_copies: list[tuple[str, str, np.ndarray, np.ndarray]] = []
+
     @_rollback_on_failure
     def build_from_dict(
         self,
@@ -383,6 +387,7 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
+        self._flag_copies = []
         protected_counts = _protected_counts(simulation, tax_benefit_system)
         input_dict = copy.deepcopy(input_dict)
 
@@ -467,6 +472,7 @@ class SimulationBuilder:
             entity = self.get_variable_entity(error.variable_name)
             self.raise_period_mismatch(entity, input_dict.get(entity.plural, {}), error)
 
+        self._restore_given_flags()
         return simulation
 
     @_rollback_on_failure
@@ -813,8 +819,10 @@ class SimulationBuilder:
         value this build gives is copied from the first position to the rest.
         Periods this build doesn't give keep what an earlier build set.
 
-        A builder that keeps an earlier build's axis expansion, or a buffer
-        sized for another count, is left as Core 3.49.19 left it.
+        The copy goes into a working array that only this build reads; see
+        ``_restore_given_flags``. A builder that keeps an earlier build's axis
+        expansion, or a buffer sized for another count, is left as Core
+        3.49.19 left it.
         """
         plural = entity.plural
         if (
@@ -833,9 +841,38 @@ class SimulationBuilder:
             )
             for period_str, value in by_period.items():
                 buffer = self.input_buffer.get(name, {})
-                array = buffer.get(str(periods.period(period_str)))
-                if value is not None and array is not None and len(array) == count:
-                    array[1:] = array[0]
+                key = str(periods.period(period_str))
+                stored = buffer.get(key)
+                if value is not None and stored is not None and len(stored) == count:
+                    working = stored.copy()
+                    working[1:] = working[0]
+                    buffer[key] = working
+                    copies = vars(self).setdefault("_flag_copies", [])
+                    copies.append((name, key, stored, working))
+
+    def _restore_given_flags(self) -> None:
+        """Keep only the given flags once the build has read the copies.
+
+        A builder reused for another build reads its buffer again, and the
+        positions of this build's created groups can belong to other groups
+        then. So the buffer goes back to the values this build was given, as
+        Core 3.49.19 kept them. Where an axis expanded a copied flag, only
+        the copied positions go back, and the axis values stay.
+        """
+        for name, key, given, working in vars(self).pop("_flag_copies", []):
+            buffer = self.input_buffer.get(name, {})
+            current = buffer.get(key)
+            if current is working:
+                buffer[key] = given
+                continue
+            count = len(given)
+            if current is None or len(current) % count:
+                continue
+            # This build's axes replaced the working array with an expansion.
+            targets = {self._axis_target(axis) for axes in self.axes for axis in axes}
+            for index in np.flatnonzero(working != given).tolist():
+                if (name, key, index) not in targets:
+                    current[index::count] = given[index]
 
     def set_default_period(self, period_str: str) -> None:
         if period_str:

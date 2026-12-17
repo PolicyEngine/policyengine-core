@@ -258,3 +258,38 @@ def test_flag_axis_overrides_the_copied_flag(system: TaxBenefitSystem) -> None:
     np.testing.assert_array_equal(
         simulation.get_array("GetsHelp", YEAR), [False, True, True, True]
     )
+
+
+def test_reused_builder_keeps_copied_flags_out_of_the_next_build(
+    system: TaxBenefitSystem,
+) -> None:
+    # The second build's created group belongs to "b", not to the "a" whose
+    # household the first build copied the flag to.
+    builder = SimulationBuilder()
+    household = {"GetsHelp": {"2026": True}}
+    first = builder.build_from_dict(
+        system, {"persons": {"a": {}}, "household": household}
+    )
+    household = {"parents": ["a"], "GetsHelp": {"2026": False}}
+    second = builder.build_from_dict(
+        system, {"persons": {"a": {}, "b": {}}, "household": household}
+    )
+    np.testing.assert_array_equal(first.get_array("GetsHelp", YEAR), [True, True])
+    np.testing.assert_array_equal(second.get_array("GetsHelp", YEAR), [False, False])
+
+
+def test_builder_keeps_axis_values_but_not_copies_of_an_expanded_flag(
+    system: TaxBenefitSystem,
+) -> None:
+    axis = {"name": "GetsHelp", "period": "2026", "min": 0, "max": 1, "count": 2}
+    situation = {
+        "persons": {"a": {}},
+        "household": {"GetsHelp": {"2026": True}},
+        "axes": [[{**axis, "index": 0}]],
+    }
+    builder = SimulationBuilder()
+    builder.build_from_dict(system, situation)
+    # Core 3.49.19 keeps the axis expansion of the given flags.
+    np.testing.assert_array_equal(
+        builder.input_buffer["GetsHelp"]["2026"], [False, False, True, False]
+    )

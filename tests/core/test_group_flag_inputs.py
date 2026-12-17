@@ -112,8 +112,8 @@ def test_flags_and_numbers_reach_the_same_groups(
     system: TaxBenefitSystem, households: dict, *, with_axis: bool
 ) -> None:
     simulation = _build(system, 2, households, with_axis=with_axis)
-    flags = simulation.get_array("GetsHelp", YEAR)
-    amounts = simulation.get_array("HelpAmount", YEAR)
+    flags = np.asarray(simulation.get_array("GetsHelp", YEAR))
+    amounts = np.asarray(simulation.get_array("HelpAmount", YEAR))
     assert flags.any()
     np.testing.assert_array_equal(flags, amounts == 500)
 

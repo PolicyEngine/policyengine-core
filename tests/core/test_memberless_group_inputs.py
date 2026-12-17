@@ -430,7 +430,7 @@ def test_manual_add_after_a_failed_build_copies_the_flag(
 
 
 def _public_builder() -> types.SimpleNamespace:
-    """A builder with only a fresh builder's public fields and methods."""
+    """Return a builder with only a fresh builder's public fields and methods."""
     fresh = SimulationBuilder()
     builder = types.SimpleNamespace(
         **{name: value for name, value in vars(fresh).items() if name[0] != "_"}

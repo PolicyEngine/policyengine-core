@@ -398,15 +398,27 @@ def test_a_missing_dev_environment_stops_the_commit_with_a_message(tmp_path: Pat
     assert _ran(tmp_path) == 0
 
 
-def test_the_dev_environment_can_be_where_uv_project_environment_says(
-    tmp_path: Path,
-):
+def test_a_dev_environment_outside_venv_stops_the_commit(tmp_path: Path):
+    # make quality's Pyright check reads .venv/bin/python, whichever
+    # environment UV_PROJECT_ENVIRONMENT points uv at, so it would check a
+    # stale .venv, or find none.
     environment = _environment(tmp_path)
-    repository = _repository(
-        tmp_path, environment, PASSING_QUALITY, dev_environment=False
-    )
-    (tmp_path / "environments" / "api").mkdir(parents=True)
-    environment["UV_PROJECT_ENVIRONMENT"] = str(tmp_path / "environments" / "api")
+    repository = _repository(tmp_path, environment, PASSING_QUALITY)
+    (tmp_path / "environments" / "core").mkdir(parents=True)
+    environment["UV_PROJECT_ENVIRONMENT"] = str(tmp_path / "environments" / "core")
+
+    result = _commit_a_change(repository, environment)
+
+    assert result.returncode != 0
+    assert "UV_PROJECT_ENVIRONMENT" in result.stderr
+    assert ".venv" in result.stderr
+    assert _ran(tmp_path) == 0
+
+
+def test_uv_project_environment_naming_venv_runs_make_quality(tmp_path: Path):
+    environment = _environment(tmp_path)
+    repository = _repository(tmp_path, environment, PASSING_QUALITY)
+    environment["UV_PROJECT_ENVIRONMENT"] = str(repository / ".venv")
 
     result = _commit_a_change(repository, environment)
 
@@ -502,6 +514,43 @@ def test_make_install_outside_a_git_repository_still_installs(tmp_path: Path):
 
     assert installed.returncode == 0, installed.stderr
     assert (tmp_path / "uv-calls").read_text() == "sync --frozen --all-extras\n"
+
+
+def test_make_install_still_installs_without_sh(tmp_path: Path):
+    # Git for Windows' default install puts no sh on PATH, and make then runs
+    # each command with cmd.exe, where sh .githooks/turn-on.sh fails.
+    environment = _environment(tmp_path, missing=("sh",))
+    environment["UV_STUB_LOG"] = str(tmp_path / "uv-calls")
+    repository = _source_tree(tmp_path / "repository")
+    _git(repository, environment, "init", "--quiet")
+
+    installed = _make(repository, environment, "install")
+
+    assert installed.returncode == 0, installed.stderr
+    assert len((tmp_path / "uv-calls").read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize(
+    "system", ["MINGW64_NT-10.0-26100", "MSYS_NT-10.0-26100", "CYGWIN_NT-10.0-26100"]
+)
+def test_make_install_on_windows_leaves_the_hook_off(system, tmp_path: Path):
+    # The Pyright check needs .venv/bin/python, which uv doesn't create on
+    # Windows, so with the hook on no commit could pass.
+    environment = _environment(tmp_path)
+    environment["UV_STUB_LOG"] = str(tmp_path / "uv-calls")
+    stand_in_uname = tmp_path / "tools" / "uname"
+    stand_in_uname.write_text(f"#!/bin/sh\necho {system}\n")
+    stand_in_uname.chmod(0o755)
+    repository = _source_tree(tmp_path / "repository")
+    _git(repository, environment, "init", "--quiet")
+
+    installed = _make(repository, environment, "install")
+
+    assert installed.returncode == 0, installed.stderr
+    assert "Windows" in installed.stderr
+    hooks_path = _git(repository, environment, "config", "core.hooksPath")
+    assert hooks_path.stdout == ""
+    assert len((tmp_path / "uv-calls").read_text().splitlines()) == 1
 
 
 def test_make_install_leaves_an_enclosing_repository_alone(tmp_path: Path):

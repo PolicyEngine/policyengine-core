@@ -24,7 +24,9 @@ QUALITY_CHECK_COMMANDS = [
     "uv lock --check",
     f"{LOCKED} ruff check .",
     f"{LOCKED} ruff format --check .",
-    f"{LOCKED} python -m scripts.rules pyright",
+    # --sync: uv sync makes .venv match uv.lock exactly, so a package the
+    # lock doesn't list can't change which listed Pyright errors occur.
+    f"{LOCKED} python -m scripts.rules pyright --sync",
     f"{LOCKED} python -S scripts/run_quality_guards.py",
 ]
 QUALITY_COMMANDS = [
@@ -36,7 +38,7 @@ QUALITY_COMMANDS = [
 # run them.
 CHECK_COMMANDS = (
     "ruff",
-    "scripts.rules pyright",
+    "pyright",
     "run_quality_guards.py",
     "uv lock --check",
     "make quality",

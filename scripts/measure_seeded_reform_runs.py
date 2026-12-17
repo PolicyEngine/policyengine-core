@@ -136,6 +136,8 @@ CONTROL_REFORM = {
 # formulas than the full run.
 WIRING_REFORM = "standard_deduction"
 WIRING_FAILED_EXIT = 5
+# The wiring check could not run: its reform failed, or is not measurable.
+WIRING_NOT_RUN_EXIT = 6
 
 LOGGER = logging.getLogger("measure_seeded_reform_runs")
 
@@ -307,7 +309,8 @@ def compare_runs(full_run: dict, seeded_run: dict, source) -> dict:
     compared with what the full run's branch at the asking branch's path
     stores or reads for that variable and period, or failing that with the
     full run's array at the ancestor's branch path. An output that failed in
-    one run only, or returned a different array, is a difference too. Two
+    one run only, failed in both with different errors, or returned a
+    different array, is a difference too. Two
     arrays are the same when #731's ``_identical`` says so (``-0.0`` and
     ``0.0`` differ).
     """
@@ -1191,6 +1194,11 @@ def run_set(arguments) -> int:
                     "structural-reform report cannot stand in",
                 }
             )
+            if reform_name == WIRING_REFORM:
+                # Under another name, so that a restart does not skip it.
+                write_json(target.with_name(target.name + ".wiring-not-run"), result)
+                print("Wiring check not run: its reform is not measurable.", flush=True)
+                return WIRING_NOT_RUN_EXIT
             write_json(target, result)
             continue
         try:
@@ -1219,6 +1227,9 @@ def run_set(arguments) -> int:
                 f"{arguments.set_name} {reform_name}: error, see {error_target}",
                 flush=True,
             )
+            if reform_name == WIRING_REFORM:
+                # No other reform is measured without the check.
+                return WIRING_NOT_RUN_EXIT
             continue
         wiring_failed = (
             reform_name == WIRING_REFORM and not result["wiring_check"]["passed"]
@@ -1386,9 +1397,9 @@ def run_all(arguments) -> int:
             flush=True,
         )
         completed = subprocess.run(command, check=False)
-        if completed.returncode == WIRING_FAILED_EXIT:
-            print("Stopping: the wiring check failed.", flush=True)
-            return WIRING_FAILED_EXIT
+        if completed.returncode in {WIRING_FAILED_EXIT, WIRING_NOT_RUN_EXIT}:
+            print("Stopping: the wiring check failed or could not run.", flush=True)
+            return completed.returncode
         if completed.returncode != 0:
             print(f"{set_name} ended with exit code {completed.returncode}", flush=True)
     if arguments.peak_set:

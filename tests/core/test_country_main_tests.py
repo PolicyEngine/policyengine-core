@@ -42,6 +42,51 @@ def junit(path, cases):
     return path
 
 
+CORE_LIMIT = (
+    "The package `policyengine-us` requires `policyengine-core>=3.40.0,<3.49.19`, "
+    "but `{}` is installed"
+)
+OTHER_CONFLICT = "The package `a` requires `numpy<2`, but `2.1.0` is installed"
+
+
+@pytest.mark.parametrize(
+    "lines, status",
+    [
+        ([], 0),
+        # policyengine-us holds Core below the one under test.
+        (["Found 1 incompatibility", CORE_LIMIT.format("3.49.20")], 0),
+        # This Core is older than policyengine-us needs.
+        (["Found 1 incompatibility", CORE_LIMIT.format("3.39.9")], 1),
+        (["Found 1 incompatibility", OTHER_CONFLICT], 1),
+        (
+            ["Found 2 incompatibilities", CORE_LIMIT.format("3.49.20"), OTHER_CONFLICT],
+            1,
+        ),
+        (
+            [
+                "Found 1 incompatibility",
+                "The package `policyengine-us` requires `policyengine-core>=3.40.0`, "
+                "but it's not installed",
+            ],
+            1,
+        ),
+        # A conflict uv counts but words differently, and a check that did not run.
+        (["Found 2 incompatibilities", CORE_LIMIT.format("3.49.20")], 1),
+        (["error: No virtual environment found"], 1),
+    ],
+)
+def test_check_install_allows_only_policyengine_uss_upper_core_limit(
+    lines, status, capfd
+):
+    script = (
+        "import sys; print(sys.argv[1], file=sys.stderr); sys.exit(sys.argv[1] != '')"
+    )
+    command = [sys.executable, "-c", script, "\n".join(lines)]
+    assert country.check_install(command) == status
+    warned = "::warning::policyengine-us main does not accept" in capfd.readouterr().out
+    assert warned == (bool(lines) and status == 0)
+
+
 def test_outcomes_count_a_failure_in_any_entry_of_a_test(tmp_path):
     report = junit(
         tmp_path / "r.xml",
@@ -460,11 +505,12 @@ def test_every_job_installs_this_core_at_the_release_runs_commit():
     # dependency set must still resolve.
     install = action["Install this Core"]["run"]
     assert "--reinstall-package policyengine-core ../core" in install
-    # policyengine-us can keep Core below a release that breaks it. Its own
-    # constraint-dependencies must not stop this Core from installing.
+    # policyengine-us can keep Core below a release that breaks it. Neither its
+    # constraint-dependencies nor its dependencies may stop these jobs.
     assert "uv pip install --no-config " in install
     assert "assert url.startswith('file://')" in install
-    assert "uv pip check --python .venv/bin/python" in install
+    assert "python ../core/.github/country_main_tests.py check-install" in install
+    assert country.PIP_CHECK == ["uv", "pip", "check", "--python", ".venv/bin/python"]
 
 
 def test_the_plan_uses_the_release_runs_reports_and_policyengine_uss_planner():

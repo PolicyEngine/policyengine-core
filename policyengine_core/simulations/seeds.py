@@ -968,6 +968,32 @@ def _keys_with_seen_side_effects(  # noqa: C901, PLR0912
     return frozenset(found)
 
 
+def _reads_from_ancestors(
+    record: DependencyRecord,
+) -> frozenset[tuple[tuple[str, ...], DependencyKey]]:
+    """List the values branches read from the simulations they were made from.
+
+    Each entry is a branch path and a key on a shorter path that the branch
+    path starts with (an ancestor's key), read by a value calculated on that
+    branch path: ``Holder.get_array`` found it in the branch's copy of its
+    parent's values, and the recorder files such a read under the branch
+    path of the simulation that stores the value (``_storing_path``).
+    Inputs are left out: an input a formula set on a branch lists what that
+    formula had read, and the formula's own key, though the branch read
+    neither.
+    """
+    found: set[tuple[tuple[str, ...], DependencyKey]] = set()
+    for key, key_record in record.keys.items():
+        if key_record.is_input:
+            continue
+        branch_path = key.branch_path
+        for read in key_record.reads:
+            read_path = read.branch_path
+            if len(read_path) < len(branch_path) and _within(branch_path, read_path):
+                found.add((branch_path, read))
+    return frozenset(found)
+
+
 class SeedSource:
     """Attached seeds, shared by a seeded simulation and its branches.
 
@@ -983,7 +1009,19 @@ class SeedSource:
     current-law parameter trees then, whether seeding stopped for the whole
     run (``stopped``), and, for each store history and each simulation, the
     keys whose dependencies it already records or counts as requested.
+
+    Measurement branch only (task 1.9 · 1, change D): a branch that finds no
+    saved value at its own branch path may take the saved value of a
+    simulation it was branched from, when the record shows that the branch
+    read that value from its copy of that simulation's values rather than
+    calculating it (``_ancestor_key``). ``_values_from_ancestors`` turns this
+    on or off for the seeds attached from then on, and ``ancestor_stores``
+    counts the values stored this way, by the branch path they were stored
+    on (``ancestor_stored`` lists each).
     """
+
+    _values_from_ancestors: bool = True
+    """Whether seeds attached from now on store ancestors' values in branches."""
 
     def __init__(
         self,
@@ -1021,6 +1059,19 @@ class SeedSource:
         self.creations: dict[tuple[str, ...], int] = {}
         self._recorded = weakref.WeakKeyDictionary()
         self._counted_as_requested = weakref.WeakKeyDictionary()
+        # Change D (measurement branch only): what branches read from their
+        # ancestors while recording, and the recorded branch paths whose
+        # values a branch may not take from an ancestor (created more than
+        # once, or with a system a formula replaced, or under one).
+        self._ancestor_reads: (
+            frozenset[tuple[tuple[str, ...], DependencyKey]] | None
+        ) = _reads_from_ancestors(seeds.record) if self._values_from_ancestors else None
+        self._recorded_creations = dict(seeds.record.branch_creations)
+        self._recorded_system_changes = tuple(seeds.record.system_changes)
+        self.ancestor_stores: dict[tuple[str, ...], int] = {}
+        self.ancestor_stored: list[
+            tuple[weakref.ref, DependencyKey, DependencyKey, str, Period]
+        ] = []
         # Each Enum variable's saved positions mapped to its Enum class here,
         # by member name (``None`` when the positions are the same).
         self.enum_lookups: dict[str, np.ndarray | None] = {}
@@ -1088,6 +1139,8 @@ class SeedSource:
         state = self.__dict__.copy()
         state["_recorded"] = None
         state["_counted_as_requested"] = None
+        # Weak references, which a copy cannot take.
+        state["ancestor_stored"] = []
         return state
 
     def __setstate__(self, state: dict) -> None:
@@ -1173,8 +1226,14 @@ class SeedSource:
         # year.
         period_key = PeriodKey.from_period(holder._storage_period(period))
         key = DependencyKey(branch_path, variable_name, period_key)
+        # The name the value is stored under in ``simulation``'s holder: its
+        # own, or that of the ancestor whose saved value it takes (change D).
+        storing_name = simulation.branch_name
         if key not in self.seedable:
-            return None
+            key = self._ancestor_key(key)
+            if key is None:
+                return None
+            storing_name = key.branch_path[-1]
         flagged_keys = self.conditional.get(key)
         if flagged_keys:
             for flagged_key in sorted(flagged_keys, key=_key_order):
@@ -1188,10 +1247,70 @@ class SeedSource:
         sequence_number = next_sequence_number()
         self._record_dependencies(simulation._get_store_history(), key, sequence_number)
         self._count_reads_as_requested(simulation, key)
-        array = simulation._cache_result(holder, array, period, input_state)
+        array = simulation._cache_result(
+            holder, array, period, input_state, branch_name=storing_name
+        )
         if hasattr(simulation, "_fast_cache") and simulation._may_keep(input_state):
             simulation._fast_cache[(variable_name, period)] = array
+        if storing_name != simulation.branch_name:
+            self.ancestor_stores[branch_path] = (
+                self.ancestor_stores.get(branch_path, 0) + 1
+            )
+            self.ancestor_stored.append(
+                (
+                    weakref.ref(simulation),
+                    DependencyKey(branch_path, variable_name, period_key),
+                    key,
+                    storing_name,
+                    period,
+                )
+            )
         return array
+
+    def _ancestor_key(self, key: DependencyKey) -> DependencyKey | None:
+        """Return the saved key of an ancestor a branch may take ``key``'s value from.
+
+        Change D, on the measurement branch only. ``key`` is the asking
+        branch's own key, which is not seedable. Its ancestors' branch paths
+        are tried nearest first; the first one the record shows the branch
+        read the value from (``_reads_from_ancestors``) decides: its key is
+        returned when it is seedable (reusable, saved, not an input, not
+        calculated for side effects) and its branch path was created once in
+        this run. ``None`` (calculate) when change D is off; when the branch
+        calculated or stored the value itself while recording (``key`` is in
+        the record); when the branch path, or one it was made from, was
+        created more than once while recording or had its system replaced by
+        a formula; when an ancestor shares the name of the branch or of a
+        nearer ancestor (the value stored under that name would be read for
+        the nearer one); and when no ancestor's read is recorded.
+        """
+        if self._ancestor_reads is None or key in self.record.keys:
+            return None
+        branch_path = key.branch_path
+        for length in range(1, len(branch_path) + 1):
+            if (
+                self._recorded_creations.get(branch_path[:length], 1) > 1
+                or self.creations.get(branch_path[:length], 1) > 1
+            ):
+                return None
+        if any(
+            _within(branch_path, changed) for changed in self._recorded_system_changes
+        ):
+            return None
+        names_nearer = {branch_path[-1]}
+        for length in range(len(branch_path) - 1, 0, -1):
+            ancestor_path = branch_path[:length]
+            ancestor_name = ancestor_path[-1]
+            if ancestor_name in names_nearer:
+                return None
+            names_nearer.add(ancestor_name)
+            ancestor_key = DependencyKey(ancestor_path, key.variable, key.period)
+            if (branch_path, ancestor_key) not in self._ancestor_reads:
+                continue
+            if ancestor_key not in self.seedable:
+                return None
+            return ancestor_key
+        return None
 
     def _prepared(self, key: DependencyKey, variable: Variable) -> np.ndarray:
         array = self.seeds.arrays[key]

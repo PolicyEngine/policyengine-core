@@ -8,6 +8,7 @@
 .. autoclass:: policyengine_core.holders.holder.Holder
     :members:
     :undoc-members:
+    :inherited-members:
     :show-inheritance:
 ```
 

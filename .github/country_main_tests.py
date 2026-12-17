@@ -80,13 +80,13 @@ HEADING = "### policyengine-us main against this Core"
 RELEASE_RUN = "policyengine-us's latest successful release run"
 
 
-def numbers(version):
-    """A version's leading numbers, to compare two Core releases."""
+def numbers(version: str) -> tuple[int, ...]:
+    """Return a version's leading numbers, to compare two Core releases."""
     return tuple(int(number) for number in re.findall(r"\d+", version)[:3])
 
 
-def above_the_limit(conflict):
-    """Whether a conflict is only policyengine-us keeping Core below this one."""
+def above_the_limit(conflict: str) -> bool:
+    """Return whether policyengine-us only keeps Core below this version."""
     match = CORE_CONFLICT.fullmatch(conflict)
     if match is None:
         return False
@@ -94,9 +94,9 @@ def above_the_limit(conflict):
     return all(numbers(match["version"]) >= numbers(floor) for floor in floors)
 
 
-def check_install(command=PIP_CHECK):
+def check_install(command: list[str] = PIP_CHECK) -> int:
     """Fail on any dependency conflict but policyengine-us's upper Core limit."""
-    result = subprocess.run(command, capture_output=True, text=True)
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
     output = result.stdout + result.stderr
     print(output)
     if result.returncode == 0:

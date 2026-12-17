@@ -47,10 +47,14 @@ CORE_LIMIT = (
     "but `{}` is installed"
 )
 OTHER_CONFLICT = "The package `a` requires `numpy<2`, but `2.1.0` is installed"
+NO_CORE = (
+    "The package `policyengine-us` requires `policyengine-core>=3.40.0`, "
+    "but it's not installed"
+)
 
 
 @pytest.mark.parametrize(
-    "lines, status",
+    ("lines", "status"),
     [
         ([], 0),
         # policyengine-us holds Core below the one under test.
@@ -62,14 +66,7 @@ OTHER_CONFLICT = "The package `a` requires `numpy<2`, but `2.1.0` is installed"
             ["Found 2 incompatibilities", CORE_LIMIT.format("3.49.20"), OTHER_CONFLICT],
             1,
         ),
-        (
-            [
-                "Found 1 incompatibility",
-                "The package `policyengine-us` requires `policyengine-core>=3.40.0`, "
-                "but it's not installed",
-            ],
-            1,
-        ),
+        (["Found 1 incompatibility", NO_CORE], 1),
         # A conflict uv counts but words differently, and a check that did not run.
         (["Found 2 incompatibilities", CORE_LIMIT.format("3.49.20")], 1),
         (["error: No virtual environment found"], 1),

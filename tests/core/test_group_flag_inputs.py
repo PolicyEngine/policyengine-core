@@ -281,8 +281,12 @@ def test_rebuild_refuses_uneven_inputs_its_holder_would_store(
 ) -> None:
     # The branch's system makes GetsHelp eternal and neutralized, but the
     # holder keeps its yearly definition, so two flags can't fill three groups.
-    households = {"a": {"parents": ["person0"], "GetsHelp": {"2026": True}}}
-    branch = _replace_on_branch(_build(system, 1, households), "GetsHelp", "eternity")
+    households = {
+        "a": {"parents": ["person0"], "GetsHelp": {"2026": True}},
+        "b": {"parents": ["person1"]},
+        "c": {},
+    }
+    branch = _replace_on_branch(_build(system, 2, households), "GetsHelp", "eternity")
     branch.tax_benefit_system.neutralize_variable("GetsHelp")
     situation = {
         "persons": {"new0": {}, "new1": {}},
@@ -290,7 +294,7 @@ def test_rebuild_refuses_uneven_inputs_its_holder_would_store(
     }
     with pytest.raises(ValueError, match=r"length is 2 while there are 3"):
         SimulationBuilder().build_from_dict(system, situation, branch)
-    np.testing.assert_array_equal(branch.persons.ids, ["person0"])
+    np.testing.assert_array_equal(branch.persons.ids, ["person0", "person1"])
 
 
 def test_inputs_are_checked_where_finalization_reads_them(

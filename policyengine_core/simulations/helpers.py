@@ -39,7 +39,7 @@ def _get_person_count(input_dict):
         first_value = next(iter(input_dict.values()))
         if isinstance(first_value, dict):
             first_value = next(iter(first_value.values()))
-        if isinstance(first_value, str):
+        if isinstance(first_value, (str, bytes)):
             return 1
 
         return len(first_value)

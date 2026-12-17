@@ -54,7 +54,7 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder
+from policyengine_core.holders.holder import Holder, _check_input_length, _input_period
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
@@ -895,6 +895,31 @@ def _untraced(parameters_at_instant: object) -> object:
     return parameters_at_instant
 
 
+def _prepare_inputs(
+    system: "TaxBenefitSystem",
+    inputs: list[tuple[str, str | int | Period, ArrayLike]],
+    sizes: int | dict[str, Population],
+) -> list[tuple[str, Period, ArrayLike]]:
+    """Check periods and flags before replacing populations or writing inputs."""
+    prepared: list[tuple[str, Period, ArrayLike]] = []
+    for name, date, raw in inputs:
+        variable = system.get_variable(name, check_existence=True)
+        when = _input_period(variable, date)
+        value = raw
+        if (
+            variable.value_type is bool
+            and not variable.is_neutralized
+            and (variable.end is None or when.start.date <= variable.end)
+        ):
+            count = (
+                sizes if isinstance(sizes, int) else sizes[variable.entity.key].count
+            )
+            value = variable.parse_boolean_input(raw)
+            _check_input_length(variable, value, count, when)
+        prepared.append((name, when, value))
+    return prepared
+
+
 class Simulation:
     """Represents a simulation, and handles the calculation logic"""
 
@@ -954,7 +979,7 @@ class Simulation:
     macro cache again. Copies sent to another process don't carry this.
     """
 
-    start_instant: str = None
+    start_instant: Instant | None = None
     """The earliest data input instant of the simulation."""
 
     # Set by ``make_read_only``; see ``read_only``.
@@ -1934,13 +1959,12 @@ class Simulation:
         ``default_role=None`` requires a role column.
         """
         refuse_on_read_only(self, "build_from_dataset")
-        self.build_from_populations(self.tax_benefit_system.instantiate_entities())
         from policyengine_core.simulations.simulation_builder import (
             SimulationBuilder,
         )  # Import here to avoid circular dependency
 
         builder = SimulationBuilder()
-        builder.populations = self.populations
+        builder.populations = self.tax_benefit_system.instantiate_entities()
 
         try:
             data = self.dataset.load()
@@ -2055,37 +2079,36 @@ class Simulation:
                             f"provide an explicit {person_role_field} column."
                         )
                 # Preserve master's one literal default key per declared person.
-                person_roles = np.full(self.persons.count, self.default_role)
+                person_roles = np.full(
+                    builder.populations[person_entity.key].count, self.default_role
+                )
             else:
                 raise ValueError(
                     f"Missing {person_role_field} column in the dataset. Each group entity must have a person role array defined for ETERNITY."
                 )
             builder.join_with_persons(
-                self.populations[group_entity.key],
+                builder.populations[group_entity.key],
                 person_membership_ids,
                 person_roles,
             )
-
-        self.build_from_populations(builder.populations)
 
         if self.dataset.data_format == Dataset.FLAT_FILE:
             # Ensure we're back to all person-level data.
             data = data_copy
 
+        inputs = []
         unknown_columns = []
         if self.dataset.data_format != Dataset.FLAT_FILE:
             for variable in data:
                 if variable in self.tax_benefit_system.variables:
                     if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
-                        for time_period in data[variable]:
-                            self.set_input(
-                                variable,
-                                time_period,
-                                data[variable][time_period],
-                            )
+                        inputs.extend(
+                            (variable, date, data[variable][date])
+                            for date in data[variable]
+                        )
                     else:
-                        self.set_input(
-                            variable, self.dataset.time_period, data[variable]
+                        inputs.append(
+                            (variable, self.dataset.time_period, data[variable])
                         )
                 else:
                     unknown_columns.append(variable)
@@ -2103,7 +2126,7 @@ class Simulation:
 
                 variable_meta = self.tax_benefit_system.get_variable(variable_name)
                 entity = variable_meta.entity
-                population = self.get_population(entity.plural)
+                population = builder.populations[entity.key]
 
                 # A flat file has one row per person, so a group variable's
                 # column holds each member's copy: take the first member's.
@@ -2120,7 +2143,12 @@ class Simulation:
                 else:
                     entity_level_data = data[variable]
 
-                self.set_input(variable_name, time_period, entity_level_data)
+                inputs.append((variable_name, time_period, entity_level_data))
+
+        prepared = _prepare_inputs(self.tax_benefit_system, inputs, builder.populations)
+        self.build_from_populations(builder.populations)
+        for name, when, values in prepared:
+            self.set_input(name, when, values)
 
         # A structural column can be used even without a matching variable.
         unknown_columns = [
@@ -3893,14 +3921,14 @@ class Simulation:
         """
         refuse_on_read_only(self, "set_input")
         period = periods.period(period)
-        if self.start_instant is None or self.start_instant > period.start:
-            self.start_instant = period.start
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
         if (variable.end is not None) and (period.start.date > variable.end):
             return
         self.get_holder(variable_name).set_input(period, value, self.branch_name)
+        if self.start_instant is None or self.start_instant > period.start:
+            self.start_instant = period.start
         _fast_cache = getattr(self, "_fast_cache", None)
         if _fast_cache is not None:
             _fast_cache.pop((variable_name, period), None)

@@ -41,12 +41,13 @@ weakened rule. When a rule has a `[rule.downgrade]` section,
 job (`rules`) of `.github/workflows/pr.yaml`.
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
-those are `rules-registry`, the registry check itself, `ruff-baselines`
-([Ruff baselines](#ruff-baselines)), `noqa-comments` and `suppressions`
-([Inline suppressions](#inline-suppressions)), `pyright-coverage`, and
-`locked-installs` and `uv-version` ([Dependencies](#dependencies)). The tool
-also holds the checks for file length and workflow scripts; each is added to
-`GUARDS` together with the rule that registers it.
+those are `rules-registry`, the registry check itself; `ruff-baselines`
+([Ruff baselines](#ruff-baselines)); `noqa-comments` and `suppressions`
+([Inline suppressions](#inline-suppressions)); `pyright-coverage`, which
+requires a Pyright rule for every package; `file-length`
+([File length](#file-length)); and `locked-installs` and `uv-version`
+([Dependencies](#dependencies)). The tool also holds the check for workflow
+scripts, added to `GUARDS` together with the rule that registers it.
 
 ## Adding or changing a rule
 
@@ -359,6 +360,39 @@ the changed line as new and the entry as gone.
   finding.
 
 Each guard prints every mismatch, naming the entry to add or remove.
+
+## File length
+
+`core.quality.python-file-length`: the `file-length` guard
+(`scripts/rules/file_length.py`) counts the lines of every Python file git
+tracks, including a last line without a newline, and fails on a file over its
+limit:
+
+- **1,500 lines for test code**: a file under one of the registry's
+  `[repository].test_directories`, each a path from the repository root (here
+  `tests`), or under the rules tool's own tests and their fixtures
+  (`scripts/rules/tests`).
+- **800 lines for everything else.** A `fixtures` or `tests` directory inside a
+  package ships in its wheel, and a `conftest.py` outside the test directories
+  is source code too.
+
+Split a long file by moving code, not by changing it: each new module holds
+one responsibility and stays within its limit, and every name that could be
+imported from the original module still can be, so every old import path
+keeps working.
+
+The rule is ratcheted. `rules/baselines/long-files.txt` lists the files that
+were over their limit when the check was added, one path per line, and the
+list may only shrink: the guard fails on a long file the list doesn't name, and
+on a listed file that is within its limit or no longer tracked. After
+splitting a listed file, delete its line and lower the rule's `baseline.count`
+in `rules/registry.toml` by one. The registry check refuses a count that grows
+against the base branch, so a new long file is split, never listed; it
+compares counts only, so review catches a swap of one listed file for another.
+Issue #793 tracks splitting the listed files. The pull request that splits the
+last of them deletes the list, makes the rule `enforced`, removes its
+`[rule.baseline]` and `[rule.downgrade]` sections, takes the list out of its
+statement, and closes the issue.
 
 ## Dependencies
 

@@ -38,6 +38,10 @@ NAMES_KEPT = [
     (HOLDER, "_check_input_length", HOLDER),
     (HOLDER, "_input_period", HOLDER),
     (TAX_BENEFIT_SYSTEM, "TaxBenefitSystem", TAX_BENEFIT_SYSTEM),
+    # The packages most outside code imports the three classes from.
+    ("policyengine_core.holders", "Holder", HOLDER),
+    ("policyengine_core.simulations", "SimulationBuilder", SIMULATION_BUILDER),
+    ("policyengine_core.taxbenefitsystems", "TaxBenefitSystem", TAX_BENEFIT_SYSTEM),
 ]
 
 #: The classes split into private base classes, as ``module.ClassName``.

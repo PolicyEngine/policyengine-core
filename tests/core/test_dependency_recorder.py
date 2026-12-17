@@ -1012,7 +1012,7 @@ def test_a_recording_started_after_import_is_seen_by_every_calculation_module():
     ]
     with _recording(simulation) as recorder:
         for name in [*flagged, "prerequisite", "after_prerequisite"]:
-            simulation.calculate(name, JANUARY)
+            simulation.calculate(name, _period(JANUARY))
 
     created = {
         name: _record_of(recorder, ROOT, name, JANUARY).created_simulation

@@ -1282,7 +1282,7 @@ invocation = "make test"
 [[rule]]
 id = "core.quality.rules-tool-tests-pass"
 category = "quality"
-statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library."
+statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13. They import only the standard library; the declared-dependencies tests also run deptry through uv in the uv.lock environment with every extra."
 rationale = "docs/engineering/skills/rules-registry.md#commands"
 scope = ["scripts/rules/tests/*.py"]
 tier = "mechanical"

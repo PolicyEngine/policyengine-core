@@ -441,8 +441,8 @@ from deptry:
 - `[tool.deptry]` in `pyproject.toml` holding anything but
   `known_first_party = ["policyengine_core"]` and
   `optional_dependencies_dev_groups = ["dev"]`;
-- a `[project] dependencies` entry with an environment marker, which deptry
-  ignores;
+- a `[project] dependencies` or `gcs` extra entry with an environment marker,
+  which deptry ignores;
 - an inline `# deptry: ignore` comment in `policyengine_core`;
 - a tracked file in `policyengine_core` that deptry didn't scan, because a
   `.gitignore`, `.git/info/exclude`, the global git excludes file or an

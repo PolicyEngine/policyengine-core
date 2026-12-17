@@ -129,13 +129,14 @@ STDERR_TAIL_LINES = 20
 
 _DECLARE_FIX = (
     "declare the distribution that provides it in [project].dependencies in "
-    "pyproject.toml and run uv lock, or remove the import"
+    "pyproject.toml (or in the gcs extra, if only reading gs:// URLs needs it) "
+    "and run uv lock, or remove the import"
 )
 _UNUSED_FIX = (
-    "remove it from [project].dependencies in pyproject.toml and run uv lock, "
-    "or move it to the dev extra if only tests use it. A package the "
-    "application loads by name rather than by import (a server command, a "
-    "database driver in a connection URL) is a [[rule.exception]] on "
+    "remove it from [project].dependencies or the gcs extra in pyproject.toml "
+    "and run uv lock, or move it to the dev extra if only tests use it. A "
+    "package the application loads by name rather than by import (a server "
+    "command, a database driver in a connection URL) is a [[rule.exception]] on "
     f'{RULE_ID} with category = "{NOT_IMPORTED}", match = the package\'s name '
     "and path = the file that loads it"
 )

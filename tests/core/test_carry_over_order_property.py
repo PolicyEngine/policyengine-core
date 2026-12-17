@@ -260,7 +260,7 @@ def test_carry_over_depends_only_on_the_inputs(scenario):
 
 from datetime import date  # noqa: E402
 
-from policyengine_core.simulations.simulation import _end_order  # noqa: E402
+from policyengine_core.holders.input_order import end_order as _end_order  # noqa: E402
 
 _starts = st.dates(min_value=date(1, 1, 1), max_value=date(9999, 12, 31))
 _units = st.sampled_from([periods.DAY, periods.MONTH, periods.YEAR])
@@ -326,6 +326,7 @@ def test_a_longer_period_from_the_same_day_ends_later(unit, start, size, more):
 
 def test_eternity_ends_after_every_other_period():
     eternity = periods.period(periods.ETERNITY)
+    assert eternity is not None
     assert _end_order(eternity) > _end_order(
         _period(periods.YEAR, date(9999, 1, 1), 5_000_000)
     )

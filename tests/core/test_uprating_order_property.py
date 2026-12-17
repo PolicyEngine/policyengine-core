@@ -60,9 +60,9 @@ from hypothesis import strategies as st  # noqa: E402
 
 from policyengine_core import periods  # noqa: E402
 from policyengine_core.experimental import MemoryConfig  # noqa: E402
+from policyengine_core.holders.input_order import end_order as _end_order  # noqa: E402
 from policyengine_core.reforms import Reform  # noqa: E402
 from policyengine_core.simulations import SimulationBuilder  # noqa: E402
-from policyengine_core.simulations.simulation import _end_order  # noqa: E402
 from tests.fixtures.uprating_order import (  # noqa: E402
     COUNT,
     DISK_STORES_ANY_PERIOD,

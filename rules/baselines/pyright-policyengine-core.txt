@@ -891,8 +891,6 @@ policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "sp
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "split" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "start" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "start" is not a known attribute of "None"
-policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "start" is not a known attribute of "None"
-policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "start" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "this_year" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "transition_signature" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "transition_signature" is not a known attribute of "None"
@@ -4317,7 +4315,6 @@ tests/core/test_carry_over_order.py :: reportArgumentType :: Argument of type "t
 tests/core/test_carry_over_order.py :: reportArgumentType :: Argument of type "type[_noop]" cannot be assigned to parameter "reform" of type "tuple[Unknown, ...] | Reform" in function "apply_reform"
 tests/core/test_carry_over_order.py :: reportArgumentType :: Argument of type "type[_noop]" cannot be assigned to parameter "reform" of type "tuple[Unknown, ...] | Reform" in function "apply_reform"
 tests/core/test_carry_over_order.py :: reportCallIssue :: No overloads for "assert_allclose" match the provided arguments
-tests/core/test_carry_over_order_property.py :: reportArgumentType :: Argument of type "Period | None" cannot be assigned to parameter "period" of type "Period" in function "_end_order"
 tests/core/test_carry_over_order_property.py :: reportOptionalMemberAccess :: "offset" is not a known attribute of "None"
 tests/core/test_carry_over_order_property.py :: reportOptionalMemberAccess :: "size" is not a known attribute of "None"
 tests/core/test_carry_over_order_property.py :: reportOptionalMemberAccess :: "unit" is not a known attribute of "None"

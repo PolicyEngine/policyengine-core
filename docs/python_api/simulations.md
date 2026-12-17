@@ -42,6 +42,44 @@ Core never passes `supplied=` to `Holder.set_input` itself: situations,
 So a package that replaces `Holder.set_input` with a function that takes no
 `supplied` still sees every input.
 
+### Entity tables over time
+
+`set_inputs_from_table(entity_key, table, period)` loads one table for any
+entity, a root entity (see `RootEntity`) or not, and needs nothing
+entity-specific to give later years. A table loaded once, for its data year,
+gives the years after it by the mechanisms household data uses:
+
+- A column named by a variable alone is an input for the table's period. A
+  column `variable__<period>` is an input for exactly that period, such as a
+  value from a revaluation given ahead of time (`turnover__2026`). An
+  entity's ids do not change by period: a column `<key>_id__<period>` must
+  give the same ids as the table's other id column.
+- A period with no input and no formula result takes the latest earlier input,
+  grown by the variable's `uprating` index (the ratio of the index's levels),
+  or carried unchanged where the system sets
+  `auto_carry_over_input_variables`. Otherwise it takes the default. Nothing
+  carries backwards, and a formula runs where it has no input, after a later
+  input as before one.
+- `Population.supplied` follows the value: a value grown or carried from an
+  input was supplied by the records that supplied that input, whether or not
+  it has been calculated. A formula's value, or a default, was supplied by
+  none.
+- `to_entity_dataframe(entity_key, period, projected=True)` writes the table as
+  of `period`: each grown or carried value, missing for the records that did
+  not supply its source; no column for a formula variable without an input
+  there; and later inputs as `variable__<period>` columns. Loaded once for
+  `period`, it gives the same values from then on.
+
+An uprating index read where it is zero, or has no value at all, carries the
+value unchanged, as before, and now warns (`UpratingIndexWarning`). A
+flat-file dataset's `root_tables` load once, for the dataset's
+`time_period`.
+
+`tests/fixtures/template_firms.py` adds firms to core's country template in
+this way, as a country package would: a root entity, an index parameter, an
+uprated input, an input for later years and a formula.
+`tests/core/test_template_firms.py` tests them.
+
 ### Read-only simulations
 
 `Simulation.make_read_only()` makes a simulation refuse every change to its

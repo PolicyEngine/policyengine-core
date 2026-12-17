@@ -4,6 +4,7 @@ import logging
 import os
 import random
 import types
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
@@ -56,9 +57,11 @@ from policyengine_core.errors import CycleError, ReadOnlySimulationError, Spiral
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import partial_inputs
 from policyengine_core.holders.holder import Holder, _check_input_length, _input_period
+from policyengine_core.holders.input_order import (
+    latest_input_key as _latest_input_key,
+)
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
-from policyengine_core.periods.helpers import period
 from policyengine_core.simulations import entity_tables
 from policyengine_core.simulations.current_law_values import (
     LOGGER as current_law_values_logger,
@@ -158,58 +161,20 @@ def _uprating_index_value(parameter, instant) -> float | None:
     return defined[-1].value
 
 
-_DAYS_BEFORE_MONTH = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
+def _checked_period(value: object) -> Period:
+    """Give the period ``value`` names, or raise an error if it names none."""
+    when = periods.period(value)
+    if when is None:
+        message = f"{value!r} is not a period."
+        raise ValueError(message)
+    return when
 
 
-def _end_order(period: Period) -> float:
-    """Sorts periods by when they end: the number of the day after the
-    period's last day, counting days as ``date.toordinal`` does.
+class UpratingIndexWarning(UserWarning):
+    """An uprating index read where it is zero or has no value.
 
-    ``period.stop`` gives the same order wherever it has a value, but it
-    raises for a period that ends after 9999-12-31 (``day:9999-12-30:3``),
-    the last date ``datetime`` can represent. This is integer arithmetic on
-    the same (proleptic Gregorian) calendar, so every period has a value and
-    one that ends later always sorts later.
+    The value it grows is then carried unchanged.
     """
-    unit, (year, month, day), size = period
-    if unit == ETERNITY:
-        return float("inf")
-    if unit == periods.DAY:
-        day += size
-    elif unit == MONTH:
-        year, month = divmod(year * 12 + month - 1 + size, 12)
-        month += 1
-    else:
-        year += size
-    # The first day of that month, then ``day - 1`` days on: a day past the
-    # month's end runs into the next month, as it does in ``period.stop``.
-    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
-    days_before_year = (
-        (year - 1) * 365 + (year - 1) // 4 - (year - 1) // 100 + (year - 1) // 400
-    )
-    return days_before_year + _DAYS_BEFORE_MONTH[month - 1] + (leap and month > 2) + day
-
-
-def _latest_input_key(period: Period, definition_period: str) -> tuple:
-    """Sort key for the stored input that auto-carry-over or uprating reads.
-
-    The input at the variable's own definition-period unit beats one in
-    another unit; then the one that starts last wins; on a tie, the one that
-    ends last (``_end_order``), then the larger unit, then the period's
-    string form. Distinct periods never tie, so the input chosen depends only
-    on which periods are stored, never on the order they were stored in (or
-    on whether a value is in memory or on disk). Compare ``period.start``
-    (temporal order): sorting Period tuples lexicographically puts "year"
-    before "month" alphabetically, so a known "2023" annual value would win
-    over a later "2024-06" monthly value (bug H1).
-    """
-    return (
-        period.unit == definition_period,
-        period.start,
-        _end_order(period),
-        periods.unit_weight(period.unit),
-        str(period),
-    )
 
 
 if TYPE_CHECKING:
@@ -2928,49 +2893,19 @@ class Simulation:
                     # what it calculates or caches (below, a later stored period
                     # leaves the default uncached).
                     known_periods = holder.get_known_periods(self.branch_name)
-                    earlier_known_periods = [
-                        known_period
-                        for known_period in known_periods
-                        if known_period.unit == variable.definition_period
-                        and known_period.start < period.start
-                    ]
-                    # Uprate only from an input this branch reads (see
-                    # ``Holder.get_input_periods``). Every value this simulation
-                    # calculated is marked derived when cached, and uprating from
-                    # one would make the result depend on which periods were
-                    # calculated first: an integer truncated, or a float32
-                    # rounded, at an intermediate period would compound, and a
-                    # value masked by ``defined_for``, a default, or a value
-                    # carried from another unit, cached there, would replace the
-                    # input. A period stored only under a branch this one cannot
-                    # read would read back as ``None``.
-                    earlier_input_periods = []
-                    if variable.uprating is not None:
-                        input_periods = set(holder.get_input_periods(self.branch_name))
-                        earlier_input_periods = [
-                            known_period
-                            for known_period in earlier_known_periods
-                            if known_period in input_periods
-                        ]
-                    if earlier_input_periods:
+                    # The input this value is uprated or carried from: see
+                    # ``Holder.fallback_input_period``, which
+                    # ``Holder.supplied`` also reads, so a carried or uprated
+                    # value is supplied by the records that supplied its
+                    # source.
+                    source_period, uprate = holder.fallback_input_period(
+                        period, self.branch_name
+                    )
+                    if uprate and source_period is not None:
                         # Registration rejects these; an ``uprating`` assigned
                         # past the setter gets the same message here.
                         variable.check_uprating_value_type()
-                        # Take the latest period from the filtered list itself.
-                        # Indexing ``known_periods`` with a position in the
-                        # filtered list picked the wrong period whenever a later
-                        # one was stored first. Two inputs can start on the same
-                        # day: a yearly variable stores a ``year:2012:2`` input as
-                        # given, beside one for ``2012``. Break that tie as
-                        # auto-carry-over does (the one that ends last), so the
-                        # source never depends on which was stored first. The
-                        # factor below runs from the source's start either way.
-                        latest_known_period = max(
-                            earlier_input_periods,
-                            key=lambda p: _latest_input_key(
-                                p, variable.definition_period
-                            ),
-                        )
+                        latest_known_period = source_period
                         try:
                             uprating_parameter = get_parameter(
                                 self.tax_benefit_system.parameters,
@@ -3002,6 +2937,17 @@ class Simulation:
                             or value_in_this_period is None
                             or value_in_last_period == 0
                         ):
+                            # Kept, so results do not change; said, because
+                            # the value is then carried unchanged.
+                            warnings.warn(
+                                f"{variable_name} for {period} is carried "
+                                f"from {latest_known_period} unchanged: its "
+                                f"uprating index {variable.uprating} has "
+                                f"{value_in_last_period!r} then and "
+                                f"{value_in_this_period!r} now.",
+                                UpratingIndexWarning,
+                                stacklevel=2,
+                            )
                             uprating_factor = 1
                         else:
                             uprating_factor = (
@@ -3009,7 +2955,7 @@ class Simulation:
                             )
 
                         array = (
-                            holder.get_array(latest_known_period, self.branch_name)
+                            holder.get_array(source_period, self.branch_name)
                             * uprating_factor
                         )
                     elif (
@@ -3017,37 +2963,8 @@ class Simulation:
                         and variable.calculate_output is None
                         and len(known_periods) > 0
                     ):
-                        # Carry over the latest input: of the stored periods that
-                        # start no later than ``period``, the one that starts last
-                        # (on a tie, the one that ends last, then the larger unit;
-                        # see ``_latest_input_key``), preferring periods at the
-                        # variable's own definition-period unit and using another
-                        # unit only when there is none, as for an input to a
-                        # variable with no ``set_input`` helper.
-                        #
-                        # Only inputs carry. Every value this simulation
-                        # calculated is marked derived when cached (formula
-                        # results, carried, uprated and default values, a twelfth
-                        # cached by ``calculate_divide``, a sum cached by
-                        # ``calculate_add``), and carrying one would make the
-                        # result depend on what was calculated first: a later
-                        # period's carried value would hide an earlier input, and
-                        # a value already masked by ``defined_for``, or given by a
-                        # formula that has since ended, would carry forward.
-                        # A later input does not carry backwards.
-                        last_known_period = max(
-                            (
-                                input_period
-                                for input_period in holder.get_input_periods(
-                                    self.branch_name
-                                )
-                                if input_period.start <= period.start
-                            ),
-                            key=lambda p: _latest_input_key(
-                                p, variable.definition_period
-                            ),
-                            default=None,
-                        )
+                        # Carry over the latest input (``fallback_input_period``).
+                        last_known_period = source_period
                         if last_known_period is not None:
                             # Pass branch_name through so auto-carry-over respects
                             # the active branch instead of reaching for the
@@ -5107,6 +5024,7 @@ class Simulation:
         time_period: object = None,
         *,
         include_computed_variables: bool = False,
+        projected: bool = False,
     ) -> pd.DataFrame:
         """Export one entity's inputs as a table, one row per record.
 
@@ -5124,13 +5042,26 @@ class Simulation:
                 variable alone.
             include_computed_variables: Export every stored value, as
                 calculated, not only inputs.
+            projected: With ``time_period``, export the table as of that
+                period, so that loading it once there, as the only data, gives
+                the same values from then on. A variable with no input for
+                ``time_period`` that the simulation uprates or carries from an
+                earlier input (``uprating``, or
+                ``auto_carry_over_input_variables``) gets that value, missing
+                for the records that did not supply its source. A formula
+                variable with no input there is left out, so its formula
+                runs. Inputs for later periods are ``variable__period``
+                columns, as given.
 
         """
         return entity_tables.to_entity_dataframe(
             self,
             entity_key,
             time_period,
-            include_computed_variables=include_computed_variables,
+            export=entity_tables.ExportMode(
+                include_computed_variables=include_computed_variables,
+                projected=projected,
+            ),
             input_readers=(
                 self._get_set_input_periods,
                 self._get_recorded_input_array,
@@ -5264,7 +5195,7 @@ class Simulation:
             or can_carry
         ):
             return requested
-        dataset_period = periods.period(self.dataset.time_period).start.period(
+        dataset_period = _checked_period(self.dataset.time_period).start.period(
             variable.definition_period
         )
         if dataset_period in inputs:
@@ -5352,7 +5283,7 @@ class Simulation:
             structural_period = (
                 ETERNITY
                 if variable is None or variable.definition_period == ETERNITY
-                else periods.period(self.dataset.time_period).start.period(
+                else _checked_period(self.dataset.time_period).start.period(
                     variable.definition_period
                 )
             )

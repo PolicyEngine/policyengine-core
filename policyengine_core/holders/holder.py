@@ -19,6 +19,7 @@ from policyengine_core.enums import Enum
 from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import partial_inputs
+from policyengine_core.holders.input_order import latest_input_key
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
@@ -1030,8 +1031,12 @@ class Holder:
     ) -> numpy.ndarray:
         """Mark the records that supplied the value for ``period`` as an input.
 
-        All of them for an input, those its mask marks for a partial input,
-        none for a value the simulation calculated or holds no value for.
+        All of them for an input, those its mask marks for a partial input.
+        A value with no formula for ``period`` that the simulation uprates or
+        carries from an earlier input (``variable.uprating``, or
+        ``auto_carry_over_input_variables``) was supplied by the records that
+        supplied that input, whether or not it has been calculated yet.
+        Otherwise none: for a value a formula gives, a default, or no value.
         """
         when = periods.period(period)
         if when is None:
@@ -1043,12 +1048,105 @@ class Holder:
         for name in self._readable_branches(branch_name):
             if self._stores(when, name):
                 if not self._is_input(when, name):
-                    return numpy.zeros(self.population.count, dtype=bool)
+                    break
                 mask = self.get_input_mask(when, branch_name)
                 if mask is not None:
                     return mask
                 return numpy.ones(self.population.count, dtype=bool)
+        source = self.value_source(when, branch_name)
+        if source is not None:
+            return self.supplied(source, branch_name)
         return numpy.zeros(self.population.count, dtype=bool)
+
+    def value_source(
+        self, period: Period, branch_name: str = "default"
+    ) -> Period | None:
+        """Give the earlier input the simulation uprates or carries to ``period``.
+
+        ``None`` where a formula gives the value there, or no input does (see
+        ``fallback_input_period``).
+        """
+        variable = self.variable
+        if self.simulation is None:
+            return None
+        if (
+            variable.get_formula(period) is not None
+            or variable.adds
+            or variable.subtracts
+        ):
+            return None
+        source, _ = self.fallback_input_period(period, branch_name)
+        return None if source == period else source
+
+    def fallback_input_period(
+        self, period: Period, branch_name: str = "default"
+    ) -> tuple[Period | None, bool]:
+        """Give the input a value with no formula result for ``period`` comes from.
+
+        Returns ``(source, uprate)``. With ``uprate`` true, ``source`` is the
+        input that ``variable.uprating`` grows to ``period``; otherwise it is
+        the input auto-carry-over carries to it, or ``None`` for neither. Both
+        ``Simulation.calculate`` and ``supplied`` read it, so the records that
+        supplied the source are the ones that supplied the value.
+
+        Only inputs ``branch_name`` reads count (see ``get_input_periods``).
+        Every value the simulation calculated is marked derived when cached,
+        and growing or carrying one would make the result depend on which
+        periods were calculated first: an integer truncated, or a float32
+        rounded, at an intermediate period would compound; a later period's
+        carried value would hide an earlier input; and a value masked by
+        ``defined_for``, a default, a value carried from another unit, or one
+        from a formula that has since ended, would replace the input. A later
+        input does not carry backwards.
+        """
+        variable = self.variable
+        input_periods = self.get_input_periods(branch_name)
+        if variable.uprating is not None:
+            # Uprate from an input at the variable's own unit that starts
+            # before ``period``. Two can start on the same day: a yearly
+            # variable stores a ``year:2012:2`` input as given, beside one
+            # for ``2012``. ``latest_input_key`` breaks the tie (the one that
+            # ends last), so the source never depends on which was stored
+            # first; the factor runs from the source's start either way.
+            readable = set(self.get_known_periods(branch_name))
+            earlier = [
+                input_period
+                for input_period in input_periods
+                if input_period in readable
+                and input_period.unit == variable.definition_period
+                and input_period.start < period.start
+            ]
+            if earlier:
+                return (
+                    max(
+                        earlier,
+                        key=lambda p: latest_input_key(p, variable.definition_period),
+                    ),
+                    True,
+                )
+        system = getattr(self.simulation, "tax_benefit_system", None)
+        if (
+            getattr(system, "auto_carry_over_input_variables", False)
+            and variable.calculate_output is None
+        ):
+            # Of the inputs that start no later than ``period``, the one that
+            # starts last (on a tie, the one that ends last, then the larger
+            # unit), preferring the variable's own definition-period unit and
+            # using another only when there is none, as for an input to a
+            # variable with no ``set_input`` helper.
+            return (
+                max(
+                    (
+                        input_period
+                        for input_period in input_periods
+                        if input_period.start <= period.start
+                    ),
+                    key=lambda p: latest_input_key(p, variable.definition_period),
+                    default=None,
+                ),
+                False,
+            )
+        return None, False
 
     def get_input_mask(
         self, period: Period, branch_name: str = "default"

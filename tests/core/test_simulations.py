@@ -1,4 +1,5 @@
 import importlib.metadata
+import io
 from pathlib import Path
 
 import numpy as np
@@ -7,15 +8,19 @@ import pytest
 
 import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
-from policyengine_core.country_template.entities import Person
+from policyengine_core.country_template.entities import Household, Person
+from policyengine_core.country_template.reforms.add_new_tax import has_car, new_tax
 from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
+from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import MONTH, period
+from policyengine_core.periods import ETERNITY, MONTH, period
+from policyengine_core.populations import GroupPopulation
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
 def test_calculate_full_tracer(tax_benefit_system):
@@ -190,6 +195,376 @@ class pseudo_input_for_safe_export(Variable):
 
 def _safe_export_dataset(dataframe):
     return Dataset.from_dataframe(dataframe, "2022-01")
+
+
+@pytest.mark.parametrize("layout", [Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS])
+@pytest.mark.parametrize("missing", [False, True])
+def test_boolean_input_from_hdf5(
+    isolated_tax_benefit_system, tmp_path, layout, missing
+):
+    isolated_tax_benefit_system.add_variable(has_car)
+
+    class Flags(Dataset):
+        name = "flags"
+        label = "Flags"
+        file_path = tmp_path / "flags.h5"
+        data_format = layout
+        time_period = "2022-01"
+
+    data = {
+        "person_id": np.array([0, 1]),
+        "household_id": np.array([0]),
+        "person_household_id": np.array([0, 0]),
+        "has_car": np.array([0, np.nan]) if missing else np.array([b"0", b"True"]),
+    }
+    Flags().save_dataset(
+        {key: {Flags.time_period: value} for key, value in data.items()}
+        if layout == Dataset.TIME_PERIOD_ARRAYS
+        else data
+    )
+    if missing:
+        with pytest.raises(
+            ValueError, match='variable "has_car", as the input contains NaN values'
+        ):
+            CountryTemplateSimulation(isolated_tax_benefit_system, dataset=Flags)
+    else:
+        simulation = CountryTemplateSimulation(
+            isolated_tax_benefit_system, dataset=Flags
+        )
+        month = period(Flags.time_period)
+        assert month is not None
+        np.testing.assert_array_equal(
+            simulation.get_array("has_car", month), [False, True]
+        )
+
+
+class Insured(Variable):
+    value_type = bool
+    entity = Household
+    definition_period = MONTH
+    label = "Household has insurance"
+
+
+@pytest.mark.parametrize("name", ["has_car", "Insured"])
+@pytest.mark.parametrize(
+    ("values", "error"),
+    [
+        ([" 0 ", "True", "1"], None),
+        (["no", "1", "0"], "'no' is not true, false, 1 or 0"),
+        (
+            pd.Series([True, pd.NA, False], dtype="boolean"),
+            "as the input contains NaN values",
+        ),
+    ],
+)
+def test_boolean_input_from_flat_file(isolated_tax_benefit_system, name, values, error):
+    isolated_tax_benefit_system.add_variables(has_car, Insured)
+    frame = pd.DataFrame(
+        {
+            "person_id": [0, 1, 2],
+            "person_household_id": [1, 0, 1],
+            f"{name}__2022-01": values,
+        }
+    )
+    simulation = CountryTemplateSimulation(isolated_tax_benefit_system)
+    simulation.dataset = _safe_export_dataset(frame)
+    if error:
+        with pytest.raises(ValueError, match=rf'variable "{name}".*{error}'):
+            simulation.build_from_dataset()
+    else:
+        simulation.build_from_dataset()
+        month = period("2022-01")
+        assert month is not None
+        expected = [False, True, True] if name == "has_car" else [True, False]
+        np.testing.assert_array_equal(simulation.get_array(name, month), expected)
+
+
+def _car_simulation(
+    system: TaxBenefitSystem, frame: pd.DataFrame
+) -> CountryTemplateSimulation:
+    simulation = CountryTemplateSimulation(system)
+    simulation.dataset = Dataset.from_dataframe(frame, "2017-12")
+    simulation.build_from_dataset()
+    return simulation
+
+
+def _eternal_car_export(system: TaxBenefitSystem, frame: pd.DataFrame) -> pd.DataFrame:
+    other = system.clone()
+    other.get_variable("has_car").definition_period = ETERNITY
+    replacement = frame.assign(
+        salary=[0, 0], person_household_id=[0, 1], has_car=[False, True]
+    ).rename(columns={"has_car": "has_car__ETERNITY"})
+    exported = _car_simulation(other, replacement).to_input_dataframe()
+    assert "has_car__ETERNITY" in exported
+    return exported
+
+
+def _car_frame() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "salary": [1000, 2000],
+            "person_id": [10, 11],
+            "person_household_id": [1, 0],
+            "has_car": [True, False],
+            "Insured": [True, False],
+        }
+    )
+
+
+MISSING_CAR = 'variable "has_car", as the input contains NaN values'
+
+
+def _blank_csv_cell() -> np.ndarray:
+    return np.genfromtxt(
+        io.StringIO("10,\n"), delimiter=",", usecols=(1,), dtype=int, usemask=True
+    )
+
+
+def test_blank_csv_field_names_person_variable_and_month(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    isolated_tax_benefit_system.add_variable(has_car)
+    ann = {"salary": {"2017-12": 1000}, "has_car": {"2017-12": _blank_csv_cell()}}
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_entities(
+            isolated_tax_benefit_system, {"persons": {"Ann": ann}}
+        )
+    detail = error.value.error["persons"]["Ann"]["has_car"]["2017-12"]
+    assert MISSING_CAR in detail
+
+
+@pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
+@pytest.mark.parametrize(
+    "route", ["masked", "csv_cell", "export", "variables", "entities"]
+)
+def test_refused_car_input_preserves_populated_simulation(
+    isolated_tax_benefit_system: TaxBenefitSystem, route: str, *, on_branch: bool
+) -> None:
+    system = isolated_tax_benefit_system
+    system.add_variables(has_car, new_tax, Insured)
+    frame = _car_frame()
+    root = _car_simulation(system, frame)
+    simulation = root.get_branch("cars") if on_branch else root
+    month = period("2017-12")
+    assert month is not None
+    tax = simulation.calculate("new_tax", month)
+    np.testing.assert_array_equal(tax, [250, 0])
+    storage = simulation.get_holder("has_car")._memory_storage
+    sequences = storage._sequence_numbers.copy()
+    keys = simulation._user_input_keys.copy()
+    writes = simulation._inputs_set
+    mismatch = r"variable has_car for periods\.ETERNITY"
+    if route == "csv_cell":
+        with pytest.raises(ValueError, match=MISSING_CAR):
+            simulation.set_input(
+                "has_car", month, pd.Series([_blank_csv_cell(), False], dtype=object)
+            )
+    elif route == "masked":
+        replacement = frame.assign(
+            has_car=pd.Series([np.ma.masked, False], dtype=object)
+        )
+        simulation.dataset = Dataset.from_dataframe(replacement, str(month))
+        with pytest.raises(ValueError, match=MISSING_CAR):
+            simulation.build_from_dataset()
+    elif route == "export":
+        exported = _eternal_car_export(system, frame)
+        simulation.dataset = Dataset.from_dataframe(exported, str(month))
+        with pytest.raises(PeriodMismatchError, match=mismatch):
+            simulation.build_from_dataset()
+    elif route == "variables":
+        inputs = {"salary": {"2017-12": [0, 0]}, "has_car": {"ETERNITY": [False, True]}}
+        with pytest.raises(PeriodMismatchError, match=mismatch):
+            SimulationBuilder().build_from_variables(
+                system, inputs, simulation=simulation
+            )
+    else:
+        situation = {
+            "persons": {
+                "Ann": {"salary": {"2017-12": 0}, "has_car": {"ETERNITY": False}},
+                "Bill": {},
+            },
+            "households": {"A": {"parents": ["Ann"]}, "B": {"parents": ["Bill"]}},
+        }
+        with pytest.raises(SituationParsingError, match=mismatch) as error:
+            SimulationBuilder().build_from_entities(
+                system, situation, simulation=simulation
+            )
+        assert "ETERNITY" in error.value.error["persons"]["Ann"]["has_car"]
+
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    np.testing.assert_array_equal(simulation.persons.ids, [10, 11])
+    np.testing.assert_array_equal(household.ids, [0, 1])
+    np.testing.assert_array_equal(household.members_entity_id, [1, 0])
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [1000, 2000])
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [True, False])
+    np.testing.assert_array_equal(simulation.get_array("Insured", month), [False, True])
+    assert simulation.get_array("new_tax", month) is tax
+    np.testing.assert_array_equal(tax, [250, 0])
+    np.testing.assert_array_equal(
+        simulation.calculate("Insured", month, map_to="person"), [True, False]
+    )
+    assert simulation._user_input_keys == keys
+    assert (
+        simulation.get_holder("has_car")._memory_storage._sequence_numbers == sequences
+    )
+    assert simulation._inputs_set == writes
+
+
+@pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
+@pytest.mark.parametrize("staged", [False, True], ids=["fresh", "short"])
+def test_household_flags_on_rebuild(
+    isolated_tax_benefit_system: TaxBenefitSystem, *, on_branch: bool, staged: bool
+) -> None:
+    system = isolated_tax_benefit_system
+    system.add_variables(has_car, new_tax, Insured)
+    frame = pd.DataFrame(
+        {
+            "salary": [1000, 2000, 3000],
+            "person_id": [10, 11, 12],
+            "person_household_id": [2, 1, 0],
+            "has_car": [True, False, True],
+            "Insured": [True, False, True],
+        }
+    )
+    root = _car_simulation(system, frame)
+    simulation = root.get_branch("cars") if on_branch else root
+    month = period("2017-12")
+    assert month is not None
+    tax = simulation.calculate("new_tax", month)
+    np.testing.assert_array_equal(tax, [250, 0, 550])
+    writes = simulation._inputs_set
+    households = {
+        "A": {"parents": ["Ann"], "Insured": {"2017-12": True}},
+        "B": {"parents": ["Bill"], "Insured": {"2017-12": False}},
+    }
+    people = {"Ann": {"salary": {"2017-12": 0}}, "Bill": {}, "Cy": {}}
+    situation = {"persons": people, "households": households}
+    builder = SimulationBuilder()
+    if not staged:
+        builder.build_from_entities(system, situation, simulation=simulation)
+        np.testing.assert_array_equal(
+            simulation.get_array("Insured", month), [True, False, False]
+        )
+        return
+
+    # A reused builder can still have a two-household input staged.
+    builder.build_from_entities(
+        system, {"persons": {"Ann": {}, "Bill": {}}, "households": households}
+    )
+    with pytest.raises(
+        ValueError, match=r'variable "Insured".*length is 2.*3 households'
+    ):
+        builder.build_from_entities(system, situation, simulation=simulation)
+
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    np.testing.assert_array_equal(simulation.persons.ids, [10, 11, 12])
+    np.testing.assert_array_equal(household.ids, [0, 1, 2])
+    np.testing.assert_array_equal(household.members_entity_id, [2, 1, 0])
+    np.testing.assert_array_equal(
+        simulation.get_array("salary", month), [1000, 2000, 3000]
+    )
+    np.testing.assert_array_equal(simulation.calculate("new_tax", month), [250, 0, 550])
+    assert simulation._inputs_set == writes
+
+
+def test_boolean_axis_without_base_field_on_populated_simulation(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    system = isolated_tax_benefit_system
+    system.add_variables(has_car, new_tax, Insured)
+    simulation = _car_simulation(system, _car_frame())
+    month = period("2017-12")
+    assert month is not None
+    axis = {
+        "name": "has_car",
+        "period": "month:2017-12:1",
+        "min": "False",
+        "max": "False",
+        "count": 1,
+    }
+    situation = {
+        "persons": {"Ann": {"salary": {"2017-12": 0}}, "Bill": {}},
+        "households": {"A": {"parents": ["Ann"]}, "B": {"parents": ["Bill"]}},
+        "axes": [[axis]],
+    }
+    SimulationBuilder().build_from_entities(system, situation, simulation=simulation)
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False, True])
+    np.testing.assert_array_equal(simulation.calculate("new_tax", month), [0, 100])
+
+
+@pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
+def test_refused_variables_preserve_membership(
+    isolated_tax_benefit_system, *, on_branch: bool
+) -> None:
+    isolated_tax_benefit_system.add_variables(has_car, Insured)
+    frame = pd.DataFrame(
+        {
+            "person_id": [10, 11],
+            "person_household_id": [1, 0],
+            "Insured": [False, True],
+        }
+    )
+    root = CountryTemplateSimulation(isolated_tax_benefit_system)
+    root.dataset = _safe_export_dataset(frame)
+    root.build_from_dataset()
+    simulation = root.get_branch("cars") if on_branch else root
+    month = period("2022-01")
+    assert month is not None
+    inputs = {
+        "salary": {"2022-01": [1000, 2000]},
+        "has_car": {"2022-01": [True, False], "2022-02": [True, np.nan]},
+    }
+    with pytest.raises(ValueError, match=r'variable "has_car".*contains NaN values'):
+        SimulationBuilder().build_from_variables(
+            isolated_tax_benefit_system, inputs, simulation=simulation
+        )
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    np.testing.assert_array_equal(simulation.persons.ids, [10, 11])
+    np.testing.assert_array_equal(household.members_entity_id, [1, 0])
+    np.testing.assert_array_equal(
+        simulation.calculate("Insured", month, map_to="person"), [False, True]
+    )
+    assert simulation.get_array("salary", month) is None
+    assert simulation.get_array("has_car", month) is None
+
+
+def test_refused_dataset_reload_preserves_inputs_and_tax(
+    isolated_tax_benefit_system,
+) -> None:
+    isolated_tax_benefit_system.add_variables(has_car, new_tax, Insured)
+    frame = pd.DataFrame(
+        {
+            "person_id": [10, 11],
+            "person_household_id": [1, 1],
+            "salary": [2000, 1000],
+            "Insured": [True, None],
+            "has_car": [False, True],
+        }
+    )
+    simulation = CountryTemplateSimulation(isolated_tax_benefit_system)
+    simulation.dataset = _safe_export_dataset(frame)
+    simulation.build_from_dataset()
+    month = period("2022-01")
+    assert month is not None
+    np.testing.assert_array_equal(simulation.get_array("Insured", month), [True])
+    tax = simulation.calculate("new_tax", month)
+    np.testing.assert_array_equal(tax, [0, 250])
+    writes = simulation._inputs_set
+    keys = simulation._user_input_keys.copy()
+    simulation.dataset = _safe_export_dataset(
+        frame.assign(salary=[0, 0], age=[30, 40], has_car=[True, None])
+    )
+    with pytest.raises(ValueError, match=r'variable "has_car".*contains NaN values'):
+        simulation.build_from_dataset()
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False, True])
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [2000, 1000])
+    assert simulation.get_array("new_tax", month) is tax
+    assert simulation._fast_cache["new_tax", month] is tax
+    assert simulation._inputs_set == writes
+    assert simulation._user_input_keys == keys
 
 
 def _safe_export_simulation(isolated_tax_benefit_system):

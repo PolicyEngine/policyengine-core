@@ -1,7 +1,7 @@
 import json
 import logging
 from collections.abc import Callable, Sequence
-from typing import Any, Dict, List, Type, TypeVar, Union
+from typing import Any, Dict, List, Type, TypeVar, Union, cast
 from warnings import warn
 
 import numpy
@@ -16,6 +16,7 @@ from numpy import select, where
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
 from policyengine_core.populations.population import Population
+from policyengine_core.projectors.projector import Projector
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
 
@@ -143,6 +144,22 @@ def switch(
     return numpy.select(condlist, value_by_condition.values())
 
 
+def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
+    """Aggregate an empty list of variables: zeros to add, ones to multiply."""
+    if agg_func == "add":
+        identity = entity.empty_array()
+    elif agg_func == "multiply":
+        identity = numpy.ones(entity.count)
+    else:
+        message = f"Cannot aggregate an empty list of variables with {agg_func!r}."
+        raise ValueError(message)
+    if isinstance(entity, Projector):
+        # One value per person for ``person.household``, as for its variables.
+        return entity.transform_and_bubble_up(identity)
+    # ArrayLike is Sequence[T], which NumPy arrays do not satisfy.
+    return cast("ArrayLike", identity)
+
+
 def for_each_variable(
     entity: Population,
     period: Period,
@@ -165,9 +182,12 @@ def for_each_variable(
         ValueError: If any target variable is not at or below the target entity level.
 
     Returns:
-        ArrayLike: The result of the operation.
+        ArrayLike: The result of the operation.  With an empty list of variables,
+        this is zeros for ``add`` and ones for ``multiply``.
 
     """
+    if not variables:
+        return _no_variables(entity, agg_func)
     result = None
     agg_func = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import pickle
+from typing import Any
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.enums import Enum, EnumArray
@@ -14,9 +15,15 @@ from policyengine_core.simulations import SimulationBuilder
 JAN = "2025-01"
 FEB = "2025-02"
 
+
+def load_pickle(payload: bytes) -> Any:
+    """Read a pickle created by the test itself."""
+    return pickle.loads(payload)
+
+
 COPIERS = {
     "deepcopy": copy.deepcopy,
-    "pickle": lambda value: pickle.loads(pickle.dumps(value)),
+    "pickle": lambda value: load_pickle(pickle.dumps(value)),
 }
 
 

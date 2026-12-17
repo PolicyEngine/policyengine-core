@@ -1075,13 +1075,13 @@ class SimulationBuilder:
                 # TODO - this duplicates the check in Simulation.set_input, but
                 # fixing that requires improving Simulation's handling of entities
                 if (variable.end is None) or (period_value.start.date <= variable.end):
-                    if supplied is None:
-                        holder.set_input(period_value, array)
-                    else:
-                        holder.set_input(
+                    holder.set_input(period_value, array)
+                    if supplied is not None:
+                        # Separately, as a package may replace
+                        # ``Holder.set_input`` with one that takes no mask.
+                        holder.mark_supplied(
                             period_value,
-                            array,
-                            supplied=np.tile(supplied, population.count // len(values)),
+                            np.tile(supplied, population.count // len(values)),
                         )
 
     def raise_period_mismatch(self, entity, json, e):

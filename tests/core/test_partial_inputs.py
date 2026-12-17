@@ -24,6 +24,8 @@ from tests.fixtures.firms import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from numpy.typing import ArrayLike
+
     from policyengine_core.periods import Period
     from policyengine_core.simulations import Simulation
 
@@ -274,3 +276,50 @@ def test_dump_and_restore_keep_a_plain_input_mask(tmp_path: Path):
 
     assert values(restored, "turnover") == [0.0, 1.0, 2.0]
     assert firms(restored).supplied("turnover", PERIOD).tolist() == [False, True, True]
+
+
+def test_marks_reach_a_holder_whose_set_input_a_package_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    # Like a country package that wraps Holder.set_input in a function
+    # written before ``supplied`` existed.
+    from policyengine_core.holders import Holder
+
+    core_set_input = Holder.set_input
+    seen = []
+
+    def wrapped(
+        holder: Holder,
+        period: Period,
+        array: ArrayLike,
+        branch_name: str = "default",
+    ) -> None:
+        seen.append(holder.variable.name)
+        core_set_input(holder, period, array, branch_name)
+
+    monkeypatch.setattr(Holder, "set_input", wrapped)
+    situation = {
+        "people": {"ann": {}},
+        "firms": {
+            "acme": {"turnover": {YEAR_KEY: None}, "employees": {YEAR_KEY: None}},
+            "bolt": {"turnover": {YEAR_KEY: 200.0}, "employees": {YEAR_KEY: 7}},
+            "cube": {"turnover": {YEAR_KEY: 400.0}, "employees": {YEAR_KEY: 3}},
+        },
+    }
+
+    sim = firm_simulation(situation)
+    sim.set_input("costs", PERIOD, [np.nan, 1.0, 2.0], supplied=[0, 1, 1])
+
+    assert {"turnover", "employees", "costs"} <= set(seen)
+    assert employees(sim) == [0, 7, 3]
+    assert firms(sim).supplied("employees", PERIOD).tolist() == [False, True, True]
+    assert firms(sim).supplied("turnover", PERIOD).tolist() == [False, True, True]
+    assert firms(sim).supplied("costs", PERIOD).tolist() == [False, True, True]
+    directory = tmp_path / "dump"
+    simulation_dumper.dump_simulation(sim, str(directory))
+    restored = simulation_dumper.restore_simulation(str(directory), FirmSystem())
+    assert firms(restored).supplied("employees", PERIOD).tolist() == [
+        False,
+        True,
+        True,
+    ]

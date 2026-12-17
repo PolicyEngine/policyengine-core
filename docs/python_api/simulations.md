@@ -36,6 +36,12 @@ clears it, and `drop_computed_arrays` keeps it.
 `Holder.get_partial_input_periods` lists the periods with one, which
 `get_known_periods` does not, as no value is stored until it is calculated.
 
+Core never passes `supplied=` to `Holder.set_input` itself: situations,
+`Simulation.set_input(..., supplied=)` and dumps store the input with a plain
+`Holder.set_input`, then call `Holder.mark_supplied(period, mask, branch)`.
+So a package that replaces `Holder.set_input` with a function that takes no
+`supplied` still sees every input.
+
 ### Read-only simulations
 
 `Simulation.make_read_only()` makes a simulation refuse every change to its

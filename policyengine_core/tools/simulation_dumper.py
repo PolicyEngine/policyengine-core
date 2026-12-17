@@ -315,12 +315,13 @@ def _restore_holder(
                     input_masks[periods.period(period_string)] = partials[key]
                 if part != "mask":
                     continue
+                when = periods.period(period_string)
+                # The input, then its mask: a package may replace
+                # ``Holder.set_input`` with one that takes no mask.
                 holder.set_input(
-                    periods.period(period_string),
-                    partials[f"{period_string}|values"],
-                    simulation.branch_name,
-                    supplied=partials[key],
+                    when, partials[f"{period_string}|values"], simulation.branch_name
                 )
+                holder.mark_supplied(when, partials[key], simulation.branch_name)
                 restored += 1
     for period in disk_storage.get_known_periods():
         derived = str(period) in derived_periods

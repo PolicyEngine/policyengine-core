@@ -4033,10 +4033,22 @@ class Simulation:
         if (variable.end is not None) and (period.start.date > variable.end):
             return
         holder = self.get_holder(variable_name)
-        if supplied is None:
+        mask = None if supplied is None else np.asarray(supplied, dtype=bool)
+        if mask is None or mask.all():
             holder.set_input(period, value, self.branch_name)
         else:
-            holder.set_input(period, value, self.branch_name, supplied=supplied)
+            # The input first, through ``Holder.set_input`` as packages may
+            # replace it, then the records that did not supply it.
+            if len(mask) != holder.population.count:
+                message = (
+                    f"The supplied mask for {variable_name} has {len(mask)} "
+                    f"value(s), but there are {holder.population.count} "
+                    f"{variable.entity.plural} in the simulation."
+                )
+                raise ValueError(message)
+            filled = partial_inputs.fill_missing(variable, value, mask)
+            holder.set_input(period, filled, self.branch_name)
+            holder.mark_supplied(period, mask, self.branch_name)
         if self.start_instant is None or self.start_instant > period.start:
             self.start_instant = period.start
         _fast_cache = getattr(self, "_fast_cache", None)

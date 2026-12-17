@@ -990,6 +990,41 @@ class Holder:
         else:
             self._input_masks[(period, branch_name)] = mask.copy()
 
+    def mark_supplied(
+        self, period: Period, mask: ArrayLike, branch_name: str = "default"
+    ) -> None:
+        """Mark which records supplied the input just stored for ``period``.
+
+        The records outside ``mask`` did not: a variable that can be
+        calculated gets its formula's value for them (a partial input), one
+        that cannot keeps the default and records the mask
+        (``set_input_mask``). Core stores the input first with a plain
+        ``set_input`` and then calls this, so a package that replaces
+        ``Holder.set_input`` with a function that takes no ``supplied``
+        still sees every input.
+
+        Raises:
+            ValueError: if ``branch_name`` stores no input for ``period``, or
+                the mask does not fit (see ``set_input``).
+
+        """
+        mask = numpy.asarray(mask, dtype=bool)
+        if mask.all() or self.variable.is_neutralized:
+            return
+        if not partial_inputs.can_calculate(self.variable):
+            self.set_input_mask(period, mask, branch_name)
+            return
+        if not (
+            self._stores(period, branch_name) and self._is_input(period, branch_name)
+        ):
+            message = (
+                f"{self.variable.name} has no input for {period} on the "
+                f"{branch_name} branch to mark supplied records of."
+            )
+            raise ValueError(message)
+        values = self._get_array_from_storage(period, branch_name)
+        _CORE_SET_INPUT(self, period, values, branch_name, supplied=mask)
+
     def supplied(
         self, period: Period | str, branch_name: str = "default"
     ) -> numpy.ndarray:
@@ -1380,3 +1415,8 @@ class Holder:
         ]
         for key in stale_keys:
             del fast_cache[key]
+
+
+# Core's own ``set_input``, kept for ``mark_supplied``: a package may replace
+# ``Holder.set_input`` with a function that takes no ``supplied``.
+_CORE_SET_INPUT = Holder.set_input

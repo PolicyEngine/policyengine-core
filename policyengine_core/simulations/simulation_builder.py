@@ -322,9 +322,9 @@ class SimulationBuilder:
         self.axes_memberships: dict[Entity.plural, list[int]] = {}
         self.axes_roles: dict[Entity.plural, list[int]] = {}
 
-        # This build's flag copies to created groups: variable name, period,
-        # the given array and the working array the build reads instead.
-        self._flag_copies: list[tuple[str, str, np.ndarray, np.ndarray]] = []
+        # This build's flag copies to created groups, by variable name and
+        # period: the given array and the working array the build reads.
+        self._flag_copies: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
 
     @_rollback_on_failure
     def build_from_dict(
@@ -387,7 +387,7 @@ class SimulationBuilder:
 
         """
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_entities")
-        self._flag_copies = []
+        self._flag_copies = {}
         protected_counts = _protected_counts(simulation, tax_benefit_system)
         input_dict = copy.deepcopy(input_dict)
 
@@ -819,10 +819,12 @@ class SimulationBuilder:
         value this build gives is copied from the first position to the rest.
         Periods this build doesn't give keep what an earlier build set.
 
-        The copy goes into a working array that only this build reads; see
-        ``_restore_given_flags``. A builder that keeps an earlier build's axis
-        expansion, or a buffer sized for another count, is left as Core
-        3.49.19 left it.
+        The copy goes into a working array, and ``build_from_entities`` gives
+        the builder back the given values once the build ends (see
+        ``_restore_given_flags``). A caller that adds groups and finalizes
+        without it keeps the copy in the buffer. A builder that keeps an
+        earlier build's axis expansion, or a buffer sized for another count,
+        is left as Core 3.49.19 left it.
         """
         plural = entity.plural
         if (
@@ -834,6 +836,7 @@ class SimulationBuilder:
         ):
             return
         count = self.entity_counts[plural]
+        copies = vars(self).setdefault("_flag_copies", {})
         (flags,) = flags_by_id.values()
         for name, given in flags.items():
             by_period = (
@@ -843,12 +846,18 @@ class SimulationBuilder:
                 buffer = self.input_buffer.get(name, {})
                 key = str(periods.period(period_str))
                 stored = buffer.get(key)
-                if value is not None and stored is not None and len(stored) == count:
-                    working = stored.copy()
-                    working[1:] = working[0]
-                    buffer[key] = working
-                    copies = vars(self).setdefault("_flag_copies", [])
-                    copies.append((name, key, stored, working))
+                # Two spellings of one period share a key: copy it once.
+                if (
+                    value is None
+                    or stored is None
+                    or len(stored) != count
+                    or (name, key) in copies
+                ):
+                    continue
+                working = stored.copy()
+                working[1:] = working[0]
+                buffer[key] = working
+                copies[name, key] = (stored, working)
 
     def _restore_given_flags(self) -> None:
         """Keep only the given flags once the build has read the copies.
@@ -859,7 +868,8 @@ class SimulationBuilder:
         Core 3.49.19 kept them. Where an axis expanded a copied flag, only
         the copied positions go back, and the axis values stay.
         """
-        for name, key, given, working in vars(self).pop("_flag_copies", []):
+        copies = vars(self).pop("_flag_copies", {})
+        for (name, key), (given, working) in copies.items():
             buffer = self.input_buffer.get(name, {})
             current = buffer.get(key)
             if current is working:

@@ -288,8 +288,25 @@ def test_builder_keeps_axis_values_but_not_copies_of_an_expanded_flag(
         "axes": [[{**axis, "index": 0}]],
     }
     builder = SimulationBuilder()
-    builder.build_from_dict(system, situation)
+    simulation = builder.build_from_dict(system, situation)
+    np.testing.assert_array_equal(
+        simulation.get_array("GetsHelp", YEAR), [False, True, True, True]
+    )
     # Core 3.49.19 keeps the axis expansion of the given flags.
     np.testing.assert_array_equal(
         builder.input_buffer["GetsHelp"]["2026"], [False, False, True, False]
+    )
+
+
+def test_builder_keeps_given_flag_written_with_two_spellings_of_a_year(
+    system: TaxBenefitSystem,
+) -> None:
+    household = {"GetsHelp": {"2026": True, "year:2026": True}}
+    builder = SimulationBuilder()
+    simulation = builder.build_from_dict(
+        system, {"persons": {"a": {}}, "household": household}
+    )
+    np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [True, True])
+    np.testing.assert_array_equal(
+        builder.input_buffer["GetsHelp"]["2026"], [True, False]
     )

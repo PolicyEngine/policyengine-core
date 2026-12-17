@@ -135,7 +135,8 @@ credential variable. The autouse fixture `no_network_or_credentials` in
   calls `monkeypatch.undo()` keeps them, and puts the original functions back
   after the test's `monkeypatch` has undone its own changes. If a monkeypatch
   or fixture ever put one of the replacements back after that, the next test
-  without the smoke mark fails at setup, naming the function.
+  without the smoke mark puts back what the replacement replaced and fails at
+  setup, naming the function.
 
 A refusal raises pytest's `Failed` in the thread that made the call. In a
 thread other than the test's own, code may swallow it, or pass it to the test
@@ -145,10 +146,14 @@ test when it ends, even if the test caught the exception from the future. The
 message says whether the thread started while the test ran or was already
 running when it began: one left running by an earlier test, or started by a
 fixture with a wider scope or by a library, fails whichever test is running
-when it makes the call. `make test` reruns a failed test up to twice, so such
-a refusal may show only as a rerun. A test that checks a refusal in another
-thread enters `network_guard()` itself, inside the fixture's, as
-`tests/core/test_no_network.py` does.
+when it makes the call. The label comes from the threads running when the
+block began, so a thread pool's worker created earlier is named as already
+running, and a thread started outside Python's `threading` module as started
+while the test ran. `make test` reruns a failed test up to twice, so a
+refusal from a thread left running may show only as a rerun. A test that
+checks a refusal in another thread enters `network_guard()` itself, inside
+the fixture's, as `tests/core/test_no_network.py` does; if that block raises,
+its record of other threads' refusals is dropped.
 
 `requests`, `urllib`, `httpx`, `huggingface_hub` and the Google Cloud
 Storage client all look hosts up and connect through these functions, so a
@@ -167,8 +172,12 @@ What the fixture doesn't reach:
 - child processes a test starts, such as the `policyengine-core test` runs in
   `tests/core/test_yaml.py`: they inherit the environment without the
   credential variables, but not the replaced socket functions;
-- host lookups through `socket.gethostbyname`, which the fixture doesn't
-  replace; a connection to the address it returns still fails;
+- host lookups through `socket.gethostbyname`, `gethostbyname_ex` and
+  `gethostbyaddr`, which the fixture doesn't replace; a connection to an
+  address they return still fails;
+- a UDP datagram sent with `sendto` or `sendmsg` to a literal IP address
+  without connecting first; a host name still goes through
+  `socket.getaddrinfo`;
 - a connection to a literal IP address through asyncio's default event loop
   on Windows (`ProactorEventLoop`), which connects without calling
   `socket.socket.connect`; a host name still goes through

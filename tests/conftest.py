@@ -11,7 +11,7 @@ from tests.fixtures.network_guard import (
     CREDENTIAL_VARIABLES,
     NETWORK_RULE,
     network_guard,
-    replacements_left,
+    put_back_replaced_functions,
 )
 
 if TYPE_CHECKING:
@@ -45,17 +45,18 @@ def no_network_or_credentials(request: pytest.FixtureRequest) -> Iterator[None]:
     # before reset_macro_writes, which does. Teardown runs in reverse, so the
     # test's monkeypatch puts back what it replaced before this fixture puts
     # back the original socket functions. Had a monkeypatch or fixture put a
-    # replacement back after that, the next test fails here.
+    # replacement back after that, the next test without the smoke mark puts
+    # back what it replaced, and fails here.
     if request.node.get_closest_marker("smoke") is not None:
         yield
         return
-    replacements = replacements_left()
+    replacements = put_back_replaced_functions()
     if replacements:
         pytest.fail(
-            "network_guard()'s replacement is still installed in "
-            f"{', '.join(replacements)} after an earlier test ended: a monkeypatch "
-            "or fixture torn down after no_network_or_credentials put it back "
-            f"({NETWORK_RULE})"
+            "network_guard()'s replacement was still installed in "
+            f"{', '.join(replacements)} after an earlier test ended, and has been "
+            "removed: a monkeypatch or fixture torn down after "
+            f"no_network_or_credentials put it back ({NETWORK_RULE})"
         )
     with pytest.MonkeyPatch.context() as environment:
         for name in CREDENTIAL_VARIABLES:

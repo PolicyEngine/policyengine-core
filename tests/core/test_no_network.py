@@ -19,7 +19,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.fixtures.network_guard import network_guard, replacements_left
+from tests.fixtures.network_guard import (
+    network_guard,
+    put_back_replaced_functions,
+    replacements_left,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -144,8 +148,6 @@ def test_the_guards_replacements_are_found_while_installed():
 
 
 def test_leftover_replacements_are_put_back():
-    from tests.fixtures.network_guard import put_back_replaced_functions
-
     # Inside the fixture's guard, every replaced function, the fixture's
     # included, stands for one left in place after its test ended.
     with network_guard():

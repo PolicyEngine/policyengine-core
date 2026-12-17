@@ -31,9 +31,14 @@ CREDENTIAL_VARIABLES = (
 )
 NETWORK_RULE = "docs/engineering/skills/testing.md#tests-stay-off-the-network"
 
-# The replacement functions network_guard() has installed, so that one left in
-# place after its block ended can be found.
-_REPLACEMENTS: weakref.WeakSet[Callable[..., Any]] = weakref.WeakSet()
+# Each replacement function network_guard() has installed, with the object and
+# attribute it replaced and the attribute's value before, so that one left in
+# place after its block ended can be found and put back.
+_REPLACED: weakref.WeakKeyDictionary[Callable[..., Any], tuple[object, str, object]]
+_REPLACED = weakref.WeakKeyDictionary()
+# Stands for an attribute the class didn't define itself, which putting back
+# deletes so that the inherited one shows again.
+_NOT_DEFINED = object()
 
 
 def _is_this_machine(host: object) -> bool:
@@ -92,24 +97,62 @@ def _replace_socket_functions(
             refuse("look up", host)
         return getaddrinfo(host, *args, **kwargs)
 
-    _REPLACEMENTS.update((guarded_connect, guarded_connect_ex, guarded_getaddrinfo))
+    _REPLACED[guarded_connect] = (
+        socket.socket,
+        "connect",
+        vars(socket.socket).get("connect", _NOT_DEFINED),
+    )
+    _REPLACED[guarded_connect_ex] = (
+        socket.socket,
+        "connect_ex",
+        vars(socket.socket).get("connect_ex", _NOT_DEFINED),
+    )
+    _REPLACED[guarded_getaddrinfo] = (socket, "getaddrinfo", getaddrinfo)
     guard.setattr(socket.socket, "connect", guarded_connect)
     guard.setattr(socket.socket, "connect_ex", guarded_connect_ex)
     guard.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
 
 
-def replacements_left() -> list[str]:
-    """Name each socket function that holds a replacement from ``network_guard()``."""
-    current_functions = {
+def _current_socket_functions() -> dict[str, Callable[..., Any]]:
+    return {
         "socket.getaddrinfo": socket.getaddrinfo,
         "socket.socket.connect": socket.socket.connect,
         "socket.socket.connect_ex": socket.socket.connect_ex,
     }
+
+
+def replacements_left() -> list[str]:
+    """Name each socket function that holds a replacement from ``network_guard()``."""
     return [
         name
-        for name, function in current_functions.items()
-        if function in _REPLACEMENTS
+        for name, function in _current_socket_functions().items()
+        if function in _REPLACED
     ]
+
+
+def put_back_replaced_functions() -> list[str]:
+    """Put back what each replacement from ``network_guard()`` still installed replaced.
+
+    Follows replacements of replacements back to a function no guard installed,
+    and returns the names of the socket functions it found holding one.
+    """
+    found = replacements_left()
+    put_back: list[Callable[..., Any]] = []
+    while True:
+        left = [
+            function
+            for function in _current_socket_functions().values()
+            if function in _REPLACED and function not in put_back
+        ]
+        if not left:
+            return found
+        for function in left:
+            owner, attribute, previous = _REPLACED[function]
+            if previous is _NOT_DEFINED:
+                delattr(owner, attribute)
+            else:
+                setattr(owner, attribute, previous)
+            put_back.append(function)
 
 
 @contextlib.contextmanager
@@ -148,5 +191,6 @@ def network_guard() -> Iterator[None]:
         pytest.fail(
             "threads other than the test's own tried to reach hosts other than "
             f"this machine: {'; '.join(refused_in_other_threads)}. Mock the call, "
-            f"or mark the test smoke ({NETWORK_RULE})"
+            "mark the test smoke, or end the thread before the test that started "
+            f"it ends ({NETWORK_RULE})"
         )

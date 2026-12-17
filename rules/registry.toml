@@ -412,7 +412,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/E.txt"
-count = 643
+count = 642
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle errors rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -436,7 +436,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/EM.txt"
-count = 310
+count = 309
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-errmsg rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -628,7 +628,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/ICN.txt"
-count = 51
+count = 50
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-import-conventions rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1132,7 +1132,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TC.txt"
-count = 31
+count = 30
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-type-checking rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1204,7 +1204,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TRY.txt"
-count = 316
+count = 315
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its tryceratops rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1416,7 +1416,7 @@ job = "pyright"
 invocation = "python -m scripts.rules pyright"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 8493
+count = 8479
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -1648,6 +1648,39 @@ issue = 699
 bad_fixture = "scripts/rules/tests/fixtures/suppressions/rejected_module.txt"
 good_fixture = "scripts/rules/tests/fixtures/suppressions/accepted_module.txt"
 test = "scripts/rules/tests/test_suppressions.py::TestSuppressionsProof::test_rule_proof_suppressions_explained"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+# File length: the files already over their limit are listed, and the list may
+# only shrink.
+[[rule]]
+id = "core.quality.python-file-length"
+category = "quality"
+statement = "A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests; rules/baselines/long-files.txt lists the files already over their limit. The list may only shrink: a long file it doesn't list fails, and so does a listed file that is within its limit or no longer tracked."
+rationale = "docs/engineering/skills/rules-registry.md#file-length"
+scope = ["**/*.py"]
+tier = "metric"
+status = "ratcheted"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "file-length"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.baseline]
+file = "rules/baselines/long-files.txt"
+count = 9
+[rule.downgrade]
+reason = "The rule starts ratcheted with the Python files that were over their limit when the check was added, rather than enforced with none; the issue tracks splitting them."
+issue = 793
+[rule.proof]
+below_fixture = "scripts/rules/tests/fixtures/file_length/good_files.toml"
+above_fixture = "scripts/rules/tests/fixtures/file_length/bad_files.toml"
+threshold = 800
+test = "scripts/rules/tests/test_file_length.py::TestFileLengthProof::test_rule_proof_python_file_length"
 workflow = ".github/workflows/pr.yaml"
 job = "rules"
 invocation = "unittest discover -s scripts/rules/tests"

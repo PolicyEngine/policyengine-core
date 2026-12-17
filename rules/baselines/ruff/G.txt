@@ -7,9 +7,9 @@ policyengine_core/parameters/operations/homogenize_parameters.py: G004
 policyengine_core/parameters/operations/homogenize_parameters.py: G004
 policyengine_core/scripts/__init__.py: G001
 policyengine_core/simulations/simulation.py: G004
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: G003
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: G004
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: G004
+policyengine_core/taxbenefitsystems/_variable_loading.py: G003
+policyengine_core/taxbenefitsystems/_variable_loading.py: G004
+policyengine_core/taxbenefitsystems/_variable_loading.py: G004
 policyengine_core/taxscales/helpers.py: G004
 policyengine_core/taxscales/linear_average_rate_tax_scale.py: G004
 policyengine_core/taxscales/linear_average_rate_tax_scale.py: G004

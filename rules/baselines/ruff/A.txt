@@ -5,10 +5,10 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/commons/formulas.py: A002
 policyengine_core/populations/population.py: A002
+policyengine_core/simulations/_builder_axes.py: A001
 policyengine_core/simulations/helpers.py: A002
 policyengine_core/simulations/individual_sim.py: A002
 policyengine_core/simulations/individual_sim.py: A002
-policyengine_core/simulations/simulation_builder.py: A001
 policyengine_core/tools/test_runner.py: A001
 policyengine_core/tracers/variable_graph.py: A001
 policyengine_core/tracers/variable_graph.py: A002

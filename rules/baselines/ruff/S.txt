@@ -26,8 +26,8 @@ policyengine_core/simulations/simulation.py: S101
 policyengine_core/simulations/simulation.py: S101
 policyengine_core/simulations/simulation.py: S110
 policyengine_core/simulations/simulation.py: S311
+policyengine_core/taxbenefitsystems/_variable_loading.py: S102
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: S101
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: S102
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: S506
 policyengine_core/taxscales/rate_tax_scale_like.py: S101
 policyengine_core/taxscales/rate_tax_scale_like.py: S101

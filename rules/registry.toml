@@ -362,7 +362,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/D.txt"
-count = 1480
+count = 1463
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1130,7 +1130,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TC.txt"
-count = 30
+count = 29
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-type-checking rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1617,7 +1617,7 @@ job = "rules"
 invocation = "run_quality_guards.py"
 [rule.baseline]
 file = "rules/baselines/long-files.txt"
-count = 9
+count = 6
 [rule.downgrade]
 reason = "The rule starts ratcheted with the Python files that were over their limit when the check was added, rather than enforced with none; the issue tracks splitting them."
 issue = 793

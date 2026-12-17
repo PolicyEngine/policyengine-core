@@ -38,6 +38,7 @@ policyengine_core/holders/helpers.py: EM102
 policyengine_core/holders/holder.py: EM101
 policyengine_core/holders/holder.py: EM102
 policyengine_core/holders/holder.py: EM102
+policyengine_core/holders/holder.py: EM102
 policyengine_core/parameters/config.py: EM101
 policyengine_core/parameters/config.py: EM101
 policyengine_core/parameters/helpers.py: EM101

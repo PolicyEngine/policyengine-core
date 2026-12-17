@@ -37,6 +37,7 @@ policyengine_core/holders/helpers.py: TRY003
 policyengine_core/holders/holder.py: TRY003
 policyengine_core/holders/holder.py: TRY003
 policyengine_core/holders/holder.py: TRY003
+policyengine_core/holders/holder.py: TRY003
 policyengine_core/parameters/helpers.py: TRY003
 policyengine_core/parameters/helpers.py: TRY003
 policyengine_core/parameters/helpers.py: TRY003

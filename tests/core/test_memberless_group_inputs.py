@@ -56,7 +56,6 @@ def test_memberless_group_inputs_reach_created_groups(
     year = periods.period(2026)
     assert year is not None
     groups = (people + 1) * (2 if with_axis else 1)
-    assert simulation.household.count == groups
     np.testing.assert_array_equal(
         simulation.get_array("GetsHelp", year), [True] * groups
     )

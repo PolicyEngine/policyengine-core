@@ -710,7 +710,7 @@ class SimulationBuilder:
         self.entity_counts[entity.plural] = len(entity_ids)
 
         flags_by_id: dict[str, dict] = {}
-        memberless_ids: list[str] = []
+        has_members: dict[str, bool] = {}
         for instance_id, instance_object in instances_json.items():
             check_type(instance_object, dict, [entity.plural, instance_id])
 
@@ -723,8 +723,7 @@ class SimulationBuilder:
                 for role in entity.roles
             }
 
-            if not any(roles_json.values()):
-                memberless_ids.append(instance_id)
+            has_members[instance_id] = any(roles_json.values())
             for role_id, role_definition in roles_json.items():
                 check_type(
                     role_definition,
@@ -788,24 +787,34 @@ class SimulationBuilder:
 
         for instance_id, flags in flags_by_id.items():
             self.init_variable_values(entity, flags, instance_id)
-        if persons_to_allocate and len(instances_json) == 1 and memberless_ids:
-            self._copy_flags_to_created_groups(flags_by_id[memberless_ids[0]])
+        self._copy_flags_to_created_groups(
+            flags_by_id, has_members, created=bool(persons_to_allocate)
+        )
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()
         self.memberships[entity.plural] = self.memberships[entity.plural].tolist()
 
-    def _copy_flags_to_created_groups(self, flags: dict) -> None:
-        """Copy the memberless group's flags to the groups Core created.
+    def _copy_flags_to_created_groups(
+        self,
+        flags_by_id: dict[str, dict],
+        has_members: dict[str, bool],
+        *,
+        created: bool,
+    ) -> None:
+        """Copy a lone memberless group's flags to the groups Core created.
 
         A singular key such as ``household: {...}`` declares one group with no
         members, and Core creates a group for each person. Finalization repeats
         that group's other inputs across the created groups, so its flags reach
-        them the same way.
+        them the same way. A group with members keeps its flags to itself.
         """
-        for name in flags:
-            for array in self.input_buffer.get(name, {}).values():
-                array[1:] = array[0]
+        if not created or len(flags_by_id) != 1 or any(has_members.values()):
+            return
+        for flags in flags_by_id.values():
+            for name in flags:
+                for array in self.input_buffer.get(name, {}).values():
+                    array[1:] = array[0]
 
     def set_default_period(self, period_str: str) -> None:
         if period_str:

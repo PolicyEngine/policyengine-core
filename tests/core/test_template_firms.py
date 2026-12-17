@@ -4,8 +4,9 @@ A firm table loaded once, at its data year, gives later years by core's own
 mechanisms, as household data does: ``uprating`` grows an input with an
 index, ``auto_carry_over_input_variables`` carries one, a
 ``variable__period`` column gives an input for a later period, and a formula
-runs where no input is given. The records that supplied a value follow it
-(``Population.supplied``), and ``to_entity_dataframe(projected=True)`` writes
+runs where no input is given. ``Population.supplied(...,
+follow_inputs=True)`` gives the records that supplied the input a value comes
+from, and ``to_entity_dataframe(projected=True)`` writes
 the table as of a later year.
 """
 
@@ -74,7 +75,17 @@ def values(sim: Simulation, name: str, year: int) -> list:
 
 
 def supplied(sim: Simulation, name: str, year: int) -> list:
+    """Return which firms supplied ``name`` as an input for exactly ``year``."""
     return sim.populations["firm"].supplied(name, year_period(year)).tolist()
+
+
+def follows(sim: Simulation, name: str, year: int) -> list:
+    """Return which firms supplied the input ``name`` is uprated or carried from.
+
+    That is the input ``name``'s value for ``year`` comes from.
+    """
+    firms = sim.populations["firm"]
+    return firms.supplied(name, year_period(year), follow_inputs=True).tolist()
 
 
 def test_an_input_grows_with_its_uprating_index_until_a_later_input():
@@ -99,24 +110,37 @@ def test_the_records_that_supplied_an_input_supply_the_values_grown_from_it():
     sim = loaded()
 
     # Asked before and after the value is calculated.
-    assert supplied(sim, "firm_sales", 2023) == [True, False, True]
+    assert follows(sim, "firm_sales", 2023) == [True, False, True]
     sim.calculate("firm_sales", year_period(2023))
-    assert supplied(sim, "firm_sales", 2023) == [True, False, True]
+    assert follows(sim, "firm_sales", 2023) == [True, False, True]
     # From 2024 the 2024 input, which every firm gave.
-    assert supplied(sim, "firm_sales", 2025) == [True, True, True]
+    assert follows(sim, "firm_sales", 2025) == [True, True, True]
     # Before the first input nothing is supplied: nothing carries backwards.
-    assert supplied(sim, "firm_sales", 2021) == [False, False, False]
+    assert follows(sim, "firm_sales", 2021) == [False, False, False]
     # A formula's value is not supplied.
-    assert supplied(sim, "firm_tax", 2023) == [False, False, False]
+    assert follows(sim, "firm_tax", 2023) == [False, False, False]
+
+
+def test_supplied_alone_reports_inputs_for_exactly_the_period():
+    sim = loaded()
+
+    assert supplied(sim, "firm_sales", 2022) == [True, False, True]
+    assert supplied(sim, "firm_sales", 2024) == [True, True, True]
+    # An uprated value is not an input for its period, calculated or not.
+    assert supplied(sim, "firm_sales", 2023) == [False, False, False]
+    sim.calculate("firm_sales", year_period(2023))
+    assert supplied(sim, "firm_sales", 2023) == [False, False, False]
+    carried = loaded(carry_over_inputs=True)
+    assert supplied(carried, "firm_staff", 2025) == [False, False, False]
 
 
 def test_an_input_without_uprating_carries_only_where_the_system_carries_inputs():
     assert values(loaded(), "firm_staff", 2023) == [0, 0, 0]
-    assert supplied(loaded(), "firm_staff", 2023) == [False, False, False]
+    assert follows(loaded(), "firm_staff", 2023) == [False, False, False]
 
     carried = loaded(carry_over_inputs=True)
     assert values(carried, "firm_staff", 2025) == [10, 20, 30]
-    assert supplied(carried, "firm_staff", 2025) == [True, True, True]
+    assert follows(carried, "firm_staff", 2025) == [True, True, True]
     # Weights carry flat too.
     assert values(carried, "firm_weight", 2025) == [2, 3, 4]
 
@@ -129,7 +153,7 @@ def test_a_later_input_of_a_formula_variable_holds_for_its_own_period():
     assert supplied(sim, "firm_tax", 2023) == [True, True, True]
     # The formula runs after it.
     assert values(sim, "firm_tax", 2024) == [200, 30, 60]
-    assert supplied(sim, "firm_tax", 2024) == [False, False, False]
+    assert follows(sim, "firm_tax", 2024) == [False, False, False]
 
 
 @pytest.mark.parametrize("options", [{}, {"carry_over_inputs": True}])
@@ -157,9 +181,7 @@ def test_a_table_projected_to_a_later_year_loads_to_the_same_values(
                 year,
             )
     for year in (2023, 2025):
-        assert supplied(reloaded, "firm_sales", year) == supplied(
-            sim, "firm_sales", year
-        )
+        assert follows(reloaded, "firm_sales", year) == follows(sim, "firm_sales", year)
 
 
 def test_projecting_a_table_needs_one_period():

@@ -851,9 +851,15 @@ class _PeriodRecorder(CountryTemplateSimulation):
 
     given: tuple[tuple[str, object, ArrayLike], ...] = ()
 
-    def set_input(self, variable_name: str, period: Period, value: ArrayLike) -> None:
+    def set_input(
+        self,
+        variable_name: str,
+        period: Period,
+        value: ArrayLike,
+        supplied: ArrayLike | None = None,
+    ) -> None:
         self.given = (*self.given, (variable_name, period, value))
-        super().set_input(variable_name, period, value)
+        super().set_input(variable_name, period, value, supplied)
 
 
 def test_flat_situation_reaches_set_input_as_written(tax_benefit_system):

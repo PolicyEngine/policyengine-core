@@ -258,15 +258,26 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self._holders[variable_name] = holder = Holder(variable, self)
         return holder
 
-    def supplied(self, variable_name: str, period: "Period | str") -> numpy.ndarray:
+    def supplied(
+        self,
+        variable_name: str,
+        period: "Period | str",
+        *,
+        follow_inputs: bool = False,
+    ) -> numpy.ndarray:
         """Mark the records given ``variable_name`` for ``period`` as an input.
 
         A boolean array: every record, for an input; the records a partial input's mask
         marks (see ``policyengine_core.holders.partial_inputs``); none, for a
         value the simulation calculated, or with no value stored.
+
+        With ``follow_inputs``, a value uprated or carried to ``period`` from an
+        earlier input (``uprating``, or ``auto_carry_over_input_variables``)
+        was supplied by the records that supplied that input, as for a table
+        loaded once for its data year (see ``Holder.supplied``).
         """
         return self.get_holder(variable_name).supplied(
-            period, self.simulation.branch_name
+            period, self.simulation.branch_name, follow_inputs=follow_inputs
         )
 
     def get_memory_usage(self, variables: list[str] = None):

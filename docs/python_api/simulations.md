@@ -60,10 +60,11 @@ gives the years after it by the mechanisms household data uses:
   `auto_carry_over_input_variables`. Otherwise it takes the default. Nothing
   carries backwards, and a formula runs where it has no input, after a later
   input as before one.
-- `Population.supplied` follows the value: a value grown or carried from an
-  input was supplied by the records that supplied that input, whether or not
-  it has been calculated. A formula's value, or a default, was supplied by
-  none.
+- `Population.supplied(variable, period)` reports inputs for exactly that
+  period. With `follow_inputs=True` it follows the value: a value grown or
+  carried from an input was supplied by the records that supplied that
+  input, whether or not it has been calculated. A formula's value, or a
+  default, was supplied by none either way.
 - `to_entity_dataframe(entity_key, period, projected=True)` writes the table as
   of `period`: each grown or carried value, missing for the records that did
   not supply its source; no column for a formula variable without an input

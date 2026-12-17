@@ -342,7 +342,7 @@ def _projected_values(
     """Give the value uprated or carried to ``when`` from an earlier input.
 
     Missing for the records that did not supply its source; ``None`` if the
-    variable has no such value there (see ``Holder.supplied``).
+    variable has no such value there (see ``Holder.value_source``).
     """
     variable = holder.variable
     if variable.definition_period != when.unit:
@@ -350,7 +350,7 @@ def _projected_values(
     if holder.value_source(when, simulation.branch_name) is None:
         return None
     values = np.asarray(simulation.calculate(variable.name, when))
-    mask = holder.supplied(when, simulation.branch_name)
+    mask = holder.supplied(when, simulation.branch_name, follow_inputs=True)
     if not mask.any():
         return None
     if mask.all():

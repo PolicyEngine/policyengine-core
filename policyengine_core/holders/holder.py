@@ -1027,16 +1027,22 @@ class Holder:
         _CORE_SET_INPUT(self, period, values, branch_name, supplied=mask)
 
     def supplied(
-        self, period: Period | str, branch_name: str = "default"
+        self,
+        period: Period | str,
+        branch_name: str = "default",
+        *,
+        follow_inputs: bool = False,
     ) -> numpy.ndarray:
         """Mark the records that supplied the value for ``period`` as an input.
 
-        All of them for an input, those its mask marks for a partial input.
-        A value with no formula for ``period`` that the simulation uprates or
-        carries from an earlier input (``variable.uprating``, or
-        ``auto_carry_over_input_variables``) was supplied by the records that
-        supplied that input, whether or not it has been calculated yet.
-        Otherwise none: for a value a formula gives, a default, or no value.
+        All of them for an input, those its mask marks for a partial input,
+        none for a value the simulation calculated or holds no value for.
+
+        With ``follow_inputs``, a value with no formula for ``period`` that the
+        simulation uprates or carries from an earlier input
+        (``variable.uprating``, or ``auto_carry_over_input_variables``) was
+        supplied by the records that supplied that input, whether or not it
+        has been calculated yet (see ``value_source``).
         """
         when = periods.period(period)
         if when is None:
@@ -1053,7 +1059,7 @@ class Holder:
                 if mask is not None:
                     return mask
                 return numpy.ones(self.population.count, dtype=bool)
-        source = self.value_source(when, branch_name)
+        source = self.value_source(when, branch_name) if follow_inputs else None
         if source is not None:
             return self.supplied(source, branch_name)
         return numpy.zeros(self.population.count, dtype=bool)

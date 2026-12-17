@@ -507,8 +507,10 @@ class SimulationBuilder:
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
         )
-        for variable, when, data in prepared:
-            simulation.set_input(variable, when, data)
+        # set_input gets each period as written, which a country's override
+        # may read, and the value _prepare_inputs checked.
+        for (variable, period, _), (_, _, data) in zip(inputs, prepared, strict=True):
+            simulation.set_input(variable, period, data)
         return simulation
 
     def build_default_simulation(

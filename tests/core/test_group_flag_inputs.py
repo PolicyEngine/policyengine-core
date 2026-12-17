@@ -11,7 +11,9 @@ import pytest
 
 from policyengine_core import periods
 from policyengine_core.country_template import entities
+from policyengine_core.holders import Holder
 from policyengine_core.periods import Period
+from policyengine_core.populations import GroupPopulation
 from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.variables import Variable
@@ -40,6 +42,27 @@ class HelpAmount(Variable):
     label = "Household help amount"
 
 
+class EndedHelp(Variable):
+    entity = entities.Household
+    definition_period = periods.YEAR
+    value_type = bool
+    end = "2020-12-31"
+    label = "Household got help that has ended"
+
+
+def _repeat_over_months(holder: Holder, _period: Period, values: np.ndarray) -> None:
+    count = holder.population.count
+    holder.set_input(periods.period("2026-01"), np.resize(values, count))
+
+
+class MonthlyHelp(Variable):
+    entity = entities.Household
+    definition_period = periods.MONTH
+    value_type = bool
+    set_input = _repeat_over_months
+    label = "Household gets help this month"
+
+
 def _year() -> Period:
     year = periods.period(2026)
     assert year is not None
@@ -53,7 +76,9 @@ SALARY = {"name": "salary", "period": "2026-01", "min": 0, "max": 100, "count": 
 
 @pytest.fixture
 def system(isolated_tax_benefit_system: TaxBenefitSystem) -> TaxBenefitSystem:
-    isolated_tax_benefit_system.add_variables(GetsHelp, PaysRent, HelpAmount)
+    isolated_tax_benefit_system.add_variables(
+        GetsHelp, PaysRent, HelpAmount, EndedHelp, MonthlyHelp
+    )
     return isolated_tax_benefit_system
 
 
@@ -126,3 +151,48 @@ def test_inputs_that_cannot_repeat_evenly_are_refused(
     households = {"a": {"parents": ["person0"], name: HELP[name]}, "b": {}}
     with pytest.raises(ValueError, match=r"length is 2 while there are 3"):
         _build(system, 2, households)
+
+
+@pytest.mark.parametrize("name", ["GetsHelp", "HelpAmount"])
+def test_refused_rebuild_leaves_the_simulation_alone(
+    system: TaxBenefitSystem, name: str
+) -> None:
+    households = {"a": {"parents": ["person0"]}, "b": {"parents": ["person1"]}, "c": {}}
+    given = {"GetsHelp": [True, False, True], "HelpAmount": [100, 200, 300]}
+    for index, household in enumerate(households.values()):
+        household.update({key: {"2026": given[key][index]} for key in given})
+    simulation = _build(system, 2, households)
+
+    situation = {
+        "persons": {"new0": {}, "new1": {}},
+        "households": {"d": {"parents": ["new1"], name: HELP[name]}, "e": {}},
+    }
+    with pytest.raises(ValueError, match=r"length is 2 while there are 3"):
+        SimulationBuilder().build_from_dict(system, situation, simulation)
+
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    np.testing.assert_array_equal(simulation.persons.ids, ["person0", "person1"])
+    np.testing.assert_array_equal(household.ids, ["a", "b", "c"])
+    np.testing.assert_array_equal(household.members_entity_id, [0, 1])
+    for key, values in given.items():
+        np.testing.assert_array_equal(simulation.get_array(key, YEAR), values)
+
+
+@pytest.mark.filterwarnings("ignore:You cannot set a value for the variable")
+@pytest.mark.parametrize("name", ["EndedHelp", "MonthlyHelp", "GetsHelp"])
+def test_uneven_inputs_that_core_can_handle_are_not_refused(
+    system: TaxBenefitSystem, name: str
+) -> None:
+    # Core ignores inputs after a variable ends or once it is neutralized. A
+    # variable's own handler can spread two values over three households.
+    system.neutralize_variable("GetsHelp")
+    households = {"a": {"parents": ["person0"], name: {"2026": True}}, "b": {}}
+    simulation = _build(system, 2, households)
+    assert simulation.populations["household"].count == 3
+    if name == "MonthlyHelp":
+        january = periods.period("2026-01")
+        assert january is not None
+        np.testing.assert_array_equal(
+            simulation.get_array(name, january), [True, False, True]
+        )

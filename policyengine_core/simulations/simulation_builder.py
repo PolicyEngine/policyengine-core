@@ -17,7 +17,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import _input_period
+from policyengine_core.holders.holder import _check_input_length, _input_period
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -217,14 +217,26 @@ def _check_entity_counts(
             _check_count(plural, previous, builder.get_count(plural))
 
 
-def _check_input_periods(
+def _check_entity_inputs(
     builder: "SimulationBuilder", system: "TaxBenefitSystem"
 ) -> None:
-    """Check every input's period before installing the first population."""
-    for name, buffer in builder.input_buffer.items():
-        variable = system.get_variable(name)
-        for date in buffer:
-            _input_period(variable, date)
+    """Refuse what finalization would refuse, before it installs a population."""
+    inputs = [
+        (variable, _input_period(variable, date), values)
+        for name, buffer in builder.input_buffer.items()
+        for variable in [system.get_variable(name)]
+        for date, values in buffer.items()
+    ]
+    for variable, when, values in inputs:
+        # Finalization ignores inputs to these variables, whatever their length.
+        if variable.is_neutralized or (
+            variable.end is not None and when.start.date > variable.end
+        ):
+            continue
+        count = builder.get_count(variable.entity.plural)
+        if count % len(values):
+            repeated = np.tile(values, count // len(values))
+            _check_input_length(variable, repeated, count, when)
 
 
 from datetime import datetime
@@ -447,7 +459,7 @@ class SimulationBuilder:
         _check_entity_counts(self, protected_counts)
 
         try:
-            _check_input_periods(self, tax_benefit_system)
+            _check_entity_inputs(self, tax_benefit_system)
             self.finalize_variables_init(simulation.persons)
             for entity_class in tax_benefit_system.group_entities:
                 self.finalize_variables_init(simulation.populations[entity_class.key])

@@ -458,6 +458,21 @@ def test_each_worktree_runs_its_own_checkout_s_hook(tmp_path: Path):
     assert _ran(tmp_path) == 1
 
 
+def test_an_exported_cdpath_doesnt_stop_the_commit(tmp_path: Path):
+    # With CDPATH, cd prints the directory it enters, which would change the
+    # paths the hook compares.
+    environment = _environment(tmp_path)
+    repository = _repository(tmp_path, environment, PASSING_QUALITY)
+    (tmp_path / "elsewhere").mkdir()
+    environment["CDPATH"] = f".:{tmp_path / 'elsewhere'}"
+    environment["UV_PROJECT_ENVIRONMENT"] = str(repository / ".venv")
+
+    result = _commit_a_change(repository, environment)
+
+    assert result.returncode == 0, result.stderr
+    assert _ran(tmp_path) == 1
+
+
 def _source_tree(directory: Path) -> Path:
     """Copy the files make install needs into ``directory``."""
     directory.mkdir(parents=True)

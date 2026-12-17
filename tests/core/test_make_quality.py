@@ -10,7 +10,9 @@ docs/engineering/skills/rules-registry.md#make-quality lists.
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -27,7 +29,12 @@ QUALITY_CHECK_COMMANDS = [
     # --sync: uv sync makes .venv match uv.lock exactly, so a package the
     # lock doesn't list can't change which listed Pyright errors occur.
     f"{LOCKED} python -m scripts.rules pyright --sync",
-    f"{LOCKED} python -S scripts/run_quality_guards.py",
+    # Outside GitHub Actions, empty token variables keep the guards from
+    # looking up each downgraded rule's tracking issue on GitHub.
+    (
+        "$(if $(GITHUB_ACTIONS),,GH_TOKEN= GITHUB_TOKEN=) "
+        f"{LOCKED} python -S scripts/run_quality_guards.py"
+    ),
 ]
 QUALITY_COMMANDS = [
     f"{LOCKED} ruff check --fix .",
@@ -105,6 +112,40 @@ def test_quality_check_runs_every_check_without_changing_files():
         for command in commands
         if "ruff format" in command and "--check" not in command
     ] == []
+
+
+def _planned_guards_command(github_actions: str | None) -> str:
+    """Return the guards command make quality-check would run, without running it."""
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name
+        not in {"GITHUB_ACTIONS", "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKELEVEL"}
+    }
+    environment["GH_TOKEN"] = "stand-in-token"
+    if github_actions is not None:
+        environment["GITHUB_ACTIONS"] = github_actions
+    planned = subprocess.run(
+        ["make", "--dry-run", "--no-print-directory", "quality-check"],
+        cwd=ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return next(
+        command
+        for command in planned.stdout.splitlines()
+        if "run_quality_guards.py" in command
+    )
+
+
+def test_quality_check_looks_up_tracking_issues_only_in_github_actions():
+    # With a token, the registry guard looks up every downgraded rule's issue
+    # on GitHub, one call each, and outside CI a failed lookup fails the check:
+    # the pre-commit hook would be slow, and stop commits made offline.
+    assert _planned_guards_command(None).startswith("GH_TOKEN= GITHUB_TOKEN= uv run")
+    assert _planned_guards_command("true").startswith("uv run")
 
 
 def test_quality_applies_ruffs_fixes_then_runs_every_check():

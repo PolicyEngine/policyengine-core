@@ -1,3 +1,17 @@
+## [3.49.19] - 2026-12-17
+
+### Fixed
+
+- Core now parses `true`, `false`, `1` and `0` as boolean inputs, rejects missing or invalid flags and incompatible periods before writing, preserves defaults for households it creates and applies axis overrides across equivalent period spellings.
+
+
+## [3.49.18] - 2026-12-16
+
+### Fixed
+
+- Skip `__pycache__` and hidden subdirectories when loading a parameter directory, so the parameter tree no longer depends on whether Python has written bytecode caches.
+
+
 ## [3.49.17] - 2026-12-16
 
 ### Changed

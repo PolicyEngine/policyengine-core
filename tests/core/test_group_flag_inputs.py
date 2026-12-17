@@ -1,0 +1,128 @@
+"""A group's flags land on the same groups as its numbers.
+
+Core creates a group for each person whom no declared group lists. An input to
+the declared groups then repeats across the created ones. Country tests rely on
+this when they give one group without members, as in ``spm_unit: {receives_snap:
+true}``. Core 3.49.19 repeated the numbers but left the flags at their default.
+"""
+
+import numpy as np
+import pytest
+
+from policyengine_core import periods
+from policyengine_core.country_template import entities
+from policyengine_core.periods import Period
+from policyengine_core.simulations import Simulation, SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.variables import Variable
+
+
+class GetsHelp(Variable):
+    entity = entities.Household
+    definition_period = periods.YEAR
+    value_type = bool
+    default_value = False
+    label = "Household gets help"
+
+
+class PaysRent(Variable):
+    entity = entities.Household
+    definition_period = periods.YEAR
+    value_type = bool
+    default_value = True
+    label = "Household pays rent"
+
+
+class HelpAmount(Variable):
+    entity = entities.Household
+    definition_period = periods.YEAR
+    value_type = float
+    label = "Household help amount"
+
+
+def _year() -> Period:
+    year = periods.period(2026)
+    assert year is not None
+    return year
+
+
+YEAR = _year()
+HELP = {"GetsHelp": {"2026": True}, "HelpAmount": {"2026": 500}}
+SALARY = {"name": "salary", "period": "2026-01", "min": 0, "max": 100, "count": 2}
+
+
+@pytest.fixture
+def system(isolated_tax_benefit_system: TaxBenefitSystem) -> TaxBenefitSystem:
+    isolated_tax_benefit_system.add_variables(GetsHelp, PaysRent, HelpAmount)
+    return isolated_tax_benefit_system
+
+
+def _build(
+    system: TaxBenefitSystem, people: int, households: dict, *, with_axis: bool = False
+) -> Simulation:
+    persons = {f"person{index}": {} for index in range(people)}
+    situation: dict = {"persons": persons, "households": households}
+    if with_axis:
+        situation["axes"] = [[SALARY]]
+    return SimulationBuilder().build_from_dict(system, situation)
+
+
+@pytest.mark.parametrize("with_axis", [False, True], ids=["plain", "axis"])
+@pytest.mark.parametrize("flag", [True, "true"], ids=["native", "text"])
+@pytest.mark.parametrize("people", [1, 3])
+def test_memberless_group_gives_its_flag_to_created_groups(
+    system: TaxBenefitSystem, *, people: int, flag: bool | str, with_axis: bool
+) -> None:
+    household = {"GetsHelp": {"2026": flag}, "HelpAmount": {"2026": 500}}
+    simulation = _build(system, people, {"home": household}, with_axis=with_axis)
+    groups = (people + 1) * (2 if with_axis else 1)
+    np.testing.assert_array_equal(
+        simulation.get_array("GetsHelp", YEAR), [True] * groups
+    )
+    np.testing.assert_array_equal(
+        simulation.get_array("HelpAmount", YEAR), [500] * groups
+    )
+
+
+def test_text_flag_under_a_default_period_reaches_created_groups(
+    system: TaxBenefitSystem,
+) -> None:
+    builder = SimulationBuilder()
+    builder.set_default_period("2026")
+    persons = {"person0": {}, "person1": {}}
+    situation = {"persons": persons, "households": {"home": {"PaysRent": "false"}}}
+    simulation = builder.build_from_dict(system, situation)
+    np.testing.assert_array_equal(simulation.get_array("PaysRent", YEAR), [False] * 3)
+
+
+LAYOUTS = {
+    "no-members": {"a": HELP},
+    "named-like-a-person": {"person0": HELP},
+    "one-member": {"a": {"parents": ["person0"], **HELP}},
+    "everyone-listed": {"a": {"parents": ["person0", "person1"], **HELP}},
+    "two-without-members": {"a": HELP, "b": {}},
+    "second-of-two": {"a": {}, "b": HELP},
+    "empty-second": {"a": {"parents": ["person0", "person1"]}, "b": HELP},
+}
+
+
+@pytest.mark.parametrize("with_axis", [False, True], ids=["plain", "axis"])
+@pytest.mark.parametrize("households", LAYOUTS.values(), ids=LAYOUTS)
+def test_flags_and_numbers_reach_the_same_groups(
+    system: TaxBenefitSystem, households: dict, *, with_axis: bool
+) -> None:
+    simulation = _build(system, 2, households, with_axis=with_axis)
+    flags = simulation.get_array("GetsHelp", YEAR)
+    amounts = simulation.get_array("HelpAmount", YEAR)
+    assert flags.any()
+    np.testing.assert_array_equal(flags, amounts == 500)
+
+
+@pytest.mark.parametrize("name", ["GetsHelp", "HelpAmount"])
+def test_inputs_that_cannot_repeat_evenly_are_refused(
+    system: TaxBenefitSystem, name: str
+) -> None:
+    # Two declared households and one created: neither kind of input fits.
+    households = {"a": {"parents": ["person0"], name: HELP[name]}, "b": {}}
+    with pytest.raises(ValueError, match=r"length is 2 while there are 3"):
+        _build(system, 2, households)

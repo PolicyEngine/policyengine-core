@@ -2182,8 +2182,9 @@ class Simulation:
 
         prepared = _prepare_inputs(self.tax_benefit_system, inputs, builder.populations)
         self.build_from_populations(builder.populations)
-        for name, when, values in prepared:
-            self.set_input(name, when, values)
+        # As written, like build_from_variables: an override may read it.
+        for (name, given, _), (_, _, values) in zip(inputs, prepared, strict=True):
+            self.set_input(name, given, values)
         # A flat file's root tables (see ``Dataset.root_tables``), one row per
         # record of a root entity.
         if self.dataset.data_format == Dataset.FLAT_FILE:

@@ -69,6 +69,24 @@ have changed.
     :show-inheritance:
 ```
 
+## SeedsMismatchError
+
+Raised by `Simulation.attach_seeds` when seeds do not fit the simulation.
+`entity` names the entity whose ID array differs from the saved one, or that
+is in one and not the other, or the group entity whose members or roles
+differ. `variable` names the variable whose saved array length differs from
+its entity here, whose saved Enum value names a member, or holds a position,
+the variable's Enum class here does not have, or that is an Enum in one and
+not the other. Neither is set when the digest of the current-law parameter
+tree differs.
+
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.seeds_mismatch_error.SeedsMismatchError
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
 ## SituationParsingError
     
 ```{eval-rst}

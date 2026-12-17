@@ -128,6 +128,106 @@ copy built after the population changed some other way. Supplying values to a
 branch (or a clone of one), or once the copy core builds exists, raises
 `ValueError`.
 
+### Seeded reform runs
+
+A reform simulation over the same population as a run without a reform can
+store the values the reform cannot change from that run instead of
+calculating them (`policyengine_core.simulations.seeds`). Seeds are built
+for policyengine-us first; other country packages can use them once their
+systems report structural reforms (see `classify_keys`).
+
+- `record_for_seeds(simulation)` is a context manager around
+  `simulation.record_dependencies()`, yielding its recorder. While it runs,
+  every array the simulation and its branches store is non-writable, inputs
+  included, so a formula that writes into an array it read raises numpy's
+  `ValueError` instead of changing a value another formula already read.
+  The arrays they hold when the block starts and those stored in it stay
+  non-writable after it, including an input array that `set_input` stored
+  as it was given.
+- `export_seeds(simulation, record, source_run_id=None)` returns `Seeds`:
+  every value the simulation and its registered branches store under their
+  own name, keyed by `DependencyKey` (branch path, variable, `PeriodKey`),
+  except the simulation's own inputs, including those its formulas set
+  (their formulas are calculated in a seeded run, which sets them again; see
+  below); inputs a formula set on a branch are kept and listed in
+  `input_keys`. With them: the dependency record, each
+  entity's ID array, each group entity's `Membership` (each person's group
+  position and role key), and the digest of the parameter tree. An Enum value
+  is kept as positions with its member names. It refuses a simulation that
+  compares with current law, and a branch.
+- `seeds.save(path)` writes one HDF5 file: the arrays of each dtype
+  concatenated into one dataset under `packed`, a JSON manifest in the root
+  attribute `manifest` (format, version, core version, `source_run_id`, digest,
+  each key's dataset, offset and length) and the record as gzip-compressed
+  JSON in the dataset `record`. `Seeds.load(path)` reads it back with every
+  array's dtype as it was, refusing another format or a newer version.
+  Masked arrays, objects that are not strings and strings holding a NUL
+  character are left out of the seeds at export, with a warning.
+
+`simulation.attach_seeds(seeds)` attaches them to a simulation that has not
+calculated anything or made a branch other than its current-law copy (the
+branch named `baseline`, which a country package may make while building the
+simulation). It raises `SeedsMismatchError`,
+attaching nothing, when an entity's ID array, a group entity's members or
+their roles, or the digest of the simulation's current-law parameter tree
+differ. `classify_keys` then decides from the record and the two parameter
+trees which keys the reform cannot change; for a reform it cannot compare
+this way, nothing is attached, and the returned `SeedingOutcome` gives the
+reason (also logged). Otherwise the outcome counts the reusable, conditional,
+flagged and recomputed keys.
+
+Once attached, a calculation that needs a reusable key's value stores its
+saved array instead of running the formula, on the simulation and on each
+branch `get_branch` makes from it, matched by branch path; not on a clone,
+on the current-law copy, on a branch path created a second time, or on a
+branch that calculates with another tax-benefit system (made with
+`clone_system=True`, or given another system). A copy of the system counts
+as the same system when it holds the same `variables` mapping and a
+parameter tree whose top node has the same children, with the same change
+counts: a country package's `clone` may give every branch such a shallow
+copy, as policyengine-us's does, with a shallow copy of the tree's top node
+for a traced simulation. A copy with a tree or a `variables` mapping of its
+own stores no seeds, since it may calculate other values. A formula that did more than store its value is
+calculated, with every key that read it, directly or not, when another
+formula may see what it did: when it set an input on its own simulation, or
+set inputs on a branch, or replaced a branch's tax-benefit system, that
+another key also sets or reads values from. A formula whose branch only it
+uses is still seeded, and its branch is not made. A value
+that depends on flagged keys (keys whose formula made a declared current-law
+call) is stored only once each of those keys, calculated at its own branch
+path and period, equals its saved array exactly: same dtype, and NaN in the
+same places; otherwise it is calculated, as is a value looked up while such a
+comparison is still running. A stored seed is a calculated value, not an
+input, and not writable. Before storing it, everything it read, directly or
+not, is written into the simulation's store history, so an input a branch
+sets later for any of those drops it (see `set_input`); so is each variable
+whose stored periods a formula listed, each variable whose value at one
+period was derived from another period, and each key a formula wrote a
+store-history record for without storing a value there (a `store_record`
+mark). Any other record that a formula did something besides storing its
+value is written as a record of unknown sources: every input a branch sets
+later then drops the seed and everything stored after it. A value a branch read
+from its parent in the run without a reform has no array under the branch's
+path, and is calculated. Each variable a stored seed read, directly or not,
+on its own branch path counts as requested in the simulation that stored
+it, as calculating the seed would have, for `requires_computation_after`
+(a full run counts a read on another branch as requested there).
+
+The seeding stops for the whole run, with a warning on the
+`policyengine_core.simulations.seeds` logger, when a caller sets or deletes a
+value of the simulation outside a calculation (an input, through the
+simulation or a holder); when a parameter of its or its current-law
+parameter tree is updated, or either system is given another tree; when the
+simulation is given another tax-benefit system; and when the simulation, or
+a branch that calculates with its tax-benefit system, applies a reform,
+rebuilds its population or is subsampled. A branch given another system
+only stores no seeds from then on. Values already stored stay. Inputs formulas set while
+calculating, values core deletes after a spiral, and inputs set on branches
+(which drop the values that read them) do not stop it. Seeds assume nothing
+else changes the simulation after they are attached: a change to the
+tax-benefit system's formulas in place (`neutralize_variable` on the shared
+system, say) is not detected.
+
 ### Counting calculations and cache lookups
 
 `Simulation.count_calculations()` counts, for the length of a `with` block,

@@ -53,6 +53,14 @@ class Holder:
                 self._do_not_store = True
         if getattr(self.simulation, "read_only", False):
             self._make_read_only()
+        elif getattr(self.simulation, "_non_writable_stores", None) is not None:
+            # Made while ``record_for_seeds`` runs: store non-writable arrays.
+            # Imported here: the seeds module imports the simulations package.
+            from policyengine_core.simulations.seeds import (  # noqa: PLC0415
+                _store_non_writable,
+            )
+
+            _store_non_writable(self)
 
     def _make_read_only(self) -> None:
         """Make every array this holder stores non-writable, now and from

@@ -6,6 +6,8 @@ this when they give one group without members, as in ``spm_unit: {receives_snap:
 true}``. Core 3.49.19 repeated the numbers but left the flags at their default.
 """
 
+import datetime
+
 import numpy as np
 import pytest
 
@@ -42,17 +44,19 @@ class HelpAmount(Variable):
     label = "Household help amount"
 
 
-class EndedHelp(Variable):
-    entity = entities.Household
-    definition_period = periods.YEAR
-    value_type = bool
-    end = "2020-12-31"
-    label = "Household got help that has ended"
+def _parse(text: str) -> Period:
+    period = periods.period(text)
+    assert period is not None
+    return period
+
+
+YEAR = _parse("2026")
+JANUARY = _parse("2026-01")
 
 
 def _repeat_over_months(holder: Holder, _period: Period, values: np.ndarray) -> None:
     count = holder.population.count
-    holder.set_input(periods.period("2026-01"), np.resize(values, count))
+    holder.set_input(JANUARY, np.resize(values, count))
 
 
 class MonthlyHelp(Variable):
@@ -63,13 +67,6 @@ class MonthlyHelp(Variable):
     label = "Household gets help this month"
 
 
-def _year() -> Period:
-    year = periods.period(2026)
-    assert year is not None
-    return year
-
-
-YEAR = _year()
 HELP = {"GetsHelp": {"2026": True}, "HelpAmount": {"2026": 500}}
 SALARY = {"name": "salary", "period": "2026-01", "min": 0, "max": 100, "count": 2}
 
@@ -77,7 +74,7 @@ SALARY = {"name": "salary", "period": "2026-01", "min": 0, "max": 100, "count": 
 @pytest.fixture
 def system(isolated_tax_benefit_system: TaxBenefitSystem) -> TaxBenefitSystem:
     isolated_tax_benefit_system.add_variables(
-        GetsHelp, PaysRent, HelpAmount, EndedHelp, MonthlyHelp
+        GetsHelp, PaysRent, HelpAmount, MonthlyHelp
     )
     return isolated_tax_benefit_system
 
@@ -180,19 +177,18 @@ def test_refused_rebuild_leaves_the_simulation_alone(
 
 
 @pytest.mark.filterwarnings("ignore:You cannot set a value for the variable")
-@pytest.mark.parametrize("name", ["EndedHelp", "MonthlyHelp", "GetsHelp"])
+@pytest.mark.parametrize("name", ["PaysRent", "MonthlyHelp", "GetsHelp"])
 def test_uneven_inputs_that_core_can_handle_are_not_refused(
     system: TaxBenefitSystem, name: str
 ) -> None:
     # Core ignores inputs after a variable ends or once it is neutralized. A
     # variable's own handler can spread two values over three households.
+    system.get_variable("PaysRent").end = datetime.date(2020, 12, 31)
     system.neutralize_variable("GetsHelp")
     households = {"a": {"parents": ["person0"], name: {"2026": True}}, "b": {}}
     simulation = _build(system, 2, households)
     assert simulation.populations["household"].count == 3
     if name == "MonthlyHelp":
-        january = periods.period("2026-01")
-        assert january is not None
         np.testing.assert_array_equal(
-            simulation.get_array(name, january), [True, False, True]
+            simulation.get_array(name, JANUARY), [True, False, True]
         )

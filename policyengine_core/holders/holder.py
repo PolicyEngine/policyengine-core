@@ -7,7 +7,7 @@ import numpy
 import psutil
 from numpy.typing import ArrayLike
 
-from policyengine_core import commons, periods, tools
+from policyengine_core import commons, holders, periods, tools
 from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
@@ -23,6 +23,48 @@ from policyengine_core.periods import Period
 if TYPE_CHECKING:
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
+
+
+def _input_period(variable: "Variable", date: str | int | Period) -> Period:
+    """Validate the period before a builder or holder changes the simulation."""
+    when = periods.period(date)
+    if when is None:
+        message = f"Missing period for {variable.name}."
+        raise ValueError(message)
+    if when.unit == periods.ETERNITY and variable.definition_period != periods.ETERNITY:
+        message = (
+            f"Unable to set a value for variable {variable.name} for periods.ETERNITY."
+            f"{os.linesep}{variable.name} is only defined for "
+            f"{variable.definition_period}s. Please adapt your input."
+        )
+        raise PeriodMismatchError(
+            variable.name, when, variable.definition_period, message
+        )
+    return when
+
+
+def _check_input_length(
+    variable: "Variable", value: numpy.ndarray, count: int, period: Period | None = None
+) -> None:
+    """Check the number of values before an input can invalidate results."""
+    length = len(value) if value.ndim else 1
+    if length == count:
+        return
+    # Only a custom handler can expand compact inputs. _to_array checks
+    # each array it stores without passing a period.
+    if period is not None and period.unit != variable.definition_period:
+        handler = variable.set_input
+        if handler and handler not in (
+            holders.set_input_dispatch_by_period,
+            holders.set_input_divide_by_period,
+        ):
+            return
+    message = (
+        f'Unable to set value "{value}" for variable "{variable.name}", '
+        f"as its length is {length} while there are {count} "
+        f"{variable.entity.plural} in the simulation."
+    )
+    raise ValueError(message)
 
 
 class Holder:
@@ -685,29 +727,17 @@ class Holder:
         """
         refuse_on_read_only(getattr(self, "simulation", None), "set_input")
 
-        period = periods.period(period)
-        if (
-            period.unit == periods.ETERNITY
-            and self.variable.definition_period != periods.ETERNITY
-        ):
-            error_message = os.linesep.join(
-                [
-                    "Unable to set a value for variable {0} for periods.ETERNITY.",
-                    "{0} is only defined for {1}s. Please adapt your input.",
-                ]
-            ).format(self.variable.name, self.variable.definition_period)
-            raise PeriodMismatchError(
-                self.variable.name,
-                period,
-                self.variable.definition_period,
-                error_message,
-            )
+        period = _input_period(self.variable, period)
         if self.variable.is_neutralized:
             warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
             return warnings.warn(warning_message, Warning)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
-        self._raise_if_input_contains_nan(numpy.asarray(array))
+        if self.variable.value_type is bool:
+            array = self.variable.parse_boolean_input(array)
+        values = numpy.asarray(array)
+        self._raise_if_input_contains_nan(values)
+        _check_input_length(self.variable, values, self.population.count, period)
         simulation = getattr(self, "simulation", None)
         if simulation is not None:
             # On a branch, drop what may have been calculated from the value
@@ -780,15 +810,15 @@ class Holder:
             )
 
     def _to_array(self, value: Any, validate_nan: bool = False) -> ArrayLike:
+        # Period handlers may also be called directly, without set_input.
+        if validate_nan and self.variable.value_type is bool:
+            value = self.variable.parse_boolean_input(value)
         if not isinstance(value, numpy.ndarray):
             value = numpy.asarray(value)
         if value.ndim == 0:
             # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
             value = value.reshape(1)
-        if len(value) != self.population.count:
-            raise ValueError(
-                f'Unable to set value "{value}" for variable "{self.variable.name}", as its length is {len(value)} while there are {self.population.count} {self.population.entity.plural} in the simulation.'
-            )
+        _check_input_length(self.variable, value, self.population.count)
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         if self.variable.value_type == Enum:

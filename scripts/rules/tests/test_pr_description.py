@@ -22,10 +22,15 @@ from unittest import mock
 
 from scripts.rules import pr_description
 from scripts.rules.issues import IssueLookupError, NotAnOpenIssueError
+from scripts.rules.load import load_text
 from scripts.rules.pr_description import (
     DescriptionError,
     issue_number_from_description,
     main,
+)
+from scripts.rules.tests.test_tracking_issues import (
+    REGISTRY_WITH_ISSUES,
+    downgraded_rule,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -141,6 +146,51 @@ class FirstLineTest(unittest.TestCase):
         )
 
 
+class DowngradeIssueTest(unittest.TestCase):
+    """An issue a [rule.downgrade] names stays open until the rule is restored.
+
+    Fixes #N closes issue N when the pull request merges, and the registry guard
+    then fails every pull request while a downgrade still names it.
+    """
+
+    def setUp(self) -> None:
+        registry, problems = load_text(
+            REGISTRY_WITH_ISSUES
+            + downgraded_rule("ex.layers.first", 7)
+            + downgraded_rule("ex.layers.second", 7)
+            + downgraded_rule("ex.layers.third", 9)
+        )
+        assert registry is not None and not problems, problems
+        self.registry = registry
+
+    def test_the_rules_whose_downgrade_names_the_issue_are_found(self) -> None:
+        self.assertEqual(
+            pr_description.downgrades_tracked_by(self.registry, "example/repo", 7),
+            ["ex.layers.first", "ex.layers.second"],
+        )
+        self.assertEqual(
+            pr_description.downgrades_tracked_by(self.registry, "example/repo", 9),
+            ["ex.layers.third"],
+        )
+
+    def test_another_issue_or_repository_names_no_downgrade(self) -> None:
+        self.assertEqual(
+            pr_description.downgrades_tracked_by(self.registry, "example/repo", 8), []
+        )
+        self.assertEqual(
+            pr_description.downgrades_tracked_by(self.registry, "other/repo", 7), []
+        )
+        self.assertEqual(
+            pr_description.downgrades_tracked_by(None, "example/repo", 7), []
+        )
+
+    def test_the_repository_comparison_ignores_case(self) -> None:
+        self.assertEqual(
+            pr_description.downgrades_tracked_by(self.registry, "Example/Repo", 9),
+            ["ex.layers.third"],
+        )
+
+
 class MainTest(unittest.TestCase):
     """main() reads the event, looks the issue up and prints one annotation."""
 
@@ -218,6 +268,21 @@ class MainTest(unittest.TestCase):
             )
         )
         self.assertIn(f"(rule {rule_in_this_repository()})", output)
+
+    def test_a_downgraded_rule_s_issue_fails_without_asking_github(self) -> None:
+        registry, problems = load_text(
+            REGISTRY_WITH_ISSUES + downgraded_rule("ex.layers.first", 42)
+        )
+        assert registry is not None and not problems, problems
+        with mock.patch.object(
+            pr_description, "load_registry", return_value=(registry, [])
+        ):
+            status, output, lookup = self.run_main("Fixes #42\n\nBody.")
+
+        self.assertEqual(status, 1)
+        lookup.assert_not_called()
+        self.assertIn("ex.layers.first", output)
+        self.assertIn("Part of #42", output)
 
     def test_a_null_description_fails(self) -> None:
         status, output, _lookup = self.run_main(None)

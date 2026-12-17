@@ -30,12 +30,10 @@ See the [documentation](https://policyengine.github.io/policyengine-core/) for A
 `make install` creates `.venv` from `uv.lock` (`uv sync --frozen --all-extras`)
 and needs uv 0.13 or newer: `pyproject.toml` refuses older releases, and CI
 installs the release `.github/uv-version.txt` names. It always uses the
-project's `.venv` and ignores an activated virtual environment, which 3.49.14
-to 3.49.16 installed into. If an earlier `make install` put core into your
-system Python or an activated environment, run it again and use `uv run`
-from then on. To keep the project's environment somewhere else, set
-`UV_PROJECT_ENVIRONMENT` to its path for `make install` and every later `make`
-and `uv run` command.
+project's `.venv` and ignores an activated virtual environment, which
+`make install` installed into from 3.49.14. If an earlier `make install` put
+core into your system Python or an activated environment, run it again and
+use `uv run` from then on.
 
 ```bash
 # Create .venv from uv.lock, with every extra

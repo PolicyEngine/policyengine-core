@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import requests
 
+from policyengine_core.data.hdf_store import open_hdf_store
 from policyengine_core.tools.google_cloud import (
     download_gcs_file,
     parse_gs_url,
@@ -137,11 +138,11 @@ class Dataset:
         if self.data_format == Dataset.TABLES:
             if key is None:
                 # Non-openfisca datasets are assumed to be of the format (table name: [table], ...).
-                return pd.HDFStore(file)
+                return open_hdf_store(file)
             if key in self._table_cache:
                 return self._table_cache[key]
             # If a table name is provided, return that table.
-            with pd.HDFStore(file) as f:
+            with open_hdf_store(file) as f:
                 values = f[key]
             self._table_cache[key] = values
             return values
@@ -171,7 +172,7 @@ class Dataset:
                     del f[key]
                 f.create_dataset(key, data=values)
         elif self.data_format == Dataset.TABLES:
-            with pd.HDFStore(file, "a") as f:
+            with open_hdf_store(file, "a") as f:
                 f.put(key, values)
             self._table_cache = {}
         elif self.data_format == Dataset.FLAT_FILE:
@@ -243,7 +244,7 @@ class Dataset:
         """
         file = self.file_path
         if self.data_format == Dataset.TABLES:
-            with pd.HDFStore(file) as f:
+            with open_hdf_store(file) as f:
                 data = {table_name: f[table_name] for table_name in f.keys()}
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
             with h5py.File(file, "r") as f:
@@ -288,7 +289,7 @@ class Dataset:
 
         """
         if self.data_format == Dataset.TABLES:
-            with pd.HDFStore(self.file_path) as f:
+            with open_hdf_store(self.file_path) as f:
                 return list(f.keys())
         elif self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
             with h5py.File(self.file_path, "r") as f:

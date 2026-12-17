@@ -117,8 +117,8 @@ def test_a_missing_or_second_distribution_is_refused(tmp_path, files, named):
     dist.mkdir()
     for name in files:
         (dist / name).write_bytes(b"distribution")
-    # hatchling writes a .gitignore into the folder it builds into. twine
-    # check dist/* and the PyPI upload leave hidden files out, so the check does.
+    # uv build writes a .gitignore into its output folder. twine check dist/*
+    # and the PyPI upload leave hidden files out, so the check does.
     (dist / ".gitignore").write_text("*\n")
 
     with pytest.raises(distributions.DistributionError) as refusal:
@@ -208,3 +208,46 @@ def test_the_install_check_runs_the_wheel_outside_the_checkout(tmp_path, monkeyp
             "HOME": "/home/builder",
             "UV_CACHE_DIR": "/home/builder/.cache/uv",
         }
+
+
+@pytest.mark.parametrize(
+    ("outside_entries", "install_error"),
+    [
+        pytest.param([], None, id="passes"),
+        pytest.param(
+            [f"{FOLDER}/tests/core/test_example.py"],
+            None,
+            id="file-outside-the-package",
+        ),
+        pytest.param([], "uv pip install failed", id="failed-install"),
+    ],
+)
+def test_the_check_installs_only_a_package_only_archive_and_fails_on_errors(
+    tmp_path, monkeypatch, capsys, outside_entries, install_error
+):
+    """The check stops before the install when the archive holds another file."""
+    distributions = load_script()
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    write_archive(dist / ARCHIVE_NAME, [*PACKAGE_ONLY, *outside_entries])
+    (dist / WHEEL_NAME).write_bytes(b"wheel")
+    installs = []
+
+    def record_install(wheel_path):
+        installs.append(wheel_path.name)
+        if install_error:
+            raise distributions.DistributionError(install_error)
+
+    monkeypatch.setattr(distributions, "project_version", lambda: VERSION)
+    monkeypatch.setattr(distributions, "check_clean_install", record_install)
+
+    exit_status = distributions.main(dist)
+
+    assert installs == ([] if outside_entries else [WHEEL_NAME])
+    assert exit_status == (1 if outside_entries or install_error else 0)
+    errors = [
+        text_line
+        for text_line in capsys.readouterr().out.splitlines()
+        if text_line.startswith("::error::")
+    ]
+    assert len(errors) == exit_status

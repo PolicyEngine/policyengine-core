@@ -67,8 +67,9 @@ def find_distributions(dist_dir: Path, version: str) -> tuple[Path, Path]:
     """Return the source archive and the wheel at ``version`` in ``dist_dir``.
 
     Raise DistributionError unless they are its only files. Hidden files, such
-    as the .gitignore hatchling writes there, are left out, as the dist/*
-    that twine check and the PyPI upload read leaves them out.
+    as the .gitignore that uv build writes into its output folder, are left
+    out, as the dist/* that twine check and the PyPI upload read leaves them
+    out.
     """
     archive = dist_dir / f"{DISTRIBUTION}-{version}.tar.gz"
     wheel = dist_dir / f"{DISTRIBUTION}-{version}-py3-none-any.whl"

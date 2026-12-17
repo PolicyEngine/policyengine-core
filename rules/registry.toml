@@ -1500,7 +1500,7 @@ invocation = "make build"
 [[rule]]
 id = "core.distributions.archive-holds-only-the-package"
 category = "distributions"
-statement = "The source archive holds only policyengine_core/, pyproject.toml, README.md, LICENSE and CHANGELOG.md, the only-include list in pyproject.toml's [tool.hatch.build.targets.sdist], plus the .gitignore and PKG-INFO hatchling adds, and dist/ holds only it and the wheel, both at pyproject.toml's version; .github/check_distributions.py refuses anything else."
+statement = "The source archive holds only policyengine_core/, pyproject.toml, README.md, LICENSE and CHANGELOG.md, the only-include list in pyproject.toml's [tool.hatch.build.targets.sdist], plus the .gitignore and PKG-INFO hatchling adds, and dist/ holds only it and the wheel, both at pyproject.toml's version; .github/check_distributions.py refuses anything else, and fails before it installs the wheel."
 rationale = "docs/engineering/skills/github-prs.md#releases"
 scope = ["pyproject.toml", ".github/check_distributions.py"]
 tier = "mechanical"
@@ -1513,6 +1513,7 @@ nodes = [
   "tests/core/test_check_distributions.py::test_an_archive_holding_only_the_package_passes",
   "tests/core/test_check_distributions.py::test_a_missing_or_second_distribution_is_refused",
   "tests/core/test_check_distributions.py::test_the_check_allows_what_the_build_includes",
+  "tests/core/test_check_distributions.py::test_the_check_installs_only_a_package_only_archive_and_fails_on_errors",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"

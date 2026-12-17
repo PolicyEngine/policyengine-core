@@ -97,7 +97,10 @@ archive and then the wheel from it with `python -m build`, and then runs:
    the checkout, and runs `import policyengine_core` and
    `policyengine-core --help` there. Those commands get only the `PATH`,
    `HOME` and `UV_*` variables, so no credential reaches them (rule
-   `core.distributions.install-check-outside-the-checkout`).
+   `core.distributions.install-check-outside-the-checkout`). Proxy and
+   certificate settings such as `HTTPS_PROXY` and `SSL_CERT_FILE` don't reach
+   them either, so behind a proxy that uv needs them for, the install check
+   fails after the build and `twine check` have passed.
 
 pr.yaml's "Build and check distributions" job (`build-packages`) runs
 `make build` once for each pull request, and push.yaml's `Publish` job runs it

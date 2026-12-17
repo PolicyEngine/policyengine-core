@@ -539,6 +539,24 @@ class TestSettings(unittest.TestCase):
             ],
         )
 
+    def test_a_gcs_extra_entry_with_an_environment_marker_fails(self) -> None:
+        # deptry counts the gcs extra as runtime dependencies and ignores its
+        # markers too, so a marker there could hide a finding the same way.
+        messages = self._violations_for(
+            "[project.optional-dependencies]\ndev = ['pytest']\n"
+            "gcs = ['google-cloud-storage', \"google-auth; python_version < '3'\"]\n"
+            + REQUIRED_TABLE
+        )
+        self.assertEqual(
+            messages,
+            [
+                (
+                    "pyproject.toml declares google-auth; python_version < '3' with "
+                    "an environment marker, which deptry ignores"
+                )
+            ],
+        )
+
     def test_an_extra_that_is_not_a_dev_group_fails(self) -> None:
         messages = self._violations_for(
             "[project.optional-dependencies]\ndev = ['pytest']\n"

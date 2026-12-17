@@ -25,7 +25,11 @@ uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them af
 
 All commands use only the standard library (Python 3.11 or later), so they run
 without installing the project; any `python3` works in place of
-`uv run --no-project python`. Without `GITHUB_BASE_REF` or `--base-ref`, the
+`uv run --no-project python`. One check is the exception: the
+`declared-dependencies` check in `scripts/run_quality_guards.py` and its tests
+run deptry through uv, which first syncs `.venv` to `uv.lock` with every extra,
+so they need uv and the package index or uv's cache
+([Declared dependencies](#declared-dependencies)). Without `GITHUB_BASE_REF` or `--base-ref`, the
 registry check skips the comparison with the base branch, which refuses a
 weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see

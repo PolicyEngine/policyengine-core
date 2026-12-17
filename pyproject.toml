@@ -75,9 +75,8 @@ build-backend = "hatchling.build"
 
 # The declared-dependencies quality guard (scripts/rules/declared_dependencies.py)
 # runs deptry on policyengine_core and requires exactly these settings
-# (core.dependencies.declared-and-used). A tolerated finding goes in the rule's
-# baseline or exceptions in rules/registry.toml, never in a deptry ignore
-# setting here.
+# (core.dependencies.declared-and-used), which is enforced: fix a finding
+# instead of hiding it, and never add a deptry ignore setting here.
 [tool.deptry]
 # The guard scans policyengine_core/ itself, and deptry treats only what is in
 # the scanned directory (parameters, simulations, tools, ...) as the project's

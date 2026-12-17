@@ -28,9 +28,9 @@ guard also fails when anything else would hide a finding from deptry:
 - a ``[project.optional-dependencies]`` group other than the dev groups and
   ``RUNTIME_EXTRAS``, which deptry would count as runtime dependencies although
   a package that installs core gets no extra it doesn't name;
-- a ``[project].dependencies`` entry with an environment marker, which deptry
-  ignores, so a marker that never holds would declare a package uv never
-  installs;
+- a ``[project].dependencies`` or ``RUNTIME_EXTRAS`` entry with an
+  environment marker, which deptry ignores, so a marker that never holds would
+  declare a package uv never installs;
 - an inline ``# deptry: ignore`` comment in the package;
 - a tracked package file deptry didn't scan (an ignore rule lists it: a
   ``.gitignore``, ``.git/info/exclude``, the global git excludes file, or an
@@ -49,7 +49,8 @@ at 0a2e518, with these changes:
 - ``RULE_ID`` is core's rule and ``PACKAGE`` is policyengine_core;
 - the ``gcs`` extra (``RUNTIME_EXTRAS``) is allowed beside the dev groups, and
   deptry counts it as runtime dependencies: policyengine_core imports
-  google-cloud-storage and google-auth when it reads a gs:// URL;
+  google-cloud-storage and google-auth when it reads a gs:// URL. Its entries
+  get the same environment-marker check as ``[project].dependencies``;
 - deptry runs through ``uv run --frozen --all-extras`` (API v1:
   ``--extra dev``), so the ``gcs`` extra's distributions are installed and
   provide ``google``;
@@ -60,7 +61,8 @@ at 0a2e518, with these changes:
 - an exception's ``match`` and ``category`` count as missing when empty, since
   core's ``RuleException`` defaults both to ``""`` (API v1: ``None``);
 - the fix messages give core's reasons: packages install core on Python 3.11 to
-  3.14, not one Cloud Run image;
+  3.14, not one Cloud Run image, and the check needs only uv, not
+  ``make install``;
 - implicit string concatenations are wrapped in parentheses (Ruff's ISC004).
 """
 
@@ -328,6 +330,18 @@ def settings_violations(root: Path) -> list[Violation]:
         )
         for key in sorted(set(settings) - set(REQUIRED_SETTINGS))
     )
+    project = pyproject.get("project", {})
+    extras = project.get("optional-dependencies", {})
+    # deptry counts the runtime extras as runtime dependencies, and ignores
+    # markers there too.
+    runtime_requirements = [
+        *project.get("dependencies", []),
+        *(
+            requirement
+            for group in RUNTIME_EXTRAS
+            for requirement in extras.get(group, [])
+        ),
+    ]
     violations.extend(
         Violation(
             RULE_ID,
@@ -341,10 +355,9 @@ def settings_violations(root: Path) -> list[Violation]:
                 "declare a package uv doesn't install there"
             ),
         )
-        for requirement in pyproject.get("project", {}).get("dependencies", [])
+        for requirement in runtime_requirements
         if ";" in requirement
     )
-    extras = pyproject.get("project", {}).get("optional-dependencies", {})
     violations.extend(
         Violation(
             RULE_ID,
@@ -638,8 +651,11 @@ def run_check(root: Path = REPO_ROOT) -> list[Violation]:
                 RULE_ID,
                 CHECK_NAME,
                 f"deptry did not run: {error}",
-                "install uv and the locked environment (make install), then "
-                "run python scripts/run_quality_guards.py again",
+                (
+                    "install uv, which syncs .venv to uv.lock with every extra "
+                    "before deptry runs, then run python "
+                    "scripts/run_quality_guards.py again"
+                ),
             ),
         ]
     baseline_file = rule.baseline.file if rule.baseline is not None else None

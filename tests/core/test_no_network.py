@@ -143,6 +143,31 @@ def test_the_guards_replacements_are_found_while_installed():
     ]
 
 
+def test_leftover_replacements_are_put_back():
+    from tests.fixtures.network_guard import put_back_replaced_functions
+
+    # Inside the fixture's guard, every replaced function, the fixture's
+    # included, stands for one left in place after its test ended.
+    with network_guard():
+        put_back = put_back_replaced_functions()
+        functions_after = (
+            socket.getaddrinfo,
+            socket.socket.connect,
+            socket.socket.connect_ex,
+        )
+
+    assert put_back == [
+        "socket.getaddrinfo",
+        "socket.socket.connect",
+        "socket.socket.connect_ex",
+    ]
+    assert functions_after == (
+        GETADDRINFO_WHEN_IMPORTED,
+        CONNECT_WHEN_IMPORTED,
+        CONNECT_EX_WHEN_IMPORTED,
+    )
+
+
 @pytest.mark.usefixtures("credential_variables_set_for_the_module")
 def test_credential_variables_are_removed():
     assert [name for name in CREDENTIAL_VARIABLES if name in os.environ] == []

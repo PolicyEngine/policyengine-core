@@ -1352,6 +1352,7 @@ nodes = [
     "tests/core/test_no_network.py::test_a_refusal_in_a_thread_already_running_is_named_as_such",
     "tests/core/test_no_network.py::test_a_test_that_undoes_its_monkeypatch_stays_guarded",
     "tests/core/test_no_network.py::test_the_guards_replacements_are_found_while_installed",
+    "tests/core/test_no_network.py::test_leftover_replacements_are_put_back",
     "tests/core/test_no_network.py::test_credential_variables_are_removed",
     "tests/core/test_no_network.py::test_a_test_may_patch_the_socket_functions_with_monkeypatch",
     "tests/core/test_no_network.py::test_smoke_tests_keep_network_access",

@@ -1336,7 +1336,7 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "core.quality.tests-stay-off-the-network"
 category = "quality"
-statement = "A pytest test under tests/ without the smoke mark opens no connection to a host other than this machine and runs with none of the credential variables HUGGING_FACE_TOKEN, HF_TOKEN, GOOGLE_APPLICATION_CREDENTIALS, POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN, GITHUB_TOKEN and GH_TOKEN set."
+statement = "A pytest test under tests/ without the smoke mark opens no connection to a host other than this machine and runs with none of the credential variables HUGGING_FACE_TOKEN, HF_TOKEN, HUGGING_FACE_HUB_TOKEN, GOOGLE_APPLICATION_CREDENTIALS, POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN, GITHUB_TOKEN and GH_TOKEN set."
 rationale = "docs/engineering/skills/testing.md#tests-stay-off-the-network"
 scope = ["tests/conftest.py", "tests/fixtures/network_guard.py", "tests/core/test_no_network.py"]
 tier = "mechanical"

@@ -122,9 +122,10 @@ without the `smoke` mark opens no connection to another host and sees no
 credential variable. The autouse fixture `no_network_or_credentials` in
 `tests/conftest.py`, for each such test:
 
-- removes `HUGGING_FACE_TOKEN`, `HF_TOKEN`, `GOOGLE_APPLICATION_CREDENTIALS`,
-  `POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN`, `GITHUB_TOKEN` and `GH_TOKEN`
-  from the environment for the test's duration;
+- removes `HUGGING_FACE_TOKEN`, `HF_TOKEN`, `HUGGING_FACE_HUB_TOKEN` (which
+  `huggingface_hub` reads when `HF_TOKEN` is unset),
+  `GOOGLE_APPLICATION_CREDENTIALS`, `POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN`,
+  `GITHUB_TOKEN` and `GH_TOKEN` from the environment for the test's duration;
 - enters `network_guard()` (`tests/fixtures/network_guard.py`), which
   replaces `socket.getaddrinfo`, `socket.socket.connect` and
   `socket.socket.connect_ex` with functions that fail the test, naming the

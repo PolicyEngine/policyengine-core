@@ -14,10 +14,12 @@ format:
 # Turns on the hooks in .githooks, which run make quality before each commit
 # (core.quality.pre-commit-hook), then installs the dev environment.
 # core.hooksPath is shared by every worktree of the clone. .githooks/turn-on.sh
-# says why it changes nothing outside the root of a git working tree, when
-# core.hooksPath is already set, or when the clone has hooks of its own.
+# says why it changes nothing outside the root of a git working tree, on
+# Windows, when core.hooksPath is already set, or when the clone has hooks of
+# its own. The leading - lets make go on to install where no sh is on PATH,
+# as in a Git for Windows install whose make runs commands with cmd.exe.
 install:
-	sh .githooks/turn-on.sh
+	-sh .githooks/turn-on.sh
 	uv pip install $(if $(VIRTUAL_ENV),,--system) -e ".[dev]" --config-settings editable_mode=compat
 
 test-country-template:
@@ -37,16 +39,18 @@ quality:
 	uv run --frozen --all-extras ruff format .
 	$(MAKE) quality-check
 
-# Every check, changing no file: the lock, Ruff, Pyright and every quality guard
-# in scripts/run_quality_guards.py. The guards run without site-packages
-# (python -S), so they keep to the standard library. The guards compare
-# baselines and rule statuses with the base branch only when GITHUB_BASE_REF
-# names it, as it does in CI.
+# Every check, changing no tracked file: the lock, Ruff, Pyright and every
+# quality guard in scripts/run_quality_guards.py. Pyright's --sync first makes
+# .venv match uv.lock exactly, as make pyright does, removing any package the
+# lock doesn't list, whose imports would change which listed errors occur. The
+# guards run without site-packages (python -S), so they keep to the standard
+# library. They compare baselines and rule statuses with the base branch only
+# when GITHUB_BASE_REF names it, as it does in CI.
 quality-check:
 	uv lock --check
 	uv run --frozen --all-extras ruff check .
 	uv run --frozen --all-extras ruff format --check .
-	uv run --frozen --all-extras python -m scripts.rules pyright
+	uv run --frozen --all-extras python -m scripts.rules pyright --sync
 	uv run --frozen --all-extras python -S scripts/run_quality_guards.py
 
 # Compare the country template's calculated values between a base version of

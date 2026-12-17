@@ -37,9 +37,25 @@ command -v make >/dev/null 2>&1 ||
   fail "make isn't installed, so make quality can't run. Install make, then commit again."
 command -v uv >/dev/null 2>&1 ||
   fail "uv isn't installed, so make quality can't run. Install uv (https://docs.astral.sh/uv/), run make install, then commit again."
-environment=${UV_PROJECT_ENVIRONMENT:-.venv}
-[ -d "$environment" ] ||
-  fail "this worktree has no dev environment ($environment). Run make install here, then commit again."
+# make quality's Pyright check reads .venv/bin/python, whichever environment
+# UV_PROJECT_ENVIRONMENT points uv at, so another environment would leave it
+# checking a stale .venv, or none. pwd -P compares the directories themselves,
+# through symbolic links; a relative UV_PROJECT_ENVIRONMENT is relative to the
+# root, as for uv.
+if [ -n "${UV_PROJECT_ENVIRONMENT:-}" ]; then
+  worktree_directory=$(pwd -P)
+  venv_directory=$(cd .venv 2>/dev/null && pwd -P) ||
+    venv_directory=$worktree_directory/.venv
+  named_directory=$(cd "$UV_PROJECT_ENVIRONMENT" 2>/dev/null && pwd -P) ||
+    case $UV_PROJECT_ENVIRONMENT in
+      /*) named_directory=${UV_PROJECT_ENVIRONMENT%/} ;;
+      *) named_directory=$worktree_directory/${UV_PROJECT_ENVIRONMENT%/} ;;
+    esac
+  [ "$named_directory" = "$venv_directory" ] ||
+    fail "UV_PROJECT_ENVIRONMENT names $UV_PROJECT_ENVIRONMENT, but make quality's Pyright check reads .venv. Unset UV_PROJECT_ENVIRONMENT, run make install here, then commit again."
+fi
+[ -d .venv ] ||
+  fail "this worktree has no dev environment (.venv). Run make install here, then commit again."
 
 # git -c core.quotePath=false shows names outside ASCII as they are, and
 # core.ignorecase=false shows a case-only rename on a file system that ignores

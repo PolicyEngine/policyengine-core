@@ -471,9 +471,13 @@ make quality-check  # every check, changing no file: what CI runs
 ```
 
 `make quality-check` runs `uv lock --check`, `ruff check .`,
-`ruff format --check .`, Pyright (`python -m scripts.rules pyright`; see
-`type-checking.md`) and every guard in `scripts/run_quality_guards.py`, the
-last four through `uv run --frozen --all-extras`. `make quality` first applies
+`ruff format --check .`, Pyright (`python -m scripts.rules pyright --sync`;
+see `type-checking.md`) and every guard in `scripts/run_quality_guards.py`,
+the last four through `uv run --frozen --all-extras`. Pyright's `--sync`
+first makes `.venv` match `uv.lock` exactly, as `make pyright` does: it
+removes any package the lock doesn't list, such as a country package
+installed by hand, whose imports would change which listed errors occur.
+Install such a package again after committing. `make quality` first applies
 `ruff check --fix .` and `ruff format .`. The Quality checks job (`quality`) of
 `.github/workflows/pr.yaml` runs `make quality-check`, and no other job runs
 these checks.
@@ -524,16 +528,22 @@ saying what to do:
 - when a check fails;
 - when Ruff's fixes changed a file: review the fixes, stage them and commit
   again;
-- when `make`, `uv` or the worktree's dev environment (`.venv`, or
-  `UV_PROJECT_ENVIRONMENT`) is missing.
+- when `make`, `uv` or the worktree's dev environment `.venv` is missing,
+  or `UV_PROJECT_ENVIRONMENT` names another environment: the Pyright check
+  reads `.venv/bin/python` only.
 
 `core.hooksPath` is a setting of the clone, so every worktree runs the hooks,
 each from its own checkout; a worktree on a branch from before the hooks runs
 none. `make install` leaves `core.hooksPath` alone, and says why, when it
 would change an enclosing repository, replace another `core.hooksPath`, or
 stop the clone's own hooks in `.git/hooks`, and when git can't write the
-setting; it never stops `make install`. `.gitattributes` keeps the hooks' LF
-line endings in Windows checkouts, where `sh` couldn't read them with CRLF.
+setting; it never stops `make install`, which goes on to install where no
+`sh` is on PATH. It leaves the hooks off on Windows (Git for Windows' `sh`,
+MSYS2 and Cygwin), where uv puts the interpreter at
+`.venv\Scripts\python.exe` and the Pyright check, which reads
+`.venv/bin/python`, can't run; there the Quality checks job runs the
+checks. `.gitattributes` keeps the hooks' LF line endings in Windows
+checkouts, which the Windows Test jobs and WSL read with `sh`.
 git's cherry-pick, revert, rebase and am can make commits without hooks.
 Don't skip them with `git commit --no-verify`: the Quality checks job runs the
 same checks.

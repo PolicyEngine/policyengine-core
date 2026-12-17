@@ -3,7 +3,7 @@ Fixes #
 
 Thanks for contributing! Please remove any top-level sections that do not apply to your changes.
 
-- [ ] `make format && make documentation` has been run.
+- [ ] `make quality` passes and `make documentation` has been run.
 
 # New variable
 

@@ -1398,7 +1398,7 @@ invocation = "make test"
 [[rule]]
 id = "core.quality.pre-commit-hook"
 category = "quality"
-statement = "make install turns on the git hooks in .githooks through core.hooksPath, a setting of the clone that every worktree shares and resolves against its own checkout, unless that would change an enclosing repository, replace another core.hooksPath, or stop the clone's own hooks (files or symbolic links), which .githooks/turn-on.sh says, always exiting 0. pre-commit runs make quality from the root of the working tree before git commit, and pre-merge-commit runs it before a merge commits without conflicts, with make's variables from the environment cleared. Because make quality checks the working tree, the hook stops the commit, naming the files or what to install, when the working tree holds unstaged changes to tracked files (case-only renames included), skip-worktree or assume-unchanged files, untracked files outside the ignore files, Python files or Ruff or Pyright settings that only local or global excludes hide (outside virtual environments), or tracked Python files or notebooks those excludes match; when make quality fails; when Ruff's fixes changed a file; or when make, uv or the dev environment is missing."
+statement = "make install turns on the git hooks in .githooks through core.hooksPath, a setting of the clone that every worktree shares and resolves against its own checkout, unless that would change an enclosing repository, replace another core.hooksPath, or stop the clone's own hooks (files or symbolic links), or on Windows, where the Pyright check can't run, which .githooks/turn-on.sh says, always exiting 0, and make install goes on to install where no sh is on PATH. pre-commit runs make quality from the root of the working tree before git commit, and pre-merge-commit runs it before a merge commits without conflicts, with make's variables from the environment cleared. Because make quality checks the working tree, the hook stops the commit, naming the files or what to install, when the working tree holds unstaged changes to tracked files (case-only renames included), skip-worktree or assume-unchanged files, untracked files outside the ignore files, Python files or Ruff or Pyright settings that only local or global excludes hide (outside virtual environments), or tracked Python files or notebooks those excludes match; when make quality fails; when Ruff's fixes changed a file; or when make, uv or the dev environment .venv is missing, or UV_PROJECT_ENVIRONMENT names another environment."
 rationale = "docs/engineering/skills/rules-registry.md#make-quality"
 scope = [".githooks/pre-commit", ".githooks/pre-merge-commit", ".githooks/turn-on.sh", "Makefile"]
 tier = "mechanical"
@@ -1420,11 +1420,14 @@ nodes = [
   "tests/core/test_pre_commit_hook.py::test_a_missing_uv_stops_the_commit_with_a_message",
   "tests/core/test_pre_commit_hook.py::test_a_missing_make_stops_the_commit_with_a_message",
   "tests/core/test_pre_commit_hook.py::test_a_missing_dev_environment_stops_the_commit_with_a_message",
-  "tests/core/test_pre_commit_hook.py::test_the_dev_environment_can_be_where_uv_project_environment_says",
+  "tests/core/test_pre_commit_hook.py::test_a_dev_environment_outside_venv_stops_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_uv_project_environment_naming_venv_runs_make_quality",
   "tests/core/test_pre_commit_hook.py::test_each_worktree_runs_its_own_checkout_s_hook",
   "tests/core/test_pre_commit_hook.py::test_make_install_turns_the_hook_on",
   "tests/core/test_pre_commit_hook.py::test_make_install_in_a_linked_worktree_turns_the_hook_on",
   "tests/core/test_pre_commit_hook.py::test_make_install_outside_a_git_repository_still_installs",
+  "tests/core/test_pre_commit_hook.py::test_make_install_still_installs_without_sh",
+  "tests/core/test_pre_commit_hook.py::test_make_install_on_windows_leaves_the_hook_off",
   "tests/core/test_pre_commit_hook.py::test_make_install_leaves_an_enclosing_repository_alone",
   "tests/core/test_pre_commit_hook.py::test_make_install_keeps_another_hooks_path",
   "tests/core/test_pre_commit_hook.py::test_make_install_keeps_the_clone_s_own_hooks_running",

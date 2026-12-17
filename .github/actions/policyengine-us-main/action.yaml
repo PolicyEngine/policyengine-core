@@ -39,11 +39,13 @@ runs:
         bash ./update_itemization.sh
     # The checkout replaces the locked Core even at the same version number,
     # the step checks that it was installed from the checkout, and the
-    # dependency set must still resolve.
+    # dependency set must still resolve. --no-config skips policyengine-us's
+    # [tool.uv] settings, whose constraint-dependencies can keep Core below the
+    # version under test.
     - name: Install this Core
       shell: bash
       working-directory: policyengine-us
       run: |
-        uv pip install --python .venv/bin/python --reinstall-package policyengine-core ../core
+        uv pip install --no-config --python .venv/bin/python --reinstall-package policyengine-core ../core
         uv run --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
         uv pip check --python .venv/bin/python

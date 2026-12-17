@@ -460,6 +460,9 @@ def test_every_job_installs_this_core_at_the_release_runs_commit():
     # dependency set must still resolve.
     install = action["Install this Core"]["run"]
     assert "--reinstall-package policyengine-core ../core" in install
+    # policyengine-us can keep Core below a release that breaks it. Its own
+    # constraint-dependencies must not stop this Core from installing.
+    assert "uv pip install --no-config " in install
     assert "assert url.startswith('file://')" in install
     assert "uv pip check --python .venv/bin/python" in install
 

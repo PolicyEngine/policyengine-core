@@ -77,7 +77,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
 - `core.quality.pyright`: 8483 remaining in `rules/baselines/pyright-policyengine-core.txt`
-- `core.quality.python-file-length`: 9 remaining in `rules/baselines/long-files.txt`
+- `core.quality.python-file-length`: 4 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1092 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
@@ -116,7 +116,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-perflint`: 10 remaining in `rules/baselines/ruff/PERF.txt`
 - `core.quality.ruff-baseline-pycodestyle-errors`: 642 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pycodestyle-warnings`: 1 remaining in `rules/baselines/ruff/W.txt`
-- `core.quality.ruff-baseline-pydocstyle`: 1480 remaining in `rules/baselines/ruff/D.txt`
+- `core.quality.ruff-baseline-pydocstyle`: 1474 remaining in `rules/baselines/ruff/D.txt`
 - `core.quality.ruff-baseline-pyflakes`: 554 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pygrep-hooks`: 3 remaining in `rules/baselines/ruff/PGH.txt`
 - `core.quality.ruff-baseline-pylint`: 342 remaining in `rules/baselines/ruff/PL.txt`

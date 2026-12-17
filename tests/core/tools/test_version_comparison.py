@@ -395,7 +395,7 @@ def test_population_sample_loads_when_the_export_has_no_person_ids(
     monkeypatch.setattr(
         Microsimulation, "to_input_dataframe", export_without_person_ids
     )
-    monkeypatch.setattr(recorder, "_population_samples", {})
+    monkeypatch.setattr(recorder._population, "_population_samples", {})
     job_id = "population--current-law"
     plan = template_plan(
         [{"id": job_id, "kind": "population", "reform": None}], population_size=1
@@ -552,7 +552,7 @@ def test_test_case_run_records_each_checked_output(tmp_path):
 
 @pytest.fixture
 def inline_override_yaml(tmp_path, monkeypatch):
-    monkeypatch.setattr(recorder, "_test_case_systems", {})
+    monkeypatch.setattr(recorder._test_cases, "_test_case_systems", {})
     path = tmp_path / "inline_override.yaml"
     path.write_text(
         """\
@@ -1038,7 +1038,7 @@ def test_reformed_systems_are_recorded_one_at_a_time(monkeypatch):
         built.append(weakref.ref(system))
         return system
 
-    monkeypatch.setattr(recorder, "_system_under", build_system)
+    monkeypatch.setattr(recorder._systems, "_system_under", build_system)
     plan = template_plan(
         [],
         reforms_by_name={

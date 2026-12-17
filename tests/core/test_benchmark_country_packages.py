@@ -8,6 +8,7 @@ country package and needs no download. None of them depends on how long
 anything takes.
 """
 
+import gc
 import importlib.util
 import json
 import shutil
@@ -595,7 +596,7 @@ def test_the_peak_memory_on_linux_starts_with_the_process(
     # start with the peak of the process that started it.
     status = tmp_path / "status"
     status.write_text("Name:\tpython\nVmHWM:\t   12345 kB\nVmRSS:\t     100 kB\n")
-    monkeypatch.setattr(benchmark, "PROCESS_STATUS", status, raising=False)
+    monkeypatch.setattr(benchmark._measurement, "PROCESS_STATUS", status, raising=False)
     assert benchmark._peak_resident_bytes() == 12345 * 1024
 
 
@@ -624,7 +625,7 @@ def test_memory_growth_counts_what_the_stage_built(
         return 1_000
 
     monkeypatch.setitem(benchmark.STAGE_RUNNERS, "system_build", build)
-    monkeypatch.setattr(benchmark, "_resident_bytes", resident_bytes)
+    monkeypatch.setattr(benchmark._measurement, "_resident_bytes", resident_bytes)
     record = benchmark.measure_stage(template_plan, "system_build")
     assert record["error"] is None
     assert alive_at_each_reading == [False, True]
@@ -796,7 +797,7 @@ def test_the_counted_step_timings_leave_out_the_scripts_garbage_collection(
     monkeypatch.setattr(
         policyengine_core, "record_step_timings", record_step_timings, raising=False
     )
-    monkeypatch.setattr(benchmark.gc, "collect", collect)
+    monkeypatch.setattr(gc, "collect", collect)
     for stage in ("import", "system_build", "reform"):
         record = benchmark.measure_stage(template_plan, stage, counted=True)
         assert record["error"] is None

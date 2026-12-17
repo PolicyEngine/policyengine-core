@@ -961,6 +961,70 @@ def test_simulation_created_in_formula_flagged():
     assert not _record_of(recorder, ROOT, "ordinary", JANUARY).created_simulation
 
 
+def test_a_recording_started_after_import_is_seen_by_every_calculation_module():
+    """A recording opened after import reaches every module that asks for one.
+
+    Building a simulation, calculating in one, reading a value one already
+    calculated, cloning one, and checking that a variable's prerequisite was
+    calculated first each ask whether a recording is open. A module holding
+    its own copy of the count of open recordings would leave its case out of
+    the record.
+    """
+    other = _simulation()
+
+    def builds(person, period, parameters):
+        _simulation(person.simulation.tax_benefit_system)
+        return person("salary", period)
+
+    def calculates_in_other(person, period, parameters):
+        return other.calculate("income_tax", period)
+
+    def reads_what_other_calculated(person, period, parameters):
+        # Calculated in ``other`` by ``calculates_in_other``: served from
+        # ``other``'s cache without calculating again.
+        return other.calculate("income_tax", period)
+
+    def clones_other(person, period, parameters):
+        other.clone()
+        return person("salary", period)
+
+    def after_prerequisite(person, period, parameters):
+        return person("salary", period)
+
+    system = _system_with(
+        _person_variable("builds", builds),
+        _person_variable("calculates_in_other", calculates_in_other),
+        _person_variable("reads_what_other_calculated", reads_what_other_calculated),
+        _person_variable("clones_other", clones_other),
+        _person_variable("prerequisite"),
+        _person_variable(
+            "after_prerequisite",
+            after_prerequisite,
+            requires_computation_after="prerequisite",
+        ),
+    )
+    simulation = _simulation(system)
+    flagged = [
+        "builds",
+        "calculates_in_other",
+        "reads_what_other_calculated",
+        "clones_other",
+    ]
+    with _recording(simulation) as recorder:
+        for name in [*flagged, "prerequisite", "after_prerequisite"]:
+            simulation.calculate(name, JANUARY)
+
+    created = {
+        name: _record_of(recorder, ROOT, name, JANUARY).created_simulation
+        for name in flagged
+    }
+    assert created == dict.fromkeys(flagged, True)
+    checked = _record_of(recorder, ROOT, "after_prerequisite", JANUARY)
+    known = _record_module().KnownPeriodsRead(ROOT, "prerequisite")
+    assert known in checked.order_only_known_periods
+    assert known not in checked.known_periods_reads
+
+
 # ----- Stored-value reads and the order-only marker ----- #
 
 

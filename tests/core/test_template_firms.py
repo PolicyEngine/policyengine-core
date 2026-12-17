@@ -39,6 +39,7 @@ TABLE = pd.DataFrame(
         "firm_sales": [1_000.0, np.nan, 500.0],
         "firm_sales__2024": [2_000.0, 300.0, 600.0],
         "firm_staff": [10, 20, 30],
+        "firm_sector": ["FACTORY", "RETAIL", "FACTORY"],
     }
 )
 
@@ -172,9 +173,12 @@ def test_a_table_projected_to_a_later_year_loads_to_the_same_values(
     assert "firm_tax" not in table.columns
     # An input that does not carry has no value in 2023.
     assert ("firm_staff" in table.columns) == bool(options)
+    if options:
+        # An enum is written by name, as a table gives it.
+        assert table["firm_sector"].tolist() == ["FACTORY", "RETAIL", "FACTORY"]
 
     reloaded = loaded(table, "2023", **options)
-    for name in ("firm_sales", "firm_tax", "firm_staff", "firm_weight"):
+    for name in ("firm_sales", "firm_tax", "firm_staff", "firm_sector", "firm_weight"):
         for year in (2023, 2024, 2025):
             assert values(reloaded, name, year) == values(sim, name, year), (
                 name,

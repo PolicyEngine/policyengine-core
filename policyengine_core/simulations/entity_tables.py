@@ -349,12 +349,11 @@ def _projected_values(
         return None
     if holder.value_source(when, simulation.branch_name) is None:
         return None
-    values = np.asarray(simulation.calculate(variable.name, when))
+    # Names, not indices: a country's ``calculate`` may decode enums anyway.
+    values = np.asarray(simulation.calculate(variable.name, when, decode_enums=True))
     mask = holder.supplied(when, simulation.branch_name, follow_inputs=True)
     if not mask.any():
         return None
     if mask.all():
-        if variable.value_type == Enum:
-            return partial_inputs.enum_names(variable, values)
         return values
-    return partial_inputs.exported(holder, (mask, values), decode_enums=True)
+    return partial_inputs.exported(holder, (mask, values))

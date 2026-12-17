@@ -14,6 +14,7 @@ import numpy as np
 
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.entities import build_entity
+from policyengine_core.enums import Enum
 from policyengine_core.model_api import YEAR, Variable
 from policyengine_core.parameters import ParameterNode
 
@@ -42,6 +43,13 @@ FIRM_PARAMETERS = {
 }
 
 
+class Sector(Enum):
+    """A firm's sector."""
+
+    RETAIL = "Retail"
+    FACTORY = "Factory"
+
+
 def firm_variable(name: str, **attributes: Any) -> type[Variable]:
     """Return a firm variable class named ``name``."""
     attributes.setdefault("value_type", float)
@@ -64,6 +72,12 @@ FIRM_VARIABLES = (
     firm_variable("firm_sales", uprating="firms.sales_index"),
     # No uprating: carried forward only where the system carries inputs.
     firm_variable("firm_staff", value_type=int),
+    firm_variable(
+        "firm_sector",
+        value_type=Enum,
+        possible_values=Sector,
+        default_value=Sector.RETAIL,
+    ),
     firm_variable("firm_tax", formula=tax_on_sales),
 )
 

@@ -304,9 +304,12 @@ def compare_runs(full_run: dict, seeded_run: dict, source) -> dict:
     path reads without calculating; and a key with no counterpart is listed
     as stored only in that run (pathway 60), not as a difference. Arrays
     change D stored in a branch's holder under an ancestor's name are
-    compared with the full run's array at that ancestor's branch path,
-    variable and period. Two arrays are the same when #731's ``_identical``
-    says so (``-0.0`` and ``0.0`` differ).
+    compared with what the full run's branch at the asking branch's path
+    stores or reads for that variable and period, or failing that with the
+    full run's array at the ancestor's branch path. An output that failed in
+    one run only, or returned a different array, is a difference too. Two
+    arrays are the same when #731's ``_identical`` says so (``-0.0`` and
+    ``0.0`` differ).
     """
     from policyengine_core.simulations.seeds import _identical
 
@@ -859,6 +862,10 @@ def seeding_state(simulation, outcome, stop_reasons: StopReasons) -> dict:
         "change_d_stores": 0
         if source is None
         else sum(source.ancestor_stores.values()),
+        # Processor seconds change D spent checking inputs (``_inputs_reach``).
+        "change_d_input_check_seconds": 0.0
+        if source is None
+        else round(source.input_check_seconds, 4),
     }
     if source is not None:
         state["change_d_on"] = source._ancestor_reads is not None
@@ -1165,7 +1172,10 @@ def run_set(arguments) -> int:
         flush=True,
     )
 
-    for reform_name, reform in reforms.items():
+    # The reform the wiring check reads goes first, so that a failed check
+    # stops the set before any other reform's file is written.
+    in_order = sorted(reforms.items(), key=lambda item: item[0] != WIRING_REFORM)
+    for reform_name, reform in in_order:
         target = result_path(output, arguments.set_name, reform_name)
         if target.exists():
             continue

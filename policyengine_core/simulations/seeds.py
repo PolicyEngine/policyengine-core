@@ -34,6 +34,7 @@ import gzip
 import json
 import logging
 import os
+import time
 import uuid
 import weakref
 from pathlib import Path
@@ -49,6 +50,7 @@ from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import (
     StoreHistory,
     next_sequence_number,
+    periods_overlap,
 )
 from policyengine_core.enums import ENUM_ARRAY_DTYPE, Enum, EnumArray
 from policyengine_core.errors import SeedsMismatchError
@@ -1031,6 +1033,41 @@ def _cache_under(  # noqa: PLR0913, PLR0917
     return array
 
 
+def _reaches_directly(key_record, inputs: dict[str, list[Period]]) -> bool:
+    """Whether an input in ``inputs`` reaches a key's value without its reads' reads.
+
+    Change D, on the measurement branch only. As ``earliest_dependency``
+    finds it in a store history ``SeedSource._record_dependencies`` wrote
+    the key into: a read, or a store record a formula wrote, of an input's
+    variable for a period sharing a day with the input's; a derived mark
+    or a read of the known periods of an input's variable (any period);
+    or any other mark but a no-value one, from which values may depend on
+    anything.
+    """
+    for mark in key_record.store_marks:
+        if mark.kind == DERIVED and mark.variable is not None:
+            if mark.variable in inputs:
+                return True
+        elif mark.kind == STORE_RECORD and mark.key is not None:
+            input_periods = inputs.get(mark.key.variable)
+            if input_periods and any(
+                periods_overlap(mark.key.period.to_period(), period)
+                for period in input_periods
+            ):
+                return True
+        elif mark.kind != NO_VALUE:
+            return True
+    if any(listed.variable in inputs for listed in key_record.known_periods_reads):
+        return True
+    for read in key_record.reads:
+        input_periods = inputs.get(read.variable)
+        if input_periods and any(
+            periods_overlap(read.period.to_period(), period) for period in input_periods
+        ):
+            return True
+    return False
+
+
 def _reads_from_ancestors(
     record: DependencyRecord,
 ) -> frozenset[tuple[tuple[str, ...], DependencyKey]]:
@@ -1080,7 +1117,10 @@ class SeedSource:
     calculating it (``_ancestor_key``). ``_values_from_ancestors`` turns this
     on or off for the seeds attached from then on, and ``ancestor_stores``
     counts the values stored this way, by the branch path they were stored
-    on (``ancestor_stored`` lists each).
+    on (``ancestor_stored`` lists each). It does not when an input stored on
+    the branch, or on a simulation between it and that one, may reach what
+    the value read (``_inputs_reach``, whose processor time
+    ``input_check_seconds`` adds up).
     """
 
     _values_from_ancestors: bool = True
@@ -1131,9 +1171,10 @@ class SeedSource:
         ) = _reads_from_ancestors(seeds.record) if self._values_from_ancestors else None
         self._recorded_creations = dict(seeds.record.branch_creations)
         self._recorded_system_changes = tuple(seeds.record.system_changes)
-        # Per ancestor key, a store history holding only what its value read
+        # Per set of inputs, whether they reach each key asked about
         # (``_inputs_reach``); per simulation, its own inputs.
-        self._dependency_histories: dict[DependencyKey, StoreHistory] = {}
+        self._reached_by_inputs: dict[frozenset, dict[DependencyKey, bool]] = {}
+        self.input_check_seconds = 0.0
         self._own_inputs_cache: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
         self.ancestor_stores: dict[tuple[str, ...], int] = {}
         self.ancestor_stored: list[
@@ -1209,7 +1250,7 @@ class SeedSource:
         # Weak references, which a copy cannot take.
         state["ancestor_stored"] = []
         state["_own_inputs_cache"] = None
-        state["_dependency_histories"] = {}
+        state["_reached_by_inputs"] = {}
         return state
 
     def __setstate__(self, state: dict) -> None:
@@ -1357,7 +1398,8 @@ class SeedSource:
         created more than once while recording or had its system replaced by
         a formula; when an ancestor shares the name of the branch or of a
         nearer ancestor (the value stored under that name would be read for
-        the nearer one); and when no ancestor's read is recorded.
+        the nearer one); and when no ancestor's read is recorded. ``look_up``
+        then checks the inputs set on the way (``_inputs_reach``).
         """
         if self._ancestor_reads is None or key in self.record.keys:
             return None
@@ -1400,22 +1442,78 @@ class SeedSource:
         may depend on it, ``Simulation._drop_values_that_may_depend_on``): the
         record shows the read happened, but this run's inputs may differ from
         the recorded run's. Any such input, changed or not, counts, so the
-        value is calculated whenever one may reach it.
+        value is calculated whenever one may reach it. An input reaches the
+        value as ``StoreHistory.earliest_dependency`` would find it once
+        ``_record_dependencies`` had written the value's dependencies (see
+        ``_reaches_directly``). The processor time spent here is added up in
+        ``input_check_seconds``.
         """
-        dependencies = self._dependency_histories.get(ancestor_key)
-        if dependencies is None:
-            dependencies = StoreHistory()
-            self._record_dependencies(dependencies, ancestor_key, 0)
-            self._dependency_histories[ancestor_key] = dependencies
-        between = len(simulation.__dict__["_seed_branch_path"]) - len(
-            ancestor_key.branch_path
-        )
-        current = simulation
-        for _ in range(between):
-            for variable_name, period in self._own_inputs(current):
-                if dependencies.earliest_dependency(variable_name, period) is not None:
-                    return True
-            current = current.parent_branch
+        started = time.process_time()
+        try:
+            between = len(simulation.__dict__["_seed_branch_path"]) - len(
+                ancestor_key.branch_path
+            )
+            inputs: dict[str, list[Period]] = {}
+            current = simulation
+            for _ in range(between):
+                for variable_name, period in self._own_inputs(current):
+                    inputs.setdefault(variable_name, []).append(period)
+                current = current.parent_branch
+            if not inputs:
+                return False
+            signature = frozenset(
+                (variable_name, period)
+                for variable_name, input_periods in inputs.items()
+                for period in input_periods
+            )
+            reached = self._reached_by_inputs.get(signature)
+            if reached is None:
+                reached = self._reached_by_inputs[signature] = {}
+            return self._reaches(ancestor_key, inputs, reached)
+        finally:
+            self.input_check_seconds += time.process_time() - started
+
+    def _reaches(
+        self,
+        key: DependencyKey,
+        inputs: dict[str, list[Period]],
+        reached: dict[DependencyKey, bool],
+    ) -> bool:
+        """Whether ``inputs`` reach ``key``'s value, directly or through its reads.
+
+        ``reached`` holds the answers found so far for these inputs, shared
+        by every key asked about. The record's reads can lead back to a key
+        (an input a formula set on a branch lists that formula's reads), so
+        a key counts as unreached only once every key it leads to has been
+        searched: then none of those is reached either.
+        """
+        known = reached.get(key)
+        if known is not None:
+            return known
+        keys = self.record.keys
+        found = {key}
+        waiting = [key]
+        while waiting:
+            current = waiting.pop()
+            known = reached.get(current)
+            if known is False:
+                # Nothing it leads to is reached.
+                continue
+            if known:
+                reached[key] = True
+                return True
+            key_record = keys.get(current)
+            if key_record is None:
+                continue
+            if _reaches_directly(key_record, inputs):
+                reached[current] = reached[key] = True
+                return True
+            for read in key_record.reads:
+                if read not in found:
+                    found.add(read)
+                    waiting.append(read)
+        for searched in found:
+            reached[searched] = False
         return False
 
     def _own_inputs(self, simulation: Simulation) -> tuple[tuple[str, Period], ...]:

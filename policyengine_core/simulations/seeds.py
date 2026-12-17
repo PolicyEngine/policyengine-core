@@ -968,6 +968,69 @@ def _keys_with_seen_side_effects(  # noqa: C901, PLR0912
     return frozenset(found)
 
 
+def _keeps_values(simulation: Simulation, holder: Holder) -> bool:
+    """Whether ``holder`` keeps the values ``simulation`` calculates.
+
+    Not when its variable is never stored, or is on the system's cache
+    blacklist with ``opt_out_cache`` set (``Holder.put_in_cache``). Change D
+    stores nothing in such a holder: policyengine-us's replacement of
+    ``Simulation._cache_result`` keeps its own record of those values.
+    """
+    if holder._do_not_store:
+        return False
+    blacklist = simulation.tax_benefit_system.cache_blacklist
+    return not (
+        simulation.opt_out_cache and blacklist and holder.variable.name in blacklist
+    )
+
+
+def _cache_under(  # noqa: PLR0913, PLR0917
+    simulation: Simulation,
+    holder: Holder,
+    array: np.ndarray,
+    period: Period,
+    input_state: tuple[int, int, int],
+    branch_name: str,
+) -> np.ndarray:
+    """Store a saved array in ``simulation``'s holder under ``branch_name``.
+
+    Change D, on the measurement branch only: ``branch_name`` is that of a
+    simulation ``simulation`` was branched from, where ``Holder.get_array``
+    looks after a miss at the branch's own name. Otherwise as
+    ``Simulation._cache_result`` (core's, which policyengine-us replaces with
+    a function of the same arguments, so it cannot take the name): an input
+    set meanwhile is the value; a value an input change may have made
+    obsolete is returned but not kept.
+    """
+    # Imported here: the simulation module imports this one when attaching.
+    from policyengine_core.simulations.simulation import (  # noqa: PLC0415
+        _calculation_frames,
+    )
+
+    if simulation.read_only:
+        make_non_writable(array)
+    epoch, inputs_set, started_at = input_state
+    if inputs_set != simulation._inputs_set:
+        stored_input = simulation._input_set_meanwhile(holder, period, started_at)
+        if stored_input is not None:
+            return stored_input
+    frames = _calculation_frames.get()
+    may_keep = not frames or frames[-1].may_keep()
+    if epoch == simulation._input_epoch and may_keep:
+        holder.put_in_cache(array, period, branch_name, derived=True)
+    else:
+        # Not kept, but whatever reads it is stored after it all the same.
+        holder._record_store(period, next_sequence_number())
+        if (
+            frames
+            and frames[-1].simulation is simulation
+            and epoch == simulation._input_epoch
+            and inputs_set == simulation._inputs_set
+        ):
+            frames[-1].remember(holder.variable.name, period, array)
+    return array
+
+
 def _reads_from_ancestors(
     record: DependencyRecord,
 ) -> frozenset[tuple[tuple[str, ...], DependencyKey]]:
@@ -1230,6 +1293,8 @@ class SeedSource:
         # own, or that of the ancestor whose saved value it takes (change D).
         storing_name = simulation.branch_name
         if key not in self.seedable:
+            if not _keeps_values(simulation, holder):
+                return None
             key = self._ancestor_key(key)
             if key is None:
                 return None
@@ -1247,9 +1312,12 @@ class SeedSource:
         sequence_number = next_sequence_number()
         self._record_dependencies(simulation._get_store_history(), key, sequence_number)
         self._count_reads_as_requested(simulation, key)
-        array = simulation._cache_result(
-            holder, array, period, input_state, branch_name=storing_name
-        )
+        if storing_name == simulation.branch_name:
+            array = simulation._cache_result(holder, array, period, input_state)
+        else:
+            array = _cache_under(
+                simulation, holder, array, period, input_state, storing_name
+            )
         if hasattr(simulation, "_fast_cache") and simulation._may_keep(input_state):
             simulation._fast_cache[(variable_name, period)] = array
         if storing_name != simulation.branch_name:

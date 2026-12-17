@@ -3262,15 +3262,10 @@ class Simulation:
         array: ArrayLike,
         period: Period,
         input_state: tuple[int, int, int],
-        branch_name: str | None = None,
     ) -> ArrayLike:
         """Cache a calculated value, and return the value to use for it.
 
         ``input_state`` is :meth:`_calculation_start` when the calculation began.
-        ``branch_name`` (this simulation's own name by default) is the name it
-        is stored under in this simulation's holder: seeds store the value a
-        branch read from a simulation it was branched from under that
-        simulation's name (``SeedSource.look_up``, measurement branch only).
         If an input for the same period was set meanwhile (by the formula
         itself, say), that input is the value, as it would be had it been set
         first. A calculation that was running when an input set on this
@@ -3291,12 +3286,7 @@ class Simulation:
         frames = _calculation_frames.get()
         may_keep = not frames or frames[-1].may_keep()
         if epoch == self._input_epoch and may_keep:
-            holder.put_in_cache(
-                array,
-                period,
-                self.branch_name if branch_name is None else branch_name,
-                derived=True,
-            )
+            holder.put_in_cache(array, period, self.branch_name, derived=True)
         else:
             # Not kept, but whatever reads it is stored after it all the same.
             holder._record_store(period, next_sequence_number())

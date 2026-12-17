@@ -192,3 +192,46 @@ def test_uneven_inputs_that_core_can_handle_are_not_refused(
         np.testing.assert_array_equal(
             simulation.get_array(name, JANUARY), [True, False, True]
         )
+
+
+@pytest.mark.filterwarnings("ignore:You cannot set a value for the variable")
+@pytest.mark.parametrize("name", ["GetsHelp", "HelpAmount"])
+@pytest.mark.parametrize("neutralized_on", ["branch", "caller"])
+def test_rebuild_checks_inputs_against_the_simulations_own_system(
+    system: TaxBenefitSystem, neutralized_on: str, name: str
+) -> None:
+    households = {"a": {"parents": ["person0"]}, "b": {"parents": ["person1"]}, "c": {}}
+    branch = _build(system, 2, households).get_branch("reform", clone_system=True)
+    changed = branch.tax_benefit_system if neutralized_on == "branch" else system
+    changed.neutralize_variable(name)
+    situation = {
+        "persons": {"new0": {}, "new1": {}},
+        "households": {"d": {"parents": ["new1"], name: HELP[name]}, "e": {}},
+    }
+    builder = SimulationBuilder()
+    if neutralized_on == "branch":
+        builder.build_from_dict(system, situation, branch)
+    else:
+        with pytest.raises(ValueError, match=r"length is 2 while there are 3"):
+            builder.build_from_dict(system, situation, branch)
+    rebuilt = neutralized_on == "branch"
+    ids = ["new0", "new1"] if rebuilt else ["person0", "person1"]
+    np.testing.assert_array_equal(branch.persons.ids, ids)
+
+
+def test_inputs_are_checked_in_the_order_they_are_stored(
+    system: TaxBenefitSystem,
+) -> None:
+    # A reused builder keeps its two flags, which can't fill three households.
+    # They come before the amount, whose period is also wrong.
+    people = {"person0": {}, "person1": {}}
+    households: dict[str, dict] = {
+        "a": {"parents": ["person0"], "GetsHelp": {"2026": True}},
+        "b": {"parents": ["person1"]},
+    }
+    builder = SimulationBuilder()
+    builder.build_from_dict(system, {"persons": people, "households": households})
+    households["a"] = {"parents": ["person0"], "HelpAmount": {"ETERNITY": 500}}
+    situation = {"persons": {**people, "person2": {}}, "households": households}
+    with pytest.raises(ValueError, match=r"length is 2 while there are 3"):
+        builder.build_from_dict(system, situation)

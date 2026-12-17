@@ -218,25 +218,31 @@ def _check_entity_counts(
 
 
 def _check_entity_inputs(
-    builder: "SimulationBuilder", system: "TaxBenefitSystem"
+    builder: "SimulationBuilder", populations: list[Population]
 ) -> None:
-    """Refuse what finalization would refuse, before it installs a population."""
-    inputs = [
-        (variable, _input_period(variable, date), values)
-        for name, buffer in builder.input_buffer.items()
-        for variable in [system.get_variable(name)]
-        for date, values in buffer.items()
-    ]
-    for variable, when, values in inputs:
-        # Finalization ignores inputs to these variables, whatever their length.
-        if variable.is_neutralized or (
-            variable.end is not None and when.start.date > variable.end
-        ):
-            continue
-        count = builder.get_count(variable.entity.plural)
-        if count % len(values):
-            repeated = np.tile(values, count // len(values))
-            _check_input_length(variable, repeated, count, when)
+    """Refuse wrong periods and uneven lengths before installing a population.
+
+    Inputs are checked in the order finalization stores them. A variable's own
+    ``set_input`` handler still decides there which lengths it can spread.
+    """
+    for entity in [population.entity for population in populations]:
+        for name, buffer in builder.input_buffer.items():
+            variable = entity.get_variable(name, check_existence=True)
+            if variable.entity.key != entity.key:
+                continue
+            count = builder.get_count(entity.plural)
+            dates = [periods.period(date) for date in buffer]
+            for date in sorted(dates, key=periods.key_period_size):
+                when = _input_period(variable, date)
+                # Finalization ignores inputs to these variables.
+                if variable.is_neutralized or (
+                    variable.end is not None and when.start.date > variable.end
+                ):
+                    continue
+                values = buffer[str(date)]
+                if count % len(values):
+                    repeated = np.tile(values, count // len(values))
+                    _check_input_length(variable, repeated, count, when)
 
 
 from datetime import datetime
@@ -458,11 +464,14 @@ class SimulationBuilder:
 
         _check_entity_counts(self, protected_counts)
 
+        populations = [simulation.persons] + [
+            simulation.populations[entity_class.key]
+            for entity_class in tax_benefit_system.group_entities
+        ]
         try:
-            _check_entity_inputs(self, tax_benefit_system)
-            self.finalize_variables_init(simulation.persons)
-            for entity_class in tax_benefit_system.group_entities:
-                self.finalize_variables_init(simulation.populations[entity_class.key])
+            _check_entity_inputs(self, populations)
+            for population in populations:
+                self.finalize_variables_init(population)
         except PeriodMismatchError as error:
             entity = self.get_variable_entity(error.variable_name)
             self.raise_period_mismatch(entity, input_dict.get(entity.plural, {}), error)

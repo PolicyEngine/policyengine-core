@@ -29,9 +29,10 @@ without installing the project; any `python3` works in place of
 registry check skips the comparison with the base branch, which refuses a
 weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see
-[Baselines](#baselines). CI runs the tool's tests and
-`scripts/run_quality_guards.py` in the "Rules registry" job (`rules`) of
-`.github/workflows/pr.yaml`.
+[Baselines](#baselines). CI runs the tool's tests, and
+`scripts/run_quality_guards.py` through `make quality-check`, in the Quality
+checks job (`quality`) of `.github/workflows/pr.yaml`; see
+[make quality](#make-quality).
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
 those are `rules-registry`, the registry check itself; `ruff-baselines`
@@ -224,7 +225,7 @@ families core doesn't meet yet are in its `[tool.ruff.lint] ignore` list, so
 `rules/baselines/ruff/<prefix>.txt` lists the family's findings, one
 `<path>: <code>` entry per finding. The `ruff-baselines` guard
 (`python -m scripts.ruff_baselines`, run by `scripts/run_quality_guards.py` in
-the `rules` job) runs Ruff with every rule selected, keeps those families'
+`make quality-check`) runs Ruff with every rule selected, keeps those families'
 findings and fails on:
 
 - a finding the family's file doesn't list: fix it;
@@ -267,6 +268,39 @@ as RUF100 (a `noqa` naming a rule that isn't enabled), and so does a bare
 count may never grow. A pull request that raises the pin in `pyproject.toml`,
 `uv.lock` and the workflows fixes the findings the new release adds, then runs
 `--write`.
+
+## Suppression comments are a last resort
+
+`core.process.agents-suppress-as-last-resort`: an inline suppression
+(`# noqa: <CODE>  # reason`, or `# type: ignore[<rule>]  # reason` or
+`# pyright: ignore[<rule>]  # reason` for Pyright) is the last resort for a
+Ruff or Pyright finding, not the usual way to clear one. Before adding one,
+try:
+
+1. **A code change** that removes the finding: narrow an `except` to the
+   errors the code expects, pass the missing argument, or route repeated code
+   through one helper so a boundary is handled once instead of at every call
+   site.
+2. **A checker setting**, when several findings share a cause: for example,
+   list a lazily loaded package in Ruff's `banned-module-level-imports`
+   instead of suppressing each deferred import of it.
+3. **A file-level exception**, only where
+   [File-level exceptions](#file-level-exceptions) allows one.
+
+Keep a suppression only when each of these would change behaviour that
+callers rely on, or when the rule doesn't fit the code. Give the reason after
+the codes, as every suppression does.
+
+For a deliberate best-effort call whose failure must be ignored, use
+`with contextlib.suppress(Exception):` with the reason in a comment above it,
+the form Ruff's `SIM105` recommends, instead of `try`/`except Exception: pass`
+with suppressions. It still ignores every exception, so it needs the same
+justification as a suppression.
+
+A pull request that adds inline suppressions lists each one in its
+description, with the reason a code change or setting wasn't used. The next
+section's two checks make each addition a swap for a removed suppression, with
+its codes and a reason.
 
 ## Inline suppressions
 
@@ -396,7 +430,8 @@ allowed only where that's the norm rather than an exception to it:
   (here `tests`, `.github` and `scripts`);
 - modules that run as a program through `if __name__ == "__main__":`.
 
-Everywhere else, keep a finding only with an inline suppression and its reason.
+Everywhere else, fix the finding: an inline suppression is the last resort
+(see [Suppression comments are a last resort](#suppression-comments-are-a-last-resort)).
 
 Each entry needs a `per-file-ignore` rule. The guard expands the entry's
 pattern like Ruff does and fails when the pattern:
@@ -418,10 +453,114 @@ describe:
 - a `[tool.mypy].files` entry in `pyproject.toml`;
 - a test matching `[discovery].guard_test_globs` or listed in
   `extra_guard_tests`;
-- a job in a `[discovery].workflows` file (here `.github/workflows/pr.yaml`).
+- a job in a `[discovery].workflows` file (here `.github/workflows/pr.yaml`
+  and `.github/workflows/pr-description.yaml`).
 
 Register it, or list it under `discovery.ignore_jobs` / `discovery.ignore_tests`
 with a reason.
+
+## make quality
+
+`core.quality.make-quality`: one command runs the quality checks, the same in
+the pre-commit hook and in CI.
+
+```bash
+make install        # once per clone, and in each new worktree for its .venv
+make quality        # Ruff's fixes, then make quality-check: what the hook runs
+make quality-check  # every check, changing no file: what CI runs
+```
+
+`make quality-check` runs `uv lock --check`, `ruff check .`,
+`ruff format --check .`, Pyright (`python -m scripts.rules pyright`; see
+`type-checking.md`) and every guard in `scripts/run_quality_guards.py`, the
+last four through `uv run --frozen --all-extras`. `make quality` first applies
+`ruff check --fix .` and `ruff format .`. The Quality checks job (`quality`) of
+`.github/workflows/pr.yaml` runs `make quality-check`, and no other job runs
+these checks.
+
+A commit the hook passed can still fail the Quality checks job:
+
+- locally there is no `GITHUB_BASE_REF`, so the registry check skips the
+  comparison with the base branch, which refuses a weakened rule or a
+  baseline count that grew. Run `GITHUB_BASE_REF=master make quality-check`
+  to include it;
+- without `GITHUB_ACTIONS`, a missing shellcheck or `gh` token is a note, not
+  a failure;
+- the job also runs the rules tool's tests and the Ruff baseline check's
+  tests, which `make quality-check` doesn't. After changing either tool, run
+  its tests ([Commands](#commands)).
+
+### The pre-commit hook
+
+`core.quality.pre-commit-hook`: `make install` turns on the git hooks in
+`.githooks`, through `git config core.hooksPath .githooks`, which run the
+checks before each `git commit` and each merge commit. Agents run them before
+committing their own changes.
+
+`.githooks/pre-commit` runs `make quality` from the root of the working tree,
+and `.githooks/pre-merge-commit` runs it for a merge that commits without
+conflicts. `make quality` checks the working tree, not the commit, so the hook
+first requires the two to match. It stops the commit, naming the files and
+saying what to do:
+
+- when tracked files have unstaged changes: stage exactly what the commit
+  needs and run `git commit` without paths, or set the rest aside with
+  `git stash push --keep-index`. This covers fixes `make quality` made in an
+  earlier run, `git commit <paths>` while other files are changed, and a
+  rename that changes only a name's case;
+- when there are untracked files outside the ignore files: add them, remove
+  them, or list them in `.git/info/exclude`;
+- when Python files, or Ruff's or Pyright's settings (`pyproject.toml`,
+  `ruff.toml`, `.ruff.toml`, `pyrightconfig.json`), are hidden only by
+  `.git/info/exclude` or a global excludes file: Pyright reads the Python
+  files it checks, and both tools read their settings, wherever git ignores
+  them, so add them or remove them. A virtual environment (a directory with
+  `pyvenv.cfg`) doesn't count;
+- when those excludes match tracked Python files or notebooks, which Ruff
+  then skips but CI checks: remove the pattern;
+- when tracked files are marked skip-worktree or assume-unchanged, which
+  `git diff` doesn't compare: clear the marks with
+  `git update-index --no-skip-worktree --no-assume-unchanged`;
+- when a check fails;
+- when Ruff's fixes changed a file: review the fixes, stage them and commit
+  again;
+- when `make`, `uv` or the worktree's dev environment (`.venv`, or
+  `UV_PROJECT_ENVIRONMENT`) is missing.
+
+`core.hooksPath` is a setting of the clone, so every worktree runs the hooks,
+each from its own checkout; a worktree on a branch from before the hooks runs
+none. `make install` leaves `core.hooksPath` alone, and says why, when it
+would change an enclosing repository, replace another `core.hooksPath`, or
+stop the clone's own hooks in `.git/hooks`, and when git can't write the
+setting; it never stops `make install`. `.gitattributes` keeps the hooks' LF
+line endings in Windows checkouts, where `sh` couldn't read them with CRLF.
+git's cherry-pick, revert, rebase and am can make commits without hooks.
+Don't skip them with `git commit --no-verify`: the Quality checks job runs the
+same checks.
+
+## Agents never bypass branch rules
+
+`core.process.agents-never-bypass`: agents never bypass branch rules, even
+when their credentials have admin rights: don't merge with
+`gh pr merge --admin`, and don't use GitHub's option to bypass rules. If a
+required check or review blocks a merge, report it to a person instead.
+
+Two checks sum up what `master`'s branch rules are to require; until a
+ruleset requires them, a failing check doesn't by itself stop a merge:
+
+- **Required checks** (`core.ci.required-checks`), the `required` job of
+  `.github/workflows/pr.yaml`, needs every other job of that workflow except
+  the six policyengine-us jobs, whose rule is advisory, and passes only when
+  each of them succeeded. It runs even when one failed (`if: always()`),
+  since GitHub counts a skipped required check as passed, and a skipped job
+  fails it, as a failed or cancelled one does. When you add a job to
+  `pr.yaml`, add it to the `required` job's `needs`:
+  `tests/core/test_required_checks.py` fails otherwise.
+- **PR description** (`core.process.pr-tracking-issue`), in
+  `.github/workflows/pr-description.yaml`, checks that the description's first
+  line is `Fixes #ISSUE_NUMBER`, naming an open issue in this repository. It is
+  a workflow of its own because it runs when a description is edited, which
+  `pr.yaml` doesn't listen for.
 
 ## The tool in other repositories
 

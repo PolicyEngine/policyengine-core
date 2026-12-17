@@ -28,7 +28,7 @@ See the [documentation](https://policyengine.github.io/policyengine-core/) for A
 ## Development
 
 ```bash
-# Install dev dependencies (uses uv)
+# Install dev dependencies (uses uv) and turn on the pre-commit hook
 make install
 
 # Run the full test suite
@@ -37,8 +37,9 @@ make test
 # Run a single test
 uv run pytest tests/core/test_file.py::test_name -v
 
-# Format before committing (CI enforces)
-make format
+# Apply Ruff's fixes, then run every quality check, as the pre-commit hook
+# does (CI's Quality checks job runs make quality-check, the checks alone)
+make quality
 
 # Lint GitHub Actions workflows after editing .github/, from the repo root
 # (CI enforces; install shellcheck so actionlint also checks run: scripts)
@@ -46,6 +47,8 @@ uvx --from actionlint-py==1.7.12.25 actionlint
 ```
 
 **Always use `uv run`** for Python commands; bare `python` / `pytest` / `pip` may pick up the wrong environment.
+
+`make install` turns on the git hooks in `.githooks`, which run `make quality` before each commit and each merge commit, and stop it on a failure. Stage everything the commit needs first: the hook stops a commit while the working tree holds unstaged changes or untracked files, since `make quality` would check those instead. See [make quality](docs/engineering/skills/rules-registry.md#make-quality).
 
 Contributions: see [CONTRIBUTING.md](./CONTRIBUTING.md) for branching, PR conventions, and the towncrier `changelog.d/` workflow. Default branch is `master`.
 

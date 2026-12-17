@@ -217,8 +217,10 @@ def test_rule_proof_pre_commit_hook(tmp_path: Path):
     assert rejected == [
         "the hook lets a commit through after a failing check",
         "the hook lets a commit through after Ruff's fixes to a staged file",
-        "the hook lets a commit through after an unstaged change make quality "
-        "would check",
+        (
+            "the hook lets a commit through after an unstaged change make "
+            "quality would check"
+        ),
         "the hook lets a commit through after a missing uv",
         "the hook lets a commit through after an untracked file",
         "the hook lets a commit through after a missing dev environment",

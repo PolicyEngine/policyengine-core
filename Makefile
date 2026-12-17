@@ -1,3 +1,5 @@
+.PHONY: all documentation format install test-country-template pyright test quality quality-check compare-template-values benchmark-country-packages build changelog
+
 all: install format test build changelog
 
 documentation:
@@ -9,7 +11,13 @@ format:
 	ruff format .
 	ruff check .
 
+# Turns on the hooks in .githooks, which run make quality before each commit
+# (core.quality.pre-commit-hook), then installs the dev environment.
+# core.hooksPath is shared by every worktree of the clone. .githooks/turn-on.sh
+# says why it changes nothing outside the root of a git working tree, when
+# core.hooksPath is already set, or when the clone has hooks of its own.
 install:
+	sh .githooks/turn-on.sh
 	uv pip install $(if $(VIRTUAL_ENV),,--system) -e ".[dev]" --config-settings editable_mode=compat
 
 test-country-template:
@@ -21,6 +29,25 @@ pyright:
 test: test-country-template
 	coverage run -a --branch -m pytest tests --disable-pytest-warnings --reruns 2 --reruns-delay 5
 	coverage xml -i
+
+# The quality checks, the same in the pre-commit hook and in pr.yaml's Quality
+# checks job (core.quality.make-quality): Ruff's fixes first, then every check.
+quality:
+	uv run --frozen --all-extras ruff check --fix .
+	uv run --frozen --all-extras ruff format .
+	$(MAKE) quality-check
+
+# Every check, changing no file: the lock, Ruff, Pyright and every quality guard
+# in scripts/run_quality_guards.py. The guards run without site-packages
+# (python -S), so they keep to the standard library. The guards compare
+# baselines and rule statuses with the base branch only when GITHUB_BASE_REF
+# names it, as it does in CI.
+quality-check:
+	uv lock --check
+	uv run --frozen --all-extras ruff check .
+	uv run --frozen --all-extras ruff format --check .
+	uv run --frozen --all-extras python -m scripts.rules pyright
+	uv run --frozen --all-extras python -S scripts/run_quality_guards.py
 
 # Compare the country template's calculated values between a base version of
 # core (BASE, by default where this branch left origin/master) and this working

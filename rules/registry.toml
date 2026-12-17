@@ -50,13 +50,19 @@ id = "compatibility"
 title = "Country package compatibility"
 
 [discovery]
-# Every job of the pull-request workflow needs a rule. push.yaml stays out: its
+# Every job of the pull-request workflows needs a rule. push.yaml stays out: its
 # jobs run after merging.
-workflows = [".github/workflows/pr.yaml"]
-# No structure tests are registered yet. The structure tests in tests/core
-# (test_release_tagging.py, test_docs_deployment.py and
+workflows = [".github/workflows/pr.yaml", ".github/workflows/pr-description.yaml"]
+# tests/core/test_make_quality.py, test_pre_commit_hook.py and
+# test_required_checks.py hold the tests of make quality, the pre-commit hook
+# and Required checks, each of which names its tests. The other structure tests
+# in tests/core (test_release_tagging.py, test_docs_deployment.py and
 # test_country_main_tests.py) run under the tests rule.
-guard_test_globs = []
+guard_test_globs = [
+  "tests/core/test_make_quality.py",
+  "tests/core/test_pre_commit_hook.py",
+  "tests/core/test_required_checks.py",
+]
 extra_guard_tests = []
 
 [agents]
@@ -81,8 +87,8 @@ mode = "lint"
 codes = ["ALL"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "Lint"
-invocation = "ruff@0.16.10 check ."
+job = "quality"
+invocation = "make quality-check"
 
 [[rule]]
 id = "core.quality.ruff-format"
@@ -98,8 +104,8 @@ kind = "ruff"
 mode = "format"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "Lint"
-invocation = "ruff@0.16.10 format --check"
+job = "quality"
+invocation = "make quality-check"
 
 [[rule]]
 id = "core.quality.tests-ruff-exemptions"
@@ -117,8 +123,8 @@ pattern = "**/tests/**"
 codes = ["ANN", "ARG001", "ARG002", "ARG005", "D1", "DTZ001", "DTZ011", "INP001", "N802", "PLC0415", "PLR2004", "S101", "S105", "S106", "S603", "S607", "S608", "SLF001", "T201", "TID253"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "Lint"
-invocation = "ruff@0.16.10 check ."
+job = "quality"
+invocation = "make quality-check"
 
 [[rule]]
 id = "core.quality.unittest-ruff-exemptions"
@@ -136,8 +142,8 @@ pattern = "scripts/*/tests/**"
 codes = ["PT"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "Lint"
-invocation = "ruff@0.16.10 check ."
+job = "quality"
+invocation = "make quality-check"
 
 [[rule]]
 id = "core.quality.ci-cd-scripts-ruff-exemptions"
@@ -155,8 +161,8 @@ pattern = ".github/**"
 codes = ["N999", "S310", "S603", "S607", "T201", "TID253"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "Lint"
-invocation = "ruff@0.16.10 check ."
+job = "quality"
+invocation = "make quality-check"
 
 [[rule]]
 id = "core.quality.command-line-scripts-ruff-exemptions"
@@ -174,8 +180,8 @@ pattern = "scripts/**"
 codes = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "Lint"
-invocation = "ruff@0.16.10 check ."
+job = "quality"
+invocation = "make quality-check"
 
 # One ratcheted rule per Ruff rule family that pyproject.toml ignores: its
 # baseline lists the family's findings, and the ruff-baselines guard fails on
@@ -200,8 +206,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -224,8 +230,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -248,8 +254,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -272,8 +278,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -296,8 +302,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -320,8 +326,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -344,8 +350,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -368,8 +374,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -392,8 +398,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -416,8 +422,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -440,8 +446,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -464,8 +470,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -488,8 +494,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -512,8 +518,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -536,8 +542,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -560,8 +566,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -584,8 +590,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -608,8 +614,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -632,8 +638,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -656,8 +662,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -680,8 +686,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -704,8 +710,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -728,8 +734,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -752,8 +758,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -776,8 +782,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -800,8 +806,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -824,8 +830,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -848,8 +854,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -872,8 +878,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -896,8 +902,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -920,8 +926,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -944,8 +950,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -968,8 +974,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -992,8 +998,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1016,8 +1022,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1040,8 +1046,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1064,8 +1070,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1088,8 +1094,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1112,8 +1118,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1136,8 +1142,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1160,8 +1166,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1184,8 +1190,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1208,8 +1214,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1232,8 +1238,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 
 [[rule]]
@@ -1256,8 +1262,8 @@ reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for it
 issue = 732
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 [[rule]]
 id = "core.quality.tests-pass"
@@ -1278,7 +1284,7 @@ invocation = "make test"
 [[rule]]
 id = "core.quality.rules-tool-tests-pass"
 category = "quality"
-statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library."
+statement = "The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH."
 rationale = "docs/engineering/skills/rules-registry.md#commands"
 scope = ["scripts/rules/tests/*.py"]
 tier = "mechanical"
@@ -1288,13 +1294,13 @@ autofix = false
 kind = "workflow-job"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
+job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
 [[rule]]
 id = "core.quality.ruff-baselines-tests-pass"
 category = "quality"
-statement = "The Ruff baseline check's own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13, the standard library and the pinned Ruff."
+statement = "The Ruff baseline check's own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml's Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the pinned Ruff from uv.lock is first on PATH."
 rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
 scope = ["scripts/ruff_baselines/tests/*.py"]
 tier = "mechanical"
@@ -1304,7 +1310,7 @@ autofix = false
 kind = "workflow-job"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
+job = "quality"
 invocation = "unittest discover -s scripts/ruff_baselines/tests"
 
 # --- Type checking ------------------------------------------------------------
@@ -1312,7 +1318,7 @@ invocation = "unittest discover -s scripts/ruff_baselines/tests"
 [[rule]]
 id = "core.quality.every-package-type-checked"
 category = "quality"
-statement = "Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it."
+statement = "Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so make quality-check, which pr.yaml's Quality checks job runs, type-checks it."
 rationale = "docs/engineering/skills/type-checking.md#rules"
 scope = ["pyproject.toml", "rules/registry.toml"]
 tier = "mechanical"
@@ -1323,14 +1329,14 @@ kind = "quality-guard"
 name = "pyright-coverage"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 [rule.proof]
 bad_fixture = "scripts/rules/tests/fixtures/pyright_coverage/bad"
 good_fixture = "scripts/rules/tests/fixtures/pyright_coverage/good"
 test = "scripts/rules/tests/test_pyright.py::TestCoverageProof::test_rule_proof_every_package_type_checked"
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
+job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
 # Ratcheted: every Pyright error is listed, and the list may only shrink.
@@ -1357,14 +1363,95 @@ kind = "pyright"
 projects = ["."]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "pyright"
-invocation = "python -m scripts.rules pyright"
+job = "quality"
+invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
 count = 8483
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
+
+# --- make quality and the pre-commit hook --------------------------------------
+
+[[rule]]
+id = "core.quality.make-quality"
+category = "quality"
+statement = "make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright) and every quality guard in scripts/run_quality_guards.py, the last four through uv run --frozen --all-extras, and changes no file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target."
+rationale = "docs/engineering/skills/rules-registry.md#make-quality"
+scope = ["Makefile", ".github/workflows/pr.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_make_quality.py::test_quality_check_runs_every_check_without_changing_files",
+  "tests/core/test_make_quality.py::test_quality_applies_ruffs_fixes_then_runs_every_check",
+  "tests/core/test_make_quality.py::test_no_other_job_runs_the_quality_checks",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.quality.pre-commit-hook"
+category = "quality"
+statement = "make install turns on the git hooks in .githooks through core.hooksPath, a setting of the clone that every worktree shares and resolves against its own checkout, unless that would change an enclosing repository, replace another core.hooksPath, or stop the clone's own hooks (files or symbolic links), which .githooks/turn-on.sh says, always exiting 0. pre-commit runs make quality from the root of the working tree before git commit, and pre-merge-commit runs it before a merge commits without conflicts, with make's variables from the environment cleared. Because make quality checks the working tree, the hook stops the commit, naming the files or what to install, when the working tree holds unstaged changes to tracked files (case-only renames included), skip-worktree or assume-unchanged files, untracked files outside the ignore files, Python files or Ruff or Pyright settings that only local or global excludes hide (outside virtual environments), or tracked Python files or notebooks those excludes match; when make quality fails; when Ruff's fixes changed a file; or when make, uv or the dev environment is missing."
+rationale = "docs/engineering/skills/rules-registry.md#make-quality"
+scope = [".githooks/pre-commit", ".githooks/pre-merge-commit", ".githooks/turn-on.sh", "Makefile"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_pre_commit_hook.py::test_the_repository_s_hook_stops_what_it_should",
+  "tests/core/test_pre_commit_hook.py::test_a_commit_runs_make_quality",
+  "tests/core/test_pre_commit_hook.py::test_a_failing_check_stops_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_fixes_that_need_staging_stop_the_commit_and_are_named",
+  "tests/core/test_pre_commit_hook.py::test_fixes_from_an_earlier_failed_run_stop_the_next_commit",
+  "tests/core/test_pre_commit_hook.py::test_unstaged_changes_stop_the_commit_and_are_named",
+  "tests/core/test_pre_commit_hook.py::test_untracked_files_stop_the_commit_and_are_named",
+  "tests/core/test_pre_commit_hook.py::test_commit_all_runs_make_quality",
+  "tests/core/test_pre_commit_hook.py::test_a_merge_without_conflicts_runs_the_hook",
+  "tests/core/test_pre_commit_hook.py::test_make_flags_from_the_environment_cant_hide_a_failure",
+  "tests/core/test_pre_commit_hook.py::test_a_missing_uv_stops_the_commit_with_a_message",
+  "tests/core/test_pre_commit_hook.py::test_a_missing_make_stops_the_commit_with_a_message",
+  "tests/core/test_pre_commit_hook.py::test_a_missing_dev_environment_stops_the_commit_with_a_message",
+  "tests/core/test_pre_commit_hook.py::test_the_dev_environment_can_be_where_uv_project_environment_says",
+  "tests/core/test_pre_commit_hook.py::test_each_worktree_runs_its_own_checkout_s_hook",
+  "tests/core/test_pre_commit_hook.py::test_make_install_turns_the_hook_on",
+  "tests/core/test_pre_commit_hook.py::test_make_install_in_a_linked_worktree_turns_the_hook_on",
+  "tests/core/test_pre_commit_hook.py::test_make_install_outside_a_git_repository_still_installs",
+  "tests/core/test_pre_commit_hook.py::test_make_install_leaves_an_enclosing_repository_alone",
+  "tests/core/test_pre_commit_hook.py::test_make_install_keeps_another_hooks_path",
+  "tests/core/test_pre_commit_hook.py::test_make_install_keeps_the_clone_s_own_hooks_running",
+  "tests/core/test_pre_commit_hook.py::test_python_files_hidden_by_local_excludes_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_other_files_hidden_by_local_excludes_dont_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_make_from_the_environment_cant_skip_the_checks",
+  "tests/core/test_pre_commit_hook.py::test_files_git_doesnt_compare_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_make_install_keeps_a_symlinked_hook_running",
+  "tests/core/test_pre_commit_hook.py::test_make_install_keeps_a_symlinked_hooks_directory_running",
+  "tests/core/test_pre_commit_hook.py::test_make_install_still_installs_when_git_config_is_locked",
+  "tests/core/test_pre_commit_hook.py::test_a_commit_passes_in_a_utf8_locale",
+  "tests/core/test_pre_commit_hook.py::test_tool_settings_hidden_by_local_excludes_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_a_hidden_directory_of_python_files_stops_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_a_hidden_virtual_environment_doesnt_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_tracked_python_files_local_excludes_match_stop_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_a_case_only_rename_stops_the_commit",
+  "tests/core/test_pre_commit_hook.py::test_a_commit_of_some_paths_says_how_to_commit_the_rest",
+  "tests/core/test_pre_commit_hook.py::test_the_hooks_are_executable_in_git",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.pre-commit-hook/rejected"
+good_fixture = "rules/fixtures/core.quality.pre-commit-hook/accepted"
+test = "tests/core/test_pre_commit_hook.py::test_rule_proof_pre_commit_hook"
 
 # --- CI workflows and scripts ----------------------------------------------------
 
@@ -1384,6 +1471,31 @@ workflow = ".github/workflows/pr.yaml"
 job = "lint-workflows"
 invocation = "rhysd/actionlint"
 
+[[rule]]
+id = "core.ci.required-checks"
+category = "ci"
+statement = "pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs, whose rule is advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it."
+rationale = "docs/engineering/skills/rules-registry.md#agents-never-bypass-branch-rules"
+scope = [".github/workflows/pr.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_required_checks.py::test_required_checks_waits_for_every_job_but_the_policyengine_us_jobs",
+  "tests/core/test_required_checks.py::test_required_checks_fails_unless_every_job_succeeded",
+  "tests/core/test_required_checks.py::test_pr_descriptions_are_checked_on_every_event_that_changes_them",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "required"
+invocation = 'test -n "$RESULTS"'
+
 # --- Process and repository hygiene --------------------------------------------
 
 [[rule]]
@@ -1400,8 +1512,8 @@ kind = "quality-guard"
 name = "rules-registry"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 
 [[rule]]
 id = "core.agents.adapters-point-to-agents-md"
@@ -1417,14 +1529,14 @@ kind = "quality-guard"
 name = "rules-registry"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 [rule.proof]
 bad_fixture = "scripts/rules/tests/fixtures/adapters/bad_CLAUDE.md"
 good_fixture = "scripts/rules/tests/fixtures/adapters/good_CLAUDE.md"
 test = "scripts/rules/tests/test_adapters.py::TestAdaptersProof::test_rule_proof_adapters"
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
+job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
 [[rule]]
@@ -1442,6 +1554,55 @@ kind = "workflow-job"
 workflow = ".github/workflows/pr.yaml"
 job = "check-changelog"
 invocation = "find changelog.d"
+
+[[rule]]
+id = "core.process.pr-tracking-issue"
+category = "process"
+statement = "The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml's PR description job checks it whenever a pull request is opened, edited, reopened or pushed to."
+rationale = "docs/engineering/skills/github-prs.md#pr-body"
+scope = [".github/workflows/pr-description.yaml", ".github/PULL_REQUEST_TEMPLATE.md", "scripts/rules/pr_description.py", "scripts/rules/issues.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+step = "Check the first line and the tracking issue"
+[[rule.ci]]
+workflow = ".github/workflows/pr-description.yaml"
+job = "pr-description"
+invocation = "scripts.rules.pr_description"
+[rule.proof]
+# The emitter's #13, whose description named no issue, and its #38, which names #37.
+bad_fixture = "scripts/rules/tests/fixtures/pr_description/bad_event.json"
+good_fixture = "scripts/rules/tests/fixtures/pr_description/good_event.json"
+test = "scripts/rules/tests/test_pr_description.py::TestPrDescriptionProof::test_rule_proof_pr_tracking_issue"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.process.agents-never-bypass"
+category = "process"
+statement = "Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person."
+rationale = "docs/engineering/skills/rules-registry.md#agents-never-bypass-branch-rules"
+scope = ["AGENTS.md"]
+tier = "mechanical"
+status = "doc-only"
+autofix = false
+[rule.enforcer]
+kind = "none"
+
+[[rule]]
+id = "core.process.agents-suppress-as-last-resort"
+category = "process"
+statement = "Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink."
+rationale = "docs/engineering/skills/rules-registry.md#suppression-comments-are-a-last-resort"
+scope = ["**/*.py"]
+tier = "judgment"
+status = "doc-only"
+autofix = false
+[rule.enforcer]
+kind = "none"
 
 # --- Distributions and releases --------------------------------------------------
 
@@ -1551,8 +1712,8 @@ kind = "quality-guard"
 name = "noqa-comments"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
 count = 24
@@ -1564,7 +1725,7 @@ bad_fixture = "scripts/rules/tests/fixtures/noqa_comments/bad.toml"
 good_fixture = "scripts/rules/tests/fixtures/noqa_comments/good.toml"
 test = "scripts/rules/tests/test_noqa_comments.py::TestNoqaCommentsProof::test_rule_proof_inline_suppressions_only_shrink"
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
+job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
 [[rule]]
@@ -1581,8 +1742,8 @@ kind = "quality-guard"
 name = "suppressions"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/suppressions.txt"
 count = 21
@@ -1594,7 +1755,7 @@ bad_fixture = "scripts/rules/tests/fixtures/suppressions/rejected_module.txt"
 good_fixture = "scripts/rules/tests/fixtures/suppressions/accepted_module.txt"
 test = "scripts/rules/tests/test_suppressions.py::TestSuppressionsProof::test_rule_proof_suppressions_explained"
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
+job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
 # File length: the files already over their limit are listed, and the list may
@@ -1613,8 +1774,8 @@ kind = "quality-guard"
 name = "file-length"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
-invocation = "run_quality_guards.py"
+job = "quality"
+invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/long-files.txt"
 count = 9
@@ -1627,5 +1788,5 @@ above_fixture = "scripts/rules/tests/fixtures/file_length/bad_files.toml"
 threshold = 800
 test = "scripts/rules/tests/test_file_length.py::TestFileLengthProof::test_rule_proof_python_file_length"
 workflow = ".github/workflows/pr.yaml"
-job = "rules"
+job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"

@@ -54,8 +54,10 @@ def _truthy(value: object) -> bool:
 
 
 class _Evaluator:
-    """Evaluate ``!``, ``&&``, ``||``, parentheses, string literals and
-    ``contains(needs.*.result, '<result>')``, as GitHub Actions does.
+    """Evaluate the subset of GitHub's expression syntax the job uses.
+
+    That is ``!``, ``&&``, ``||``, parentheses, string literals and
+    ``contains(needs.*.result, '<result>')``, as GitHub Actions evaluates them.
     """
 
     def __init__(self, text: str, results: list[str]) -> None:
@@ -135,7 +137,7 @@ def evaluate(expression: str, results: list[str]) -> object:
 def test_required_checks_waits_for_every_job_but_the_policyengine_us_jobs():
     jobs = load(PR_WORKFLOW)["jobs"]
 
-    assert POLICYENGINE_US_JOBS <= set(jobs)
+    assert set(jobs) >= POLICYENGINE_US_JOBS
     assert sorted(jobs[REQUIRED_JOB]["needs"]) == sorted(
         set(jobs) - POLICYENGINE_US_JOBS - {REQUIRED_JOB}
     )
@@ -162,7 +164,8 @@ def test_required_checks_fails_unless_every_job_succeeded():
 def test_pr_descriptions_are_checked_on_every_event_that_changes_them():
     workflow = load(PR_DESCRIPTION_WORKFLOW)
     # YAML 1.1, which PyYAML reads, takes the key on for true.
-    pull_request = workflow.get(True, workflow.get("on"))["pull_request"]
+    triggers = workflow[True] if True in workflow else workflow["on"]
+    pull_request = triggers["pull_request"]
 
     assert pull_request["types"] == PR_DESCRIPTION_EVENTS
     assert pull_request["branches"] == ["master"]

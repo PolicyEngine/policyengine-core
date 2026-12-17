@@ -5,8 +5,10 @@ pinned Pyright version, and when the Pyright check fails.
 
 ## Rules
 
-Pyright type-checks core on every pull request, in the `pyright` job of
-`.github/workflows/pr.yaml`:
+Pyright type-checks core on every pull request, through `make quality-check`
+in the Quality checks job (`quality`) of `.github/workflows/pr.yaml`, and
+before each commit, through the pre-commit hook's `make quality` (see
+[make quality](rules-registry.md#make-quality)):
 
 - `core.quality.pyright`: `policyengine_core` and `tests` have no Pyright
   errors other than those `rules/baselines/pyright-policyengine-core.txt`
@@ -17,8 +19,8 @@ Pyright type-checks core on every pull request, in the `pyright` job of
 - `core.quality.every-package-type-checked`: a Pyright rule lists every
   package that `[repository].packages` in `rules/registry.toml` names. Today
   that is only policyengine-core, at the repository root (`.`). The
-  `pyright-coverage` check, which `scripts/run_quality_guards.py` runs in the
-  `rules` job, checks it.
+  `pyright-coverage` check, which `scripts/run_quality_guards.py` runs in
+  `make quality-check`, checks it.
 
 ## Running the check
 
@@ -61,7 +63,7 @@ error reads as new: run it again with `LC_ALL=C.UTF-8` and without
 Pyright checks for the Python version of `.venv`, which `uv sync` takes from
 `.python-version` unless `UV_PYTHON`, or the `python-version` input of
 `astral-sh/setup-uv` in a CI job, names another. Another Python version can
-report different errors, so the `pyright` job names none.
+report different errors, so the Quality checks job names none.
 
 Other settings can weaken the check without failing anything:
 
@@ -113,10 +115,12 @@ After fixing errors, or when the check reports entries that no longer occur:
 2. set `count` under the rule's `[rule.baseline]` in `rules/registry.toml` to
    the number of entries left;
 3. run `python -m scripts.rules render`. `docs/generated/rules.md` shows the
-   count, and the `rules` job fails when that page is out of date.
+   count, and `make quality-check` fails when that page is out of date.
 
-What stops the baseline growing is the rules guard (`rules` job), which
-compares the registry with the base branch. It fails when:
+What stops the baseline growing is the rules guard (run by
+`make quality-check`), which compares the registry with the base branch when
+`GITHUB_BASE_REF` names it, as it does in the Quality checks job. It fails
+when:
 
 - the rule's baseline count doesn't match its file, or is higher than on the
   base branch (to compare with `master` locally, run
@@ -143,7 +147,7 @@ rule in the registry's diff.
 
 Neither check looks at which entries changed. A pull request that fixes one
 listed error, adds a new one and swaps the two entries in the list keeps the
-count and passes both the `pyright` job and the rules guard. Only a review of
+count and passes both the Pyright check and the rules guard. Only a review of
 the list's diff catches it: a pull request should only remove entries, apart
 from the rewrite below.
 

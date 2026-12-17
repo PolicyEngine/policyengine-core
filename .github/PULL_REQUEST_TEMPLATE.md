@@ -1,3 +1,6 @@
+Fixes #
+<!-- Put the number of the open issue this pull request fixes after the # on the first line, and keep that line first: the PR description check requires it (rule core.process.pr-tracking-issue). -->
+
 Thanks for contributing! Please remove any top-level sections that do not apply to your changes.
 
 - [ ] `make format && make documentation` has been run.

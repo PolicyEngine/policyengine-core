@@ -65,7 +65,11 @@ titles. Use a plain descriptive title.
 
 Keep the description concrete:
 
-- Link the issue the PR fixes.
+- Make the first line `Fixes #ISSUE_NUMBER`, naming the open issue in this
+  repository that the PR fixes, with nothing before it
+  (`core.process.pr-tracking-issue`). The PR description job checks it
+  whenever the PR is opened, edited, reopened or pushed to; a PR Dependabot
+  opens needs none.
 - Summarize the user-visible behavior change.
 - List the tests or checks run.
 - Call out any commands that were not run and why.

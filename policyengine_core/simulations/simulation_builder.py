@@ -17,7 +17,6 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders import partial_inputs
 from policyengine_core.holders.holder import _check_input_length, _input_period
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
@@ -300,18 +299,14 @@ def _supplied_records(
     values: np.ndarray,
 ) -> np.ndarray | None:
     # The records that supply ``values``, when the situation gives ``null``
-    # for others and the variable can calculate them; ``None`` otherwise.
+    # for others: the formula calculates those, or without one they keep the
+    # default; ``None`` otherwise.
     nulls = (getattr(builder, "null_inputs", None) or {}).get(variable.name, {})
     indices = nulls.get(str(period))
     # Only for the variable's own period: a value given for another period
     # goes to its ``set_input`` handler, with the default for ``null`` as
     # before.
-    if (
-        not indices
-        or period is None
-        or period.unit != variable.definition_period
-        or not partial_inputs.can_calculate(variable)
-    ):
+    if not indices or period is None or period.unit != variable.definition_period:
         return None
     supplied = np.ones(len(values), dtype=bool)
     positions = [index for index in indices if index < len(values)]
@@ -411,11 +406,13 @@ class SimulationBuilder:
             )
         }
         # And those some records supplied (partial inputs), which only a
-        # ``null`` in the situation gives.
+        # ``null`` beside another record's value gives: such a variable is
+        # buffered, so its holder exists already.
         recorded_input_names.update(
             name
             for name in self.null_inputs
-            if simulation.get_holder(name).get_partial_input_periods(
+            if name in self.input_buffer
+            and simulation.get_holder(name).get_partial_input_periods(
                 simulation.branch_name
             )
         )

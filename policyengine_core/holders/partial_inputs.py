@@ -32,18 +32,33 @@ if TYPE_CHECKING:
 
 def can_calculate(variable: "Variable") -> bool:
     """Say whether a formula can give ``variable`` to records not supplying it."""
-    return bool(variable.formulas or variable.adds or variable.subtracts)
+    return bool(
+        getattr(variable, "formulas", None)
+        or getattr(variable, "adds", None)
+        or getattr(variable, "subtracts", None)
+    )
 
 
 def missing_values(values: object) -> np.ndarray | None:
     """Mark the records whose value is missing (``NaN`` or ``None``).
 
     ``None`` if no record's is, or if the values are not one per record.
+    Only float and object arrays can hold a missing value, so others are not
+    scanned.
     """
-    array = np.asarray(values, dtype=object)
+    if isinstance(values, (list, tuple)):
+        array = np.asarray(values, dtype=object)
+    else:
+        dtype = getattr(values, "dtype", None)
+        if dtype is None or getattr(dtype, "kind", None) not in ("f", "O"):
+            return None
+        array = np.asarray(values)
     if array.ndim != 1 or len(array) == 0:
         return None
-    missing = np.asarray(pd.isna(array), dtype=bool)
+    if array.dtype.kind == "f":
+        missing = np.isnan(array)
+    else:
+        missing = np.asarray(pd.isna(array), dtype=bool)
     return missing if missing.any() else None
 
 
@@ -52,17 +67,11 @@ def supplied_mask(
 ) -> np.ndarray | None:
     """Mark the records that supply ``values``; ``None`` when they all do.
 
-    ``supplied``, if given, is the mask itself. Without it, a missing value
-    marks a record as not supplied, for a variable that can be calculated.
+    ``supplied``, if given, is the mask itself, for any variable. Without
+    it, a missing value marks a record as not supplied, for a variable that
+    can be calculated; for one that cannot, it is an error, as before.
     """
     if supplied is not None:
-        if not can_calculate(variable):
-            message = (
-                f"{variable.name} has no formula, so every record must supply "
-                "it: a partial input (a supplied mask) is only for a variable "
-                "the simulation can calculate for the other records."
-            )
-            raise ValueError(message)
         mask = np.asarray(supplied, dtype=bool)
         return None if mask.all() else mask
     if not can_calculate(variable):

@@ -167,6 +167,7 @@ def _dump_holder(holder, directory):
     # ``None``, saved as an array ``restore_simulation`` cannot load.
     branch_name = holder.simulation.branch_name
     derived_periods = set()
+    input_masks = {}
     for period in holder.get_known_periods(branch_name):
         # What the simulation itself reads: on a branch, its own value, else
         # its nearest ancestor's or the default one.
@@ -178,11 +179,16 @@ def _dump_holder(holder, directory):
         # same branch.
         if holder.is_derived(period, branch_name):
             derived_periods.add(str(period))
+            continue
+        # Records that did not supply an input without a formula.
+        mask = holder.get_input_mask(period, branch_name)
+        if mask is not None:
+            input_masks[f"{period}|input_mask"] = mask
     if derived_periods:
         path = os.path.join(disk_storage.storage_dir, DERIVED_PERIODS_FILE)
         with open(path, "w") as file:
             file.write("\n".join(sorted(derived_periods)) + "\n")
-    partials = {}
+    partials = dict(input_masks)
     for period in holder.get_partial_input_periods(branch_name):
         partial = holder.get_partial_input(period, branch_name)
         if partial is not None:
@@ -299,11 +305,14 @@ def _restore_holder(
             derived_periods = set(file.read().split())
 
     restored = 0
+    input_masks = {}
     partials_path = Path(storage_dir) / PARTIAL_INPUTS_FILE
     if inputs and partials_path.exists():
         with np.load(partials_path, allow_pickle=False) as partials:
             for key in partials.files:
                 period_string, _, part = key.rpartition("|")
+                if part == "input_mask":
+                    input_masks[periods.period(period_string)] = partials[key]
                 if part != "mask":
                     continue
                 holder.set_input(
@@ -328,6 +337,10 @@ def _restore_holder(
             )
         else:
             _restore_input(simulation, holder, period, value)
+            if period in input_masks:
+                holder.set_input_mask(
+                    period, input_masks[period], simulation.branch_name
+                )
     return restored
 
 

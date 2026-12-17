@@ -4017,7 +4017,9 @@ class Simulation:
         ``None`` in ``value``, or a ``supplied`` mask, marks the records that
         do not supply it, and the variable's formula calculates it for them
         (see ``policyengine_core.holders.partial_inputs``). A variable
-        without a formula takes no partial input.
+        without a formula takes the default for them instead, and
+        ``Population.supplied`` reports which records supplied it; ``NaN``
+        without a ``supplied`` mask is still an error for it.
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`); a branch of it takes inputs.

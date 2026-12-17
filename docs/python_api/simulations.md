@@ -20,10 +20,14 @@ can be supplied for some records and calculated for the others. Give `NaN` or
 table to `set_inputs_from_table`, or `null` in a situation; or pass
 `set_input(..., supplied=mask)`. The formula runs for every record, and the
 supplied values replace its results where `mask` is true, also where
-`defined_for` is false. A variable without a formula refuses `NaN`, and a
-`null` in a situation leaves it at its default; a record that leaves a
-variable out of a situation takes the default, as before. An array with every
-value missing is still an error.
+`defined_for` is false. A variable without a formula takes its default for
+the records marked (`null` in a situation, `NaN` or `None` in a table, or a
+`supplied` mask), and `Population.supplied` reports them; `NaN` in an array
+to `set_input` without a mask is still an error for it. A record that leaves
+a variable out of a situation supplies the default, as before. An array with
+every value missing is still an error. An export (`to_entity_dataframe`)
+writes a missing value where a record did not supply a value, so a table
+loads back with the same records marked.
 
 `Population.supplied(variable, period)` says which records supplied a value
 for exactly that period. The record follows clones, branches, reforms,

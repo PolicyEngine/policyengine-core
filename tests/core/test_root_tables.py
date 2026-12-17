@@ -136,7 +136,6 @@ def test_a_table_without_ids_is_taken_in_order():
         (pd.DataFrame({"firm_id": [7, 7], "turnover": [1.0, 2.0]}), "more than once"),
         (pd.DataFrame({"turnover": [1.0]}), "row"),
         (pd.DataFrame({"firm_id": [7, 8], "salary": [1.0, 2.0]}), "other entities"),
-        (pd.DataFrame({"firm_id": [7, 8], "turnover": [1.0, np.nan]}), "NaN"),
     ],
 )
 def test_a_table_that_does_not_fit_raises(table: pd.DataFrame, match: str):
@@ -171,6 +170,19 @@ def test_an_exported_table_loads_back_into_the_same_firms():
             copy.calculate(name, PERIOD), sim.calculate(name, PERIOD)
         )
     assert copy.to_entity_dataframe("firm").equals(sim.to_entity_dataframe("firm"))
+
+
+def test_a_plain_input_a_firm_did_not_supply_exports_as_missing_and_loads_back():
+    sim = firms_with_ids([7, 8])
+    sim.set_input("turnover", PERIOD, [np.nan, 1.0], supplied=[0, 1])
+
+    table = sim.to_entity_dataframe("firm", YEAR_KEY)
+    assert table["turnover"].isna().tolist() == [True, False]
+
+    again = firms_with_ids([7, 8])
+    again.set_inputs_from_table("firm", table, YEAR_KEY)
+    assert np.asarray(again.calculate("turnover", PERIOD)).tolist() == [0.0, 1.0]
+    assert firms(again).supplied("turnover", PERIOD).tolist() == [False, True]
 
 
 def test_an_exported_table_names_each_column_s_period_by_default():

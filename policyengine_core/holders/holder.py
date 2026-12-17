@@ -83,6 +83,9 @@ class Holder:
         # Partial inputs (see ``policyengine_core.holders.partial_inputs``):
         # ``{(period, branch_name): (supplied mask, values)}``.
         self._partial_inputs: dict[tuple[Period, str], tuple] = {}
+        # For an input of a variable without a formula: which records
+        # supplied it, where some did not (see ``set_input_mask``).
+        self._input_masks: dict[tuple[Period, str], numpy.ndarray] = {}
 
         # By default, do not activate on-disk storage, or variable dropping
         self._disk_storage = None
@@ -152,6 +155,7 @@ class Holder:
         # The partial inputs' masks and values are never written in place, so
         # the clone needs only its own index.
         new_dict["_partial_inputs"] = dict(new_dict.get("_partial_inputs", {}))
+        new_dict["_input_masks"] = dict(new_dict.get("_input_masks", {}))
 
         new._memory_storage = (
             self._memory_storage.clone(share_arrays=True)
@@ -749,7 +753,7 @@ class Holder:
         if self.variable.is_neutralized:
             warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
             return warnings.warn(warning_message, Warning)
-        mask = partial_inputs.supplied_mask(self.variable, array, supplied)
+        array, mask, input_mask = self._split_supplied(period, array, supplied)
         if mask is None:
             self._forget_partial_inputs(period, branch_name)
             if self.variable.value_type in (float, int) and isinstance(array, str):
@@ -815,9 +819,26 @@ class Holder:
                 )
 
                 _drop_calculated_over_own_period(self, period, branch_name)
+            if input_mask is not None:
+                self.set_input_mask(period, input_mask, branch_name)
         finally:
             if simulation is not None:
                 simulation._user_input_contexts.pop()
+
+    def _split_supplied(
+        self, period: Period, array: ArrayLike, supplied: ArrayLike | None
+    ) -> tuple[ArrayLike, numpy.ndarray | None, numpy.ndarray | None]:
+        """Give the input's values, its partial-input mask and its input mask.
+
+        A variable that can be calculated takes a partial input: the formula
+        calculates the records outside the mask. One that cannot takes the
+        default for them, stored as a full input with the mask kept for
+        ``supplied`` (see ``set_input_mask``).
+        """
+        mask = partial_inputs.supplied_mask(self.variable, array, supplied)
+        if mask is None or partial_inputs.can_calculate(self.variable):
+            return array, mask, None
+        return self._partial_input_values(period, array, mask), None, mask
 
     def _partial_input_values(
         self, period: Period, array: ArrayLike, mask: numpy.ndarray
@@ -910,21 +931,64 @@ class Holder:
 
         Only those for periods within ``period``, or every one without it.
         """
-        partials = getattr(self, "_partial_inputs", None)
-        if not partials:
+        stores = [
+            records
+            for records in (
+                getattr(self, "_partial_inputs", None),
+                getattr(self, "_input_masks", None),
+            )
+            if records
+        ]
+        if not stores:
+            # Nothing to forget: ``period`` need not even parse.
             return
         if period is not None:
             period = periods.period(period)
-        for key in list(partials):
-            stored_period, name = key
-            if name != branch_name:
-                continue
-            if (
-                period is None
-                or stored_period == period
-                or period.contains(stored_period)
-            ):
-                del partials[key]
+        for records in stores:
+            for key in list(records):
+                stored_period, name = key
+                if name == branch_name and (
+                    period is None
+                    or stored_period == period
+                    or period.contains(stored_period)
+                ):
+                    del records[key]
+
+    def set_input_mask(
+        self, period: Period, mask: ArrayLike, branch_name: str = "default"
+    ) -> None:
+        """Record which records supplied the input stored for ``period``.
+
+        For a variable without a formula, whose other records hold the
+        default (``set_input`` with ``supplied=`` records it). It changes no
+        value: only ``supplied`` and exports read it. A full ``set_input`` or
+        ``delete_arrays`` forgets it.
+
+        Raises:
+            ValueError: if ``branch_name`` stores no input for ``period``, or
+                the mask has the wrong length.
+
+        """
+        mask = numpy.asarray(mask, dtype=bool)
+        if len(mask) != self.population.count:
+            message = (
+                f"The supplied mask for {self.variable.name} has {len(mask)} "
+                f"value(s), but there are {self.population.count} "
+                f"{self.variable.entity.plural} in the simulation."
+            )
+            raise ValueError(message)
+        if not (
+            self._stores(period, branch_name) and self._is_input(period, branch_name)
+        ):
+            message = (
+                f"{self.variable.name} has no input for {period} on the "
+                f"{branch_name} branch to record a supplied mask for."
+            )
+            raise ValueError(message)
+        if mask.all():
+            self._input_masks.pop((period, branch_name), None)
+        else:
+            self._input_masks[(period, branch_name)] = mask.copy()
 
     def supplied(
         self, period: Period | str, branch_name: str = "default"
@@ -943,8 +1007,30 @@ class Holder:
             return partial[0].copy()
         for name in self._readable_branches(branch_name):
             if self._stores(when, name):
-                return numpy.full(self.population.count, self._is_input(when, name))
+                if not self._is_input(when, name):
+                    return numpy.zeros(self.population.count, dtype=bool)
+                mask = self.get_input_mask(when, branch_name)
+                if mask is not None:
+                    return mask
+                return numpy.ones(self.population.count, dtype=bool)
         return numpy.zeros(self.population.count, dtype=bool)
+
+    def get_input_mask(
+        self, period: Period, branch_name: str = "default"
+    ) -> numpy.ndarray | None:
+        """Give the mask ``set_input_mask`` recorded for the input read.
+
+        That is the input ``get_array(period, branch_name)`` reads; ``None``
+        if no mask was recorded for it, as for an input every record supplied.
+        """
+        masks = getattr(self, "_input_masks", None)
+        if not masks:
+            return None
+        for name in self._readable_branches(branch_name):
+            if self._stores(period, name):
+                mask = masks.get((period, name))
+                return None if mask is None else mask.copy()
+        return None
 
     def _raise_if_input_contains_nan(self, value: ArrayLike) -> None:
         if self.variable.value_type not in (float, int):

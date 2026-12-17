@@ -72,8 +72,21 @@ def test_a_variable_without_a_formula_refuses_missing_values():
 
     with pytest.raises(ValueError, match="NaN"):
         sim.set_input("turnover", PERIOD, [np.nan, 1.0, 2.0])
-    with pytest.raises(ValueError, match="no formula"):
-        sim.set_input("turnover", PERIOD, [0.0, 1.0, 2.0], supplied=[1, 0, 1])
+
+
+def test_a_mask_without_a_formula_gives_the_default_and_marks_the_records():
+    sim = simulation()
+
+    sim.set_input("turnover", PERIOD, [np.nan, 1.0, 2.0], supplied=[0, 1, 1])
+
+    assert values(sim, "turnover") == [0.0, 1.0, 2.0]
+    assert firms(sim).supplied("turnover", PERIOD).tolist() == [False, True, True]
+    # Only the mask is new: the results are those of the values stored.
+    full = simulation()
+    full.set_input("turnover", PERIOD, [0.0, 1.0, 2.0])
+    assert values(sim, "corporation_tax") == values(full, "corporation_tax")
+    sim.set_input("turnover", PERIOD, [5.0, 1.0, 2.0])
+    assert firms(sim).supplied("turnover", PERIOD).tolist() == [True] * 3
 
 
 def test_supplied_reports_inputs_partial_inputs_and_calculated_values():
@@ -216,3 +229,32 @@ def test_every_value_missing_is_still_an_error():
 
     with pytest.raises(ValueError, match="NaN"):
         sim.set_input("employees", PERIOD, [np.nan, np.nan, np.nan])
+
+
+def test_null_for_a_plain_input_keeps_the_default_and_marks_the_firm():
+    situation = {
+        "people": {"ann": {}},
+        "firms": {
+            "acme": {"turnover": {YEAR_KEY: 1_000.0}},
+            "bolt": {"turnover": {YEAR_KEY: None}},
+            "cube": {},
+        },
+    }
+    sim = firm_simulation(situation)
+
+    assert values(sim, "turnover") == [1_000.0, 0.0, 0.0]
+    # Only null marks a firm: one that leaves the variable out supplies the
+    # default, as before.
+    assert firms(sim).supplied("turnover", PERIOD).tolist() == [True, False, True]
+
+
+def test_dump_and_restore_keep_a_plain_input_mask(tmp_path: Path):
+    sim = simulation()
+    sim.set_input("turnover", PERIOD, [np.nan, 1.0, 2.0], supplied=[0, 1, 1])
+    directory = tmp_path / "dump"
+
+    simulation_dumper.dump_simulation(sim, str(directory))
+    restored = simulation_dumper.restore_simulation(str(directory), FirmSystem())
+
+    assert values(restored, "turnover") == [0.0, 1.0, 2.0]
+    assert firms(restored).supplied("turnover", PERIOD).tolist() == [False, True, True]

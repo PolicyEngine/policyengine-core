@@ -151,11 +151,12 @@ def set_inputs_from_table(
         values = table[column].to_numpy(dtype=object)[order]
         missing = partial_inputs.missing_values(values)
         if missing is None:
-            values = table[column].to_numpy()[order]
-        elif missing.all() and partial_inputs.can_calculate(variable):
-            # No record supplies it: the formula calculates it for all.
-            continue
-        simulation.set_input(variable.name, when, values)
+            simulation.set_input(variable.name, when, table[column].to_numpy()[order])
+        elif not (missing.all() and partial_inputs.can_calculate(variable)):
+            # Missing values mark records that did not supply it: the
+            # formula calculates them, or without one they take the default.
+            # With none supplied, a formula calculates it for all.
+            simulation.set_input(variable.name, when, values, supplied=~missing)
     return skipped
 
 
@@ -182,6 +183,12 @@ def _exported_values(
     values = recorded_input(variable.name, when)
     if values is None:
         return None
+    mask = holder.get_input_mask(when, simulation.branch_name)
+    if mask is not None:
+        # Records that did not supply an input without a formula.
+        return partial_inputs.exported(
+            holder, (mask, np.asarray(values)), decode_enums=True
+        )
     if variable.value_type == Enum:
         return partial_inputs.enum_names(variable, values)
     return np.asarray(values)

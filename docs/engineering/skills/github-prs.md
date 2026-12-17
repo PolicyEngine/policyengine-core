@@ -71,11 +71,11 @@ Do not run `make changelog` for a PR. The release workflow builds
 
 ## Releases
 
-A merge to `master` releases core: push.yaml's `versioning` job raises the
-version in `pyproject.toml` from the changelog fragments' types (a `breaking`
-fragment makes a major release, `added` or `removed` a minor one, anything
-else a patch) and commits it with `CHANGELOG.md` as "Update PolicyEngine
-Core", and the jobs that run on that commit publish it.
+A merge to `master` that adds changelog fragments releases core: push.yaml's
+`versioning` job raises the version in `pyproject.toml` from the fragments'
+types (a `breaking` fragment makes a major release, `added` or `removed` a
+minor one, anything else a patch) and commits it with `CHANGELOG.md` as
+"Update PolicyEngine Core", and the jobs that run on that commit publish it.
 
 `make build` builds and checks what PyPI receives (rule
 `core.distributions.package-builds`). It empties `dist/`, builds the source
@@ -96,7 +96,10 @@ archive and then the wheel from it with `python -m build`, and then runs:
    install does, into a new virtual environment in a temporary folder outside
    the checkout, and runs `import policyengine_core` and
    `policyengine-core --help` there. Those commands get only the `PATH`,
-   `HOME` and `UV_*` variables, so no credential reaches them (rule
+   `HOME` and `UV_*` variables, so no credential reaches them unless a `UV_*`
+   variable holds it, such as uv's `UV_INDEX_<name>_PASSWORD`, which no
+   workflow sets; the OpenID Connect token variables that `Publish`'s steps
+   get, for example, don't (rule
    `core.distributions.install-check-outside-the-checkout`). Proxy and
    certificate settings such as `HTTPS_PROXY` and `SSL_CERT_FILE` don't reach
    them either, so behind a proxy that uv needs them for, the install check

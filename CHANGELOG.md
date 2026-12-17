@@ -1,3 +1,10 @@
+## [3.49.21] - 2026-12-17
+
+### Fixed
+
+- Test a Core release against policyengine-us even when policyengine-us holds Core below that version, in its uv settings or its dependencies.
+
+
 ## [3.49.20] - 2026-12-17
 
 ### Fixed

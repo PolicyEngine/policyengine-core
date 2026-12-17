@@ -152,12 +152,40 @@ def set_inputs_from_table(
         missing = partial_inputs.missing_values(values)
         if missing is None:
             simulation.set_input(variable.name, when, table[column].to_numpy()[order])
-        elif not (missing.all() and partial_inputs.can_calculate(variable)):
-            # Missing values mark records that did not supply it: the
-            # formula calculates them, or without one they take the default.
-            # With none supplied, a formula calculates it for all.
-            simulation.set_input(variable.name, when, values, supplied=~missing)
+        elif partial_inputs.can_calculate(variable):
+            # The missing values mark the records the formula calculates; with
+            # none supplied, it calculates every record.
+            if not missing.all():
+                simulation.set_input(variable.name, when, values)
+        else:
+            _set_unsupplied_plain_input(simulation, variable, when, values, ~missing)
     return skipped
+
+
+def _set_unsupplied_plain_input(
+    simulation: "Simulation",
+    variable: "Variable",
+    when: "Period",
+    values: np.ndarray,
+    supplied: np.ndarray,
+) -> None:
+    """Give the records outside ``supplied`` the default, marked not supplied.
+
+    Through ``set_input`` without a mask, so a subclass that overrides it
+    still sees the input, then ``Holder.set_input_mask``.
+    """
+    if when.unit != variable.definition_period:
+        message = (
+            f"{variable.name} has no formula, so a missing value marks a record "
+            f"as not supplying it, which needs a column for its own period "
+            f"({variable.definition_period}), not {when}."
+        )
+        raise ValueError(message)
+    filled = partial_inputs.fill_missing(variable, values, supplied)
+    simulation.set_input(variable.name, when, filled)
+    simulation.get_holder(variable.name).set_input_mask(
+        when, supplied, simulation.branch_name
+    )
 
 
 InputReaders = tuple[

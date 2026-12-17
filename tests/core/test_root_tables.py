@@ -29,6 +29,9 @@ from tests.fixtures.firms import (
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.periods import Period
     from policyengine_core.simulations import Simulation
 
 FIRMS_ALONE = {
@@ -183,6 +186,40 @@ def test_a_plain_input_a_firm_did_not_supply_exports_as_missing_and_loads_back()
     again.set_inputs_from_table("firm", table, YEAR_KEY)
     assert np.asarray(again.calculate("turnover", PERIOD)).tolist() == [0.0, 1.0]
     assert firms(again).supplied("turnover", PERIOD).tolist() == [False, True]
+
+
+def test_a_table_loads_without_passing_a_mask_to_set_input():
+    class OwnSetInput(FirmSimulation):
+        # Like an override written before ``supplied`` existed: loading a
+        # table must not need it.
+        def set_input(
+            self,
+            variable_name: str,
+            period: Period,
+            value: ArrayLike,
+            supplied: ArrayLike | None = None,
+        ) -> None:
+            if supplied is not None:
+                message = "the table loader passed a supplied mask"
+                raise AssertionError(message)
+            super().set_input(variable_name, period, value)
+
+    builder = SimulationBuilder()
+    builder.populations = FirmSystem().instantiate_entities()
+    builder.declare_person_entity("person", [])
+    builder.declare_entity("household", [])
+    builder.declare_root_entity("firm", [7, 8])
+    sim = OwnSetInput(tax_benefit_system=FirmSystem())
+    sim.build_from_populations(builder.populations)
+    table = pd.DataFrame(
+        {"firm_id": [7, 8], "turnover": [np.nan, 5.0], "employees": [np.nan, 3.0]}
+    )
+
+    sim.set_inputs_from_table("firm", table, YEAR_KEY)
+
+    assert np.asarray(sim.calculate("turnover", PERIOD)).tolist() == [0.0, 5.0]
+    assert firms(sim).supplied("turnover", PERIOD).tolist() == [False, True]
+    assert firms(sim).supplied("employees", PERIOD).tolist() == [False, True]
 
 
 def test_an_exported_table_names_each_column_s_period_by_default():

@@ -32,6 +32,9 @@ cd "$root" || fail "can't enter $root."
 # make's own variables from the environment could make it ignore a failing
 # check, read another Makefile, or replace $(MAKE) and so skip quality-check.
 unset MAKEFLAGS MFLAGS GNUMAKEFLAGS MAKEFILES MAKELEVEL MAKE MAKE_COMMAND MAKEOVERRIDES
+# With CDPATH, cd prints the directory it enters, which the directory
+# comparisons below capture.
+unset CDPATH
 
 command -v make >/dev/null 2>&1 ||
   fail "make isn't installed, so make quality can't run. Install make, then commit again."

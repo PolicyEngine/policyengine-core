@@ -488,8 +488,12 @@ A commit the hook passed can still fail the Quality checks job:
   comparison with the base branch, which refuses a weakened rule or a
   baseline count that grew. Run `GITHUB_BASE_REF=master make quality-check`
   to include it;
-- without `GITHUB_ACTIONS`, a missing shellcheck or `gh` token is a note, not
-  a failure;
+- without `GITHUB_ACTIONS`, a missing shellcheck is a note, not a failure,
+  and `make quality-check` runs the guards with `GH_TOKEN` and
+  `GITHUB_TOKEN` empty, so the registry guard only notes each downgraded
+  rule's tracking issue, which the job looks up on GitHub, one call per
+  rule. To look them up locally, run
+  `GH_TOKEN="$(gh auth token)" uv run --frozen --all-extras python -S scripts/run_quality_guards.py`;
 - the job also runs the rules tool's tests and the Ruff baseline check's
   tests, which `make quality-check` doesn't. After changing either tool, run
   its tests ([Commands](#commands)).

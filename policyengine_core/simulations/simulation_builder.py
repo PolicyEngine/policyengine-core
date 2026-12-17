@@ -190,7 +190,7 @@ def _is_lone_memberless(entity: Entity, instances_json: object) -> bool:
     (instance,) = instances_json.values()
     return isinstance(instance, dict) and not any(
         transform_to_strict_syntax(instance.get(role.plural or role.key))
-        for role in entity.roles
+        for role in getattr(entity, "roles", ())
     )
 
 
@@ -216,7 +216,9 @@ def _hold_flags_as_one_value(
         for period, value in by_period.items():
             if value is not None:
                 key = str(periods.period(period))
-                index = builder.get_ids(entity.plural).index(instance_id)
+                index = list(map(str, builder.get_ids(entity.plural))).index(
+                    instance_id
+                )
                 buffer[key] = buffer[key][index : index + 1]
 
 

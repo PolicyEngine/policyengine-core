@@ -328,21 +328,23 @@ def test_flag_axis_on_a_created_group_in_a_grid_keeps_its_cell(
     )
 
 
+@pytest.mark.parametrize(
+    ("index", "expected"),
+    [(0, [False, True, True, True]), (1, [True, False, True, True])],
+)
 def test_flag_axis_varies_only_the_group_at_its_index(
-    system: TaxBenefitSystem,
+    system: TaxBenefitSystem, index: int, expected: list[bool]
 ) -> None:
     # As an axis does for a flag the household did not declare. The groups Core
     # created keep the declared flag.
     axis = {"name": "GetsHelp", "period": "2026", "min": 0, "max": 1, "count": 2}
-    situation = {"persons": {"a": {}}, "household": {"GetsHelp": {"2026": True}}}
-    by_index = {
-        index: SimulationBuilder()
-        .build_from_dict(system, {**situation, "axes": [[{**axis, "index": index}]]})
-        .get_array("GetsHelp", YEAR)
-        .tolist()
-        for index in (0, 1)
+    situation = {
+        "persons": {"a": {}},
+        "household": {"GetsHelp": {"2026": True}},
+        "axes": [[{**axis, "index": index}]],
     }
-    assert by_index == {0: [False, True, True, True], 1: [True, False, True, True]}
+    simulation = SimulationBuilder().build_from_dict(system, situation)
+    np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), expected)
 
 
 @pytest.mark.parametrize("flag", [True, False])

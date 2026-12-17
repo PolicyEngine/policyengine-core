@@ -5,7 +5,8 @@ tests do with a singular key such as ``spm_unit: {receives_snap: true}``, each
 person lands in a group Core creates. Core 3.49.19 gave those groups the
 declared group's numbers but left their flags at the default. These tests
 check that both reach every created group, and that flags stay where they
-were set in every other case, including when a builder is reused.
+were set in every other case. A builder reused after an axis expansion keeps
+Core 3.49.19's flags.
 """
 
 import numpy as np
@@ -13,6 +14,7 @@ import pytest
 
 from policyengine_core import periods
 from policyengine_core.country_template import entities
+from policyengine_core.periods import Period
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.variables import Variable
@@ -47,6 +49,18 @@ def system(isolated_tax_benefit_system: TaxBenefitSystem) -> TaxBenefitSystem:
     isolated_tax_benefit_system.add_variable(PaysRent)
     isolated_tax_benefit_system.add_variable(HelpAmount)
     return isolated_tax_benefit_system
+
+
+def _period(value: int | str) -> Period:
+    period = periods.period(value)
+    assert period is not None
+    return period
+
+
+YEAR = _period(2026)
+MONTH = _period("2026-01")
+TWO = {"name": "salary", "period": "2026-01", "min": 0, "max": 100, "count": 2}
+ZERO = {"name": "salary", "period": "2026-01", "min": 0, "max": 0, "count": 1}
 
 
 @pytest.mark.parametrize("with_axis", [False, True], ids=["plain", "axis"])
@@ -143,17 +157,104 @@ def test_rebuild_with_retained_axis_ids_keeps_declared_flag(
 ) -> None:
     # The first build's axis leaves household IDs ["a0", "h0"] on the builder,
     # so the declared group "h0" sits after the group Core creates for "a0".
+    # A builder that keeps an earlier axis expansion copies nothing.
     builder = SimulationBuilder()
-    axis = {"name": "salary", "period": "2026-01", "min": 0, "max": 0, "count": 1}
     households = {"a": {"parents": ["a"]}, "h": {}}
-    builder.build_from_dict(
-        system, {"persons": {"a": {}}, "households": households, "axes": [[axis]]}
-    )
+    situation = {"persons": {"a": {}}, "households": households, "axes": [[ZERO]]}
+    builder.build_from_dict(system, situation)
     situation = {
         "persons": {"a0": {}},
         "households": {"h0": {"GetsHelp": {"2026": True}}},
     }
     simulation = builder.build_from_dict(system, situation)
-    year = periods.period(2026)
-    assert year is not None
-    np.testing.assert_array_equal(simulation.get_array("GetsHelp", year), [True, True])
+    np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [False, True])
+
+
+def test_rebuild_after_axis_keeps_core_3_49_19_flags(
+    system: TaxBenefitSystem,
+) -> None:
+    builder = SimulationBuilder()
+    households = {"h": {"GetsHelp": {"2026": False}}, "k": {}}
+    situation = {"persons": {"a": {}}, "households": households, "axes": [[TWO]]}
+    builder.build_from_dict(system, situation)
+    persons = {"a0": {}, "a1": {}}
+    households = {"h0": {"GetsHelp": {"2026": True}}}
+    simulation = builder.build_from_dict(
+        system, {"persons": persons, "households": households}
+    )
+    np.testing.assert_array_equal(
+        simulation.get_array("GetsHelp", YEAR),
+        [True, False, False, True, False, False],
+    )
+
+
+def test_rebuild_after_axis_leaves_other_groups_alone(
+    system: TaxBenefitSystem,
+) -> None:
+    builder = SimulationBuilder()
+    households = {
+        "h": {},
+        "a": {"GetsHelp": {"2026": False}},
+        "q": {"parents": ["a", "b"]},
+    }
+    situation = {"persons": {"a": {}, "b": {}}, "households": households}
+    builder.build_from_dict(system, {**situation, "axes": [[ZERO]]})
+    persons = {"a0": {}, "b0": {}}
+    households = {"h0": {"GetsHelp": {"2026": True}}}
+    simulation = builder.build_from_dict(
+        system, {"persons": persons, "households": households}
+    )
+    np.testing.assert_array_equal(
+        simulation.get_array("GetsHelp", YEAR), [True, False, False]
+    )
+
+
+def test_rebuild_after_axis_without_flags_keeps_salary(
+    system: TaxBenefitSystem,
+) -> None:
+    builder = SimulationBuilder()
+    situation = {"persons": {"a": {}}, "household": {}, "axes": [[TWO]]}
+    builder.build_from_dict(system, situation)
+    simulation = builder.build_from_dict(
+        system, {"persons": {"a": {}}, "household": {}}
+    )
+    assert simulation.populations["household"].count == 4
+    np.testing.assert_array_equal(simulation.get_array("salary", MONTH), [0, 100])
+
+
+def test_update_that_resizes_groups_keeps_resize_error(
+    system: TaxBenefitSystem,
+) -> None:
+    builder = SimulationBuilder()
+    households = {"h": {"parents": ["a"], "GetsHelp": {"2026": True}}}
+    first = builder.build_from_dict(
+        system, {"persons": {"a": {}}, "households": households}
+    )
+    households = {"h": {"GetsHelp": {"2026": False}}}
+    with pytest.raises(ValueError, match="new simulation"):
+        builder.build_from_dict(
+            system, {"persons": {"a": {}}, "households": households}, first
+        )
+
+
+def test_group_sharing_a_person_id_gives_its_flag_to_their_group(
+    system: TaxBenefitSystem,
+) -> None:
+    household = {"GetsHelp": {"2026": True}, "HelpAmount": {"2026": 500}}
+    situation = {"persons": {"p": {}}, "households": {"p": household}}
+    simulation = SimulationBuilder().build_from_dict(system, situation)
+    np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [True, True])
+    np.testing.assert_array_equal(simulation.get_array("HelpAmount", YEAR), [500, 500])
+
+
+def test_flag_axis_overrides_the_copied_flag(system: TaxBenefitSystem) -> None:
+    axis = {"name": "GetsHelp", "period": "2026", "min": 0, "max": 1, "count": 2}
+    situation = {
+        "persons": {"a": {}},
+        "household": {"GetsHelp": {"2026": True}},
+        "axes": [[{**axis, "index": 0}]],
+    }
+    simulation = SimulationBuilder().build_from_dict(system, situation)
+    np.testing.assert_array_equal(
+        simulation.get_array("GetsHelp", YEAR), [False, True, True, True]
+    )

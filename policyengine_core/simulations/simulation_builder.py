@@ -788,7 +788,7 @@ class SimulationBuilder:
         for instance_id, flags in flags_by_id.items():
             self.init_variable_values(entity, flags, instance_id)
         self._copy_flags_to_created_groups(
-            entity, flags_by_id, has_members, persons_to_allocate
+            entity, flags_by_id, has_members, created=bool(persons_to_allocate)
         )
 
         # Convert back to Python array
@@ -800,32 +800,42 @@ class SimulationBuilder:
         entity: Entity,
         flags_by_id: dict[str, dict],
         has_members: dict[str, bool],
-        created_ids: set,
+        *,
+        created: bool,
     ) -> None:
         """Give the groups Core created a lone memberless group's flags.
 
-        When an entity declares exactly one group and it lists no members (a
-        singular key such as ``household: {...}`` declares one this way), Core
-        creates a group for each person. In a new build, finalization repeats
-        that group's other inputs across the created groups. Its flags reach
-        them too: each value this build gives is copied from the declared
-        group's position to theirs, so periods it doesn't give keep what an
-        earlier build set.
+        When an entity declares exactly one group and it lists no members (as
+        ``household: {flag: true}`` does), Core creates a group for each
+        person. Finalization repeats that group's other inputs across the
+        created groups, and this gives them its flags too. The declared group
+        is first in this build's IDs and the created groups follow it, so each
+        value this build gives is copied from the first position to the rest.
+        Periods this build doesn't give keep what an earlier build set.
+
+        A builder that keeps an earlier build's axis expansion, or a buffer
+        sized for another count, is left as Core 3.49.19 left it.
         """
-        if not created_ids or len(flags_by_id) != 1 or any(has_members.values()):
+        plural = entity.plural
+        if (
+            not created
+            or len(flags_by_id) != 1
+            or any(has_members.values())
+            or plural in self.axes_entity_ids
+            or plural in self.axes_entity_counts
+        ):
             return
-        instance_id, flags = next(iter(flags_by_id.items()))
-        ids = list(self.get_ids(entity.plural))
-        source = ids.index(instance_id)
-        targets = [ids.index(group_id) for group_id in created_ids if group_id in ids]
+        count = self.entity_counts[plural]
+        (flags,) = flags_by_id.values()
         for name, given in flags.items():
             by_period = (
                 given if isinstance(given, dict) else {self.default_period: given}
             )
             for period_str, value in by_period.items():
-                if value is not None:
-                    array = self.input_buffer[name][str(periods.period(period_str))]
-                    array[targets] = array[source]
+                buffer = self.input_buffer.get(name, {})
+                array = buffer.get(str(periods.period(period_str)))
+                if value is not None and array is not None and len(array) == count:
+                    array[1:] = array[0]
 
     def set_default_period(self, period_str: str) -> None:
         if period_str:

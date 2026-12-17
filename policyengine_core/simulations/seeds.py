@@ -1131,6 +1131,10 @@ class SeedSource:
         ) = _reads_from_ancestors(seeds.record) if self._values_from_ancestors else None
         self._recorded_creations = dict(seeds.record.branch_creations)
         self._recorded_system_changes = tuple(seeds.record.system_changes)
+        # Per ancestor key, a store history holding only what its value read
+        # (``_inputs_reach``); per simulation, its own inputs.
+        self._dependency_histories: dict[DependencyKey, StoreHistory] = {}
+        self._own_inputs_cache: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
         self.ancestor_stores: dict[tuple[str, ...], int] = {}
         self.ancestor_stored: list[
             tuple[weakref.ref, DependencyKey, DependencyKey, str, Period]
@@ -1204,6 +1208,8 @@ class SeedSource:
         state["_counted_as_requested"] = None
         # Weak references, which a copy cannot take.
         state["ancestor_stored"] = []
+        state["_own_inputs_cache"] = None
+        state["_dependency_histories"] = {}
         return state
 
     def __setstate__(self, state: dict) -> None:
@@ -1211,6 +1217,7 @@ class SeedSource:
         self.__dict__.update(state)
         self._recorded = weakref.WeakKeyDictionary()
         self._counted_as_requested = weakref.WeakKeyDictionary()
+        self._own_inputs_cache = weakref.WeakKeyDictionary()
 
     def stop(self, reason: str) -> None:
         """Store no more seeds in the seeded run, and log why.
@@ -1296,7 +1303,7 @@ class SeedSource:
             if not _keeps_values(simulation, holder):
                 return None
             key = self._ancestor_key(key)
-            if key is None:
+            if key is None or self._inputs_reach(simulation, key):
                 return None
             storing_name = key.branch_path[-1]
         flagged_keys = self.conditional.get(key)
@@ -1379,6 +1386,54 @@ class SeedSource:
                 return None
             return ancestor_key
         return None
+
+    def _inputs_reach(
+        self, simulation: Simulation, ancestor_key: DependencyKey
+    ) -> bool:
+        """Whether an input set here may change the value of ``ancestor_key``.
+
+        Change D, on the measurement branch only. Checks the inputs stored
+        under their own names in ``simulation`` and in each simulation between
+        it and the ancestor whose saved value it would take. A full run gives
+        a branch an ancestor's value only while no input on the way changes
+        what that value read (an input set on a branch drops the values that
+        may depend on it, ``Simulation._drop_values_that_may_depend_on``): the
+        record shows the read happened, but this run's inputs may differ from
+        the recorded run's. Any such input, changed or not, counts, so the
+        value is calculated whenever one may reach it.
+        """
+        dependencies = self._dependency_histories.get(ancestor_key)
+        if dependencies is None:
+            dependencies = StoreHistory()
+            self._record_dependencies(dependencies, ancestor_key, 0)
+            self._dependency_histories[ancestor_key] = dependencies
+        between = len(simulation.__dict__["_seed_branch_path"]) - len(
+            ancestor_key.branch_path
+        )
+        current = simulation
+        for _ in range(between):
+            for variable_name, period in self._own_inputs(current):
+                if dependencies.earliest_dependency(variable_name, period) is not None:
+                    return True
+            current = current.parent_branch
+        return False
+
+    def _own_inputs(self, simulation: Simulation) -> tuple[tuple[str, Period], ...]:
+        """The inputs ``simulation`` stores under its own name, cached per input count."""
+        count = simulation._inputs_set
+        cached = self._own_inputs_cache.get(simulation)
+        if cached is not None and cached[0] == count:
+            return cached[1]
+        own_name = simulation.branch_name
+        inputs = tuple(
+            (variable_name, period)
+            for variable_name, branch_name, period in getattr(
+                simulation, "_user_input_keys", ()
+            )
+            if branch_name == own_name
+        )
+        self._own_inputs_cache[simulation] = (count, inputs)
+        return inputs
 
     def _prepared(self, key: DependencyKey, variable: Variable) -> np.ndarray:
         array = self.seeds.arrays[key]

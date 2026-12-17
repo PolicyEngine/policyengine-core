@@ -175,6 +175,27 @@ def keeping_branches(kept: list):
         CoreSimulation.get_branch = original
 
 
+def keep_existing_branches(simulation, kept: list) -> None:
+    """Keep the branches ``simulation`` already has, and theirs, in ``kept``.
+
+    policyengine-us makes the current-law copy (branch ``baseline``) while
+    it builds a reform simulation, before ``keeping_branches`` starts. They
+    are kept in the order ``branches`` lists them, nearest first, so both
+    runs number the same paths alike.
+    """
+    waiting = collections.deque(getattr(simulation, "branches", {}).values())
+    seen = {id(simulation)}
+    while waiting:
+        branch = waiting.popleft()
+        if id(branch) in seen:
+            continue
+        seen.add(id(branch))
+        branch_path = path_of(branch)
+        number = sum(1 for other, _, _ in kept if other == branch_path)
+        kept.append((branch_path, number, branch))
+        waiting.extend(getattr(branch, "branches", {}).values())
+
+
 def members_of(simulation, kept: list) -> dict:
     return {
         (path_of(simulation), 0): simulation,
@@ -332,6 +353,7 @@ def compare_runs(full_run: dict, seeded_run: dict, source) -> dict:
     ancestor = {
         "stored": 0,
         "compared": 0,
+        "compared_at_ancestor_path": 0,
         "dropped_later": 0,
         "no_counterpart": [],
         "by_branch_path": {},
@@ -358,32 +380,54 @@ def compare_runs(full_run: dict, seeded_run: dict, source) -> dict:
             if array is None:
                 ancestor["dropped_later"] += 1
                 continue
-            full_key = (
+            storage_period = str(holder._storage_period(period))
+            ancestor_full_key = (
                 ancestor_key.branch_path,
                 0,
                 ancestor_key.variable,
-                str(holder._storage_period(period)),
+                storage_period,
             )
-            reference = full_stored.get(full_key)
-            reference = (
-                reference[0]
-                if reference is not None
-                else readable_by(full_members, full_key)
+            # First what the full run's branch at the asking path stores or
+            # reads there; failing that, the full run's array at the
+            # ancestor's path.
+            reference, compared_at = None, None
+            for full_key, where in (
+                (
+                    (asking_key.branch_path, 0, asking_key.variable, storage_period),
+                    "the asking branch's path",
+                ),
+                (ancestor_full_key, "the ancestor's branch path"),
+            ):
+                stored = full_stored.get(full_key)
+                reference = (
+                    stored[0]
+                    if stored is not None
+                    else readable_by(full_members, full_key)
+                )
+                if reference is not None:
+                    compared_at = (full_key, where)
+                    break
+            label = (
+                f"{'/'.join(asking_key.branch_path)} took "
+                f"{key_label(ancestor_full_key)}"
             )
-            label = f"{'/'.join(asking_key.branch_path)} took {key_label(full_key)}"
             if reference is None:
                 ancestor["no_counterpart"].append(label)
                 continue
             ancestor["compared"] += 1
+            ancestor["compared_at_ancestor_path"] += compared_at[1] != (
+                "the asking branch's path"
+            )
             if not _identical(reference, array):
                 entry = difference_entry(
-                    full_key,
+                    compared_at[0],
                     "change D's array in a branch, compared with the full run's "
-                    "array at the ancestor's branch path",
+                    f"value at {compared_at[1]}",
                     reference,
                     array,
                 )
                 entry["branch"] = "/".join(asking_key.branch_path)
+                entry["taken_from"] = key_label(ancestor_full_key)
                 differences.append(entry)
     # An output that failed in one run only, or failed differently, is a
     # difference: its values were never stored, so no array shows it.
@@ -404,6 +448,29 @@ def compare_runs(full_run: dict, seeded_run: dict, source) -> dict:
         if name in seeded_run["outputs"]
         and not _identical(full_run["outputs"][name], seeded_run["outputs"][name])
     ]
+    # An output that differs counts even when every stored array matches (a
+    # value returned but not kept, say).
+    differences.extend(
+        difference_entry(
+            ((), 0, f"output {name}", str(YEAR)),
+            "output returned",
+            full_run["outputs"][name],
+            seeded_run["outputs"][name],
+        )
+        for name in outputs_different
+    )
+    # Branches are paired by path and creation number: where the two runs made
+    # a path a different number of times, the pairs may be different branches.
+    full_creations = collections.Counter(path for path, _ in full_members)
+    seeded_creations = collections.Counter(path for path, _ in seeded_members)
+    creations_different = {
+        "/".join(path): {
+            "full": full_creations.get(path, 0),
+            "seeded": seeded_creations.get(path, 0),
+        }
+        for path in sorted(full_creations.keys() | seeded_creations.keys())
+        if full_creations.get(path, 0) != seeded_creations.get(path, 0)
+    }
     return {
         "differences": len(differences),
         "differing_keys": differences,
@@ -416,6 +483,7 @@ def compare_runs(full_run: dict, seeded_run: dict, source) -> dict:
         "input_marks_different": len(input_marks_different),
         "input_marks_different_keys": input_marks_different,
         "outputs_different": outputs_different,
+        "branch_paths_made_a_different_number_of_times": creations_different,
         "change_d_arrays": ancestor,
     }
 
@@ -518,6 +586,7 @@ def parameter_paths_read(function, *arguments) -> set[str]:
     node_get_attribute = ParameterNodeAtInstant.__getattribute__
     node_get_item = ParameterNodeAtInstant.__getitem__
     node_iterate = ParameterNodeAtInstant.__iter__
+    node_get_missing = ParameterNodeAtInstant.__getattr__
     parameter_at_instant = Parameter.get_at_instant
     scale_at_instant = ParameterScale.get_at_instant
 
@@ -544,6 +613,14 @@ def parameter_paths_read(function, *arguments) -> set[str]:
             read.add(node_get_attribute(node, "_name"))
         return value
 
+    def traced_get_missing(node, key):
+        # A child not read before on this node: resolved here, past the
+        # replaced ``__getattribute__`` (which raised) and ``get_at_instant``.
+        value = node_get_missing(node, key)
+        if not key.startswith("_") and not isinstance(value, ParameterNodeAtInstant):
+            read.add(child_name(node, key))
+        return value
+
     def traced_iterate(node):
         read.add(node_get_attribute(node, "_name"))
         return node_iterate(node)
@@ -560,6 +637,7 @@ def parameter_paths_read(function, *arguments) -> set[str]:
         (ParameterNodeAtInstant, "__getattribute__", traced_get_attribute),
         (ParameterNodeAtInstant, "__getitem__", traced_get_item),
         (ParameterNodeAtInstant, "__iter__", traced_iterate),
+        (ParameterNodeAtInstant, "__getattr__", traced_get_missing),
         (Parameter, "get_at_instant", traced_parameter_at_instant),
         (ParameterScale, "get_at_instant", traced_scale_at_instant),
     )
@@ -803,6 +881,8 @@ def run_instrumented(household_set, reform, mode, seeds_file, stop_reasons) -> d
         stop_reasons.messages.clear()
         outcome = simulation.attach_seeds(seeds)
     kept: list = []
+    keep_existing_branches(simulation, kept)
+    run["branches_before_calculating"] = ["/".join(path) for path, _, _ in kept]
     with (
         keeping_branches(kept),
         simulation.count_calculations(peak_memory=False) as counts,
@@ -889,6 +969,7 @@ def measure_reform(
                 "formula_seconds",
                 "current_law_copy_seconds",
                 "branches_made",
+                "branches_before_calculating",
                 "formulas_by_branch",
             )
         }
@@ -906,6 +987,7 @@ def measure_reform(
                 "formula_seconds",
                 "current_law_copy_seconds",
                 "branches_made",
+                "branches_before_calculating",
                 "formulas_by_branch",
                 "seeding",
             )
@@ -1128,7 +1210,17 @@ def run_set(arguments) -> int:
                 flush=True,
             )
             continue
-        write_json(target, result)
+        wiring_failed = (
+            reform_name == WIRING_REFORM and not result["wiring_check"]["passed"]
+        )
+        # A failed check's file goes under another name, so that a start
+        # after a fix does not skip the reform.
+        write_json(
+            target.with_name(target.name + ".wiring-failed")
+            if wiring_failed
+            else target,
+            result,
+        )
         timed_summary = {
             mode: result["timed"][mode]["total"]["processor"]["median"]
             for mode in MODES
@@ -1141,7 +1233,7 @@ def run_set(arguments) -> int:
             f"differences {result['differences']}, outputs failed {failures}",
             flush=True,
         )
-        if reform_name == WIRING_REFORM and not result["wiring_check"]["passed"]:
+        if wiring_failed:
             print(
                 "Wiring check failed: seeded with change D off ran as many formulas "
                 "as the full run.",

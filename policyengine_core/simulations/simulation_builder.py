@@ -178,6 +178,74 @@ def _axis_values(
     return _axis_flags(variable, values) if variable.value_type is bool else values
 
 
+def _is_lone_memberless(entity: Entity, instances_json: object) -> bool:
+    """Whether an entity declares one group that lists no members.
+
+    ``household: {flag: true}`` does. Core then creates a group for each
+    person, and the declared group's inputs stay one value long until
+    finalization repeats them over all of these groups.
+    """
+    if not isinstance(instances_json, dict) or len(instances_json) != 1:
+        return False
+    (instance,) = instances_json.values()
+    return isinstance(instance, dict) and not any(
+        transform_to_strict_syntax(instance.get(role.plural or role.key))
+        for role in entity.roles
+    )
+
+
+def _hold_flags_as_one_value(
+    builder: "SimulationBuilder",
+    entity: Entity,
+    instance_id: str,
+    variables_json: dict,
+) -> None:
+    """Hold each flag a lone memberless group gives as one value.
+
+    Finalization repeats it over every group of the build. A reused builder may
+    hold a longer array for the same period, sized for another build's groups.
+    Other groups' flags aren't in ``variables_json``, so this leaves them alone.
+    """
+    for name, given in variables_json.items():
+        if entity.get_variable(name).value_type is not bool:
+            continue
+        buffer = builder.input_buffer.get(name, {})
+        by_period = (
+            given if isinstance(given, dict) else {builder.default_period: given}
+        )
+        for period, value in by_period.items():
+            if value is not None:
+                key = str(periods.period(period))
+                index = builder.get_ids(entity.plural).index(instance_id)
+                buffer[key] = buffer[key][index : index + 1]
+
+
+def _keep_flags_with_first_group(
+    builder: "SimulationBuilder",
+    entity: Entity,
+    instances_json: dict,
+    earlier_count: int,
+) -> None:
+    """Leave an earlier lone memberless group's flags on the first group only.
+
+    A build that declares the entity's groups another way gives each group its
+    own flags, so finalization must not repeat the earlier flag over them. With
+    one earlier group, a one-value flag was that group's whole array, and the
+    size check must still refuse it for a build with more groups.
+    """
+    if earlier_count == 1 or _is_lone_memberless(entity, instances_json):
+        return
+    count = builder.get_count(entity.plural)
+    for name, buffer in builder.input_buffer.items():
+        variable = entity.get_variable(name)
+        if variable.value_type is not bool or variable.entity.key != entity.key:
+            continue
+        for key, values in buffer.items():
+            if len(values) == 1 < count:
+                buffer[key] = variable.default_array(count)
+                buffer[key][0] = values[0]
+
+
 def _protected_counts(
     simulation: Simulation | None, tax_benefit_system: "TaxBenefitSystem"
 ) -> dict[str, int]:
@@ -218,7 +286,7 @@ def _check_entity_counts(
 
 
 def _check_entity_inputs(
-    builder: "SimulationBuilder", system: "TaxBenefitSystem"
+    builder: "SimulationBuilder", system: "TaxBenefitSystem", lone_plurals: set[str]
 ) -> None:
     """Check every entity and axis before installing the first population."""
     for name, buffer in builder.input_buffer.items():
@@ -228,6 +296,9 @@ def _check_entity_inputs(
             if variable.value_type is bool:
                 plural = variable.entity.plural
                 count = builder.get_count(plural)
+                # Finalization repeats a lone memberless group's flag.
+                if plural in lone_plurals and len(values) == 1:
+                    continue
                 # Finalization repeats a complete set of flags per axis cell.
                 # An axis targeting this flag has already expanded it.
                 if (
@@ -268,7 +339,6 @@ def _snapshot_build_state(builder: "SimulationBuilder") -> dict[str, object]:
             "axes_entity_counts",
             "variable_entities",
             "populations",
-            "_lone_flags",
         }:
             state[name] = copy.copy(value)
     return state
@@ -291,91 +361,6 @@ def _rollback_on_failure(
             raise
 
     return wrapped
-
-
-def _lone_flags_after(
-    builder: "SimulationBuilder",
-    entity: Entity,
-    flags_by_id: dict[str, dict],
-    has_members: dict[str, bool],
-    *,
-    created: bool,
-) -> frozenset[tuple[str, str, str]]:
-    """Return the record of flags lone memberless groups give created groups.
-
-    When an entity declares exactly one group and it lists no members (as
-    ``household: {flag: true}`` does), Core creates a group for each person,
-    and finalization repeats the declared group's other inputs across them.
-    Core 3.49.18 repeated its flags too. This records which flag periods the
-    declared group gave, so ``finalize_variables_init`` can give them to the
-    created groups in what it writes to the simulation. The builder's input
-    buffer never holds the copies.
-
-    Any other shape of this entity, or a builder that keeps an earlier
-    build's axis expansion, clears the entity's record, so a later build only
-    copies periods a lone memberless group gave. Module-level, and read with
-    ``getattr``, so builders with only the public fields can run it; the
-    caller stores the record it returns.
-    """
-    plural = entity.plural
-    record = frozenset(getattr(builder, "_lone_flags", ()))
-    others = frozenset(item for item in record if item[0] != plural)
-    lone = (
-        created
-        and len(flags_by_id) == 1
-        and not any(has_members.values())
-        and plural not in getattr(builder, "axes_entity_ids", {})
-        and plural not in getattr(builder, "axes_entity_counts", {})
-    )
-    if not lone:
-        return others
-    (flags,) = flags_by_id.values()
-    given = set()
-    for name, values in flags.items():
-        by_period = (
-            values if isinstance(values, dict) else {builder.default_period: values}
-        )
-        for period_str, value in by_period.items():
-            if value is not None:
-                given.add((plural, name, str(periods.period(period_str))))
-    return record | given
-
-
-def _axis_key(builder: "SimulationBuilder", axis: dict[str, Any]) -> str:
-    period = axis.get("period")
-    if period is None:
-        period = builder.default_period
-    return str(periods.period(period))
-
-
-def _with_lone_group_flags(
-    builder: "SimulationBuilder",
-    values: np.ndarray,
-    array: np.ndarray,
-    flag: tuple[str, str, str],
-) -> np.ndarray:
-    """Give each created group its cell's declared flag, unless an axis set it.
-
-    The declared group comes first in the entity's IDs, and the groups Core
-    created follow it; an axis expansion repeats that block once per cell. An
-    axis that targets this flag wrote ``values[index::count]``, so exactly
-    those positions keep their axis values. ``flag`` is a record entry:
-    (entity plural, variable name, period key).
-    """
-    plural, name, key = flag
-    count = builder.entity_counts.get(plural, 0)
-    if count <= 1 or len(values) % count or len(array) % len(values):
-        return array
-    from_axis = np.zeros(len(values), dtype=bool)
-    for axes in getattr(builder, "axes", ()):
-        for axis in axes:
-            if axis.get("name") == name and _axis_key(builder, axis) == key:
-                from_axis[axis.get("index", 0) :: count] = True
-    keep = np.tile(from_axis, len(array) // len(values)).reshape(-1, count)[:, 1:]
-    working = array.copy().reshape(-1, count)
-    created = working[:, 1:]
-    created[~keep] = np.broadcast_to(working[:, :1], created.shape)[~keep]
-    return working.reshape(-1)
 
 
 class SimulationBuilder:
@@ -407,10 +392,6 @@ class SimulationBuilder:
         self.axes_entity_ids: dict[Entity.plural, list[int]] = {}
         self.axes_memberships: dict[Entity.plural, list[int]] = {}
         self.axes_roles: dict[Entity.plural, list[int]] = {}
-
-        # Flags a lone memberless group gave, as (entity plural, variable name,
-        # period key): finalization gives them to the groups Core created.
-        self._lone_flags: frozenset[tuple[str, str, str]] = frozenset()
 
     @_rollback_on_failure
     def build_from_dict(
@@ -542,14 +523,20 @@ class SimulationBuilder:
             else:
                 self.add_default_group_entity(persons_ids, entity_class)
 
+        lone_plurals = {
+            entity.plural
+            for entity in tax_benefit_system.group_entities
+            if _is_lone_memberless(entity, input_dict.get(entity.plural))
+        }
         if axes:
             self.axes = axes
+            self._repeat_flags_for_axes(lone_plurals)
             self.expand_axes()
 
         _check_entity_counts(self, protected_counts)
 
         try:
-            _check_entity_inputs(self, tax_benefit_system)
+            _check_entity_inputs(self, tax_benefit_system, lone_plurals)
             self.finalize_variables_init(simulation.persons)
             for entity_class in tax_benefit_system.group_entities:
                 self.finalize_variables_init(simulation.populations[entity_class.key])
@@ -773,7 +760,6 @@ class SimulationBuilder:
         return self.get_ids(entity.plural)
 
     def add_default_group_entity(self, persons_ids: ArrayLike, entity: Entity) -> None:
-        self._lone_flags = _lone_flags_after(self, entity, {}, {}, created=False)
         persons_count = len(persons_ids)
         self.entity_ids[entity.plural] = [entity.key]
         self.entity_counts[entity.plural] = 1
@@ -789,6 +775,8 @@ class SimulationBuilder:
     ) -> None:
         """Add all instances of one of the model's entities as described in ``instances_json``."""
         check_type(instances_json, dict, [entity.plural])
+        lone_memberless = _is_lone_memberless(entity, instances_json)
+        earlier_count = self.entity_counts.get(entity.plural, 1)
         entity_ids = list(map(str, instances_json.keys()))
 
         self.entity_ids[entity.plural] = entity_ids
@@ -803,7 +791,6 @@ class SimulationBuilder:
         self.entity_counts[entity.plural] = len(entity_ids)
 
         flags_by_id: dict[str, dict] = {}
-        has_members: dict[str, bool] = {}
         for instance_id, instance_object in instances_json.items():
             check_type(instance_object, dict, [entity.plural, instance_id])
 
@@ -816,7 +803,6 @@ class SimulationBuilder:
                 for role in entity.roles
             }
 
-            has_members[instance_id] = any(roles_json.values())
             for role_id, role_definition in roles_json.items():
                 check_type(
                     role_definition,
@@ -858,13 +844,16 @@ class SimulationBuilder:
                     )
                     self.roles[entity.plural][person_index] = person_role
 
-            # Wait for the implicit group IDs before sizing flag arrays.
+            # Wait for the implicit group IDs before sizing flag arrays. A lone
+            # memberless group's flags stay one value long, like its other inputs.
             flags_by_id[instance_id] = {
                 name: variables_json.pop(name)
                 for name in list(variables_json)
-                if getattr(entity.get_variable(name), "value_type", None) is bool
+                if not lone_memberless
+                and getattr(entity.get_variable(name), "value_type", None) is bool
             }
             self.init_variable_values(entity, variables_json, instance_id)
+            _hold_flags_as_one_value(self, entity, instance_id, variables_json)
 
         if persons_to_allocate:
             entity_ids = entity_ids + list(persons_to_allocate)
@@ -878,11 +867,9 @@ class SimulationBuilder:
             self.entity_ids[entity.plural] = entity_ids
             self.entity_counts[entity.plural] = len(entity_ids)
 
+        _keep_flags_with_first_group(self, entity, instances_json, earlier_count)
         for instance_id, flags in flags_by_id.items():
             self.init_variable_values(entity, flags, instance_id)
-        self._lone_flags = _lone_flags_after(
-            self, entity, flags_by_id, has_members, created=bool(persons_to_allocate)
-        )
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()
@@ -998,11 +985,6 @@ class SimulationBuilder:
         if plural_key in self.memberships:
             population.members_entity_id = np.array(self.get_memberships(plural_key))
             population.members_role = np.array(self.get_roles(plural_key))
-        lone = {
-            (name, key)
-            for plural, name, key in getattr(self, "_lone_flags", ())
-            if plural == plural_key
-        }
         for variable_name in self.input_buffer.keys():
             try:
                 holder = population.get_holder(variable_name)
@@ -1020,13 +1002,6 @@ class SimulationBuilder:
                 # Hack to replicate the values in the persons entity
                 # when we have an axis along a group entity but not persons
                 array = np.tile(values, population.count // len(values))
-                if (variable_name, str(period_value)) in lone:
-                    array = _with_lone_group_flags(
-                        self,
-                        values,
-                        array,
-                        (plural_key, variable_name, str(period_value)),
-                    )
                 variable = holder.variable
                 # TODO - this duplicates the check in Simulation.set_input, but
                 # fixing that requires improving Simulation's handling of entities
@@ -1084,6 +1059,23 @@ class SimulationBuilder:
     def add_perpendicular_axis(self, axis):
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
+
+    def _repeat_flags_for_axes(self, lone_plurals: set[str]) -> None:
+        """Repeat each lone memberless group's flag that an axis varies.
+
+        An axis varies the group at its index, so the flag needs a value for every
+        group first. The other groups keep the declared flag.
+        """
+        for axes in self.axes:
+            for axis in axes:
+                name, key, _ = self._axis_target(axis)
+                entity = self.variable_entities.get(name)
+                if entity is None or entity.plural not in lone_plurals:
+                    continue
+                values = self.get_input(name, key)
+                if values is not None and values.dtype == bool and len(values) == 1:
+                    count = self.entity_counts[entity.plural]
+                    self.input_buffer[name][key] = np.repeat(values, count)
 
     def _axis_target(self, axis: dict[str, Any]) -> tuple[str, str, int]:
         period = axis.get("period")

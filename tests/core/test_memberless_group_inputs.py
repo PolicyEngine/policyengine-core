@@ -3,11 +3,12 @@
 When an entity declares exactly one group and it lists no members, as country
 tests do with a singular key such as ``spm_unit: {receives_snap: true}``, each
 person lands in a group Core creates. Core 3.49.19 gave those groups the
-declared group's numbers but left their flags at the default. These tests
-check that both reach every created group, and that flags stay where they
-were set in every other case. A builder reused after an axis expansion keeps
-Core 3.49.19's flags. The builder's input buffer never holds the copies: they
-exist only in what finalization writes to the simulation.
+declared group's numbers but left their flags at the default. These tests check
+that both reach every created group, and that flags stay where they were set in
+every other case.
+
+The builder keeps such a flag one value long, as it keeps a number, and
+finalization repeats it. So a builder used again needs no other record of it.
 """
 
 import types
@@ -156,60 +157,78 @@ def test_rebuild_keeps_flags_for_periods_it_does_not_give(
     np.testing.assert_array_equal(second.get_array("GetsHelp", year), [True, True])
 
 
-def test_rebuild_with_retained_axis_ids_keeps_declared_flag(
-    system: TaxBenefitSystem,
-) -> None:
-    # The first build's axis leaves household IDs ["a0", "h0"] on the builder,
-    # so the declared group "h0" sits after the group Core creates for "a0".
-    # A builder that keeps an earlier axis expansion copies nothing.
-    builder = SimulationBuilder()
-    households = {"a": {"parents": ["a"]}, "h": {}}
-    situation = {"persons": {"a": {}}, "households": households, "axes": [[ZERO]]}
-    builder.build_from_dict(system, situation)
-    situation = {
-        "persons": {"a0": {}},
-        "households": {"h0": {"GetsHelp": {"2026": True}}},
-    }
-    simulation = builder.build_from_dict(system, situation)
-    np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [False, True])
+ANOTHER_LAYOUT = {
+    "persons": {"a": {}},
+    "households": {"h": {"parents": ["a"], "GetsHelp": {"2026": False}}, "k": {}},
+}
+EARLIER_BUILDS = {
+    "other-layout": [ANOTHER_LAYOUT],
+    "lone-then-other-layout": [
+        {"persons": {"a": {}}, "household": {"GetsHelp": {"2026": False}}},
+        ANOTHER_LAYOUT,
+    ],
+    # An earlier axis leaves its expanded groups on the builder: here household
+    # IDs ["a0", "h0"], so the declared "h0" isn't the first group.
+    "one-point-axis": [
+        {
+            "persons": {"a": {}},
+            "households": {"a": {"parents": ["a"]}, "h": {}},
+            "axes": [[ZERO]],
+        }
+    ],
+    "two-point-axis": [
+        {
+            "persons": {"a": {}},
+            "households": {"h": {"GetsHelp": {"2026": False}}, "k": {}},
+            "axes": [[TWO]],
+        }
+    ],
+    "four-groups": [
+        {
+            "persons": {"a": {}},
+            "households": {
+                "h": {"parents": ["a"]},
+                "k": {},
+                "l": {"GetsHelp": {"2026": False}},
+                "m": {},
+            },
+        }
+    ],
+}
 
 
-def test_rebuild_after_axis_keeps_core_3_49_19_flags(
-    system: TaxBenefitSystem,
+@pytest.mark.parametrize("flag", [True, False])
+@pytest.mark.parametrize("earlier", EARLIER_BUILDS.values(), ids=EARLIER_BUILDS)
+def test_flag_reaches_every_group_whatever_the_builder_held(
+    system: TaxBenefitSystem, earlier: list[dict], *, flag: bool
 ) -> None:
     builder = SimulationBuilder()
-    households = {"h": {"GetsHelp": {"2026": False}}, "k": {}}
-    situation = {"persons": {"a": {}}, "households": households, "axes": [[TWO]]}
-    builder.build_from_dict(system, situation)
-    persons = {"a0": {}, "a1": {}}
-    households = {"h0": {"GetsHelp": {"2026": True}}}
+    for situation in earlier:
+        builder.build_from_dict(system, situation)
+    households = {"h0": {"GetsHelp": {"2026": flag}, "PaysRent": {"2026": flag}}}
     simulation = builder.build_from_dict(
-        system, {"persons": persons, "households": households}
+        system, {"persons": {"a0": {}}, "households": households}
     )
-    np.testing.assert_array_equal(
-        simulation.get_array("GetsHelp", YEAR),
-        [True, False, False, True, False, False],
-    )
+    count = simulation.populations["household"].count
+    for name in ("GetsHelp", "PaysRent"):
+        np.testing.assert_array_equal(simulation.get_array(name, YEAR), [flag] * count)
 
 
-def test_rebuild_after_axis_leaves_other_groups_alone(
-    system: TaxBenefitSystem,
-) -> None:
+def test_kept_flag_takes_the_next_builds_size(system: TaxBenefitSystem) -> None:
+    # The flag of two created groups stays with the first of the next build's
+    # three, and the others get the default.
     builder = SimulationBuilder()
-    households = {
-        "h": {},
-        "a": {"GetsHelp": {"2026": False}},
-        "q": {"parents": ["a", "b"]},
-    }
-    situation = {"persons": {"a": {}, "b": {}}, "households": households}
-    builder.build_from_dict(system, {**situation, "axes": [[ZERO]]})
-    persons = {"a0": {}, "b0": {}}
-    households = {"h0": {"GetsHelp": {"2026": True}}}
+    household = {"GetsHelp": {"2026": True}, "PaysRent": {"2026": False}}
+    builder.build_from_dict(system, {"persons": {"a": {}}, "household": household})
+    households = {"h": {"parents": ["a"]}, "k": {}, "l": {}}
     simulation = builder.build_from_dict(
-        system, {"persons": persons, "households": households}
+        system, {"persons": {"a": {}}, "households": households}
     )
     np.testing.assert_array_equal(
         simulation.get_array("GetsHelp", YEAR), [True, False, False]
+    )
+    np.testing.assert_array_equal(
+        simulation.get_array("PaysRent", YEAR), [False, True, True]
     )
 
 
@@ -249,75 +268,6 @@ def test_group_sharing_a_person_id_gives_its_flag_to_their_group(
     simulation = SimulationBuilder().build_from_dict(system, situation)
     np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [True, True])
     np.testing.assert_array_equal(simulation.get_array("HelpAmount", YEAR), [500, 500])
-
-
-def test_flag_axis_on_the_declared_group_reaches_created_groups(
-    system: TaxBenefitSystem,
-) -> None:
-    # Each cell's created group takes that cell's declared value, so the
-    # axis varies the flag of "a"'s household too.
-    axis = {"name": "GetsHelp", "period": "2026", "min": 0, "max": 1, "count": 2}
-    situation = {
-        "persons": {"a": {}},
-        "household": {"GetsHelp": {"2026": True}},
-        "axes": [[{**axis, "index": 0}]],
-    }
-    simulation = SimulationBuilder().build_from_dict(system, situation)
-    np.testing.assert_array_equal(
-        simulation.get_array("GetsHelp", YEAR), [False, False, True, True]
-    )
-
-
-def test_reused_builder_keeps_copied_flags_out_of_the_next_build(
-    system: TaxBenefitSystem,
-) -> None:
-    # The second build's created group belongs to "b", not to the "a" whose
-    # household the first build copied the flag to.
-    builder = SimulationBuilder()
-    household = {"GetsHelp": {"2026": True}}
-    first = builder.build_from_dict(
-        system, {"persons": {"a": {}}, "household": household}
-    )
-    household = {"parents": ["a"], "GetsHelp": {"2026": False}}
-    second = builder.build_from_dict(
-        system, {"persons": {"a": {}, "b": {}}, "household": household}
-    )
-    np.testing.assert_array_equal(first.get_array("GetsHelp", YEAR), [True, True])
-    np.testing.assert_array_equal(second.get_array("GetsHelp", YEAR), [False, False])
-
-
-def test_builder_keeps_axis_values_but_not_copies_of_an_expanded_flag(
-    system: TaxBenefitSystem,
-) -> None:
-    axis = {"name": "GetsHelp", "period": "2026", "min": 0, "max": 1, "count": 2}
-    situation = {
-        "persons": {"a": {}},
-        "household": {"GetsHelp": {"2026": True}},
-        "axes": [[{**axis, "index": 0}]],
-    }
-    builder = SimulationBuilder()
-    simulation = builder.build_from_dict(system, situation)
-    np.testing.assert_array_equal(
-        simulation.get_array("GetsHelp", YEAR), [False, False, True, True]
-    )
-    # Core 3.49.19 keeps the axis expansion of the given flags.
-    np.testing.assert_array_equal(
-        builder.input_buffer["GetsHelp"]["2026"], [False, False, True, False]
-    )
-
-
-def test_builder_keeps_given_flag_written_with_two_spellings_of_a_year(
-    system: TaxBenefitSystem,
-) -> None:
-    household = {"GetsHelp": {"2026": True, "year:2026": True}}
-    builder = SimulationBuilder()
-    simulation = builder.build_from_dict(
-        system, {"persons": {"a": {}}, "household": household}
-    )
-    np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [True, True])
-    np.testing.assert_array_equal(
-        builder.input_buffer["GetsHelp"]["2026"], [True, False]
-    )
 
 
 @pytest.mark.parametrize("earlier", [{}, {"2025": None}], ids=["omitted", "null"])
@@ -378,55 +328,126 @@ def test_flag_axis_on_a_created_group_in_a_grid_keeps_its_cell(
     )
 
 
-def test_manual_group_additions_copy_the_latest_flag(
+def test_flag_axis_varies_only_the_group_at_its_index(
     system: TaxBenefitSystem,
+) -> None:
+    # As an axis does for a flag the household did not declare. The groups Core
+    # created keep the declared flag.
+    axis = {"name": "GetsHelp", "period": "2026", "min": 0, "max": 1, "count": 2}
+    situation = {"persons": {"a": {}}, "household": {"GetsHelp": {"2026": True}}}
+    by_index = {
+        index: SimulationBuilder()
+        .build_from_dict(system, {**situation, "axes": [[{**axis, "index": index}]]})
+        .get_array("GetsHelp", YEAR)
+        .tolist()
+        for index in (0, 1)
+    }
+    assert by_index == {0: [False, True, True, True], 1: [True, False, True, True]}
+
+
+@pytest.mark.parametrize("flag", [True, False])
+def test_next_build_with_members_gives_the_created_group_its_default(
+    system: TaxBenefitSystem, *, flag: bool
+) -> None:
+    # The second build's created group belongs to "b", not to the "a" who had
+    # the first build's flag.
+    builder = SimulationBuilder()
+    household = {"GetsHelp": {"2025": True, "2026": True}}
+    first = builder.build_from_dict(
+        system, {"persons": {"a": {}}, "household": household}
+    )
+    household = {"parents": ["a"], "GetsHelp": {"2026": flag}}
+    second = builder.build_from_dict(
+        system, {"persons": {"a": {}, "b": {}}, "household": household}
+    )
+    np.testing.assert_array_equal(first.get_array("GetsHelp", YEAR), [True, True])
+    np.testing.assert_array_equal(second.get_array("GetsHelp", YEAR), [flag, False])
+    # A builder keeps a year the next build leaves out, for the first group.
+    np.testing.assert_array_equal(
+        second.get_array("GetsHelp", _period(2025)), [True, False]
+    )
+
+
+def test_flag_of_the_only_group_does_not_spread_to_a_second_group(
+    system: TaxBenefitSystem,
+) -> None:
+    builder = SimulationBuilder()
+    home = {"parents": ["a"], "GetsHelp": {"2026": True}}
+    builder.build_from_dict(
+        system, {"persons": {"a": {}}, "households": {"home": home}}
+    )
+    homes = {"home": {"parents": ["a"]}, "away": {"parents": ["b"]}}
+    with pytest.raises(ValueError, match=r"length is 1 while there are 2"):
+        builder.build_from_dict(
+            system, {"persons": {"a": {}, "b": {}}, "households": homes}
+        )
+
+
+@pytest.mark.parametrize("flags", [(True, False), (False, True)])
+def test_manual_group_additions_give_the_latest_flag(
+    system: TaxBenefitSystem, flags: tuple[bool, bool]
 ) -> None:
     builder = SimulationBuilder()
     simulation = builder.build_from_dict(
         system, {"persons": {"a": {}}, "household": {}}
     )
     household = simulation.populations["household"]
-    for flag in (True, False):
+    for flag in flags:
         builder.add_group_entity(
             "persons", ["a"], household.entity, {"h": {"GetsHelp": {"2026": flag}}}
         )
     builder.finalize_variables_init(household)
     np.testing.assert_array_equal(
-        simulation.get_array("GetsHelp", YEAR), [False, False]
+        simulation.get_array("GetsHelp", YEAR), [flags[1], flags[1]]
     )
 
 
-def test_failed_build_restores_the_flag_record(system: TaxBenefitSystem) -> None:
-    builder = SimulationBuilder()
-    before = builder._lone_flags
-    axis = {"name": "HelpAmount", "period": "2026", "count": 2, "min": 0, "max": 1}
-    situation = {
-        "persons": {"a": {}},
-        "household": {"GetsHelp": {"2026": True}},
-        "axes": [[axis, dict(axis)]],
-    }
-    # The household's flag is recorded before the duplicate axes fail.
-    with pytest.raises(ValueError, match="Duplicate axes"):
-        builder.build_from_dict(system, situation)
-    assert builder._lone_flags == before
-
-
-def test_manual_add_after_a_failed_build_copies_the_flag(
+def test_failed_manual_addition_keeps_each_groups_flag(
     system: TaxBenefitSystem,
 ) -> None:
+    # The second addition installs two households before its bad value stops it.
     builder = SimulationBuilder()
     simulation = builder.build_from_dict(
         system, {"persons": {"a": {}}, "household": {}}
     )
-    flags = {"GetsHelp": {"2026": True, "ETERNITY": True}}
-    with pytest.raises(SituationParsingError):
-        builder.build_from_dict(system, {"persons": {"a": {}}, "household": flags})
     household = simulation.populations["household"]
     builder.add_group_entity(
         "persons", ["a"], household.entity, {"h": {"GetsHelp": {"2026": True}}}
     )
+    homes = {
+        "h": {"parents": ["a"], "GetsHelp": {"2026": False}},
+        "k": {"GetsHelp": {"2026": True, "2027": "no"}},
+    }
+    with pytest.raises(SituationParsingError):
+        builder.add_group_entity("persons", ["a"], household.entity, homes)
     builder.finalize_variables_init(household)
+    np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [False, True])
+
+
+def test_build_after_a_failed_build_gives_only_its_own_flags(
+    system: TaxBenefitSystem,
+) -> None:
+    builder = SimulationBuilder()
+    flags = {"PaysRent": {"2026": False}, "GetsHelp": {"2026": True, "ETERNITY": True}}
+    with pytest.raises(SituationParsingError):
+        builder.build_from_dict(system, {"persons": {"a": {}}, "household": flags})
+    simulation = builder.build_from_dict(
+        system, {"persons": {"a": {}}, "household": {"GetsHelp": {"2026": True}}}
+    )
     np.testing.assert_array_equal(simulation.get_array("GetsHelp", YEAR), [True, True])
+    assert simulation.get_array("PaysRent", YEAR) is None
+
+
+def test_builder_keeps_a_memberless_groups_flag_one_value_long(
+    system: TaxBenefitSystem,
+) -> None:
+    household = {"GetsHelp": {"2026": True}, "HelpAmount": {"2026": 500}}
+    builder = SimulationBuilder()
+    builder.build_from_dict(
+        system, {"persons": {"a": {}, "b": {}}, "household": household}
+    )
+    assert builder.input_buffer["GetsHelp"]["2026"].tolist() == [True]
+    assert builder.input_buffer["HelpAmount"]["2026"].tolist() == [500]
 
 
 def _public_builder() -> types.SimpleNamespace:

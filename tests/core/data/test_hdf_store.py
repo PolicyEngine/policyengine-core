@@ -4,6 +4,7 @@ import pickle
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -30,17 +31,32 @@ class Payload:
         return print, ("payload",)
 
 
-def _with_attribute(path: Path) -> Path:
+PAYLOAD = Payload()
+
+
+def _with_attribute(path: Path, value: object = PAYLOAD) -> Path:
     with tables.open_file(str(path), "a") as file:
-        file.get_node("/person")._v_attrs.pandas_note = Payload()
+        file.set_node_attr("/person", "note", value)
     return path
 
 
-def _with_array(path: Path) -> Path:
+def _with_array(path: Path, name: str = "note") -> Path:
+    """Store a payload the way pandas stores a text column."""
     with tables.open_file(str(path), "a") as file:
-        array = file.create_vlarray("/person", "note", tables.ObjectAtom())
-        array.append(Payload())
+        attributes = {}
+        if f"/person/{name}" in file:
+            old = file.get_node("/person", name)
+            attributes = {key: old._v_attrs[key] for key in old._v_attrs._v_attrnames}
+            file.remove_node("/person", name)
+        array = file.create_vlarray("/person", name, cast("Any", tables.ObjectAtom()))
+        array.append(cast("Any", PAYLOAD))
+        for key in set(attributes) - set(array._v_attrs._v_attrnames):
+            array._v_attrs[key] = attributes[key]
     return path
+
+
+def _attribute(store: pd.HDFStore) -> object:
+    return vars(store)["_handle"].get_node_attr("/person", "note")
 
 
 @pytest.fixture(params=["fixed", "table"])
@@ -58,12 +74,8 @@ def test_stores_give_back_the_same_tables(path: Path) -> None:
 
 def test_numpy_text_in_metadata_still_loads(path: Path) -> None:
     names = [np.str_("person_id"), np.str_("age")]
-    with tables.open_file(str(path), "a") as file:
-        file.get_node("/person")._v_attrs.names = names
-    with open_hdf_store(path, "r") as store:
-        node = store.get_node("person")
-        assert node is not None
-        assert node._v_attrs.names == names
+    with open_hdf_store(_with_attribute(path, names), "r") as store:
+        assert _attribute(store) == names
 
 
 def test_bytes_load_in_one_encoding_only() -> None:
@@ -78,8 +90,7 @@ def test_a_payload_in_an_attribute_does_not_run(
 ) -> None:
     with open_hdf_store(_with_attribute(path), "r") as store:
         with pytest.warns(RuntimeWarning, match=r"asks to load \S*builtin\S*\.print"):
-            note = store.get_node("person")._v_attrs.pandas_note
-        assert isinstance(note, bytes)
+            assert isinstance(_attribute(store), bytes)
         pd.testing.assert_frame_equal(pd.DataFrame(store["person"]), PEOPLE)
     assert capsys.readouterr().out == ""
 
@@ -92,32 +103,22 @@ def test_a_payload_in_an_array_is_refused(
         pytest.warns(RuntimeWarning, match="asks to load"),
         pytest.raises(pickle.UnpicklingError, match=r"builtins\.print"),
     ):
-        _ = store.get_node("person/note")[0]
+        vars(store)["_handle"].get_node("/person/note").read()
     assert capsys.readouterr().out == ""
 
 
-def test_text_columns_with_a_payload_are_refused(
+def test_a_text_column_with_a_payload_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = tmp_path / "text.h5"
     with open_hdf_store(path, "w") as store:
         store.put("person", PEOPLE[["state"]].astype(object), format="fixed")
-        node = store.get_node("person/block0_values")
-        assert node is not None
-        attributes = {key: node._v_attrs[key] for key in node._v_attrs._v_attrnamesuser}
-        node._f_remove()
-        array = store._handle.create_vlarray(
-            "/person", "block0_values", tables.ObjectAtom()
-        )
-        array.append(Payload())
-        for key, value in attributes.items():
-            array._v_attrs[key] = value
     with (
-        open_hdf_store(path, "r") as store,
+        open_hdf_store(_with_array(path, "block0_values"), "r") as store,
         pytest.warns(RuntimeWarning, match="asks to load"),
         pytest.raises(pickle.UnpicklingError),
     ):
-        _ = store["person"]
+        store.get("person")
     assert capsys.readouterr().out == ""
 
 
@@ -134,7 +135,7 @@ class People(Dataset):
 
 warnings.simplefilter("ignore")
 with People().load() as store:
-    assert isinstance(store.get_node("person")._v_attrs.pandas_note, bytes)
+    assert isinstance(store._handle.get_node_attr("/person", "note"), bytes)
 print(len(People().load("person")), list(People().load_dataset()))
 """
     result = subprocess.run(

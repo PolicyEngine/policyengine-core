@@ -143,6 +143,22 @@ def test_clones_and_branches_keep_the_partial_input_apart():
     assert employees(sim) == [10, 7, 4]
 
 
+def test_clones_and_branches_keep_a_plain_input_mask():
+    sim = simulation()
+    sim.set_input("turnover", PERIOD, [np.nan, 1.0, 2.0], supplied=[0, 1, 1])
+
+    assert firms(sim.clone()).supplied("turnover", PERIOD).tolist() == [
+        False,
+        True,
+        True,
+    ]
+    branch = sim.get_branch("audit")
+    assert firms(branch).supplied("turnover", PERIOD).tolist() == [False, True, True]
+    branch.set_input("turnover", PERIOD, [3.0, 1.0, 2.0])
+    assert firms(branch).supplied("turnover", PERIOD).tolist() == [True] * 3
+    assert firms(sim).supplied("turnover", PERIOD).tolist() == [False, True, True]
+
+
 def test_a_supplied_value_stands_where_defined_for_is_false():
     sim = simulation()
     sim.set_input("is_company", PERIOD, [True, False, False])

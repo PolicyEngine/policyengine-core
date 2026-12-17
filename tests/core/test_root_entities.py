@@ -592,6 +592,17 @@ def test_subsample_keeps_every_firm_with_its_inputs_and_weights():
     assert "turnover" in simulation.to_entity_dataframe("firm", PERIOD).columns
 
 
+def test_subsample_keeps_which_firms_supplied_a_plain_input():
+    data = {**DATASET_ARRAYS, "household_weight": np.array([1.0, 3.0])}
+    simulation = FirmSimulation(dataset=as_dataset_argument(firm_dataset(data)))
+    simulation.set_input("costs", PERIOD, [np.nan, 50.0], supplied=[0, 1])
+
+    simulation.subsample(n=1, seed=0)
+
+    assert firms(simulation).supplied("costs", PERIOD).tolist() == [False, True]
+    np.testing.assert_array_equal(simulation.calculate("costs", PERIOD), [0.0, 50.0])
+
+
 def test_dump_and_restore_keep_firms(tmp_path):
     simulation = firm_simulation()
     simulation.calculate("corporation_tax", PERIOD)

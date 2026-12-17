@@ -183,6 +183,11 @@ def _set_unsupplied_plain_input(
         raise ValueError(message)
     filled = partial_inputs.fill_missing(variable, values, supplied)
     simulation.set_input(variable.name, when, filled)
+    if variable.is_neutralized or (
+        variable.end is not None and when.start.date > variable.end
+    ):
+        # ``set_input`` stored nothing, so there is nothing to mark.
+        return
     simulation.get_holder(variable.name).set_input_mask(
         when, supplied, simulation.branch_name
     )

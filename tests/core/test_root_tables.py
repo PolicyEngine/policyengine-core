@@ -222,6 +222,27 @@ def test_a_table_loads_without_passing_a_mask_to_set_input():
     assert firms(sim).supplied("employees", PERIOD).tolist() == [False, True]
 
 
+def test_a_missing_value_in_a_neutralized_plain_column_sets_nothing():
+    system = FirmSystem()
+    system.neutralize_variable("turnover")
+    builder = SimulationBuilder()
+    builder.populations = system.instantiate_entities()
+    builder.declare_person_entity("person", [])
+    builder.declare_entity("household", [])
+    builder.declare_root_entity("firm", [7, 8])
+    sim = FirmSimulation(tax_benefit_system=system)
+    sim.build_from_populations(builder.populations)
+
+    with pytest.warns(Warning, match="neutralized"):
+        sim.set_inputs_from_table(
+            "firm",
+            pd.DataFrame({"firm_id": [7, 8], "turnover": [np.nan, 5.0]}),
+            YEAR_KEY,
+        )
+
+    assert np.asarray(sim.calculate("turnover", PERIOD)).tolist() == [0.0, 0.0]
+
+
 def test_an_exported_table_names_each_column_s_period_by_default():
     sim = firm_simulation(FIRMS_ALONE)
 

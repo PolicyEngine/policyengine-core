@@ -1,0 +1,1 @@
+A true/false input on a group declared without members, such as `household: {flag: true}`, reaches the groups Core creates for its people again, as its other inputs do; 3.49.19 left those groups at the default.

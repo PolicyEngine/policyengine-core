@@ -314,9 +314,9 @@ def test_failed_fsync_prevents_replacement(dataset: Dataset) -> None:
 def test_save_dataset_keeps_the_existing_mode(dataset: Dataset) -> None:
     path = dataset.file_path
     dataset.save("person", pd.DataFrame({"id": [1]}))
-    path.chmod(0o644)
+    path.chmod(0o640)
     dataset.save_dataset({"household": pd.DataFrame({"id": [1]})})
-    assert stat.S_IMODE(path.stat().st_mode) == 0o644
+    assert stat.S_IMODE(path.stat().st_mode) == 0o640
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX modes")

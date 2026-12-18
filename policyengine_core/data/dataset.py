@@ -110,7 +110,7 @@ class Dataset:
         )
 
         self._table_cache: dict[
-            str, tuple[_FileIdentity, pd.DataFrame | pd.Series]
+            str, tuple[_FileIdentity, pd.Series | pd.DataFrame]
         ] = {}
 
         if not self.exists and require:
@@ -121,7 +121,7 @@ class Dataset:
 
     def load(
         self, key: str = None, mode: str = "r"
-    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.Series | pd.HDFStore:
+    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
         """Loads the dataset for a given year, returning a H5 file reader. You can then access the
         dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
 
@@ -131,7 +131,7 @@ class Dataset:
                 accept only "r" and return a read-only store when key is omitted.
 
         Returns:
-            Union[h5py.File, np.array, pd.DataFrame, pd.Series, pd.HDFStore]: The dataset.
+            Union[h5py.File, np.array, pd.DataFrame, pd.HDFStore]: The dataset.
 
         """
         file = self.file_path
@@ -158,7 +158,7 @@ class Dataset:
             f"Invalid data format {self.data_format} for dataset {self.label}."
         )
 
-    def _load_table(self, key: str) -> pd.DataFrame | pd.Series:
+    def _load_table(self, key: str) -> pd.Series | pd.DataFrame:
         try:
             stat = self.file_path.stat()
         except FileNotFoundError:

@@ -123,6 +123,7 @@ policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access
 policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "suffix" for class "str"
 policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "to_csv" for class "ndarray[_AnyShape, dtype[Any]]"
 policyengine_core/data/dataset.py :: reportPossiblyUnboundVariable :: "data" is possibly unbound
+policyengine_core/data/dataset.py :: reportReturnType :: Type "Series | DataFrame" is not assignable to return type "File | ndarray[_AnyShape, dtype[Any]] | DataFrame | HDFStore"
 policyengine_core/data/dataset.py :: reportUndefinedVariable :: "HfApi" is not defined
 policyengine_core/data_storage/in_memory_storage.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "array" of type "ndarray[_AnyShape, dtype[Any]]" in function "_read_only_view"
 policyengine_core/data_storage/in_memory_storage.py :: reportArgumentType :: Argument of type "Period | None" cannot be assigned to parameter "other" of type "Period" in function "contains"

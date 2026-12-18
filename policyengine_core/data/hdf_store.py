@@ -10,8 +10,11 @@ import contextlib
 import importlib
 import io
 import operator
+import os
 import pickle
-import uuid
+import shutil
+import stat
+import tempfile
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from contextvars import ContextVar
@@ -46,7 +49,7 @@ _mode: ContextVar[Literal["guarded", "plain"] | None] = ContextVar(
     "hdf_mode", default=None
 )
 _refusal: ContextVar[str | None] = ContextVar("hdf_refusal", default=None)
-_closing: ContextVar[bool] = ContextVar("hdf_closing", default=False)
+_closing: ContextVar[frozenset[object]] = ContextVar("hdf_closing", default=frozenset())
 
 
 class _Hooks:
@@ -157,7 +160,7 @@ def _guarded_read(file: object) -> Iterator[None]:
     try:
         with _guarded_call():
             earlier = _earlier_refusal(file)
-            if earlier is not None and not _closing.get():
+            if earlier is not None and file not in _closing.get():
                 _refuse(
                     "Core refused this HDF5 file's metadata earlier and won't "
                     f"read the file again until it is reopened. {earlier}"
@@ -170,11 +173,9 @@ def _guarded_read(file: object) -> Iterator[None]:
 
 
 def _is_guarded(file: object, file_type: type) -> bool:
-    return (
-        _mode.get() == "guarded"
-        or not isinstance(file, file_type)
-        or file in _guarded_files
-    )
+    # A callback can use an unrelated, already open pandas handle even
+    # inside a guarded read. Only the open hook assigns a file its policy.
+    return not isinstance(file, file_type) or file in _guarded_files
 
 
 @contextlib.contextmanager
@@ -235,6 +236,17 @@ def _follow_hook(
         if not _is_guarded(file, file_type):
             return dereference(link, **kwargs)
         with _guarded_read(file):
+            _require_pickle(kwargs)
+            _require_read_only(kwargs.get("mode", "r"))
+            # PyTables normally mounts a new File and reuses it on later
+            # calls. Never follow a manually supplied plain handle.
+            target = getattr(link, "extfile", None)
+            if (
+                target is not None
+                and target.isopen
+                and not _is_guarded(target, file_type)
+            ):
+                _refuse("A guarded external link cannot use an unguarded file.")
             return dereference(link, **kwargs)
 
     return follow
@@ -417,92 +429,43 @@ def _read_all_metadata(file: "File") -> None:
                 groups.append(node)
 
 
-_SCRATCH_OPTIONS = {"driver": "H5FD_CORE", "driver_core_backing_store": 0}
+_READ_ONLY = "This HDF5 store is read-only. Use Dataset.save or Dataset.save_dataset."
 
 
-class _GuardedHDFStore(pd.HDFStore):
-    _scratch = False
+def _require_read_only(mode: object) -> None:
+    if mode != "r":
+        raise ValueError(_READ_ONLY)
 
-    def open(self, mode: str = "a", **kwargs: object) -> None:
-        # A write-mode open would truncate the destination.
+
+class _GuardedStore(pd.HDFStore):
+    def open(self, mode: str = "r", **kwargs: object) -> None:
         _require_pickle(kwargs)
         with _guarded_call():
             super().open(mode=mode, **kwargs)
-            if mode in {"a", "r+"}:
-                # pandas reads metadata partway through writes, after it has
-                # deleted data. Refuse a file it could stop in, before any write.
-                try:
-                    _read_all_metadata(vars(self)["_handle"])
-                except pickle.UnpicklingError:
-                    self.close()
-                    raise
 
-    def close(self) -> None:
-        # Closing flushes tables, which looks up their index nodes. Let that
-        # finish after a refusal: the loader still refuses every pickle.
-        token = _closing.set(True)
-        try:
-            super().close()
-        finally:
-            _closing.reset(token)
 
-    def _write_checked(
-        self,
-        write: Callable[..., None],
-        key: str,
-        value: object,
-        args: tuple[object, ...],
-        kwargs: dict[str, object],
-    ) -> None:
-        # pandas checks these arguments when `write` runs; Core passes them on
-        # unchanged, so the forwarding calls take any arguments.
-        self._check_readable(write, key, value, args, kwargs)
-        write(self, key, value, *args, **kwargs)
+class _GuardedHDFStore(_GuardedStore):
+    """Read-only even when reopened through pandas."""
 
-    def _check_readable(
-        self,
-        write: Callable[..., None],
-        key: str,
-        value: object,
-        args: tuple[object, ...],
-        kwargs: dict[str, object],
-    ) -> None:
-        """Write a sample to memory first, so a refusal can't cut a write short."""
-        if self._scratch:
-            return
-        sample = (
-            value.iloc[:1] if isinstance(value, pd.DataFrame | pd.Series) else value
-        )
-        name = f"check-{uuid.uuid4().hex}.h5"
-        with _ScratchStore(name, "w", **_SCRATCH_OPTIONS) as scratch:
-            write(scratch, key, sample, *args, **kwargs)
-            image = vars(scratch)["_handle"].get_file_image()
-        try:
-            with _ScratchStore(
-                name, "r", driver_core_image=image, **_SCRATCH_OPTIONS
-            ) as check:
-                _read_all_metadata(vars(check)["_handle"])
-        except pickle.UnpicklingError as exc:
-            message = f"Core's HDF5 stores write only metadata they can read. {exc}"
-            raise pickle.UnpicklingError(message) from exc
+    def open(self, mode: str = "r", **kwargs: object) -> None:
+        _require_read_only(mode)
+        super().open(mode=mode, **kwargs)
 
-    def put(
-        self,
-        key: str,
-        value: pd.DataFrame | pd.Series,
-        *args: object,
-        **kwargs: object,
-    ) -> None:
-        self._write_checked(pd.HDFStore.put, key, value, args, kwargs)
+    def _reject_write(self, *_args: object, **_kwargs: object) -> NoReturn:
+        raise ValueError(_READ_ONLY)
 
-    def append(
-        self,
-        key: str,
-        value: pd.DataFrame | pd.Series,
-        *args: object,
-        **kwargs: object,
-    ) -> None:
-        self._write_checked(pd.HDFStore.append, key, value, args, kwargs)
+    # Reject before pandas reads metadata, consumes arguments or opens a
+    # destination. Item assignment and deletion call put and remove.
+    put = append = append_to_multiple = _reject_write
+    remove = copy = create_table_index = flush = _reject_write
+
+    def walk(self, where: str = "/") -> Iterator[tuple[str, list[str], list[str]]]:
+        # PyTables also accepts a Group and follows its owning file, which
+        # could be an unrelated plain handle. Require pandas' path argument.
+        if not isinstance(where, str):
+            message = "A guarded walk requires a path in this store."
+            raise TypeError(message)
+        return super().walk(where)
 
     def get(self, key: str) -> pd.DataFrame | pd.Series:
         with _guarded_call():
@@ -513,70 +476,98 @@ class _GuardedHDFStore(pd.HDFStore):
         with _guarded_call():
             return super().info()
 
-    def remove(
-        self,
-        key: str,
-        where: object = None,
-        start: object = None,
-        stop: object = None,
-    ) -> None:
-        # When pandas can't read the key's metadata and no where clause is
-        # left after it normalizes one, it removes the whole key, including
-        # rows outside start and stop. Writes through the PyTables handle can
-        # still add metadata that Core refuses.
-        if where is not None or start is not None or stop is not None:
-            message = (
-                "Core's HDF5 stores remove whole keys only. Removing some rows "
-                "could remove the whole key if its metadata is refused."
-            )
-            raise NotImplementedError(message)
-        super().remove(key)
 
-    def copy(self, *args: object, **kwargs: object) -> NoReturn:
-        # pandas removes a destination key before it reads the source key.
-        message = (
-            "Core's HDF5 stores can't copy. A refused source key would leave "
-            "the destination without its old data or the new."
-        )
-        raise NotImplementedError(message)
+class _TableWriter(_GuardedStore):
+    """Write only to the private copy made by _replace_tables."""
+
+    def close(self) -> None:
+        # Only writable tables look up index nodes while flushing. Allow
+        # those lookups on this file only, still using the restricted loader.
+        token = _closing.set(_closing.get() | {vars(self)["_handle"]})
+        try:
+            super().close()
+        finally:
+            _closing.reset(token)
 
 
-class _ScratchStore(_GuardedHDFStore):
-    """An in-memory store for checking what a write would leave behind."""
+def open_hdf_store(path: str | Path, mode: str = "r") -> pd.HDFStore:
+    """Open a read-only guarded pandas table store.
 
-    _scratch = True
-
-
-def open_hdf_store(path: str | Path, mode: str = "a") -> pd.HDFStore:
-    """Open a guarded pandas table store.
+    Only mode "r" is accepted. Write methods raise ``ValueError``. Use
+    ``Dataset.save`` or ``Dataset.save_dataset`` to publish a checked copy.
 
     Core files and their external links load only plain values and NumPy
     arrays and scalars. Reading anything richer, such as a pickled Timestamp
     name, index frequency or object cell, raises ``pickle.UnpicklingError``
-    naming the refused global. After a refusal the store reads nothing more
-    from that file, since PyTables may have cached a placeholder or raw bytes;
-    open it again to read other keys.
+    naming the refused global. Reopen after a refusal because PyTables may
+    have cached a placeholder or raw bytes.
 
-    pandas reads metadata partway through some writes, after it has deleted
-    data, so a writable store checks metadata before it writes. Opening an
-    existing file in mode "a" or "r+" first reads all of its metadata and
-    raises if any is refused. Each ``put`` and ``append`` first writes the
-    value's first row to memory and raises, without touching the file, if
-    the metadata it leaves can't be read. Metadata set through the PyTables
-    handle isn't checked. It reads back from PyTables' cache until the node
-    reloads, and if a later write reloads it after pandas has deleted data,
-    the refusal can cost the key being replaced. The store removes whole
-    keys only, with any keys nested under them, and can't copy.
-
-    Any file read during a guarded call, and any file that a guarded call
-    opens, such as an external link's target, uses Core's loader; a file
-    opened that way stays guarded until it closes. Other pandas and PyTables
-    files use their normal loader, with two exceptions. A PyTables attribute
-    getter saved before Core first opens a file uses Core's loader afterwards,
-    so a pickled attribute it reads comes back as raw bytes. The same happens
-    to a read already under way in another thread while Core installs its
-    hooks. Either way, PyTables keeps returning those bytes for that node
-    until the file closes (PolicyEngine/policyengine-core#832).
+    Files opened during a guarded call stay guarded until closed. An
+    already-open plain file keeps its normal loader even in a callback.
+    A getter saved before hook installation or a read underway during
+    installation can still return raw bytes for a refused attribute.
+    Dictionary-style access rereads the attribute and can restore its
+    cached value (PolicyEngine/policyengine-core#832).
     """
+    _require_read_only(mode)
     _guard_pickles()
     return _GuardedHDFStore(str(path), mode=mode)
+
+
+def _check_tables(path: Path, expected: set[str] | None = None) -> set[str]:
+    """Check the inventory, every stored value and even hidden attributes."""
+    with open_hdf_store(path) as store:
+        keys = set(store.keys())
+        if expected is not None and keys != expected:
+            message = (
+                f"Unexpected HDF5 keys after saving. Expected {expected}, found {keys}."
+            )
+            raise ValueError(message)
+        for key in keys:
+            store.get(key)
+        _read_all_metadata(vars(store)["_handle"])
+        return keys
+
+
+def _replace_tables(
+    path: Path,
+    frames: Mapping[str, pd.DataFrame | pd.Series],
+    *,
+    keep_existing: bool,
+) -> None:
+    """Publish all frames together, only after reopening and reading the copy."""
+    path = path.resolve()
+    _guard_pickles()
+    fd, name = tempfile.mkstemp(dir=path.parent, suffix=".h5")
+    copy = Path(name)
+    try:
+        os.close(fd)
+        expected = {"/" + key.strip("/") for key in frames}
+        mode = "w"
+        if keep_existing and path.exists():
+            shutil.copy(path, copy)
+            # Check the exact snapshot we will edit. A separate handle keeps
+            # the writer's cache free of nodes reached via hard-link aliases.
+            expected.update(_check_tables(copy))
+            mode = "a"
+
+        with _TableWriter(str(copy), mode=mode) as writer, _guarded_call():
+            for key, frame in frames.items():
+                writer.put(key, frame)
+
+        _check_tables(copy, expected)
+        # pandas suppresses fsync errors. Close HDF5 first and sync the
+        # finished file ourselves so a failure prevents publication.
+        with copy.open("r+b") as stream:
+            stream.flush()
+            os.fsync(stream.fileno())
+        copy.replace(path)
+    except BaseException as exc:
+        try:
+            # On Windows shutil.copy may have copied the read-only bit.
+            if os.name == "nt":
+                copy.chmod(stat.S_IWRITE)
+            copy.unlink(missing_ok=True)
+        except OSError as cleanup:
+            exc.add_note(f"Could not remove temporary file {copy}. {cleanup}")
+        raise

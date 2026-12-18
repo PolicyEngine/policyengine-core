@@ -10,7 +10,11 @@ import numpy as np
 import pandas as pd
 import requests
 
-from policyengine_core.data.hdf_store import open_hdf_store
+from policyengine_core.data.hdf_store import (
+    _replace_tables,
+    _require_read_only,
+    open_hdf_store,
+)
 from policyengine_core.tools.google_cloud import (
     download_gcs_file,
     parse_gs_url,
@@ -50,6 +54,9 @@ def atomic_write(file: Path, content: bytes) -> None:
                 raise
 
 
+_FileIdentity = tuple[int, int, int, int]
+
+
 class Dataset:
     """The `Dataset` class is a base class for datasets used directly or indirectly for microsimulation models.
     A dataset defines a generation function to create it from other data, and this class provides common features
@@ -74,8 +81,6 @@ class Dataset:
     ARRAYS = "arrays"
     TIME_PERIOD_ARRAYS = "time_period_arrays"
     FLAT_FILE = "flat_file"
-
-    _table_cache: dict[str, pd.DataFrame] = None
 
     def __init__(self, require: bool = False):
         # Setup dataset
@@ -104,7 +109,9 @@ class Dataset:
             f"You tried to instantiate a Dataset object, but your data_format attribute is invalid ({self.data_format})."
         )
 
-        self._table_cache = {}
+        self._table_cache: dict[
+            str, tuple[_FileIdentity, pd.DataFrame | pd.Series]
+        ] = {}
 
         if not self.exists and require:
             if self.url is not None:
@@ -114,16 +121,17 @@ class Dataset:
 
     def load(
         self, key: str = None, mode: str = "r"
-    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
+    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.Series | pd.HDFStore:
         """Loads the dataset for a given year, returning a H5 file reader. You can then access the
         dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
 
         Args:
             key (str, optional): The key to load. Defaults to None.
-            mode (str, optional): The mode to open the file with. Defaults to "r".
+            mode (str, optional): The mode to open the file with. Table datasets
+                accept only "r" and return a read-only store when key is omitted.
 
         Returns:
-            Union[h5py.File, np.array, pd.DataFrame, pd.HDFStore]: The dataset.
+            Union[h5py.File, np.array, pd.DataFrame, pd.Series, pd.HDFStore]: The dataset.
 
         """
         file = self.file_path
@@ -136,16 +144,10 @@ class Dataset:
                 values = np.array(f[key])
             return values
         if self.data_format == Dataset.TABLES:
+            _require_read_only(mode)
             if key is None:
-                # Non-openfisca datasets are assumed to be of the format (table name: [table], ...).
-                return open_hdf_store(file, mode=mode)
-            if key in self._table_cache:
-                return self._table_cache[key]
-            # If a table name is provided, return that table.
-            with open_hdf_store(file, "r") as f:
-                values = f[key]
-            self._table_cache[key] = values
-            return values
+                return open_hdf_store(file)
+            return self._load_table(key)
         if self.data_format == Dataset.FLAT_FILE:
             if key is None:
                 return pd.read_csv(file)
@@ -156,12 +158,29 @@ class Dataset:
             f"Invalid data format {self.data_format} for dataset {self.label}."
         )
 
-    def save(self, key: str, values: np.ndarray | pd.DataFrame):
+    def _load_table(self, key: str) -> pd.DataFrame | pd.Series:
+        try:
+            stat = self.file_path.stat()
+        except FileNotFoundError:
+            self._table_cache.clear()
+            raise
+        identity = (stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        cached = self._table_cache.get(key)
+        if cached is not None:
+            if cached[0] == identity:
+                return cached[1]
+            del self._table_cache[key]
+        with open_hdf_store(self.file_path) as store:
+            frame = store.get(key)
+        self._table_cache[key] = (identity, frame)
+        return frame
+
+    def save(self, key: str, values: np.ndarray | pd.DataFrame | pd.Series):
         """Overwrites the values for `key` with `values`.
 
         Args:
             key (str): The key to save.
-            values (Union[np.array, pd.DataFrame]): The values to save.
+            values (Union[np.array, pd.DataFrame, pd.Series]): The values to save.
 
         """
         file = self.file_path
@@ -172,9 +191,11 @@ class Dataset:
                     del f[key]
                 f.create_dataset(key, data=values)
         elif self.data_format == Dataset.TABLES:
-            with open_hdf_store(file, "a") as f:
-                f.put(key, values)
-            self._table_cache = {}
+            if not isinstance(values, pd.DataFrame | pd.Series):
+                message = "Table datasets require a pandas DataFrame or Series."
+                raise TypeError(message)
+            _replace_tables(file, {key: values}, keep_existing=True)
+            self._table_cache.clear()
         elif self.data_format == Dataset.FLAT_FILE:
             values.to_csv(file, index=False)
         else:
@@ -202,8 +223,8 @@ class Dataset:
             self.file_path = Path(self.file_path)
         file = self.file_path
         if self.data_format == Dataset.TABLES:
-            for table_name, dataframe in data.items():
-                self.save(table_name, dataframe)
+            _replace_tables(file, data, keep_existing=False)
+            self._table_cache.clear()
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
             with h5py.File(file, "w") as f:
                 for variable, values in data.items():

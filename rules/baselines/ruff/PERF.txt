@@ -4,12 +4,12 @@
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/parameters/config.py: PERF403
-policyengine_core/parameters/operations/uprate_parameters.py: PERF401
-policyengine_core/parameters/operations/uprate_parameters.py: PERF401
+policyengine_core/parameters/operations/_cadence_uprating.py: PERF401
+policyengine_core/parameters/operations/_cadence_uprating.py: PERF401
 policyengine_core/simulations/simulation.py: PERF102
 policyengine_core/simulations/simulation.py: PERF102
 policyengine_core/simulations/simulation_builder.py: PERF102
 policyengine_core/tools/_version_comparison/report.py: PERF401
-scripts/benchmark_country_packages.py: PERF401
-scripts/benchmark_country_packages.py: PERF401
+scripts/_benchmark_measurement.py: PERF401
+scripts/_benchmark_measurement.py: PERF401
 tests/core/test_current_law_values.py: PERF401

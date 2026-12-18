@@ -14,9 +14,9 @@ policyengine_core/holders/holder.py: B904
 policyengine_core/parameters/config.py: B028
 policyengine_core/parameters/helpers.py: B904
 policyengine_core/parameters/helpers.py: B904
+policyengine_core/parameters/operations/_base_mode_uprating.py: B018
 policyengine_core/parameters/operations/get_parameter.py: B904
 policyengine_core/parameters/operations/get_parameter.py: B904
-policyengine_core/parameters/operations/uprate_parameters.py: B018
 policyengine_core/parameters/parameter_at_instant.py: B904
 policyengine_core/parameters/parameter_node.py: B904
 policyengine_core/parameters/parameter_node.py: B904

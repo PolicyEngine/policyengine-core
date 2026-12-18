@@ -467,7 +467,7 @@ policyengine_core/warnings/__init__.py: F401
 policyengine_core/warnings/__init__.py: F401
 policyengine_core/warnings/__init__.py: F401
 policyengine_core/warnings/__init__.py: F401
-scripts/benchmark_country_packages.py: F841
+scripts/_benchmark_measurement.py: F841
 scripts/template_values.py: F401
 scripts/template_values.py: F401
 scripts/template_values.py: F401

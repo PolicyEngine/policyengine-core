@@ -1,3 +1,10 @@
+## [3.49.24] - 2026-12-18
+
+### Changed
+
+- Core now declares PyYAML and python-dateutil, which it imports, and no longer installs wheel, standard-imghdr or dpath, which it doesn't; users who read gs:// dataset URLs install `policyengine-core[gcs]`, which adds google-cloud-storage and google-auth. A new quality check runs deptry to keep core's declared dependencies matching its imports.
+
+
 ## [3.49.23] - 2026-12-18
 
 ### Changed

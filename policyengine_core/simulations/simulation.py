@@ -899,15 +899,15 @@ def _is_abolished(
     system: "TaxBenefitSystem", name: str, requested: Period | None
 ) -> bool:
     """Check the switch without recording it as a formula parameter."""
-    # An ETERNITY variable can be requested without a date.
-    if requested is None or system.parameters is None:
-        return False
     try:
+        # An ETERNITY variable can be requested without a date.
+        if requested is None or system.parameters is None:
+            return False
         gov = getattr(_untraced(system.parameters(requested.start)), "gov", None)
         if gov is not None and gov.abolitions[name]:
             return True
     except Exception:
-        # Country systems need not define an abolition switch for every variable.
+        # A system can lack the parameter tree or this variable's switch.
         pass
     return False
 

@@ -58,6 +58,7 @@ CORE_CONFLICT = re.compile(
 PYTEST = [
     "uv",
     "run",
+    "--frozen",
     "--no-sync",
     "python",
     "-m",

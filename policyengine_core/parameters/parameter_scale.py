@@ -1,6 +1,8 @@
 import copy
+import math
 import os
 import typing
+import warnings
 from collections.abc import Iterable
 from typing import Any
 
@@ -15,6 +17,38 @@ from policyengine_core.taxscales import (
     SingleAmountTaxScale,
     TaxScaleLike,
 )
+from policyengine_core.warnings import ParameterBracketWarning
+
+
+def _bracket_issue(bracket: "parameters.ParameterScaleBracket") -> str | None:
+    """Explain why a bracket cannot contribute at any date."""
+    histories: dict[str, dict[str, float | None]] = {
+        key: {entry.instant_str: entry.value for entry in child.values_list}
+        for key, child in bracket.children.items()
+        if key in ("threshold", "amount", "rate", "average_rate")
+        and isinstance(child, parameters.Parameter)
+    }
+    thresholds = histories.pop("threshold", {})
+    if thresholds and all(t == math.inf for t in thresholds.values()):
+        return None
+
+    missing = []
+    if not any(t is not None for t in thresholds.values()):
+        missing.append("a threshold")
+    if not any(v is not None for h in histories.values() for v in h.values()):
+        missing.append("an amount, rate or average_rate")
+    if missing:
+        return "it lacks " + " and ".join(missing)
+
+    # Each entry stays in effect until the next change, including an explicit null.
+    for history in histories.values():
+        threshold = value = None
+        for date in sorted(thresholds.keys() | history.keys()):
+            threshold = thresholds.get(date, threshold)
+            value = history.get(date, value)
+            if threshold is not None and value is not None:
+                return None
+    return "its threshold and value never overlap"
 
 
 class ParameterScale(AtInstantLike):
@@ -49,6 +83,14 @@ class ParameterScale(AtInstantLike):
             bracket = parameters.ParameterScaleBracket(
                 name=bracket_name, data=bracket_data, file_path=file_path
             )
+            if issue := _bracket_issue(bracket):
+                label = bracket_name or f"{file_path or 'scale'}[{i}]"
+                source = f" in '{file_path}'" if name and file_path else ""
+                warnings.warn(
+                    f"The scale skips bracket '{label}'{source} because {issue}.",
+                    ParameterBracketWarning,
+                    stacklevel=2,
+                )
             bracket.parent = self
             brackets.append(bracket)
         self.brackets: list[parameters.ParameterScaleBracket] = brackets

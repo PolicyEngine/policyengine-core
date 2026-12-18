@@ -5,8 +5,8 @@ variable that can be calculated (it has a formula, ``adds`` or ``subtracts``),
 of an entity that takes partial inputs (``Entity.takes_partial_inputs``: root
 entities, not people or their groups), may mark some records as not supplied:
 ``NaN`` or ``None`` in the array, or an explicit ``supplied`` mask given to
-``set_input``. The holder keeps the
-supplied values and the mask for that period and branch, apart from its
+``set_input``. The holder keeps the supplied values and the mask for that
+period and branch, apart from its
 storage. When the simulation calculates the variable for that period, it runs
 the formula for every record, then puts the supplied values back where the
 mask is true (after ``defined_for``), so a supplied value stands wherever an
@@ -16,11 +16,14 @@ Before this, a missing value in a numeric input raised an error, so an input
 that was valid before means what it meant before. A variable that cannot be
 calculated takes no partial input: a missing value there still raises.
 
-People and their groups take none either. ``Holder.get_known_periods`` and
-``Holder.get_array`` do not show a partial input until it is calculated, and
-country packages read inputs through them (to move ``employment_income`` to the
-variable it derives from, or to keep inputs when they reset a simulation), so
-the values supplied would be lost there without a word.
+Until it is calculated, a partial input is not one value per record.
+``Holder.get_known_periods`` lists it, and ``Holder.get_array`` raises
+``PartialInputError`` for it, so that code reading the holder cannot take it
+for no input and lose the values supplied.
+
+People and their groups take none: country packages read their inputs through
+those two methods (to move ``employment_income`` to the variable it derives
+from, or to keep inputs when they reset a simulation) and expect an array.
 """
 
 from typing import TYPE_CHECKING

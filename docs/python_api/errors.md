@@ -47,6 +47,15 @@ other.
     :show-inheritance:
 ```
 
+## PartialInputError
+    
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.partial_input_error.PartialInputError
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
 ## PeriodMismatchError
     
 ```{eval-rst}

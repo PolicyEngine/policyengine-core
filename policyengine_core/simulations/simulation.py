@@ -53,7 +53,12 @@ from policyengine_core.data_storage.store_history import (
 )
 from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
-from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
+from policyengine_core.errors import (
+    CycleError,
+    PartialInputError,
+    ReadOnlySimulationError,
+    SpiralError,
+)
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import partial_inputs
 from policyengine_core.holders.holder import Holder, _check_input_length, _input_period
@@ -2706,7 +2711,12 @@ class Simulation:
                 pass
 
             # First look for a value already cached
-            cached_array = holder.get_array(period, self.branch_name)
+            try:
+                cached_array = holder.get_array(period, self.branch_name)
+            except PartialInputError:
+                # The formula has yet to calculate the records that did not
+                # supply it.
+                cached_array = None
             if counts is not None:
                 counts._count_cache(self, STORED_VALUES, cached_array is not None)
             if cached_array is not None:
@@ -3671,6 +3681,9 @@ class Simulation:
         """Return the value of ``variable_name`` for ``period``, if this value is alreay in the cache (if it has been set as an input or previously calculated).
 
         Unlike :meth:`.calculate`, this method *does not* trigger calculations and *does not* use any formula.
+
+        Raises ``PartialInputError`` if only some records supplied the value
+        and it has not been calculated (see ``Holder.get_array``).
         """
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
@@ -3958,15 +3971,11 @@ class Simulation:
             holder.set_input(period, value, self.branch_name)
         else:
             # The input first, through ``Holder.set_input`` as packages may
-            # replace it, then the records that did not supply it.
-            if len(mask) != holder.population.count:
-                message = (
-                    f"The supplied mask for {variable_name} has {len(mask)} "
-                    f"value(s), but there are {holder.population.count} "
-                    f"{variable.entity.plural} in the simulation."
-                )
-                raise ValueError(message)
+            # replace it, then the records that did not supply it. Both are
+            # checked before either is stored, so a refused input changes
+            # nothing.
             partial_inputs.check_takes_mask(variable)
+            holder.check_partial_input(period, value, mask)
             filled = partial_inputs.fill_missing(variable, value, mask)
             holder.set_input(period, filled, self.branch_name)
             holder.mark_supplied(period, mask, self.branch_name)
@@ -5007,10 +5016,11 @@ class Simulation:
         ``time_period`` (any period, for an ``ETERNITY`` variable). Rows
         follow the table's ``<entity_key>_id`` column, which must give each
         of the population's records once; without one, the rows are the
-        records in order. A missing value (``NaN`` or ``None``) in a variable
-        with a formula leaves that record to the formula (a partial input;
-        see :meth:`set_input`); in a variable without one it raises, as in
-        ``set_input``.
+        records in order. A missing value (``NaN`` or ``None``) marks a record
+        that does not supply the variable. A root entity's variable with a
+        formula is calculated for it (a partial input; see :meth:`set_input`);
+        any entity's variable without one takes its default. In a variable of
+        people or their groups with a formula it raises.
 
         Returns:
             The columns that name no variable, which are skipped.

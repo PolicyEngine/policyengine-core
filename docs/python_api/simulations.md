@@ -34,10 +34,16 @@ is false for them). For a variable of theirs with a formula, `null` in a
 situation beside another record's value is the variable's default, as it was
 before, and `NaN` or a mask that leaves records out raises. Country packages
 find inputs with `Holder.get_known_periods` and `Holder.get_array`, to move or
-keep them, and neither shows a partial input until it is calculated: the values
-supplied would be lost. For a variable without a formula, a mask is allowed for
-any entity, as its values are stored for every record; a package that moves
-the values does not move the mask.
+keep them, and expect one value per record. For a variable without a formula, a
+mask is allowed for any entity, as its values are stored for every record; a
+package that moves the values does not move the mask.
+
+A partial input is never read as no input. `get_known_periods` lists its
+period, and `get_array` raises `PartialInputError` until the formula has
+calculated the other records; `Holder.get_partial_input` gives the mask and the
+values supplied. An input for a longer period (a year's value for a monthly
+variable) raises if it covers a partial one. An input that is refused leaves
+the one before it as it was.
 
 `Population.supplied(variable, period)` says which records supplied a value
 for exactly that period. The record follows clones, branches, reforms,

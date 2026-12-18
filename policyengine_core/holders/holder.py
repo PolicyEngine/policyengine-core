@@ -16,7 +16,7 @@ from policyengine_core.data_storage._memory_usage import (
 )
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
-from policyengine_core.errors import PeriodMismatchError
+from policyengine_core.errors import PartialInputError, PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import partial_inputs
 from policyengine_core.holders.input_order import latest_input_key
@@ -574,6 +574,12 @@ class Holder:
         """Get the value of the variable for the given period.
 
         If the value is not known, return ``None``.
+
+        Raises:
+            PartialInputError: if only some records supplied the value and the
+                formula has not yet calculated the others (see
+                ``policyengine_core.holders.partial_inputs``).
+
         """
         if self.variable.is_neutralized:
             return self.default_array()
@@ -583,6 +589,7 @@ class Holder:
         value = self._get_array_from_storage(period, branch_name)
         if value is not None:
             return value
+        self._refuse_partial_read(period, branch_name)
         if value is None and branch_name != "default":
             # Walk up ``simulation.parent_branch`` so nested branches inherit
             # values from their parent (e.g. a ``no_salt`` branch cloned
@@ -611,6 +618,48 @@ class Holder:
             default_value = self._get_array_from_storage(period, "default")
             if default_value is not None:
                 return default_value
+
+    def _refuse_partial_read(self, period: Period, branch_name: str) -> None:
+        # Called with nothing stored under ``branch_name``: ``get_array`` would
+        # read an ancestor branch's value, or nothing.
+        partials = getattr(self, "_partial_inputs", None)
+        if not partials:
+            return
+        for name in self._readable_branches(branch_name):
+            if self._stores(period, name):
+                return
+            if (period, name) in partials:
+                message = (
+                    f"Only some {self.variable.entity.plural} supplied "
+                    f"{self.variable.name} for {period}, and its formula has "
+                    "not calculated the others yet. Use Simulation.calculate "
+                    "for every value, or Holder.get_partial_input for those "
+                    "supplied."
+                )
+                raise PartialInputError(message)
+
+    def _refuse_over_partial_inputs(self, period: Period, branch_name: str) -> None:
+        """Refuse an input spread over periods some records supplied.
+
+        A ``set_input`` helper keeps the inputs it finds in those periods. It
+        cannot keep a partial one, as the others are not calculated yet.
+
+        Raises:
+            ValueError: if there is a partial input within ``period``.
+
+        """
+        if period.unit == self.variable.definition_period:
+            return
+        for when in self.get_partial_input_periods(branch_name):
+            if when.unit != periods.ETERNITY and period.contains(when):
+                message = (
+                    f"Unable to set {self.variable.name} for {period}: only some "
+                    f"{self.variable.entity.plural} supplied it for {when}, and "
+                    f"that input would be lost. Set each "
+                    f"{self.variable.definition_period} apart, or delete the "
+                    f"input for {when} first."
+                )
+                raise ValueError(message)
 
     def get_memory_usage(self) -> dict:
         """Get data about the memory the holder's values keep in use.
@@ -695,6 +744,10 @@ class Holder:
         that branch, its ``parent_branch`` ancestors or ``default`` (see
         ``_readable_branches``). Without it, list the period of every value
         stored, under any branch; that branch may not read some of them.
+
+        A period that only some records supplied a value for is listed too,
+        before its formula has calculated the others: ``get_array`` raises for
+        it until then (see ``policyengine_core.holders.partial_inputs``).
         """
         recorder = getattr(self.simulation, "_dependency_recorder", None)
         if recorder is not None:
@@ -708,15 +761,26 @@ class Holder:
                     if stored_branch in readable
                 )
             )
-        return list(self._memory_storage.get_known_periods()) + list(
+        stored = list(self._memory_storage.get_known_periods()) + list(
             self._disk_storage.get_known_periods() if self._disk_storage else []
         )
+        return stored + [period for _, period in self._pending_partial_inputs()]
 
     def get_known_branch_periods(self) -> list[tuple[str, Period]]:
         """Get the list of periods the variable value is known for."""
-        return list(self._memory_storage.get_known_branch_periods()) + list(
+        stored = list(self._memory_storage.get_known_branch_periods()) + list(
             self._disk_storage.get_known_branch_periods() if self._disk_storage else []
         )
+        return stored + self._pending_partial_inputs()
+
+    def _pending_partial_inputs(self) -> list[tuple[str, Period]]:
+        # The (branch, period) of each partial input with no value stored under
+        # that branch yet: its formula has not calculated the other records.
+        return [
+            (branch_name, period)
+            for period, branch_name in getattr(self, "_partial_inputs", None) or ()
+            if not self._stores(period, branch_name)
+        ]
 
     def set_input(
         self,
@@ -768,8 +832,7 @@ class Holder:
             values = numpy.asarray(array)
             self._raise_if_input_contains_nan(values)
             _check_input_length(self.variable, values, self.population.count, period)
-            # Once the input is known to be good: a refused one changes nothing.
-            self._forget_partial_inputs(period, branch_name)
+            self._refuse_over_partial_inputs(period, branch_name)
         else:
             values = self._partial_input_values(period, array, mask)
         simulation = getattr(self, "simulation", None)
@@ -876,6 +939,19 @@ class Holder:
             )
         )
 
+    def check_partial_input(
+        self, period: Period, array: ArrayLike, mask: numpy.ndarray
+    ) -> None:
+        """Raise if ``set_input`` would refuse ``array`` with this mask.
+
+        Raises:
+            ValueError: if the mask, the period or the values do not fit.
+
+        """
+        if not self.variable.is_neutralized:
+            period = _input_period(self.variable, period)
+            self._partial_input_values(period, array, mask)
+
     def _set_partial_input(
         self,
         period: Period,
@@ -919,8 +995,7 @@ class Holder:
 
         A partial input is one some records supplied, with the others left to
         the formula (see ``set_input``'s ``supplied``). ``get_known_periods``
-        does not list them, as no value is stored for them until it is
-        calculated.
+        lists them among the others.
         """
         readable = set(self._readable_branches(branch_name))
         return list(
@@ -931,14 +1006,9 @@ class Holder:
             )
         )
 
-    def _forget_partial_inputs(
-        self, period: Period | None = None, branch_name: str = "default"
-    ) -> None:
-        """Forget the partial inputs under ``branch_name``.
-
-        Only those for periods within ``period``, or every one without it.
-        """
-        stores = [
+    def _supplied_records(self) -> list[dict]:
+        # The records of which records supplied an input, where there are any.
+        return [
             records
             for records in (
                 getattr(self, "_partial_inputs", None),
@@ -946,6 +1016,15 @@ class Holder:
             )
             if records
         ]
+
+    def _forget_partial_inputs(
+        self, period: Period | None = None, branch_name: str = "default"
+    ) -> None:
+        """Forget the partial inputs under ``branch_name``.
+
+        Only those for periods within ``period``, or every one without it.
+        """
+        stores = self._supplied_records()
         if not stores:
             # Nothing to forget: ``period`` need not even parse.
             return
@@ -1280,6 +1359,11 @@ class Holder:
             derived=derived,
             sequence_number=sequence_number,
         )
+        if not derived:
+            # The value stored replaces what some records supplied before. Only
+            # now: an input refused above changes nothing.
+            for records in self._supplied_records():
+                records.pop((self._storage_period(period), branch_name), None)
         earlier_setting = None
         if recorder is not None:
             # The recorder files this record with the value (below).

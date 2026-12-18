@@ -2,7 +2,6 @@ import csv
 import os
 import subprocess
 import sys
-from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -128,76 +127,76 @@ def write_entity_output_test(yaml_path, output):
 
 
 @pytest.mark.parametrize(
-    ("output", "expected"),
+    ("output", "expected_error"),
     [
         pytest.param(
             "households: {H: {salary: 123}}",
-            pytest.raises(ValueError, match="defined for 'persons'"),
+            (ValueError, "defined for 'persons'"),
             id="named-household",
         ),
         pytest.param(
             "household: {salary: [123, 234]}",
-            pytest.raises(
+            (
                 ValueError,
-                match=r"(?s)output\.household\.salary: .*defined for 'persons'",
+                r"(?s)output\.household\.salary: .*defined for 'persons'",
             ),
             id="singular-household",
         ),
         pytest.param(
             "households: {H: {salary: 123}, J: {salary: 234}}",
-            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            (ValueError, r"output\.households\.H\.salary:"),
             id="named-first-h",
         ),
         pytest.param(
             "households: {J: {salary: 234}, H: {salary: 123}}",
-            pytest.raises(ValueError, match=r"output\.households\.J\.salary:"),
+            (ValueError, r"output\.households\.J\.salary:"),
             id="named-first-j",
         ),
         pytest.param(
             "households: {H: {salary: [123, 123]}}",
-            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            (ValueError, r"output\.households\.H\.salary:"),
             id="ownership-before-shape",
         ),
         pytest.param(
             "households: {H: {salary: {not-a-period: 123}}}",
-            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            (ValueError, r"output\.households\.H\.salary:"),
             id="ownership-before-period",
         ),
         pytest.param(
             "persons: {A: &salary_assertion {salary: 123}}, "
             "households: {H: *salary_assertion}",
-            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            (ValueError, r"output\.households\.H\.salary:"),
             id="aliased-assertion",
         ),
         pytest.param(
             "households: {H: {nonexistent_variable: 0}}",
-            pytest.raises(VariableNotFoundError, match="nonexistent_variable"),
+            (VariableNotFoundError, "nonexistent_variable"),
             id="unknown-variable",
         ),
         pytest.param(
             "households: {nonexistent_id: {salary: 0}}",
             # Population.get_index delegates to list.index. Python 3.14
             # reports the failed lookup without including the missing ID.
-            pytest.raises(
+            (
                 ValueError,
-                match=r"^(?:'nonexistent_id' is|list\.index\(x\): x) not in list$",
+                r"^(?:'nonexistent_id' is|list\.index\(x\): x) not in list$",
             ),
             id="unknown-id",
         ),
-        pytest.param("persons: {A: {salary: 123}}", nullcontext(), id="named-person"),
+        pytest.param("persons: {A: {salary: 123}}", None, id="named-person"),
         pytest.param(
             "salary: [123, 234], "
             "households: {H: {household_income: 234}, J: {household_income: 123}}, "
             "household: {household_income: [234, 123]}, "
             "persons: {A: {salary: {2017-02: 321}, person_weight: {2017: 20}}}, "
             "person: {person_weight: {2017: [20, 10]}}",
-            nullcontext(),
+            None,
             id="periods-and-projections",
         ),
     ],
 )
 def test_entity_scoped_output_checks_variable_ownership(
-    request, tmp_path, tax_benefit_system, output, expected
+    request, tmp_path, tax_benefit_system, output, expected_error
 ):
     yaml_path = tmp_path / "entity_output.yaml"
     write_entity_output_test(yaml_path, output)
@@ -209,8 +208,14 @@ def test_entity_scoped_output_checks_variable_ownership(
     )
     (test_item,) = yaml_file.collect()
 
-    with expected:
+    if expected_error is None:
+        # Each variable belongs to its entity, so the item's own comparisons
+        # of the output's values decide the result, and they match.
         test_item.runtest()
+    else:
+        error_type, message_pattern = expected_error
+        with pytest.raises(error_type, match=message_pattern):
+            test_item.runtest()
 
 
 @pytest.mark.parametrize(
@@ -236,6 +241,11 @@ def test_variable_filters_skip_ownership_check(
     )
     (test_item,) = yaml_file.collect()
     test_item.runtest()
+
+    # The filter skips salary, whose output is malformed, and still checks
+    # household_income.
+    assert test_item.should_ignore_variable("salary")
+    assert not test_item.should_ignore_variable("household_income")
 
 
 @pytest.mark.parametrize(
@@ -541,6 +551,11 @@ output:
     )
     (item,) = yaml_file.collect()
     item.runtest()
+
+    assert item.tax_benefit_system is not None
+    age_of_retirement = item.tax_benefit_system.parameters.general.age_of_retirement
+    output_instants = ("1999-12-01", "2000-01-01", "2039-12-01", "2040-01-01")
+    assert [age_of_retirement(instant) for instant in output_instants] == [1] * 4
 
 
 def clean_performance_files(paths: list[str]):

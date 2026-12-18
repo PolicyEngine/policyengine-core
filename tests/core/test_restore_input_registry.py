@@ -252,7 +252,12 @@ def test_restore_of_a_dump_with_a_format_marker_does_not_warn(system, tmp_path):
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        restore_simulation(str(tmp_path), system)
+        restored = restore_simulation(str(tmp_path), system)
+
+    assert _inputs(restored, "uprated_count") == ["2012"]
+    calculated_year = periods.period("2013")
+    assert calculated_year is not None
+    assert restored.get_holder("uprated_count").is_derived(calculated_year)
 
 
 def test_restore_of_a_dump_of_inputs_alone_does_not_warn(system, tmp_path):

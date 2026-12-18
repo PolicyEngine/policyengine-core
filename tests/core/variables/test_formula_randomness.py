@@ -214,11 +214,11 @@ def test_check_passes_for_deterministic_formulas():
         "clean",
         {"0001-01-01": _deterministic_numpy, "2020-01-01": _string_argument_random},
     )
-    check_formula_determinism(variable)  # must not raise
+    assert check_formula_determinism(variable) is None
 
 
 def test_check_passes_for_formula_less_variable():
-    check_formula_determinism(_FakeVariable("input_only", {}))  # must not raise
+    assert check_formula_determinism(_FakeVariable("input_only", {})) is None
 
 
 def test_exception_canonical_home_is_errors_package():

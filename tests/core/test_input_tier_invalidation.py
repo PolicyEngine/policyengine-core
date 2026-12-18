@@ -54,11 +54,9 @@ try:
     from hypothesis import example, given, settings
     from hypothesis import strategies as st
 except ImportError:
-
-    @pytest.mark.skip(reason="Hypothesis is only installed with the dev extra")
-    def test_reform_tier_selection_matches_fresh_inputs():
-        pass
-
+    # The property test below needs Hypothesis, which only the dev extra
+    # installs; the smoke job imports this module without it.
+    pass
 else:
 
     @settings(max_examples=60, deadline=None)

@@ -935,7 +935,7 @@ def test_check_persons_to_allocate():
     persons_to_allocate = ["Alicia"]
     persons_ids = ["Alicia"]
     index = 0
-    SimulationBuilder().check_persons_to_allocate(
+    result = SimulationBuilder().check_persons_to_allocate(
         persons_plural,
         entity_plural,
         persons_ids,
@@ -945,6 +945,10 @@ def test_check_persons_to_allocate():
         persons_to_allocate,
         index,
     )
+
+    # A declared person not yet allocated passes, and the check changes nothing.
+    assert result is None
+    assert persons_to_allocate == ["Alicia"]
 
 
 def test_allocate_undeclared_person():

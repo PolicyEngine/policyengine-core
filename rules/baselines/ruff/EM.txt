@@ -307,8 +307,6 @@ tests/core/tools/test_dependency_map.py: EM101
 tests/core/tools/test_runner/test_gc_pause.py: EM101
 tests/core/tools/test_version_comparison.py: EM101
 tests/core/tools/test_version_comparison.py: EM101
-tests/core/variables/test_adds.py: EM101
-tests/core/variables/test_subtracts.py: EM101
 tests/core/variables/test_variables.py: EM102
 tests/fixtures/microsimulation_internal_calls.py: EM101
 tests/fixtures/microsimulation_option_reads.py: EM101

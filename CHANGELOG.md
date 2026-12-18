@@ -1,3 +1,45 @@
+## [3.49.25] - 2026-12-18
+
+### Changed
+
+- Keep every workflow and composite-action run step to one command by moving longer steps into tested shell scripts under .github, check those scripts with shellcheck, and require a test for every script a workflow calls and every Python script under .github.
+
+
+## [3.49.24] - 2026-12-18
+
+### Changed
+
+- Core now declares PyYAML and python-dateutil, which it imports, and no longer installs wheel, standard-imghdr or dpath, which it doesn't; users who read gs:// dataset URLs install `policyengine-core[gcs]`, which adds google-cloud-storage and google-auth. A new quality check runs deptry to keep core's declared dependencies matching its imports.
+
+
+## [3.49.23] - 2026-12-18
+
+### Changed
+
+- Install and test core from `uv.lock` with one pinned uv release (0.13.6): `make install` creates the project's `.venv` with `uv sync --frozen --all-extras` (it no longer installs into an activated virtual environment, as it did from 3.49.14), the Makefile and CI run their Python commands through `uv run --frozen`, pull requests check the lock with `uv lock --check`, the release job relocks after each version bump, and Dependabot proposes weekly lock updates that need no changelog fragment and release nothing.
+
+
+## [3.49.22] - 2026-12-18
+
+### Fixed
+
+- True/false inputs to a group listed without members again reach the groups Core creates for its people, as numbers do and as they did in 3.49.18.
+
+
+## [3.49.21] - 2026-12-17
+
+### Fixed
+
+- Test a Core release against policyengine-us even when policyengine-us holds Core below that version, in its uv settings or its dependencies.
+
+
+## [3.49.20] - 2026-12-17
+
+### Fixed
+
+- Flat situations and datasets pass each input's period to `set_input` as written again, so a country's `set_input` override can read the caller's text. 3.49.19 passed the parsed period.
+
+
 ## [3.49.19] - 2026-12-17
 
 ### Fixed

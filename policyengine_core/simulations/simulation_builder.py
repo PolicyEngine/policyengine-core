@@ -218,25 +218,37 @@ def _check_entity_counts(
 
 
 def _check_entity_inputs(
-    builder: "SimulationBuilder", system: "TaxBenefitSystem"
+    builder: "SimulationBuilder", populations: list[Population]
 ) -> None:
-    """Check every entity and axis before installing the first population."""
-    for name, buffer in builder.input_buffer.items():
-        variable = system.get_variable(name)
-        for date, values in buffer.items():
-            _input_period(variable, date)
-            if variable.value_type is bool:
-                plural = variable.entity.plural
-                count = builder.get_count(plural)
-                # Finalization repeats a complete set of flags per axis cell.
-                # An axis targeting this flag has already expanded it.
-                if (
-                    builder.has_axes
-                    and len(values) == builder.entity_counts[plural]
-                    and count % len(values) == 0
+    """Refuse wrong periods and uneven lengths before installing a population.
+
+    Inputs are checked in the order finalization stores them. A variable's own
+    ``set_input`` handler still decides there which lengths it can spread.
+    """
+    for population in populations:
+        entity = population.entity
+        for name, buffer in builder.input_buffer.items():
+            variable = entity.get_variable(name, check_existence=True)
+            if variable.entity.key != entity.key:
+                continue
+            # Finalization stores through the population's holder, which may
+            # keep its own definition.
+            variable = population.stored_definition(variable)
+            count = builder.get_count(entity.plural)
+            for date in sorted(
+                buffer, key=lambda date: periods.key_period_size(periods.period(date))
+            ):
+                when = _input_period(variable, date)
+                # Finalization ignores inputs to these variables.
+                if variable.is_neutralized or (
+                    variable.end is not None and when.start.date > variable.end
                 ):
                     continue
-                _check_input_length(variable, values, count)
+                # Finalization reads each period's canonical entry.
+                values = buffer[str(periods.period(date))]
+                if count % len(values):
+                    repeated = np.tile(values, count // len(values))
+                    _check_input_length(variable, repeated, count, when)
 
 
 from datetime import datetime
@@ -458,11 +470,14 @@ class SimulationBuilder:
 
         _check_entity_counts(self, protected_counts)
 
+        populations = [simulation.persons] + [
+            simulation.populations[entity_class.key]
+            for entity_class in tax_benefit_system.group_entities
+        ]
         try:
-            _check_entity_inputs(self, tax_benefit_system)
-            self.finalize_variables_init(simulation.persons)
-            for entity_class in tax_benefit_system.group_entities:
-                self.finalize_variables_init(simulation.populations[entity_class.key])
+            _check_entity_inputs(self, populations)
+            for population in populations:
+                self.finalize_variables_init(population)
         except PeriodMismatchError as error:
             entity = self.get_variable_entity(error.variable_name)
             self.raise_period_mismatch(entity, input_dict.get(entity.plural, {}), error)
@@ -507,8 +522,10 @@ class SimulationBuilder:
         simulation = self.build_default_simulation(
             tax_benefit_system, count, simulation
         )
-        for variable, when, data in prepared:
-            simulation.set_input(variable, when, data)
+        # set_input gets each period as written, which a country's override
+        # may read, and the value _prepare_inputs checked.
+        for (variable, period, _), (_, _, data) in zip(inputs, prepared, strict=True):
+            simulation.set_input(variable, period, data)
         return simulation
 
     def build_default_simulation(
@@ -709,7 +726,6 @@ class SimulationBuilder:
         self.entity_ids[entity.plural] = entity_ids
         self.entity_counts[entity.plural] = len(entity_ids)
 
-        flags_by_id: dict[str, dict] = {}
         for instance_id, instance_object in instances_json.items():
             check_type(instance_object, dict, [entity.plural, instance_id])
 
@@ -763,12 +779,6 @@ class SimulationBuilder:
                     )
                     self.roles[entity.plural][person_index] = person_role
 
-            # Wait for the implicit group IDs before sizing flag arrays.
-            flags_by_id[instance_id] = {
-                name: variables_json.pop(name)
-                for name in list(variables_json)
-                if getattr(entity.get_variable(name), "value_type", None) is bool
-            }
             self.init_variable_values(entity, variables_json, instance_id)
 
         if persons_to_allocate:
@@ -782,9 +792,6 @@ class SimulationBuilder:
             # Adjust previously computed ids and counts
             self.entity_ids[entity.plural] = entity_ids
             self.entity_counts[entity.plural] = len(entity_ids)
-
-        for instance_id, flags in flags_by_id.items():
-            self.init_variable_values(entity, flags, instance_id)
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()

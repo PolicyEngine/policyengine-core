@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from numpy.typing import ArrayLike
 
 import policyengine_core.simulations.simulation as simulation_module
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
@@ -14,7 +15,7 @@ from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import ETERNITY, MONTH, period
+from policyengine_core.periods import ETERNITY, MONTH, Period, period
 from policyengine_core.populations import GroupPopulation
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
@@ -441,17 +442,13 @@ def test_household_flags_on_rebuild(
     people = {"Ann": {"salary": {"2017-12": 0}}, "Bill": {}, "Cy": {}}
     situation = {"persons": people, "households": households}
     builder = SimulationBuilder()
-    if not staged:
-        builder.build_from_entities(system, situation, simulation=simulation)
-        np.testing.assert_array_equal(
-            simulation.get_array("Insured", month), [True, False, False]
+    if staged:
+        # A reused builder can still have a two-household input staged.
+        builder.build_from_entities(
+            system, {"persons": {"Ann": {}, "Bill": {}}, "households": households}
         )
-        return
-
-    # A reused builder can still have a two-household input staged.
-    builder.build_from_entities(
-        system, {"persons": {"Ann": {}, "Bill": {}}, "households": households}
-    )
+    # Core creates a third household for Cy. Two flags can't repeat evenly over
+    # three households, so the rebuild is refused and changes nothing.
     with pytest.raises(
         ValueError, match=r'variable "Insured".*length is 2.*3 households'
     ):
@@ -843,3 +840,60 @@ def test__given_simulation_without_user_input_keys__then_build_from_dict_leaves_
     assert built is simulation
     assert not hasattr(built, "_user_input_keys")
     assert built.input_variables == []
+
+
+class _PeriodRecorder(CountryTemplateSimulation):
+    """Records each input's period and value as a country's ``set_input`` gets them."""
+
+    given: tuple[tuple[str, object, ArrayLike], ...] = ()
+
+    def set_input(self, variable_name: str, period: Period, value: ArrayLike) -> None:
+        self.given = (*self.given, (variable_name, period, value))
+        super().set_input(variable_name, period, value)
+
+
+def test_flat_situation_reaches_set_input_as_written(tax_benefit_system):
+    simulation = _PeriodRecorder(
+        tax_benefit_system=tax_benefit_system,
+        situation={"salary": {"month:2022-01": 1_000, "2022-02": 2_000}},
+    )
+    salary_periods = [when for name, when, _ in simulation.given if name == "salary"]
+    assert salary_periods == ["month:2022-01", "2022-02"]
+    january = period("2022-01")
+    assert january is not None
+    np.testing.assert_array_equal(simulation.get_array("salary", january), [1_000])
+
+
+def test_flat_boolean_input_reaches_set_input_prepared(isolated_tax_benefit_system):
+    isolated_tax_benefit_system.add_variable(has_car)
+    simulation = _PeriodRecorder(
+        tax_benefit_system=isolated_tax_benefit_system,
+        situation={"has_car": {"month:2022-01": ["0", "True"]}},
+    )
+    [(when, value)] = [(w, v) for name, w, v in simulation.given if name == "has_car"]
+    assert when == "month:2022-01"
+    assert isinstance(value, np.ndarray)
+    assert value.dtype == np.bool_
+    np.testing.assert_array_equal(value, [False, True])
+
+
+def test_dataset_columns_reach_set_input_as_written(tax_benefit_system):
+    # The dataset's own period is 2022-01, so a column for another month,
+    # written in its long form, shows whether set_input gets the text.
+    frame = pd.DataFrame(
+        {
+            "person_id": [0, 1],
+            "person_household_id": [0, 0],
+            "salary__month:2022-02": [1_000.0, 2_000.0],
+        }
+    )
+    simulation = _PeriodRecorder(tax_benefit_system=tax_benefit_system)
+    simulation.dataset = _safe_export_dataset(frame)
+    simulation.build_from_dataset()
+    salary_periods = [when for name, when, _ in simulation.given if name == "salary"]
+    assert salary_periods == ["month:2022-02"]
+    february = period("2022-02")
+    assert february is not None
+    np.testing.assert_array_equal(
+        simulation.get_array("salary", february), [1_000, 2_000]
+    )

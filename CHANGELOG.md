@@ -1,3 +1,10 @@
+## [3.49.25] - 2026-12-18
+
+### Changed
+
+- Keep every workflow and composite-action run step to one command by moving longer steps into tested shell scripts under .github, check those scripts with shellcheck, and require a test for every script a workflow calls and every Python script under .github.
+
+
 ## [3.49.24] - 2026-12-18
 
 ### Changed

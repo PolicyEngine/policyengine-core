@@ -321,6 +321,29 @@ class _GuardedHDFStore(pd.HDFStore):
         with _guarded_call():
             return super().info()
 
+    def remove(
+        self,
+        key: str,
+        where: Any = None,
+        start: Any = None,
+        stop: Any = None,
+    ) -> Any:
+        if where is None and start is None and stop is None:
+            # Removing a whole node reads nothing a refusal could protect.
+            return super().remove(key)
+        # pandas removes the whole node when it can't read the storer, even
+        # when asked to remove some rows, so a refusal must stop it first.
+        try:
+            with _guarded_call():
+                self.get_storer(key)
+        except pickle.UnpicklingError:
+            raise
+        except Exception:
+            # pandas handles a missing key and other unreadable nodes.
+            pass
+        with _guarded_call():
+            return super().remove(key, where=where, start=start, stop=stop)
+
 
 def open_hdf_store(path: str | Path, mode: str = "a") -> pd.HDFStore:
     """Open a guarded pandas table store.
@@ -329,7 +352,10 @@ def open_hdf_store(path: str | Path, mode: str = "a") -> pd.HDFStore:
     arrays and scalars. pandas can write richer objects, but reading a pickled
     Timestamp name, index frequency or unsupported object cell through this
     store raises ``pickle.UnpicklingError`` naming the refused global. Outside
-    guarded calls, unrelated pandas and PyTables files use their normal loader.
+    guarded calls, unrelated pandas and PyTables files use their normal loader,
+    except a read already under way in another thread while Core first installs
+    its hooks: it finishes with Core's loader, so a pickled attribute in it can
+    come back as raw bytes (PolicyEngine/policyengine-core#832).
     """
     _guard_pickles()
     return _GuardedHDFStore(str(path), mode=mode)

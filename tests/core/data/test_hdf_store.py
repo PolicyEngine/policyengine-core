@@ -117,6 +117,37 @@ def test_timestamp_series_name_is_not_returned_as_bytes(tmp_path: Path) -> None:
         pd.testing.assert_frame_equal(store["good"], PEOPLE)
 
 
+def _with_refused_table_attribute(path: Path) -> None:
+    # The group stays readable, so pandas could fall back to removing it.
+    with pd.HDFStore(path, "w") as plain:
+        plain.put("person", PEOPLE, format="table", track_times=False)
+    with tables.open_file(str(path), "a") as file:
+        file.set_node_attr("/person/table", "when", pd.Timestamp("2024-01-01"))
+
+
+@pytest.mark.parametrize(
+    "rows", [{"start": 0, "stop": 1}, {"where": "index > 0"}], ids=["bounds", "where"]
+)
+def test_refused_metadata_keeps_rows_a_removal_did_not_name(
+    tmp_path: Path, rows: dict[str, Any]
+) -> None:
+    path = tmp_path / "rows.h5"
+    _with_refused_table_attribute(path)
+    with open_hdf_store(path, "a") as store:
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            store.remove("person", **rows)
+    with pd.HDFStore(path, "r") as plain:
+        pd.testing.assert_frame_equal(plain["person"], PEOPLE)
+
+
+def test_whole_node_removal_needs_no_metadata(tmp_path: Path) -> None:
+    path = tmp_path / "node.h5"
+    _with_refused_table_attribute(path)
+    with open_hdf_store(path, "a") as store:
+        assert store.remove("person") is None
+        assert "/person" not in store.keys()
+
+
 def test_root_attribute_refusal_closes_the_file(tmp_path: Path) -> None:
     path = tmp_path / "root.h5"
     with tables.open_file(str(path), "w") as file:

@@ -1,0 +1,2 @@
+# Rule core.ci.multiline-run-is-script is enforced, so this list stays
+# empty: fix what the ci-scripts check reports instead of listing it here.

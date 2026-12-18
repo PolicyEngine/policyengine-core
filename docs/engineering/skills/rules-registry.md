@@ -28,12 +28,12 @@ The tool uses only the standard library (Python 3.11 or later), so `validate`,
 `render` and `guard` run without installing the project; any `python3` works
 in place of `uv run --no-project python` there. The quality guards and the
 tests run other programs too: the Ruff baseline check runs Ruff, the
-workflow-script tests run shellcheck, and the `declared-dependencies` check and
-its tests run deptry ([Declared dependencies](#declared-dependencies)). CI runs
-them as the commands above do, in the locked environment, so the Ruff, shellcheck
-and deptry releases `uv.lock` records are the ones used, and with `python -S`,
-which leaves site-packages off the import path, so the checks and their tests
-still import only the standard library. Without `GITHUB_BASE_REF` or
+`ci-scripts` check and its tests run shellcheck, and the `declared-dependencies`
+check and its tests run deptry ([Declared dependencies](#declared-dependencies)).
+CI runs them as the commands above do, in the locked environment, so the Ruff,
+shellcheck and deptry releases `uv.lock` records are the ones used, and with
+`python -S`, which leaves site-packages off the import path, so the checks and
+their tests still import only the standard library. Without `GITHUB_BASE_REF` or
 `--base-ref`, the registry check skips the comparison with the base branch,
 which refuses a weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see
@@ -47,10 +47,9 @@ those are `rules-registry`, the registry check itself; `ruff-baselines`
 ([Inline suppressions](#inline-suppressions)); `pyright-coverage`, which
 requires a Pyright rule for every package; `file-length`
 ([File length](#file-length)); `locked-installs` and `uv-version`
-([Dependencies](#dependencies)); and `declared-dependencies`
-([Declared dependencies](#declared-dependencies)). The tool also holds the
-check for workflow scripts, added to `GUARDS` together with the rule that
-registers it.
+([Dependencies](#dependencies)); `ci-scripts`
+([Workflow scripts](#workflow-scripts)); and `declared-dependencies`
+([Declared dependencies](#declared-dependencies)).
 
 ## Adding or changing a rule
 
@@ -547,6 +546,62 @@ deptry treats every module and directory directly in `policyengine_core/`
 (`parameters`, `tools`, `data`, ...) as core's own, so a new top-level module
 named after a third-party package would hide that package's imports. Don't
 name one so.
+
+## Workflow scripts
+
+A workflow step runs one command, and anything longer is a shell or Python
+script that a test runs. Five enforced rules say so:
+
+- `core.ci.multiline-run-is-script`: every `run:` step of a workflow under
+  `.github/workflows` is one line of code, with no commands chained by `&&`,
+  `||` or `;` (one pipeline is one command). Move longer logic into a script
+  directly under `.github`, and call it from the step:
+  `bash .github/<script>.sh` in a job that checks core out at the workspace
+  root, `bash core/.github/<script>.sh` in one that checks it out into
+  `core/`, or `bash ../core/.github/<script>.sh` from the policyengine-us
+  checkout. The step keeps its `env:` block, and the script reads those
+  variables.
+- `core.ci.workflow-scripts-tested`: every shell script directly under
+  `.github` that a workflow calls is named by a test file under `tests/` or
+  `scripts/rules/tests/`. `tests/core/test_github_scripts.py` runs the
+  policyengine-us jobs' scripts and `get-changelog-diff.sh` with stand-in
+  `gh`, `uv`, `python`, `sudo` and `git` commands, so no test reaches the
+  network; `tests/core/test_dependabot.py` runs `update-version.sh`, and
+  `tests/core/test_release_tagging.py` runs `publish-git-tag.sh`.
+- `core.ci.shell-scripts-pass-shellcheck`: every shell script directly under
+  `.github` passes shellcheck 0.11.0 with no finding. Start each with
+  `#!/usr/bin/env bash` and `set -euo pipefail`.
+- `core.ci.composite-action-run-is-one-command`: every `run:` step of a
+  composite action under `.github/actions` is one command too. The test
+  reads each step's script as YAML gives it, so a command continued on
+  another text line of a plain or quoted value fails as well, and counts its
+  lines of code and chained commands as the `ci-scripts` check does, each
+  text line of a folded (`>`) script included.
+- `core.ci.python-workflow-scripts-tested`: every Python script directly
+  under `.github` is named by a test file under `tests/` or
+  `scripts/rules/tests/`.
+
+The `ci-scripts` quality guard (`scripts/rules/ci_scripts.py`) checks the
+first three. It reads the workflows `[ci_scripts].workflows` lists, the test
+files `[ci_scripts].test_globs` lists, and the `.sh` files directly in each
+`[repository].script_directories` entry, not in folders below it. It doesn't
+read composite actions or Python scripts, so tests in
+`tests/core/test_workflow_scripts.py` check the last two:
+`test_composite_action_run_steps_are_one_command` reads every composite
+action, and `test_every_python_script_under_github_is_named_by_a_test`
+searches the test files `[ci_scripts].test_globs` lists. The three lists
+`[ci_scripts]` names under `rules/baselines/ci/` stay empty, since the rules
+are enforced.
+
+To run the checks locally, in the locked environment, which holds shellcheck:
+
+```bash
+uv run --frozen --all-extras python -S scripts/run_quality_guards.py   # every quality guard, ci-scripts included
+uv run --frozen --all-extras python -m pytest tests/core/test_workflow_scripts.py tests/core/test_github_scripts.py
+```
+
+Without shellcheck the guard skips the shellcheck check and says so, except
+on GitHub Actions, where it fails.
 
 ## One way to read current law
 

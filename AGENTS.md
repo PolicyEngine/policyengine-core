@@ -73,7 +73,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### CI workflows and scripts
 
-- Checked: `core.ci.required-checks`, `core.ci.workflows-pass-actionlint`
+- Checked: `core.ci.composite-action-run-is-one-command`, `core.ci.multiline-run-is-script`, `core.ci.python-workflow-scripts-tested`, `core.ci.required-checks`, `core.ci.shell-scripts-pass-shellcheck`, `core.ci.workflow-scripts-tested`, `core.ci.workflows-pass-actionlint`
 
 ### Process and repository hygiene
 

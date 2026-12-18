@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 21 | 48 | 1 | 1 | 71 |
+| mechanical | 28 | 48 | 1 | 1 | 78 |
 | metric | 0 | 1 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 70 of 73 rules.
+**Blocking:** 77 of 80 rules.
 
 ## Gaps
 
@@ -28,6 +28,8 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Unproven (no proof that the checker rejects a bad example)
 
 - `core.ci.required-checks`
+- `core.dependencies.dependabot-relock`
+- `core.distributions.lock-only-merges-release-nothing`
 - `core.process.rules-registry`
 - `core.quality.make-quality`
 - `core.quality.ruff-baseline-eradicate`
@@ -79,7 +81,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8483 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8477 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.python-file-length`: 9 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1092 remaining in `rules/baselines/ruff/ANN.txt`
@@ -130,7 +132,9 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Exceptions and review dates
 
-- None.
+- `core.dependencies.install-from-lock`: exception for `.github/actions/policyengine-us-main/action.yaml` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-us jobs stop testing this core in policyengine-us's environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there.)
+- `core.dependencies.install-from-lock`: exception for `.github/workflows/pr.yaml` (`uv pip install --system . -r .github/requirements/legacy-country-smoke.txt`); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core's uv.lock.)
+- `core.dependencies.test-from-lock`: exception for `.github/workflows/pr.yaml` (`python -m pytest`); remove when the smoke job installs released country packages from a lock of their own (The smoke job runs pytest in the system Python it installed this core and the pinned country releases into, which core's uv.lock doesn't describe.)
 
 ## Code quality
 
@@ -415,7 +419,7 @@ flowchart LR
 | `core.agents.adapters-point-to-agents-md` | CLAUDE.md only points to AGENTS.md: it names no other document, holds no generated rules block and has at most 20 non-empty lines. Guidance goes in AGENTS.md and the skills it points to, and rules in rules/registry.toml. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yaml:quality` | yes |
 | `core.process.agents-never-bypass` | Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person. | mechanical | doc-only | no | nothing | — | — |
 | `core.process.agents-suppress-as-last-resort` | Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink. | judgment | doc-only | no | nothing | — | — |
-| `core.process.changelog-fragment` | Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep. | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
+| `core.process.changelog-fragment` | Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job (.github/check_changelog.py) fails a pull request whose changelog.d/ holds a subdirectory, or holds no file directly in it other than .gitkeep. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing). | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
 | `core.process.pr-tracking-issue` | The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml's PR description job checks it whenever a pull request is opened, edited, reopened or pushed to. | mechanical | enforced | yes | CI job `pr-description` | `pr-description.yaml:pr-description` | yes |
 | `core.process.rules-registry` | Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yaml:quality` | **unproven** |
 
@@ -445,17 +449,59 @@ flowchart LR
   r_core_process_rules_registry --> e_quality_guard_rules_registry
 ```
 
+## Dependencies
+
+| Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.dependencies.declared-and-used` | Every package policyengine_core imports is declared, in [project] dependencies or the gcs extra, and every declared runtime dependency is imported, as deptry reports with [tool.deptry]: deptry finds no import that no declared distribution provides (DEP001), no declared runtime dependency the package never imports (DEP002), no import of a module installed only as another package's dependency (DEP003), no import of a package declared only in the dev extra (DEP004) and no declared standard-library module (DEP005). | mechanical | enforced | yes | quality guard `declared-dependencies` | `pr.yaml:quality` | yes |
+| `core.dependencies.dependabot-relock` | Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only); it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code that resolving runs, and its pull requests skip the policyengine-us jobs, which don't read core's uv.lock. | mechanical | enforced | yes | pytest `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
+| `core.dependencies.install-from-lock` | Every install of Python packages in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --frozen, uv run --frozen); any other install matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked. | mechanical | enforced | yes | quality guard `locked-installs` | `pr.yaml:quality` | yes |
+| `core.dependencies.lock-committed` | The repository root's pyproject.toml has a committed uv.lock that matches it, and the Quality checks job checks the lock with uv lock --check, through make quality-check, on every pull request. | mechanical | enforced | yes | quality guard `locked-installs` | `pr.yaml:quality` | yes |
+| `core.dependencies.test-from-lock` | Every test command (pytest, coverage run, python -m unittest) in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, runs through uv run --frozen, in the locked environment; any other test run matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked. | mechanical | enforced | yes | quality guard `locked-installs` | `pr.yaml:quality` | yes |
+| `core.dependencies.uv-version-pinned` | The one uv release is written once, as the line uv==X.Y.Z in .github/uv-version.txt: each astral-sh/setup-uv step reads it with version-file and writes no version:, any uv container image, install script, release download or package install of uv names it, and the root pyproject.toml's [tool.uv] required-version is a lower bound, written >=X.Y or >=X.Y.Z, that the release meets, so a uv release below that bound refuses the project. | mechanical | enforced | yes | quality guard `uv-version` | `pr.yaml:quality` | yes |
+
+```mermaid
+flowchart LR
+  r_core_dependencies_declared_and_used("core.dependencies.declared-and-used (enforced)")
+  e_quality_guard_declared_dependencies["quality guard declared-dependencies"]
+  j_CI_pr_yaml_quality["CI pr.yaml:quality"]
+  r_core_dependencies_dependabot_relock("core.dependencies.dependabot-relock (enforced)")
+  e_pytest_tests_core_test_dependabot_py["pytest tests/core/test_dependabot.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_dependencies_install_from_lock("core.dependencies.install-from-lock (enforced)")
+  e_quality_guard_locked_installs["quality guard locked-installs"]
+  r_core_dependencies_lock_committed("core.dependencies.lock-committed (enforced)")
+  r_core_dependencies_test_from_lock("core.dependencies.test-from-lock (enforced)")
+  r_core_dependencies_uv_version_pinned("core.dependencies.uv-version-pinned (enforced)")
+  e_quality_guard_uv_version["quality guard uv-version"]
+  r_core_dependencies_declared_and_used --> e_quality_guard_declared_dependencies
+  e_quality_guard_declared_dependencies --> j_CI_pr_yaml_quality
+  r_core_dependencies_dependabot_relock --> e_pytest_tests_core_test_dependabot_py
+  e_pytest_tests_core_test_dependabot_py --> j_CI_pr_yaml_Test
+  r_core_dependencies_install_from_lock --> e_quality_guard_locked_installs
+  e_quality_guard_locked_installs --> j_CI_pr_yaml_quality
+  r_core_dependencies_lock_committed --> e_quality_guard_locked_installs
+  r_core_dependencies_test_from_lock --> e_quality_guard_locked_installs
+  r_core_dependencies_uv_version_pinned --> e_quality_guard_uv_version
+  e_quality_guard_uv_version --> j_CI_pr_yaml_quality
+```
+
 ## Distributions and releases
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.distributions.lock-only-merges-release-nothing` | A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml's versioning job makes no version commit and nothing is tagged or published. .github/check_changelog.py finds such a pull request from its author and from the files it changes since it left the base branch (BASE_REF, which it requires), and counts as fragments only files directly in changelog.d/, failing every pull request whose changelog.d/ holds a subdirectory, since the release would skip it; with fragments, update-version.sh bumps the version, builds CHANGELOG.md and runs uv lock, so the version commit carries a current uv.lock. | mechanical | enforced | yes | pytest `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
 | `core.distributions.package-builds` | The wheel and the source archive build with python -m build (make build) in every run of pr.yaml's Test job. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
 
 ```mermaid
 flowchart LR
+  r_core_distributions_lock_only_merges_release_nothing("core.distributions.lock-only-merges-release-nothing (enforced)")
+  e_pytest_tests_core_test_dependabot_py["pytest tests/core/test_dependabot.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
   r_core_distributions_package_builds("core.distributions.package-builds (enforced)")
   e_CI_job_Test["CI job Test"]
-  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_distributions_lock_only_merges_release_nothing --> e_pytest_tests_core_test_dependabot_py
+  e_pytest_tests_core_test_dependabot_py --> j_CI_pr_yaml_Test
   r_core_distributions_package_builds --> e_CI_job_Test
   e_CI_job_Test --> j_CI_pr_yaml_Test
 ```

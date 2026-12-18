@@ -81,9 +81,13 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 - `core.process.agents-never-bypass`: Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person. (doc-only, not checked: follow it yourself)
 - `core.process.agents-suppress-as-last-resort`: Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink. (doc-only, not checked: follow it yourself)
 
+### Dependencies
+
+- Checked: `core.dependencies.declared-and-used`, `core.dependencies.dependabot-relock`, `core.dependencies.install-from-lock`, `core.dependencies.lock-committed`, `core.dependencies.test-from-lock`, `core.dependencies.uv-version-pinned`
+
 ### Distributions and releases
 
-- Checked: `core.distributions.package-builds`
+- Checked: `core.distributions.lock-only-merges-release-nothing`, `core.distributions.package-builds`
 
 ### Documentation
 

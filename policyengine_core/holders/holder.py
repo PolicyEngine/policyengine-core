@@ -16,7 +16,11 @@ from policyengine_core.data_storage._memory_usage import (
 )
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
-from policyengine_core.errors import PartialInputError, PeriodMismatchError
+from policyengine_core.errors import (
+    PartialInputError,
+    PartialInputNotCarriedWarning,
+    PeriodMismatchError,
+)
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders import partial_inputs
 from policyengine_core.holders.input_order import latest_input_key
@@ -225,13 +229,19 @@ class Holder:
         self._delete_arrays(period, branch_name)
 
     def _delete_arrays(
-        self, period: Period = None, branch_name: str = "default"
+        self,
+        period: Period = None,
+        branch_name: str = "default",
+        *,
+        keep_partial_inputs: bool = False,
     ) -> None:
         """:meth:`delete_arrays`, for a read-only simulation too.
 
         Core calls this when the deletion is part of a calculation: after a
         spiral, it deletes the values calculated from the default the spiral
-        returned (``Simulation.purge_cache_of_invalid_values``).
+        returned (``Simulation.purge_cache_of_invalid_values``). It keeps the
+        partial inputs then (``keep_partial_inputs``): only what the formula
+        gave the other records is wrong.
         """
         simulation = getattr(self, "simulation", None)
         user_input_keys = getattr(simulation, "_user_input_keys", None)
@@ -247,7 +257,8 @@ class Holder:
         if self._disk_storage:
             self._disk_storage.delete(period, branch_name)
         self._evict_fast_cache(period, branch_name, contained=True)
-        self._forget_partial_inputs(period, branch_name)
+        if not keep_partial_inputs:
+            self._forget_partial_inputs(period, branch_name)
 
         if user_input_keys:
             self._forget_deleted_inputs(user_input_keys, stored_before)
@@ -1239,6 +1250,41 @@ class Holder:
                 False,
             )
         return None, False
+
+    def warn_if_partial_input_not_carried(
+        self, period: Period, source: Period | None, branch_name: str = "default"
+    ) -> None:
+        """Say so if an earlier partial input does not reach ``period``.
+
+        Called for a period with no formula result, with the ``source`` that
+        ``fallback_input_period`` gives. An input for every record is uprated
+        or carried there; a partial one is not, as the records that did not
+        supply it have no input to carry.
+        """
+        system = getattr(self.simulation, "tax_benefit_system", None)
+        if self.variable.uprating is None and not getattr(
+            system, "auto_carry_over_input_variables", False
+        ):
+            return
+        partial = self.get_partial_input_periods(branch_name)
+        if period in partial:
+            return
+        passed_over = [
+            when
+            for when in partial
+            if when.start < period.start
+            and (source is None or when.start > source.start)
+        ]
+        if passed_over:
+            latest = max(passed_over, key=lambda when: when.start)
+            warnings.warn(
+                f"Only some {self.variable.entity.plural} supplied "
+                f"{self.variable.name} for {latest}, so it is not carried to "
+                f"{period}, for which the variable has no formula. Supply it "
+                f"for {period} too.",
+                PartialInputNotCarriedWarning,
+                stacklevel=2,
+            )
 
     def get_input_mask(
         self, period: Period, branch_name: str = "default"

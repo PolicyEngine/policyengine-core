@@ -56,6 +56,15 @@ other.
     :show-inheritance:
 ```
 
+## PartialInputNotCarriedWarning
+    
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.partial_input_error.PartialInputNotCarriedWarning
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```
+
 ## PeriodMismatchError
     
 ```{eval-rst}

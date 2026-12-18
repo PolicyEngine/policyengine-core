@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
-from policyengine_core.errors import PartialInputError
+from policyengine_core.errors import PartialInputError, PartialInputNotCarriedWarning
 from policyengine_core.holders import set_input_dispatch_by_period
 from policyengine_core.model_api import MONTH
 from policyengine_core.simulations import SimulationBuilder
@@ -26,6 +26,7 @@ from tests.fixtures.firms import (
     Household,
     Person,
     firm_simulation,
+    firms,
     variable,
 )
 
@@ -242,9 +243,8 @@ def test_a_years_input_keeps_a_months_input_and_its_mask():
     sim.set_input(name, MARCH, [5.0, 0.0], supplied=[1, 0])
     sim.set_input(name, PERIOD, [1.0, 1.0])
 
-    firms = sim.populations["firm"]
-    assert firms.supplied(name, MARCH).tolist() == [True, False]
-    assert firms.supplied(name, JANUARY).tolist() == [True, True]
+    assert firms(sim).supplied(name, MARCH).tolist() == [True, False]
+    assert firms(sim).supplied(name, JANUARY).tolist() == [True, True]
 
 
 def test_a_full_input_replaces_a_mask():
@@ -253,3 +253,65 @@ def test_a_full_input_replaces_a_mask():
     sim.set_input("person_plain", PERIOD, [5.0, 6.0])
 
     assert state(sim, "person_plain") == ({YEAR_KEY: [5.0, 6.0]}, {}, {})
+
+
+def one_more_than_last_year(firm: Any, when: Any) -> Any:
+    """Grow a stock by one from last year's."""
+    return firm("stock", when.last_year) + 1
+
+
+def stock_simulation(*, spiral_loops: int) -> Simulation:
+    """Build three firms, one of which supplies its stock for the year."""
+    system = FirmSystem()
+    system.add_variable(variable("stock", Firm, formula=one_more_than_last_year))
+    sim = SimulationBuilder().build_from_entities(
+        system, {"people": {"ann": {}}, "firms": {"a": {}, "b": {}, "c": {}}}
+    )
+    sim.max_spiral_loops = spiral_loops
+    sim.set_input("stock", PERIOD, [np.nan, 50.0, np.nan])
+    return sim
+
+
+def test_a_spiral_keeps_the_partial_input_it_went_through():
+    # The other firms' stock goes back a year at a time until core stops it,
+    # then deletes what it calculated on the way.
+    sim = stock_simulation(spiral_loops=10)
+
+    first = np.asarray(sim.calculate("stock", PERIOD)).tolist()
+    assert first == [10.0, 50.0, 10.0]
+    assert np.asarray(sim.calculate("stock", PERIOD)).tolist() == first
+    assert firms(sim).supplied("stock", PERIOD).tolist() == [False, True, False]
+
+
+def test_a_spiral_that_stops_at_a_partial_input_reads_it():
+    sim = stock_simulation(spiral_loops=2)
+
+    later = sim.calculate("stock", PERIOD.offset(2))
+    assert np.asarray(later).tolist() == [2.0, 52.0, 2.0]
+
+
+def dated_simulation(**attributes: Any) -> Simulation:
+    """Build two firms and a variable whose formula is not for every year."""
+    system = FirmSystem()
+    system.auto_carry_over_input_variables = True
+    system.add_variable(variable("dated", Firm, **attributes))
+    sim = SimulationBuilder().build_from_entities(
+        system, {"people": {"ann": {}}, "firms": {"a": {}, "b": {}}}
+    )
+    sim.set_input("dated", PERIOD, [np.nan, 50.0])
+    return sim
+
+
+def test_a_partial_input_before_the_formula_starts_is_kept():
+    sim = dated_simulation(formula_2025=filled(1.0))
+
+    assert np.asarray(sim.calculate("dated", PERIOD)).tolist() == [0.0, 50.0]
+
+
+def test_a_partial_input_not_carried_past_the_formulas_end_warns():
+    sim = dated_simulation(formula=filled(1.0), end=f"{YEAR_KEY}-12-31")
+
+    assert np.asarray(sim.calculate("dated", PERIOD)).tolist() == [1.0, 50.0]
+    with pytest.warns(PartialInputNotCarriedWarning, match="not carried to 2025"):
+        later = sim.calculate("dated", PERIOD.offset(1))
+    assert np.asarray(later).tolist() == [0.0, 0.0]

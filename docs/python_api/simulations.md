@@ -43,7 +43,9 @@ period, and `get_array` raises `PartialInputError` until the formula has
 calculated the other records; `Holder.get_partial_input` gives the mask and the
 values supplied. An input for a longer period (a year's value for a monthly
 variable) raises if it covers a partial one. An input that is refused leaves
-the one before it as it was.
+the one before it as it was. A partial input is not uprated or carried to a later
+year for which the variable has no formula, as an input for every record is;
+`PartialInputNotCarriedWarning` says when that happens.
 
 `Population.supplied(variable, period)` says which records supplied a value
 for exactly that period. The record follows clones, branches, reforms,

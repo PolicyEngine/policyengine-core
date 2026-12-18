@@ -2912,6 +2912,9 @@ class Simulation:
                     source_period, uprate = holder.fallback_input_period(
                         period, self.branch_name
                     )
+                    holder.warn_if_partial_input_not_carried(
+                        period, source_period, self.branch_name
+                    )
                     if uprate and source_period is not None:
                         # Registration rejects these; an ``uprating`` assigned
                         # past the setter gets the same message here.
@@ -3022,7 +3025,10 @@ class Simulation:
 
             except SpiralError:
                 Simulation._macro_writes_stopped = True
-                array = holder.default_array()
+                # Values some records supplied are not part of the spiral.
+                array = partial_inputs.merge(
+                    holder, holder.default_array(), period, self.branch_name
+                )
                 # Not stored, but what reads it is (see ``set_input``).
                 holder._record_store(period, next_sequence_number())
             except RecursionError:
@@ -3076,12 +3082,18 @@ class Simulation:
     def _uncached_fallback(
         self, holder: Holder, period: Period, input_state: tuple[int, int, int]
     ) -> ArrayLike:
-        """Return a default that must stay uncached even after convergence."""
+        """Return a default that must stay uncached even after convergence.
+
+        Values some records supplied for ``period`` stand over it (see
+        ``policyengine_core.holders.partial_inputs``).
+        """
         stored_input = self._input_set_meanwhile(holder, period, input_state[2])
         if stored_input is not None:
             return stored_input
         self._set_fallback_cache_status(holder.variable.name, period, uncached=True)
-        return holder.default_array()
+        return partial_inputs.merge(
+            holder, holder.default_array(), period, self.branch_name
+        )
 
     def _set_fallback_cache_status(
         self, variable_name: str, period: Period, *, uncached: bool
@@ -3191,8 +3203,9 @@ class Simulation:
             # one.
             delete_arrays = getattr(holder, "_delete_arrays", None)
             if delete_arrays is None:
-                delete_arrays = holder.delete_arrays
-            delete_arrays(_period)
+                holder.delete_arrays(_period)
+            else:
+                delete_arrays(_period, keep_partial_inputs=True)
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()

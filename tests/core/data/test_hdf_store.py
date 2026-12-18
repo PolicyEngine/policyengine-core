@@ -66,6 +66,22 @@ def _attribute(store: pd.HDFStore) -> object:
     return vars(store)["_handle"].get_node_attr("/person", "note")
 
 
+STAMP = pd.Timestamp("2024-01-01")
+
+
+def _write_plain(path: Path, key: str, value: object, **options: Any) -> None:
+    """Write metadata that Core's stores refuse, as other tools can."""
+    with pd.HDFStore(path, "a") as plain:
+        plain.put(key, value, **options)
+
+
+def _reopen(path: Path, **options: Any) -> pd.HDFStore:
+    store = open_hdf_store(path, "r")
+    store.close()
+    store.open("r", **options)
+    return store
+
+
 @pytest.fixture(params=["fixed", "table"])
 def path(request: pytest.FixtureRequest, tmp_path: Path) -> Path:
     path = tmp_path / f"{request.param}.h5"
@@ -107,10 +123,8 @@ def test_named_axes_and_text_cells_round_trip(tmp_path: Path) -> None:
 
 def test_timestamp_series_name_is_not_returned_as_bytes(tmp_path: Path) -> None:
     path = tmp_path / "name.h5"
-    series = pd.Series([1, 2], name=pd.Timestamp("2024-01-01"))
-    with open_hdf_store(path, "w") as store:
-        store.put("bad", series, format="fixed")
-        store.put("good", PEOPLE, format="fixed")
+    _write_plain(path, "bad", pd.Series([1, 2], name=STAMP), format="fixed")
+    _write_plain(path, "good", PEOPLE, format="fixed")
 
     with open_hdf_store(path, "r") as store, warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
@@ -119,6 +133,10 @@ def test_timestamp_series_name_is_not_returned_as_bytes(tmp_path: Path) -> None:
             store["bad"]
         with pytest.raises(pickle.UnpicklingError, match=r"pandas\..*timestamp"):
             store.get("bad")
+        # PyTables may have cached a placeholder, so nothing more is read.
+        with pytest.raises(pickle.UnpicklingError, match="until it is reopened"):
+            store["good"]
+    with open_hdf_store(path, "r") as store:
         pd.testing.assert_frame_equal(store["good"], PEOPLE)
 
 
@@ -131,7 +149,6 @@ def _write_people(path: Path, refused_at: str | None) -> None:
             file.set_node_attr(refused_at, "when", pd.Timestamp("2024-01-01"))
 
 
-@pytest.mark.parametrize("refused_at", [None, "/person/table"], ids=["clean", "leaf"])
 @pytest.mark.parametrize(
     "rows",
     [
@@ -142,11 +159,11 @@ def _write_people(path: Path, refused_at: str | None) -> None:
     ids=["bounds", "where", "both"],
 )
 def test_row_removal_is_refused_before_it_reads(
-    tmp_path: Path, rows: dict[str, Any], refused_at: str | None
+    tmp_path: Path, rows: dict[str, Any]
 ) -> None:
     # pandas removes the whole key when it can't read the key's metadata.
     path = tmp_path / "rows.h5"
-    _write_people(path, refused_at)
+    _write_people(path, None)
     with (
         open_hdf_store(path, "a") as store,
         pytest.raises(NotImplementedError, match="whole keys only"),
@@ -157,12 +174,10 @@ def test_row_removal_is_refused_before_it_reads(
             pd.testing.assert_frame_equal(plain[key], PEOPLE)
 
 
-@pytest.mark.parametrize("refused_at", [None, "/person/table"], ids=["clean", "leaf"])
-def test_whole_key_removal_removes_only_that_key(
-    tmp_path: Path, refused_at: str | None
-) -> None:
+def test_whole_key_removal_removes_that_key_and_keys_under_it(tmp_path: Path) -> None:
     path = tmp_path / "key.h5"
-    _write_people(path, refused_at)
+    _write_people(path, None)
+    _write_plain(path, "person/history", PEOPLE)
     with open_hdf_store(path, "a") as store:
         store.remove("person")
         assert store.keys() == ["/household"]
@@ -170,18 +185,92 @@ def test_whole_key_removal_removes_only_that_key(
         pd.testing.assert_frame_equal(plain["household"], PEOPLE)
 
 
-def test_key_with_refused_group_metadata_is_not_removed(tmp_path: Path) -> None:
-    # PyTables reads a group's attributes when it loads the group.
+@pytest.mark.parametrize("mode", ["a", "r+"])
+@pytest.mark.parametrize("refused_at", ["/person", "/person/table", "/person/_i_table"])
+def test_writable_open_refuses_before_any_write(
+    tmp_path: Path, refused_at: str, mode: str
+) -> None:
+    # pandas reads metadata partway through writes, after deleting data.
     path = tmp_path / "group.h5"
-    _write_people(path, "/person")
-    with (
-        open_hdf_store(path, "a") as store,
-        pytest.raises(pickle.UnpicklingError, match="timestamp"),
-    ):
-        store.remove("person")
+    _write_people(path, refused_at)
+    with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+        open_hdf_store(path, mode)
     with pd.HDFStore(path, "r") as plain:
         for key in ("person", "household"):
             pd.testing.assert_frame_equal(plain[key], PEOPLE)
+
+
+def test_nested_key_survives_a_refused_ancestor(tmp_path: Path) -> None:
+    path = tmp_path / "nested.h5"
+    _write_plain(path, "survey/year/person", PEOPLE)
+    with tables.open_file(str(path), "a") as file:
+        file.set_node_attr("/survey", "when", STAMP)
+    with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+        open_hdf_store(path, "a")
+    with pd.HDFStore(path, "r") as plain:
+        pd.testing.assert_frame_equal(plain["survey/year/person"], PEOPLE)
+
+
+def test_refused_writes_leave_the_file_unchanged(tmp_path: Path) -> None:
+    path = tmp_path / "writes.h5"
+    labels = pd.DataFrame({"c": pd.Categorical(["a", "b"])})
+    with open_hdf_store(path, "w") as store:
+        store.put("a", pd.Series([1, 2], name="plain"))
+        store.put("a/b", PEOPLE)
+        store.append("labels", labels, format="table")
+        refused = "write only metadata they can read"
+        with pytest.raises(pickle.UnpicklingError, match=rf"{refused}.*timestamp"):
+            store.put("a", pd.Series([3, 4], name=STAMP))
+        with pytest.raises(pickle.UnpicklingError, match=rf"{refused}.*timestamp"):
+            store.append("labels", labels.rename_axis(columns=STAMP), format="table")
+        # Nothing refused reached the file, so the store still writes.
+        store.put("a/b", PEOPLE.head(1))
+    with pd.HDFStore(path, "r") as plain:
+        # pandas also lists the stored categories as a key.
+        keys = ["/a", "/a/b", "/labels", "/labels/meta/values_block_0/meta"]
+        assert sorted(plain.keys()) == keys
+        pd.testing.assert_series_equal(plain["a"], pd.Series([1, 2], name="plain"))
+        pd.testing.assert_frame_equal(plain["a/b"], PEOPLE.head(1))
+        pd.testing.assert_frame_equal(plain["labels"], labels)
+
+
+def test_nothing_is_written_after_a_refusal(tmp_path: Path) -> None:
+    path = tmp_path / "evicted.h5"
+    series = pd.Series([1, 2], name="plain")
+    _write_plain(path, "person", series)
+    _write_plain(path, "person/history", PEOPLE)
+    with open_hdf_store(path, "a") as store:
+        node = store.get_node("person")
+        assert node is not None
+        attrs = node._v_attrs
+        # Metadata written through the PyTables handle isn't checked.
+        attrs.when = STAMP
+        vars(attrs).pop("when")
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            attrs["when"]
+        for write in (
+            lambda: store.put("person", pd.Series([3, 4], name="plain")),
+            lambda: store.remove("person"),
+        ):
+            with pytest.raises(pickle.UnpicklingError, match="until it is reopened"):
+                write()
+    with pd.HDFStore(path, "r") as plain:
+        pd.testing.assert_series_equal(plain["person"], series)
+        pd.testing.assert_frame_equal(plain["person/history"], PEOPLE)
+
+
+def test_refused_index_container_is_not_an_empty_inventory(tmp_path: Path) -> None:
+    path = tmp_path / "index.h5"
+    _write_people(path, "/person/_i_table")
+    # Without system attributes, PyTables reads every attribute of the
+    # index container while building the table.
+    store = _reopen(path, pytables_sys_attrs=False)
+    with store:
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            store.select("person")
+        for _ in range(2):
+            with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+                store.keys(include="native")
 
 
 def test_copy_is_refused_before_it_touches_the_destination(tmp_path: Path) -> None:
@@ -218,9 +307,13 @@ def test_daily_datetime_index_does_not_lose_frequency(tmp_path: Path) -> None:
 
     dataset = People()
     frame = PEOPLE.set_axis(pd.date_range("2024-01-01", periods=2, freq="D"))
-    dataset.save("person", frame)
+    with pytest.raises(pickle.UnpicklingError, match=r"only metadata.*\.Day"):
+        dataset.save("person", frame)
+    assert dataset.variables == []
+    _write_plain(dataset.file_path, "person", frame)
     store = dataset.load()
     assert isinstance(store, pd.HDFStore)
+    assert store._mode == "r"
     with store, warnings.catch_warnings():
         warnings.simplefilter("error")
         for _ in range(2):
@@ -233,9 +326,7 @@ def test_daily_datetime_index_does_not_lose_frequency(tmp_path: Path) -> None:
 
 def test_deferred_index_read_refuses_interval_name(tmp_path: Path) -> None:
     path = tmp_path / "interval.h5"
-    frame = PEOPLE.rename_axis(index=pd.Interval(1, 2))
-    with open_hdf_store(path, "w") as store:
-        store.put("person", frame, format="fixed")
+    _write_plain(path, "person", PEOPLE.rename_axis(index=pd.Interval(1, 2)))
     with open_hdf_store(path, "r") as store:
         storer = store.get_storer("person")
         with pytest.raises(pickle.UnpicklingError, match=r"pandas\..*Interval"):
@@ -245,8 +336,7 @@ def test_deferred_index_read_refuses_interval_name(tmp_path: Path) -> None:
 def test_table_metadata_refusal_precedes_pandas_errors(tmp_path: Path) -> None:
     path = tmp_path / "table.h5"
     frame = PEOPLE.set_axis(pd.date_range("2024-01-01", periods=2, freq="D"))
-    with open_hdf_store(path, "w") as store:
-        store.put("person", frame, format="table")
+    _write_plain(path, "person", frame, format="table")
     with (
         open_hdf_store(path, "r") as store,
         pytest.raises(pickle.UnpicklingError, match=r"pandas\..*\.Day"),
@@ -475,9 +565,7 @@ def test_four_direct_hdf_call_spellings_are_confined_to_the_guard() -> None:
 
 def test_info_refuses_during_shape_formatting(tmp_path: Path) -> None:
     path = tmp_path / "info.h5"
-    frame = PEOPLE.rename_axis(columns=pd.Timestamp("2024-01-01"))
-    with open_hdf_store(path, "w") as store:
-        store.put("person", frame, format="fixed")
+    _write_plain(path, "person", PEOPLE.rename_axis(columns=STAMP), format="fixed")
     with open_hdf_store(path, "r") as store:
         assert store.keys() == ["/person"]
         with pytest.raises(pickle.UnpicklingError, match=r"pandas\..*timestamp"):
@@ -500,23 +588,21 @@ def test_lazy_index_metadata(
     refused: str,
 ) -> None:
     path = tmp_path / "index.h5"
-    with open_hdf_store(path, "w") as store:
-        store.put("frame", pd.DataFrame({"x": [1, 2]}, index=index), format="fixed")
+    _write_plain(path, "frame", pd.DataFrame({"x": [1, 2]}, index=index))
     options = {}
     if setting == "global":
         monkeypatch.setattr(tables.parameters, "PYTABLES_SYS_ATTRS", False)
     else:
         options["pytables_sys_attrs"] = False
-    store.open("r", **options)
+    store = _reopen(path, **options)
     with store, pytest.raises(pickle.UnpicklingError, match=refused):
         store["frame"]
 
 
 def test_first_leaf_attribute_access_after_lookup(tmp_path: Path) -> None:
     path = tmp_path / "leaf.h5"
-    with open_hdf_store(path, "w") as store:
-        store.put("frame", PEOPLE.rename_axis(index=pd.Interval(1, 2)), format="fixed")
-    store.open("r", pytables_sys_attrs=False)
+    _write_plain(path, "frame", PEOPLE.rename_axis(index=pd.Interval(1, 2)))
+    store = _reopen(path, pytables_sys_attrs=False)
     with store:
         node = store.get_node("frame/axis1")
         assert node is not None

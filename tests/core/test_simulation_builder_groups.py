@@ -109,7 +109,7 @@ def test_one_person_without_household(tax_benefit_system):
     assert isinstance(household, GroupPopulation)
     assert household.count == 1
     parents_in_households = household.nb_persons(role=entities.Household.PARENT)
-    assert parents_in_households.tolist() == [
+    assert np.asarray(parents_in_households).tolist() == [
         1
     ]  # household member default role is first_parent
 
@@ -126,7 +126,7 @@ def test_some_person_without_household(tax_benefit_system):
     assert isinstance(household, GroupPopulation)
     assert household.count == 2
     parents_in_households = household.nb_persons(role=entities.Household.PARENT)
-    assert parents_in_households.tolist() == [
+    assert np.asarray(parents_in_households).tolist() == [
         1,
         1,
     ]  # household member default role is first_parent

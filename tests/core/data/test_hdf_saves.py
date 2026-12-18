@@ -2,6 +2,7 @@
 
 import os
 import pickle
+import stat
 import sys
 from hashlib import sha256
 from pathlib import Path
@@ -307,3 +308,21 @@ def test_failed_fsync_prevents_replacement(dataset: Dataset) -> None:
     replace.assert_not_called()
     _assert_unchanged(dataset.file_path, before)
     pd.testing.assert_frame_equal(dataset.load("person"), people)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX modes")
+def test_save_dataset_keeps_the_existing_mode(dataset: Dataset) -> None:
+    path = dataset.file_path
+    dataset.save("person", pd.DataFrame({"id": [1]}))
+    path.chmod(0o644)
+    dataset.save_dataset({"household": pd.DataFrame({"id": [1]})})
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX modes")
+def test_a_new_dataset_gets_a_new_files_mode(dataset: Dataset) -> None:
+    probe = dataset.file_path.with_name("probe")
+    probe.touch()
+    dataset.save("person", pd.DataFrame({"id": [1]}))
+    expected = stat.S_IMODE(probe.stat().st_mode)
+    assert stat.S_IMODE(dataset.file_path.stat().st_mode) == expected

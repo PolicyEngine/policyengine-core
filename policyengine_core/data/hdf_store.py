@@ -12,9 +12,9 @@ import io
 import operator
 import os
 import pickle
+import secrets
 import shutil
 import stat
-import tempfile
 import warnings
 from collections.abc import Callable, Iterator, Mapping
 from contextvars import ContextVar
@@ -529,6 +529,23 @@ def _check_tables(path: Path, expected: set[str] | None = None) -> set[str]:
         return keys
 
 
+def _new_copy(path: Path) -> Path:
+    """Create an empty file beside ``path`` with a new file's usual mode.
+
+    ``tempfile.mkstemp`` creates files only its owner can read, and a new
+    dataset should get the mode the umask gives any new file.
+    """
+    for _ in range(100):
+        copy = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+        try:
+            os.close(os.open(copy, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666))
+        except FileExistsError:
+            continue
+        return copy
+    message = f"Could not create a temporary file beside {path}."
+    raise FileExistsError(message)
+
+
 def _replace_tables(
     path: Path,
     frames: Mapping[str, pd.DataFrame | pd.Series],
@@ -538,18 +555,19 @@ def _replace_tables(
     """Publish all frames together, only after reopening and reading the copy."""
     path = path.resolve()
     _guard_pickles()
-    fd, name = tempfile.mkstemp(dir=path.parent, suffix=".h5")
-    copy = Path(name)
+    copy = _new_copy(path)
     try:
-        os.close(fd)
         expected = {"/" + key.strip("/") for key in frames}
         mode = "w"
-        if keep_existing and path.exists():
-            shutil.copy(path, copy)
-            # Check the exact snapshot we will edit. A separate handle keeps
-            # the writer's cache free of nodes reached via hard-link aliases.
-            expected.update(_check_tables(copy))
-            mode = "a"
+        if path.exists():
+            # The published file keeps its permissions, as a save in place would.
+            shutil.copymode(path, copy)
+            if keep_existing:
+                shutil.copy(path, copy)
+                # Check the exact snapshot we will edit. A separate handle keeps
+                # the writer's cache free of nodes reached via hard-link aliases.
+                expected.update(_check_tables(copy))
+                mode = "a"
 
         with _TableWriter(str(copy), mode=mode) as writer, _guarded_call():
             for key, frame in frames.items():

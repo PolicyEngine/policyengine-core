@@ -13,9 +13,15 @@ Previously it used a ``Singleton`` metaclass, which meant:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
+import numpy as np
+
 from policyengine_core.simulations.simulation_macro_cache import SimulationMacroCache
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _make_tbs(version: str):
@@ -47,3 +53,24 @@ def test_cache_paths_are_not_shared_across_instances(tmp_path):
     # cache_a pointed at dataset_b.
     assert "dataset_a" in str(cache_a.cache_file_path)
     assert "dataset_b" in str(cache_b.cache_file_path)
+
+
+def test_a_value_can_be_written_after_an_older_version_is_cleared(tmp_path):
+    def cache(version: str) -> tuple[SimulationMacroCache, Path]:
+        macro = SimulationMacroCache(_make_tbs(version))
+        macro.set_cache_path(tmp_path, "dataset", "var", "2024", "default")
+        path = macro.get_cache_path()
+        assert path is not None
+        return macro, path
+
+    old, path = cache("1.0.0")
+    old.set_cache_value(path, np.array([1.0]))
+    other = path.with_name("other_2024_default.h5")
+    old.set_cache_value(other, np.array([2.0]))
+
+    new, path = cache("2.0.0")
+    assert new.get_cache_value(path) is None
+    assert not other.exists()
+    # The read above removed the folder. The calculation then writes its result.
+    new.set_cache_value(path, np.array([3.0]))
+    np.testing.assert_array_equal(new.get_cache_value(path), [3.0])

@@ -91,7 +91,6 @@ def _divided_system(name: str):
     [
         ("flow_m", 120.0, 10.0),
         ("count_m", 120, 10),
-        ("flag_m", False, False),
         ("dispatched_flow_m", 120.0, 120.0),
     ],
 )
@@ -224,11 +223,9 @@ def test_boolean_division_counts_normalized_true_values():
     sim = build_simulation(system)
     year = _period("2013")
     masked = np.ma.array([False, True], mask=[False, True])
-    sim.set_input("flag_m", _period("2014"), masked)
-    saved = sim.get_array("flag_m", _period("2014-01"))
-    np.testing.assert_array_equal(
-        np.ma.getmaskarray(np.ma.asanyarray(saved)), masked.mask
-    )
+    with pytest.raises(ValueError, match=r"flag_m.*NaN"):
+        sim.set_input("flag_m", _period("2014"), masked)
+    assert sim.get_array("flag_m", _period("2014-01")) is None
     with pytest.raises(ValueError, match="flag_m"):
         sim.set_input("flag_m", year, [False, True])
     assert sim.get_array("flag_m", year.first_month) is None
@@ -252,22 +249,6 @@ def test_divided_compound_flag_round_trips_without_changing_units():
     assert "month:2013-03:12" in exported["flag_m"]
     restored = SimulationBuilder().build_from_variables(system, exported)
     np.testing.assert_array_equal(restored.get_array("flag_m", rolling), [True, False])
-
-
-def test_masked_boolean_month_and_last_vacancy():
-    sim = build_simulation(_divided_system("flag_m"))
-    for month in MONTHS_2013[:-1]:
-        sim.set_input("flag_m", _period(month), [False, False])
-    masked = np.ma.array([False, True], mask=[False, True])
-    sim.set_input("flag_m", _period("2013-01"), masked)
-    sim.set_input("flag_m", _period("2013"), [True, True])
-    share = sim.get_array("flag_m", _period("2013-12"))
-    assert isinstance(share, np.ma.MaskedArray)
-    np.testing.assert_array_equal(share.mask, masked.mask)
-    np.testing.assert_array_equal(share.compressed(), [True])
-    sim.set_input(
-        "flag_m", _period("2013"), np.ma.array([True, False], mask=masked.mask)
-    )
 
 
 @pytest.mark.parametrize("name", ["flow_y", "count_y"])
@@ -449,7 +430,7 @@ def test_situation_reports_refused_input_path(name: str, span: str, value):
             _divided_system(name), {"persons": {"p": {name: {span: value}}}}
         )
     details = error.value.error["persons"]["p"][name]
-    assert details[int(span) if span.isdigit() else span]
+    assert details[span]
 
 
 def test_situation_rejects_a_period_with_a_partial_start() -> None:

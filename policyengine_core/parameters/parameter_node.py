@@ -148,6 +148,17 @@ class _AtInstantCache(dict):
         return copied
 
 
+def _is_parameter_directory(directory_name: str) -> bool:
+    """Whether a subdirectory of a parameter directory can hold parameters.
+
+    Importing a parameter directory as a regular Python package can write
+    ``__pycache__`` into it, so loading that folder would make the tree depend
+    on whether bytecode has been written. Hidden directories, such as
+    ``.ipynb_checkpoints``, hold tool state rather than parameters.
+    """
+    return directory_name != "__pycache__" and not directory_name.startswith(".")
+
+
 class ParameterNode(AtInstantLike):
     """A node in the legislation `parameter tree <https://openfisca.org/doc/coding-the-legislation/legislation_parameters.html>`_."""
 
@@ -257,6 +268,8 @@ class ParameterNode(AtInstantLike):
 
                 elif os.path.isdir(child_path):
                     child_name = os.path.basename(child_path)
+                    if not _is_parameter_directory(child_name):
+                        continue
                     child_name_expanded = _compose_name(name, child_name)
                     child = ParameterNode(
                         child_name_expanded, directory_path=child_path

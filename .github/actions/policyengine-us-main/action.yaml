@@ -21,8 +21,16 @@ runs:
       uses: actions/setup-python@v6
       with:
         python-version: "3.14"
+    # setup-uv reads version-file from working-directory: the jobs check this
+    # core out into ./core, so it reads core/.github/uv-version.txt. Its cache
+    # key then hashes core's uv.lock, as core's own jobs' keys do, so a suffix
+    # keeps policyengine-us's packages in a cache of their own.
     - name: Install uv
       uses: astral-sh/setup-uv@v8.1.0
+      with:
+        version-file: .github/uv-version.txt
+        working-directory: core
+        cache-suffix: policyengine-us-main
     # As policyengine-us's setup-system-ca action does before its tests.
     - name: Update system certificate authorities
       shell: bash
@@ -39,11 +47,15 @@ runs:
         bash ./update_itemization.sh
     # The checkout replaces the locked Core even at the same version number,
     # the step checks that it was installed from the checkout, and the
-    # dependency set must still resolve.
+    # dependency set must still resolve. policyengine-us can hold Core below the
+    # version under test: --no-config skips its [tool.uv] settings, and
+    # check-install allows the upper limit in its dependencies. uv run --frozen
+    # neither checks nor updates policyengine-us's uv.lock, and --no-sync keeps
+    # this Core in place.
     - name: Install this Core
       shell: bash
       working-directory: policyengine-us
       run: |
-        uv pip install --python .venv/bin/python --reinstall-package policyengine-core ../core
-        uv run --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
-        uv pip check --python .venv/bin/python
+        uv pip install --no-config --python .venv/bin/python --reinstall-package policyengine-core ../core
+        uv run --frozen --no-sync python -c "import json; from importlib.metadata import distribution; url = json.loads(distribution('policyengine-core').read_text('direct_url.json'))['url']; print(url); assert url.startswith('file://'), url"
+        python ../core/.github/country_main_tests.py check-install

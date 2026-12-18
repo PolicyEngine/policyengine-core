@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Callable
 
-import numpy
+import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
@@ -264,7 +264,7 @@ def _selected_input_period(holder: Holder, period: Period) -> Period:
     return period
 
 
-def _check_one_value_each(holder: Holder, value: numpy.ndarray) -> None:
+def _check_one_value_each(holder: Holder, value: np.ndarray) -> None:
     """Refuse shapes that would spread one entity's amount over the others."""
     population = holder.population
     if value.shape != (population.count,):
@@ -328,16 +328,16 @@ def set_input_dispatch_by_period(
 
 
 def _matches_float_total(
-    total: numpy.ndarray,
-    known: numpy.ndarray,
-    lower: numpy.ndarray,
-    upper: numpy.ndarray,
-) -> numpy.ndarray:
+    total: np.ndarray,
+    known: np.ndarray,
+    lower: np.ndarray,
+    upper: np.ndarray,
+) -> np.ndarray:
     """Allow storage rounding and replay of Core's own float32 sum."""
     matches = (lower <= total) & (total <= upper)
-    if total.dtype == numpy.float32:
-        matches |= total == known.astype(numpy.float32)
-    return matches & numpy.isfinite(total)
+    if total.dtype == np.float32:
+        matches |= total == known.astype(np.float32)
+    return matches & np.isfinite(total)
 
 
 def set_input_divide_by_period(
@@ -372,21 +372,21 @@ def set_input_divide_by_period(
     total = holder._to_array(array, validate_nan=True, divide=True)
     _check_one_value_each(holder, total)
     branch_name = get_input_branch(holder)
-    known = numpy.zeros_like(total, dtype=numpy.float64)
+    known = np.zeros_like(total, dtype=np.float64)
     lower = upper = known
     sub_period = period.start.period(variable.definition_period)
     sub_periods_to_set = []
     while sub_period.start <= stop:
         existing_input = get_stored_input(holder, sub_period, branch_name)
         if existing_input is not None:
-            value = numpy.asanyarray(existing_input, dtype=numpy.float64)
+            value = np.asanyarray(existing_input, dtype=np.float64)
             _check_one_value_each(holder, value)
             known = known + value
             if variable.value_type is float:
                 # At powers of two the two float32 neighbours are unequally
                 # spaced. Take each midpoint in float64, including at zero.
-                below = numpy.nextafter(value, -numpy.inf, dtype=numpy.float32)
-                above = numpy.nextafter(value, numpy.inf, dtype=numpy.float32)
+                below = np.nextafter(value, -np.inf, dtype=np.float32)
+                above = np.nextafter(value, np.inf, dtype=np.float32)
                 lower = lower + (value + below) / 2
                 upper = upper + (value + above) / 2
         else:
@@ -399,18 +399,18 @@ def set_input_divide_by_period(
     share = remaining
     if count:
         # Cast once. A whole, representable share must recover the balance.
-        with numpy.errstate(invalid="ignore"):
+        with np.errstate(invalid="ignore"):
             share = (remaining / count).astype(variable.dtype)
         if variable.value_type in (int, bool):
-            recovered = share.astype(numpy.float64) * count + known
+            recovered = share.astype(np.float64) * count + known
             invalid = recovered != total
             if invalid.any():
                 message = f"Cannot split {name} at {period} equally for {array}."
                 raise PeriodMismatchError(
                     name, period, unit, message, input_index=int(invalid.argmax())
                 )
-        if isinstance(share, numpy.ma.MaskedArray):
-            share = numpy.ma.masked_invalid(share)
+        if isinstance(share, np.ma.MaskedArray):
+            share = np.ma.masked_invalid(share)
     else:
         invalid = (
             ~_matches_float_total(total, known, lower, upper)

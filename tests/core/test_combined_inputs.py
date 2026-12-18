@@ -36,17 +36,18 @@ def system() -> CountryTaxBenefitSystem:
     return system
 
 
+@pytest.mark.parametrize(("annual", "monthly"), [(120, 10), (2147483652, 178956971)])
 def test_an_added_household_keeps_a_wide_yearly_total(
-    system: CountryTaxBenefitSystem,
+    system: CountryTaxBenefitSystem, annual: int, monthly: int
 ) -> None:
     # 2,147,483,652 does not fit in the variable's 32 bits; a month's share does.
-    house = {"parents": ["Alicia"], "WholeAmount": {"2018": 2147483652}}
+    house = {"parents": ["Alicia"], "WholeAmount": {"2018": annual}}
     simulation = SimulationBuilder().build_from_dict(
         system, {"persons": {"Alicia": {}, "Bob": {}}, "households": {"house": house}}
     )
     for month in JANUARY.this_year.get_subperiods(MONTH):
         values = simulation.get_array("WholeAmount", month)
-        assert np.asarray(values).tolist() == [178956971, 1]
+        assert np.asarray(values).tolist() == [monthly, monthly]
 
 
 def test_an_added_household_beside_one_with_text_for_a_flag(
@@ -57,4 +58,4 @@ def test_an_added_household_beside_one_with_text_for_a_flag(
         system, {"persons": {"Alicia": {}, "Bob": {}}, "households": {"house": house}}
     )
     values = simulation.get_array("HasLease", JANUARY)
-    assert np.asarray(values).tolist() == [False, True]
+    assert np.asarray(values).tolist() == [False, False]

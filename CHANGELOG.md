@@ -1,3 +1,145 @@
+## [3.49.24] - 2026-12-18
+
+### Changed
+
+- Core now declares PyYAML and python-dateutil, which it imports, and no longer installs wheel, standard-imghdr or dpath, which it doesn't; users who read gs:// dataset URLs install `policyengine-core[gcs]`, which adds google-cloud-storage and google-auth. A new quality check runs deptry to keep core's declared dependencies matching its imports.
+
+
+## [3.49.23] - 2026-12-18
+
+### Changed
+
+- Install and test core from `uv.lock` with one pinned uv release (0.13.6): `make install` creates the project's `.venv` with `uv sync --frozen --all-extras` (it no longer installs into an activated virtual environment, as it did from 3.49.14), the Makefile and CI run their Python commands through `uv run --frozen`, pull requests check the lock with `uv lock --check`, the release job relocks after each version bump, and Dependabot proposes weekly lock updates that need no changelog fragment and release nothing.
+
+
+## [3.49.22] - 2026-12-18
+
+### Fixed
+
+- True/false inputs to a group listed without members again reach the groups Core creates for its people, as numbers do and as they did in 3.49.18.
+
+
+## [3.49.21] - 2026-12-17
+
+### Fixed
+
+- Test a Core release against policyengine-us even when policyengine-us holds Core below that version, in its uv settings or its dependencies.
+
+
+## [3.49.20] - 2026-12-17
+
+### Fixed
+
+- Flat situations and datasets pass each input's period to `set_input` as written again, so a country's `set_input` override can read the caller's text. 3.49.19 passed the parsed period.
+
+
+## [3.49.19] - 2026-12-17
+
+### Fixed
+
+- Core now parses `true`, `false`, `1` and `0` as boolean inputs, rejects missing or invalid flags and incompatible periods before writing, preserves defaults for households it creates and applies axis overrides across equivalent period spellings.
+
+
+## [3.49.18] - 2026-12-16
+
+### Fixed
+
+- Skip `__pycache__` and hidden subdirectories when loading a parameter directory, so the parameter tree no longer depends on whether Python has written bytecode caches.
+
+
+## [3.49.17] - 2026-12-16
+
+### Changed
+
+- Pull-request CI now fails on a tracked Python file over 800 lines, or a test file over 1,500, apart from the 9 files listed in `rules/baselines/long-files.txt`, a list that may only shrink.
+
+
+## [3.49.16] - 2026-12-16
+
+### Fixed
+
+- Fixed currency amounts in the parameter and simulation documentation so they render as written, and corrected the income tax example to €4,500.
+
+
+## [3.49.15] - 2026-12-16
+
+### Fixed
+
+- `add()` over an empty list of variables now returns zeros for the entity instead of `None`, and `and_()` returns ones; `for_each_variable()` raises `ValueError` for empty lists with `max` or `min`.
+
+
+## [3.49.14] - 2026-12-16
+
+### Fixed
+
+- Fixed the changelog check to count only fragments directly in changelog.d/, reject fragments in subdirectories, and suggest a slug without a slash.
+- `make install` now installs into the active virtual environment instead of passing `--system` when one is activated.
+
+
+## [3.49.13] - 2026-12-16
+
+### Fixed
+
+- Situation errors keep years, numeric IDs and names with slashes as dictionary keys, where 2025 used to print 2,025 empty list entries. A value given for a period its variable doesn't use is now looked for in the right group's input.
+
+
+## [3.49.12] - 2026-12-15
+
+### Fixed
+
+- Deep calculations can again run without hitting Python's recursion limit early when dependency recording is off.
+
+
+## [3.49.11] - 2026-12-15
+
+### Fixed
+
+- When a calculation reaches the spiral limit and returns a default, Core stops writing to the macro cache for the rest of the process. While a variable has a pending invalidation, Core doesn't write that variable to the macro cache for any period.
+
+
+## [3.49.10] - 2026-12-15
+
+### Fixed
+
+- Create the macro-cache folder again before writing to it, so the first calculation after a version upgrade no longer fails with `FileNotFoundError`.
+
+
+## [3.49.9] - 2026-12-14
+
+### Fixed
+
+- `SimulationBuilder` now rejects changes to person or group counts in simulations with inputs or results and restores its own state after a failed build.
+
+
+## [3.49.8] - 2026-12-14
+
+### Fixed
+
+- Parameter uprating now preserves recorded values and end dates, respects self-projection limits on repeat runs, finds leap-day index values, and rounds fractional amounts exactly.
+
+
+## [3.49.7] - 2026-12-14
+
+### Fixed
+
+- `Simulation.subsample` now keeps person IDs, group IDs and roles with distinct keys even without matching variables, and text and byte IDs survive a dump and restore.
+
+
+## [3.49.6] - 2026-12-14
+
+### Fixed
+
+- The `data` and `dependency-map` commands now select a country package with the exports they need, and the template dataset reports its storage status correctly and supports generation.
+
+
+## [3.49.5] - 2026-12-14
+
+### Fixed
+
+- Core now rejects axes that set the same variable for the same entity index and period before either axis can overwrite the other.
+- Fixed stale parameter reads after a reform adds or removes scale brackets in `modify_parameters`.
+
+
 ## [3.49.4] - 2026-12-13
 
 ### Fixed

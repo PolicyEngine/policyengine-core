@@ -102,10 +102,6 @@ policyengine_core/simulations/simulation.py: FBT001
 policyengine_core/simulations/simulation.py: FBT001
 policyengine_core/simulations/simulation.py: FBT001
 policyengine_core/simulations/simulation.py: FBT001
-policyengine_core/simulations/simulation.py: FBT001
-policyengine_core/simulations/simulation.py: FBT001
-policyengine_core/simulations/simulation.py: FBT002
-policyengine_core/simulations/simulation.py: FBT002
 policyengine_core/simulations/simulation.py: FBT002
 policyengine_core/simulations/simulation.py: FBT002
 policyengine_core/simulations/simulation.py: FBT002

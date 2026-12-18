@@ -564,6 +564,7 @@ INSTALL_THIS_CORE = (
     "uv",
     "pip",
     "install",
+    "--no-config",
     "--python",
     ".venv/bin/python",
     "--reinstall-package",
@@ -579,6 +580,11 @@ CHECK_THIS_CORE = (
     "-c",
     INSTALLED_FROM_CHECKOUT,
 )
+CHECK_DEPENDENCIES = (
+    "python",
+    "../core/.github/country_main_tests.py",
+    "check-install",
+)
 
 
 def test_this_core_replaces_policyengine_uss_locked_core(tmp_path):
@@ -590,7 +596,7 @@ def test_this_core_replaces_policyengine_uss_locked_core(tmp_path):
     assert workspace.calls() == [
         INSTALL_THIS_CORE,
         CHECK_THIS_CORE,
-        ("uv", "pip", "check", "--python", ".venv/bin/python"),
+        CHECK_DEPENDENCIES,
     ]
 
 
@@ -602,6 +608,20 @@ def test_core_install_fails_when_core_did_not_come_from_the_checkout(tmp_path):
     )
     assert result.returncode == 1
     assert workspace.calls() == [INSTALL_THIS_CORE, CHECK_THIS_CORE]
+
+
+def test_core_install_fails_on_a_dependency_conflict(tmp_path):
+    workspace = Workspace(tmp_path)
+    workspace.stand_in("python", "exit 1")
+    result = workspace.run(
+        "install-core-into-policyengine-us.sh", workspace.policyengine_us
+    )
+    assert result.returncode == 1
+    assert workspace.calls() == [
+        INSTALL_THIS_CORE,
+        CHECK_THIS_CORE,
+        CHECK_DEPENDENCIES,
+    ]
 
 
 # --- get-changelog-diff.sh (push.yaml's versioning job) -----------------------

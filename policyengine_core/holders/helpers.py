@@ -1,7 +1,6 @@
 import logging
 from typing import List
 
-import numpy
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
@@ -313,8 +312,6 @@ def set_input_divide_by_period(holder: Holder, period: Period, array: ArrayLike)
     """
     # Before anything is dropped or stored (see ``Simulation.make_read_only``).
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
-    if not isinstance(array, numpy.ndarray):
-        array = numpy.array(array)
     array = holder._to_array(array, validate_nan=True)
     period_size = period.size
     period_unit = period.unit

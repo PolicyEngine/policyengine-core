@@ -1,3 +1,52 @@
+## [3.49.23] - 2026-12-18
+
+### Changed
+
+- Install and test core from `uv.lock` with one pinned uv release (0.13.6): `make install` creates the project's `.venv` with `uv sync --frozen --all-extras` (it no longer installs into an activated virtual environment, as it did from 3.49.14), the Makefile and CI run their Python commands through `uv run --frozen`, pull requests check the lock with `uv lock --check`, the release job relocks after each version bump, and Dependabot proposes weekly lock updates that need no changelog fragment and release nothing.
+
+
+## [3.49.22] - 2026-12-18
+
+### Fixed
+
+- True/false inputs to a group listed without members again reach the groups Core creates for its people, as numbers do and as they did in 3.49.18.
+
+
+## [3.49.21] - 2026-12-17
+
+### Fixed
+
+- Test a Core release against policyengine-us even when policyengine-us holds Core below that version, in its uv settings or its dependencies.
+
+
+## [3.49.20] - 2026-12-17
+
+### Fixed
+
+- Flat situations and datasets pass each input's period to `set_input` as written again, so a country's `set_input` override can read the caller's text. 3.49.19 passed the parsed period.
+
+
+## [3.49.19] - 2026-12-17
+
+### Fixed
+
+- Core now parses `true`, `false`, `1` and `0` as boolean inputs, rejects missing or invalid flags and incompatible periods before writing, preserves defaults for households it creates and applies axis overrides across equivalent period spellings.
+
+
+## [3.49.18] - 2026-12-16
+
+### Fixed
+
+- Skip `__pycache__` and hidden subdirectories when loading a parameter directory, so the parameter tree no longer depends on whether Python has written bytecode caches.
+
+
+## [3.49.17] - 2026-12-16
+
+### Changed
+
+- Pull-request CI now fails on a tracked Python file over 800 lines, or a test file over 1,500, apart from the 9 files listed in `rules/baselines/long-files.txt`, a list that may only shrink.
+
+
 ## [3.49.16] - 2026-12-16
 
 ### Fixed

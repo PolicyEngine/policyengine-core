@@ -11,8 +11,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
+import pandas as pd
 import pytest
 
+from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.entities import Entity, build_entity
 from policyengine_core.errors import PartialInputError, PartialInputNotCarriedWarning
@@ -241,6 +243,52 @@ def test_a_years_partial_input_is_spread_over_its_months_with_the_mask():
         assert supplied.tolist() == [True, False]
 
 
+def test_an_input_for_the_same_year_replaces_what_a_partial_one_spread():
+    sim = two_of_each()
+    name = "firm_monthly_formula"
+    sim.set_input(name, PERIOD, [5.0, 6.0], supplied=[1, 0])
+
+    sim.set_input(name, PERIOD, [7.0, 8.0], supplied=[0, 1])
+    assert values(sim, name, MARCH) == [3.0, 8.0]
+    assert firms(sim).supplied(name, MARCH).tolist() == [False, True]
+
+    sim.set_input(name, PERIOD, [1.0, 2.0])
+    assert values(sim, name, MARCH) == [1.0, 2.0]
+    assert firms(sim).supplied(name, MARCH).tolist() == [True, True]
+
+
+def test_a_table_for_a_year_of_a_monthly_variable_loads_twice():
+    sim = two_of_each()
+    table = pd.DataFrame({"firm_monthly_formula": [5.0, np.nan]})
+    for _ in range(2):
+        sim.set_inputs_from_table("firm", table, YEAR_KEY, missing="not_supplied")
+
+    assert values(sim, "firm_monthly_formula", MARCH) == [5.0, 3.0]
+
+
+def test_a_refused_input_for_the_year_keeps_what_was_spread():
+    sim = two_of_each()
+    name = "firm_monthly_formula"
+    sim.set_input(name, PERIOD, [5.0, 6.0], supplied=[1, 0])
+
+    with pytest.raises(ValueError, match="many"):
+        sim.set_input(name, PERIOD, ["many", 1])
+    assert values(sim, name, MARCH) == [5.0, 3.0]
+    assert firms(sim).supplied(name, MARCH).tolist() == [True, False]
+
+
+def test_another_period_over_a_spread_partial_input_is_refused():
+    sim = two_of_each()
+    name = "firm_monthly_formula"
+    sim.set_input(name, PERIOD, [5.0, 6.0], supplied=[1, 0])
+    sim.set_input(name, MARCH, [9.0, 0.0], supplied=[1, 0])
+
+    with pytest.raises(ValueError, match="would be lost"):
+        sim.set_input(name, PERIOD, [1.0, 1.0])
+    assert values(sim, name, MARCH) == [9.0, 3.0]
+    assert values(sim, name, JANUARY) == [5.0, 3.0]
+
+
 def test_a_years_partial_input_needs_a_helper_for_a_monthly_variable():
     system = FirmSystem()
     system.add_variable(
@@ -399,11 +447,34 @@ def test_a_null_beside_a_year_s_value_of_a_monthly_variable_is_calculated():
         ).tolist() == pytest.approx([12 * january, 12.0])
 
 
-def test_a_null_beside_a_firm_s_eternal_value_keeps_the_value():
-    sim = null_beside_a_value("eternal", "ETERNITY", definition_period=ETERNITY)
+@pytest.mark.parametrize("key", ["ETERNITY", YEAR_KEY])
+def test_a_null_beside_a_firm_s_eternal_value_keeps_the_value(key: str):
+    sim = null_beside_a_value("eternal", key, definition_period=ETERNITY)
 
     assert values(sim, "eternal", PERIOD) == [5.0, 1.0]
     assert values(sim, "eternal", "ETERNITY") == [5.0, 1.0]
+
+
+@pytest.mark.parametrize("key", ["ETERNITY", YEAR_KEY])
+def test_an_eternal_partial_input_may_be_given_for_any_period(key: str):
+    system = FirmSystem()
+    system.add_variable(
+        variable("eternal", Firm, definition_period=ETERNITY, formula=filled(1.0))
+    )
+    sim = SimulationBuilder().build_from_entities(
+        system, {"people": {"ann": {}}, "firms": {"a": {}, "b": {}}}
+    )
+    when = periods.period(key)
+    assert when is not None
+    sim.set_input("eternal", when, [5.0, 0.0], supplied=[1, 0])
+    assert values(sim, "eternal", PERIOD.offset(3)) == [5.0, 1.0]
+
+    again = SimulationBuilder().build_from_entities(
+        system, {"people": {"ann": {}}, "firms": {"a": {}, "b": {}}}
+    )
+    table = pd.DataFrame({"eternal": [5.0, np.nan]})
+    again.set_inputs_from_table("firm", table, key, missing="not_supplied")
+    assert values(again, "eternal", PERIOD) == [5.0, 1.0]
 
 
 def test_a_missing_firm_value_in_an_array_raises_unless_marked():

@@ -88,6 +88,10 @@ class Holder:
         # Partial inputs (see ``policyengine_core.holders.partial_inputs``):
         # ``{(period, branch_name): (supplied mask, values)}``.
         self._partial_inputs: dict[tuple[Period, str], tuple] = {}
+        # For a partial input a ``set_input`` helper spread from a longer
+        # period: that period, and the partial input as stored. An input for
+        # the same whole period may replace it (see ``note_spread``).
+        self._spread_partial_inputs: dict[tuple[Period, str], tuple] = {}
         # For an input of a variable without a formula: which records
         # supplied it, where some did not (see ``set_input_mask``).
         self._input_masks: dict[tuple[Period, str], numpy.ndarray] = {}
@@ -164,6 +168,9 @@ class Holder:
         # The partial inputs' masks and values are never written in place, so
         # the clone needs only its own index.
         new_dict["_partial_inputs"] = dict(new_dict.get("_partial_inputs", {}))
+        new_dict["_spread_partial_inputs"] = dict(
+            new_dict.get("_spread_partial_inputs", {})
+        )
         new_dict["_input_masks"] = dict(new_dict.get("_input_masks", {}))
 
         new._memory_storage = (
@@ -649,11 +656,15 @@ class Holder:
                 )
                 raise PartialInputError(message)
 
-    def _refuse_over_partial_inputs(self, period: Period, branch_name: str) -> None:
+    def _refuse_over_partial_inputs(
+        self, period: Period, branch_name: str, values: numpy.ndarray
+    ) -> None:
         """Refuse an input spread over periods some records supplied.
 
         A ``set_input`` helper keeps the inputs it finds in those periods. It
-        cannot keep a partial one, as the others are not calculated yet.
+        cannot keep a partial one, as the others are not calculated yet. A
+        partial input spread from the same ``period`` is replaced instead
+        (see ``note_spread``).
 
         Raises:
             ValueError: if there is a partial input within ``period``.
@@ -661,8 +672,13 @@ class Holder:
         """
         if period.unit == self.variable.definition_period:
             return
+        spread = self.spread_from(period, branch_name)
         for when in self.get_partial_input_periods(branch_name):
-            if when.unit != periods.ETERNITY and period.contains(when):
+            if (
+                when.unit != periods.ETERNITY
+                and period.contains(when)
+                and when not in spread
+            ):
                 message = (
                     f"Unable to set {self.variable.name} for {period}: only some "
                     f"{self.variable.entity.plural} supplied it for {when}, and "
@@ -671,6 +687,52 @@ class Holder:
                     f"input for {when} first."
                 )
                 raise ValueError(message)
+        self._replace_spread(period, values, branch_name)
+
+    def note_spread(self, when: Period, period: Period, branch_name: str) -> None:
+        """Note that the partial input for ``when`` was spread from ``period``.
+
+        An input for the same whole ``period`` then replaces it, as it
+        replaces what it spread before; any other input over it is refused
+        (see ``_refuse_over_partial_inputs``).
+        """
+        key = (self._storage_period(when), branch_name)
+        stored = self._partial_inputs.get(key)
+        if stored is not None:
+            # A holder pickled by an earlier core has no such record.
+            if getattr(self, "_spread_partial_inputs", None) is None:
+                self._spread_partial_inputs = {}
+            self._spread_partial_inputs[key] = (period, stored)
+
+    def spread_from(self, period: Period, branch_name: str) -> list[Period]:
+        """Give the periods whose partial input was spread from ``period``.
+
+        Only those that still hold the partial input spread there: one set
+        again, or deleted, since is not given.
+        """
+        spread = getattr(self, "_spread_partial_inputs", None) or {}
+        partials = getattr(self, "_partial_inputs", None) or {}
+        return [
+            when
+            for (when, name), (source, stored) in spread.items()
+            if name == branch_name
+            and source == period
+            and partials.get((when, name)) is stored
+        ]
+
+    def _replace_spread(
+        self, period: Period, values: numpy.ndarray, branch_name: str
+    ) -> None:
+        """Delete what an input for ``period`` spread before, to spread anew.
+
+        The values are checked first, so an input refused leaves them.
+        """
+        spread = self.spread_from(period, branch_name)
+        if not spread:
+            return
+        self._to_array(values, validate_nan=True)
+        for when in spread:
+            self.delete_arrays(when, branch_name)
 
     def get_memory_usage(self) -> dict:
         """Get data about the memory the holder's values keep in use.
@@ -844,7 +906,7 @@ class Holder:
             values = numpy.asarray(array)
             self._raise_if_input_contains_nan(values)
             _check_input_length(self.variable, values, self.population.count, period)
-            self._refuse_over_partial_inputs(period, branch_name)
+            self._refuse_over_partial_inputs(period, branch_name, values)
         else:
             values = self._partial_input_values(period, array, mask)
         simulation = getattr(self, "simulation", None)
@@ -960,7 +1022,8 @@ class Holder:
         calculates them (see :meth:`set_input`).
         """
         self._check_mask_length(mask)
-        if period.unit != self.variable.definition_period:
+        # An eternal variable's input for a year stands for every period.
+        if self._storage_period(period).unit != self.variable.definition_period:
             message = (
                 f"A partial input for {self.variable.name} must be for one "
                 f"{self.variable.definition_period}, as the variable is "

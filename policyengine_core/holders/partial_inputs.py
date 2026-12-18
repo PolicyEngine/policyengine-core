@@ -179,18 +179,22 @@ def set_supplied(
     the holder's ``set_input``, or a simulation's, which a package may replace.
     A value for a longer period is spread by the variable's helper, and each
     period it stores now keeps the mask; one an input was already given for
-    keeps that input, as the helper does.
+    keeps that input, as the helper does. An input for the same period
+    replaces what this one spread.
     """
     if not spreads(holder.variable, period):
         store(period)
         holder.mark_supplied(period, mask, branch_name)
         return
-    before = set(holder.get_input_periods(branch_name))
+    # What an input for the same period spread before is replaced.
+    replaced = set(holder.spread_from(period, branch_name))
+    before = set(holder.get_input_periods(branch_name)) - replaced
     store(period)
     unit = holder.variable.definition_period
     for when in holder.get_input_periods(branch_name):
         if when not in before and when.unit == unit and period.contains(when):
             holder.mark_supplied(when, mask, branch_name)
+            holder.note_spread(when, period, branch_name)
 
 
 def fill_missing(variable: "Variable", values: object, mask: np.ndarray) -> list:

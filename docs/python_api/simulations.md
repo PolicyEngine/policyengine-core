@@ -37,9 +37,10 @@ as before.
 
 A year's partial input to a monthly variable is spread over its months by the
 variable's `set_input` helper, and each month keeps the mask, so the records
-that did not supply it are calculated for every month. A variable with no
-helper refuses it. A partial input to an `ETERNITY` variable stands for every
-period read.
+that did not supply it are calculated for every month. An input for the same
+year replaces what it spread; one for another period over it is refused. A
+variable with no helper refuses it. A partial input to an `ETERNITY` variable,
+given for any period, stands for every period read.
 
 People and their groups take no partial input (`Entity.takes_partial_inputs`
 is false for them). For a variable of theirs with a formula, `null` in a

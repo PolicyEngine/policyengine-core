@@ -1366,7 +1366,7 @@ job = "pyright"
 invocation = "python -m scripts.rules pyright"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 8483
+count = 8477
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698
@@ -1588,6 +1588,30 @@ nodes = [
 workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
+
+[[rule]]
+id = "core.dependencies.declared-and-used"
+category = "dependencies"
+statement = "Every package policyengine_core imports is declared, in [project] dependencies or the gcs extra, and every declared runtime dependency is imported, as deptry reports with [tool.deptry]: deptry finds no import that no declared distribution provides (DEP001), no declared runtime dependency the package never imports (DEP002), no import of a module installed only as another package's dependency (DEP003), no import of a package declared only in the dev extra (DEP004) and no declared standard-library module (DEP005)."
+rationale = "docs/engineering/skills/rules-registry.md#declared-dependencies"
+scope = ["pyproject.toml", "policyengine_core/**/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "declared-dependencies"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/declared_dependencies/rejected"
+good_fixture = "scripts/rules/tests/fixtures/declared_dependencies/accepted"
+test = "scripts/rules/tests/test_declared_dependencies.py::TestDeclaredDependenciesProof::test_rule_proof_declared_and_used"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
 
 # --- Distributions and releases --------------------------------------------------
 

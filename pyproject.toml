@@ -19,7 +19,6 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 dependencies = [
-    "dpath<3", # policyengine-api and policyengine-household-api import it through Core
     "h5py>=3,<4",
     "huggingface_hub>=0.25.1",
     "ipython>=8,<9",
@@ -30,11 +29,11 @@ dependencies = [
     "plotly>=5,<6",
     "psutil>=6,<7",
     "pytest>=8,<10",
+    "python-dateutil>=2.8.2",
     "pyvis>=0.3.2",
+    "pyyaml>=5.1",
     "requests>=2,<3",
     "sortedcontainers<3",
-    "standard-imghdr",
-    "wheel<1",
 ]
 
 [project.optional-dependencies]
@@ -54,6 +53,16 @@ dev = [
     "sphinx-argparse==0.4.0",
     "sphinx-math-dollar==1.2.1",
     "towncrier>=24.8.0",
+    # Sphinx 5.0.0 (make documentation) imports imghdr, which Python 3.13
+    # removed from the standard library.
+    "standard-imghdr",
+    # The declared-dependencies quality guard (core.dependencies.declared-and-used).
+    "deptry>=0.25.1,<0.26",
+]
+# Reading gs:// dataset URLs (policyengine_core/tools/google_cloud.py).
+gcs = [
+    "google-cloud-storage",
+    "google-auth",
 ]
 
 [project.scripts]
@@ -70,6 +79,20 @@ required-version = ">=0.13"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+# The declared-dependencies quality guard (scripts/rules/declared_dependencies.py)
+# runs deptry on policyengine_core and requires exactly these settings
+# (core.dependencies.declared-and-used), which is enforced: fix a finding
+# instead of hiding it, and never add a deptry ignore setting here.
+[tool.deptry]
+# The guard scans policyengine_core/ itself, and deptry treats only what is in
+# the scanned directory (parameters, simulations, tools, ...) as the project's
+# own modules, so without this it reports every import of policyengine_core.*
+# as an undeclared dependency.
+known_first_party = ["policyengine_core"]
+# The dev extra holds development tools, not runtime dependencies. deptry
+# counts every other extra, here gcs, as runtime dependencies.
+optional_dependencies_dev_groups = ["dev"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["policyengine_core"]

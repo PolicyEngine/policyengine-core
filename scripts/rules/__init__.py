@@ -16,4 +16,7 @@ lists the changes).
 
 suppressions.py and its tests come from PolicyEngine/policyengine-api at
 7dfc9029923a. Core's changes to them are listed in the module's docstring.
+
+declared_dependencies.py and its tests come from PolicyEngine/policyengine-api
+at 0a2e518. Core's changes to them are listed in the module's docstring.
 """

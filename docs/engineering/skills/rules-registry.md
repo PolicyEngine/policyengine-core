@@ -28,9 +28,9 @@ The tool uses only the standard library (Python 3.11 or later), so `validate`,
 `render` and `guard` run without installing the project; any `python3` works
 in place of `uv run --no-project python` there. The quality guards and the
 tests run other programs too: the Ruff baseline check runs Ruff, and the
-workflow-script tests run shellcheck. CI runs them as the commands above do,
-in the locked environment, so the Ruff and shellcheck releases `uv.lock`
-records come first on `PATH`, and with `python -S`, which leaves
+`ci-scripts` check and its tests run shellcheck. CI runs them as the commands
+above do, in the locked environment, so the Ruff and shellcheck releases
+`uv.lock` records come first on `PATH`, and with `python -S`, which leaves
 site-packages off the import path, so the checks and their tests still import
 only the standard library. Without `GITHUB_BASE_REF` or `--base-ref`, the
 registry check skips the comparison with the base branch, which refuses a
@@ -454,21 +454,25 @@ rule.
 
 ## Workflow scripts
 
-A workflow step runs one command, and anything longer is a shell script that
-a test runs. Five enforced rules say so:
+A workflow step runs one command, and anything longer is a shell or Python
+script that a test runs. Five enforced rules say so:
 
 - `core.ci.multiline-run-is-script`: every `run:` step of a workflow under
   `.github/workflows` is one line of code, with no commands chained by `&&`,
-  `||` or `;` (one pipeline is one command). Move longer logic into a shell
-  script directly under `.github`, and call it from the step:
-  `bash core/.github/<script>.sh` in a job that checks core out into `core/`,
-  or `bash ../core/.github/<script>.sh` from the policyengine-us checkout.
-  The step keeps its `env:` block, and the script reads those variables.
+  `||` or `;` (one pipeline is one command). Move longer logic into a script
+  directly under `.github`, and call it from the step:
+  `bash .github/<script>.sh` in a job that checks core out at the workspace
+  root, `bash core/.github/<script>.sh` in one that checks it out into
+  `core/`, or `bash ../core/.github/<script>.sh` from the policyengine-us
+  checkout. The step keeps its `env:` block, and the script reads those
+  variables.
 - `core.ci.workflow-scripts-tested`: every shell script directly under
   `.github` that a workflow calls is named by a test file under `tests/` or
-  `scripts/rules/tests/`. `tests/core/test_github_scripts.py` runs the scripts
-  with stand-in `gh`, `uv`, `python`, `sudo` and `git` commands, so no test
-  reaches the network.
+  `scripts/rules/tests/`. `tests/core/test_github_scripts.py` runs the
+  policyengine-us jobs' scripts and `get-changelog-diff.sh` with stand-in
+  `gh`, `uv`, `python`, `sudo` and `git` commands, so no test reaches the
+  network; `tests/core/test_dependabot.py` runs `update-version.sh`, and
+  `tests/core/test_release_tagging.py` runs `publish-git-tag.sh`.
 - `core.ci.shell-scripts-pass-shellcheck`: every shell script directly under
   `.github` passes shellcheck 0.11.0 with no finding. Start each with
   `#!/usr/bin/env bash` and `set -euo pipefail`.

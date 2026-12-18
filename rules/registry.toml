@@ -1406,13 +1406,13 @@ workflow = ".github/workflows/pr.yaml"
 job = "lint-workflows"
 invocation = "rhysd/actionlint"
 
-# Workflow logic lives in tested shell scripts directly under .github, which
-# the steps call; the ci-scripts check reads the workflows and those scripts,
+# Workflow logic lives in tested scripts directly under .github, which the
+# steps call; the ci-scripts check reads the workflows and the shell scripts,
 # and tests/core/test_workflow_scripts.py covers what it doesn't read.
 [[rule]]
 id = "core.ci.multiline-run-is-script"
 category = "ci"
-statement = "Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, || or ;. Longer logic lives in a shell script directly under .github, which the step calls."
+statement = "Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, || or ;. Longer logic lives in a script directly under .github, which the step calls."
 rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
 scope = [".github/workflows/*.yaml"]
 tier = "mechanical"

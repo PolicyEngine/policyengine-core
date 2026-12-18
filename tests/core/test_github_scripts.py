@@ -1,4 +1,7 @@
-"""The shell scripts under .github that the workflows and the composite action run.
+"""The shell scripts the policyengine-us jobs run, and get-changelog-diff.sh.
+
+update-version.sh is tested in test_dependabot.py, and publish-git-tag.sh in
+test_release_tagging.py.
 
 Each test runs a script with bash in a temporary GitHub Actions workspace, with
 stand-in gh, uv, python, sudo and git commands first on PATH. A stand-in

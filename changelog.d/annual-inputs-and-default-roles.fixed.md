@@ -1,1 +1,1 @@
-Core now sums masked months incrementally, accepts its own float32 totals, checks both rounding limits, refreshes stale months, preserves household defaults and role limits, rejects partial periods before clearing caches and applies enum checks to NumPy equality.
+Core now sums masked months incrementally, accepts its own float32 totals, checks both rounding limits, refreshes stale months, keeps role limits for the people it assigns, rejects partial periods before clearing caches and applies enum checks to NumPy equality.

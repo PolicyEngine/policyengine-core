@@ -573,7 +573,7 @@ tests/core/test_set_input_helper_order_property.py: E501
 tests/core/test_simulation_builder.py: E501
 tests/core/test_simulation_builder.py: E501
 tests/core/test_simulation_builder.py: E501
-tests/core/test_simulation_builder.py: E501
+tests/core/test_simulation_builder_groups.py: E501
 tests/core/test_simulation_copy_pickle_property.py: E402
 tests/core/test_simulation_copy_pickle_property.py: E402
 tests/core/test_simulation_copy_pickle_property.py: E402

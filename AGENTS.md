@@ -61,15 +61,19 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### CI workflows and scripts
 
-- Checked: `core.ci.test-failures-fail-the-test-job`, `core.ci.workflows-pass-actionlint`
+- Checked: `core.ci.composite-action-run-is-one-command`, `core.ci.multiline-run-is-script`, `core.ci.python-workflow-scripts-tested`, `core.ci.shell-scripts-pass-shellcheck`, `core.ci.test-failures-fail-the-test-job`, `core.ci.test-job-runs-each-python`, `core.ci.workflow-scripts-tested`, `core.ci.workflows-pass-actionlint`
 
 ### Process and repository hygiene
 
 - Checked: `core.agents.adapters-point-to-agents-md`, `core.process.changelog-fragment`, `core.process.rules-registry`
 
+### Dependencies
+
+- Checked: `core.dependencies.declared-and-used`, `core.dependencies.dependabot-relock`, `core.dependencies.install-from-lock`, `core.dependencies.lock-committed`, `core.dependencies.test-from-lock`, `core.dependencies.uv-version-pinned`
+
 ### Distributions and releases
 
-- Checked: `core.distributions.archive-holds-only-the-package`, `core.distributions.install-check-outside-the-checkout`, `core.distributions.package-builds`, `core.distributions.release-credentials`, `core.distributions.release-order`, `core.distributions.version-from-fragments`
+- Checked: `core.distributions.archive-holds-only-the-package`, `core.distributions.install-check-outside-the-checkout`, `core.distributions.lock-only-merges-release-nothing`, `core.distributions.package-builds`, `core.distributions.release-credentials`, `core.distributions.release-order`, `core.distributions.version-from-fragments`
 
 ### Documentation
 

@@ -69,6 +69,11 @@ fragment over adding duplicate fragments for the same PR.
 Do not run `make changelog` for a PR. The release workflow builds
 `CHANGELOG.md` from fragments after merge.
 
+Dependabot's weekly pull requests change only `uv.lock` and need no fragment:
+`.github/check_changelog.py` passes them, and their merge releases nothing
+(rule `core.distributions.lock-only-merges-release-nothing`). Every other pull
+request needs one, including a person's change to `uv.lock`.
+
 ## Releases
 
 A merge to `master` that adds changelog fragments releases core: push.yaml's

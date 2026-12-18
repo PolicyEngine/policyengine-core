@@ -2147,8 +2147,9 @@ class Simulation:
 
         prepared = _prepare_inputs(self.tax_benefit_system, inputs, builder.populations)
         self.build_from_populations(builder.populations)
-        for name, when, values in prepared:
-            self.set_input(name, when, values)
+        # As written, like build_from_variables: an override may read it.
+        for (name, given, _), (_, _, values) in zip(inputs, prepared, strict=True):
+            self.set_input(name, given, values)
 
         # A structural column can be used even without a matching variable.
         unknown_columns = [

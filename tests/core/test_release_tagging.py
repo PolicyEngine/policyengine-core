@@ -343,9 +343,10 @@ def test_publish_workflow_publishes_only_after_tests_pass():
 WORKFLOWS = ROOT / ".github" / "workflows"
 ACTIONS = ROOT / ".github" / "actions"
 MAKEFILE = ROOT / "Makefile"
-# The first text lines of the Makefile's build recipe, which the tests of the
-# PyPI upload check edit.
+# The first text lines of the Makefile's build recipe and the recipe line that
+# writes the coverage report, which the tests of the Makefile checks edit.
 BUILD_RECIPE = "build:\n\trm -rf dist\n"
+COVERAGE_REPORT_LINE = "\tuv run --frozen --all-extras coverage xml -i"
 PYPI_UPLOAD_COMMAND = re.compile(
     r"\b(twine\s+upload|(uv|poetry|flit|hatch|pdm|maturin)\s+publish)\b"
 )
@@ -819,6 +820,22 @@ def test_test_job_cannot_pass_with_failing_tests():
     assert_make_test_fails_when_tests_fail(MAKEFILE)
 
 
+def test_pr_test_job_runs_each_python_of_its_matrix():
+    """The job's make install and make test use .venv, whose Python uv picks.
+
+    Without UV_PYTHON, uv picks .python-version's Python in every matrix cell.
+    """
+    job = yaml.safe_load((WORKFLOWS / "pr.yaml").read_text())["jobs"]["Test"]
+
+    assert job["strategy"]["matrix"]["python-version"] == [
+        "3.11",
+        "3.12",
+        "3.13",
+        "3.14",
+    ]
+    assert job["env"]["UV_PYTHON"] == "${{ matrix.python-version }}"
+
+
 def find_test_step(workflow: dict) -> dict:
     return next(
         step
@@ -1054,8 +1071,8 @@ TEMPLATE_RULE = "test-country-template:\n"
             id="recipe-on-rule-line",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            "# write the report\n\tcoverage xml -i || true\n",
+            COVERAGE_REPORT_LINE + "\n",
+            f"# write the report\n{COVERAGE_REPORT_LINE} || true\n",
             "make test masks a failing command",
             id="comment-line-before-masked-line",
         ),
@@ -1072,8 +1089,8 @@ def test_make_test_check_rejects_recipe_it_cannot_read(tmp_path, old, new, viola
     ("old", "new"),
     [
         pytest.param(
-            "\tcoverage xml -i\n",
-            "ifeq (1,1)\n\tcoverage xml -i || true\nendif\n",
+            COVERAGE_REPORT_LINE + "\n",
+            f"ifeq (1,1)\n{COVERAGE_REPORT_LINE} || true\nendif\n",
             id="conditional",
         ),
         pytest.param(
@@ -1085,13 +1102,13 @@ def test_make_test_check_rejects_recipe_it_cannot_read(tmp_path, old, new, viola
             id="define",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            "\tcoverage xml -i; \\\n\ttrue\n",
+            COVERAGE_REPORT_LINE + "\n",
+            f"{COVERAGE_REPORT_LINE}; \\\n\ttrue\n",
             id="line-continuation",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            " \tifeq (1,1)\n\tcoverage xml -i || true\n \tendif\n",
+            COVERAGE_REPORT_LINE + "\n",
+            f" \tifeq (1,1)\n{COVERAGE_REPORT_LINE} || true\n \tendif\n",
             id="conditional-after-space-and-tab",
         ),
         pytest.param(
@@ -1105,13 +1122,13 @@ def test_make_test_check_rejects_recipe_it_cannot_read(tmp_path, old, new, viola
             id="tab-conditional-outside-rule",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            "\tcoverage xml -i $(if ,\f)|| true\n",
+            COVERAGE_REPORT_LINE + "\n",
+            f"{COVERAGE_REPORT_LINE} $(if ,\f)|| true\n",
             id="form-feed-inside-recipe-line",
         ),
         pytest.param(
-            "\tcoverage xml -i\n",
-            "\tcoverage xml -i $(if ,\r)|| true\n",
+            COVERAGE_REPORT_LINE + "\n",
+            f"{COVERAGE_REPORT_LINE} $(if ,\r)|| true\n",
             id="carriage-return-inside-recipe-line",
         ),
     ],
@@ -1130,8 +1147,8 @@ def test_make_rules_rejects_each_line_break_make_ignores(tmp_path, line_break):
     makefile = tmp_path / "Makefile"
     makefile.write_bytes(
         MAKEFILE.read_bytes().replace(
-            b"\tcoverage xml -i",
-            f"\tcoverage xml -i $(if ,{line_break})|| true".encode(),
+            COVERAGE_REPORT_LINE.encode(),
+            f"{COVERAGE_REPORT_LINE} $(if ,{line_break})|| true".encode(),
         )
     )
 
@@ -1150,7 +1167,7 @@ def test_make_rules_reads_crlf_makefile_as_lf(tmp_path):
     crlf_makefile.write_bytes(lf.replace(b"\n", b"\r\n"))
 
     lf_rules = make_rules(lf_makefile)
-    assert "coverage xml -i" in lf_rules["test"][1]
+    assert COVERAGE_REPORT_LINE.removeprefix("\t") in lf_rules["test"][1]
     assert make_rules(crlf_makefile) == lf_rules
 
 

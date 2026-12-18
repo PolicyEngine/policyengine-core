@@ -40,9 +40,9 @@ from policyengine_core import periods
 from policyengine_core.enums import Enum, EnumArray
 
 if TYPE_CHECKING:
-    from numpy.typing import ArrayLike
-
     from collections.abc import Callable
+
+    from numpy.typing import ArrayLike
 
     from policyengine_core.holders.holder import Holder
     from policyengine_core.periods import Period

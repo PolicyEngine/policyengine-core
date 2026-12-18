@@ -1,3 +1,10 @@
+## [3.49.23] - 2026-12-18
+
+### Changed
+
+- Install and test core from `uv.lock` with one pinned uv release (0.13.6): `make install` creates the project's `.venv` with `uv sync --frozen --all-extras` (it no longer installs into an activated virtual environment, as it did from 3.49.14), the Makefile and CI run their Python commands through `uv run --frozen`, pull requests check the lock with `uv lock --check`, the release job relocks after each version bump, and Dependabot proposes weekly lock updates that need no changelog fragment and release nothing.
+
+
 ## [3.49.22] - 2026-12-18
 
 ### Fixed

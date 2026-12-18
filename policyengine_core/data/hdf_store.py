@@ -11,16 +11,19 @@ import importlib
 import io
 import pickle
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path
 from threading import Lock
 from types import ModuleType, SimpleNamespace
-from typing import Any, Literal, NoReturn
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, TypedDict, Unpack
 from weakref import WeakSet
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    from tables import File
 
 _ARRAY_NAMES = {
     ("numpy", "ndarray"),
@@ -33,12 +36,17 @@ _ARRAY_NAMES = {
 }
 _probe_runs: list[str] = []
 _guard_lock = Lock()
-_guarded = False
 _guarded_files: WeakSet[Any] = WeakSet()
 _mode: ContextVar[Literal["guarded", "plain"] | None] = ContextVar(
     "hdf_mode", default=None
 )
 _refusal: ContextVar[str | None] = ContextVar("hdf_refusal", default=None)
+
+
+class _Hooks:
+    """Whether Core's PyTables hooks are in place in this process."""
+
+    installed = False
 
 
 def _refuse(message: str) -> NoReturn:
@@ -96,8 +104,15 @@ def _load_data(
     return _DataUnpickler(io.BytesIO(data), encoding=encoding).load()
 
 
+class _LoadOptions(TypedDict, total=False):
+    """The options PyTables passes to ``loads``."""
+
+    encoding: str
+    allow_pickle: bool
+
+
 def _pickle_namespace(original: ModuleType) -> SimpleNamespace:
-    def loads(data: bytes, /, **kwargs: Any) -> object:
+    def loads(data: bytes, /, **kwargs: Unpack[_LoadOptions]) -> object:
         # Unknown call sites have no permission to use the ordinary loader.
         if _mode.get() == "plain":
             # Look this up at call time for pandas' patch_pickle() and
@@ -110,7 +125,7 @@ def _pickle_namespace(original: ModuleType) -> SimpleNamespace:
     return namespace
 
 
-def _require_pickle(options: dict[str, Any]) -> None:
+def _require_pickle(options: Mapping[str, object]) -> None:
     # Match PyTables' case-insensitive file options and global default.
     # Disabled unpickling can return bytes without ever calling loads().
     params = importlib.import_module("tables.parameters")
@@ -122,39 +137,31 @@ def _require_pickle(options: dict[str, Any]) -> None:
         _refuse("PyTables cannot decode HDF5 metadata with allow_pickle=False.")
 
 
-def _install_hooks(tables: ModuleType, rollback: contextlib.ExitStack) -> None:
-    def replace(owner: Any, name: str, value: Any) -> None:
-        rollback.callback(setattr, owner, name, getattr(owner, name))
-        setattr(owner, name, value)
+def _is_guarded(file: object, file_type: type) -> bool:
+    return (
+        _mode.get() == "guarded"
+        or not isinstance(file, file_type)
+        or file in _guarded_files
+    )
 
-    def guarded(file: Any) -> bool:
-        return (
-            _mode.get() == "guarded"
-            or not isinstance(file, tables.File)
-            or file in _guarded_files
-        )
 
-    @contextlib.contextmanager
-    def reading(file: Any) -> Iterator[None]:
-        # Only the two known entry points below can grant plain access.
-        if guarded(file):
-            with _guarded_call():
-                yield
-        else:
-            token = _mode.set("plain")
-            try:
-                yield
-            finally:
-                _mode.reset(token)
+@contextlib.contextmanager
+def _reading(file: object, file_type: type) -> Iterator[None]:
+    # Only the two read hooks below can grant plain access.
+    if _is_guarded(file, file_type):
+        with _guarded_call():
+            yield
+    else:
+        token = _mode.set("plain")
+        try:
+            yield
+        finally:
+            _mode.reset(token)
 
-    init = tables.File.__init__
-    get_node = tables.File._get_node
-    dereference = tables.link.ExternalLink.__call__
-    get_attr = tables.attributeset.AttributeSet.__getattr__
-    read = tables.VLArray.read
 
+def _open_file_hook(init: Callable[..., None]) -> Callable[..., None]:
     @wraps(init)
-    def open_file(file: Any, *args: Any, **kwargs: Any) -> None:
+    def open_file(file: "File", *args: object, **kwargs: object) -> None:
         if _mode.get() != "guarded":
             return init(file, *args, **kwargs)
         # Includes files opened by ExternalLink. Root attributes are read
@@ -168,45 +175,82 @@ def _install_hooks(tables: ModuleType, rollback: contextlib.ExitStack) -> None:
                 file.close()
             raise
 
+    return open_file
+
+
+def _get_node_hook(
+    get_node: Callable[[object, str], object], file_type: type
+) -> Callable[[object, str], object]:
     @wraps(get_node)
-    def node(file: Any, nodepath: str) -> Any:
-        if not guarded(file):
+    def node(file: object, nodepath: str) -> object:
+        if not _is_guarded(file, file_type):
             return get_node(file, nodepath)
         # PyTables catches leaf construction errors, warns and tries to
         # substitute an UnImplemented node. Preserve the original refusal.
         with _guarded_call():
             return get_node(file, nodepath)
 
+    return node
+
+
+def _follow_hook(
+    dereference: Callable[..., object], file_type: type
+) -> Callable[..., object]:
     @wraps(dereference)
-    def follow(link: Any, **kwargs: Any) -> Any:
-        if not guarded(getattr(link, "_v_file", None)):
+    def follow(link: object, **kwargs: object) -> object:
+        if not _is_guarded(getattr(link, "_v_file", None), file_type):
             return dereference(link, **kwargs)
         with _guarded_call():
             return dereference(link, **kwargs)
 
+    return follow
+
+
+def _attribute_hook(
+    get_attr: Callable[[object, str], object], file_type: type
+) -> Callable[[object, str], object]:
     @wraps(get_attr)
-    def attribute(attrs: Any, name: str) -> Any:
+    def attribute(attrs: object, name: str) -> object:
         # Avoid recursing into __getattr__ on an incomplete AttributeSet.
         file = vars(attrs).get("_v__nodefile")
         try:
-            with reading(file):
+            with _reading(file, file_type):
                 return get_attr(attrs, name)
         except pickle.UnpicklingError:
             # PyTables can swallow a refusal and cache the raw value.
-            if guarded(file):
+            if _is_guarded(file, file_type):
                 vars(attrs).pop(name, None)
             raise
 
+    return attribute
+
+
+def _read_hook(read: Callable[..., object], file_type: type) -> Callable[..., object]:
     @wraps(read)
-    def array(leaf: Any, *args: Any, **kwargs: Any) -> Any:
-        with reading(getattr(leaf, "_v_file", None)):
+    def array(leaf: object, *args: object, **kwargs: object) -> object:
+        with _reading(getattr(leaf, "_v_file", None), file_type):
             return read(leaf, *args, **kwargs)
 
-    replace(tables.File, "__init__", open_file)
-    replace(tables.File, "_get_node", node)
-    replace(tables.link.ExternalLink, "__call__", follow)
-    replace(tables.attributeset.AttributeSet, "__getattr__", attribute)
-    replace(tables.VLArray, "read", array)
+    return array
+
+
+def _install_hooks(tables: ModuleType, rollback: contextlib.ExitStack) -> None:
+    def replace(owner: object, name: str, value: object) -> None:
+        rollback.callback(setattr, owner, name, getattr(owner, name))
+        setattr(owner, name, value)
+
+    file_type = tables.File
+    attributes = tables.attributeset.AttributeSet
+    external_link = tables.link.ExternalLink
+    replace(file_type, "__init__", _open_file_hook(file_type.__init__))
+    replace(
+        file_type, "_get_node", _get_node_hook(vars(file_type)["_get_node"], file_type)
+    )
+    replace(external_link, "__call__", _follow_hook(external_link.__call__, file_type))
+    replace(
+        attributes, "__getattr__", _attribute_hook(attributes.__getattr__, file_type)
+    )
+    replace(tables.VLArray, "read", _read_hook(tables.VLArray.read, file_type))
     for module in (tables.attributeset, tables.atom):
         replace(module, "pickle", _pickle_namespace(module.pickle))
 
@@ -225,60 +269,73 @@ class _Probe:
         return _record_probe, (self.source,)
 
 
+_PROBE_OPTIONS = {
+    "driver": "H5FD_CORE",
+    "driver_core_backing_store": 0,
+    "pytables_sys_attrs": True,
+    "allow_pickle": True,
+}
+_PROBE_STAMP = pd.Timestamp("2024-01-01")
+
+
+def _probe_image(tables: ModuleType, route: str) -> bytes:
+    with tables.open_file("probe.h5", "w", **_PROBE_OPTIONS) as file:
+        if route == "root":
+            file.set_node_attr("/", "probe", _Probe(route))
+        elif route == "attribute":
+            file.create_group("/", "node")
+            file.set_node_attr("/node", "probe", _Probe(route))
+        else:
+            array = file.create_vlarray("/", "objects", tables.ObjectAtom())
+            if route == "plain":
+                file.set_node_attr("/", "probe", _PROBE_STAMP)
+                array.append(_PROBE_STAMP)
+            else:
+                array.append(_Probe(route))
+        return file.get_file_image()
+
+
+def _guarded_route_refuses(tables: ModuleType, route: str) -> bool:
+    # Use the real pandas open path without re-entering the installation
+    # lock. The root probe must fail during open.
+    data = _probe_image(tables, route)
+    try:
+        with _GuardedHDFStore(
+            "probe.h5", "r", driver_core_image=data, **_PROBE_OPTIONS
+        ) as store:
+            if route == "attribute":
+                store.get_node("node")
+            elif route == "array":
+                store.root.objects.read()
+    except pickle.UnpicklingError as exc:
+        return "_record_probe" in str(exc) and route not in _probe_runs
+    return False
+
+
+def _plain_route_reads(tables: ModuleType) -> bool:
+    data = _probe_image(tables, "plain")
+    try:
+        with tables.open_file(
+            "probe.h5", "r", driver_core_image=data, **_PROBE_OPTIONS
+        ) as file:
+            name = file.get_node_attr("/", "probe")
+            objects = file.root.objects.read()
+    except pickle.UnpicklingError:
+        return False
+    return name == _PROBE_STAMP and objects == [_PROBE_STAMP]
+
+
 def _check_guard(tables: ModuleType) -> None:
     """Require a refusal at each guarded read and intact plain reads."""
-    options = {
-        "driver": "H5FD_CORE",
-        "driver_core_backing_store": 0,
-        "pytables_sys_attrs": True,
-        "allow_pickle": True,
-    }
-    stamp = pd.Timestamp("2024-01-01")
-
-    def image(route: str) -> bytes:
-        with tables.open_file("probe.h5", "w", **options) as file:
-            if route == "root":
-                file.set_node_attr("/", "probe", _Probe(route))
-            elif route == "attribute":
-                file.create_group("/", "node")._v_attrs.probe = _Probe(route)
-            else:
-                array = file.create_vlarray("/", "objects", tables.ObjectAtom())
-                if route == "plain":
-                    file.set_node_attr("/", "probe", stamp)
-                    array.append(stamp)
-                else:
-                    array.append(_Probe(route))
-            return file.get_file_image()
-
-    failed = []
     _probe_runs.clear()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        for route in ("root", "attribute", "array"):
-            # Use the real pandas open path without re-entering the
-            # installation lock. The root probe must fail during open.
-            data = image(route)
-            try:
-                with _GuardedHDFStore(
-                    "probe.h5", "r", driver_core_image=data, **options
-                ) as store:
-                    if route == "attribute":
-                        store.get_node("node")
-                    elif route == "array":
-                        store.root.objects.read()
-            except pickle.UnpicklingError as exc:
-                if "_record_probe" in str(exc) and route not in _probe_runs:
-                    continue
-            failed.append(route)
-        try:
-            with tables.open_file(
-                "probe.h5", "r", driver_core_image=image("plain"), **options
-            ) as file:
-                name = file.root._v_attrs.probe
-                objects = file.root.objects.read()
-            if name != stamp or objects != [stamp]:
-                failed.append("plain")
-        except pickle.UnpicklingError:
+        failed = [
+            route
+            for route in ("root", "attribute", "array")
+            if not _guarded_route_refuses(tables, route)
+        ]
+        if not _plain_route_reads(tables):
             failed.append("plain")
     if failed or _probe_runs:
         message = (
@@ -293,26 +350,25 @@ def _guard_pickles() -> None:
 
     Hold the lock through the probe. A failed attempt leaves no hooks behind.
     """
-    global _guarded
     with _guard_lock:
-        if _guarded:
+        if _Hooks.installed:
             return
         tables = importlib.import_module("tables")
         with contextlib.ExitStack() as rollback:
             _install_hooks(tables, rollback)
             _check_guard(tables)
             rollback.pop_all()
-        _guarded = True
+        _Hooks.installed = True
 
 
 class _GuardedHDFStore(pd.HDFStore):
-    def open(self, mode: str = "a", **kwargs: Any) -> None:
+    def open(self, mode: str = "a", **kwargs: object) -> None:
         # A write-mode open would truncate the destination.
         _require_pickle(kwargs)
         with _guarded_call():
             super().open(mode=mode, **kwargs)
 
-    def get(self, key: str) -> Any:
+    def get(self, key: str) -> pd.DataFrame | pd.Series:
         with _guarded_call():
             return super().get(key)
 

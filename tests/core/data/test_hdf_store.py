@@ -14,6 +14,9 @@ import numpy as np
 import pandas as pd
 import pytest
 import tables
+import tables.attributeset
+import tables.link
+import tables.parameters
 
 from policyengine_core.data import Dataset, hdf_store
 from policyengine_core.data.hdf_store import open_hdf_store
@@ -93,9 +96,11 @@ def test_named_axes_and_text_cells_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "named.h5"
     frame = PEOPLE.rename_axis(index="row", columns="field")
     frame["pair"] = [("CA", 1), ("NY", 2)]
-    with open_hdf_store(path, "w") as store:
-        with pytest.warns(pd.errors.PerformanceWarning, match="pickle"):
-            store.put("person", frame, format="fixed")
+    with (
+        open_hdf_store(path, "w") as store,
+        pytest.warns(pd.errors.PerformanceWarning, match="pickle"),
+    ):
+        store.put("person", frame, format="fixed")
     with open_hdf_store(path, "r") as store:
         pd.testing.assert_frame_equal(store["person"], frame)
 
@@ -129,7 +134,11 @@ def _write_people(path: Path, refused_at: str | None) -> None:
 @pytest.mark.parametrize("refused_at", [None, "/person/table"], ids=["clean", "leaf"])
 @pytest.mark.parametrize(
     "rows",
-    [{"start": 0, "stop": 1}, {"where": "index > 0"}, {"where": "index > 0", "stop": 1}],
+    [
+        {"start": 0, "stop": 1},
+        {"where": "index > 0"},
+        {"where": "index > 0", "stop": 1},
+    ],
     ids=["bounds", "where", "both"],
 )
 def test_row_removal_is_refused_before_it_reads(
@@ -138,9 +147,11 @@ def test_row_removal_is_refused_before_it_reads(
     # pandas removes the whole key when it can't read the key's metadata.
     path = tmp_path / "rows.h5"
     _write_people(path, refused_at)
-    with open_hdf_store(path, "a") as store:
-        with pytest.raises(NotImplementedError, match="whole keys only"):
-            store.remove("person", **rows)
+    with (
+        open_hdf_store(path, "a") as store,
+        pytest.raises(NotImplementedError, match="whole keys only"),
+    ):
+        store.remove("person", **rows)
     with pd.HDFStore(path, "r") as plain:
         for key in ("person", "household"):
             pd.testing.assert_frame_equal(plain[key], PEOPLE)
@@ -163,9 +174,11 @@ def test_key_with_refused_group_metadata_is_not_removed(tmp_path: Path) -> None:
     # PyTables reads a group's attributes when it loads the group.
     path = tmp_path / "group.h5"
     _write_people(path, "/person")
-    with open_hdf_store(path, "a") as store:
-        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
-            store.remove("person")
+    with (
+        open_hdf_store(path, "a") as store,
+        pytest.raises(pickle.UnpicklingError, match="timestamp"),
+    ):
+        store.remove("person")
     with pd.HDFStore(path, "r") as plain:
         for key in ("person", "household"):
             pd.testing.assert_frame_equal(plain[key], PEOPLE)
@@ -177,9 +190,11 @@ def test_copy_is_refused_before_it_touches_the_destination(tmp_path: Path) -> No
     _write_people(source, None)
     with pd.HDFStore(target, "w") as plain:
         plain.put("person", PEOPLE.head(1), format="table")
-    with open_hdf_store(source, "r") as store:
-        with pytest.raises(NotImplementedError, match="can't copy"):
-            store.copy(str(target), mode="a")
+    with (
+        open_hdf_store(source, "r") as store,
+        pytest.raises(NotImplementedError, match="can't copy"),
+    ):
+        store.copy(str(target), mode="a")
     with pd.HDFStore(target, "r") as plain:
         pd.testing.assert_frame_equal(plain["person"], PEOPLE.head(1))
 
@@ -204,7 +219,9 @@ def test_daily_datetime_index_does_not_lose_frequency(tmp_path: Path) -> None:
     dataset = People()
     frame = PEOPLE.set_axis(pd.date_range("2024-01-01", periods=2, freq="D"))
     dataset.save("person", frame)
-    with dataset.load() as store, warnings.catch_warnings():
+    store = dataset.load()
+    assert isinstance(store, pd.HDFStore)
+    with store, warnings.catch_warnings():
         warnings.simplefilter("error")
         for _ in range(2):
             with pytest.raises(pickle.UnpicklingError, match=r"pandas\..*\.Day"):
@@ -230,9 +247,11 @@ def test_table_metadata_refusal_precedes_pandas_errors(tmp_path: Path) -> None:
     frame = PEOPLE.set_axis(pd.date_range("2024-01-01", periods=2, freq="D"))
     with open_hdf_store(path, "w") as store:
         store.put("person", frame, format="table")
-    with open_hdf_store(path, "r") as store:
-        with pytest.raises(pickle.UnpicklingError, match=r"pandas\..*\.Day"):
-            store.select("person", chunksize=1)
+    with (
+        open_hdf_store(path, "r") as store,
+        pytest.raises(pickle.UnpicklingError, match=r"pandas\..*\.Day"),
+    ):
+        store.select("person", chunksize=1)
 
 
 def test_numpy_text_in_metadata_still_loads(path: Path) -> None:
@@ -250,9 +269,11 @@ def test_bytes_load_in_one_encoding_only() -> None:
 
 def test_attribute_encoding_refusal_survives_pytables(path: Path) -> None:
     stored = pickle.dumps(b"caf\xe9", protocol=0).replace(b"latin1", b"zip")
-    with open_hdf_store(_with_attribute(path, stored), "r") as store:
-        with pytest.raises(pickle.UnpicklingError, match="not latin1"):
-            store.get("person")
+    with (
+        open_hdf_store(_with_attribute(path, stored), "r") as store,
+        pytest.raises(pickle.UnpicklingError, match="not latin1"),
+    ):
+        store.get("person")
 
 
 def test_plain_bytes_ending_in_a_period_are_not_a_refusal(path: Path) -> None:
@@ -310,7 +331,11 @@ class People(Dataset):
 warnings.simplefilter("ignore")
 people = People()
 with people.load() as store:
-    for read in (lambda: store["person"], lambda: people.load("person"), people.load_dataset):
+    for read in (
+        lambda: store["person"],
+        lambda: people.load("person"),
+        people.load_dataset,
+    ):
         try:
             read()
         except pickle.UnpicklingError as exc:
@@ -372,7 +397,7 @@ def uninstalled(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, str, Any]]:
             original = getattr(current, "__wrapped__", current)
         monkeypatch.setattr(owner, name, original)
         originals.append((owner, name, original))
-    monkeypatch.setattr(hdf_store, "_guarded", False)
+    monkeypatch.setattr(hdf_store._Hooks, "installed", False)
     return originals
 
 
@@ -386,7 +411,8 @@ def test_failed_check_restores_hooks_and_retries(
     def fail_check(_tables: ModuleType) -> None:
         for owner, name, original in uninstalled:
             assert getattr(owner, name) is not original
-        raise RuntimeError("probe failed")
+        message = "probe failed"
+        raise RuntimeError(message)
 
     with monkeypatch.context() as patch:
         patch.setattr(hdf_store, "_check_guard", fail_check)
@@ -493,6 +519,7 @@ def test_first_leaf_attribute_access_after_lookup(tmp_path: Path) -> None:
     store.open("r", pytables_sys_attrs=False)
     with store:
         node = store.get_node("frame/axis1")
+        assert node is not None
         assert "_v_attrs" not in vars(node)
         for _ in range(2):
             with pytest.raises(pickle.UnpicklingError, match="Interval"):
@@ -519,7 +546,9 @@ def test_chunk_iteration_refuses_deferred_column_metadata(tmp_path: Path) -> Non
         pd.testing.assert_frame_equal(next(chunks), frame.iloc[:1])
         # pandas checks <column>_meta on every chunk. Force an on-disk
         # lookup on the second chunk, after select() and axis inference.
-        attrs = store.get_node("person/table")._v_attrs
+        node = store.get_node("person/table")
+        assert node is not None
+        attrs = node._v_attrs
         attrs.age_meta = pd.Timestamp("2024-01-01")
         vars(attrs).pop("age_meta")
         with pytest.raises(pickle.UnpicklingError, match="timestamp"):
@@ -639,6 +668,7 @@ def test_external_link_refuses_target_attribute(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    *,
     during_read: bool,
 ) -> None:
     path = tmp_path / "source.h5"
@@ -650,6 +680,7 @@ def test_external_link_refuses_target_attribute(
         vars(store)["_handle"].create_external_link("/", "link", "target.h5:/child")
     with open_hdf_store(path, "r") as store:
         link = store.get_node("link")
+        assert isinstance(link, tables.link.ExternalLink)
         if during_read:
             # pandas skips links during enumeration. Dereference while
             # reading an actual group, before the read returns.
@@ -665,8 +696,9 @@ def test_external_link_refuses_target_attribute(
 
 def test_external_target_stays_guarded_after_dereference(tmp_path: Path) -> None:
     with tables.open_file(str(tmp_path / "target.h5"), "w") as file:
-        array = file.create_vlarray("/", "objects", tables.ObjectAtom())
-        array.append(pd.Timestamp("2024-01-01"))
+        atom = cast("tables.Atom", tables.ObjectAtom())
+        array = file.create_vlarray("/", "objects", atom)
+        array.append(cast("Any", pd.Timestamp("2024-01-01")))
     with open_hdf_store(tmp_path / "source.h5", "w") as store:
         link = vars(store)["_handle"].create_external_link(
             "/", "link", "target.h5:/objects"
@@ -679,7 +711,8 @@ def test_external_target_stays_guarded_after_dereference(tmp_path: Path) -> None
 def test_lookup_preserves_refusal_when_leaf_warning_is_an_error(tmp_path: Path) -> None:
     path = tmp_path / "leaf.h5"
     with tables.open_file(str(path), "w") as file:
-        file.create_array("/", "leaf", [1]).attrs.when = pd.Timestamp("2024-01-01")
+        leaf = file.create_array("/", "leaf", np.array([1]))
+        leaf.attrs.when = pd.Timestamp("2024-01-01")
     with open_hdf_store(path, "r") as store, warnings.catch_warnings():
         warnings.simplefilter("error")
         with pytest.raises(pickle.UnpicklingError, match="timestamp"):
@@ -770,8 +803,10 @@ def test_plain_link_and_guarded_link_to_same_file(tmp_path: Path) -> None:
         file.create_group("/", "child")._v_attrs.when = stamp
     with open_hdf_store(source, "w") as store:
         vars(store)["_handle"].create_external_link("/", "link", "target.h5:/child")
-    with open_hdf_store(source, "r") as store:
-        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
-            store.root.link()
+    with (
+        open_hdf_store(source, "r") as store,
+        pytest.raises(pickle.UnpicklingError, match="timestamp"),
+    ):
+        store.root.link()
     with tables.open_file(str(source), "r") as file:
         assert file.root.link()._v_attrs.when == stamp

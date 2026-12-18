@@ -1,3 +1,17 @@
+## [3.49.22] - 2026-12-18
+
+### Fixed
+
+- True/false inputs to a group listed without members again reach the groups Core creates for its people, as numbers do and as they did in 3.49.18.
+
+
+## [3.49.21] - 2026-12-17
+
+### Fixed
+
+- Test a Core release against policyengine-us even when policyengine-us holds Core below that version, in its uv settings or its dependencies.
+
+
 ## [3.49.20] - 2026-12-17
 
 ### Fixed

@@ -20,6 +20,7 @@ from policyengine_core.projectors import Projector
 
 if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
+    from policyengine_core.variables import Variable
 
 
 class Population:
@@ -279,6 +280,18 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         return self.get_holder(variable_name).supplied(
             period, self.simulation.branch_name, follow_inputs=follow_inputs
         )
+
+    def stored_definition(self, variable: "Variable") -> "Variable":
+        """Return the definition an input to ``variable`` is stored under.
+
+        An existing holder keeps its own definition when ``variable`` changes
+        its entity or ``ETERNITY`` storage (see ``get_holder``). This makes
+        and binds no holder.
+        """
+        holder = self._holders.get(variable.name)
+        if holder is None or holder.fits_definition(variable):
+            return variable
+        return holder.variable
 
     def get_memory_usage(self, variables: list[str] = None):
         """The memory the population's holders keep in use, by variable.

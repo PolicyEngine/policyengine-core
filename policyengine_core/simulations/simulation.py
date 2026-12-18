@@ -2188,8 +2188,11 @@ class Simulation:
         prepared = _prepare_inputs(self.tax_benefit_system, inputs, builder.populations)
         self.build_from_populations(builder.populations)
         # As written, like build_from_variables: an override may read it.
-        for (name, given, _), (_, _, values) in zip(inputs, prepared, strict=True):
-            self.set_input(name, given, values)
+        missing = getattr(self.dataset, "missing", "error")
+        partial_inputs.check_missing_option(missing)
+        for (name, given, _), (_, when, values) in zip(inputs, prepared, strict=True):
+            if not self._set_dataset_partial_input(name, when, values, missing):
+                self.set_input(name, given, values)
         # A flat file's root tables (see ``Dataset.root_tables``), one row per
         # record of a root entity.
         if self.dataset.data_format == Dataset.FLAT_FILE:
@@ -2200,6 +2203,7 @@ class Simulation:
                     key,
                     table,
                     self.dataset.time_period or self.default_input_period,
+                    missing=missing,
                 )
 
         # A structural column can be used even without a matching variable.
@@ -3990,8 +3994,13 @@ class Simulation:
             partial_inputs.check_takes_mask(variable)
             holder.check_partial_input(period, value, mask)
             filled = partial_inputs.fill_missing(variable, value, mask)
-            holder.set_input(period, filled, self.branch_name)
-            holder.mark_supplied(period, mask, self.branch_name)
+            partial_inputs.set_supplied(
+                holder,
+                period,
+                mask,
+                lambda when: holder.set_input(when, filled, self.branch_name),
+                self.branch_name,
+            )
         if self.start_instant is None or self.start_instant > period.start:
             self.start_instant = period.start
         _fast_cache = getattr(self, "_fast_cache", None)
@@ -5019,8 +5028,43 @@ class Simulation:
             include_computed_variables=include_computed_variables,
         )
 
+    def _set_dataset_partial_input(
+        self, name: str, when: Period, values: ArrayLike, missing: str
+    ) -> bool:
+        """Set a root entity's dataset array with missing values, if allowed.
+
+        With ``Dataset.missing="not_supplied"``, a root entity's records whose
+        value is missing do not supply it (see ``set_inputs_from_table``); with
+        ``"error"``, a missing value raises. Otherwise this sets nothing and
+        says so.
+        """
+        variable = self.tax_benefit_system.get_variable(name)
+        if not getattr(variable.entity, "is_root", False):
+            return False
+        # Read a stored dataset's array (an h5py dataset, say) into memory.
+        array = np.asarray(values)
+        unsupplied = partial_inputs.missing_values(array)
+        if unsupplied is None:
+            return False
+        if missing == "error":
+            message = (
+                f"The dataset's {name} has {int(unsupplied.sum())} missing "
+                f"value(s) for {variable.entity.plural}. Give each record a "
+                'value, or set the dataset\'s missing = "not_supplied" to '
+                "leave the records without one to the formula, or to the "
+                "default for a variable without one."
+            )
+            raise ValueError(message)
+        entity_tables.set_supplied(self, variable, when, array, ~unsupplied)
+        return True
+
     def set_inputs_from_table(
-        self, entity_key: str, table: pd.DataFrame, time_period: object = None
+        self,
+        entity_key: str,
+        table: pd.DataFrame,
+        time_period: object = None,
+        *,
+        missing: str = "error",
     ) -> list[str]:
         """Set inputs from a table of one entity, one row per record.
 
@@ -5029,21 +5073,31 @@ class Simulation:
         ``time_period`` (any period, for an ``ETERNITY`` variable). Rows
         follow the table's ``<entity_key>_id`` column, which must give each
         of the population's records once; without one, the rows are the
-        records in order. A missing value (``NaN`` or ``None``) marks a record
-        that does not supply the variable. A root entity's variable with a
-        formula is calculated for it (a partial input; see :meth:`set_input`);
-        any entity's variable without one takes its default. In a variable of
-        people or their groups with a formula it raises.
+        records in order.
+
+        A missing value (``NaN`` or ``None``) raises, as it may be a fault in
+        the data, unless ``missing="not_supplied"``. Then it marks a record
+        that does not supply the variable: a root entity's variable with a
+        formula is calculated for it (a partial input; see :meth:`set_input`),
+        and any entity's variable without one takes its default. A variable of
+        people or their groups with a formula takes no partial input, so a
+        missing value in one still raises. ``to_entity_dataframe`` writes a
+        missing value for each record that did not supply one, so its table
+        loads back with ``missing="not_supplied"``.
 
         Returns:
-            The columns that name no variable, which are skipped.
+            The columns that name no variable, which are skipped, with an
+            ``UnknownColumnWarning``.
 
         Raises:
-            ValueError: if a column names another entity's variable, or the
-                rows do not match the population's records.
+            ValueError: if a column names another entity's variable, the rows
+                do not match the population's records, or (by default) a
+                value is missing. No input is stored then.
 
         """
-        return entity_tables.set_inputs_from_table(self, entity_key, table, time_period)
+        return entity_tables.set_inputs_from_table(
+            self, entity_key, table, time_period, missing=missing
+        )
 
     def to_entity_dataframe(
         self,

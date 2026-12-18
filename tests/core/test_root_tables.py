@@ -6,6 +6,7 @@ flat files with root tables, and the YAML runner.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -13,7 +14,7 @@ import pandas as pd
 import pytest
 
 from policyengine_core.data import Dataset
-from policyengine_core.errors import SituationParsingError
+from policyengine_core.errors import SituationParsingError, UnknownColumnWarning
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools.test_runner import run_tests
 from tests.fixtures.firms import (
@@ -110,7 +111,10 @@ def test_declare_root_entity_declares_firms_and_refuses_other_entities():
 def test_a_table_sets_inputs_by_firm_id_and_returns_skipped_columns():
     sim = firms_with_ids([7, 8])
 
-    skipped = sim.set_inputs_from_table("firm", TABLE, YEAR_KEY)
+    with pytest.warns(UnknownColumnWarning, match="note"):
+        skipped = sim.set_inputs_from_table(
+            "firm", TABLE, YEAR_KEY, missing="not_supplied"
+        )
 
     assert skipped == ["note"]
     np.testing.assert_array_equal(sim.calculate("turnover", PERIOD), [1_000.0, 200.0])
@@ -127,7 +131,9 @@ def test_a_table_sets_inputs_by_firm_id_and_returns_skipped_columns():
 def test_a_table_without_ids_is_taken_in_order():
     sim = firms_with_ids([7, 8])
 
-    sim.set_inputs_from_table("firm", TABLE.drop(columns="firm_id"), YEAR_KEY)
+    sim.set_inputs_from_table(
+        "firm", TABLE.drop(columns="firm_id"), YEAR_KEY, missing="not_supplied"
+    )
 
     np.testing.assert_array_equal(sim.calculate("turnover", PERIOD), [200.0, 1_000.0])
 
@@ -145,7 +151,7 @@ def test_a_table_that_does_not_fit_raises(table: pd.DataFrame, match: str):
     sim = firms_with_ids([7, 8])
 
     with pytest.raises(ValueError, match=match):
-        sim.set_inputs_from_table("firm", table, YEAR_KEY)
+        sim.set_inputs_from_table("firm", table, YEAR_KEY, missing="not_supplied")
 
 
 def test_a_table_column_may_name_its_period():
@@ -159,14 +165,14 @@ def test_a_table_column_may_name_its_period():
 
 def test_an_exported_table_loads_back_into_the_same_firms():
     sim = firms_with_ids([7, 8])
-    sim.set_inputs_from_table("firm", TABLE, YEAR_KEY)
+    sim.set_inputs_from_table("firm", TABLE, YEAR_KEY, missing="not_supplied")
 
     table = sim.to_entity_dataframe("firm", YEAR_KEY)
     assert table["firm_id"].tolist() == [7, 8]
     assert table["sector"].tolist() == ["SERVICES", "MANUFACTURING"]
     assert table["employees"].isna().tolist() == [False, True]
     copy = firms_with_ids([7, 8])
-    copy.set_inputs_from_table("firm", table, YEAR_KEY)
+    copy.set_inputs_from_table("firm", table, YEAR_KEY, missing="not_supplied")
 
     for name in ("turnover", "costs", "is_company", "employees", "corporation_tax"):
         np.testing.assert_array_equal(
@@ -183,7 +189,7 @@ def test_a_plain_input_a_firm_did_not_supply_exports_as_missing_and_loads_back()
     assert table["turnover"].isna().tolist() == [True, False]
 
     again = firms_with_ids([7, 8])
-    again.set_inputs_from_table("firm", table, YEAR_KEY)
+    again.set_inputs_from_table("firm", table, YEAR_KEY, missing="not_supplied")
     assert np.asarray(again.calculate("turnover", PERIOD)).tolist() == [0.0, 1.0]
     assert firms(again).supplied("turnover", PERIOD).tolist() == [False, True]
 
@@ -215,7 +221,7 @@ def test_a_table_loads_without_passing_a_mask_to_set_input():
         {"firm_id": [7, 8], "turnover": [np.nan, 5.0], "employees": [np.nan, 3.0]}
     )
 
-    sim.set_inputs_from_table("firm", table, YEAR_KEY)
+    sim.set_inputs_from_table("firm", table, YEAR_KEY, missing="not_supplied")
 
     assert np.asarray(sim.calculate("turnover", PERIOD)).tolist() == [0.0, 5.0]
     assert firms(sim).supplied("turnover", PERIOD).tolist() == [False, True]
@@ -238,6 +244,7 @@ def test_a_missing_value_in_a_neutralized_plain_column_sets_nothing():
             "firm",
             pd.DataFrame({"firm_id": [7, 8], "turnover": [np.nan, 5.0]}),
             YEAR_KEY,
+            missing="not_supplied",
         )
 
     assert np.asarray(sim.calculate("turnover", PERIOD)).tolist() == [0.0, 0.0]
@@ -264,7 +271,9 @@ def test_a_flat_file_takes_root_tables_beside_its_people():
             "salary": [10.0, 20.0],
         }
     )
-    dataset = Dataset.from_dataframe(people, YEAR_KEY, root_tables={"firm": TABLE})
+    dataset = Dataset.from_dataframe(
+        people, YEAR_KEY, root_tables={"firm": TABLE}, missing="not_supplied"
+    )
 
     sim = FirmSimulation(dataset=as_dataset_argument(dataset))
 
@@ -309,3 +318,79 @@ def test_the_yaml_runner_runs_firms_alone_and_null_inputs(tmp_path: Path):
     path.write_text(YAML_TESTS)
 
     assert run_tests(FirmSystem(), [str(path)], options={}) == 0
+
+
+def test_a_missing_value_in_a_table_raises_unless_the_caller_opts_in():
+    # It may be a fault in the data: a firm's turnover lost on the way would
+    # otherwise become 0, and its employees the formula's.
+    sim = firms_with_ids([7, 8])
+    table = pd.DataFrame(
+        {"firm_id": [7, 8], "turnover": [np.nan, 5.0], "employees": [4, np.nan]}
+    )
+
+    with pytest.raises(ValueError, match=r"turnover \(1\), employees \(1\)"):
+        sim.set_inputs_from_table("firm", table, YEAR_KEY)
+    assert sim.input_variables == []
+    with pytest.raises(ValueError, match="missing must be one of"):
+        sim.set_inputs_from_table("firm", table, YEAR_KEY, missing="formula")
+
+    sim.set_inputs_from_table("firm", table, YEAR_KEY, missing="not_supplied")
+    assert np.asarray(sim.calculate("turnover", PERIOD)).tolist() == [0.0, 5.0]
+    assert np.asarray(sim.calculate("employees", PERIOD)).tolist() == [4, 0]
+    assert firms(sim).supplied("turnover", PERIOD).tolist() == [False, True]
+
+
+def test_a_flat_file_s_missing_root_value_raises_by_default():
+    people = pd.DataFrame(
+        {
+            "person_id": [0],
+            "person_household_id": [0],
+            "person_household_role": ["member"],
+        }
+    )
+    table = pd.DataFrame({"firm_id": [7, 8], "turnover": [np.nan, 5.0]})
+    dataset = Dataset.from_dataframe(people, YEAR_KEY, root_tables={"firm": table})
+
+    with pytest.raises(ValueError, match="missing values in turnover"):
+        FirmSimulation(dataset=as_dataset_argument(dataset))
+
+
+def test_a_misspelt_column_warns():
+    sim = firms_with_ids([7, 8])
+    table = pd.DataFrame({"firm_id": [7, 8], "turnvoer": [1.0, 5.0]})
+
+    with pytest.warns(UnknownColumnWarning, match="turnvoer"):
+        skipped = sim.set_inputs_from_table("firm", table, YEAR_KEY)
+    assert skipped == ["turnvoer"]
+
+
+@pytest.mark.parametrize("missing", ["error", "not_supplied"])
+def test_a_stored_dataset_s_missing_root_value_follows_dataset_missing(
+    tmp_path: Path, missing: str
+):
+    class Firms(Dataset):
+        name = f"firms_{missing}"
+        label = "Firms"
+        file_path = tmp_path / f"firms_{missing}.h5"
+        data_format = Dataset.ARRAYS
+        time_period = YEAR_KEY
+
+        def generate(self) -> None:
+            self.save_dataset(
+                {
+                    "person_id": np.array([0]),
+                    "household_id": np.array([0]),
+                    "person_household_id": np.array([0]),
+                    "firm_id": np.array([7, 8]),
+                    "turnover": np.array([np.nan, 5.0]),
+                }
+            )
+
+    Firms.missing = missing
+    if missing == "error":
+        with pytest.raises(ValueError, match="turnover has 1 missing value"):
+            FirmSimulation(dataset=Firms)
+        return
+    sim = FirmSimulation(dataset=Firms)
+    assert np.asarray(sim.calculate("turnover", PERIOD)).tolist() == [0.0, 5.0]
+    assert firms(sim).supplied("turnover", PERIOD).tolist() == [False, True]

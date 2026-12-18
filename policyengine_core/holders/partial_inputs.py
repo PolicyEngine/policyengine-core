@@ -1,20 +1,25 @@
 """Partial inputs: values supplied for some records of a variable.
 
-The variable's formula calculates the other records. An input array for a
-variable that can be calculated (it has a formula, ``adds`` or ``subtracts``),
-of an entity that takes partial inputs (``Entity.takes_partial_inputs``: root
+The variable's formula calculates the other records. An input for a variable
+that can be calculated (it has a formula, ``adds`` or ``subtracts``), of an
+entity that takes partial inputs (``Entity.takes_partial_inputs``: root
 entities, not people or their groups), may mark some records as not supplied:
-``NaN`` or ``None`` in the array, or an explicit ``supplied`` mask given to
-``set_input``. The holder keeps the supplied values and the mask for that
-period and branch, apart from its
-storage. When the simulation calculates the variable for that period, it runs
+with a ``supplied`` mask given to ``set_input``, ``null`` in a situation, or a
+missing value in a table loaded with ``missing="not_supplied"``. The holder
+keeps the supplied values and the mask for that period and branch, apart from
+its storage. When the simulation calculates the variable for that period, it runs
 the formula for every record, then puts the supplied values back where the
 mask is true (after ``defined_for``), so a supplied value stands wherever an
 input for every record would.
 
-Before this, a missing value in a numeric input raised an error, so an input
-that was valid before means what it meant before. A variable that cannot be
-calculated takes no partial input: a missing value there still raises.
+A missing value (``NaN``) in an array still raises, as before: it may be a
+fault in the data, so leaving it to the formula takes the caller's word. A
+variable that cannot be calculated takes the default for the records left out,
+and the mask says which they are.
+
+A value for a longer period than the variable's (a year for a monthly one) is
+spread by the variable's ``set_input`` helper, and each period it stores keeps
+the mask.
 
 Until it is calculated, a partial input is not one value per record.
 ``Holder.get_known_periods`` lists it, and ``Holder.get_array`` raises
@@ -31,10 +36,13 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
+from policyengine_core import periods
 from policyengine_core.enums import Enum, EnumArray
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
+
+    from collections.abc import Callable
 
     from policyengine_core.holders.holder import Holder
     from policyengine_core.periods import Period
@@ -100,34 +108,89 @@ def missing_values(values: object) -> np.ndarray | None:
     return missing if missing.any() else None
 
 
-def supplied_mask(
-    variable: "Variable", values: object, supplied: object | None
-) -> np.ndarray | None:
-    """Mark the records that supply ``values``; ``None`` when they all do.
+#: What a table's missing values mean (see ``Simulation.set_inputs_from_table``).
+MISSING_OPTIONS = ("error", "not_supplied")
 
-    ``supplied``, if given, is the mask itself, for any variable. Without
-    it, a missing value marks a record as not supplied, for a variable that
-    takes a partial input; for any other, it is an error, as before.
+
+def check_missing_option(missing: str) -> None:
+    """Refuse a ``missing`` option that is not one of ``MISSING_OPTIONS``.
+
+    Raises:
+        ValueError: if it is not.
+
+    """
+    if missing not in MISSING_OPTIONS:
+        message = (
+            f"missing must be one of {', '.join(map(repr, MISSING_OPTIONS))}, "
+            f"not {missing!r}."
+        )
+        raise ValueError(message)
+
+
+def supplied_mask(variable: "Variable", supplied: object | None) -> np.ndarray | None:
+    """Give the mask of the records that supply a value; ``None`` when all do.
 
     Raises:
         ValueError: if ``supplied`` leaves records out of an input to a
             variable that takes no mask (see ``check_takes_mask``).
 
     """
-    if supplied is not None:
-        mask = np.asarray(supplied, dtype=bool)
-        if mask.all():
-            return None
-        check_takes_mask(variable)
-        return mask
-    if not takes_partial_input(variable):
+    if supplied is None:
         return None
-    missing = missing_values(values)
-    # With every value missing nothing is supplied: that stays an error, as
-    # before, rather than an input that sets nothing.
-    if missing is None or missing.all():
+    mask = np.asarray(supplied, dtype=bool)
+    if mask.all():
         return None
-    return ~missing
+    check_takes_mask(variable)
+    return mask
+
+
+def spreads(variable: "Variable", period: "Period") -> bool:
+    """Say whether an input for ``period`` is spread over shorter periods.
+
+    Raises:
+        ValueError: if it would be, but the variable has no ``set_input``
+            helper to spread it.
+
+    """
+    if variable.definition_period == periods.ETERNITY:
+        return False
+    if period.unit == variable.definition_period:
+        return False
+    if variable.set_input is None:
+        message = (
+            f"{variable.name} is defined for each {variable.definition_period} "
+            f"and has no set_input helper to spread a value for {period} over "
+            "them."
+        )
+        raise ValueError(message)
+    return True
+
+
+def set_supplied(
+    holder: "Holder",
+    period: "Period",
+    mask: np.ndarray,
+    store: "Callable[[Period], None]",
+    branch_name: str = "default",
+) -> None:
+    """Store an input for ``period``, then mark the records in ``mask``.
+
+    ``store`` stores the values, with the default outside ``mask``: through
+    the holder's ``set_input``, or a simulation's, which a package may replace.
+    A value for a longer period is spread by the variable's helper, and each
+    period it stores now keeps the mask; one an input was already given for
+    keeps that input, as the helper does.
+    """
+    if not spreads(holder.variable, period):
+        store(period)
+        holder.mark_supplied(period, mask, branch_name)
+        return
+    before = set(holder.get_input_periods(branch_name))
+    store(period)
+    unit = holder.variable.definition_period
+    for when in holder.get_input_periods(branch_name):
+        if when not in before and when.unit == unit and period.contains(when):
+            holder.mark_supplied(when, mask, branch_name)
 
 
 def fill_missing(variable: "Variable", values: object, mask: np.ndarray) -> list:

@@ -15,19 +15,31 @@ The `policyengine_core.simulations` module contains the definition of `Simulatio
 ### Partial inputs
 
 A root entity's variable that can be calculated (it has a formula, `adds` or
-`subtracts`) can be supplied for some records and calculated for the others. Give `NaN` or
-`None` for the records that do not supply it, in an array to `set_input` or a
-table to `set_inputs_from_table`, or `null` in a situation; or pass
-`set_input(..., supplied=mask)`. The formula runs for every record, and the
+`subtracts`) can be supplied for some records and calculated for the others.
+Mark the records that do not supply it with `set_input(..., supplied=mask)`,
+`null` in a situation, or a missing value (`NaN` or `None`) in a table loaded
+with `set_inputs_from_table(..., missing="not_supplied")` or a dataset with
+`Dataset.missing = "not_supplied"`. The formula runs for every record, and the
 supplied values replace its results where `mask` is true, also where
-`defined_for` is false. A variable without a formula takes its default for
-the records marked (`null` in a situation, `NaN` or `None` in a table, or a
-`supplied` mask), and `Population.supplied` reports them; `NaN` in an array
-to `set_input` without a mask is still an error for it. A record that leaves
-a variable out of a situation supplies the default, as before. An array with
-every value missing is still an error. An export (`to_entity_dataframe`)
-writes a missing value where a record did not supply a value, so a table
-loads back with the same records marked.
+`defined_for` is false. A variable without a formula takes its default for the
+records marked, and `Population.supplied` reports them. A record that leaves a
+variable out of a situation supplies the default, as before.
+
+A missing value is otherwise an error, as it may be a fault in the data:
+`NaN` in an array given to `set_input` without `supplied=` raises, and so does
+a table or a dataset's root table with a missing value unless the caller opts
+in with `missing="not_supplied"`. The error names each column and its count of
+missing values, and nothing is stored. An export (`to_entity_dataframe`)
+writes a missing value where a record did not supply a value, so it loads back
+with the same records marked only with `missing="not_supplied"`. A table's
+column that names no variable warns (`UnknownColumnWarning`) and is returned,
+as before.
+
+A year's partial input to a monthly variable is spread over its months by the
+variable's `set_input` helper, and each month keeps the mask, so the records
+that did not supply it are calculated for every month. A variable with no
+helper refuses it. A partial input to an `ETERNITY` variable stands for every
+period read.
 
 People and their groups take no partial input (`Entity.takes_partial_inputs`
 is false for them). For a variable of theirs with a formula, `null` in a

@@ -134,3 +134,12 @@ Raised by `Population.current_law` for a variable that does not declare
     :undoc-members:
     :show-inheritance:
 ```
+
+## UnknownColumnWarning
+    
+```{eval-rst}
+.. autoclass:: policyengine_core.errors.unknown_column_warning.UnknownColumnWarning
+    :members:
+    :undoc-members:
+    :show-inheritance:
+```

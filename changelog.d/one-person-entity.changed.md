@@ -1,0 +1,1 @@
+A tax-benefit system raises `ValueError` unless exactly one of its entities is the person entity, naming the entities found. Before, a population declared as a plain `Entity` listed first became the person entity without a word.

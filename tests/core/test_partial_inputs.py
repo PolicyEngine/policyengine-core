@@ -57,7 +57,7 @@ def employees(sim: Simulation, when: Period = PERIOD) -> list:
 def test_missing_values_leave_records_to_the_formula():
     sim = simulation()
 
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
 
     assert employees(sim) == [10, 7, 4]
 
@@ -94,7 +94,7 @@ def test_a_mask_without_a_formula_gives_the_default_and_marks_the_records():
 
 def test_supplied_reports_inputs_partial_inputs_and_calculated_values():
     sim = simulation()
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
     sim.calculate("corporation_tax", PERIOD)
 
     assert firms(sim).supplied("employees", PERIOD).tolist() == [False, True, False]
@@ -105,12 +105,12 @@ def test_supplied_reports_inputs_partial_inputs_and_calculated_values():
 
 def test_a_full_input_replaces_a_partial_one_and_deleting_forgets_it():
     sim = simulation()
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
 
     sim.set_input("employees", PERIOD, [1, 2, 3])
     assert employees(sim) == [1, 2, 3]
 
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
     sim.delete_arrays("employees", PERIOD)
     assert employees(sim) == [10, 2, 4]
 
@@ -118,14 +118,14 @@ def test_a_full_input_replaces_a_partial_one_and_deleting_forgets_it():
 def test_another_period_runs_the_formula_for_every_record():
     sim = simulation()
     sim.set_input("turnover", NEXT_YEAR, [100.0, 200.0, 300.0])
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
 
     assert employees(sim, NEXT_YEAR) == [1, 2, 3]
 
 
 def test_a_partial_input_survives_dropping_calculated_values():
     sim = simulation()
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
     employees(sim)
 
     sim.drop_computed_arrays()
@@ -136,12 +136,12 @@ def test_a_partial_input_survives_dropping_calculated_values():
 
 def test_clones_and_branches_keep_the_partial_input_apart():
     sim = simulation()
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
 
     assert employees(sim.clone()) == [10, 7, 4]
     branch = sim.get_branch("more_staff")
     assert employees(branch) == [10, 7, 4]
-    branch.set_input("employees", PERIOD, [np.nan, np.nan, 9])
+    branch.set_input("employees", PERIOD, [0, 0, 9], supplied=[0, 0, 1])
     assert employees(branch) == [10, 2, 9]
     assert employees(sim) == [10, 7, 4]
 
@@ -166,7 +166,7 @@ def test_a_supplied_value_stands_where_defined_for_is_false():
     sim = simulation()
     sim.set_input("is_company", PERIOD, [True, False, False])
 
-    sim.set_input("company_tax", PERIOD, [np.nan, 5.0, np.nan])
+    sim.set_input("company_tax", PERIOD, [0, 5.0, 0], supplied=[0, 1, 0])
 
     # bolt is not a company, so the formula gives it nothing, but bolt
     # supplied 5; cube is not a company and supplied nothing.
@@ -219,7 +219,7 @@ def test_a_situation_with_only_null_runs_the_formula_for_all():
 
 def test_dump_and_restore_keep_a_partial_input(tmp_path: Path):
     sim = simulation()
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
     directory = tmp_path / "dump"
 
     simulation_dumper.dump_simulation(sim, str(directory))
@@ -301,15 +301,17 @@ def test_a_missing_household_value_is_refused_and_changes_nothing():
         sim.get_holder("household_income").mark_supplied(PERIOD, [0, 1])
 
     table = pd.DataFrame({"household_income": [np.nan, 1.0]})
-    with pytest.raises(ValueError, match="root entity"):
+    with pytest.raises(ValueError, match="missing values in household_income"):
         sim.set_inputs_from_table("household", table, PERIOD)
+    with pytest.raises(ValueError, match="root entity"):
+        sim.set_inputs_from_table("household", table, PERIOD, missing="not_supplied")
 
     assert values(sim, "household_income") == [500.0, 9.0]
 
 
 def test_a_refused_input_keeps_the_partial_input_before_it():
     sim = simulation()
-    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+    sim.set_input("employees", PERIOD, [0, 7, 0], supplied=[0, 1, 0])
 
     with pytest.raises(ValueError, match="value"):
         sim.set_input("employees", PERIOD, [1, 2])

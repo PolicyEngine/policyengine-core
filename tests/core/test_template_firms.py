@@ -60,7 +60,7 @@ def simulation(*, carry_over_inputs: bool = False) -> Simulation:
 def loaded(table: pd.DataFrame = TABLE, year: str = "2022", **options) -> Simulation:
     """Return a simulation with ``table`` loaded once, for ``year``."""
     sim = simulation(**options)
-    sim.set_inputs_from_table("firm", table, year)
+    sim.set_inputs_from_table("firm", table, year, missing="not_supplied")
     return sim
 
 

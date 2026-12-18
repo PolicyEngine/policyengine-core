@@ -17,6 +17,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import partial_inputs
 from policyengine_core.holders.holder import _check_input_length, _input_period
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
@@ -316,10 +317,9 @@ def _supplied_records(
     recorded = getattr(builder, "supplied_records", None) or {}
     by_index = recorded.get(variable.name, {}).get(str(period), {})
     indices = [index for index, given in by_index.items() if not given]
-    # Only for the variable's own period: a value given for another period
-    # goes to its ``set_input`` handler, with the default for ``null`` as
-    # before.
-    if not indices or period is None or period.unit != variable.definition_period:
+    # A value for a longer period than the variable's is spread by its
+    # ``set_input`` helper, and each period it stores keeps the mask.
+    if not indices or period is None:
         return None
     supplied = np.ones(len(values), dtype=bool)
     positions = [index for index in indices if index < len(values)]
@@ -1101,13 +1101,18 @@ class SimulationBuilder:
                 # TODO - this duplicates the check in Simulation.set_input, but
                 # fixing that requires improving Simulation's handling of entities
                 if (variable.end is None) or (period_value.start.date <= variable.end):
-                    holder.set_input(period_value, array)
-                    if supplied is not None:
-                        # Separately, as a package may replace
+                    if supplied is None or period_value is None:
+                        holder.set_input(period_value, array)
+                    else:
+                        # The input, then the mask, as a package may replace
                         # ``Holder.set_input`` with one that takes no mask.
-                        holder.mark_supplied(
+                        partial_inputs.set_supplied(
+                            holder,
                             period_value,
                             np.tile(supplied, population.count // len(values)),
+                            lambda when, array=array, holder=holder: holder.set_input(
+                                when, array
+                            ),
                         )
 
     def raise_period_mismatch(self, entity, json, e):

@@ -639,7 +639,7 @@ class Holder:
         for name in self._readable_branches(branch_name):
             if self._stores(period, name):
                 return
-            if (period, name) in partials:
+            if (self._storage_period(period), name) in partials:
                 message = (
                     f"Only some {self.variable.entity.plural} supplied "
                     f"{self.variable.name} for {period}, and its formula has "
@@ -832,9 +832,10 @@ class Holder:
 
         period = _input_period(self.variable, period)
         if self.variable.is_neutralized:
-            warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
-            return warnings.warn(warning_message, Warning)
+            return self._ignore_neutralized_input(array)
         array, mask, input_mask = self._split_supplied(period, array, supplied)
+        if mask is not None and partial_inputs.spreads(self.variable, period):
+            return self._set_spread_partial_input(period, array, mask, branch_name)
         if mask is None:
             if self.variable.value_type in (float, int) and isinstance(array, str):
                 array = tools.eval_expression(array)
@@ -906,6 +907,31 @@ class Holder:
             if simulation is not None:
                 simulation._user_input_contexts.pop()
 
+    def _ignore_neutralized_input(self, array: ArrayLike) -> None:
+        warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
+        warnings.warn(warning_message, Warning, stacklevel=3)
+
+    def _set_spread_partial_input(
+        self,
+        period: Period,
+        array: ArrayLike,
+        mask: numpy.ndarray,
+        branch_name: str,
+    ) -> None:
+        """Set an input some records supplied, for a longer period than ``variable``'s.
+
+        Its helper spreads it, and each period keeps the mask.
+        """
+        self.check_partial_input(period, array, mask)
+        filled = partial_inputs.fill_missing(self.variable, array, mask)
+        partial_inputs.set_supplied(
+            self,
+            period,
+            mask,
+            lambda when: self.set_input(when, filled, branch_name),
+            branch_name,
+        )
+
     def _split_supplied(
         self, period: Period, array: ArrayLike, supplied: ArrayLike | None
     ) -> tuple[ArrayLike, numpy.ndarray | None, numpy.ndarray | None]:
@@ -916,8 +942,12 @@ class Holder:
         default for them, stored as a full input with the mask kept for
         ``supplied`` (see ``set_input_mask``).
         """
-        mask = partial_inputs.supplied_mask(self.variable, array, supplied)
-        if mask is None or partial_inputs.can_calculate(self.variable):
+        mask = partial_inputs.supplied_mask(self.variable, supplied)
+        if (
+            mask is None
+            or partial_inputs.can_calculate(self.variable)
+            or partial_inputs.spreads(self.variable, period)
+        ):
             return array, mask, None
         return self._partial_input_values(period, array, mask), None, mask
 
@@ -929,13 +959,7 @@ class Holder:
         Records outside ``mask`` take the variable's default; the formula
         calculates them (see :meth:`set_input`).
         """
-        if len(mask) != self.population.count:
-            message = (
-                f"The supplied mask for {self.variable.name} has {len(mask)} "
-                f"value(s), but there are {self.population.count} "
-                f"{self.variable.entity.plural} in the simulation."
-            )
-            raise ValueError(message)
+        self._check_mask_length(mask)
         if period.unit != self.variable.definition_period:
             message = (
                 f"A partial input for {self.variable.name} must be for one "
@@ -950,6 +974,15 @@ class Holder:
             )
         )
 
+    def _check_mask_length(self, mask: numpy.ndarray) -> None:
+        if len(mask) != self.population.count:
+            message = (
+                f"The supplied mask for {self.variable.name} has {len(mask)} "
+                f"value(s), but there are {self.population.count} "
+                f"{self.variable.entity.plural} in the simulation."
+            )
+            raise ValueError(message)
+
     def check_partial_input(
         self, period: Period, array: ArrayLike, mask: numpy.ndarray
     ) -> None:
@@ -959,9 +992,15 @@ class Holder:
             ValueError: if the mask, the period or the values do not fit.
 
         """
-        if not self.variable.is_neutralized:
-            period = _input_period(self.variable, period)
+        if self.variable.is_neutralized:
+            return
+        period = _input_period(self.variable, period)
+        if not partial_inputs.spreads(self.variable, period):
             self._partial_input_values(period, array, mask)
+            return
+        self._check_mask_length(mask)
+        filled = partial_inputs.fill_missing(self.variable, array, mask)
+        self._to_array(filled, validate_nan=True)
 
     def _set_partial_input(
         self,
@@ -980,7 +1019,8 @@ class Holder:
                 self._delete_arrays(period, name)
         self._forget_partial_inputs(period, branch_name)
         if mask.any():
-            self._partial_inputs[(period, branch_name)] = (mask.copy(), values)
+            key = (self._storage_period(period), branch_name)
+            self._partial_inputs[key] = (mask.copy(), values)
 
     def get_partial_input(
         self, period: Period, branch_name: str = "default"
@@ -996,7 +1036,7 @@ class Holder:
         for name in self._readable_branches(branch_name):
             if self._stores(period, name) and not self.is_derived(period, name):
                 return None
-            partial = partials.get((period, name))
+            partial = partials.get((self._storage_period(period), name))
             if partial is not None:
                 return partial
         return None
@@ -1083,9 +1123,10 @@ class Holder:
             )
             raise ValueError(message)
         if mask.all():
-            self._input_masks.pop((period, branch_name), None)
+            self._input_masks.pop((self._storage_period(period), branch_name), None)
         else:
-            self._input_masks[(period, branch_name)] = mask.copy()
+            key = (self._storage_period(period), branch_name)
+            self._input_masks[key] = mask.copy()
 
     def mark_supplied(
         self, period: Period, mask: ArrayLike, branch_name: str = "default"
@@ -1277,11 +1318,16 @@ class Holder:
         ]
         if passed_over:
             latest = max(passed_over, key=lambda when: when.start)
+            instead = (
+                "the default"
+                if source is None
+                else f"the input for {source}, given for every record"
+            )
             warnings.warn(
                 f"Only some {self.variable.entity.plural} supplied "
                 f"{self.variable.name} for {latest}, so it is not carried to "
-                f"{period}, for which the variable has no formula. Supply it "
-                f"for {period} too.",
+                f"{period}, for which the variable has no formula: {period} "
+                f"takes {instead}. Supply it for {period} too.",
                 PartialInputNotCarriedWarning,
                 stacklevel=2,
             )
@@ -1299,7 +1345,7 @@ class Holder:
             return None
         for name in self._readable_branches(branch_name):
             if self._stores(period, name):
-                mask = masks.get((period, name))
+                mask = masks.get((self._storage_period(period), name))
                 return None if mask is None else mask.copy()
         return None
 

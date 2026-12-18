@@ -213,7 +213,17 @@ class TaxBenefitSystem:
         if entities is None or len(entities) == 0:
             raise Exception("A tax and benefit sytem must have at least an entity.")
         self.entities = [copy.copy(entity) for entity in entities]
-        self.person_entity = [entity for entity in self.entities if entity.is_person][0]
+        persons = [entity for entity in self.entities if entity.is_person]
+        if len(persons) != 1:
+            names = ", ".join(entity.key for entity in persons) or "none"
+            message = (
+                f"A tax-benefit system has exactly one person entity, but "
+                f"{len(persons)} are declared ({names}). Declare a group of "
+                "persons with roles, and a population without members (firms, "
+                "say) as a root entity: build_entity(..., is_root=True)."
+            )
+            raise ValueError(message)
+        self.person_entity = persons[0]
         # Root entities (see ``RootEntity``) are populations of their own,
         # with no members: neither the person entity nor groups of persons.
         self.root_entities = [

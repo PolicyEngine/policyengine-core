@@ -6,6 +6,7 @@ they are how a root entity (see ``RootEntity``), which has no members and so
 no place in a table of people, gets its data in and out.
 """
 
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -15,6 +16,7 @@ import pandas as pd
 
 from policyengine_core import periods
 from policyengine_core.enums import Enum
+from policyengine_core.errors import UnknownColumnWarning
 from policyengine_core.holders import partial_inputs
 from policyengine_core.periods import Period
 
@@ -138,8 +140,11 @@ def set_inputs_from_table(
     entity_key: str,
     table: pd.DataFrame,
     period: object = None,
+    *,
+    missing: str = "error",
 ) -> list[str]:
     """See :meth:`Simulation.set_inputs_from_table`."""
+    partial_inputs.check_missing_option(missing)
     system = simulation.tax_benefit_system
     if entity_key not in simulation.populations:
         message = f"The simulation has no {entity_key} population."
@@ -147,6 +152,35 @@ def set_inputs_from_table(
     table_period = None if period is None else periods.period(period)
     _check_columns(system, entity_key, table)
     order = _row_order(simulation, entity_key, table)
+    columns, skipped = _input_columns(system, entity_key, table, table_period)
+    # Every column is checked before any input is stored.
+    with_gaps = [column for column, *_ in columns if _has_missing(table, column)]
+    if missing == "error":
+        _refuse_missing_values(table, entity_key, with_gaps)
+    for column, variable, _ in columns:
+        if column in with_gaps:
+            partial_inputs.check_takes_mask(variable)
+    _warn_of_unknown_columns(entity_key, skipped)
+    for column, variable, when in columns:
+        values = table[column].to_numpy(dtype=object)[order]
+        unsupplied = partial_inputs.missing_values(values)
+        if unsupplied is None:
+            simulation.set_input(variable.name, when, table[column].to_numpy()[order])
+        elif not unsupplied.all() or not partial_inputs.can_calculate(variable):
+            set_supplied(simulation, variable, when, values, ~unsupplied)
+        # With every value of a variable with a formula missing, the formula
+        # calculates every record: there is no input to store.
+    return skipped
+
+
+def _input_columns(
+    system: "TaxBenefitSystem",
+    entity_key: str,
+    table: pd.DataFrame,
+    table_period: Period | None,
+) -> tuple[list[tuple[object, "Variable", Period]], list[str]]:
+    """Give the columns that set inputs, and those that name no variable."""
+    columns = []
     skipped = []
     for column in table.columns:
         variable = system.variables.get(str(column).partition("__")[0])
@@ -154,53 +188,78 @@ def set_inputs_from_table(
             skipped.append(str(column))
             continue
         when = _input_period(str(column), variable, entity_key, table_period)
-        if when is None:
-            continue
-        # Missing values are kept as such (object), so that the variable's
-        # holder reads them as records that do not supply it.
-        values = table[column].to_numpy(dtype=object)[order]
-        missing = partial_inputs.missing_values(values)
-        if missing is None:
-            simulation.set_input(variable.name, when, table[column].to_numpy()[order])
-        elif partial_inputs.can_calculate(variable):
-            partial_inputs.check_takes_mask(variable)
-            # The missing values mark the records the formula calculates; with
-            # none supplied, it calculates every record.
-            if not missing.all():
-                simulation.set_input(variable.name, when, values)
-        else:
-            _set_unsupplied_plain_input(simulation, variable, when, values, ~missing)
-    return skipped
+        if when is not None:
+            columns.append((column, variable, when))
+    return columns, skipped
 
 
-def _set_unsupplied_plain_input(
+def _has_missing(table: pd.DataFrame, column: object) -> bool:
+    return bool(np.asarray(pd.isna(table[column])).any())
+
+
+def _warn_of_unknown_columns(entity_key: str, skipped: list[str]) -> None:
+    # The ids column matches rows to records, with or without a variable.
+    unknown = [
+        column for column in skipped if column.partition("__")[0] != f"{entity_key}_id"
+    ]
+    if unknown:
+        message = (
+            f"The {entity_key} table's column(s) {', '.join(unknown[:5])} name "
+            "no variable of the system, and are skipped."
+        )
+        warnings.warn(message, UnknownColumnWarning, stacklevel=4)
+
+
+def _refuse_missing_values(table: pd.DataFrame, entity_key: str, columns: list) -> None:
+    """Raise if a column has a missing value, by default a fault in the data.
+
+    Raises:
+        ValueError: naming the columns with missing values.
+
+    """
+    counts = {
+        str(column): int(np.count_nonzero(np.asarray(pd.isna(table[column]))))
+        for column in columns
+    }
+    if counts:
+        listed = ", ".join(f"{name} ({count})" for name, count in counts.items())
+        message = (
+            f"The {entity_key} table has missing values in {listed}. Give each "
+            'record a value, or pass missing="not_supplied" to leave the '
+            "records without one to the formula, or to the default for a "
+            "variable without one."
+        )
+        raise ValueError(message)
+
+
+def set_supplied(
     simulation: "Simulation",
     variable: "Variable",
     when: "Period",
-    values: np.ndarray,
+    values: "ArrayLike",
     supplied: np.ndarray,
 ) -> None:
-    """Give the records outside ``supplied`` the default, marked not supplied.
+    """Store a column's values, the default outside ``supplied``, then mark them.
 
-    Through ``set_input`` without a mask, so a subclass that overrides it
-    still sees the input, then ``Holder.set_input_mask``.
+    Through ``Simulation.set_input`` without a mask, as a package may replace it
+    with one that takes none, then ``Holder.mark_supplied``.
     """
-    if when.unit != variable.definition_period:
-        message = (
-            f"{variable.name} has no formula, so a missing value marks a record "
-            f"as not supplying it, which needs a column for its own period "
-            f"({variable.definition_period}), not {when}."
-        )
-        raise ValueError(message)
     filled = partial_inputs.fill_missing(variable, values, supplied)
-    simulation.set_input(variable.name, when, filled)
     if variable.is_neutralized or (
         variable.end is not None and when.start.date > variable.end
     ):
-        # ``set_input`` stored nothing, so there is nothing to mark.
+        # ``set_input`` stores nothing (and says so for a neutralized
+        # variable), so there is nothing to mark.
+        simulation.set_input(variable.name, when, filled)
         return
-    simulation.get_holder(variable.name).set_input_mask(
-        when, supplied, simulation.branch_name
+    holder = simulation.get_holder(variable.name)
+    holder.check_partial_input(when, filled, supplied)
+    partial_inputs.set_supplied(
+        holder,
+        when,
+        supplied,
+        lambda period: simulation.set_input(variable.name, period, filled),
+        simulation.branch_name,
     )
 
 

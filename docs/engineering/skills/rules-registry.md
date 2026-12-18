@@ -548,6 +548,43 @@ deptry treats every module and directory directly in `policyengine_core/`
 named after a third-party package would hide that package's imports. Don't
 name one so.
 
+## One way to read current law
+
+`core.formulas.current-law`: a formula that compares a reform with current law
+reads current law through one call for each thing it can need. It holds for
+core's template formulas and for every country package's. Nothing checks it
+yet, so follow it yourself when you write or review a formula.
+
+In a formula, with `simulation = person.simulation`:
+
+| What you need | Use | Example |
+| --- | --- | --- |
+| A variable's value | `<entity>.current_law(variable, period)` | `person.current_law("income_tax", period)` |
+| A parameter's value | `parameters.current_law(period)`, once core has it; until then, `simulation.current_law_system.parameters(period)`, as a temporary exception | `simulation.current_law_system.parameters(period).taxes.income_tax_rate` |
+| Whether there is a reform to compare with | `simulation.compares_with_current_law` | `if not simulation.compares_with_current_law:` |
+
+- The variable must declare `current_law_read = True`; otherwise the call
+  raises `UndeclaredCurrentLawReadError`.
+- Without a reform to compare with, the first two return the simulation's own
+  values.
+- A test reads current law with the same calls, for example
+  `simulation.persons.current_law("income_tax", "2017-01")`.
+
+A formula uses none of these:
+
+| Refused | Example | Use instead |
+| --- | --- | --- |
+| `simulation.baseline` | `simulation.baseline.calculate("income_tax", period)` | `person.current_law("income_tax", period)` |
+| `parameters.baseline` | `parameters(period).baseline.taxes.income_tax_rate` | the parameter call above |
+| a system's `.baseline` | `simulation.tax_benefit_system.baseline.parameters(period)` | the parameter call above |
+| an import of the package's own system | `from policyengine_us.system import system` | the variable or parameter call above |
+| `simulation.current_law_simulation()`, or `simulation.current_law_system` for anything but the temporary exception above | `simulation.current_law_simulation().calculate("income_tax", period)` | the variable call above, or a shared helper |
+
+Only a shared helper function may use the last row's two calls, and only to
+recalculate current law with some inputs held fixed or to compare the two
+systems' variable definitions. The package's rules registry names each such
+helper.
+
 ## File-level exceptions
 
 A Ruff `per-file-ignores` entry switches rules off for whole files. It is

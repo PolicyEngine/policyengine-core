@@ -93,6 +93,10 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 - Checked: `core.docs.documentation-builds`
 
+### Formulas
+
+- `core.formulas.current-law`: A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls. (doc-only, not checked: follow it yourself)
+
 ### Country package compatibility
 
 - Checked: `core.compatibility.country-smoke-tests`, `core.compatibility.policyengine-us-main-python-tests`

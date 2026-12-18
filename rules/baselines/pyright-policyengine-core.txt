@@ -262,7 +262,6 @@ policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | No
 policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | None" is not assignable to declared type "Period"
 policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | None" is not assignable to declared type "Period"
 policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | None" is not assignable to declared type "Period"
-policyengine_core/holders/holder.py :: reportAssignmentType :: Type "Period | None" is not assignable to declared type "Period"
 policyengine_core/holders/holder.py :: reportAttributeAccessIssue :: Cannot access attribute "_derived" for class "InMemoryStorage"
 policyengine_core/holders/holder.py :: reportAttributeAccessIssue :: Cannot access attribute "_files" for class "InMemoryStorage"
 policyengine_core/holders/holder.py :: reportAttributeAccessIssue :: Cannot access attribute "_inputs" for class "OnDiskStorage"
@@ -293,7 +292,6 @@ policyengine_core/parameters/operations/homogenize_parameters.py :: reportReturn
 policyengine_core/parameters/operations/interpolate_parameters.py :: reportArgumentType :: Argument of type "float" cannot be assigned to parameter "data" of type "dict[Unknown, Unknown]" in function "__init__"
 policyengine_core/parameters/operations/interpolate_parameters.py :: reportOptionalMemberAccess :: "offset" is not a known attribute of "None"
 policyengine_core/parameters/operations/interpolate_parameters.py :: reportOptionalMemberAccess :: "offset" is not a known attribute of "None"
-policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "Any | float | int | None" cannot be assigned to parameter "value" of type "float" in function "exact_decimal"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "Instant | Unknown | None" cannot be assigned to parameter "at" of type "Instant" in function "get_base_mode_index_value"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "Instant | Unknown | None" cannot be assigned to parameter "instant" of type "Instant" in function "__call__"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "Instant | Unknown | None" cannot be assigned to parameter "instant" of type "Instant" in function "__call__"
@@ -304,10 +302,7 @@ policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentTy
 policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "Instant | Unknown | None" cannot be assigned to parameter "instant" of type "Instant" in function "get_at_instant"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "Instant | Unknown | None" cannot be assigned to parameter "instant" of type "Instant" in function "get_at_instant"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "Instant | Unknown | None" cannot be assigned to parameter "instant" of type "Instant" in function "get_at_instant"
-policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "float | Any" cannot be assigned to parameter "data" of type "dict[Unknown, Unknown]" in function "__init__"
-policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "float | Any" cannot be assigned to parameter "data" of type "dict[Unknown, Unknown]" in function "__init__"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "float" cannot be assigned to parameter "data" of type "dict[Unknown, Unknown]" in function "__init__"
-policyengine_core/parameters/operations/uprate_parameters.py :: reportArgumentType :: Argument of type "tuple[Any | Fraction | float | None, Any, Any, Unknown]" cannot be assigned to parameter "iterable" of type "Iterable[_T1@__new__]" in function "__new__"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_unrounded_cadence_value" for class "ParameterAtInstant"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportOperatorIssue :: Operator "<=" not supported for types "Instant | Unknown | None" and "Instant | Unknown | None"
 policyengine_core/parameters/operations/uprate_parameters.py :: reportOperatorIssue :: Operator ">" not supported for types "Instant | Unknown | None" and "Instant | Unknown | None"
@@ -324,7 +319,6 @@ policyengine_core/parameters/operations/uprate_parameters.py :: reportOptionalSu
 policyengine_core/parameters/operations/uprate_parameters.py :: reportPossiblyUnboundVariable :: "interval" is possibly unbound
 policyengine_core/parameters/operations/uprate_parameters.py :: reportPossiblyUnboundVariable :: "interval" is possibly unbound
 policyengine_core/parameters/operations/uprate_parameters.py :: reportPossiblyUnboundVariable :: "rounding_fn" is possibly unbound
-policyengine_core/parameters/operations/uprate_parameters.py :: reportPossiblyUnboundVariable :: "uprated_data" is possibly unbound
 policyengine_core/parameters/operations/uprate_parameters.py :: reportReturnType :: Type "tuple[Unknown | None, str]" is not assignable to return type "tuple[float, str]"
 policyengine_core/parameters/parameter.py :: reportArgumentType :: Argument of type "str | None" cannot be assigned to parameter "file_path" of type "str" in function "__init__"
 policyengine_core/parameters/parameter.py :: reportArgumentType :: Argument of type "str | None" cannot be assigned to parameter "name" of type "str" in function "__init__"
@@ -689,7 +683,6 @@ policyengine_core/simulations/microsimulation.py :: reportReturnType :: Type "Da
 policyengine_core/simulations/microsimulation.py :: reportReturnType :: Type "None" is not assignable to return type "ArrayLike[Unknown]"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Any | None" cannot be assigned to parameter "parameter" of type "str" in function "get_parameter"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "ArrayLike | (() -> ValuesViewHDF5) | Unknown | Group | Dataset | Datatype | Series | DataFrame | Self@DataFrame" cannot be assigned to parameter "array" of type "ArrayLike" in function "value_from_first_person"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "ArrayLike | (() -> ValuesViewHDF5) | Unknown | Group | Dataset | Datatype | Series | DataFrame | Self@DataFrame" cannot be assigned to parameter "value" of type "ArrayLike" in function "set_input"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "ArrayLike | Group | Dataset | Datatype | Series | Unknown | Self@DataFrame | DataFrame | (() -> ValuesViewHDF5) | Self@Series | Any | _Array[tuple[int], Any]" cannot be assigned to parameter "roles" of type "Iterable[str]" in function "join_with_persons"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "ArrayLike | Group | Dataset | Datatype | Series | Unknown | Self@DataFrame | DataFrame | (() -> ValuesViewHDF5) | Self@Series | Any" cannot be assigned to parameter "ar" of type "ArrayLike" in function "unique"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "ArrayLike | Group | Dataset | Datatype | Series | Unknown | Self@DataFrame | DataFrame | (() -> ValuesViewHDF5) | Self@Series | Any" cannot be assigned to parameter "ar" of type "ArrayLike" in function "unique"
@@ -718,28 +711,21 @@ policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Population" cannot be assigned to parameter "share_arrays" of type "bool" in function "clone"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Self@DataFrame | Series | Unknown" cannot be assigned to parameter "dataframe" of type "DataFrame" in function "from_dataframe"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "SimpleTracer" cannot be assigned to parameter "tracer" of type "FullTracer" in function "__init__"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | ndarray[_AnyShape, dtype[Any]] | Group | Dataset | Datatype | Self@Series | Series | Self@DataFrame" cannot be assigned to parameter "value" of type "ArrayLike" in function "set_input"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | str | None" cannot be assigned to parameter "key" of type "str" in function "__getitem__"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | str | None" cannot be assigned to parameter "key" of type "str" in function "__getitem__"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | str | None" cannot be assigned to parameter "key" of type "str" in function "__getitem__"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | str | None" cannot be assigned to parameter "key" of type "str" in function "__getitem__"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | str | None" cannot be assigned to parameter "key" of type "str" in function "__getitem__"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | str | None" cannot be assigned to parameter "key" of type "str" in function "__getitem__"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | str | None" cannot be assigned to parameter "variable_name" of type "str" in function "set_input"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Unknown | Any | str | None" cannot be assigned to parameter "variable_name" of type "str" in function "set_input"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Variable" cannot be assigned to parameter "variable" of type "str" in function "_cast_formula_result"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Variable" cannot be assigned to parameter "variable" of type "str" in function "_cast_formula_result"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Variable" cannot be assigned to parameter "variable" of type "str" in function "_run_formula"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "numpy._typing.ArrayLike | pandas._typing.ArrayLike | (() -> ValuesViewHDF5) | Unknown | Group | Dataset | Datatype | Series | DataFrame | Self@DataFrame" cannot be assigned to parameter "value" of type "ArrayLike" in function "set_input"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "object" cannot be assigned to parameter "value" of type "ArrayLike" in function "put"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "object" cannot be assigned to parameter "y" of type "ArrayLike" in function "where"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "str | Any | Unknown | None" cannot be assigned to parameter "variable_name" of type "str" in function "get_variable"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "str | Any | Unknown | None" cannot be assigned to parameter "variable_name" of type "str" in function "set_input"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "str | Any | Unknown" cannot be assigned to parameter "period" of type "Period" in function "set_input"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "str | None" cannot be assigned to parameter "key" of type "str" in function "__setitem__"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "str | Period" cannot be assigned to parameter "period" of type "Period" in function "_invalidate_cache_entry"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "str | Period" cannot be assigned to parameter "variable" of type "str" in function "_invalidate_cache_entry"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "str" cannot be assigned to parameter "period" of type "Period" in function "set_input"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Period"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Period"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Period"
@@ -769,7 +755,6 @@ policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "Non
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TemporaryStorageDirectory"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TemporaryStorageDirectory"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "int"
-policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "str"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "str"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "str"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "str"
@@ -852,7 +837,6 @@ policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Can
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "memory_config" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "parent_branch" for class "Simulation"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "simulation" for class "TaxBenefitSystem"
-policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "start_instant" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "tracer" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "tracer" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportCallIssue :: Argument missing for parameter "file"
@@ -885,7 +869,6 @@ policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator "
 policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator "-" not supported for types "Unknown | complex | Any | Literal[0]" and "ArrayLike"
 policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator "/" not supported for types "ArrayLike" and "float"
 policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator ">" not supported for types "ArrayLike" and "Literal[0]"
-policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator ">" not supported for types "str" and "Instant"
 policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator "in" not supported for types "Literal['__']" and "Unknown | Any | str | None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "_close" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "_end_calculation" is not a known attribute of "None"
@@ -917,7 +900,6 @@ policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: 
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "data_copy" is possibly unbound
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "mask" is possibly unbound
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "smc" is possibly unbound
-policyengine_core/simulations/simulation.py :: reportRedeclaration :: Function declaration "with_recording_frame" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "_data_storage_dir" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "_data_storage_dir" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "trace" is obscured by a declaration of the same name
@@ -986,8 +968,6 @@ policyengine_core/simulations/simulation_builder.py :: reportInvalidTypeForm :: 
 policyengine_core/simulations/simulation_builder.py :: reportInvalidTypeForm :: Variable not allowed in type expression
 policyengine_core/simulations/simulation_builder.py :: reportOperatorIssue :: Operator "+" not supported for types "int" and "str"
 policyengine_core/simulations/simulation_builder.py :: reportOptionalMemberAccess :: "start" is not a known attribute of "None"
-policyengine_core/simulations/simulation_builder.py :: reportPossiblyUnboundVariable :: "instances_json" is possibly unbound
-policyengine_core/simulations/simulation_builder.py :: reportPossiblyUnboundVariable :: "population" is possibly unbound
 policyengine_core/simulations/simulation_macro_cache.py :: reportArgumentType :: Argument of type "Path | None" cannot be assigned to parameter "cache_folder_path" of type "Path" in function "clear_cache"
 policyengine_core/simulations/simulation_macro_cache.py :: reportArgumentType :: Argument of type "Path | None" cannot be assigned to parameter "cache_folder_path" of type "Path" in function "clear_cache"
 policyengine_core/simulations/simulation_macro_cache.py :: reportAttributeAccessIssue :: Cannot access attribute "decode" for class "Dataset"
@@ -1084,12 +1064,6 @@ policyengine_core/tools/dependency_map.py :: reportAttributeAccessIssue :: Canno
 policyengine_core/tools/google_cloud.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/tools/google_cloud.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/tools/google_cloud.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
-policyengine_core/tools/google_cloud.py :: reportAttributeAccessIssue :: "storage" is unknown import symbol
-policyengine_core/tools/google_cloud.py :: reportAttributeAccessIssue :: "storage" is unknown import symbol
-policyengine_core/tools/google_cloud.py :: reportMissingImports :: Import "google.auth" could not be resolved
-policyengine_core/tools/google_cloud.py :: reportMissingImports :: Import "google.auth" could not be resolved
-policyengine_core/tools/google_cloud.py :: reportMissingImports :: Import "google.auth" could not be resolved
-policyengine_core/tools/google_cloud.py :: reportMissingImports :: Import "google.auth" could not be resolved
 policyengine_core/tools/test_runner.py :: reportAttributeAccessIssue :: Cannot assign to attribute "default_calculation_period" for class "Simulation"
 policyengine_core/tools/test_runner.py :: reportIncompatibleMethodOverride :: Method "repr_failure" overrides class "Node" in an incompatible manner
 policyengine_core/tools/test_runner.py :: reportIndexIssue :: "__getitem__" method not defined on type "Buffer"
@@ -5222,7 +5196,6 @@ tests/core/test_fast_cache_guards.py :: reportAttributeAccessIssue :: Cannot ass
 tests/core/test_fast_cache_guards.py :: reportAttributeAccessIssue :: Cannot assign to attribute "get_holder" for class "Simulation"
 tests/core/test_fast_cache_guards.py :: reportAttributeAccessIssue :: Cannot assign to attribute "get_holder" for class "Simulation"
 tests/core/test_fast_cache_guards.py :: reportAttributeAccessIssue :: Cannot assign to attribute "get_holder" for class "Simulation"
-tests/core/test_fast_cache_guards.py :: reportAttributeAccessIssue :: Cannot assign to attribute "start_instant" for class "Simulation"
 tests/core/test_fast_cache_guards.py :: reportAttributeAccessIssue :: Cannot assign to attribute "tax_benefit_system" for class "Simulation"
 tests/core/test_fast_cache_guards.py :: reportAttributeAccessIssue :: Cannot assign to attribute "tracer" for class "Simulation"
 tests/core/test_fast_cache_guards.py :: reportAttributeAccessIssue :: Cannot assign to attribute "tracer" for class "Simulation"

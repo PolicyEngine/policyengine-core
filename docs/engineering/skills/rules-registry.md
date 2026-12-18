@@ -17,7 +17,7 @@ registry, the checkers and the rendered views disagree.
 uv run --no-project python -m scripts.rules validate     # schema and file checks only
 uv run --no-project python -m scripts.rules render       # rewrite rules.md and the AGENTS.md block
 uv run --no-project python -m scripts.rules guard --base-ref origin/master   # everything CI checks
-GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
+GITHUB_BASE_REF=master uv run --frozen --all-extras python -S scripts/run_quality_guards.py   # every quality guard, as make quality-check runs them
 uv run --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
 uv run --no-project python -m scripts.ruff_baselines           # the Ruff baselines alone; needs the pinned Ruff on PATH
 uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them after fixing findings
@@ -25,9 +25,10 @@ uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them af
 
 All commands use only the standard library (Python 3.11 or later), so they run
 without installing the project; any `python3` works in place of
-`uv run --no-project python`. Without `GITHUB_BASE_REF` or `--base-ref`, the
-registry check skips the comparison with the base branch, which refuses a
-weakened rule. When a rule has a `[rule.downgrade]` section,
+`uv run --no-project python`. The quality guards run in the locked
+environment, because the Ruff baseline guard needs its pinned Ruff. Without
+`GITHUB_BASE_REF` or `--base-ref`, the registry check skips the comparison with
+the base branch, which refuses a weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see
 [Baselines](#baselines). CI runs the tool's tests, and
 `scripts/run_quality_guards.py` through `make quality-check`, in the Quality
@@ -572,9 +573,11 @@ ruleset requires them, a failing check doesn't by itself stop a merge:
   `tests/core/test_required_checks.py` fails otherwise.
 - **PR description** (`core.process.pr-tracking-issue`), in
   `.github/workflows/pr-description.yaml`, checks that the description's first
-  line is `Fixes #ISSUE_NUMBER`, naming an open issue in this repository. It is
-  a workflow of its own because it runs when a description is edited, which
-  `pr.yaml` doesn't listen for.
+  line is `Fixes #ISSUE_NUMBER`, naming an open issue in this repository. It
+  doesn't refuse an issue that a `[rule.downgrade]` names, so github-prs.md
+  says never to name one: merging would close the issue, and the registry check
+  would then fail every pull request. It is a workflow of its own because it
+  runs when a description is edited, which `pr.yaml` doesn't listen for.
 
 ## The tool in other repositories
 

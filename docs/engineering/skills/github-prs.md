@@ -69,7 +69,12 @@ Keep the description concrete:
   repository that the PR fixes, with nothing before it
   (`core.process.pr-tracking-issue`). The PR description job checks it
   whenever the PR is opened, edited, reopened or pushed to; a PR Dependabot
-  opens needs none.
+  opens needs none. Never name an issue that a `[rule.downgrade]` in
+  `rules/registry.toml` names: merging would close it, and the registry check
+  would then fail every PR until someone reopens it. Nothing checks this. Open
+  an issue for the PR's part of that work, name it on the first line, and write
+  `Part of #N` below. Only the PR that removes the last `[rule.downgrade]`
+  naming an issue names that issue itself.
 - Summarize the user-visible behavior change.
 - List the tests or checks run.
 - Call out any commands that were not run and why.

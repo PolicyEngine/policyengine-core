@@ -42,8 +42,10 @@ If you cannot push to the canonical repository, stop and ask for access. Do not
 open a fork PR as a fallback unless the user explicitly asks for one.
 
 Every PR's description starts with `Fixes #ISSUE_NUMBER`, naming an open issue
-in this repository; the `PR description` job fails otherwise. Agents never
-bypass branch rules (for example with `gh pr merge --admin`).
+in this repository; the `PR description` job fails otherwise, except for a PR
+Dependabot opens. Never name an issue that a `[rule.downgrade]` in
+`rules/registry.toml` names: see `docs/engineering/skills/github-prs.md`.
+Agents never bypass branch rules (for example with `gh pr merge --admin`).
 
 Run `make install` once per clone, and in each new worktree: it turns on the
 git hooks in `.githooks`, which run `make quality` before each commit and each

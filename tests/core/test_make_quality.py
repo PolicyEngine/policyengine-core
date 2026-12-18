@@ -120,7 +120,14 @@ def _planned_guards_command(github_actions: str | None) -> str:
         name: value
         for name, value in os.environ.items()
         if name
-        not in {"GITHUB_ACTIONS", "MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKELEVEL"}
+        not in {
+            "GITHUB_ACTIONS",
+            "MAKEFLAGS",
+            "MFLAGS",
+            "GNUMAKEFLAGS",
+            "MAKEFILES",
+            "MAKELEVEL",
+        }
     }
     environment["GH_TOKEN"] = "stand-in-token"
     if github_actions is not None:

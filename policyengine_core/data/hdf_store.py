@@ -530,14 +530,15 @@ def open_hdf_store(path: str | Path, mode: str = "a") -> pd.HDFStore:
     open it again to read other keys.
 
     pandas reads metadata partway through some writes, after it has deleted
-    data, so a writable store never meets metadata it would refuse. Opening
-    an existing file in mode "a" or "r+" first reads all of its metadata and
+    data, so a writable store checks metadata before it writes. Opening an
+    existing file in mode "a" or "r+" first reads all of its metadata and
     raises if any is refused. Each ``put`` and ``append`` first writes the
     value's first row to memory and raises, without touching the file, if
     the metadata it leaves can't be read. Metadata set through the PyTables
-    handle isn't checked: it reads back from PyTables' cache until the node
-    reloads, and is refused after that. The store removes whole keys only,
-    with any keys nested under them, and can't copy.
+    handle isn't checked. It reads back from PyTables' cache until the node
+    reloads, and if a later write reloads it after pandas has deleted data,
+    the refusal can cost the key being replaced. The store removes whole
+    keys only, with any keys nested under them, and can't copy.
 
     Any file read during a guarded call, and any file that a guarded call
     opens, such as an external link's target, uses Core's loader; a file

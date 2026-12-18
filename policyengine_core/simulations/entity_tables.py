@@ -163,6 +163,7 @@ def set_inputs_from_table(
         if missing is None:
             simulation.set_input(variable.name, when, table[column].to_numpy()[order])
         elif partial_inputs.can_calculate(variable):
+            partial_inputs.check_takes_mask(variable)
             # The missing values mark the records the formula calculates; with
             # none supplied, it calculates every record.
             if not missing.all():

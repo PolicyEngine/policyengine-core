@@ -1,9 +1,11 @@
 """Partial inputs: values supplied for some records of a variable.
 
 The variable's formula calculates the other records. An input array for a
-variable that can be calculated (it has a formula, ``adds`` or ``subtracts``)
-may mark some records as not supplied: ``NaN`` or ``None`` in the array, or
-an explicit ``supplied`` mask given to ``set_input``. The holder keeps the
+variable that can be calculated (it has a formula, ``adds`` or ``subtracts``),
+of an entity that takes partial inputs (``Entity.takes_partial_inputs``: root
+entities, not people or their groups), may mark some records as not supplied:
+``NaN`` or ``None`` in the array, or an explicit ``supplied`` mask given to
+``set_input``. The holder keeps the
 supplied values and the mask for that period and branch, apart from its
 storage. When the simulation calculates the variable for that period, it runs
 the formula for every record, then puts the supplied values back where the
@@ -13,6 +15,12 @@ input for every record would.
 Before this, a missing value in a numeric input raised an error, so an input
 that was valid before means what it meant before. A variable that cannot be
 calculated takes no partial input: a missing value there still raises.
+
+People and their groups take none either. ``Holder.get_known_periods`` and
+``Holder.get_array`` do not show a partial input until it is calculated, and
+country packages read inputs through them (to move ``employment_income`` to the
+variable it derives from, or to keep inputs when they reset a simulation), so
+the values supplied would be lost there without a word.
 """
 
 from typing import TYPE_CHECKING
@@ -37,6 +45,33 @@ def can_calculate(variable: "Variable") -> bool:
         or getattr(variable, "adds", None)
         or getattr(variable, "subtracts", None)
     )
+
+
+def takes_partial_input(variable: "Variable") -> bool:
+    """Say whether ``variable`` can be supplied for some records only."""
+    return can_calculate(variable) and bool(
+        getattr(variable.entity, "takes_partial_inputs", False)
+    )
+
+
+def check_takes_mask(variable: "Variable") -> None:
+    """Refuse a mask of the records that supply ``variable``, if it takes none.
+
+    A variable that cannot be calculated takes one for any entity: its input
+    is stored for every record, with the default for those outside the mask.
+
+    Raises:
+        ValueError: if a formula can calculate the variable, but its entity
+            takes no partial inputs.
+
+    """
+    if can_calculate(variable) and not takes_partial_input(variable):
+        message = (
+            f"{variable.name} has a formula, and only a root entity's variable "
+            f"with one can be supplied for some records and calculated for the "
+            f"others. Give a value for each of the {variable.entity.plural}."
+        )
+        raise ValueError(message)
 
 
 def missing_values(values: object) -> np.ndarray | None:
@@ -69,12 +104,20 @@ def supplied_mask(
 
     ``supplied``, if given, is the mask itself, for any variable. Without
     it, a missing value marks a record as not supplied, for a variable that
-    can be calculated; for one that cannot, it is an error, as before.
+    takes a partial input; for any other, it is an error, as before.
+
+    Raises:
+        ValueError: if ``supplied`` leaves records out of an input to a
+            variable that takes no mask (see ``check_takes_mask``).
+
     """
     if supplied is not None:
         mask = np.asarray(supplied, dtype=bool)
-        return None if mask.all() else mask
-    if not can_calculate(variable):
+        if mask.all():
+            return None
+        check_takes_mask(variable)
+        return mask
+    if not takes_partial_input(variable):
         return None
     missing = missing_values(values)
     # With every value missing nothing is supplied: that stays an error, as

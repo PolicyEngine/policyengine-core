@@ -15,6 +15,8 @@ class RootEntity(Entity):
     Build one with ``build_entity(..., is_root=True)``.
     """
 
+    takes_partial_inputs = True
+
     def __init__(self, key: str, plural: str, label: str, doc: str) -> None:
         """Build the root entity ``key``, with no roles."""
         super().__init__(key, plural, label, doc)

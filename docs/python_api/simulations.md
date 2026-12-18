@@ -14,8 +14,8 @@ The `policyengine_core.simulations` module contains the definition of `Simulatio
 
 ### Partial inputs
 
-A variable that can be calculated (it has a formula, `adds` or `subtracts`)
-can be supplied for some records and calculated for the others. Give `NaN` or
+A root entity's variable that can be calculated (it has a formula, `adds` or
+`subtracts`) can be supplied for some records and calculated for the others. Give `NaN` or
 `None` for the records that do not supply it, in an array to `set_input` or a
 table to `set_inputs_from_table`, or `null` in a situation; or pass
 `set_input(..., supplied=mask)`. The formula runs for every record, and the
@@ -28,6 +28,16 @@ a variable out of a situation supplies the default, as before. An array with
 every value missing is still an error. An export (`to_entity_dataframe`)
 writes a missing value where a record did not supply a value, so a table
 loads back with the same records marked.
+
+People and their groups take no partial input (`Entity.takes_partial_inputs`
+is false for them). For a variable of theirs with a formula, `null` in a
+situation beside another record's value is the variable's default, as it was
+before, and `NaN` or a mask that leaves records out raises. Country packages
+find inputs with `Holder.get_known_periods` and `Holder.get_array`, to move or
+keep them, and neither shows a partial input until it is calculated: the values
+supplied would be lost. For a variable without a formula, a mask is allowed for
+any entity, as its values are stored for every record; a package that moves
+the values does not move the mask.
 
 `Population.supplied(variable, period)` says which records supplied a value
 for exactly that period. The record follows clones, branches, reforms,

@@ -747,7 +747,8 @@ class Holder:
         variable's formula calculates it for the others (see
         ``policyengine_core.holders.partial_inputs``): ``NaN`` or ``None``
         marks a record that does not supply it, or ``supplied`` gives the
-        mask of those that do.
+        mask of those that do. Only root entities' variables take one; for
+        people and their groups a missing value raises.
 
         Raises ``ReadOnlySimulationError`` for a read-only simulation's
         holder (see ``Simulation.make_read_only``).
@@ -760,7 +761,6 @@ class Holder:
             return warnings.warn(warning_message, Warning)
         array, mask, input_mask = self._split_supplied(period, array, supplied)
         if mask is None:
-            self._forget_partial_inputs(period, branch_name)
             if self.variable.value_type in (float, int) and isinstance(array, str):
                 array = tools.eval_expression(array)
             if self.variable.value_type is bool:
@@ -768,6 +768,8 @@ class Holder:
             values = numpy.asarray(array)
             self._raise_if_input_contains_nan(values)
             _check_input_length(self.variable, values, self.population.count, period)
+            # Once the input is known to be good: a refused one changes nothing.
+            self._forget_partial_inputs(period, branch_name)
         else:
             values = self._partial_input_values(period, array, mask)
         simulation = getattr(self, "simulation", None)
@@ -1016,6 +1018,7 @@ class Holder:
         mask = numpy.asarray(mask, dtype=bool)
         if mask.all() or self.variable.is_neutralized:
             return
+        partial_inputs.check_takes_mask(self.variable)
         if not partial_inputs.can_calculate(self.variable):
             self.set_input_mask(period, mask, branch_name)
             return

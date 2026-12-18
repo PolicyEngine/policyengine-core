@@ -13,6 +13,12 @@ class Entity:
     # core read it as False.
     is_root = False
 
+    # Whether an input to a variable with a formula may be supplied for some
+    # records only (see ``policyengine_core.holders.partial_inputs``). Not for
+    # people and their groups: country packages find those inputs in the
+    # holders' storage, to move or keep them, and a partial input is not there.
+    takes_partial_inputs = False
+
     def __init__(self, key: str, plural: str, label: str, doc: str):
         self.key = key
         self.label = label

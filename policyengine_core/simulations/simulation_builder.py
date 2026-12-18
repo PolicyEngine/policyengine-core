@@ -261,7 +261,7 @@ def _snapshot_build_state(builder: "SimulationBuilder") -> dict[str, object]:
     # Country tests also bind the build methods to builders with fewer fields.
     state: dict[str, object] = {}
     for name, value in vars(builder).items():
-        if name in {"input_buffer", "axes", "null_inputs"}:
+        if name in {"input_buffer", "axes", "supplied_records"}:
             state[name] = copy.deepcopy(value)
         elif name in {
             "entity_ids",
@@ -313,8 +313,9 @@ def _supplied_records(
     # The records that supply ``values``, when the situation gives ``null``
     # for others: the formula calculates those, or without one they keep the
     # default; ``None`` otherwise.
-    nulls = (getattr(builder, "null_inputs", None) or {}).get(variable.name, {})
-    indices = nulls.get(str(period))
+    recorded = getattr(builder, "supplied_records", None) or {}
+    by_index = recorded.get(variable.name, {}).get(str(period), {})
+    indices = [index for index, given in by_index.items() if not given]
     # Only for the variable's own period: a value given for another period
     # goes to its ``set_input`` handler, with the default for ``null`` as
     # before.
@@ -358,10 +359,12 @@ class SimulationBuilder:
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
         self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
-        # The records a situation gives ``null`` for, by variable and period:
-        # beside other records' values, a variable with a formula calculates
-        # them (a partial input; see ``policyengine_core.holders.partial_inputs``).
-        self.null_inputs: dict[str, dict[str, set[int]]] = {}
+        # For an entity that takes partial inputs (see
+        # ``policyengine_core.holders.partial_inputs``), by variable and period:
+        # whether a situation gives each record a value or ``null``. Beside
+        # other records' values, a variable with a formula calculates the
+        # ``null`` ones. For people and their groups ``null`` is the default.
+        self.supplied_records: dict[str, dict[str, dict[int, bool]]] = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
         self.entity_counts: dict[Entity.plural, int] = {}
@@ -422,7 +425,7 @@ class SimulationBuilder:
         # buffered, so its holder exists already.
         recorded_input_names.update(
             name
-            for name in self.null_inputs
+            for name in self.supplied_records
             if name in self.input_buffer
             and simulation.get_holder(name).get_partial_input_periods(
                 simulation.branch_name
@@ -1021,12 +1024,9 @@ class SimulationBuilder:
         path_in_json = [entity.plural, instance_id, variable.name, period_str]
 
         if value is None:
-            nulls = getattr(self, "null_inputs", None)
-            if nulls is not None:
-                key = str(periods.period(period_str))
-                nulls.setdefault(variable.name, {}).setdefault(key, set()).add(
-                    instance_index
-                )
+            self._record_supplied(
+                entity, variable, instance_index, period_str, given=False
+            )
             return
 
         array = self.get_input(variable.name, str(period_str))
@@ -1043,6 +1043,25 @@ class SimulationBuilder:
         array[instance_index] = value
 
         self.input_buffer[variable.name][str(periods.period(period_str))] = array
+        self._record_supplied(entity, variable, instance_index, period_str, given=True)
+
+    def _record_supplied(
+        self,
+        entity: Entity,
+        variable: Variable,
+        instance_index: int,
+        period_str: str,
+        *,
+        given: bool,
+    ) -> None:
+        # See ``supplied_records``. One year can be written two ways ("2024"
+        # and "year:2024"): a value under either stands over a ``null``.
+        records = getattr(self, "supplied_records", None)
+        if records is None or not getattr(entity, "takes_partial_inputs", False):
+            return
+        key = str(periods.period(period_str))
+        by_index = records.setdefault(variable.name, {}).setdefault(key, {})
+        by_index[instance_index] = given or by_index.get(instance_index, False)
 
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,

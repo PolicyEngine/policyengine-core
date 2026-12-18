@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from policyengine_core.simulations import SimulationBuilder
@@ -228,18 +229,110 @@ def test_dump_and_restore_keep_a_partial_input(tmp_path: Path):
     assert employees(restored) == [20, 7, 4]
 
 
-def test_groups_take_partial_inputs_too():
-    situation = {
-        "people": {
-            "ann": {"salary": {YEAR_KEY: 100.0}},
-            "bob": {"salary": {YEAR_KEY: 50.0}},
-        },
-        "households": {"one": {"members": ["ann"]}, "two": {"members": ["bob"]}},
-    }
-    sim = firm_simulation(situation)
+HOUSEHOLDS = {"one": {"members": ["ann"]}, "two": {"members": ["bob"]}}
 
-    sim.set_input("household_income", PERIOD, [np.nan, 9.0])
-    assert values(sim, "household_income", PERIOD) == [100.0, 9.0]
+
+def household_simulation(incomes: dict) -> Simulation:
+    """Two households, each giving ``household_income`` (which has a formula)."""
+    return firm_simulation(
+        {
+            "people": {
+                "ann": {"salary": {YEAR_KEY: 100.0}},
+                "bob": {"salary": {YEAR_KEY: 50.0}},
+            },
+            "households": {
+                name: {**HOUSEHOLDS[name], "household_income": income}
+                for name, income in incomes.items()
+            },
+        }
+    )
+
+
+def test_a_household_null_beside_a_value_stays_a_stored_input():
+    # Country packages find inputs with ``get_known_periods`` and
+    # ``get_array`` (to move ``employment_income``, say): an input kept
+    # anywhere else is lost there, with the values it was given.
+    sim = household_simulation({"one": {YEAR_KEY: 500.0}, "two": {YEAR_KEY: None}})
+    holder = sim.get_holder("household_income")
+
+    assert holder.get_known_periods() == [PERIOD]
+    assert np.asarray(holder.get_array(PERIOD)).tolist() == [500.0, 0.0]
+    assert "household_income" in sim.input_variables
+    assert values(sim, "household_income") == [500.0, 0.0]
+
+
+def test_an_axis_varies_a_household_value_given_as_null():
+    sim = firm_simulation(
+        {
+            "people": {"ann": {}, "bob": {}},
+            "households": {
+                "one": {"members": ["ann"], "household_income": {YEAR_KEY: None}},
+                "two": {"members": ["bob"], "household_income": {YEAR_KEY: 7.0}},
+            },
+            "axes": [
+                [
+                    {
+                        "name": "household_income",
+                        "count": 3,
+                        "min": 10,
+                        "max": 30,
+                        "period": YEAR_KEY,
+                    }
+                ]
+            ],
+        }
+    )
+
+    assert values(sim, "household_income") == [10.0, 7.0, 20.0, 7.0, 30.0, 7.0]
+
+
+def test_a_missing_household_value_is_refused_and_changes_nothing():
+    sim = household_simulation({"one": {YEAR_KEY: 500.0}, "two": {YEAR_KEY: 9.0}})
+
+    with pytest.raises(ValueError, match="NaN"):
+        sim.set_input("household_income", PERIOD, [np.nan, 1.0])
+    with pytest.raises(ValueError, match="root entity"):
+        sim.set_input("household_income", PERIOD, [1.0, 1.0], supplied=[0, 1])
+    with pytest.raises(ValueError, match="root entity"):
+        sim.get_holder("household_income").set_input(
+            PERIOD, [1.0, 1.0], supplied=[0, 1]
+        )
+    with pytest.raises(ValueError, match="root entity"):
+        sim.get_holder("household_income").mark_supplied(PERIOD, [0, 1])
+
+    table = pd.DataFrame({"household_income": [np.nan, 1.0]})
+    with pytest.raises(ValueError, match="root entity"):
+        sim.set_inputs_from_table("household", table, PERIOD)
+
+    assert values(sim, "household_income") == [500.0, 9.0]
+
+
+def test_a_refused_input_keeps_the_partial_input_before_it():
+    sim = simulation()
+    sim.set_input("employees", PERIOD, [np.nan, 7, np.nan])
+
+    with pytest.raises(ValueError, match="value"):
+        sim.set_input("employees", PERIOD, [1, 2])
+
+    assert employees(sim) == [10, 7, 4]
+
+
+def test_a_value_and_a_null_for_the_same_year_supply_the_value():
+    sim = firm_simulation(
+        {
+            "people": {"ann": {}},
+            "firms": {
+                "acme": {"employees": {YEAR_KEY: None, f"year:{YEAR_KEY}": 5}},
+                "bolt": {"employees": {YEAR_KEY: 7, f"year:{YEAR_KEY}": None}},
+                "cube": {
+                    "turnover": {YEAR_KEY: 400.0},
+                    "employees": {YEAR_KEY: None},
+                },
+            },
+        }
+    )
+
+    assert employees(sim) == [5, 7, 4]
 
 
 def test_every_value_missing_is_still_an_error():

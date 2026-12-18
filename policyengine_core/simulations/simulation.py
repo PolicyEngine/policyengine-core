@@ -3934,7 +3934,9 @@ class Simulation:
         A partial input gives the value for some records only: ``NaN`` or
         ``None`` in ``value``, or a ``supplied`` mask, marks the records that
         do not supply it, and the variable's formula calculates it for them
-        (see ``policyengine_core.holders.partial_inputs``). A variable
+        (see ``policyengine_core.holders.partial_inputs``). Only a root
+        entity's variable takes one: for people and their groups, ``NaN``
+        and a mask that leaves records out both raise. A variable
         without a formula takes the default for them instead, and
         ``Population.supplied`` reports which records supplied it; ``NaN``
         without a ``supplied`` mask is still an error for it.
@@ -3964,6 +3966,7 @@ class Simulation:
                     f"{variable.entity.plural} in the simulation."
                 )
                 raise ValueError(message)
+            partial_inputs.check_takes_mask(variable)
             filled = partial_inputs.fill_missing(variable, value, mask)
             holder.set_input(period, filled, self.branch_name)
             holder.mark_supplied(period, mask, self.branch_name)

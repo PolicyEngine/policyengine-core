@@ -1570,6 +1570,55 @@ workflow = ".github/workflows/pr.yaml"
 job = "check-changelog"
 invocation = ".github/check_changelog.py"
 
+[[rule]]
+id = "core.process.pr-tracking-issue"
+category = "process"
+statement = "The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml's PR description job checks it whenever a pull request is opened, edited, reopened or pushed to."
+rationale = "docs/engineering/skills/github-prs.md#pr-body"
+scope = [".github/workflows/pr-description.yaml", ".github/PULL_REQUEST_TEMPLATE.md", "scripts/rules/pr_description.py", "scripts/rules/issues.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+step = "Check the first line and the tracking issue"
+[[rule.ci]]
+workflow = ".github/workflows/pr-description.yaml"
+job = "pr-description"
+invocation = "scripts.rules.pr_description"
+[rule.proof]
+# The emitter's #13, whose description named no issue, and its #38, which names #37.
+bad_fixture = "scripts/rules/tests/fixtures/pr_description/bad_event.json"
+good_fixture = "scripts/rules/tests/fixtures/pr_description/good_event.json"
+test = "scripts/rules/tests/test_pr_description.py::TestPrDescriptionProof::test_rule_proof_pr_tracking_issue"
+workflow = ".github/workflows/pr.yaml"
+job = "quality"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.process.agents-never-bypass"
+category = "process"
+statement = "Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person."
+rationale = "docs/engineering/skills/rules-registry.md#agents-never-bypass-branch-rules"
+scope = ["AGENTS.md"]
+tier = "mechanical"
+status = "doc-only"
+autofix = false
+[rule.enforcer]
+kind = "none"
+
+[[rule]]
+id = "core.process.agents-suppress-as-last-resort"
+category = "process"
+statement = "Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink."
+rationale = "docs/engineering/skills/rules-registry.md#suppression-comments-are-a-last-resort"
+scope = ["**/*.py"]
+tier = "judgment"
+status = "doc-only"
+autofix = false
+[rule.enforcer]
+kind = "none"
+
 # --- Dependencies --------------------------------------------------------------
 
 # The locked-installs guard names these three rules by their ids.
@@ -1731,55 +1780,6 @@ workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
-[[rule]]
-id = "core.process.pr-tracking-issue"
-category = "process"
-statement = "The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml's PR description job checks it whenever a pull request is opened, edited, reopened or pushed to."
-rationale = "docs/engineering/skills/github-prs.md#pr-body"
-scope = [".github/workflows/pr-description.yaml", ".github/PULL_REQUEST_TEMPLATE.md", "scripts/rules/pr_description.py", "scripts/rules/issues.py"]
-tier = "mechanical"
-status = "enforced"
-autofix = false
-[rule.enforcer]
-kind = "workflow-job"
-step = "Check the first line and the tracking issue"
-[[rule.ci]]
-workflow = ".github/workflows/pr-description.yaml"
-job = "pr-description"
-invocation = "scripts.rules.pr_description"
-[rule.proof]
-# The emitter's #13, whose description named no issue, and its #38, which names #37.
-bad_fixture = "scripts/rules/tests/fixtures/pr_description/bad_event.json"
-good_fixture = "scripts/rules/tests/fixtures/pr_description/good_event.json"
-test = "scripts/rules/tests/test_pr_description.py::TestPrDescriptionProof::test_rule_proof_pr_tracking_issue"
-workflow = ".github/workflows/pr.yaml"
-job = "quality"
-invocation = "unittest discover -s scripts/rules/tests"
-
-[[rule]]
-id = "core.process.agents-never-bypass"
-category = "process"
-statement = "Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person."
-rationale = "docs/engineering/skills/rules-registry.md#agents-never-bypass-branch-rules"
-scope = ["AGENTS.md"]
-tier = "mechanical"
-status = "doc-only"
-autofix = false
-[rule.enforcer]
-kind = "none"
-
-[[rule]]
-id = "core.process.agents-suppress-as-last-resort"
-category = "process"
-statement = "Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink."
-rationale = "docs/engineering/skills/rules-registry.md#suppression-comments-are-a-last-resort"
-scope = ["**/*.py"]
-tier = "judgment"
-status = "doc-only"
-autofix = false
-[rule.enforcer]
-kind = "none"
-
 # --- Formulas --------------------------------------------------------------------
 
 # No command checks this rule yet: the guide says so, and how to follow it.
@@ -1788,7 +1788,7 @@ id = "core.formulas.current-law"
 category = "formulas"
 statement = "A formula reads current law in one way. A variable's value: `<entity>.current_law(variable, period)`. A parameter's value: `parameters.current_law(period)`, once core has it; until then `simulation.current_law_system.parameters(period)`, listed as a temporary exception. Whether there is a reform to compare with: `simulation.compares_with_current_law`. Only a shared helper function that the package's rules registry names may use `simulation.current_law_simulation()` or `simulation.current_law_system`, to recalculate current law with some inputs held fixed or to compare the two systems' variable definitions. No formula uses `simulation.baseline`, `parameters.baseline`, a system's `.baseline` or an import of the package's own system. Tests use the same calls."
 rationale = "docs/engineering/skills/rules-registry.md#one-way-to-read-current-law"
-scope = ["policyengine_core/country_template/variables/*.py", "policyengine_core/extension_template/*.py"]
+scope = ["policyengine_core/country_template/variables/*.py", "policyengine_core/country_template/reforms/*.py", "policyengine_core/extension_template/*.py"]
 tier = "mechanical"
 status = "doc-only"
 autofix = false

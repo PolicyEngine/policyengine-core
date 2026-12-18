@@ -565,6 +565,9 @@ In a formula, with `simulation = person.simulation`:
 
 - The variable must declare `current_law_read = True`; otherwise the call
   raises `UndeclaredCurrentLawReadError`.
+- List each parameter read through `simulation.current_law_system` as a
+  temporary exception in the package's rules registry, once it has one. Core's
+  template formulas have none.
 - Without a reform to compare with, the first two return the simulation's own
   values.
 - A test reads current law with the same calls, for example
@@ -631,7 +634,7 @@ the pre-commit hook and in CI.
 ```bash
 make install        # once per clone, and in each new worktree for its .venv
 make quality        # Ruff's fixes, then make quality-check: what the hook runs
-make quality-check  # every check, changing no file: what CI runs
+make quality-check  # every check, changing no tracked file: what CI runs
 ```
 
 `make quality-check` runs `uv lock --check`, `ruff check .`,
@@ -659,8 +662,9 @@ A commit the hook passed can still fail the Quality checks job:
   rule. To look them up locally, run
   `GH_TOKEN="$(gh auth token)" uv run --frozen --all-extras python -S scripts/run_quality_guards.py`;
 - the job also runs the rules tool's tests and the Ruff baseline check's
-  tests, which `make quality-check` doesn't. After changing either tool, run
-  its tests ([Commands](#commands)).
+  tests, which `make quality-check` doesn't. Run them ([Commands](#commands))
+  after changing either tool, a workflow or a make target: some of them read
+  this repository's workflows and Makefile.
 
 ### The pre-commit hook
 

@@ -321,8 +321,19 @@ def _supplied_records(
     # ``set_input`` helper, and each period it stores keeps the mask.
     if not indices or period is None:
         return None
+    # An axis's variable holds a copy of the records for each point on the
+    # axes; the situation's records are the first copy.
+    step = (getattr(builder, "entity_counts", None) or {}).get(
+        variable.entity.plural, len(values)
+    )
+    copies = len(values) // step if step and len(values) % step == 0 else 1
     supplied = np.ones(len(values), dtype=bool)
-    positions = [index for index in indices if index < len(values)]
+    positions = [
+        index + copy * step
+        for index in indices
+        if index < min(step, len(values))
+        for copy in range(copies)
+    ]
     supplied[positions] = False
     return supplied
 
@@ -1247,6 +1258,10 @@ class SimulationBuilder:
                 )
                 # Set input
                 self.input_buffer[axis_name][axis_period] = array
+                # The axis gives its record a value, over a ``null``.
+                self._record_supplied(
+                    axis_entity, variable, axis_index, axis_period, given=True
+                )
         else:
             first_axes_count: list[int] = (
                 parallel_axes[0]["count"] for parallel_axes in self.axes
@@ -1276,6 +1291,9 @@ class SimulationBuilder:
                         variable, axis, axis_count, mesh
                     )
                     self.input_buffer[axis_name][axis_period] = array
+                    self._record_supplied(
+                        axis_entity, variable, axis_index, axis_period, given=True
+                    )
 
         self.has_axes = True
 

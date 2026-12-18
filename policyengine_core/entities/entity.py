@@ -14,9 +14,12 @@ class Entity:
     is_root = False
 
     # Whether an input to a variable with a formula may be supplied for some
-    # records only (see ``policyengine_core.holders.partial_inputs``). Not for
-    # people and their groups: country packages find those inputs in the
-    # holders' storage, to move or keep them, and a partial input is not there.
+    # records only (see ``policyengine_core.holders.partial_inputs``). Root
+    # entities do. People and their groups do only where the country asks
+    # (``build_entity(..., takes_partial_inputs=True)``): a country package
+    # that finds inputs with ``Holder.get_known_periods`` and
+    # ``Holder.get_array`` must first read a partial input as one (see
+    # ``Holder.get_partial_input``), as ``get_array`` refuses it.
     takes_partial_inputs = False
 
     def __init__(self, key: str, plural: str, label: str, doc: str):

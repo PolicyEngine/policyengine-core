@@ -673,7 +673,14 @@ class Holder:
         if period.unit == self.variable.definition_period:
             return
         spread = self.spread_from(period, branch_name)
-        for when in self.get_partial_input_periods(branch_name):
+        # Only this branch's own: the input is stored under this branch, so
+        # one its parent keeps is not lost, and the branch reads this one.
+        own = [
+            when
+            for when, name in getattr(self, "_partial_inputs", None) or {}
+            if name == branch_name
+        ]
+        for when in own:
             if (
                 when.unit != periods.ETERNITY
                 and period.contains(when)

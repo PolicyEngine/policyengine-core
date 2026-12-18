@@ -3,7 +3,8 @@
 The variable's formula calculates the other records. An input for a variable
 that can be calculated (it has a formula, ``adds`` or ``subtracts``), of an
 entity that takes partial inputs (``Entity.takes_partial_inputs``: root
-entities, not people or their groups), may mark some records as not supplied:
+entities, and people or their groups the country builds with
+``takes_partial_inputs=True``), may mark some records as not supplied:
 with a ``supplied`` mask given to ``set_input``, ``null`` in a situation, or a
 missing value in a table loaded with ``missing="not_supplied"``. The holder
 keeps the supplied values and the mask for that period and branch, apart from
@@ -78,9 +79,11 @@ def check_takes_mask(variable: "Variable") -> None:
     """
     if can_calculate(variable) and not takes_partial_input(variable):
         message = (
-            f"{variable.name} has a formula, and only a root entity's variable "
-            f"with one can be supplied for some records and calculated for the "
-            f"others. Give a value for each of the {variable.entity.plural}."
+            f"{variable.name} has a formula, and the {variable.entity.plural} "
+            "take no partial inputs: only a root entity's variable, or one of "
+            "an entity built with takes_partial_inputs=True, can be supplied "
+            "for some records and calculated for the others. Give a value for "
+            f"each of the {variable.entity.plural}."
         )
         raise ValueError(message)
 

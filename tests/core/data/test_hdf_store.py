@@ -117,35 +117,71 @@ def test_timestamp_series_name_is_not_returned_as_bytes(tmp_path: Path) -> None:
         pd.testing.assert_frame_equal(store["good"], PEOPLE)
 
 
-def _with_refused_table_attribute(path: Path) -> None:
-    # The group stays readable, so pandas could fall back to removing it.
+def _write_people(path: Path, refused_at: str | None) -> None:
     with pd.HDFStore(path, "w") as plain:
-        plain.put("person", PEOPLE, format="table", track_times=False)
-    with tables.open_file(str(path), "a") as file:
-        file.set_node_attr("/person/table", "when", pd.Timestamp("2024-01-01"))
+        for key in ("person", "household"):
+            plain.put(key, PEOPLE, format="table", track_times=False)
+    if refused_at is not None:
+        with tables.open_file(str(path), "a") as file:
+            file.set_node_attr(refused_at, "when", pd.Timestamp("2024-01-01"))
 
 
+@pytest.mark.parametrize("refused_at", [None, "/person/table"], ids=["clean", "leaf"])
 @pytest.mark.parametrize(
-    "rows", [{"start": 0, "stop": 1}, {"where": "index > 0"}], ids=["bounds", "where"]
+    "rows",
+    [{"start": 0, "stop": 1}, {"where": "index > 0"}, {"where": "index > 0", "stop": 1}],
+    ids=["bounds", "where", "both"],
 )
-def test_refused_metadata_keeps_rows_a_removal_did_not_name(
-    tmp_path: Path, rows: dict[str, Any]
+def test_row_removal_is_refused_before_it_reads(
+    tmp_path: Path, rows: dict[str, Any], refused_at: str | None
 ) -> None:
+    # pandas removes the whole key when it can't read the key's metadata.
     path = tmp_path / "rows.h5"
-    _with_refused_table_attribute(path)
+    _write_people(path, refused_at)
     with open_hdf_store(path, "a") as store:
-        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+        with pytest.raises(NotImplementedError, match="whole keys only"):
             store.remove("person", **rows)
     with pd.HDFStore(path, "r") as plain:
-        pd.testing.assert_frame_equal(plain["person"], PEOPLE)
+        for key in ("person", "household"):
+            pd.testing.assert_frame_equal(plain[key], PEOPLE)
 
 
-def test_whole_node_removal_needs_no_metadata(tmp_path: Path) -> None:
-    path = tmp_path / "node.h5"
-    _with_refused_table_attribute(path)
+@pytest.mark.parametrize("refused_at", [None, "/person/table"], ids=["clean", "leaf"])
+def test_whole_key_removal_removes_only_that_key(
+    tmp_path: Path, refused_at: str | None
+) -> None:
+    path = tmp_path / "key.h5"
+    _write_people(path, refused_at)
     with open_hdf_store(path, "a") as store:
-        assert store.remove("person") is None
-        assert "/person" not in store.keys()
+        store.remove("person")
+        assert store.keys() == ["/household"]
+    with pd.HDFStore(path, "r") as plain:
+        pd.testing.assert_frame_equal(plain["household"], PEOPLE)
+
+
+def test_key_with_refused_group_metadata_is_not_removed(tmp_path: Path) -> None:
+    # PyTables reads a group's attributes when it loads the group.
+    path = tmp_path / "group.h5"
+    _write_people(path, "/person")
+    with open_hdf_store(path, "a") as store:
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            store.remove("person")
+    with pd.HDFStore(path, "r") as plain:
+        for key in ("person", "household"):
+            pd.testing.assert_frame_equal(plain[key], PEOPLE)
+
+
+def test_copy_is_refused_before_it_touches_the_destination(tmp_path: Path) -> None:
+    # pandas removes a destination key before it reads the source key.
+    source, target = tmp_path / "source.h5", tmp_path / "target.h5"
+    _write_people(source, None)
+    with pd.HDFStore(target, "w") as plain:
+        plain.put("person", PEOPLE.head(1), format="table")
+    with open_hdf_store(source, "r") as store:
+        with pytest.raises(NotImplementedError, match="can't copy"):
+            store.copy(str(target), mode="a")
+    with pd.HDFStore(target, "r") as plain:
+        pd.testing.assert_frame_equal(plain["person"], PEOPLE.head(1))
 
 
 def test_root_attribute_refusal_closes_the_file(tmp_path: Path) -> None:
@@ -490,7 +526,7 @@ def test_chunk_iteration_refuses_deferred_column_metadata(tmp_path: Path) -> Non
             next(chunks)
 
 
-@pytest.mark.parametrize("reader", ["read_hdf", "copy"])
+@pytest.mark.parametrize("reader", ["read_hdf", "store"])
 @pytest.mark.parametrize("metadata", ["name", "freq"])
 def test_plain_pandas_preserves_metadata(
     tmp_path: Path,
@@ -510,8 +546,8 @@ def test_plain_pandas_preserves_metadata(
         if reader == "read_hdf":
             actual = pd.read_hdf(path, "series")
         else:
-            with source.copy(path, mode="a") as destination:
-                actual = destination["series"]
+            with pd.HDFStore(path, "r") as plain:
+                actual = plain["series"]
     pd.testing.assert_series_equal(actual, series, check_freq=True)
 
 

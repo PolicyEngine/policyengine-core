@@ -324,25 +324,27 @@ class _GuardedHDFStore(pd.HDFStore):
     def remove(
         self,
         key: str,
-        where: Any = None,
-        start: Any = None,
-        stop: Any = None,
-    ) -> Any:
-        if where is None and start is None and stop is None:
-            # Removing a whole node reads nothing a refusal could protect.
-            return super().remove(key)
-        # pandas removes the whole node when it can't read the storer, even
-        # when asked to remove some rows, so a refusal must stop it first.
-        try:
-            with _guarded_call():
-                self.get_storer(key)
-        except pickle.UnpicklingError:
-            raise
-        except Exception:
-            # pandas handles a missing key and other unreadable nodes.
-            pass
-        with _guarded_call():
-            return super().remove(key, where=where, start=start, stop=stop)
+        where: object = None,
+        start: object = None,
+        stop: object = None,
+    ) -> None:
+        # pandas removes the whole key when it can't read the key's metadata,
+        # even when asked for some rows, so a refusal could cost rows.
+        if where is not None or start is not None or stop is not None:
+            message = (
+                "Core's HDF5 stores remove whole keys only. Removing some rows "
+                "could remove the whole key if its metadata is refused."
+            )
+            raise NotImplementedError(message)
+        super().remove(key)
+
+    def copy(self, *args: object, **kwargs: object) -> NoReturn:
+        # pandas removes a destination key before it reads the source key.
+        message = (
+            "Core's HDF5 stores can't copy. A refused source key would leave "
+            "the destination without its old data or the new."
+        )
+        raise NotImplementedError(message)
 
 
 def open_hdf_store(path: str | Path, mode: str = "a") -> pd.HDFStore:
@@ -351,11 +353,17 @@ def open_hdf_store(path: str | Path, mode: str = "a") -> pd.HDFStore:
     Core files and their external links load only plain values and NumPy
     arrays and scalars. pandas can write richer objects, but reading a pickled
     Timestamp name, index frequency or unsupported object cell through this
-    store raises ``pickle.UnpicklingError`` naming the refused global. Outside
-    guarded calls, unrelated pandas and PyTables files use their normal loader,
-    except a read already under way in another thread while Core first installs
-    its hooks: it finishes with Core's loader, so a pickled attribute in it can
-    come back as raw bytes (PolicyEngine/policyengine-core#832).
+    store raises ``pickle.UnpicklingError`` naming the refused global. The
+    store removes whole keys only and can't copy, since pandas deletes data
+    in both before it reads the metadata a refusal would stop.
+
+    A file that a guarded call opens, such as an external link's target, stays
+    guarded until it closes. Other pandas and PyTables files use their normal
+    loader, except a read already under way in another thread while Core first
+    installs its hooks: it finishes with Core's loader, so a pickled attribute
+    in it can come back as raw bytes, and PyTables can keep returning those
+    bytes until it reloads that node or the file closes
+    (PolicyEngine/policyengine-core#832).
     """
     _guard_pickles()
     return _GuardedHDFStore(str(path), mode=mode)

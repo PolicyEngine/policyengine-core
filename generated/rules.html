@@ -259,11 +259,11 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p>mechanical</p></td>
-<td class="text-right"><p>23</p></td>
+<td class="text-right"><p>24</p></td>
 <td class="text-right"><p>48</p></td>
 <td class="text-right"><p>1</p></td>
 <td class="text-right"><p>0</p></td>
-<td class="text-right"><p>72</p></td>
+<td class="text-right"><p>73</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>0</p></td>
@@ -282,7 +282,7 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 72 of 73 rules.</p>
+<p><strong>Blocking:</strong> 73 of 74 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
@@ -355,7 +355,7 @@
 <h3>Ratcheted (existing violations still tolerated)<a class="headerlink" href="#ratcheted-existing-violations-still-tolerated" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code>: 24 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/noqa-comments.txt</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: 8483 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: 8477 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.python-file-length</span></code>: 9 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/long-files.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code>: 10 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ERA.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code>: 1092 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ANN.txt</span></code></p></li>
@@ -1252,7 +1252,16 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.dependabot-relock</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.declared-and-used</span></code></p></td>
+<td><p>Every package policyengine_core imports is declared, in [project] dependencies or the gcs extra, and every declared runtime dependency is imported, as deptry reports with [tool.deptry]: deptry finds no import that no declared distribution provides (DEP001), no declared runtime dependency the package never imports (DEP002), no import of a module installed only as another package’s dependency (DEP003), no import of a package declared only in the dev extra (DEP004) and no declared standard-library module (DEP005).</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.dependabot-relock</span></code></p></td>
 <td><p>Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only); it runs on GitHub’s side with its own credentials, so no secret of this repository reaches the code that resolving runs, and its pull requests skip the policyengine-us jobs, which don’t read core’s uv.lock.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1261,7 +1270,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code></p></td>
 <td><p>Every install of Python packages in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync –frozen, uv run –frozen); any other install matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1270,7 +1279,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.lock-committed</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.lock-committed</span></code></p></td>
 <td><p>The repository root’s pyproject.toml has a committed uv.lock that matches it, and the Rules registry job checks the lock with uv lock –check on every pull request.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1279,7 +1288,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.test-from-lock</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.test-from-lock</span></code></p></td>
 <td><p>Every test command (pytest, coverage run, python -m unittest) in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, runs through uv run –frozen, in the locked environment; any other test run matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1288,7 +1297,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.uv-version-pinned</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.uv-version-pinned</span></code></p></td>
 <td><p>The one uv release is written once, as the line uv==X.Y.Z in .github/uv-version.txt: each astral-sh/setup-uv step reads it with version-file and writes no version:, any uv container image, install script, release download or package install of uv names it, and the root pyproject.toml’s [tool.uv] required-version is a lower bound, written &gt;=X.Y or &gt;=X.Y.Z, that the release meets, so a uv release below that bound refuses the project.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1301,16 +1310,20 @@
 </table>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_dependencies_declared_and_used(&quot;core.dependencies.declared-and-used (enforced)&quot;)
+  e_quality_guard_declared_dependencies[&quot;quality guard declared-dependencies&quot;]
+  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
   r_core_dependencies_dependabot_relock(&quot;core.dependencies.dependabot-relock (enforced)&quot;)
   e_pytest_tests_core_test_dependabot_py[&quot;pytest tests/core/test_dependabot.py&quot;]
   j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
   r_core_dependencies_install_from_lock(&quot;core.dependencies.install-from-lock (enforced)&quot;)
   e_quality_guard_locked_installs[&quot;quality guard locked-installs&quot;]
-  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
   r_core_dependencies_lock_committed(&quot;core.dependencies.lock-committed (enforced)&quot;)
   r_core_dependencies_test_from_lock(&quot;core.dependencies.test-from-lock (enforced)&quot;)
   r_core_dependencies_uv_version_pinned(&quot;core.dependencies.uv-version-pinned (enforced)&quot;)
   e_quality_guard_uv_version[&quot;quality guard uv-version&quot;]
+  r_core_dependencies_declared_and_used --&gt; e_quality_guard_declared_dependencies
+  e_quality_guard_declared_dependencies --&gt; j_CI_pr_yaml_rules
   r_core_dependencies_dependabot_relock --&gt; e_pytest_tests_core_test_dependabot_py
   e_pytest_tests_core_test_dependabot_py --&gt; j_CI_pr_yaml_Test
   r_core_dependencies_install_from_lock --&gt; e_quality_guard_locked_installs

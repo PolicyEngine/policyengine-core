@@ -266,12 +266,13 @@ uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </
 <p>The tool uses only the standard library (Python 3.11 or later), so <code class="docutils literal notranslate"><span class="pre">validate</span></code>,
 <code class="docutils literal notranslate"><span class="pre">render</span></code> and <code class="docutils literal notranslate"><span class="pre">guard</span></code> run without installing the project; any <code class="docutils literal notranslate"><span class="pre">python3</span></code> works
 in place of <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--no-project</span> <span class="pre">python</span></code> there. The quality guards and the
-tests run other programs too: the Ruff baseline check runs Ruff, and the
-workflow-script tests run shellcheck. CI runs them as the commands above do,
-in the locked environment, so the Ruff and shellcheck releases <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>
-records come first on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>, and with <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-S</span></code>, which leaves
-site-packages off the import path, so the checks and their tests still import
-only the standard library. Without <code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF</span></code> or <code class="docutils literal notranslate"><span class="pre">--base-ref</span></code>, the
+tests run other programs too: the Ruff baseline check runs Ruff, the
+workflow-script tests run shellcheck, and the <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code> check and
+its tests run deptry (<span class="xref myst">Declared dependencies</span>). CI runs
+them as the commands above do, in the locked environment, so the Ruff, shellcheck
+and deptry releases <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records are the ones used, and with <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-S</span></code>,
+which leaves site-packages off the import path, so the checks and their tests
+still import only the standard library. Without <code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF</span></code> or <code class="docutils literal notranslate"><span class="pre">--base-ref</span></code>, the
 registry check skips the comparison with the base branch, which refuses a
 weakened rule. When a rule has a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section,
 <code class="docutils literal notranslate"><span class="pre">guard</span></code> also runs <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">api</span></code> to look up its tracking issue; see
@@ -283,9 +284,11 @@ those are <code class="docutils literal notranslate"><span class="pre">rules-reg
 (<span class="xref myst">Ruff baselines</span>); <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code> and <code class="docutils literal notranslate"><span class="pre">suppressions</span></code>
 (<span class="xref myst">Inline suppressions</span>); <code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code>, which
 requires a Pyright rule for every package; <code class="docutils literal notranslate"><span class="pre">file-length</span></code>
-(<span class="xref myst">File length</span>); and <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code> and <code class="docutils literal notranslate"><span class="pre">uv-version</span></code>
-(<span class="xref myst">Dependencies</span>). The tool also holds the check for workflow
-scripts, added to <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code> together with the rule that registers it.</p>
+(<span class="xref myst">File length</span>); <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code> and <code class="docutils literal notranslate"><span class="pre">uv-version</span></code>
+(<span class="xref myst">Dependencies</span>); and <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code>
+(<span class="xref myst">Declared dependencies</span>). The tool also holds the
+check for workflow scripts, added to <code class="docutils literal notranslate"><span class="pre">GUARDS</span></code> together with the rule that
+registers it.</p>
 </section>
 <section id="adding-or-changing-a-rule">
 <h2>Adding or changing a rule<a class="headerlink" href="#adding-or-changing-a-rule" title="Permalink to this heading">#</a></h2>
@@ -764,7 +767,9 @@ statement, and closes the issue.</p>
 <h2>Dependencies<a class="headerlink" href="#dependencies" title="Permalink to this heading">#</a></h2>
 <p>Core’s own installs and tests use the versions <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> records, so CI and
 every contributor run the same dependency versions, and only a reviewed pull
-request changes them. Six rules cover this.</p>
+request changes them. The six rules listed here cover this. A seventh,
+<span class="xref myst">Declared dependencies</span>, keeps the requirements in
+<code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> to what the package imports.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.lock-committed</span></code>: <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> is committed and matches
 <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>. The Rules registry job runs <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span> <span class="pre">--check</span></code>, which fails
@@ -816,6 +821,61 @@ pull request’s <code class="docutils literal notranslate"><span class="pre">uv
 <p>The tests of the last two rules are in <code class="docutils literal notranslate"><span class="pre">tests/core/test_dependabot.py</span></code>, which
 <code class="docutils literal notranslate"><span class="pre">[discovery]</span> <span class="pre">guard_test_globs</span></code> lists, so each of its tests must be named by a
 rule.</p>
+<section id="declared-dependencies">
+<h3>Declared dependencies<a class="headerlink" href="#declared-dependencies" title="Permalink to this heading">#</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">core.dependencies.declared-and-used</span></code>: <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> declares the
+distributions <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code> imports, and nothing it doesn’t use. The
+<code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code> quality guard (<code class="docutils literal notranslate"><span class="pre">scripts/rules/declared_dependencies.py</span></code>,
+copied from API v1) runs <a class="reference external" href="https://deptry.com/">deptry</a> on <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code>
+in the uv.lock environment (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>) and fails on:</p>
+<ul class="simple">
+<li><p><strong>DEP001</strong>: an import whose top-level module no declared distribution
+provides. Declare the distribution in <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">dependencies</span></code> and run
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span></code>. deptry checks only the top-level name: <code class="docutils literal notranslate"><span class="pre">google.cloud.storage</span></code>
+and <code class="docutils literal notranslate"><span class="pre">google.auth</span></code> both count as <code class="docutils literal notranslate"><span class="pre">google</span></code>, which google-cloud-storage and
+google-auth both provide;</p></li>
+<li><p><strong>DEP002</strong>: a declared runtime dependency that the package never imports.
+Remove it and run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span></code>, or move it to the <code class="docutils literal notranslate"><span class="pre">dev</span></code> extra if only tests,
+documentation or tools use it;</p></li>
+<li><p><strong>DEP003</strong>: an import of a module installed only because another package
+depends on it, as PyYAML was through huggingface_hub. Declare it, so that a
+change to the other package can’t remove it from under core;</p></li>
+<li><p><strong>DEP004</strong>: an import of a package declared only in the <code class="docutils literal notranslate"><span class="pre">dev</span></code> extra. Move it
+to <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">dependencies</span></code>, or stop importing it from the package;</p></li>
+<li><p><strong>DEP005</strong>: a standard-library module declared as a dependency. Remove it.</p></li>
+</ul>
+<p>deptry counts every extra except <code class="docutils literal notranslate"><span class="pre">dev</span></code> as runtime dependencies. That is right
+for the <code class="docutils literal notranslate"><span class="pre">gcs</span></code> extra, which holds google-cloud-storage and google-auth:
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/tools/google_cloud.py</span></code> imports both when it reads a
+<code class="docutils literal notranslate"><span class="pre">gs://</span></code> URL, and users who read one install <code class="docutils literal notranslate"><span class="pre">policyengine-core[gcs]</span></code>. A new
+extra fails the guard: packages that depend on core get only
+<code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">dependencies</span></code> unless they name an extra, so a runtime dependency
+goes there, and a group of development tools goes in the <code class="docutils literal notranslate"><span class="pre">dev</span></code> extra.</p>
+<p>Each message says how to fix the finding. Run the guard with
+<code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code>. uv syncs <code class="docutils literal notranslate"><span class="pre">.venv</span></code> to <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> with every extra
+before deptry runs, on the Python <code class="docutils literal notranslate"><span class="pre">UV_PYTHON</span></code> names (3.13 in the <code class="docutils literal notranslate"><span class="pre">rules</span></code> job),
+or <code class="docutils literal notranslate"><span class="pre">.python-version</span></code>’s when it is unset.</p>
+<p>The rule is enforced with no list of tolerated findings. A declared package
+that core loads by name rather than by import would be a <code class="docutils literal notranslate"><span class="pre">[[rule.exception]]</span></code>
+with <code class="docutils literal notranslate"><span class="pre">category</span> <span class="pre">=</span> <span class="pre">&quot;not-imported-package&quot;</span></code> (see the module’s docstring); core
+has none. The guard also fails on anything else that would hide a finding
+from deptry:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">[tool.deptry]</span></code> in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> holding anything but
+<code class="docutils literal notranslate"><span class="pre">known_first_party</span> <span class="pre">=</span> <span class="pre">[&quot;policyengine_core&quot;]</span></code> and
+<code class="docutils literal notranslate"><span class="pre">optional_dependencies_dev_groups</span> <span class="pre">=</span> <span class="pre">[&quot;dev&quot;]</span></code>;</p></li>
+<li><p>a <code class="docutils literal notranslate"><span class="pre">[project]</span> <span class="pre">dependencies</span></code> or <code class="docutils literal notranslate"><span class="pre">gcs</span></code> extra entry with an environment marker,
+which deptry ignores;</p></li>
+<li><p>an inline <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">deptry:</span> <span class="pre">ignore</span></code> comment in <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code>;</p></li>
+<li><p>a tracked file in <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code> that deptry didn’t scan, because a
+<code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>, <code class="docutils literal notranslate"><span class="pre">.git/info/exclude</span></code>, the global git excludes file or an
+<code class="docutils literal notranslate"><span class="pre">.ignore</span></code> file lists it, or one it couldn’t parse.</p></li>
+</ul>
+<p>deptry treats every module and directory directly in <code class="docutils literal notranslate"><span class="pre">policyengine_core/</span></code>
+(<code class="docutils literal notranslate"><span class="pre">parameters</span></code>, <code class="docutils literal notranslate"><span class="pre">tools</span></code>, <code class="docutils literal notranslate"><span class="pre">data</span></code>, …) as core’s own, so a new top-level module
+named after a third-party package would hide that package’s imports. Don’t
+name one so.</p>
+</section>
 </section>
 <section id="file-level-exceptions">
 <h2>File-level exceptions<a class="headerlink" href="#file-level-exceptions" title="Permalink to this heading">#</a></h2>
@@ -943,7 +1003,10 @@ copy the new commit here and record it.</p>
 </ul>
 </li>
 <li><a class="reference internal" href="#file-length">File length</a></li>
-<li><a class="reference internal" href="#dependencies">Dependencies</a></li>
+<li><a class="reference internal" href="#dependencies">Dependencies</a><ul>
+<li><a class="reference internal" href="#declared-dependencies">Declared dependencies</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#file-level-exceptions">File-level exceptions</a></li>
 <li><a class="reference internal" href="#hidden-rules">Hidden rules</a></li>
 <li><a class="reference internal" href="#the-tool-in-other-repositories">The tool in other repositories</a></li>

@@ -250,8 +250,8 @@
 
 
 <div class="viewcode-block" id="Projector"><a class="viewcode-back" href="../../../python_api/projectors.html#policyengine_core.projectors.Projector">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">Projector</span><span class="p">:</span>
-    <span class="n">reference_entity</span><span class="p">:</span> <span class="s2">"Population"</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">parent</span><span class="p">:</span> <span class="s2">"Projector"</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">reference_entity</span><span class="p">:</span> <span class="s2">&quot;Population&quot;</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">parent</span><span class="p">:</span> <span class="s2">&quot;Projector&quot;</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__getattr__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">attribute</span><span class="p">):</span>
         <span class="n">projector</span> <span class="o">=</span> <span class="n">helpers</span><span class="o">.</span><span class="n">get_projector_from_shortcut</span><span class="p">(</span>
@@ -261,7 +261,7 @@
             <span class="k">return</span> <span class="n">projector</span>
 
         <span class="n">reference_attr</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">reference_entity</span><span class="p">,</span> <span class="n">attribute</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">reference_attr</span><span class="p">,</span> <span class="s2">"projectable"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">reference_attr</span><span class="p">,</span> <span class="s2">&quot;projectable&quot;</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">reference_attr</span>
 
         <span class="k">def</span><span class="w"> </span><span class="nf">projector_function</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>

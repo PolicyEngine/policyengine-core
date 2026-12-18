@@ -251,15 +251,15 @@ country package shows what it costs. Timings taken at different times or on
 different machines differ by more than most changes do, so compare two
 versions in one run rather than with figures from an earlier one.</p>
 <p>The script is in the repository, not in the published package. Run it from
-the repository root, in an environment with this working tree’s core
-installed (<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">install</span></code>):</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>benchmark-country-packages<span class="w"> </span><span class="nv">ARGS</span><span class="o">=</span><span class="s2">"--country-package policyengine_us \</span>
+the repository root, after <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">install</span></code>, which creates <code class="docutils literal notranslate"><span class="pre">.venv</span></code> with this
+working tree’s core:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>benchmark-country-packages<span class="w"> </span><span class="nv">ARGS</span><span class="o">=</span><span class="s2">&quot;--country-package policyengine_us \</span>
 <span class="s2">  --baseline-install policyengine-core==3.47.0 policyengine-us==2.193.1 \</span>
-<span class="s2">  --candidate-python ../policyengine-us/.venv/bin/python"</span>
+<span class="s2">  --candidate-python ../policyengine-us/.venv/bin/python&quot;</span>
 </pre></div>
 </div>
-<p>or <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">scripts/benchmark_country_packages.py</span> <span class="pre">run</span></code> with the same
-arguments. Give each side either an existing environment
+<p>or <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span> <span class="pre">python</span> <span class="pre">scripts/benchmark_country_packages.py</span> <span class="pre">run</span></code>
+with the same arguments. Give each side either an existing environment
 (<code class="docutils literal notranslate"><span class="pre">--baseline-python</span></code>, <code class="docutils literal notranslate"><span class="pre">--candidate-python</span></code>: the Python interpreter inside it)
 or the requirement specifiers to install into a new one with
 <a class="reference external" href="https://docs.astral.sh/uv/">uv</a> (<code class="docutils literal notranslate"><span class="pre">--baseline-install</span></code>, <code class="docutils literal notranslate"><span class="pre">--candidate-install</span></code>;

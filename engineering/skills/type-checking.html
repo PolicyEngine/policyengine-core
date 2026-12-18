@@ -266,14 +266,17 @@ that is only policyengine-core, at the repository root (<code class="docutils li
 <h2>Running the check<a class="headerlink" href="#running-the-check" title="Permalink to this heading">#</a></h2>
 <p>From the repository root, on Linux or macOS:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>pyright<span class="w">                                 </span><span class="c1"># the same as the next command</span>
-python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>pyright<span class="w"> </span>--sync
+uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>pyright
 python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>pyright<span class="w"> </span>--list-packages
 </pre></div>
 </div>
-<p><code class="docutils literal notranslate"><span class="pre">--sync</span></code> first runs <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>, which creates or updates
-<code class="docutils literal notranslate"><span class="pre">.venv</span></code> from <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>, and removes from it any package <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> doesn’t list
-(a country package installed into <code class="docutils literal notranslate"><span class="pre">.venv</span></code> by hand, for example). Leave
-<code class="docutils literal notranslate"><span class="pre">--sync</span></code> out to check <code class="docutils literal notranslate"><span class="pre">.venv</span></code> as it is.</p>
+<p>The pr.yaml <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job runs the second command.
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code> first syncs <code class="docutils literal notranslate"><span class="pre">.venv</span></code> from <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>, creating
+it if needed and installing or updating every locked package, but leaves in
+place a package <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> doesn’t list (a country package installed into
+<code class="docutils literal notranslate"><span class="pre">.venv</span></code> by hand, for example). To remove those too, pass <code class="docutils literal notranslate"><span class="pre">--sync</span></code>, which runs
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code> first. Without <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code>,
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">pyright</span></code> checks <code class="docutils literal notranslate"><span class="pre">.venv</span></code> as it is.</p>
 <p>The check:</p>
 <ul class="simple">
 <li><p>runs one pinned Pyright version, <code class="docutils literal notranslate"><span class="pre">PYRIGHT_VERSION</span></code> in
@@ -296,7 +299,7 @@ the language the environment names (<code class="docutils literal notranslate"><
 processes it starts). If the check’s output isn’t in English, every listed
 error reads as new: run it again with <code class="docutils literal notranslate"><span class="pre">LC_ALL=C.UTF-8</span></code> and without
 <code class="docutils literal notranslate"><span class="pre">VSCODE_NLS_CONFIG</span></code>.</p>
-<p>Pyright checks for the Python version of <code class="docutils literal notranslate"><span class="pre">.venv</span></code>, which <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> takes from
+<p>Pyright checks for the Python version of <code class="docutils literal notranslate"><span class="pre">.venv</span></code>, which uv takes from
 <code class="docutils literal notranslate"><span class="pre">.python-version</span></code> unless <code class="docutils literal notranslate"><span class="pre">UV_PYTHON</span></code>, or the <code class="docutils literal notranslate"><span class="pre">python-version</span></code> input of
 <code class="docutils literal notranslate"><span class="pre">astral-sh/setup-uv</span></code> in a CI job, names another. Another Python version can
 report different errors, so the <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job names none.</p>
@@ -396,11 +399,11 @@ the list is a decision for a person, as is any change that adds entries: an
 agent stops and reports the errors, as below. A person rewrites the list from
 the repository root:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">baseline</span><span class="o">=</span>rules/baselines/pyright-policyengine-core.txt
-grep<span class="w"> </span><span class="s1">'^#'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$baseline</span><span class="s2">"</span><span class="w"> </span>&gt;<span class="w"> </span>baseline-header.txt<span class="w"> </span><span class="o">&amp;&amp;</span>
-<span class="w">  </span>rm<span class="w"> </span><span class="s2">"</span><span class="nv">$baseline</span><span class="s2">"</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+grep<span class="w"> </span><span class="s1">&#39;^#&#39;</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$baseline</span><span class="s2">&quot;</span><span class="w"> </span>&gt;<span class="w"> </span>baseline-header.txt<span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">  </span>rm<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$baseline</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">&amp;&amp;</span>
 <span class="w">  </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>pyright<span class="w"> </span>--sync<span class="w"> </span>--write-baseline<span class="w"> </span><span class="o">&amp;&amp;</span>
-<span class="w">  </span><span class="o">{</span><span class="w"> </span>cat<span class="w"> </span>baseline-header.txt<span class="p">;</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span><span class="s1">'^#'</span><span class="w"> </span><span class="s2">"</span><span class="nv">$baseline</span><span class="s2">"</span><span class="p">;</span><span class="w"> </span><span class="o">}</span><span class="w"> </span>&gt;<span class="w"> </span>baseline-new.txt<span class="w"> </span><span class="o">&amp;&amp;</span>
-<span class="w">  </span>mv<span class="w"> </span>baseline-new.txt<span class="w"> </span><span class="s2">"</span><span class="nv">$baseline</span><span class="s2">"</span><span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">  </span><span class="o">{</span><span class="w"> </span>cat<span class="w"> </span>baseline-header.txt<span class="p">;</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span><span class="s1">&#39;^#&#39;</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$baseline</span><span class="s2">&quot;</span><span class="p">;</span><span class="w"> </span><span class="o">}</span><span class="w"> </span>&gt;<span class="w"> </span>baseline-new.txt<span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">  </span>mv<span class="w"> </span>baseline-new.txt<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$baseline</span><span class="s2">&quot;</span><span class="w"> </span><span class="o">&amp;&amp;</span>
 <span class="w">  </span>rm<span class="w"> </span>baseline-header.txt
 </pre></div>
 </div>

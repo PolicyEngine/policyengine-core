@@ -289,6 +289,10 @@ that intentionally break compatibility. Prefer updating an existing branch
 fragment over adding duplicate fragments for the same PR.</p>
 <p>Do not run <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">changelog</span></code> for a PR. The release workflow builds
 <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> from fragments after merge.</p>
+<p>Dependabot’s weekly pull requests change only <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> and need no fragment:
+<code class="docutils literal notranslate"><span class="pre">.github/check_changelog.py</span></code> passes them, and their merge releases nothing
+(rule <code class="docutils literal notranslate"><span class="pre">core.distributions.lock-only-merges-release-nothing</span></code>). Every other pull
+request needs one, including a person’s change to <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>.</p>
 </section>
 <section id="pr-title">
 <h2>PR title<a class="headerlink" href="#pr-title" title="Permalink to this heading">#</a></h2>

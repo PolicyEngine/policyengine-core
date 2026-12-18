@@ -265,7 +265,7 @@ of enum items, or a NumPy array of string identifiers.</p>
 </dd>
 </dl>
 <p class="rubric">Examples</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">string_array</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="s2">"ITEM_1"</span><span class="p">,</span> <span class="s2">"ITEM_2"</span><span class="p">,</span> <span class="s2">"ITEM_3"</span><span class="p">])</span>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">string_array</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="s2">&quot;ITEM_1&quot;</span><span class="p">,</span> <span class="s2">&quot;ITEM_2&quot;</span><span class="p">,</span> <span class="s2">&quot;ITEM_3&quot;</span><span class="p">])</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">encoded_array</span> <span class="o">=</span> <span class="n">MyEnum</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">string_array</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">encoded_array</span>
 <span class="go">EnumArray([1, 2, 3], dtype=int8)</span>
@@ -295,11 +295,11 @@ of enum items, or a NumPy array of string identifiers.</p>
 <span class="sig-name descname"><span class="pre">decode</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">object_</span></span></span><a class="headerlink" href="#policyengine_core.enums.enum_array.EnumArray.decode" title="Permalink to this definition">#</a></dt>
 <dd><p>Return the array of enum items corresponding to self.</p>
 <p>For instance:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">enum_array</span> <span class="o">=</span> <span class="n">household</span><span class="p">(</span><span class="s1">'housing_occupancy_status'</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">enum_array</span> <span class="o">=</span> <span class="n">household</span><span class="p">(</span><span class="s1">&#39;housing_occupancy_status&#39;</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">enum_array</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="mi">2</span>  <span class="c1"># Encoded value</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">enum_array</span><span class="o">.</span><span class="n">decode</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
-<span class="go">&lt;HousingOccupancyStatus.free_lodger: 'Free lodger'&gt;</span>
+<span class="go">&lt;HousingOccupancyStatus.free_lodger: &#39;Free lodger&#39;&gt;</span>
 </pre></div>
 </div>
 <p>Decoded value: enum item</p>
@@ -310,11 +310,11 @@ of enum items, or a NumPy array of string identifiers.</p>
 <span class="sig-name descname"><span class="pre">decode_to_str</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str_</span></span></span><a class="headerlink" href="#policyengine_core.enums.enum_array.EnumArray.decode_to_str" title="Permalink to this definition">#</a></dt>
 <dd><p>Return the array of string identifiers corresponding to self.</p>
 <p>For instance:</p>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">enum_array</span> <span class="o">=</span> <span class="n">household</span><span class="p">(</span><span class="s1">'housing_occupancy_status'</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">enum_array</span> <span class="o">=</span> <span class="n">household</span><span class="p">(</span><span class="s1">&#39;housing_occupancy_status&#39;</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">enum_array</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="mi">2</span>  <span class="c1"># Encoded value</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">enum_array</span><span class="o">.</span><span class="n">decode_to_str</span><span class="p">()[</span><span class="mi">0</span><span class="p">]</span>
-<span class="go">'free_lodger'  # String identifier</span>
+<span class="go">&#39;free_lodger&#39;  # String identifier</span>
 </pre></div>
 </div>
 </dd></dl>

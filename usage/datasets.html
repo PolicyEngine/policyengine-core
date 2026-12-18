@@ -255,9 +255,9 @@
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CountryTemplateDataset</span><span class="p">(</span><span class="n">Dataset</span><span class="p">):</span>
     <span class="c1"># Specify metadata used to describe and store the dataset.</span>
-    <span class="n">name</span> <span class="o">=</span> <span class="s2">"country_template_dataset"</span>
-    <span class="n">label</span> <span class="o">=</span> <span class="s2">"Country template dataset"</span>
-    <span class="n">file_path</span> <span class="o">=</span> <span class="n">COUNTRY_DIR</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"storage"</span> <span class="o">/</span> <span class="s2">"country_template_dataset.h5"</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="s2">&quot;country_template_dataset&quot;</span>
+    <span class="n">label</span> <span class="o">=</span> <span class="s2">&quot;Country template dataset&quot;</span>
+    <span class="n">file_path</span> <span class="o">=</span> <span class="n">COUNTRY_DIR</span> <span class="o">/</span> <span class="s2">&quot;data&quot;</span> <span class="o">/</span> <span class="s2">&quot;storage&quot;</span> <span class="o">/</span> <span class="s2">&quot;country_template_dataset.h5&quot;</span>
     <span class="n">data_format</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">TIME_PERIOD_ARRAYS</span>
 
     <span class="c1"># The generation function is the most important part: it defines</span>
@@ -266,18 +266,18 @@
         <span class="n">person_id</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span>
         <span class="n">household_id</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
         <span class="n">person_household_id</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
-        <span class="n">person_household_role</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"parent"</span><span class="p">,</span> <span class="s2">"child"</span><span class="p">,</span> <span class="s2">"parent"</span><span class="p">]</span>
+        <span class="n">person_household_role</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;parent&quot;</span><span class="p">,</span> <span class="s2">&quot;child&quot;</span><span class="p">,</span> <span class="s2">&quot;parent&quot;</span><span class="p">]</span>
         <span class="n">salary</span> <span class="o">=</span> <span class="p">[</span><span class="mi">100</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">200</span><span class="p">]</span>
-        <span class="n">salary_time_period</span> <span class="o">=</span> <span class="n">period</span><span class="p">(</span><span class="s2">"2022-01"</span><span class="p">)</span>
+        <span class="n">salary_time_period</span> <span class="o">=</span> <span class="n">period</span><span class="p">(</span><span class="s2">&quot;2022-01&quot;</span><span class="p">)</span>
         <span class="n">weight</span> <span class="o">=</span> <span class="p">[</span><span class="mf">1e6</span><span class="p">,</span> <span class="mf">1.2e6</span><span class="p">]</span>
-        <span class="n">weight_time_period</span> <span class="o">=</span> <span class="n">period</span><span class="p">(</span><span class="s2">"2022"</span><span class="p">)</span>
+        <span class="n">weight_time_period</span> <span class="o">=</span> <span class="n">period</span><span class="p">(</span><span class="s2">&quot;2022&quot;</span><span class="p">)</span>
         <span class="n">data</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="s2">"person_id"</span><span class="p">:</span> <span class="p">{</span><span class="n">ETERNITY</span><span class="p">:</span> <span class="n">person_id</span><span class="p">},</span>
-            <span class="s2">"household_id"</span><span class="p">:</span> <span class="p">{</span><span class="n">ETERNITY</span><span class="p">:</span> <span class="n">household_id</span><span class="p">},</span>
-            <span class="s2">"person_household_id"</span><span class="p">:</span> <span class="p">{</span><span class="n">ETERNITY</span><span class="p">:</span> <span class="n">person_household_id</span><span class="p">},</span>
-            <span class="s2">"person_household_role"</span><span class="p">:</span> <span class="p">{</span><span class="n">ETERNITY</span><span class="p">:</span> <span class="n">person_household_role</span><span class="p">},</span>
-            <span class="s2">"salary"</span><span class="p">:</span> <span class="p">{</span><span class="n">salary_time_period</span><span class="p">:</span> <span class="n">salary</span><span class="p">},</span>
-            <span class="s2">"household_weight"</span><span class="p">:</span> <span class="p">{</span><span class="n">weight_time_period</span><span class="p">:</span> <span class="n">weight</span><span class="p">},</span>
+            <span class="s2">&quot;person_id&quot;</span><span class="p">:</span> <span class="p">{</span><span class="n">ETERNITY</span><span class="p">:</span> <span class="n">person_id</span><span class="p">},</span>
+            <span class="s2">&quot;household_id&quot;</span><span class="p">:</span> <span class="p">{</span><span class="n">ETERNITY</span><span class="p">:</span> <span class="n">household_id</span><span class="p">},</span>
+            <span class="s2">&quot;person_household_id&quot;</span><span class="p">:</span> <span class="p">{</span><span class="n">ETERNITY</span><span class="p">:</span> <span class="n">person_household_id</span><span class="p">},</span>
+            <span class="s2">&quot;person_household_role&quot;</span><span class="p">:</span> <span class="p">{</span><span class="n">ETERNITY</span><span class="p">:</span> <span class="n">person_household_role</span><span class="p">},</span>
+            <span class="s2">&quot;salary&quot;</span><span class="p">:</span> <span class="p">{</span><span class="n">salary_time_period</span><span class="p">:</span> <span class="n">salary</span><span class="p">},</span>
+            <span class="s2">&quot;household_weight&quot;</span><span class="p">:</span> <span class="p">{</span><span class="n">weight_time_period</span><span class="p">:</span> <span class="n">weight</span><span class="p">},</span>
         <span class="p">}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save_dataset</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
 
@@ -288,7 +288,7 @@
 
 <span class="n">simulation</span> <span class="o">=</span> <span class="n">Simulation</span><span class="p">(</span><span class="n">dataset</span><span class="o">=</span><span class="n">CountryTemplateDataset</span><span class="p">)</span>
 
-<span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"salary"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">)</span>
+<span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;salary&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>

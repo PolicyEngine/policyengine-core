@@ -243,18 +243,18 @@
 
 
 <div class="viewcode-block" id="CurrentLawValuesMismatchError"><a class="viewcode-back" href="../../../python_api/errors.html#policyengine_core.errors.current_law_values_mismatch_error.CurrentLawValuesMismatchError">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">CurrentLawValuesMismatchError</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Supplied current-law values do not fit the simulation given them.</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Supplied current-law values do not fit the simulation given them.</span>
 
 <span class="sd">    Raised by ``Simulation.supply_current_law_values`` (and so by</span>
-<span class="sd">    ``Simulation(..., current_law_values=...)``) when an entity's ID array</span>
+<span class="sd">    ``Simulation(..., current_law_values=...)``) when an entity&#39;s ID array</span>
 <span class="sd">    differs from the one saved with the values, element by element, or an</span>
 <span class="sd">    entity is in one and not the other (``entity`` names it); or when an</span>
-<span class="sd">    array's length differs from its variable's entity's ID array, a saved</span>
-<span class="sd">    Enum value names a member, or holds a position, the variable's Enum class</span>
+<span class="sd">    array&#39;s length differs from its variable&#39;s entity&#39;s ID array, a saved</span>
+<span class="sd">    Enum value names a member, or holds a position, the variable&#39;s Enum class</span>
 <span class="sd">    in the current-law system does not have, or the variable is an Enum in</span>
 <span class="sd">    one and not the other (``variable`` names it). Callers that pair</span>
 <span class="sd">    simulation runs catch it and run without the values.</span>
-<span class="sd">    """</span>
+<span class="sd">    &quot;&quot;&quot;</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>

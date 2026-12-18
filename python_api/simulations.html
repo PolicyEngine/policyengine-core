@@ -419,7 +419,7 @@ tracer, and it never builds the current-law copy.</p>
 <dd><p>Count calculations, formula times and cache lookups for the length
 of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">count_calculations</span><span class="p">()</span> <span class="k">as</span> <span class="n">counts</span><span class="p">:</span>
-    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;household_net_income&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
 <span class="n">report</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
 </pre></div>
 </div>
@@ -1010,9 +1010,9 @@ not read-only.</p>
 <dd><p>Record what each value stored during a <code class="docutils literal notranslate"><span class="pre">with</span></code> block was
 calculated from:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">record_dependencies</span><span class="p">()</span> <span class="k">as</span> <span class="n">recorder</span><span class="p">:</span>
-    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;household_net_income&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
 <span class="n">record</span> <span class="o">=</span> <span class="n">recorder</span><span class="o">.</span><span class="n">record</span><span class="p">()</span>
-<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"dependencies.json.gz"</span><span class="p">)</span>
+<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;dependencies.json.gz&quot;</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>Recorded are this simulation and its branches: those it holds when
@@ -1271,9 +1271,9 @@ of the instance. Assigning it on a read-only simulation raises
 <dd><p>Give a new branch for the length of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block.</p>
 <p>For a formula that needs a changed copy of this simulation (raised
 inputs, for example) and should leave nothing behind:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">"raised_earnings"</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
-    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">"earnings"</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
-    <span class="n">raised</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"net_income"</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">&quot;raised_earnings&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
+    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">&quot;earnings&quot;</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
+    <span class="n">raised</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;net_income&quot;</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>The branch is made by <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, so it is part of this
@@ -1493,7 +1493,7 @@ branch (or a clone of one), or once the copy core builds exists, raises
 what the simulation and its branches calculate, without tracing and without
 keeping any array:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">count_calculations</span><span class="p">()</span> <span class="k">as</span> <span class="n">counts</span><span class="p">:</span>
-    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"income_tax"</span><span class="p">,</span> <span class="s2">"2017-01"</span><span class="p">)</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;income_tax&quot;</span><span class="p">,</span> <span class="s2">&quot;2017-01&quot;</span><span class="p">)</span>
 <span class="n">report</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
 </pre></div>
 </div>
@@ -1527,9 +1527,9 @@ defines each figure.</p>
 what each value the simulation and its branches store was calculated from,
 without keeping any array:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">record_dependencies</span><span class="p">()</span> <span class="k">as</span> <span class="n">recorder</span><span class="p">:</span>
-    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"income_tax"</span><span class="p">,</span> <span class="s2">"2017-01"</span><span class="p">)</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;income_tax&quot;</span><span class="p">,</span> <span class="s2">&quot;2017-01&quot;</span><span class="p">)</span>
 <span class="n">record</span> <span class="o">=</span> <span class="n">recorder</span><span class="o">.</span><span class="n">record</span><span class="p">()</span>
-<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"dependencies.json.gz"</span><span class="p">)</span>
+<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;dependencies.json.gz&quot;</span><span class="p">)</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">record.keys</span></code> maps each value stored during the block to a <code class="docutils literal notranslate"><span class="pre">KeyRecord</span></code>. A key
@@ -1749,7 +1749,7 @@ tracer, and it never builds the current-law copy.</p>
 <dd><p>Count calculations, formula times and cache lookups for the length
 of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">count_calculations</span><span class="p">()</span> <span class="k">as</span> <span class="n">counts</span><span class="p">:</span>
-    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;household_net_income&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
 <span class="n">report</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
 </pre></div>
 </div>
@@ -2346,9 +2346,9 @@ not read-only.</p>
 <dd><p>Record what each value stored during a <code class="docutils literal notranslate"><span class="pre">with</span></code> block was
 calculated from:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">record_dependencies</span><span class="p">()</span> <span class="k">as</span> <span class="n">recorder</span><span class="p">:</span>
-    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+    <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;household_net_income&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
 <span class="n">record</span> <span class="o">=</span> <span class="n">recorder</span><span class="o">.</span><span class="n">record</span><span class="p">()</span>
-<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"dependencies.json.gz"</span><span class="p">)</span>
+<span class="n">record</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;dependencies.json.gz&quot;</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>Recorded are this simulation and its branches: those it holds when
@@ -2607,9 +2607,9 @@ of the instance. Assigning it on a read-only simulation raises
 <dd><p>Give a new branch for the length of a <code class="docutils literal notranslate"><span class="pre">with</span></code> block.</p>
 <p>For a formula that needs a changed copy of this simulation (raised
 inputs, for example) and should leave nothing behind:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">"raised_earnings"</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
-    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">"earnings"</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
-    <span class="n">raised</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"net_income"</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">&quot;raised_earnings&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
+    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">&quot;earnings&quot;</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
+    <span class="n">raised</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;net_income&quot;</span><span class="p">,</span> <span class="n">period</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>The branch is made by <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, so it is part of this
@@ -2867,7 +2867,7 @@ number of people and groups of each kind.</p>
 <div><p>{‘persons’: {‘Javier’: {}, }, ‘household’: {‘parents’: [‘Javier’]}}
 )</p>
 </div></blockquote>
-<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="p">{</span><span class="s1">'persons'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'Javier'</span><span class="p">:</span> <span class="p">{}},</span> <span class="s1">'households'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'household'</span><span class="p">:</span> <span class="p">{</span><span class="s1">'parents'</span><span class="p">:</span> <span class="p">[</span><span class="s1">'Javier'</span><span class="p">]}}</span>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="p">{</span><span class="s1">&#39;persons&#39;</span><span class="p">:</span> <span class="p">{</span><span class="s1">&#39;Javier&#39;</span><span class="p">:</span> <span class="p">{}},</span> <span class="s1">&#39;households&#39;</span><span class="p">:</span> <span class="p">{</span><span class="s1">&#39;household&#39;</span><span class="p">:</span> <span class="p">{</span><span class="s1">&#39;parents&#39;</span><span class="p">:</span> <span class="p">[</span><span class="s1">&#39;Javier&#39;</span><span class="p">]}}</span>
 </pre></div>
 </div>
 </dd></dl>

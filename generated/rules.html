@@ -259,11 +259,11 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p>mechanical</p></td>
-<td class="text-right"><p>17</p></td>
+<td class="text-right"><p>23</p></td>
 <td class="text-right"><p>48</p></td>
 <td class="text-right"><p>1</p></td>
 <td class="text-right"><p>0</p></td>
-<td class="text-right"><p>66</p></td>
+<td class="text-right"><p>72</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>0</p></td>
@@ -282,7 +282,7 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 66 of 67 rules.</p>
+<p><strong>Blocking:</strong> 72 of 73 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
@@ -301,6 +301,8 @@
 <section id="unproven-no-proof-that-the-checker-rejects-a-bad-example">
 <h3>Unproven (no proof that the checker rejects a bad example)<a class="headerlink" href="#unproven-no-proof-that-the-checker-rejects-a-bad-example" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.dependabot-relock</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.distributions.lock-only-merges-release-nothing</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.process.rules-registry</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code></p></li>
@@ -406,7 +408,9 @@
 <section id="exceptions-and-review-dates">
 <h3>Exceptions and review dates<a class="headerlink" href="#exceptions-and-review-dates" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
-<li><p>None.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/actions/policyengine-us-main/action.yaml</span></code> (<code class="docutils literal notranslate"><span class="pre">--reinstall-package</span> <span class="pre">policyengine-core</span> <span class="pre">../core</span></code>); remove when the policyengine-us jobs stop testing this core in policyengine-us’s environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core’s checkout over the core that lock names, so policyengine-us’s tests run with this core; core’s uv.lock doesn’t apply there.)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code> (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--system</span> <span class="pre">.</span> <span class="pre">-r</span> <span class="pre">.github/requirements/legacy-country-smoke.txt</span></code>); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core’s uv.lock.)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.test-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code> (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pytest</span></code>); remove when the smoke job installs released country packages from a lock of their own (The smoke job runs pytest in the system Python it installed this core and the pinned country releases into, which core’s uv.lock doesn’t describe.)</p></li>
 </ul>
 </section>
 </section>
@@ -886,7 +890,7 @@
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baselines-tests-pass</span></code></p></td>
-<td><p>The Ruff baseline check’s own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13, the standard library and the pinned Ruff.</p></td>
+<td><p>The Ruff baseline check’s own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13; they run with python -S in the locked environment, so they still import only the standard library while the pinned Ruff from uv.lock is first on PATH.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
@@ -913,7 +917,7 @@
 <td><p>—</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.rules-tool-tests-pass</span></code></p></td>
-<td><p>The rules tool’s own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13 and only the standard library.</p></td>
+<td><p>The rules tool’s own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13; they run with python -S in the locked environment, so they still import only the standard library while the locked shellcheck and Ruff are first on PATH.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
@@ -961,31 +965,31 @@
 </table>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ci_cd_scripts_ruff_exemptions("core.quality.ci-cd-scripts-ruff-exemptions (enforced)")
-  e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___["ruff per-file ignore of N999, S310, S603, S607, T201, TID253 for .github/**"]
-  j_CI_pr_yaml_Lint["CI pr.yaml:Lint"]
-  r_core_quality_command_line_scripts_ruff_exemptions("core.quality.command-line-scripts-ruff-exemptions (enforced)")
-  e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___["ruff per-file ignore of DTZ011, S310, S311, S603, S607, T201 for scripts/**"]
-  r_core_quality_every_package_type_checked("core.quality.every-package-type-checked (enforced)")
-  e_quality_guard_pyright_coverage["quality guard pyright-coverage"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
-  r_core_quality_inline_suppressions_only_shrink("core.quality.inline-suppressions-only-shrink (ratcheted)")
-  e_quality_guard_noqa_comments["quality guard noqa-comments"]
-  r_core_quality_pyright("core.quality.pyright (ratcheted)")
-  e_pyright_in__["pyright in ."]
-  j_CI_pr_yaml_pyright["CI pr.yaml:pyright"]
-  r_core_quality_python_file_length("core.quality.python-file-length (ratcheted)")
-  e_quality_guard_file_length["quality guard file-length"]
-  r_core_quality_ruff_baseline_eradicate("core.quality.ruff-baseline-eradicate (ratcheted)")
-  e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
-  r_core_quality_ruff_baseline_flake8_annotations("core.quality.ruff-baseline-flake8-annotations (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_bandit("core.quality.ruff-baseline-flake8-bandit (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_blind_except("core.quality.ruff-baseline-flake8-blind-except (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_boolean_trap("core.quality.ruff-baseline-flake8-boolean-trap (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_bugbear("core.quality.ruff-baseline-flake8-bugbear (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_builtins("core.quality.ruff-baseline-flake8-builtins (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_comprehensions("core.quality.ruff-baseline-flake8-comprehensions (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_datetimez("core.quality.ruff-baseline-flake8-datetimez (ratcheted)")
+  r_core_quality_ci_cd_scripts_ruff_exemptions(&quot;core.quality.ci-cd-scripts-ruff-exemptions (enforced)&quot;)
+  e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___[&quot;ruff per-file ignore of N999, S310, S603, S607, T201, TID253 for .github/**&quot;]
+  j_CI_pr_yaml_Lint[&quot;CI pr.yaml:Lint&quot;]
+  r_core_quality_command_line_scripts_ruff_exemptions(&quot;core.quality.command-line-scripts-ruff-exemptions (enforced)&quot;)
+  e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___[&quot;ruff per-file ignore of DTZ011, S310, S311, S603, S607, T201 for scripts/**&quot;]
+  r_core_quality_every_package_type_checked(&quot;core.quality.every-package-type-checked (enforced)&quot;)
+  e_quality_guard_pyright_coverage[&quot;quality guard pyright-coverage&quot;]
+  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  r_core_quality_inline_suppressions_only_shrink(&quot;core.quality.inline-suppressions-only-shrink (ratcheted)&quot;)
+  e_quality_guard_noqa_comments[&quot;quality guard noqa-comments&quot;]
+  r_core_quality_pyright(&quot;core.quality.pyright (ratcheted)&quot;)
+  e_pyright_in__[&quot;pyright in .&quot;]
+  j_CI_pr_yaml_pyright[&quot;CI pr.yaml:pyright&quot;]
+  r_core_quality_python_file_length(&quot;core.quality.python-file-length (ratcheted)&quot;)
+  e_quality_guard_file_length[&quot;quality guard file-length&quot;]
+  r_core_quality_ruff_baseline_eradicate(&quot;core.quality.ruff-baseline-eradicate (ratcheted)&quot;)
+  e_quality_guard_ruff_baselines[&quot;quality guard ruff-baselines&quot;]
+  r_core_quality_ruff_baseline_flake8_annotations(&quot;core.quality.ruff-baseline-flake8-annotations (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_bandit(&quot;core.quality.ruff-baseline-flake8-bandit (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_blind_except(&quot;core.quality.ruff-baseline-flake8-blind-except (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_boolean_trap(&quot;core.quality.ruff-baseline-flake8-boolean-trap (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_bugbear(&quot;core.quality.ruff-baseline-flake8-bugbear (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_builtins(&quot;core.quality.ruff-baseline-flake8-builtins (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_comprehensions(&quot;core.quality.ruff-baseline-flake8-comprehensions (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_datetimez(&quot;core.quality.ruff-baseline-flake8-datetimez (ratcheted)&quot;)
   r_core_quality_ci_cd_scripts_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___
   e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___ --&gt; j_CI_pr_yaml_Lint
   r_core_quality_command_line_scripts_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___
@@ -1011,23 +1015,23 @@
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_flake8_errmsg("core.quality.ruff-baseline-flake8-errmsg (ratcheted)")
-  e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
-  r_core_quality_ruff_baseline_flake8_executable("core.quality.ruff-baseline-flake8-executable (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_fixme("core.quality.ruff-baseline-flake8-fixme (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_implicit_str_concat("core.quality.ruff-baseline-flake8-implicit-str-concat (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_import_conventions("core.quality.ruff-baseline-flake8-import-conventions (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_logging("core.quality.ruff-baseline-flake8-logging (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_logging_format("core.quality.ruff-baseline-flake8-logging-format (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_no_pep420("core.quality.ruff-baseline-flake8-no-pep420 (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_pie("core.quality.ruff-baseline-flake8-pie (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_print("core.quality.ruff-baseline-flake8-print (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_pyi("core.quality.ruff-baseline-flake8-pyi (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_pytest_style("core.quality.ruff-baseline-flake8-pytest-style (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_return("core.quality.ruff-baseline-flake8-return (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_self("core.quality.ruff-baseline-flake8-self (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_simplify("core.quality.ruff-baseline-flake8-simplify (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_errmsg(&quot;core.quality.ruff-baseline-flake8-errmsg (ratcheted)&quot;)
+  e_quality_guard_ruff_baselines[&quot;quality guard ruff-baselines&quot;]
+  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  r_core_quality_ruff_baseline_flake8_executable(&quot;core.quality.ruff-baseline-flake8-executable (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_fixme(&quot;core.quality.ruff-baseline-flake8-fixme (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_implicit_str_concat(&quot;core.quality.ruff-baseline-flake8-implicit-str-concat (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_import_conventions(&quot;core.quality.ruff-baseline-flake8-import-conventions (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_logging(&quot;core.quality.ruff-baseline-flake8-logging (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_logging_format(&quot;core.quality.ruff-baseline-flake8-logging-format (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_no_pep420(&quot;core.quality.ruff-baseline-flake8-no-pep420 (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_pie(&quot;core.quality.ruff-baseline-flake8-pie (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_print(&quot;core.quality.ruff-baseline-flake8-print (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_pyi(&quot;core.quality.ruff-baseline-flake8-pyi (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_pytest_style(&quot;core.quality.ruff-baseline-flake8-pytest-style (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_return(&quot;core.quality.ruff-baseline-flake8-return (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_self(&quot;core.quality.ruff-baseline-flake8-self (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_simplify(&quot;core.quality.ruff-baseline-flake8-simplify (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_errmsg --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_flake8_executable --&gt; e_quality_guard_ruff_baselines
@@ -1047,23 +1051,23 @@
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_flake8_slots("core.quality.ruff-baseline-flake8-slots (ratcheted)")
-  e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
-  r_core_quality_ruff_baseline_flake8_tidy_imports("core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_todos("core.quality.ruff-baseline-flake8-todos (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_type_checking("core.quality.ruff-baseline-flake8-type-checking (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_unused_arguments("core.quality.ruff-baseline-flake8-unused-arguments (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_use_pathlib("core.quality.ruff-baseline-flake8-use-pathlib (ratcheted)")
-  r_core_quality_ruff_baseline_flynt("core.quality.ruff-baseline-flynt (ratcheted)")
-  r_core_quality_ruff_baseline_mccabe("core.quality.ruff-baseline-mccabe (ratcheted)")
-  r_core_quality_ruff_baseline_numpy_specific_rules("core.quality.ruff-baseline-numpy-specific-rules (ratcheted)")
-  r_core_quality_ruff_baseline_pandas_vet("core.quality.ruff-baseline-pandas-vet (ratcheted)")
-  r_core_quality_ruff_baseline_pep8_naming("core.quality.ruff-baseline-pep8-naming (ratcheted)")
-  r_core_quality_ruff_baseline_perflint("core.quality.ruff-baseline-perflint (ratcheted)")
-  r_core_quality_ruff_baseline_pycodestyle_errors("core.quality.ruff-baseline-pycodestyle-errors (ratcheted)")
-  r_core_quality_ruff_baseline_pycodestyle_warnings("core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)")
-  r_core_quality_ruff_baseline_pydocstyle("core.quality.ruff-baseline-pydocstyle (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_slots(&quot;core.quality.ruff-baseline-flake8-slots (ratcheted)&quot;)
+  e_quality_guard_ruff_baselines[&quot;quality guard ruff-baselines&quot;]
+  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  r_core_quality_ruff_baseline_flake8_tidy_imports(&quot;core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_todos(&quot;core.quality.ruff-baseline-flake8-todos (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_type_checking(&quot;core.quality.ruff-baseline-flake8-type-checking (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_unused_arguments(&quot;core.quality.ruff-baseline-flake8-unused-arguments (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_use_pathlib(&quot;core.quality.ruff-baseline-flake8-use-pathlib (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flynt(&quot;core.quality.ruff-baseline-flynt (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_mccabe(&quot;core.quality.ruff-baseline-mccabe (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_numpy_specific_rules(&quot;core.quality.ruff-baseline-numpy-specific-rules (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pandas_vet(&quot;core.quality.ruff-baseline-pandas-vet (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pep8_naming(&quot;core.quality.ruff-baseline-pep8-naming (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_perflint(&quot;core.quality.ruff-baseline-perflint (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pycodestyle_errors(&quot;core.quality.ruff-baseline-pycodestyle-errors (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pycodestyle_warnings(&quot;core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pydocstyle(&quot;core.quality.ruff-baseline-pydocstyle (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_slots --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_flake8_tidy_imports --&gt; e_quality_guard_ruff_baselines
@@ -1083,31 +1087,31 @@
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
-  e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
-  r_core_quality_ruff_baseline_pygrep_hooks("core.quality.ruff-baseline-pygrep-hooks (ratcheted)")
-  r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
-  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
-  r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
-  r_core_quality_ruff_baseline_tryceratops("core.quality.ruff-baseline-tryceratops (ratcheted)")
-  r_core_quality_ruff_baselines_tests_pass("core.quality.ruff-baselines-tests-pass (enforced)")
-  e_CI_job_rules["CI job rules"]
-  r_core_quality_ruff_format("core.quality.ruff-format (enforced)")
-  e_ruff_format["ruff format"]
-  j_CI_pr_yaml_Lint["CI pr.yaml:Lint"]
-  r_core_quality_ruff_lint("core.quality.ruff-lint (enforced)")
-  e_ruff_check__ALL_["ruff check (ALL)"]
-  r_core_quality_rules_tool_tests_pass("core.quality.rules-tool-tests-pass (enforced)")
-  r_core_quality_suppressions_explained("core.quality.suppressions-explained (ratcheted)")
-  e_quality_guard_suppressions["quality guard suppressions"]
-  r_core_quality_tests_pass("core.quality.tests-pass (enforced)")
-  e_CI_job_Test["CI job Test"]
-  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
-  r_core_quality_tests_ruff_exemptions("core.quality.tests-ruff-exemptions (enforced)")
-  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
-  r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
-  e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
+  r_core_quality_ruff_baseline_pyflakes(&quot;core.quality.ruff-baseline-pyflakes (ratcheted)&quot;)
+  e_quality_guard_ruff_baselines[&quot;quality guard ruff-baselines&quot;]
+  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  r_core_quality_ruff_baseline_pygrep_hooks(&quot;core.quality.ruff-baseline-pygrep-hooks (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pylint(&quot;core.quality.ruff-baseline-pylint (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pyupgrade(&quot;core.quality.ruff-baseline-pyupgrade (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_ruff_specific_rules(&quot;core.quality.ruff-baseline-ruff-specific-rules (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_tryceratops(&quot;core.quality.ruff-baseline-tryceratops (ratcheted)&quot;)
+  r_core_quality_ruff_baselines_tests_pass(&quot;core.quality.ruff-baselines-tests-pass (enforced)&quot;)
+  e_CI_job_rules[&quot;CI job rules&quot;]
+  r_core_quality_ruff_format(&quot;core.quality.ruff-format (enforced)&quot;)
+  e_ruff_format[&quot;ruff format&quot;]
+  j_CI_pr_yaml_Lint[&quot;CI pr.yaml:Lint&quot;]
+  r_core_quality_ruff_lint(&quot;core.quality.ruff-lint (enforced)&quot;)
+  e_ruff_check__ALL_[&quot;ruff check (ALL)&quot;]
+  r_core_quality_rules_tool_tests_pass(&quot;core.quality.rules-tool-tests-pass (enforced)&quot;)
+  r_core_quality_suppressions_explained(&quot;core.quality.suppressions-explained (ratcheted)&quot;)
+  e_quality_guard_suppressions[&quot;quality guard suppressions&quot;]
+  r_core_quality_tests_pass(&quot;core.quality.tests-pass (enforced)&quot;)
+  e_CI_job_Test[&quot;CI job Test&quot;]
+  j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
+  r_core_quality_tests_ruff_exemptions(&quot;core.quality.tests-ruff-exemptions (enforced)&quot;)
+  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___[&quot;ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**&quot;]
+  r_core_quality_unittest_ruff_exemptions(&quot;core.quality.unittest-ruff-exemptions (enforced)&quot;)
+  e_ruff_per_file_ignore_of_PT_for_scripts___tests___[&quot;ruff per-file ignore of PT for scripts/*/tests/**&quot;]
   r_core_quality_ruff_baseline_pyflakes --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_pygrep_hooks --&gt; e_quality_guard_ruff_baselines
@@ -1162,9 +1166,9 @@
 </table>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_ci_workflows_pass_actionlint("core.ci.workflows-pass-actionlint (enforced)")
-  e_CI_job_lint_workflows["CI job lint-workflows"]
-  j_CI_pr_yaml_lint_workflows["CI pr.yaml:lint-workflows"]
+  r_core_ci_workflows_pass_actionlint(&quot;core.ci.workflows-pass-actionlint (enforced)&quot;)
+  e_CI_job_lint_workflows[&quot;CI job lint-workflows&quot;]
+  j_CI_pr_yaml_lint_workflows[&quot;CI pr.yaml:lint-workflows&quot;]
   r_core_ci_workflows_pass_actionlint --&gt; e_CI_job_lint_workflows
   e_CI_job_lint_workflows --&gt; j_CI_pr_yaml_lint_workflows
 </pre></div>
@@ -1196,7 +1200,7 @@
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.changelog-fragment</span></code></p></td>
-<td><p>Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as <a class="reference external" href="http://fix-enum-utf8-bytes.fixed.md">fix-enum-utf8-bytes.fixed.md</a>, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep.</p></td>
+<td><p>Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as <a class="reference external" href="http://fix-enum-utf8-bytes.fixed.md">fix-enum-utf8-bytes.fixed.md</a>, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job (.github/check_changelog.py) fails a pull request whose changelog.d/ holds a subdirectory, or holds no file directly in it other than .gitkeep. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing).</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
@@ -1217,18 +1221,104 @@
 </table>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_agents_adapters_point_to_agents_md("core.agents.adapters-point-to-agents-md (enforced)")
-  e_quality_guard_rules_registry["quality guard rules-registry"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
-  r_core_process_changelog_fragment("core.process.changelog-fragment (enforced)")
-  e_CI_job_check_changelog["CI job check-changelog"]
-  j_CI_pr_yaml_check_changelog["CI pr.yaml:check-changelog"]
-  r_core_process_rules_registry("core.process.rules-registry (enforced)")
+  r_core_agents_adapters_point_to_agents_md(&quot;core.agents.adapters-point-to-agents-md (enforced)&quot;)
+  e_quality_guard_rules_registry[&quot;quality guard rules-registry&quot;]
+  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  r_core_process_changelog_fragment(&quot;core.process.changelog-fragment (enforced)&quot;)
+  e_CI_job_check_changelog[&quot;CI job check-changelog&quot;]
+  j_CI_pr_yaml_check_changelog[&quot;CI pr.yaml:check-changelog&quot;]
+  r_core_process_rules_registry(&quot;core.process.rules-registry (enforced)&quot;)
   r_core_agents_adapters_point_to_agents_md --&gt; e_quality_guard_rules_registry
   e_quality_guard_rules_registry --&gt; j_CI_pr_yaml_rules
   r_core_process_changelog_fragment --&gt; e_CI_job_check_changelog
   e_CI_job_check_changelog --&gt; j_CI_pr_yaml_check_changelog
   r_core_process_rules_registry --&gt; e_quality_guard_rules_registry
+</pre></div>
+</div>
+</section>
+<section id="dependencies">
+<h2>Dependencies<a class="headerlink" href="#dependencies" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Tier</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Blocking</p></th>
+<th class="head"><p>Enforced by</p></th>
+<th class="head"><p>CI</p></th>
+<th class="head"><p>Proof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.dependabot-relock</span></code></p></td>
+<td><p>Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only); it runs on GitHub’s side with its own credentials, so no secret of this repository reaches the code that resolving runs, and its pull requests skip the policyengine-us jobs, which don’t read core’s uv.lock.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_dependabot.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p><strong>unproven</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code></p></td>
+<td><p>Every install of Python packages in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync –frozen, uv run –frozen); any other install matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.lock-committed</span></code></p></td>
+<td><p>The repository root’s pyproject.toml has a committed uv.lock that matches it, and the Rules registry job checks the lock with uv lock –check on every pull request.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.test-from-lock</span></code></p></td>
+<td><p>Every test command (pytest, coverage run, python -m unittest) in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, runs through uv run –frozen, in the locked environment; any other test run matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.uv-version-pinned</span></code></p></td>
+<td><p>The one uv release is written once, as the line uv==X.Y.Z in .github/uv-version.txt: each astral-sh/setup-uv step reads it with version-file and writes no version:, any uv container image, install script, release download or package install of uv names it, and the root pyproject.toml’s [tool.uv] required-version is a lower bound, written &gt;=X.Y or &gt;=X.Y.Z, that the release meets, so a uv release below that bound refuses the project.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">uv-version</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_dependencies_dependabot_relock(&quot;core.dependencies.dependabot-relock (enforced)&quot;)
+  e_pytest_tests_core_test_dependabot_py[&quot;pytest tests/core/test_dependabot.py&quot;]
+  j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
+  r_core_dependencies_install_from_lock(&quot;core.dependencies.install-from-lock (enforced)&quot;)
+  e_quality_guard_locked_installs[&quot;quality guard locked-installs&quot;]
+  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  r_core_dependencies_lock_committed(&quot;core.dependencies.lock-committed (enforced)&quot;)
+  r_core_dependencies_test_from_lock(&quot;core.dependencies.test-from-lock (enforced)&quot;)
+  r_core_dependencies_uv_version_pinned(&quot;core.dependencies.uv-version-pinned (enforced)&quot;)
+  e_quality_guard_uv_version[&quot;quality guard uv-version&quot;]
+  r_core_dependencies_dependabot_relock --&gt; e_pytest_tests_core_test_dependabot_py
+  e_pytest_tests_core_test_dependabot_py --&gt; j_CI_pr_yaml_Test
+  r_core_dependencies_install_from_lock --&gt; e_quality_guard_locked_installs
+  e_quality_guard_locked_installs --&gt; j_CI_pr_yaml_rules
+  r_core_dependencies_lock_committed --&gt; e_quality_guard_locked_installs
+  r_core_dependencies_test_from_lock --&gt; e_quality_guard_locked_installs
+  r_core_dependencies_uv_version_pinned --&gt; e_quality_guard_uv_version
+  e_quality_guard_uv_version --&gt; j_CI_pr_yaml_rules
 </pre></div>
 </div>
 </section>
@@ -1248,7 +1338,16 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.distributions.package-builds</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.distributions.lock-only-merges-release-nothing</span></code></p></td>
+<td><p>A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml’s versioning job makes no version commit and nothing is tagged or published. .github/check_changelog.py finds such a pull request from its author and from the files it changes since it left the base branch (BASE_REF, which it requires), and counts as fragments only files directly in changelog.d/, failing every pull request whose changelog.d/ holds a subdirectory, since the release would skip it; with fragments, <a class="reference external" href="http://update-version.sh">update-version.sh</a> bumps the version, builds <a class="reference external" href="http://CHANGELOG.md">CHANGELOG.md</a> and runs uv lock, so the version commit carries a current uv.lock.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_dependabot.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p><strong>unproven</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.distributions.package-builds</span></code></p></td>
 <td><p>The wheel and the source archive build with python -m build (make build) in every run of pr.yaml’s Test job.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1261,9 +1360,13 @@
 </table>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_distributions_package_builds("core.distributions.package-builds (enforced)")
-  e_CI_job_Test["CI job Test"]
-  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_distributions_lock_only_merges_release_nothing(&quot;core.distributions.lock-only-merges-release-nothing (enforced)&quot;)
+  e_pytest_tests_core_test_dependabot_py[&quot;pytest tests/core/test_dependabot.py&quot;]
+  j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
+  r_core_distributions_package_builds(&quot;core.distributions.package-builds (enforced)&quot;)
+  e_CI_job_Test[&quot;CI job Test&quot;]
+  r_core_distributions_lock_only_merges_release_nothing --&gt; e_pytest_tests_core_test_dependabot_py
+  e_pytest_tests_core_test_dependabot_py --&gt; j_CI_pr_yaml_Test
   r_core_distributions_package_builds --&gt; e_CI_job_Test
   e_CI_job_Test --&gt; j_CI_pr_yaml_Test
 </pre></div>
@@ -1298,9 +1401,9 @@
 </table>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_docs_documentation_builds("core.docs.documentation-builds (enforced)")
-  e_CI_job_Test["CI job Test"]
-  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_docs_documentation_builds(&quot;core.docs.documentation-builds (enforced)&quot;)
+  e_CI_job_Test[&quot;CI job Test&quot;]
+  j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
   r_core_docs_documentation_builds --&gt; e_CI_job_Test
   e_CI_job_Test --&gt; j_CI_pr_yaml_Test
 </pre></div>
@@ -1344,17 +1447,17 @@
 </table>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_compatibility_country_smoke_tests("core.compatibility.country-smoke-tests (enforced)")
-  e_CI_job_SmokeTestForMultipleVersions["CI job SmokeTestForMultipleVersions"]
-  j_CI_pr_yaml_SmokeTestForMultipleVersions["CI pr.yaml:SmokeTestForMultipleVersions"]
-  r_core_compatibility_policyengine_us_main_python_tests("core.compatibility.policyengine-us-main-python-tests (advisory)")
-  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare["CI job PolicyEngineUSPlan, PolicyEngineUSRest, PolicyEngineUSMicrosimulation, PolicyEngineUSSPM, PolicyEngineUSContrib, PolicyEngineUSCompare"]
-  j_CI_pr_yaml_PolicyEngineUSPlan["CI pr.yaml:PolicyEngineUSPlan"]
-  j_CI_pr_yaml_PolicyEngineUSRest["CI pr.yaml:PolicyEngineUSRest"]
-  j_CI_pr_yaml_PolicyEngineUSMicrosimulation["CI pr.yaml:PolicyEngineUSMicrosimulation"]
-  j_CI_pr_yaml_PolicyEngineUSSPM["CI pr.yaml:PolicyEngineUSSPM"]
-  j_CI_pr_yaml_PolicyEngineUSContrib["CI pr.yaml:PolicyEngineUSContrib"]
-  j_CI_pr_yaml_PolicyEngineUSCompare["CI pr.yaml:PolicyEngineUSCompare"]
+  r_core_compatibility_country_smoke_tests(&quot;core.compatibility.country-smoke-tests (enforced)&quot;)
+  e_CI_job_SmokeTestForMultipleVersions[&quot;CI job SmokeTestForMultipleVersions&quot;]
+  j_CI_pr_yaml_SmokeTestForMultipleVersions[&quot;CI pr.yaml:SmokeTestForMultipleVersions&quot;]
+  r_core_compatibility_policyengine_us_main_python_tests(&quot;core.compatibility.policyengine-us-main-python-tests (advisory)&quot;)
+  e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare[&quot;CI job PolicyEngineUSPlan, PolicyEngineUSRest, PolicyEngineUSMicrosimulation, PolicyEngineUSSPM, PolicyEngineUSContrib, PolicyEngineUSCompare&quot;]
+  j_CI_pr_yaml_PolicyEngineUSPlan[&quot;CI pr.yaml:PolicyEngineUSPlan&quot;]
+  j_CI_pr_yaml_PolicyEngineUSRest[&quot;CI pr.yaml:PolicyEngineUSRest&quot;]
+  j_CI_pr_yaml_PolicyEngineUSMicrosimulation[&quot;CI pr.yaml:PolicyEngineUSMicrosimulation&quot;]
+  j_CI_pr_yaml_PolicyEngineUSSPM[&quot;CI pr.yaml:PolicyEngineUSSPM&quot;]
+  j_CI_pr_yaml_PolicyEngineUSContrib[&quot;CI pr.yaml:PolicyEngineUSContrib&quot;]
+  j_CI_pr_yaml_PolicyEngineUSCompare[&quot;CI pr.yaml:PolicyEngineUSCompare&quot;]
   r_core_compatibility_country_smoke_tests --&gt; e_CI_job_SmokeTestForMultipleVersions
   e_CI_job_SmokeTestForMultipleVersions --&gt; j_CI_pr_yaml_SmokeTestForMultipleVersions
   r_core_compatibility_policyengine_us_main_python_tests --&gt; e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare
@@ -1438,6 +1541,7 @@
 <li><a class="reference internal" href="#code-quality">Code quality</a></li>
 <li><a class="reference internal" href="#ci-workflows-and-scripts">CI workflows and scripts</a></li>
 <li><a class="reference internal" href="#process-and-repository-hygiene">Process and repository hygiene</a></li>
+<li><a class="reference internal" href="#dependencies">Dependencies</a></li>
 <li><a class="reference internal" href="#distributions-and-releases">Distributions and releases</a></li>
 <li><a class="reference internal" href="#documentation">Documentation</a></li>
 <li><a class="reference internal" href="#country-package-compatibility">Country package compatibility</a></li>

@@ -246,9 +246,9 @@
 policy without changing the simulation it came from. Formulas use branches to
 compare alternatives (for example, tax liability if itemizing), and marginal
 tax rates use them to recalculate with slightly higher earnings.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">branch</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">get_branch</span><span class="p">(</span><span class="s2">"itemizing"</span><span class="p">)</span>
-<span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">"tax_unit_itemizes"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">,</span> <span class="n">itemizes</span><span class="p">)</span>
-<span class="n">tax_if_itemizing</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"income_tax"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">branch</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">get_branch</span><span class="p">(</span><span class="s2">&quot;itemizing&quot;</span><span class="p">)</span>
+<span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">&quot;tax_unit_itemizes&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">,</span> <span class="n">itemizes</span><span class="p">)</span>
+<span class="n">tax_if_itemizing</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;income_tax&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
 </pre></div>
 </div>
 <section id="what-a-branch-starts-with">
@@ -264,9 +264,9 @@ then its parent’s, then those of the simulation at the root.</p>
 <h2>Temporary branches<a class="headerlink" href="#temporary-branches" title="Permalink to this heading">#</a></h2>
 <p>A formula that needs a branch only while it calculates, and should leave
 nothing behind, uses <code class="docutils literal notranslate"><span class="pre">temporary_branch</span></code>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">"raised_earnings"</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
-    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">"employment_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
-    <span class="n">raised_net_income</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"household_net_income"</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">with</span> <span class="n">simulation</span><span class="o">.</span><span class="n">temporary_branch</span><span class="p">(</span><span class="s2">&quot;raised_earnings&quot;</span><span class="p">)</span> <span class="k">as</span> <span class="n">branch</span><span class="p">:</span>
+    <span class="n">branch</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">&quot;employment_income&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">,</span> <span class="n">raised_earnings</span><span class="p">)</span>
+    <span class="n">raised_net_income</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;household_net_income&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
 </pre></div>
 </div>
 <p>The branch is made by <code class="docutils literal notranslate"><span class="pre">get_branch</span></code>, so it starts with everything described
@@ -561,8 +561,8 @@ Values cached with <code class="docutils literal notranslate"><span class="pre">
 and values a custom <code class="docutils literal notranslate"><span class="pre">set_input</span></code> handler calculates are excluded from supplied
 inputs. Use it on a
 branch after changing its policy:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">branch</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">get_branch</span><span class="p">(</span><span class="s2">"pre_reform_rules"</span><span class="p">,</span> <span class="n">clone_system</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-<span class="n">branch</span><span class="o">.</span><span class="n">tax_benefit_system</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">gov</span><span class="o">.</span><span class="n">some_rate</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">period</span><span class="o">=</span><span class="s2">"2026"</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="mf">0.2</span><span class="p">)</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">branch</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">get_branch</span><span class="p">(</span><span class="s2">&quot;pre_reform_rules&quot;</span><span class="p">,</span> <span class="n">clone_system</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">branch</span><span class="o">.</span><span class="n">tax_benefit_system</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">gov</span><span class="o">.</span><span class="n">some_rate</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">period</span><span class="o">=</span><span class="s2">&quot;2026&quot;</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="mf">0.2</span><span class="p">)</span>
 <span class="n">branch</span><span class="o">.</span><span class="n">drop_computed_arrays</span><span class="p">()</span>
 </pre></div>
 </div>

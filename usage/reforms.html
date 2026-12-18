@@ -264,11 +264,11 @@
 <h3>Dictionary format<a class="headerlink" href="#dictionary-format" title="Permalink to this heading">#</a></h3>
 <p>The <code class="docutils literal notranslate"><span class="pre">parameter_values</span></code> dictionary uses parameter paths as keys and period-value mappings as values:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
-    <span class="s1">'path.to.parameter'</span><span class="p">:</span> <span class="p">{</span>
-        <span class="s1">'YYYY-MM-DD.YYYY-MM-DD'</span><span class="p">:</span> <span class="n">value</span><span class="p">,</span>  <span class="c1"># Period format: start.end</span>
+    <span class="s1">&#39;path.to.parameter&#39;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s1">&#39;YYYY-MM-DD.YYYY-MM-DD&#39;</span><span class="p">:</span> <span class="n">value</span><span class="p">,</span>  <span class="c1"># Period format: start.end</span>
     <span class="p">},</span>
-    <span class="s1">'path.to.another.parameter'</span><span class="p">:</span> <span class="p">{</span>
-        <span class="s1">'2024-01-01.2100-12-31'</span><span class="p">:</span> <span class="mi">1000</span><span class="p">,</span>   <span class="c1"># Example: effective 2024 onwards</span>
+    <span class="s1">&#39;path.to.another.parameter&#39;</span><span class="p">:</span> <span class="p">{</span>
+        <span class="s1">&#39;2024-01-01.2100-12-31&#39;</span><span class="p">:</span> <span class="mi">1000</span><span class="p">,</span>   <span class="c1"># Example: effective 2024 onwards</span>
     <span class="p">},</span>
 <span class="p">}</span>
 </pre></div>
@@ -291,8 +291,8 @@
 <span class="c1"># Create a reform that increases basic income from 600 to 1000</span>
 <span class="n">basic_income_reform</span> <span class="o">=</span> <span class="n">Reform</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
     <span class="p">{</span>
-        <span class="s2">"benefits.basic_income"</span><span class="p">:</span> <span class="p">{</span>
-            <span class="s2">"2020-01-01.2100-12-31"</span><span class="p">:</span> <span class="mi">1000</span><span class="p">,</span>
+        <span class="s2">&quot;benefits.basic_income&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;2020-01-01.2100-12-31&quot;</span><span class="p">:</span> <span class="mi">1000</span><span class="p">,</span>
         <span class="p">}</span>
     <span class="p">}</span>
 <span class="p">)</span>
@@ -302,10 +302,10 @@
 <span class="n">reformed</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">basic_income_reform</span><span class="p">)</span>
 
 <span class="c1"># Compare results</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Baseline basic income:"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"basic_income"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Reformed basic income:"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"basic_income"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Baseline basic income:&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Reformed basic income:&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
@@ -319,11 +319,11 @@
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Reform modifying multiple parameters</span>
 <span class="n">multi_param_reform</span> <span class="o">=</span> <span class="n">Reform</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
     <span class="p">{</span>
-        <span class="s2">"benefits.basic_income"</span><span class="p">:</span> <span class="p">{</span>
-            <span class="s2">"2020-01-01.2100-12-31"</span><span class="p">:</span> <span class="mi">800</span><span class="p">,</span>
+        <span class="s2">&quot;benefits.basic_income&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;2020-01-01.2100-12-31&quot;</span><span class="p">:</span> <span class="mi">800</span><span class="p">,</span>
         <span class="p">},</span>
-        <span class="s2">"taxes.income_tax_rate"</span><span class="p">:</span> <span class="p">{</span>
-            <span class="s2">"2020-01-01.2100-12-31"</span><span class="p">:</span> <span class="mf">0.20</span><span class="p">,</span>  <span class="c1"># Increase from 0.15 to 0.20</span>
+        <span class="s2">&quot;taxes.income_tax_rate&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;2020-01-01.2100-12-31&quot;</span><span class="p">:</span> <span class="mf">0.20</span><span class="p">,</span>  <span class="c1"># Increase from 0.15 to 0.20</span>
         <span class="p">},</span>
     <span class="p">}</span>
 <span class="p">)</span>
@@ -331,10 +331,10 @@
 <span class="n">reformed_multi</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">multi_param_reform</span><span class="p">)</span>
 
 <span class="nb">print</span><span class="p">(</span>
-    <span class="s2">"Reformed basic income:"</span><span class="p">,</span>
-    <span class="n">reformed_multi</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"basic_income"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">),</span>
+    <span class="s2">&quot;Reformed basic income:&quot;</span><span class="p">,</span>
+    <span class="n">reformed_multi</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">),</span>
 <span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Reformed income tax:"</span><span class="p">,</span> <span class="n">reformed_multi</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"income_tax"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Reformed income tax:&quot;</span><span class="p">,</span> <span class="n">reformed_multi</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;income_tax&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
@@ -348,21 +348,21 @@
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Reform modifying a bracket parameter (social security contribution scale)</span>
 <span class="n">bracket_reform</span> <span class="o">=</span> <span class="n">Reform</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
     <span class="p">{</span>
-        <span class="c1"># Modify the first bracket's rate</span>
-        <span class="s2">"taxes.social_security_contribution.brackets[0].rate"</span><span class="p">:</span> <span class="p">{</span>
-            <span class="s2">"2020-01-01.2100-12-31"</span><span class="p">:</span> <span class="mf">0.05</span><span class="p">,</span>
+        <span class="c1"># Modify the first bracket&#39;s rate</span>
+        <span class="s2">&quot;taxes.social_security_contribution.brackets[0].rate&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;2020-01-01.2100-12-31&quot;</span><span class="p">:</span> <span class="mf">0.05</span><span class="p">,</span>
         <span class="p">},</span>
-        <span class="c1"># Modify the second bracket's threshold</span>
-        <span class="s2">"taxes.social_security_contribution.brackets[1].threshold"</span><span class="p">:</span> <span class="p">{</span>
-            <span class="s2">"2020-01-01.2100-12-31"</span><span class="p">:</span> <span class="mi">15000</span><span class="p">,</span>
+        <span class="c1"># Modify the second bracket&#39;s threshold</span>
+        <span class="s2">&quot;taxes.social_security_contribution.brackets[1].threshold&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;2020-01-01.2100-12-31&quot;</span><span class="p">:</span> <span class="mi">15000</span><span class="p">,</span>
         <span class="p">},</span>
     <span class="p">}</span>
 <span class="p">)</span>
 
 <span class="n">reformed_bracket</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">bracket_reform</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span>
-    <span class="s2">"Reformed social security contribution:"</span><span class="p">,</span>
-    <span class="n">reformed_bracket</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"social_security_contribution"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">),</span>
+    <span class="s2">&quot;Reformed social security contribution:&quot;</span><span class="p">,</span>
+    <span class="n">reformed_bracket</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;social_security_contribution&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">),</span>
 <span class="p">)</span>
 </pre></div>
 </div>
@@ -377,13 +377,13 @@
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Shorthand: value applies from year 2000 for 100 years</span>
 <span class="n">simple_reform</span> <span class="o">=</span> <span class="n">Reform</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
     <span class="p">{</span>
-        <span class="s2">"benefits.basic_income"</span><span class="p">:</span> <span class="mi">1200</span><span class="p">,</span>  <span class="c1"># No period dict needed</span>
-        <span class="s2">"taxes.income_tax_rate"</span><span class="p">:</span> <span class="mf">0.18</span><span class="p">,</span>
+        <span class="s2">&quot;benefits.basic_income&quot;</span><span class="p">:</span> <span class="mi">1200</span><span class="p">,</span>  <span class="c1"># No period dict needed</span>
+        <span class="s2">&quot;taxes.income_tax_rate&quot;</span><span class="p">:</span> <span class="mf">0.18</span><span class="p">,</span>
     <span class="p">}</span>
 <span class="p">)</span>
 
 <span class="n">reformed_simple</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">simple_reform</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Basic income:"</span><span class="p">,</span> <span class="n">reformed_simple</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"basic_income"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Basic income:&quot;</span><span class="p">,</span> <span class="n">reformed_simple</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>
 </pre></div>
 </div>
 </div>
@@ -397,17 +397,17 @@
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Named reform with a country ID</span>
 <span class="n">named_reform</span> <span class="o">=</span> <span class="n">Reform</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span>
     <span class="p">{</span>
-        <span class="s2">"benefits.basic_income"</span><span class="p">:</span> <span class="p">{</span>
-            <span class="s2">"2024-01-01.2100-12-31"</span><span class="p">:</span> <span class="mi">1500</span><span class="p">,</span>
+        <span class="s2">&quot;benefits.basic_income&quot;</span><span class="p">:</span> <span class="p">{</span>
+            <span class="s2">&quot;2024-01-01.2100-12-31&quot;</span><span class="p">:</span> <span class="mi">1500</span><span class="p">,</span>
         <span class="p">},</span>
     <span class="p">},</span>
-    <span class="n">country_id</span><span class="o">=</span><span class="s2">"country_template"</span><span class="p">,</span>
-    <span class="n">name</span><span class="o">=</span><span class="s2">"Increased Basic Income Reform"</span><span class="p">,</span>
+    <span class="n">country_id</span><span class="o">=</span><span class="s2">&quot;country_template&quot;</span><span class="p">,</span>
+    <span class="n">name</span><span class="o">=</span><span class="s2">&quot;Increased Basic Income Reform&quot;</span><span class="p">,</span>
 <span class="p">)</span>
 
 <span class="c1"># The reform class now has these attributes set</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Reform name: </span><span class="si">{</span><span class="n">named_reform</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Country ID: </span><span class="si">{</span><span class="n">named_reform</span><span class="o">.</span><span class="n">country_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Reform name: </span><span class="si">{</span><span class="n">named_reform</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Country ID: </span><span class="si">{</span><span class="n">named_reform</span><span class="o">.</span><span class="n">country_id</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
 </pre></div>
 </div>
 </div>
@@ -432,9 +432,9 @@
         <span class="n">simulation</span><span class="o">.</span><span class="n">tax_benefit_system</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">taxes</span><span class="o">.</span><span class="n">housing_tax</span><span class="o">.</span><span class="n">rate</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="mi">20</span><span class="p">)</span>
 
         <span class="c1"># Modify simulation data</span>
-        <span class="n">salary</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"salary"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">)</span>
+        <span class="n">salary</span> <span class="o">=</span> <span class="n">simulation</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;salary&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">)</span>
         <span class="n">new_salary</span> <span class="o">=</span> <span class="n">salary</span> <span class="o">*</span> <span class="mf">1.1</span>
-        <span class="n">simulation</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">"salary"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">,</span> <span class="n">new_salary</span><span class="p">)</span>
+        <span class="n">simulation</span><span class="o">.</span><span class="n">set_input</span><span class="p">(</span><span class="s2">&quot;salary&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">,</span> <span class="n">new_salary</span><span class="p">)</span>
 
 
 <span class="n">reformed</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">custom_reform</span><span class="p">)</span>
@@ -445,8 +445,8 @@
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="p">(</span>
-    <span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"salary"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">),</span>
-    <span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"salary"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">),</span>
+    <span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;salary&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">),</span>
+    <span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;salary&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">),</span>
 <span class="p">)</span>
 </pre></div>
 </div>
@@ -455,8 +455,8 @@
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="p">(</span>
-    <span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"housing_tax"</span><span class="p">,</span> <span class="mi">2022</span><span class="p">),</span>
-    <span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"housing_tax"</span><span class="p">,</span> <span class="mi">2022</span><span class="p">),</span>
+    <span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;housing_tax&quot;</span><span class="p">,</span> <span class="mi">2022</span><span class="p">),</span>
+    <span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;housing_tax&quot;</span><span class="p">,</span> <span class="mi">2022</span><span class="p">),</span>
 <span class="p">)</span>
 </pre></div>
 </div>
@@ -469,22 +469,22 @@
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># Create reform</span>
-<span class="n">reform</span> <span class="o">=</span> <span class="n">Reform</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">"benefits.basic_income"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"2020-01-01.2100-12-31"</span><span class="p">:</span> <span class="mi">1000</span><span class="p">}})</span>
+<span class="n">reform</span> <span class="o">=</span> <span class="n">Reform</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">&quot;benefits.basic_income&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;2020-01-01.2100-12-31&quot;</span><span class="p">:</span> <span class="mi">1000</span><span class="p">}})</span>
 
 <span class="c1"># Run both simulations</span>
 <span class="n">baseline</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">()</span>
 <span class="n">reformed</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">reform</span><span class="p">)</span>
 
 <span class="c1"># Calculate and compare</span>
-<span class="n">baseline_income</span> <span class="o">=</span> <span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"basic_income"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">)</span>
-<span class="n">reformed_income</span> <span class="o">=</span> <span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">"basic_income"</span><span class="p">,</span> <span class="s2">"2022-01"</span><span class="p">)</span>
+<span class="n">baseline_income</span> <span class="o">=</span> <span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">)</span>
+<span class="n">reformed_income</span> <span class="o">=</span> <span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">)</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="s2">"Baseline basic income:"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Baseline basic income:&quot;</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">baseline_income</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Reformed basic income:"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Reformed basic income:&quot;</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">reformed_income</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span>
-    <span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Difference: </span><span class="si">{</span><span class="n">reformed_income</span><span class="p">[</span><span class="s1">'value'</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">baseline_income</span><span class="p">[</span><span class="s1">'value'</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span>
+    <span class="sa">f</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Difference: </span><span class="si">{</span><span class="n">reformed_income</span><span class="p">[</span><span class="s1">&#39;value&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">baseline_income</span><span class="p">[</span><span class="s1">&#39;value&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">&quot;</span>
 <span class="p">)</span>
 </pre></div>
 </div>

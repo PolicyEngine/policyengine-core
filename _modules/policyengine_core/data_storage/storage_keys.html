@@ -239,21 +239,21 @@
         </div>
         <article role="main">
           <h1>Source code for policyengine_core.data_storage.storage_keys</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""What a storage key can hold.</span>
+<span></span><span class="sd">&quot;&quot;&quot;What a storage key can hold.</span>
 
-<span class="sd">Both storages key a value by its branch name and its period's string form:</span>
-<span class="sd">``f"{branch_name}:{period}"`` in memory, ``f"{branch_name}_{period}"`` on disk</span>
-<span class="sd">(the name of the value's file). ``check_storable`` enforces the same branch</span>
+<span class="sd">Both storages key a value by its branch name and its period&#39;s string form:</span>
+<span class="sd">``f&quot;{branch_name}:{period}&quot;`` in memory, ``f&quot;{branch_name}_{period}&quot;`` on disk</span>
+<span class="sd">(the name of the value&#39;s file). ``check_storable`` enforces the same branch</span>
 <span class="sd">and period serialization restrictions in both storages (``Holder._set``</span>
 <span class="sd">chooses between them by how much memory is in use).</span>
-<span class="sd">"""</span>
+<span class="sd">&quot;&quot;&quot;</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core</span><span class="w"> </span><span class="kn">import</span> <span class="n">periods</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.periods</span><span class="w"> </span><span class="kn">import</span> <span class="n">Period</span>
 
 
 <div class="viewcode-block" id="check_storable"><a class="viewcode-back" href="../../../python_api/data_storage.html#policyengine_core.data_storage.storage_keys.check_storable">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">check_storable</span><span class="p">(</span><span class="n">branch_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">period</span><span class="p">:</span> <span class="n">Period</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Raise ``ValueError`` for an ambiguous branch or period serialization.</span>
+<span class="w">    </span><span class="sd">&quot;&quot;&quot;Raise ``ValueError`` for an ambiguous branch or period serialization.</span>
 
 <span class="sd">    Reject a branch name containing ``:``, which separates the parts of an</span>
 <span class="sd">    in-memory key, and a year or month anchored mid-month, whose string form</span>
@@ -263,24 +263,24 @@
 <span class="sd">    Supported aliases, such as twelve months serialized as one year, retain</span>
 <span class="sd">    their existing meaning. See policyengine-core#526 for the structured-key</span>
 <span class="sd">    refactor.</span>
-<span class="sd">    """</span>
-    <span class="k">if</span> <span class="s2">":"</span> <span class="ow">in</span> <span class="n">branch_name</span><span class="p">:</span>
+<span class="sd">    &quot;&quot;&quot;</span>
+    <span class="k">if</span> <span class="s2">&quot;:&quot;</span> <span class="ow">in</span> <span class="n">branch_name</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"Branch name </span><span class="si">{</span><span class="n">branch_name</span><span class="si">!r}</span><span class="s2"> may not contain ':' "</span>
-            <span class="s2">"(see policyengine-core#526)."</span>
+            <span class="sa">f</span><span class="s2">&quot;Branch name </span><span class="si">{</span><span class="n">branch_name</span><span class="si">!r}</span><span class="s2"> may not contain &#39;:&#39; &quot;</span>
+            <span class="s2">&quot;(see policyengine-core#526).&quot;</span>
         <span class="p">)</span>
     <span class="k">if</span> <span class="n">period</span><span class="o">.</span><span class="n">unit</span> <span class="ow">in</span> <span class="p">(</span><span class="n">periods</span><span class="o">.</span><span class="n">YEAR</span><span class="p">,</span> <span class="n">periods</span><span class="o">.</span><span class="n">MONTH</span><span class="p">)</span> <span class="ow">and</span> <span class="n">period</span><span class="o">.</span><span class="n">start</span><span class="o">.</span><span class="n">day</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"Cannot cache period </span><span class="si">{</span><span class="n">period</span><span class="si">}</span><span class="s2"> anchored mid-month (it starts on "</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">period</span><span class="o">.</span><span class="n">start</span><span class="si">}</span><span class="s2">): its string form is lossy (see "</span>
-            <span class="s2">"policyengine-core#526)."</span>
+            <span class="sa">f</span><span class="s2">&quot;Cannot cache period </span><span class="si">{</span><span class="n">period</span><span class="si">}</span><span class="s2"> anchored mid-month (it starts on &quot;</span>
+            <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">period</span><span class="o">.</span><span class="n">start</span><span class="si">}</span><span class="s2">): its string form is lossy (see &quot;</span>
+            <span class="s2">&quot;policyengine-core#526).&quot;</span>
         <span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">periods</span><span class="o">.</span><span class="n">period</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">period</span><span class="p">))</span>
     <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"Cannot cache period </span><span class="si">{</span><span class="n">period</span><span class="si">!r}</span><span class="s2">: its string form cannot be parsed "</span>
-            <span class="s2">"(see policyengine-core#526)."</span>
+            <span class="sa">f</span><span class="s2">&quot;Cannot cache period </span><span class="si">{</span><span class="n">period</span><span class="si">!r}</span><span class="s2">: its string form cannot be parsed &quot;</span>
+            <span class="s2">&quot;(see policyengine-core#526).&quot;</span>
         <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span></div>
 </pre></div>
         </article>

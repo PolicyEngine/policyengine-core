@@ -13,6 +13,10 @@ its Python tests as that run did: the Rest shards, Microsimulation, SPM and
 the contrib Python tests. A successful release run passed every test it ran,
 and kept a JUnit report of each group except the contrib tests.
 
+- `check-install` runs `uv pip check` on policyengine-us's environment after
+  this Core replaces the locked one. A conflict fails the job, except
+  policyengine-us's own upper limit on Core, which is a warning: the jobs test
+  this Core whether or not policyengine-us accepts it yet.
 - `run SELECTED REPORT` runs the test files listed in SELECTED with a JUnit
   report. It fails unless pytest ran them to the end, passing or failing.
 - `compare RELEASED CANDIDATE` lists the tests this Core breaks: those that
@@ -33,6 +37,7 @@ and kept a JUnit report of each group except the contrib tests.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -40,12 +45,20 @@ import urllib.request
 from pathlib import Path
 from xml.etree import ElementTree
 
+# `check-install`'s command, run from the policyengine-us checkout.
+PIP_CHECK = ["uv", "pip", "check", "--python", ".venv/bin/python"]
+# uv's line for a Core that policyengine-us does not accept.
+CORE_CONFLICT = re.compile(
+    r"The package `policyengine-us` requires `policyengine-core(?P<accepts>[^`]*)`, "
+    r"but `(?P<version>[^`]+)` is installed"
+)
 # `run`'s command, for the contrib Python tests. A file that fails to import
 # must not stop the others, and a fixed Hypothesis seed makes a rerun draw the
 # same examples.
 PYTEST = [
     "uv",
     "run",
+    "--frozen",
     "--no-sync",
     "python",
     "-m",
@@ -66,6 +79,39 @@ MARKER = "<!-- policyengine-us-main-tests -->"
 HEADING = "### policyengine-us main against this Core"
 # compare's --baseline when the workflow names no run.
 RELEASE_RUN = "policyengine-us's latest successful release run"
+
+
+def numbers(version: str) -> tuple[int, ...]:
+    """Return a version's leading numbers, to compare two Core releases."""
+    return tuple(int(number) for number in re.findall(r"\d+", version)[:3])
+
+
+def above_the_limit(conflict: str) -> bool:
+    """Return whether policyengine-us only keeps Core below this version."""
+    match = CORE_CONFLICT.fullmatch(conflict)
+    if match is None:
+        return False
+    floors = re.findall(r">=?\s*([\d.]+)", match["accepts"])
+    return all(numbers(match["version"]) >= numbers(floor) for floor in floors)
+
+
+def check_install(command: list[str] = PIP_CHECK) -> int:
+    """Fail on any dependency conflict but policyengine-us's upper Core limit."""
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    output = result.stdout + result.stderr
+    print(output)
+    if result.returncode == 0:
+        return 0
+    found = re.search(r"^Found (\d+) incompatibilit", output, re.MULTILINE)
+    conflicts = [
+        line for line in output.splitlines() if line.startswith("The package `")
+    ]
+    if found is None or int(found[1]) != len(conflicts):
+        return result.returncode
+    if not all(above_the_limit(conflict) for conflict in conflicts):
+        return result.returncode
+    print("::warning::policyengine-us main does not accept this Core version yet.")
+    return 0
 
 
 def run_tests(selected_path, report, pytest=PYTEST):
@@ -436,6 +482,7 @@ def report(result_path, env=os.environ, api=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check-install", help="check the installed packages agree")
     runner = commands.add_parser("run", help="run the listed test files")
     runner.add_argument("selected")
     runner.add_argument("report")
@@ -458,6 +505,8 @@ def main(argv=None):
     reporter = commands.add_parser("report", help="put the result on the PR")
     reporter.add_argument("result")
     args = parser.parse_args(argv)
+    if args.command == "check-install":
+        return check_install()
     if args.command == "run":
         return run_tests(args.selected, args.report)
     if args.command == "report":

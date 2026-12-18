@@ -115,15 +115,19 @@ class Holder:
         it is; ``Simulation.apply_reform`` drops such holders when it binds
         them to the reformed system.
         """
-        if variable is self.variable:
-            return
-        if variable.entity.key != self.variable.entity.key:
-            return
-        if (
-            variable.definition_period == periods.ETERNITY
-        ) != self._memory_storage.is_eternal:
-            return
-        self.variable = variable
+        if variable is not self.variable and self.fits_definition(variable):
+            self.variable = variable
+
+    def fits_definition(self, variable: "Variable") -> bool:
+        """Return whether ``variable`` fits this holder's entity and storage.
+
+        The storage fits when both are, or both are not, ``ETERNITY``.
+        """
+        return (
+            variable.entity.key == self.variable.entity.key
+            and (variable.definition_period == periods.ETERNITY)
+            == self._memory_storage.is_eternal
+        )
 
     def clone(self, population: "Population", share_arrays: bool = False) -> "Holder":
         """Copy the holder just enough to be able to run a new simulation without modifying the original simulation.

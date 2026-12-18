@@ -114,8 +114,6 @@ def test_timestamp_series_name_is_not_returned_as_bytes(tmp_path: Path) -> None:
             store["bad"]
         with pytest.raises(pickle.UnpicklingError, match=r"pandas\..*timestamp"):
             store.get("bad")
-        with pytest.raises(pickle.UnpicklingError, match=r"pandas\..*timestamp"):
-            store.info()
         pd.testing.assert_frame_equal(store["good"], PEOPLE)
 
 
@@ -210,12 +208,11 @@ def test_a_payload_in_an_attribute_does_not_run(
 def test_a_payload_in_an_array_is_refused(
     path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    with (
-        open_hdf_store(_with_array(path), "r") as store,
-        pytest.warns(RuntimeWarning, match="asks to load"),
-        pytest.raises(pickle.UnpicklingError, match=r"builtins\.print"),
-    ):
-        vars(store)["_handle"].get_node("/person/note").read()
+    with open_hdf_store(_with_array(path), "r") as store:
+        array = vars(store)["_handle"].get_node("/person/note")
+        for read in (array.read, lambda: next(iter(array))):
+            with pytest.raises(pickle.UnpicklingError, match=r"builtins\.print"):
+                read()
     assert capsys.readouterr().out == ""
 
 
@@ -225,12 +222,10 @@ def test_a_text_column_with_a_payload_is_refused(
     path = tmp_path / "text.h5"
     with open_hdf_store(path, "w") as store:
         store.put("person", PEOPLE[["state"]].astype(object), format="fixed")
-    with (
-        open_hdf_store(_with_array(path, "block0_values"), "r") as store,
-        pytest.warns(RuntimeWarning, match="asks to load"),
-        pytest.raises(pickle.UnpicklingError),
-    ):
-        store.get("person")
+    with open_hdf_store(_with_array(path, "block0_values"), "r") as store:
+        for read in (store.get, store.select):
+            with pytest.raises(pickle.UnpicklingError, match=r"builtins\.print"):
+                read("person")
     assert capsys.readouterr().out == ""
 
 
@@ -269,9 +264,9 @@ assert people._table_cache == {}
 @pytest.mark.parametrize(
     ("modules", "routes"),
     [
-        (["tables.attributeset"], "attribute"),
+        (["tables.attributeset"], "root and attribute"),
         (["tables.atom"], "array"),
-        (["tables.attributeset", "tables.atom"], "attribute and array"),
+        (["tables.attributeset", "tables.atom"], "root and attribute and array"),
     ],
 )
 def test_probe_detects_each_unguarded_route(
@@ -286,34 +281,61 @@ def test_probe_detects_each_unguarded_route(
         )
     with pytest.raises(RuntimeError, match=rf"\({routes}\).*won't open"):
         hdf_store._check_guard(tables)
+    assert hdf_store._probe_runs == routes.split(" and ")
 
 
-def test_failed_check_restores_namespaces_and_retries(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    modules = [sys.modules[name] for name in ("tables.attributeset", "tables.atom")]
-    originals = [vars(module)["pickle"] for module in modules]
+@pytest.fixture
+def uninstalled(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, str, Any]]:
+    # Restore even the class methods after a successful test installation.
+    hooks = [
+        (tables.File, "__init__"),
+        (tables.File, "_get_node"),
+        (tables.link.ExternalLink, "__call__"),
+        (tables.attributeset.AttributeSet, "__getattr__"),
+        (tables.VLArray, "read"),
+        (tables.attributeset, "pickle"),
+        (tables.atom, "pickle"),
+    ]
+    originals = []
+    for owner, name in hooks:
+        current = getattr(owner, name)
+        if name == "pickle":
+            original = getattr(tables, "ptpickle", pickle)
+        else:
+            original = getattr(current, "__wrapped__", current)
+        monkeypatch.setattr(owner, name, original)
+        originals.append((owner, name, original))
     monkeypatch.setattr(hdf_store, "_guarded", False)
+    return originals
+
+
+def test_failed_check_restores_hooks_and_retries(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    uninstalled: list[tuple[Any, str, Any]],
+) -> None:
+    path = tmp_path / "new.h5"
 
     def fail_check(_tables: ModuleType) -> None:
-        for module, original in zip(modules, originals, strict=True):
-            assert vars(module)["pickle"] is not original
+        for owner, name, original in uninstalled:
+            assert getattr(owner, name) is not original
         raise RuntimeError("probe failed")
 
-    monkeypatch.setattr(hdf_store, "_check_guard", fail_check)
-    for _ in range(2):
-        with pytest.raises(RuntimeError, match="probe failed"):
-            open_hdf_store(tmp_path / "new.h5", "w")
-        for module, original in zip(modules, originals, strict=True):
-            assert vars(module)["pickle"] is original
-    assert not (tmp_path / "new.h5").exists()
+    with monkeypatch.context() as patch:
+        patch.setattr(hdf_store, "_check_guard", fail_check)
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="probe failed"):
+                open_hdf_store(path, "w")
+            for owner, name, original in uninstalled:
+                assert getattr(owner, name) is original
+            assert not path.exists()
+    with open_hdf_store(path, "w") as store:
+        assert store.is_open
+    assert not hdf_store._probe_runs
 
 
+@pytest.mark.usefixtures("uninstalled")
 def test_concurrent_initialization_checks_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("tables.attributeset", "tables.atom"):
-        module = sys.modules[name]
-        monkeypatch.setattr(module, "pickle", vars(module)["pickle"])
-    monkeypatch.setattr(hdf_store, "_guarded", False)
     lock = hdf_store._guard_lock
     checking = Event()
     contended = Event()
@@ -356,3 +378,333 @@ def test_four_direct_hdf_call_spellings_are_confined_to_the_guard() -> None:
         )
     ]
     assert callers == ["data/hdf_store.py"]
+
+
+def test_info_refuses_during_shape_formatting(tmp_path: Path) -> None:
+    path = tmp_path / "info.h5"
+    frame = PEOPLE.rename_axis(columns=pd.Timestamp("2024-01-01"))
+    with open_hdf_store(path, "w") as store:
+        store.put("person", frame, format="fixed")
+    with open_hdf_store(path, "r") as store:
+        assert store.keys() == ["/person"]
+        with pytest.raises(pickle.UnpicklingError, match=r"pandas\..*timestamp"):
+            store.info()
+
+
+@pytest.mark.parametrize("setting", ["global", "keyword"])
+@pytest.mark.parametrize(
+    ("index", "refused"),
+    [
+        (pd.Index([1, 2], name=pd.Interval(1, 2)), "Interval"),
+        (pd.timedelta_range("1D", periods=2, freq="D"), "Day"),
+    ],
+)
+def test_lazy_index_metadata(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    setting: str,
+    index: pd.Index,
+    refused: str,
+) -> None:
+    path = tmp_path / "index.h5"
+    with open_hdf_store(path, "w") as store:
+        store.put("frame", pd.DataFrame({"x": [1, 2]}, index=index), format="fixed")
+    options = {}
+    if setting == "global":
+        monkeypatch.setattr(tables.parameters, "PYTABLES_SYS_ATTRS", False)
+    else:
+        options["pytables_sys_attrs"] = False
+    store.open("r", **options)
+    with store, pytest.raises(pickle.UnpicklingError, match=refused):
+        store["frame"]
+
+
+def test_first_leaf_attribute_access_after_lookup(tmp_path: Path) -> None:
+    path = tmp_path / "leaf.h5"
+    with open_hdf_store(path, "w") as store:
+        store.put("frame", PEOPLE.rename_axis(index=pd.Interval(1, 2)), format="fixed")
+    store.open("r", pytables_sys_attrs=False)
+    with store:
+        node = store.get_node("frame/axis1")
+        assert "_v_attrs" not in vars(node)
+        for _ in range(2):
+            with pytest.raises(pickle.UnpicklingError, match="Interval"):
+                _ = node._v_attrs
+
+
+def test_refused_attribute_is_evicted_on_each_read(tmp_path: Path) -> None:
+    with open_hdf_store(tmp_path / "attr.h5", "w") as store:
+        attrs = store.root._v_attrs
+        attrs.when = pd.Timestamp("2024-01-01")
+        # Reload from disk on the same live AttributeSet.
+        vars(attrs).pop("when")
+        for _ in range(2):
+            with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+                _ = attrs.when
+            assert "when" not in vars(attrs)
+
+
+def test_chunk_iteration_refuses_deferred_column_metadata(tmp_path: Path) -> None:
+    with open_hdf_store(tmp_path / "chunks.h5", "w") as store:
+        frame = PEOPLE[["age"]]
+        store.put("person", frame, format="table")
+        chunks = iter(store.select("person", chunksize=1))
+        pd.testing.assert_frame_equal(next(chunks), frame.iloc[:1])
+        # pandas checks <column>_meta on every chunk. Force an on-disk
+        # lookup on the second chunk, after select() and axis inference.
+        attrs = store.get_node("person/table")._v_attrs
+        attrs.age_meta = pd.Timestamp("2024-01-01")
+        vars(attrs).pop("age_meta")
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            next(chunks)
+
+
+@pytest.mark.parametrize("reader", ["read_hdf", "copy"])
+@pytest.mark.parametrize("metadata", ["name", "freq"])
+def test_plain_pandas_preserves_metadata(
+    tmp_path: Path,
+    reader: str,
+    metadata: str,
+) -> None:
+    path = tmp_path / "plain.h5"
+    if metadata == "name":
+        series = pd.Series([1, 2], name=pd.Timestamp("2024-01-01"))
+    else:
+        series = pd.Series(
+            [1, 2], index=pd.date_range("2024-01-01", periods=2, freq="D")
+        )
+    with open_hdf_store(tmp_path / "source.h5", "w") as source:
+        source.put("other", PEOPLE, format="fixed")
+        series.to_hdf(path, key="series", format="fixed")
+        if reader == "read_hdf":
+            actual = pd.read_hdf(path, "series")
+        else:
+            with source.copy(path, mode="a") as destination:
+                actual = destination["series"]
+    pd.testing.assert_series_equal(actual, series, check_freq=True)
+
+
+def test_plain_and_guarded_object_array(tmp_path: Path) -> None:
+    stamp = pd.Timestamp("2024-01-01")
+    path = tmp_path / "objects.h5"
+    with open_hdf_store(path, "w") as store:
+        array = vars(store)["_handle"].create_vlarray(
+            "/", "objects", tables.ObjectAtom()
+        )
+        array.append(stamp)
+    with tables.open_file(str(path), "r") as file:
+        assert file.root.objects.read() == [stamp]
+    with (
+        open_hdf_store(path, "r") as store,
+        pytest.raises(pickle.UnpicklingError, match="timestamp"),
+    ):
+        store.root.objects[0]
+
+
+@pytest.mark.parametrize("module", [tables.atom, tables.attributeset])
+def test_unscoped_loads_fail_closed(module: ModuleType) -> None:
+    hdf_store._guard_pickles()
+    with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+        module.pickle.loads(pickle.dumps(pd.Timestamp("2024-01-01")))
+
+
+def test_overlapping_guarded_and_plain_reads(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stamp = pd.Timestamp("2024-01-01")
+    with (
+        open_hdf_store(tmp_path / "guarded.h5", "w") as store,
+        tables.open_file(str(tmp_path / "plain.h5"), "w") as plain,
+    ):
+        guarded_attrs = store.root._v_attrs
+        plain_attrs = plain.root._v_attrs
+        for attrs in (guarded_attrs, plain_attrs):
+            attrs.when = stamp
+            vars(attrs).pop("when")
+        # Overlap the Python reads without concurrent native HDF5 calls.
+        loading = Event()
+        done = Event()
+        loads = tables.attributeset.pickle.loads
+
+        def pause_first_load(data: bytes, **kwargs: Any) -> Any:
+            if not loading.is_set():
+                loading.set()
+                assert done.wait(timeout=5)
+            return loads(data, **kwargs)
+
+        monkeypatch.setattr(tables.attributeset.pickle, "loads", pause_first_load)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(getattr, guarded_attrs, "when")
+            try:
+                assert loading.wait(timeout=5)
+                assert plain_attrs.when == stamp
+            finally:
+                done.set()
+            with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+                future.result()
+
+
+def test_disabled_pickle_cannot_truncate(tmp_path: Path) -> None:
+    path = tmp_path / "existing.h5"
+    with open_hdf_store(path, "w") as store:
+        store.put("person", PEOPLE, format="fixed")
+    original = path.read_bytes()
+    with pytest.raises(pickle.UnpicklingError, match="allow_pickle=False"):
+        store.open("w", allow_pickle=False)
+    assert not store.is_open
+    assert path.read_bytes() == original
+
+
+def test_root_payload_is_refused_at_open(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "root.h5"
+    with tables.open_file(str(path), "w") as file:
+        file.set_node_attr("/", "note", PAYLOAD)
+    with pytest.raises(pickle.UnpicklingError, match=r"\.print"):
+        open_hdf_store(path, "r")
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("during_read", [True, False])
+def test_external_link_refuses_target_attribute(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    during_read: bool,
+) -> None:
+    path = tmp_path / "source.h5"
+    with tables.open_file(str(tmp_path / "target.h5"), "w") as file:
+        node = file.create_group("/", "child")
+        node._v_attrs.note = PAYLOAD
+    with open_hdf_store(path, "w") as store:
+        store.put("person", PEOPLE, format="fixed")
+        vars(store)["_handle"].create_external_link("/", "link", "target.h5:/child")
+    with open_hdf_store(path, "r") as store:
+        link = store.get_node("link")
+        if during_read:
+            # pandas skips links during enumeration. Dereference while
+            # reading an actual group, before the read returns.
+            monkeypatch.setattr(store, "_read_group", lambda _group: link())
+            with pytest.raises(pickle.UnpicklingError, match=r"\.print"):
+                store["person"]
+        else:
+            for _ in range(2):
+                with pytest.raises(pickle.UnpicklingError, match=r"\.print"):
+                    link()
+    assert capsys.readouterr().out == ""
+
+
+def test_external_target_stays_guarded_after_dereference(tmp_path: Path) -> None:
+    with tables.open_file(str(tmp_path / "target.h5"), "w") as file:
+        array = file.create_vlarray("/", "objects", tables.ObjectAtom())
+        array.append(pd.Timestamp("2024-01-01"))
+    with open_hdf_store(tmp_path / "source.h5", "w") as store:
+        link = vars(store)["_handle"].create_external_link(
+            "/", "link", "target.h5:/objects"
+        )
+        target = link()
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            target.read()
+
+
+def test_lookup_preserves_refusal_when_leaf_warning_is_an_error(tmp_path: Path) -> None:
+    path = tmp_path / "leaf.h5"
+    with tables.open_file(str(path), "w") as file:
+        file.create_array("/", "leaf", [1]).attrs.when = pd.Timestamp("2024-01-01")
+    with open_hdf_store(path, "r") as store, warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            store.get_node("leaf")
+
+
+def test_guarded_read_takes_precedence_over_plain_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stamp = pd.Timestamp("2024-01-01")
+    with (
+        open_hdf_store(tmp_path / "guarded.h5", "w") as store,
+        tables.open_file(str(tmp_path / "plain.h5"), "w") as plain,
+    ):
+        store.put("person", PEOPLE, format="fixed")
+        attrs = plain.root._v_attrs
+        attrs.when = stamp
+        vars(attrs).pop("when")
+        monkeypatch.setattr(store, "_read_group", lambda _group: attrs.when)
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            store.get("person")
+        assert attrs.when == stamp
+
+
+def test_disabled_global_pickle_does_not_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "new.h5"
+    hdf_store._guard_pickles()
+    monkeypatch.setattr(tables.parameters, "ALLOW_PICKLE", False, raising=False)
+    monkeypatch.setattr(tables, "open_file", lambda *_a, **_kw: pytest.fail("opened"))
+    with pytest.raises(pickle.UnpicklingError, match="allow_pickle=False"):
+        open_hdf_store(path, "w")
+    assert not path.exists()
+
+
+def test_link_rejects_disabled_pickle_before_truncation(tmp_path: Path) -> None:
+    target = tmp_path / "target.h5"
+    with tables.open_file(str(target), "w") as file:
+        file.create_group("/", "child")
+    original = target.read_bytes()
+    with open_hdf_store(tmp_path / "source.h5", "w") as store:
+        link = vars(store)["_handle"].create_external_link(
+            "/", "link", "target.h5:/child"
+        )
+        with pytest.raises(pickle.UnpicklingError, match="allow_pickle=False"):
+            link(mode="w", allow_pickle=False)
+    assert target.read_bytes() == original
+
+
+@pytest.mark.parametrize("module", [tables.attributeset, tables.atom])
+def test_probe_rejects_globally_restricted_loads(
+    monkeypatch: pytest.MonkeyPatch, module: ModuleType
+) -> None:
+    hdf_store._guard_pickles()
+    monkeypatch.setattr(module.pickle, "loads", hdf_store._load_data)
+    with pytest.raises(RuntimeError, match="plain"):
+        hdf_store._check_guard(tables)
+    assert not hdf_store._probe_runs
+
+
+@pytest.mark.parametrize(
+    ("module", "route"),
+    [(tables.attributeset, "root and attribute"), (tables.atom, "array")],
+)
+def test_probe_requires_an_exception_for_each_route(
+    monkeypatch: pytest.MonkeyPatch, module: ModuleType, route: str
+) -> None:
+    hdf_store._guard_pickles()
+    loads = module.pickle.loads
+
+    def silent_fallback(data: bytes, **kwargs: Any) -> Any:
+        if b"_record_probe" in bytes(data):
+            return bytes(data)
+        return loads(data, **kwargs)
+
+    monkeypatch.setattr(module.pickle, "loads", silent_fallback)
+    with pytest.raises(RuntimeError, match=rf"\({route}\)"):
+        hdf_store._check_guard(tables)
+    assert not hdf_store._probe_runs
+
+
+def test_plain_link_and_guarded_link_to_same_file(tmp_path: Path) -> None:
+    target = tmp_path / "target.h5"
+    source = tmp_path / "links.h5"
+    stamp = pd.Timestamp("2024-01-01")
+    with tables.open_file(str(target), "w") as file:
+        file.create_group("/", "child")._v_attrs.when = stamp
+    with open_hdf_store(source, "w") as store:
+        vars(store)["_handle"].create_external_link("/", "link", "target.h5:/child")
+    with open_hdf_store(source, "r") as store:
+        with pytest.raises(pickle.UnpicklingError, match="timestamp"):
+            store.root.link()
+    with tables.open_file(str(source), "r") as file:
+        assert file.root.link()._v_attrs.when == stamp

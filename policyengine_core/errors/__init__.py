@@ -5,10 +5,15 @@ from .nan_creation_error import NaNCreationError
 from .non_deterministic_formula_error import NonDeterministicFormulaError
 from .parameter_not_found_error import ParameterNotFoundError
 from .parameter_parsing_error import ParameterParsingError
+from .partial_input_error import PartialInputError as PartialInputError
+from .partial_input_error import (
+    PartialInputNotCarriedWarning as PartialInputNotCarriedWarning,
+)
 from .period_mismatch_error import PeriodMismatchError
 from .read_only_simulation_error import ReadOnlySimulationError
 from .situation_parsing_error import SituationParsingError
 from .spiral_error import SpiralError
 from .undeclared_current_law_read_error import UndeclaredCurrentLawReadError
+from .unknown_column_warning import UnknownColumnWarning as UnknownColumnWarning
 from .variable_name_conflict_error import VariableNameConflictError
 from .variable_not_found_error import VariableNotFoundError

@@ -1,13 +1,19 @@
 import operator
 import os
 import warnings
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
+from policyengine_core import periods
 from policyengine_core.data_storage import OnDiskStorage
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.periods import ETERNITY
 from policyengine_core.simulations import Simulation
+
+if TYPE_CHECKING:
+    from policyengine_core.populations import Population
 
 # Next to each variable's arrays: the periods, one per line, whose dumped
 # value the simulation calculated (see ``Holder.is_derived``). The file is
@@ -15,6 +21,9 @@ from policyengine_core.simulations import Simulation
 # as calculated ones, which auto-carry-over and uprating never read and
 # ``apply_reform`` drops, and every other value as an input.
 DERIVED_PERIODS_FILE = "derived_periods.txt"
+# Partial inputs (see ``policyengine_core.holders.partial_inputs``): for each
+# period, the supplied mask and values.
+PARTIAL_INPUTS_FILE = "partial_inputs.npz"
 
 # In ``__entities__``, written last by every dump: it says the dump lists
 # every calculated value in ``DERIVED_PERIODS_FILE``, so a variable without
@@ -32,6 +41,12 @@ DUMP_FORMAT_VERSION = 1
 # this file (see ``_restore_count``), as for a count that is not an integer;
 # earlier versions ignore the file.
 COUNT_FILE = "count.npy"
+
+
+def _has_no_members(population: "Population") -> bool:
+    # Whether the population is the people or a root population (see
+    # ``RootPopulation``), which have no members, rather than a group.
+    return population.entity.is_person or getattr(population.entity, "is_root", False)
 
 
 def dump_simulation(simulation, directory):
@@ -102,7 +117,7 @@ def restore_simulation(directory, tax_benefit_system, **kwargs):
     groups = [
         population
         for population in simulation.populations.values()
-        if not population.entity.is_person
+        if not _has_no_members(population)
     ]
     for population in simulation.populations.values():
         _restore_count(population, entities_dump_dir, groups)
@@ -152,6 +167,7 @@ def _dump_holder(holder, directory):
     # ``None``, saved as an array ``restore_simulation`` cannot load.
     branch_name = holder.simulation.branch_name
     derived_periods = set()
+    input_masks = {}
     for period in holder.get_known_periods(branch_name):
         # What the simulation itself reads: on a branch, its own value, else
         # its nearest ancestor's or the default one.
@@ -163,10 +179,23 @@ def _dump_holder(holder, directory):
         # same branch.
         if holder.is_derived(period, branch_name):
             derived_periods.add(str(period))
+            continue
+        # Records that did not supply an input without a formula.
+        mask = holder.get_input_mask(period, branch_name)
+        if mask is not None:
+            input_masks[f"{period}|input_mask"] = mask
     if derived_periods:
         path = os.path.join(disk_storage.storage_dir, DERIVED_PERIODS_FILE)
         with open(path, "w") as file:
             file.write("\n".join(sorted(derived_periods)) + "\n")
+    partials = dict(input_masks)
+    for period in holder.get_partial_input_periods(branch_name):
+        partial = holder.get_partial_input(period, branch_name)
+        if partial is not None:
+            partials[f"{period}|mask"] = partial[0]
+            partials[f"{period}|values"] = partial[1]
+    if partials:
+        np.savez(Path(disk_storage.storage_dir) / PARTIAL_INPUTS_FILE, **partials)
 
 
 def _dump_entity(population, directory):
@@ -183,7 +212,7 @@ def _dump_entity(population, directory):
     if count is not None:
         np.save(os.path.join(path, COUNT_FILE), count)
 
-    if population.entity.is_person:
+    if _has_no_members(population):
         return
 
     np.save(os.path.join(path, "members_position.npy"), population.members_position)
@@ -209,7 +238,7 @@ def _restore_entity(population, directory):
 
     population.ids = np.load(os.path.join(path, "id.npy"))
 
-    if population.entity.is_person:
+    if _has_no_members(population):
         return
 
     population.members_position = np.load(os.path.join(path, "members_position.npy"))
@@ -240,7 +269,9 @@ def _restore_count(population, directory, groups):
     counts = [len(population.ids)]
     if population.entity.is_person:
         counts += [len(group.members_entity_id) for group in groups]
-    elif len(population.members_entity_id):
+    elif not getattr(population.entity, "is_root", False) and len(
+        population.members_entity_id
+    ):
         counts.append(int(np.max(population.members_entity_id)) + 1)
     population.count = max(counts)
 
@@ -274,6 +305,24 @@ def _restore_holder(
             derived_periods = set(file.read().split())
 
     restored = 0
+    input_masks = {}
+    partials_path = Path(storage_dir) / PARTIAL_INPUTS_FILE
+    if inputs and partials_path.exists():
+        with np.load(partials_path, allow_pickle=False) as partials:
+            for key in partials.files:
+                period_string, _, part = key.rpartition("|")
+                if part == "input_mask":
+                    input_masks[periods.period(period_string)] = partials[key]
+                if part != "mask":
+                    continue
+                when = periods.period(period_string)
+                # The input, then its mask: a package may replace
+                # ``Holder.set_input`` with one that takes no mask.
+                holder.set_input(
+                    when, partials[f"{period_string}|values"], simulation.branch_name
+                )
+                holder.mark_supplied(when, partials[key], simulation.branch_name)
+                restored += 1
     for period in disk_storage.get_known_periods():
         derived = str(period) in derived_periods
         if derived == inputs:
@@ -289,6 +338,10 @@ def _restore_holder(
             )
         else:
             _restore_input(simulation, holder, period, value)
+            if period in input_masks:
+                holder.set_input_mask(
+                    period, input_masks[period], simulation.branch_name
+                )
     return restored
 
 

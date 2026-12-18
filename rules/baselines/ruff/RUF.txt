@@ -85,7 +85,6 @@ policyengine_core/simulations/simulation.py: RUF013
 policyengine_core/simulations/simulation.py: RUF013
 policyengine_core/simulations/simulation.py: RUF015
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: RUF013
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: RUF015
 policyengine_core/taxscales/marginal_rate_tax_scale.py: RUF005
 policyengine_core/taxscales/single_amount_tax_scale.py: RUF005
 policyengine_core/tools/_version_comparison/compare.py: RUF005

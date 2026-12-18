@@ -9,7 +9,6 @@ policyengine_core/commons/formulas.py: B028
 policyengine_core/data/dataset.py: B904
 policyengine_core/data/dataset.py: B904
 policyengine_core/experimental/memory_config.py: B028
-policyengine_core/holders/holder.py: B028
 policyengine_core/holders/holder.py: B904
 policyengine_core/parameters/config.py: B028
 policyengine_core/parameters/helpers.py: B904

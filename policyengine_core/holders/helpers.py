@@ -7,6 +7,7 @@ from policyengine_core import periods
 from policyengine_core.data_storage.store_history import _period_from_storage_key
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder
+from policyengine_core.holders.input_order import end_order
 from policyengine_core.periods import Period
 
 log = logging.getLogger(__name__)
@@ -213,11 +214,9 @@ def _periods_overlap(first: Period, second: Period) -> bool:
     try:
         return not (first.start > second.stop or first.stop < second.start)
     except OverflowError:
-        from policyengine_core.simulations.simulation import _end_order
-
-        return first.start.date.toordinal() < _end_order(
+        return first.start.date.toordinal() < end_order(
             second
-        ) and second.start.date.toordinal() < _end_order(first)
+        ) and second.start.date.toordinal() < end_order(first)
 
 
 def _is_calculated_overlapping(

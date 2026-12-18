@@ -4,6 +4,7 @@ import logging
 import os
 import random
 import types
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
@@ -52,12 +53,21 @@ from policyengine_core.data_storage.store_history import (
 )
 from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
-from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
+from policyengine_core.errors import (
+    CycleError,
+    PartialInputError,
+    ReadOnlySimulationError,
+    SpiralError,
+)
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import partial_inputs
 from policyengine_core.holders.holder import Holder, _check_input_length, _input_period
+from policyengine_core.holders.input_order import (
+    latest_input_key as _latest_input_key,
+)
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
-from policyengine_core.periods.helpers import period
+from policyengine_core.simulations import entity_tables
 from policyengine_core.simulations.current_law_values import (
     LOGGER as current_law_values_logger,
 )
@@ -156,58 +166,20 @@ def _uprating_index_value(parameter, instant) -> float | None:
     return defined[-1].value
 
 
-_DAYS_BEFORE_MONTH = (0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
+def _checked_period(value: object) -> Period:
+    """Give the period ``value`` names, or raise an error if it names none."""
+    when = periods.period(value)
+    if when is None:
+        message = f"{value!r} is not a period."
+        raise ValueError(message)
+    return when
 
 
-def _end_order(period: Period) -> float:
-    """Sorts periods by when they end: the number of the day after the
-    period's last day, counting days as ``date.toordinal`` does.
+class UpratingIndexWarning(UserWarning):
+    """An uprating index read where it is zero or has no value.
 
-    ``period.stop`` gives the same order wherever it has a value, but it
-    raises for a period that ends after 9999-12-31 (``day:9999-12-30:3``),
-    the last date ``datetime`` can represent. This is integer arithmetic on
-    the same (proleptic Gregorian) calendar, so every period has a value and
-    one that ends later always sorts later.
+    The value it grows is then carried unchanged.
     """
-    unit, (year, month, day), size = period
-    if unit == ETERNITY:
-        return float("inf")
-    if unit == periods.DAY:
-        day += size
-    elif unit == MONTH:
-        year, month = divmod(year * 12 + month - 1 + size, 12)
-        month += 1
-    else:
-        year += size
-    # The first day of that month, then ``day - 1`` days on: a day past the
-    # month's end runs into the next month, as it does in ``period.stop``.
-    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
-    days_before_year = (
-        (year - 1) * 365 + (year - 1) // 4 - (year - 1) // 100 + (year - 1) // 400
-    )
-    return days_before_year + _DAYS_BEFORE_MONTH[month - 1] + (leap and month > 2) + day
-
-
-def _latest_input_key(period: Period, definition_period: str) -> tuple:
-    """Sort key for the stored input that auto-carry-over or uprating reads.
-
-    The input at the variable's own definition-period unit beats one in
-    another unit; then the one that starts last wins; on a tie, the one that
-    ends last (``_end_order``), then the larger unit, then the period's
-    string form. Distinct periods never tie, so the input chosen depends only
-    on which periods are stored, never on the order they were stored in (or
-    on whether a value is in memory or on disk). Compare ``period.start``
-    (temporal order): sorting Period tuples lexicographically puts "year"
-    before "month" alphabetically, so a known "2023" annual value would win
-    over a later "2024-06" monthly value (bug H1).
-    """
-    return (
-        period.unit == definition_period,
-        period.start,
-        _end_order(period),
-        periods.unit_weight(period.unit),
-        str(period),
-    )
 
 
 if TYPE_CHECKING:
@@ -893,6 +865,24 @@ def _untraced(parameters_at_instant: object) -> object:
     if isinstance(parameters_at_instant, TracingParameterNodeAtInstant):
         return parameters_at_instant.parameter_node_at_instant
     return parameters_at_instant
+
+
+def _root_entity_keys(system: "TaxBenefitSystem | None") -> set:
+    # Keys of the system's root entities (see ``RootEntity``): none for a
+    # system pickled by an earlier core, or for no system.
+    return set(getattr(system, "root_entity_keys", None) or ())
+
+
+def _own_entities(system: "TaxBenefitSystem") -> dict:
+    # The system's person, group and root entities, by key.
+    return {
+        entity.key: entity
+        for entity in [
+            system.person_entity,
+            *system.group_entities,
+            *getattr(system, "root_entities", ()),
+        ]
+    }
 
 
 def _prepare_inputs(
@@ -2092,6 +2082,52 @@ class Simulation:
                 person_roles,
             )
 
+        # A root population (see ``RootPopulation``) has its own records,
+        # given by its ``<key>_id`` array; without one it has none.
+        variables = self.tax_benefit_system.variables
+        for root_entity in getattr(self.tax_benefit_system, "root_entities", ()):
+            root_id_field = f"{root_entity.key}_id"
+            root_columns: list[str] = []
+            for column in data:
+                name = str(column).split("__")[0]
+                variable = variables.get(name)
+                if name == root_id_field or (
+                    variable is not None and variable.entity.key == root_entity.key
+                ):
+                    root_columns.append(str(column))
+            root_columns.sort()
+            root_tables = getattr(self.dataset, "root_tables", None) or {}
+            if self.dataset.data_format == Dataset.FLAT_FILE:
+                if root_entity.key in root_tables:
+                    table = root_tables[root_entity.key]
+                    ids = (
+                        table[root_id_field].to_numpy()
+                        if root_id_field in table.columns
+                        else np.arange(len(table))
+                    )
+                    builder.declare_root_entity(root_entity.key, ids)
+                if root_columns:
+                    message = (
+                        f"A flat file has one row per {person_entity.key}, so it "
+                        f"cannot hold the {root_entity.plural} (a root entity, "
+                        f"with no members), but it has the column(s) "
+                        f"{', '.join(root_columns[:5])}. Give them in the "
+                        "dataset's root_tables (one table per root entity) "
+                        "instead."
+                    )
+                    raise ValueError(message)
+            elif root_id_field in data:
+                builder.declare_entity(
+                    root_entity.key, np.asarray(get_eternity_array(root_id_field))
+                )
+            elif root_columns:
+                message = (
+                    f"The dataset gives {root_entity.key} variables "
+                    f"({', '.join(root_columns[:5])}) but no {root_id_field} "
+                    f"array, which sets the {root_entity.plural}."
+                )
+                raise ValueError(message)
+
         if self.dataset.data_format == Dataset.FLAT_FILE:
             # Ensure we're back to all person-level data.
             data = data_copy
@@ -2135,7 +2171,11 @@ class Simulation:
                 # order, when every group had one person.)
                 # With no person rows there are no groups or first members;
                 # pass the empty column through without member extraction.
-                if not population.entity.is_person and population.count > 0:
+                if (
+                    not population.entity.is_person
+                    and not getattr(population.entity, "is_root", False)
+                    and population.count > 0
+                ):
                     population: GroupPopulation
                     entity_level_data = population.value_from_first_person(
                         data[variable]
@@ -2148,8 +2188,23 @@ class Simulation:
         prepared = _prepare_inputs(self.tax_benefit_system, inputs, builder.populations)
         self.build_from_populations(builder.populations)
         # As written, like build_from_variables: an override may read it.
-        for (name, given, _), (_, _, values) in zip(inputs, prepared, strict=True):
-            self.set_input(name, given, values)
+        missing = getattr(self.dataset, "missing", "error")
+        partial_inputs.check_missing_option(missing)
+        for (name, given, _), (_, when, values) in zip(inputs, prepared, strict=True):
+            if not self._set_dataset_partial_input(name, when, values, missing):
+                self.set_input(name, given, values)
+        # A flat file's root tables (see ``Dataset.root_tables``), one row per
+        # record of a root entity.
+        if self.dataset.data_format == Dataset.FLAT_FILE:
+            for key, table in (
+                getattr(self.dataset, "root_tables", None) or {}
+            ).items():
+                self.set_inputs_from_table(
+                    key,
+                    table,
+                    self.dataset.time_period or self.default_input_period,
+                    missing=missing,
+                )
 
         # A structural column can be used even without a matching variable.
         unknown_columns = [
@@ -2236,10 +2291,7 @@ class Simulation:
             # A reform simulation of a class with no default system instance
             # gets a baseline without a system; there is nothing to bind to.
             return
-        entities = {
-            entity.key: entity
-            for entity in [system.person_entity, *system.group_entities]
-        }
+        entities = _own_entities(system)
         variables = system.variables
         dropped = set()
         for population in self.populations.values():
@@ -2527,6 +2579,17 @@ class Simulation:
             np.array: The mapped values.
 
         """
+        roots = _root_entity_keys(self.tax_benefit_system)
+        if source_entity != target_entity and (
+            source_entity in roots or target_entity in roots
+        ):
+            root = source_entity if source_entity in roots else target_entity
+            message = (
+                f"Cannot map values from {source_entity} to {target_entity}: "
+                f"a {root} has no members, so its values map to no other "
+                "entity, and no other entity's values map to it."
+            )
+            raise ValueError(message)
         entity_pop = self.populations[source_entity]
         target_pop = self.populations[target_entity]
         if (
@@ -2652,7 +2715,12 @@ class Simulation:
                 pass
 
             # First look for a value already cached
-            cached_array = holder.get_array(period, self.branch_name)
+            try:
+                cached_array = holder.get_array(period, self.branch_name)
+            except PartialInputError:
+                # The formula has yet to calculate the records that did not
+                # supply it.
+                cached_array = None
             if counts is not None:
                 counts._count_cache(self, STORED_VALUES, cached_array is not None)
             if cached_array is not None:
@@ -2840,49 +2908,22 @@ class Simulation:
                     # what it calculates or caches (below, a later stored period
                     # leaves the default uncached).
                     known_periods = holder.get_known_periods(self.branch_name)
-                    earlier_known_periods = [
-                        known_period
-                        for known_period in known_periods
-                        if known_period.unit == variable.definition_period
-                        and known_period.start < period.start
-                    ]
-                    # Uprate only from an input this branch reads (see
-                    # ``Holder.get_input_periods``). Every value this simulation
-                    # calculated is marked derived when cached, and uprating from
-                    # one would make the result depend on which periods were
-                    # calculated first: an integer truncated, or a float32
-                    # rounded, at an intermediate period would compound, and a
-                    # value masked by ``defined_for``, a default, or a value
-                    # carried from another unit, cached there, would replace the
-                    # input. A period stored only under a branch this one cannot
-                    # read would read back as ``None``.
-                    earlier_input_periods = []
-                    if variable.uprating is not None:
-                        input_periods = set(holder.get_input_periods(self.branch_name))
-                        earlier_input_periods = [
-                            known_period
-                            for known_period in earlier_known_periods
-                            if known_period in input_periods
-                        ]
-                    if earlier_input_periods:
+                    # The input this value is uprated or carried from: see
+                    # ``Holder.fallback_input_period``, which
+                    # ``Holder.supplied`` also reads, so a carried or uprated
+                    # value is supplied by the records that supplied its
+                    # source.
+                    source_period, uprate = holder.fallback_input_period(
+                        period, self.branch_name
+                    )
+                    holder.warn_if_partial_input_not_carried(
+                        period, source_period, self.branch_name
+                    )
+                    if uprate and source_period is not None:
                         # Registration rejects these; an ``uprating`` assigned
                         # past the setter gets the same message here.
                         variable.check_uprating_value_type()
-                        # Take the latest period from the filtered list itself.
-                        # Indexing ``known_periods`` with a position in the
-                        # filtered list picked the wrong period whenever a later
-                        # one was stored first. Two inputs can start on the same
-                        # day: a yearly variable stores a ``year:2012:2`` input as
-                        # given, beside one for ``2012``. Break that tie as
-                        # auto-carry-over does (the one that ends last), so the
-                        # source never depends on which was stored first. The
-                        # factor below runs from the source's start either way.
-                        latest_known_period = max(
-                            earlier_input_periods,
-                            key=lambda p: _latest_input_key(
-                                p, variable.definition_period
-                            ),
-                        )
+                        latest_known_period = source_period
                         try:
                             uprating_parameter = get_parameter(
                                 self.tax_benefit_system.parameters,
@@ -2914,6 +2955,17 @@ class Simulation:
                             or value_in_this_period is None
                             or value_in_last_period == 0
                         ):
+                            # Kept, so results do not change; said, because
+                            # the value is then carried unchanged.
+                            warnings.warn(
+                                f"{variable_name} for {period} is carried "
+                                f"from {latest_known_period} unchanged: its "
+                                f"uprating index {variable.uprating} has "
+                                f"{value_in_last_period!r} then and "
+                                f"{value_in_this_period!r} now.",
+                                UpratingIndexWarning,
+                                stacklevel=2,
+                            )
                             uprating_factor = 1
                         else:
                             uprating_factor = (
@@ -2921,7 +2973,7 @@ class Simulation:
                             )
 
                         array = (
-                            holder.get_array(latest_known_period, self.branch_name)
+                            holder.get_array(source_period, self.branch_name)
                             * uprating_factor
                         )
                     elif (
@@ -2929,37 +2981,8 @@ class Simulation:
                         and variable.calculate_output is None
                         and len(known_periods) > 0
                     ):
-                        # Carry over the latest input: of the stored periods that
-                        # start no later than ``period``, the one that starts last
-                        # (on a tie, the one that ends last, then the larger unit;
-                        # see ``_latest_input_key``), preferring periods at the
-                        # variable's own definition-period unit and using another
-                        # unit only when there is none, as for an input to a
-                        # variable with no ``set_input`` helper.
-                        #
-                        # Only inputs carry. Every value this simulation
-                        # calculated is marked derived when cached (formula
-                        # results, carried, uprated and default values, a twelfth
-                        # cached by ``calculate_divide``, a sum cached by
-                        # ``calculate_add``), and carrying one would make the
-                        # result depend on what was calculated first: a later
-                        # period's carried value would hide an earlier input, and
-                        # a value already masked by ``defined_for``, or given by a
-                        # formula that has since ended, would carry forward.
-                        # A later input does not carry backwards.
-                        last_known_period = max(
-                            (
-                                input_period
-                                for input_period in holder.get_input_periods(
-                                    self.branch_name
-                                )
-                                if input_period.start <= period.start
-                            ),
-                            key=lambda p: _latest_input_key(
-                                p, variable.definition_period
-                            ),
-                            default=None,
-                        )
+                        # Carry over the latest input (``fallback_input_period``).
+                        last_known_period = source_period
                         if last_known_period is not None:
                             # Pass branch_name through so auto-carry-over respects
                             # the active branch instead of reaching for the
@@ -3006,7 +3029,10 @@ class Simulation:
 
             except SpiralError:
                 Simulation._macro_writes_stopped = True
-                array = holder.default_array()
+                # Values some records supplied are not part of the spiral.
+                array = partial_inputs.merge(
+                    holder, holder.default_array(), period, self.branch_name
+                )
                 # Not stored, but what reads it is (see ``set_input``).
                 holder._record_store(period, next_sequence_number())
             except RecursionError:
@@ -3060,12 +3086,18 @@ class Simulation:
     def _uncached_fallback(
         self, holder: Holder, period: Period, input_state: tuple[int, int, int]
     ) -> ArrayLike:
-        """Return a default that must stay uncached even after convergence."""
+        """Return a default that must stay uncached even after convergence.
+
+        Values some records supplied for ``period`` stand over it (see
+        ``policyengine_core.holders.partial_inputs``).
+        """
         stored_input = self._input_set_meanwhile(holder, period, input_state[2])
         if stored_input is not None:
             return stored_input
         self._set_fallback_cache_status(holder.variable.name, period, uncached=True)
-        return holder.default_array()
+        return partial_inputs.merge(
+            holder, holder.default_array(), period, self.branch_name
+        )
 
     def _set_fallback_cache_status(
         self, variable_name: str, period: Period, *, uncached: bool
@@ -3126,6 +3158,9 @@ class Simulation:
         is stored is: the caller, and the fast cache, may hold this array
         rather than the stored one (storing can convert it).
         """
+        # Values some records supplied (a partial input) stand over the
+        # formula's, as an input for every record would.
+        array = partial_inputs.merge(holder, array, period, self.branch_name)
         if self.read_only:
             make_non_writable(array)
         epoch, inputs_set, started_at = input_state
@@ -3172,8 +3207,9 @@ class Simulation:
             # one.
             delete_arrays = getattr(holder, "_delete_arrays", None)
             if delete_arrays is None:
-                delete_arrays = holder.delete_arrays
-            delete_arrays(_period)
+                holder.delete_arrays(_period)
+            else:
+                delete_arrays(_period, keep_partial_inputs=True)
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()
@@ -3662,6 +3698,9 @@ class Simulation:
         """Return the value of ``variable_name`` for ``period``, if this value is alreay in the cache (if it has been set as an input or previously calculated).
 
         Unlike :meth:`.calculate`, this method *does not* trigger calculations and *does not* use any formula.
+
+        Raises ``PartialInputError`` if only some records supplied the value
+        and it has not been calculated (see ``Holder.get_array``).
         """
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
@@ -3851,7 +3890,13 @@ class Simulation:
         """
         return self.get_holder(variable).get_known_periods()
 
-    def set_input(self, variable_name: str, period: Period, value: ArrayLike) -> None:
+    def set_input(
+        self,
+        variable_name: str,
+        period: Period,
+        value: ArrayLike,
+        supplied: ArrayLike | None = None,
+    ) -> None:
         """Set a variable's value for a given period
 
         :param variable: the variable to be set
@@ -3916,6 +3961,16 @@ class Simulation:
         branch and kept stays when the branch's input changes after that
         calculation ended.
 
+        A partial input gives the value for some records only: ``NaN`` or
+        ``None`` in ``value``, or a ``supplied`` mask, marks the records that
+        do not supply it, and the variable's formula calculates it for them
+        (see ``policyengine_core.holders.partial_inputs``). Only a root
+        entity's variable takes one: for people and their groups, ``NaN``
+        and a mask that leaves records out both raise. A variable
+        without a formula takes the default for them instead, and
+        ``Population.supplied`` reports which records supplied it; ``NaN``
+        without a ``supplied`` mask is still an error for it.
+
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`); a branch of it takes inputs.
 
@@ -3927,7 +3982,25 @@ class Simulation:
         )
         if (variable.end is not None) and (period.start.date > variable.end):
             return
-        self.get_holder(variable_name).set_input(period, value, self.branch_name)
+        holder = self.get_holder(variable_name)
+        mask = None if supplied is None else np.asarray(supplied, dtype=bool)
+        if mask is None or mask.all():
+            holder.set_input(period, value, self.branch_name)
+        else:
+            # The input first, through ``Holder.set_input`` as packages may
+            # replace it, then the records that did not supply it. Both are
+            # checked before either is stored, so a refused input changes
+            # nothing.
+            partial_inputs.check_takes_mask(variable)
+            holder.check_partial_input(period, value, mask)
+            filled = partial_inputs.fill_missing(variable, value, mask)
+            partial_inputs.set_supplied(
+                holder,
+                period,
+                mask,
+                lambda when: holder.set_input(when, filled, self.branch_name),
+                self.branch_name,
+            )
         if self.start_instant is None or self.start_instant > period.start:
             self.start_instant = period.start
         _fast_cache = getattr(self, "_fast_cache", None)
@@ -4168,6 +4241,14 @@ class Simulation:
             setattr(
                 new, entity.key, population
             )  # create shortcut simulation.household (for instance)
+        # Root populations (see ``RootPopulation``) have no members.
+        for key in sorted(_root_entity_keys(self.tax_benefit_system)):
+            source = self.populations.get(key)
+            if source is None:
+                continue
+            population = source.clone(new, **sharing)
+            new.populations[key] = population
+            setattr(new, key, population)
         if clone_tax_benefit_system:
             system = self.tax_benefit_system.clone()
             new.tax_benefit_system = system
@@ -4178,10 +4259,7 @@ class Simulation:
             # reform added to the clone's was not found, and the clone kept
             # this simulation alive through it.
             system.simulation = new
-            entities = {
-                entity.key: entity
-                for entity in [system.person_entity, *system.group_entities]
-            }
+            entities = _own_entities(system)
             for population in new.populations.values():
                 population.entity = entities[population.entity.key]
         else:
@@ -4723,7 +4801,11 @@ class Simulation:
 
         for population in self.populations.values():
             entity = population.entity
-            if not population.entity.is_person and entity.key not in exclude_entities:
+            if (
+                not population.entity.is_person
+                and not getattr(entity, "is_root", False)
+                and entity.key not in exclude_entities
+            ):
                 situation[entity.plural] = {
                     entity.key: {
                         "members": [],
@@ -4879,6 +4961,7 @@ class Simulation:
         formulas. Storage's carry-over marks also include cache writes, which
         must not become source inputs when a simulation is rebuilt.
         """
+        holder = self.get_holder(variable_name)
         user_input_periods = {
             period
             for input_variable_name, branch_name, period in getattr(
@@ -4886,8 +4969,14 @@ class Simulation:
             )
             if input_variable_name == variable_name
             and branch_name in self._get_visible_branch_names()
-            and self.get_holder(variable_name)._stores_user_input(period, branch_name)
+            and holder._stores_user_input(period, branch_name)
         }
+        # Partial inputs too: values some records supplied.
+        user_input_periods.update(
+            when
+            for when in holder.get_partial_input_periods(self.branch_name)
+            if holder.get_partial_input(when, self.branch_name) is not None
+        )
         return sorted(user_input_periods, key=str)
 
     def _get_recorded_input_array(self, variable_name: str, period: Period):
@@ -4898,6 +4987,9 @@ class Simulation:
         export operation even when the period remains in the input record.
         """
         holder = self.get_holder(variable_name)
+        partial = holder.get_partial_input(period, self.branch_name)
+        if partial is not None:
+            return partial_inputs.exported(holder, partial)
         input_keys = getattr(self, "_user_input_keys", set())
         for branch_name in self._get_visible_branch_names():
             if (variable_name, branch_name, period) not in input_keys:
@@ -4936,14 +5028,140 @@ class Simulation:
             include_computed_variables=include_computed_variables,
         )
 
+    def _set_dataset_partial_input(
+        self, name: str, when: Period, values: ArrayLike, missing: str
+    ) -> bool:
+        """Set a root entity's dataset array with missing values, if allowed.
+
+        With ``Dataset.missing="not_supplied"``, a root entity's records whose
+        value is missing do not supply it (see ``set_inputs_from_table``); with
+        ``"error"``, a missing value raises. Otherwise this sets nothing and
+        says so.
+        """
+        variable = self.tax_benefit_system.get_variable(name)
+        if not getattr(variable.entity, "is_root", False):
+            return False
+        # Read a stored dataset's array (an h5py dataset, say) into memory.
+        array = np.asarray(values)
+        unsupplied = partial_inputs.missing_values(array)
+        if unsupplied is None:
+            return False
+        if missing == "error":
+            message = (
+                f"The dataset's {name} has {int(unsupplied.sum())} missing "
+                f"value(s) for {variable.entity.plural}. Give each record a "
+                'value, or set the dataset\'s missing = "not_supplied" to '
+                "leave the records without one to the formula, or to the "
+                "default for a variable without one."
+            )
+            raise ValueError(message)
+        entity_tables.set_supplied(self, variable, when, array, ~unsupplied)
+        return True
+
+    def set_inputs_from_table(
+        self,
+        entity_key: str,
+        table: pd.DataFrame,
+        time_period: object = None,
+        *,
+        missing: str = "error",
+    ) -> list[str]:
+        """Set inputs from a table of one entity, one row per record.
+
+        Each column that names a variable of the entity sets its input: for
+        the column's own period (``variable__period``), or for
+        ``time_period`` (any period, for an ``ETERNITY`` variable). Rows
+        follow the table's ``<entity_key>_id`` column, which must give each
+        of the population's records once; without one, the rows are the
+        records in order.
+
+        A missing value (``NaN`` or ``None``) raises, as it may be a fault in
+        the data, unless ``missing="not_supplied"``. Then it marks a record
+        that does not supply the variable: a root entity's variable with a
+        formula is calculated for it (a partial input; see :meth:`set_input`),
+        and any entity's variable without one takes its default. A variable of
+        people or their groups with a formula takes no partial input, so a
+        missing value in one still raises. ``to_entity_dataframe`` writes a
+        missing value for each record that did not supply one, so its table
+        loads back with ``missing="not_supplied"``.
+
+        Returns:
+            The columns that name no variable, which are skipped, with an
+            ``UnknownColumnWarning``.
+
+        Raises:
+            ValueError: if a column names another entity's variable, the rows
+                do not match the population's records, or (by default) a
+                value is missing. No input is stored then.
+
+        """
+        return entity_tables.set_inputs_from_table(
+            self, entity_key, table, time_period, missing=missing
+        )
+
+    def to_entity_dataframe(
+        self,
+        entity_key: str,
+        time_period: object = None,
+        *,
+        include_computed_variables: bool = False,
+        projected: bool = False,
+    ) -> pd.DataFrame:
+        """Export one entity's inputs as a table, one row per record.
+
+        :meth:`set_inputs_from_table` loads it back. The first column is
+        ``<entity_key>_id``, the population's ids. Each input the simulation
+        was given (including inputs of variables with a formula) is a
+        ``variable__period`` column, or, for one ``time_period``, a column
+        named by the variable alone. A partial input is missing (``NaN``, or
+        ``None``) where the formula calculates the value. Enum
+        values are their names.
+
+        Args:
+            entity_key: The entity, such as a root entity (see ``RootEntity``).
+            time_period: Only this period's values, in columns named by the
+                variable alone.
+            include_computed_variables: Export every stored value, as
+                calculated, not only inputs.
+            projected: With ``time_period``, export the table as of that
+                period, so that loading it once there, as the only data, gives
+                the same values from then on. A variable with no input for
+                ``time_period`` that the simulation uprates or carries from an
+                earlier input (``uprating``, or
+                ``auto_carry_over_input_variables``) gets that value, missing
+                for the records that did not supply its source. A formula
+                variable with no input there is left out, so its formula
+                runs. Inputs for later periods are ``variable__period``
+                columns, as given.
+
+        """
+        return entity_tables.to_entity_dataframe(
+            self,
+            entity_key,
+            time_period,
+            export=entity_tables.ExportMode(
+                include_computed_variables=include_computed_variables,
+                projected=projected,
+            ),
+            input_readers=(
+                self._get_set_input_periods,
+                self._get_recorded_input_array,
+            ),
+        )
+
     def _to_person_dataframe(
         self, get_periods, include_computed_variables: bool = False
     ) -> pd.DataFrame:
         """Person-level DataFrame of each variable at ``get_periods(variable)``."""
         df = pd.DataFrame()
+        # A root population's values (see ``RootPopulation``) do not map to
+        # people, so they are left out.
+        roots = _root_entity_keys(self.tax_benefit_system)
 
         for variable in self.tax_benefit_system.variables:
             variable_meta = self.tax_benefit_system.variables[variable]
+            if variable_meta.entity.key in roots:
+                continue
             for period in get_periods(variable):
                 # Test if period matches entity definition period
                 if variable_meta.definition_period != period.unit:
@@ -4978,8 +5196,13 @@ class Simulation:
 
         """
         data = {}
+        # A root population's values (see ``RootPopulation``) do not map to
+        # people, so they are left out.
+        roots = _root_entity_keys(self.tax_benefit_system)
 
         for variable in self.tax_benefit_system.variables:
+            if self.tax_benefit_system.variables[variable].entity.key in roots:
+                continue
             data[variable] = {}
             for period in self._get_exportable_input_periods(
                 variable, include_computed_variables
@@ -5053,7 +5276,7 @@ class Simulation:
             or can_carry
         ):
             return requested
-        dataset_period = periods.period(self.dataset.time_period).start.period(
+        dataset_period = _checked_period(self.dataset.time_period).start.period(
             variable.definition_period
         )
         if dataset_period in inputs:
@@ -5102,6 +5325,20 @@ class Simulation:
 
         """
         refuse_on_read_only(self, "subsample")
+        # A root population (see ``RootPopulation``) has no members, so the
+        # households drawn take none of its records with them: it is kept
+        # whole, with its inputs and weights as they were.
+        kept_roots = {
+            key: self.populations[key]
+            for key in sorted(_root_entity_keys(self.tax_benefit_system))
+            if key in self.populations
+        }
+        kept_root_inputs = {
+            entry
+            for entry in getattr(self, "_user_input_keys", set())
+            if self.tax_benefit_system.variables.get(entry[0]) is not None
+            and self.tax_benefit_system.variables[entry[0]].entity.key in kept_roots
+        }
         default_calculation_period = self.default_calculation_period
         # Set default key if not provided
         if seed is None:
@@ -5127,7 +5364,7 @@ class Simulation:
             structural_period = (
                 ETERNITY
                 if variable is None or variable.definition_period == ETERNITY
-                else periods.period(self.dataset.time_period).start.period(
+                else _checked_period(self.dataset.time_period).start.period(
                     variable.definition_period
                 )
             )
@@ -5276,6 +5513,11 @@ class Simulation:
         self._store_history = StoreHistory()
         self._user_input_keys = set()
         self.build_from_dataset()
+        for key, population in kept_roots.items():
+            kept = population.clone(self)
+            self.populations[key] = kept
+            setattr(self, key, kept)
+        self._user_input_keys.update(kept_root_inputs)
 
         # Purge ``_fast_cache`` entries populated by ``to_input_dataframe``
         # above. Those arrays were computed against the pre-subsample

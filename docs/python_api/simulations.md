@@ -12,6 +12,106 @@ The `policyengine_core.simulations` module contains the definition of `Simulatio
     :show-inheritance:
 ```
 
+### Partial inputs
+
+A root entity's variable that can be calculated (it has a formula, `adds` or
+`subtracts`) can be supplied for some records and calculated for the others.
+Mark the records that do not supply it with `set_input(..., supplied=mask)`,
+`null` in a situation, or a missing value (`NaN` or `None`) in a table loaded
+with `set_inputs_from_table(..., missing="not_supplied")` or a dataset with
+`Dataset.missing = "not_supplied"`. The formula runs for every record, and the
+supplied values replace its results where `mask` is true, also where
+`defined_for` is false. A variable without a formula takes its default for the
+records marked, and `Population.supplied` reports them. A record that leaves a
+variable out of a situation supplies the default, as before.
+
+A missing value is otherwise an error, as it may be a fault in the data:
+`NaN` in an array given to `set_input` without `supplied=` raises, and so does
+a table or a dataset's root table with a missing value unless the caller opts
+in with `missing="not_supplied"`. The error names each column and its count of
+missing values, and nothing is stored. An export (`to_entity_dataframe`)
+writes a missing value where a record did not supply a value, so it loads back
+with the same records marked only with `missing="not_supplied"`. A table's
+column that names no variable warns (`UnknownColumnWarning`) and is returned,
+as before.
+
+A year's partial input to a monthly variable is spread over its months by the
+variable's `set_input` helper, and each month keeps the mask, so the records
+that did not supply it are calculated for every month. An input for the same
+year replaces what it spread; one for another period over it is refused. A
+variable with no helper refuses it. A partial input to an `ETERNITY` variable,
+given for any period, stands for every period read.
+
+People and their groups take no partial input (`Entity.takes_partial_inputs`
+is false for them). For a variable of theirs with a formula, `null` in a
+situation beside another record's value is the variable's default, as it was
+before, and `NaN` or a mask that leaves records out raises. Country packages
+find inputs with `Holder.get_known_periods` and `Holder.get_array`, to move or
+keep them, and expect one value per record. For a variable without a formula, a
+mask is allowed for any entity, as its values are stored for every record; a
+package that moves the values does not move the mask.
+
+A partial input is never read as no input. `get_known_periods` lists its
+period, and `get_array` raises `PartialInputError` until the formula has
+calculated the other records; `Holder.get_partial_input` gives the mask and the
+values supplied. An input for a longer period (a year's value for a monthly
+variable) raises if it covers a partial one. An input that is refused leaves
+the one before it as it was. A partial input is not uprated or carried to a later
+year for which the variable has no formula, as an input for every record is;
+`PartialInputNotCarriedWarning` says when that happens.
+
+`Population.supplied(variable, period)` says which records supplied a value
+for exactly that period. The record follows clones, branches, reforms,
+`build_from_populations` and dumps; a full `set_input` or `delete_arrays`
+clears it, and `drop_computed_arrays` keeps it.
+`Holder.get_partial_input_periods` lists the periods with one, which
+`get_known_periods` does not, as no value is stored until it is calculated.
+
+Core never passes `supplied=` to `Holder.set_input` itself: situations,
+`Simulation.set_input(..., supplied=)` and dumps store the input with a plain
+`Holder.set_input`, then call `Holder.mark_supplied(period, mask, branch)`.
+So a package that replaces `Holder.set_input` with a function that takes no
+`supplied` still sees every input.
+
+### Entity tables over time
+
+`set_inputs_from_table(entity_key, table, period)` loads one table for any
+entity, a root entity (see `RootEntity`) or not, and needs nothing
+entity-specific to give later years. A table loaded once, for its data year,
+gives the years after it by the mechanisms household data uses:
+
+- A column named by a variable alone is an input for the table's period. A
+  column `variable__<period>` is an input for exactly that period, such as a
+  value from a revaluation given ahead of time (`turnover__2026`). An
+  entity's ids do not change by period: a column `<key>_id__<period>` must
+  give the same ids as the table's other id column.
+- A period with no input and no formula result takes the latest earlier input,
+  grown by the variable's `uprating` index (the ratio of the index's levels),
+  or carried unchanged where the system sets
+  `auto_carry_over_input_variables`. Otherwise it takes the default. Nothing
+  carries backwards, and a formula runs where it has no input, after a later
+  input as before one.
+- `Population.supplied(variable, period)` reports inputs for exactly that
+  period. With `follow_inputs=True` it follows the value: a value grown or
+  carried from an input was supplied by the records that supplied that
+  input, whether or not it has been calculated. A formula's value, or a
+  default, was supplied by none either way.
+- `to_entity_dataframe(entity_key, period, projected=True)` writes the table as
+  of `period`: each grown or carried value, missing for the records that did
+  not supply its source; no column for a formula variable without an input
+  there; and later inputs as `variable__<period>` columns. Loaded once for
+  `period`, it gives the same values from then on.
+
+An uprating index read where it is zero, or has no value at all, carries the
+value unchanged, as before, and now warns (`UpratingIndexWarning`). A
+flat-file dataset's `root_tables` load once, for the dataset's
+`time_period`.
+
+`tests/fixtures/template_firms.py` adds firms to core's country template in
+this way, as a country package would: a root entity, an index parameter, an
+uprated input, an input for later years and a formula.
+`tests/core/test_template_firms.py` tests them.
+
 ### Read-only simulations
 
 `Simulation.make_read_only()` makes a simulation refuse every change to its

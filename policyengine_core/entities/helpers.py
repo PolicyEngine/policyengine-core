@@ -12,7 +12,30 @@ def build_entity(
     roles: list = None,
     is_person: bool = False,
     containing_entities: list[str] = (),
+    *,
+    is_root: bool = False,
 ) -> Entity:
+    """Build the person entity, a root entity or, by default, a group entity.
+
+    ``is_person`` builds the person entity. ``is_root`` builds a root entity
+    (see :class:`.RootEntity`): a population of its own, with no members, so
+    no roles or containing entities. Otherwise the entity is a group of
+    persons with ``roles``.
+    """
+    if is_root:
+        if is_person:
+            message = (
+                f"The entity {key!r} cannot be both the person entity and a "
+                "root entity."
+            )
+            raise ValueError(message)
+        if roles or containing_entities:
+            message = (
+                f"The root entity {key!r} has no members, so it takes no "
+                "roles or containing entities."
+            )
+            raise ValueError(message)
+        return entities.RootEntity(key, plural, label, doc)
     if is_person:
         return entities.Entity(key, plural, label, doc)
     return entities.GroupEntity(

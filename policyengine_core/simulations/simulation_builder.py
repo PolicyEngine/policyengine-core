@@ -17,6 +17,7 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
+from policyengine_core.holders import partial_inputs
 from policyengine_core.holders.holder import _check_input_length, _input_period
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
@@ -261,7 +262,7 @@ def _snapshot_build_state(builder: "SimulationBuilder") -> dict[str, object]:
     # Country tests also bind the build methods to builders with fewer fields.
     state: dict[str, object] = {}
     for name, value in vars(builder).items():
-        if name in {"input_buffer", "axes"}:
+        if name in {"input_buffer", "axes", "supplied_records"}:
             state[name] = copy.deepcopy(value)
         elif name in {
             "entity_ids",
@@ -304,6 +305,49 @@ def _rollback_on_failure(
     return wrapped
 
 
+def _supplied_records(
+    builder: "SimulationBuilder",
+    variable: Variable,
+    period: Period | None,
+    values: np.ndarray,
+) -> np.ndarray | None:
+    # The records that supply ``values``, when the situation gives ``null``
+    # for others: the formula calculates those, or without one they keep the
+    # default; ``None`` otherwise.
+    recorded = getattr(builder, "supplied_records", None) or {}
+    by_index = recorded.get(variable.name, {}).get(str(period), {})
+    indices = [index for index, given in by_index.items() if not given]
+    # A value for a longer period than the variable's is spread by its
+    # ``set_input`` helper, and each period it stores keeps the mask.
+    if not indices or period is None:
+        return None
+    supplied = np.ones(len(values), dtype=bool)
+    positions = [index for index in indices if index < len(values)]
+    supplied[positions] = False
+    return supplied
+
+
+def _refuse_axes_on_roots(
+    tax_benefit_system: "TaxBenefitSystem", root_entities: list, axes: list
+) -> None:
+    # Axes replicate the people and their groups. A root population (see
+    # ``RootPopulation``) is not replicated, so it cannot be varied along an
+    # axis either.
+    root_keys = {entity.key for entity in root_entities}
+    if not root_keys:
+        return
+    for parallel_axes in axes:
+        for axis in parallel_axes:
+            variable = tax_benefit_system.get_variable(axis.get("name"))
+            if variable is not None and variable.entity.key in root_keys:
+                raise SituationParsingError(
+                    ["axes"],
+                    f"Cannot vary {axis.get('name')} along an axis: axes "
+                    "replicate people and their groups, and "
+                    f"{variable.entity.plural} have no members.",
+                )
+
+
 class SimulationBuilder:
     def __init__(self):
         self.default_period: Period = (
@@ -315,6 +359,12 @@ class SimulationBuilder:
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
         self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
+        # For an entity that takes partial inputs (see
+        # ``policyengine_core.holders.partial_inputs``), by variable and period:
+        # whether a situation gives each record a value or ``null``. Beside
+        # other records' values, a variable with a formula calculates the
+        # ``null`` ones. For people and their groups ``null`` is the default.
+        self.supplied_records: dict[str, dict[str, dict[int, bool]]] = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
         self.entity_counts: dict[Entity.plural, int] = {}
@@ -370,6 +420,17 @@ class SimulationBuilder:
                 simulation, "_user_input_keys", ()
             )
         }
+        # And those some records supplied (partial inputs), which only a
+        # ``null`` beside another record's value gives: such a variable is
+        # buffered, so its holder exists already.
+        recorded_input_names.update(
+            name
+            for name in self.supplied_records
+            if name in self.input_buffer
+            and simulation.get_holder(name).get_partial_input_periods(
+                simulation.branch_name
+            )
+        )
         simulation.input_variables = [
             name
             for name in simulation.tax_benefit_system.variables
@@ -443,18 +504,28 @@ class SimulationBuilder:
                 ),
             )
         persons_json = input_dict.get(tax_benefit_system.person_entity.plural, None)
+        root_entities = list(getattr(tax_benefit_system, "root_entities", ()))
+        # A situation of root entities alone (``firms:``, say) has no people,
+        # and so no groups.
+        roots_only = not persons_json and any(
+            input_dict.get(entity.plural) for entity in root_entities
+        )
 
-        if not persons_json:
+        if not persons_json and not roots_only:
             raise SituationParsingError(
                 [tax_benefit_system.person_entity.plural],
                 f"No {tax_benefit_system.person_entity.key} found. At least one {tax_benefit_system.person_entity.key} must be defined to run a simulation.",
             )
 
-        persons_ids = self.add_person_entity(simulation.persons.entity, persons_json)
+        persons_ids = self.add_person_entity(
+            simulation.persons.entity, persons_json or {}
+        )
 
         for entity_class in tax_benefit_system.group_entities:
             instances_json = input_dict.get(entity_class.plural)
-            if instances_json is not None:
+            if roots_only:
+                self._add_empty_group_entity(entity_class, instances_json)
+            elif instances_json is not None:
                 self.add_group_entity(
                     self.persons_plural,
                     persons_ids,
@@ -465,9 +536,14 @@ class SimulationBuilder:
                 self.add_default_group_entity(persons_ids, entity_class)
 
         if axes:
+            _refuse_axes_on_roots(tax_benefit_system, root_entities, axes)
             self.axes = axes
             self.expand_axes()
 
+        # Each root population's records are its own block (``firms:``, say),
+        # declared after the axes so that they do not replicate it. Without a
+        # block it has none.
+        self._add_roots(root_entities, input_dict)
         _check_entity_counts(self, protected_counts)
 
         populations = [simulation.persons] + [
@@ -482,7 +558,29 @@ class SimulationBuilder:
             entity = self.get_variable_entity(error.variable_name)
             self.raise_period_mismatch(entity, input_dict.get(entity.plural, {}), error)
 
+        self._finalize_roots(simulation, root_entities, input_dict)
+
         return simulation
+
+    def _add_roots(self, root_entities: list, input_dict: dict) -> None:
+        for entity_class in root_entities:
+            self.add_root_entity(entity_class, input_dict.get(entity_class.plural))
+
+    def _finalize_roots(
+        self, simulation: Simulation, root_entities: list, input_dict: dict
+    ) -> None:
+        # Set each root population's records and inputs, as
+        # ``build_from_entities`` does for the people and their groups.
+        for entity_class in root_entities:
+            population = simulation.populations.get(entity_class.key)
+            if population is None:
+                continue
+            try:
+                self.finalize_variables_init(population)
+            except PeriodMismatchError as e:
+                self.raise_period_mismatch(
+                    population.entity, input_dict.get(entity_class.plural) or {}, e
+                )
 
     @_rollback_on_failure
     def build_from_variables(
@@ -538,6 +636,9 @@ class SimulationBuilder:
             - There are ``count`` persons
             - There are ``count`` instances of each group entity, containing one person
             - Every person has, in each entity, the first role
+            - There are ``count`` instances of each root entity (see
+              ``RootEntity``), with no members. (A situation with entities
+              gives a root only the instances of its own block, if any.)
 
         Raises:
             TypeError: if ``count`` is not an integer, as ``range(count)``
@@ -564,7 +665,10 @@ class SimulationBuilder:
         for population in simulation.populations.values():
             population.count = count
             population.ids = np.arange(id_count, dtype=np.int64)
-            if not population.entity.is_person:
+            # A root population (see ``RootPopulation``) has no members.
+            if not population.entity.is_person and not getattr(
+                population.entity, "is_root", False
+            ):
                 population.members_entity_id = (
                     population.ids
                 )  # Each person is its own group entity
@@ -696,6 +800,52 @@ class SimulationBuilder:
             self.init_variable_values(entity, instance_object, str(instance_id))
 
         return self.get_ids(entity.plural)
+
+    def _add_empty_group_entity(self, entity: Entity, instances_json: object) -> None:
+        # A group entity with no records, in a situation with no people.
+        if instances_json:
+            message = (
+                f"The situation gives {entity.plural} but no "
+                f"{self.persons_plural}: {entity.plural} need members."
+            )
+            raise SituationParsingError([entity.plural], message)
+        self.add_group_entity(self.persons_plural, [], entity, {})
+
+    def declare_root_entity(
+        self, entity_singular: str, entity_ids: typing.Iterable
+    ) -> Population:
+        """Declare the records of a root entity (see ``RootEntity``) by id.
+
+        As ``declare_person_entity`` does for people. A root has no members.
+
+        Raises:
+            ValueError: if the entity is not a root entity.
+
+        """
+        if not getattr(self.populations[entity_singular].entity, "is_root", False):
+            message = (
+                f"{entity_singular} is not a root entity: declare it with "
+                "declare_person_entity or declare_entity."
+            )
+            raise ValueError(message)
+        return self.declare_entity(entity_singular, entity_ids)
+
+    def add_root_entity(self, entity: Entity, instances_json: dict | None) -> None:
+        """Add the instances of a root entity (see ``RootEntity``).
+
+        ``instances_json`` is the root's own block of the situation; without
+        one, the root has no instances.
+        """
+        if instances_json is None:
+            instances_json = {}
+        check_type(instances_json, dict, [entity.plural])
+        entity_ids: list = [str(instance_id) for instance_id in instances_json]
+        self.entity_ids[entity.plural] = entity_ids
+        self.entity_counts[entity.plural] = len(entity_ids)
+
+        for instance_id, instance_object in instances_json.items():
+            check_type(instance_object, dict, [entity.plural, instance_id])
+            self.init_variable_values(entity, instance_object, str(instance_id))
 
     def add_default_group_entity(self, persons_ids: ArrayLike, entity: Entity) -> None:
         persons_count = len(persons_ids)
@@ -874,6 +1024,9 @@ class SimulationBuilder:
         path_in_json = [entity.plural, instance_id, variable.name, period_str]
 
         if value is None:
+            self._record_supplied(
+                entity, variable, instance_index, period_str, given=False
+            )
             return
 
         array = self.get_input(variable.name, str(period_str))
@@ -890,6 +1043,25 @@ class SimulationBuilder:
         array[instance_index] = value
 
         self.input_buffer[variable.name][str(periods.period(period_str))] = array
+        self._record_supplied(entity, variable, instance_index, period_str, given=True)
+
+    def _record_supplied(
+        self,
+        entity: Entity,
+        variable: Variable,
+        instance_index: int,
+        period_str: str,
+        *,
+        given: bool,
+    ) -> None:
+        # See ``supplied_records``. One year can be written two ways ("2024"
+        # and "year:2024"): a value under either stands over a ``null``.
+        records = getattr(self, "supplied_records", None)
+        if records is None or not getattr(entity, "takes_partial_inputs", False):
+            return
+        key = str(periods.period(period_str))
+        by_index = records.setdefault(variable.name, {}).setdefault(key, {})
+        by_index[instance_index] = given or by_index.get(instance_index, False)
 
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
@@ -925,10 +1097,23 @@ class SimulationBuilder:
                 # when we have an axis along a group entity but not persons
                 array = np.tile(values, population.count // len(values))
                 variable = holder.variable
+                supplied = _supplied_records(self, variable, period_value, values)
                 # TODO - this duplicates the check in Simulation.set_input, but
                 # fixing that requires improving Simulation's handling of entities
                 if (variable.end is None) or (period_value.start.date <= variable.end):
-                    holder.set_input(period_value, array)
+                    if supplied is None or period_value is None:
+                        holder.set_input(period_value, array)
+                    else:
+                        # The input, then the mask, as a package may replace
+                        # ``Holder.set_input`` with one that takes no mask.
+                        partial_inputs.set_supplied(
+                            holder,
+                            period_value,
+                            np.tile(supplied, population.count // len(values)),
+                            lambda when, array=array, holder=holder: holder.set_input(
+                                when, array
+                            ),
+                        )
 
     def raise_period_mismatch(self, entity, json, e):
         # This error happens when we try to set a variable value for a period that doesn't match its definition period

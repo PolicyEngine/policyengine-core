@@ -259,11 +259,11 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p>mechanical</p></td>
-<td class="text-right"><p>24</p></td>
+<td class="text-right"><p>29</p></td>
 <td class="text-right"><p>48</p></td>
 <td class="text-right"><p>1</p></td>
 <td class="text-right"><p>0</p></td>
-<td class="text-right"><p>73</p></td>
+<td class="text-right"><p>78</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>0</p></td>
@@ -282,7 +282,7 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 73 of 74 rules.</p>
+<p><strong>Blocking:</strong> 78 of 79 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
@@ -301,6 +301,8 @@
 <section id="unproven-no-proof-that-the-checker-rejects-a-bad-example">
 <h3>Unproven (no proof that the checker rejects a bad example)<a class="headerlink" href="#unproven-no-proof-that-the-checker-rejects-a-bad-example" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">core.ci.composite-action-run-is-one-command</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.ci.python-workflow-scripts-tested</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.dependabot-relock</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.distributions.lock-only-merges-release-nothing</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.process.rules-registry</span></code></p></li>
@@ -408,7 +410,7 @@
 <section id="exceptions-and-review-dates">
 <h3>Exceptions and review dates<a class="headerlink" href="#exceptions-and-review-dates" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/actions/policyengine-us-main/action.yaml</span></code> (<code class="docutils literal notranslate"><span class="pre">--reinstall-package</span> <span class="pre">policyengine-core</span> <span class="pre">../core</span></code>); remove when the policyengine-us jobs stop testing this core in policyengine-us’s environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core’s checkout over the core that lock names, so policyengine-us’s tests run with this core; core’s uv.lock doesn’t apply there.)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/install-core-into-policyengine-us.sh</span></code> (<code class="docutils literal notranslate"><span class="pre">--reinstall-package</span> <span class="pre">policyengine-core</span> <span class="pre">../core</span></code>); remove when the policyengine-us jobs stop testing this core in policyengine-us’s environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core’s checkout over the core that lock names, so policyengine-us’s tests run with this core; core’s uv.lock doesn’t apply there.)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.install-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code> (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--system</span> <span class="pre">.</span> <span class="pre">-r</span> <span class="pre">.github/requirements/legacy-country-smoke.txt</span></code>); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core’s uv.lock.)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.test-from-lock</span></code>: exception for <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code> (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pytest</span></code>); remove when the smoke job installs released country packages from a lock of their own (The smoke job runs pytest in the system Python it installed this core and the pinned country releases into, which core’s uv.lock doesn’t describe.)</p></li>
 </ul>
@@ -1153,7 +1155,52 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.workflows-pass-actionlint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.composite-action-run-is-one-command</span></code></p></td>
+<td><p>Every run: step of a composite action under .github/actions is one command: its script, as YAML gives it, is one line of code with no commands chained by &amp;&amp;, || or ;, counted as the ci-scripts check counts a workflow step’s, each text line of a folded (&gt;) script included. The ci-scripts check doesn’t read composite actions, so a test checks them.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_workflow_scripts.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p><strong>unproven</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.multiline-run-is-script</span></code></p></td>
+<td><p>Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &amp;&amp;, || or ;. Longer logic lives in a script directly under .github, which the step calls.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.python-workflow-scripts-tested</span></code></p></td>
+<td><p>Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_workflow_scripts.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p><strong>unproven</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.shell-scripts-pass-shellcheck</span></code></p></td>
+<td><p>Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.workflow-scripts-tested</span></code></p></td>
+<td><p>Every shell script directly under .github that a workflow under .github/workflows calls is named by a test file under tests/ or scripts/rules/tests/.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.workflows-pass-actionlint</span></code></p></td>
 <td><p>Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1166,9 +1213,25 @@
 </table>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_ci_composite_action_run_is_one_command(&quot;core.ci.composite-action-run-is-one-command (enforced)&quot;)
+  e_pytest_tests_core_test_workflow_scripts_py[&quot;pytest tests/core/test_workflow_scripts.py&quot;]
+  j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
+  r_core_ci_multiline_run_is_script(&quot;core.ci.multiline-run-is-script (enforced)&quot;)
+  e_quality_guard_ci_scripts[&quot;quality guard ci-scripts&quot;]
+  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  r_core_ci_python_workflow_scripts_tested(&quot;core.ci.python-workflow-scripts-tested (enforced)&quot;)
+  r_core_ci_shell_scripts_pass_shellcheck(&quot;core.ci.shell-scripts-pass-shellcheck (enforced)&quot;)
+  r_core_ci_workflow_scripts_tested(&quot;core.ci.workflow-scripts-tested (enforced)&quot;)
   r_core_ci_workflows_pass_actionlint(&quot;core.ci.workflows-pass-actionlint (enforced)&quot;)
   e_CI_job_lint_workflows[&quot;CI job lint-workflows&quot;]
   j_CI_pr_yaml_lint_workflows[&quot;CI pr.yaml:lint-workflows&quot;]
+  r_core_ci_composite_action_run_is_one_command --&gt; e_pytest_tests_core_test_workflow_scripts_py
+  e_pytest_tests_core_test_workflow_scripts_py --&gt; j_CI_pr_yaml_Test
+  r_core_ci_multiline_run_is_script --&gt; e_quality_guard_ci_scripts
+  e_quality_guard_ci_scripts --&gt; j_CI_pr_yaml_rules
+  r_core_ci_python_workflow_scripts_tested --&gt; e_pytest_tests_core_test_workflow_scripts_py
+  r_core_ci_shell_scripts_pass_shellcheck --&gt; e_quality_guard_ci_scripts
+  r_core_ci_workflow_scripts_tested --&gt; e_quality_guard_ci_scripts
   r_core_ci_workflows_pass_actionlint --&gt; e_CI_job_lint_workflows
   e_CI_job_lint_workflows --&gt; j_CI_pr_yaml_lint_workflows
 </pre></div>

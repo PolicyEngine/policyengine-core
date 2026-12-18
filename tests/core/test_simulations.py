@@ -442,17 +442,13 @@ def test_household_flags_on_rebuild(
     people = {"Ann": {"salary": {"2017-12": 0}}, "Bill": {}, "Cy": {}}
     situation = {"persons": people, "households": households}
     builder = SimulationBuilder()
-    if not staged:
-        builder.build_from_entities(system, situation, simulation=simulation)
-        np.testing.assert_array_equal(
-            simulation.get_array("Insured", month), [True, False, False]
+    if staged:
+        # A reused builder can still have a two-household input staged.
+        builder.build_from_entities(
+            system, {"persons": {"Ann": {}, "Bill": {}}, "households": households}
         )
-        return
-
-    # A reused builder can still have a two-household input staged.
-    builder.build_from_entities(
-        system, {"persons": {"Ann": {}, "Bill": {}}, "households": households}
-    )
+    # Core creates a third household for Cy. Two flags can't repeat evenly over
+    # three households, so the rebuild is refused and changes nothing.
     with pytest.raises(
         ValueError, match=r'variable "Insured".*length is 2.*3 households'
     ):

@@ -983,6 +983,7 @@ class Simulation:
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
     _requested_variables: set | None = None
+    _conversion_overrides: dict[tuple[str, str, Period], int] | None = None
     _store_history: StoreHistory | None = None  # see ``_get_store_history``
     _open_frames: set | None = None  # the ``_Frame``s open here, any thread
     # Set while ``count_calculations`` runs; see ``_calculation_counts.py``.
@@ -3076,24 +3077,29 @@ class Simulation:
     def _input_set_meanwhile(
         self, holder: Holder, period: Period, started_at: int
     ) -> ArrayLike | None:
-        """The input this simulation reads for ``period``, if it was stored after ``started_at``.
+        """Return an input supplied during this calculation or an earlier conversion.
 
-        That is an input set while the calculation that began at
-        ``started_at`` ran (by its own formula, say), under any branch name
-        the simulation reads.
+        ADD and DIVIDE ignore pre-existing inputs, but a source formula
+        can supply the requested period itself. Remember that store so it
+        still wins when the source is cached, until another input replaces it.
         """
         stored_on = holder._branch_storing(period, self.branch_name)
-        if (
-            stored_on is not None
-            and holder._is_input(period, stored_on)
-            and (holder._stored_sequence_number(period, stored_on) or 0) > started_at
-        ):
-            if _converts_period(holder.variable, period) and _is_abolished(
-                self.tax_benefit_system, holder.variable.name, period
-            ):
+        if stored_on is None or not holder._is_input(period, stored_on):
+            return None
+        stored_at = holder._stored_sequence_number(period, stored_on) or 0
+        if _converts_period(holder.variable, period):
+            key = (holder.variable.name, stored_on, period)
+            overrides = self._conversion_overrides or {}
+            if stored_at > started_at:
+                # Clones share this mapping until one of them writes.
+                self._conversion_overrides = {**overrides, key: stored_at}
+            elif overrides.get(key) != stored_at:
+                return None
+            if _is_abolished(self.tax_benefit_system, holder.variable.name, period):
                 return holder.default_array()
-            return holder._get_array_from_storage(period, stored_on)
-        return None
+        elif stored_at <= started_at:
+            return None
+        return holder._get_array_from_storage(period, stored_on)
 
     def _cache_result(
         self,

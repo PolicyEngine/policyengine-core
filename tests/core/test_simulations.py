@@ -14,7 +14,7 @@ from policyengine_core.data import Dataset
 from policyengine_core.model_api import Variable
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.periods import MONTH, YEAR, Instant, Period, period
-from policyengine_core.populations import Population
+from policyengine_core.populations import ADD, DIVIDE, Population
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
@@ -119,10 +119,76 @@ def test_abolition_applies_to_exact_month_input(
         if route == "calculate_divide"
         else simulation.calculate
     )
-    np.testing.assert_array_equal(calculate("AnnualBenefit", july), [0])
+    for _ in range(2):
+        np.testing.assert_array_equal(calculate("AnnualBenefit", july), [0])
     holder = simulation.get_holder("AnnualBenefit")
     np.testing.assert_array_equal(holder.get_array(july), [123])
     np.testing.assert_array_equal(simulation.calculate("AnnualBenefit", july), [0])
+
+
+@pytest.mark.parametrize(
+    "consumers",
+    [(), ("First", "Second"), ("Second", "First")],
+    ids=["direct", "first-second", "second-first"],
+)
+@pytest.mark.parametrize(
+    ("option", "supplied", "abolished"),
+    [(ADD, 600, True), (DIVIDE, 100, True), (ADD, 789, False), (DIVIDE, 123, False)],
+)
+def test_repeated_options_respect_formula_input(
+    option: str, supplied: int, consumers: tuple[str, ...], *, abolished: bool
+) -> None:
+    july = period("2026-07")
+    assert july is not None
+    year = july.this_year
+    if option == ADD:
+        name, target = "basic_income", year
+        start, stop = year.start, july.last_month.stop
+    else:
+        name, target = "AnnualBenefit", july
+        start, stop = july.start, year.stop
+    simulation = _abolition_simulation(name, start, stop, abolished=abolished)
+    system = simulation.tax_benefit_system
+
+    def source(person: Population, source_period: Period) -> np.ndarray:
+        if option == DIVIDE or source_period.start.month == 12:
+            person.simulation.set_input(name, target, [supplied])
+        return person.filled_array(100.0 if option == ADD else 1200.0)
+
+    def read(person: Population, requested: Period) -> np.ndarray:
+        return np.asarray(person(name, requested, options=[option]))
+
+    attributes = {
+        "value_type": float,
+        "entity": Person,
+        "label": name,
+        "definition_period": MONTH if option == ADD else YEAR,
+        "set_input": None,
+        "formula": source,
+    }
+    system.replace_variable(type(name, (Variable,), attributes))
+    if consumers:
+        for consumer in ("First", "Second"):
+            reader = {
+                "value_type": float,
+                "entity": Person,
+                "label": consumer,
+                "definition_period": target.unit,
+                "formula": read,
+            }
+            system.add_variable(type(consumer, (Variable,), reader))
+        results = [simulation.calculate(consumer, target) for consumer in consumers]
+    else:
+        calculate = (
+            simulation.calculate_add if option == ADD else simulation.calculate_divide
+        )
+        results = [calculate(name, target) for _ in range(2)]
+
+    expected = 0 if abolished else supplied
+    np.testing.assert_array_equal(results, [[expected], [expected]])
+    np.testing.assert_array_equal(
+        simulation.get_holder(name).get_array(target), [supplied]
+    )
 
 
 def test_annual_stock_checks_december_abolition() -> None:

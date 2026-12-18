@@ -1,1 +1,1 @@
-Core now checks abolition switches for the months or year it calculates when converting between monthly and yearly values.
+Core now checks abolition switches for each source period and consistently applies the requested period’s switch to inputs that formulas supply during conversion.

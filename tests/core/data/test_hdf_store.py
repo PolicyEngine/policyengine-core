@@ -69,7 +69,9 @@ def _attribute(store: pd.HDFStore) -> object:
 STAMP = pd.Timestamp("2024-01-01")
 
 
-def _write_plain(path: Path, key: str, value: object, **options: Any) -> None:
+def _write_plain(
+    path: Path, key: str, value: pd.DataFrame | pd.Series, **options: Any
+) -> None:
     """Write metadata that Core's stores refuse, as other tools can."""
     with pd.HDFStore(path, "a") as plain:
         plain.put(key, value, **options)

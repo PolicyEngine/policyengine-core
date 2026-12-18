@@ -446,8 +446,26 @@ class _GuardedHDFStore(pd.HDFStore):
         finally:
             _closing.reset(token)
 
+    def _write_checked(
+        self,
+        write: Callable[..., None],
+        key: str,
+        value: object,
+        args: tuple[object, ...],
+        kwargs: dict[str, object],
+    ) -> None:
+        # pandas checks these arguments when `write` runs; Core passes them on
+        # unchanged, so the forwarding calls take any arguments.
+        self._check_readable(write, key, value, args, kwargs)
+        write(self, key, value, *args, **kwargs)
+
     def _check_readable(
-        self, method: str, key: str, value: object, args: tuple, kwargs: dict
+        self,
+        write: Callable[..., None],
+        key: str,
+        value: object,
+        args: tuple[object, ...],
+        kwargs: dict[str, object],
     ) -> None:
         """Write a sample to memory first, so a refusal can't cut a write short."""
         if self._scratch:
@@ -457,7 +475,7 @@ class _GuardedHDFStore(pd.HDFStore):
         )
         name = f"check-{uuid.uuid4().hex}.h5"
         with _ScratchStore(name, "w", **_SCRATCH_OPTIONS) as scratch:
-            getattr(scratch, method)(key, sample, *args, **kwargs)
+            write(scratch, key, sample, *args, **kwargs)
             image = vars(scratch)["_handle"].get_file_image()
         try:
             with _ScratchStore(
@@ -468,13 +486,23 @@ class _GuardedHDFStore(pd.HDFStore):
             message = f"Core's HDF5 stores write only metadata they can read. {exc}"
             raise pickle.UnpicklingError(message) from exc
 
-    def put(self, key: str, value: object, *args: object, **kwargs: object) -> None:
-        self._check_readable("put", key, value, args, kwargs)
-        super().put(key, value, *args, **kwargs)
+    def put(
+        self,
+        key: str,
+        value: pd.DataFrame | pd.Series,
+        *args: object,
+        **kwargs: object,
+    ) -> None:
+        self._write_checked(pd.HDFStore.put, key, value, args, kwargs)
 
-    def append(self, key: str, value: object, *args: object, **kwargs: object) -> None:
-        self._check_readable("append", key, value, args, kwargs)
-        super().append(key, value, *args, **kwargs)
+    def append(
+        self,
+        key: str,
+        value: pd.DataFrame | pd.Series,
+        *args: object,
+        **kwargs: object,
+    ) -> None:
+        self._write_checked(pd.HDFStore.append, key, value, args, kwargs)
 
     def get(self, key: str) -> pd.DataFrame | pd.Series:
         with _guarded_call():

@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 28 | 48 | 1 | 0 | 77 |
+| mechanical | 29 | 48 | 1 | 0 | 78 |
 | metric | 0 | 1 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 77 of 78 rules.
+**Blocking:** 78 of 79 rules.
 
 ## Gaps
 
@@ -80,7 +80,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8483 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8477 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.python-file-length`: 9 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1092 remaining in `rules/baselines/ruff/ANN.txt`
@@ -439,6 +439,7 @@ flowchart LR
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.dependencies.declared-and-used` | Every package policyengine_core imports is declared, in [project] dependencies or the gcs extra, and every declared runtime dependency is imported, as deptry reports with [tool.deptry]: deptry finds no import that no declared distribution provides (DEP001), no declared runtime dependency the package never imports (DEP002), no import of a module installed only as another package's dependency (DEP003), no import of a package declared only in the dev extra (DEP004) and no declared standard-library module (DEP005). | mechanical | enforced | yes | quality guard `declared-dependencies` | `pr.yaml:rules` | yes |
 | `core.dependencies.dependabot-relock` | Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only); it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code that resolving runs, and its pull requests skip the policyengine-us jobs, which don't read core's uv.lock. | mechanical | enforced | yes | pytest `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
 | `core.dependencies.install-from-lock` | Every install of Python packages in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --frozen, uv run --frozen); any other install matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked. | mechanical | enforced | yes | quality guard `locked-installs` | `pr.yaml:rules` | yes |
 | `core.dependencies.lock-committed` | The repository root's pyproject.toml has a committed uv.lock that matches it, and the Rules registry job checks the lock with uv lock --check on every pull request. | mechanical | enforced | yes | quality guard `locked-installs` | `pr.yaml:rules`, `pr.yaml:rules` | yes |
@@ -447,16 +448,20 @@ flowchart LR
 
 ```mermaid
 flowchart LR
+  r_core_dependencies_declared_and_used("core.dependencies.declared-and-used (enforced)")
+  e_quality_guard_declared_dependencies["quality guard declared-dependencies"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
   r_core_dependencies_dependabot_relock("core.dependencies.dependabot-relock (enforced)")
   e_pytest_tests_core_test_dependabot_py["pytest tests/core/test_dependabot.py"]
   j_CI_pr_yaml_Test["CI pr.yaml:Test"]
   r_core_dependencies_install_from_lock("core.dependencies.install-from-lock (enforced)")
   e_quality_guard_locked_installs["quality guard locked-installs"]
-  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
   r_core_dependencies_lock_committed("core.dependencies.lock-committed (enforced)")
   r_core_dependencies_test_from_lock("core.dependencies.test-from-lock (enforced)")
   r_core_dependencies_uv_version_pinned("core.dependencies.uv-version-pinned (enforced)")
   e_quality_guard_uv_version["quality guard uv-version"]
+  r_core_dependencies_declared_and_used --> e_quality_guard_declared_dependencies
+  e_quality_guard_declared_dependencies --> j_CI_pr_yaml_rules
   r_core_dependencies_dependabot_relock --> e_pytest_tests_core_test_dependabot_py
   e_pytest_tests_core_test_dependabot_py --> j_CI_pr_yaml_Test
   r_core_dependencies_install_from_lock --> e_quality_guard_locked_installs

@@ -13,6 +13,7 @@ if str(REPO_ROOT) not in sys.path:
 from scripts import ruff_baselines  # noqa: E402  # needs the sys.path entry above
 from scripts.rules import (  # noqa: E402  # needs the sys.path entry above
     ci_scripts,
+    declared_dependencies,
     file_length,
     guard,
     locked_installs,
@@ -35,6 +36,7 @@ GUARDS: tuple[Guard, ...] = (
     ("locked-installs", locked_installs.check),
     ("uv-version", uv_version.check),
     ("ci-scripts", ci_scripts.check),
+    ("declared-dependencies", declared_dependencies.check),
 )
 
 

@@ -1334,7 +1334,7 @@ invocation = "unittest discover -s scripts/ruff_baselines/tests"
 [[rule]]
 id = "core.quality.tests-assert"
 category = "quality"
-statement = "Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest's self.assertEqual, a mock's assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test's class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template's tests and elsewhere), apart from the proof fixtures, and runs the files under scripts/rules/tests and scripts/ruff_baselines/tests as unittest does. It lists no tolerated tests."
+statement = "Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest's self.assertEqual, a mock's assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test's class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template's tests and elsewhere), apart from the proof fixtures, and collects the tests under scripts/rules/tests and scripts/ruff_baselines/tests by unittest's rules. It lists no tolerated tests."
 rationale = "docs/engineering/skills/testing.md#every-test-checks-something"
 scope = ["**/test_*.py"]
 tier = "mechanical"

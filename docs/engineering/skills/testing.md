@@ -137,7 +137,8 @@ credential variable. The autouse fixture `no_network_or_credentials` in
   after the test's `monkeypatch` has undone its own changes. If a monkeypatch
   or fixture ever put one of the replacements back after that, the next test
   without the smoke mark puts back what the replacement replaced and fails at
-  setup, naming the function.
+  setup, naming the function. `make test` then reruns that test, which passes,
+  so there this shows only as a rerun.
 
 A refusal raises pytest's `Failed` in the thread that made the call. In a
 thread other than the test's own, code may swallow it, or pass it to the test
@@ -169,7 +170,7 @@ What the fixture doesn't reach:
 
 - the country template's tests, which `make test-country-template` runs from
   `policyengine_core/country_template/tests`, outside `tests/`, and the
-  unittest tests under `scripts/`, which read only fixture files;
+  unittest tests under `scripts/`, which load no `conftest.py`;
 - child processes a test starts, such as the `policyengine-core test` runs in
   `tests/core/test_yaml.py`: they inherit the environment without the
   credential variables, but not the replaced socket functions;

@@ -79,12 +79,14 @@ def repository(tmp_path: Path) -> Path:
     """Make a repository like core's, committed on master and fetched as origin/master.
 
     It holds a pyproject.toml at version 1.2.3 with core's changelog fragment
-    types, a uv.lock, an empty changelog.d and a copy of core's .github scripts.
+    types, a uv.lock, an empty changelog.d and copies of core's .github scripts
+    and .gitignore, which leaves out the __pycache__ that running them creates.
     """
     path = tmp_path / "repository"
     (path / ".github").mkdir(parents=True)
     for script in [*GITHUB_DIRECTORY.glob("*.py"), *GITHUB_DIRECTORY.glob("*.sh")]:
         shutil.copy(script, path / ".github" / script.name)
+    shutil.copy(ROOT / ".gitignore", path / ".gitignore")
     (path / "changelog.d").mkdir()
     (path / "changelog.d" / ".gitkeep").touch()
     (path / "pyproject.toml").write_text(
@@ -301,6 +303,21 @@ def test_a_merge_without_a_fragment_releases_nothing(repository):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "No changelog fragments: this merge releases nothing." in result.stdout
     # No file changed, so push.yaml's versioning job makes no version commit.
+    assert run_git(repository, "status", "--porcelain") == ""
+    assert uv_calls == [BUMP]
+
+
+def test_a_merge_with_a_file_that_is_not_a_fragment_stops_the_release(repository):
+    """The release fails, naming the file, instead of releasing nothing or a patch."""
+    nested = repository / "changelog.d" / "claude" / "update.fixed.md"
+    nested.parent.mkdir()
+    nested.write_text("A fix.\n")
+    commit_all(repository, "Merge a fix with its fragment in a folder")
+
+    result, uv_calls = update_version(repository)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "changelog.d/claude/update.fixed.md is in a folder" in result.stderr
     assert run_git(repository, "status", "--porcelain") == ""
     assert uv_calls == [BUMP]
 

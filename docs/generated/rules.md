@@ -498,7 +498,7 @@ flowchart LR
 | `core.distributions.package-builds` | Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI. | mechanical | enforced | yes | CI job `build-packages` | `pr.yaml:build-packages` | — |
 | `core.distributions.release-credentials` | Only push.yaml's Publish job uploads to PyPI, and only it declares the pypi environment or an id-token: write grant, which PyPI trusted publishing needs: no other workflow job, composite action or Makefile recipe runs an upload command, and no job calls a reusable workflow from another repository. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
 | `core.distributions.release-order` | push.yaml's Publish job runs only after the Test job passes, on the same commits, and pushes the release's git tag only after the upload to PyPI succeeds: the tag step follows the upload, neither has a condition or continues on error, the job has contents: write and a full-history checkout, and .github/publish-git-tag.sh tags exactly pyproject.toml's version, does nothing when that tag already names the commit, and fails when it names another commit or the push fails. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
-| `core.distributions.version-from-fragments` | The release raises the version from the changelog fragments' types, read through .github/changelog_fragments.py as the pull-request check reads them: major for any breaking fragment, minor for any added or removed one, else patch, and nothing without a fragment; it stops, naming each file, when changelog.d/ holds anything that isn't a fragment, and the check fails on such a file for every pull request, Dependabot's included, so the check and the release accept the same files. | mechanical | enforced | yes | pytest `tests/core/test_changelog_fragments.py` | `pr.yaml:Test` | **unproven** |
+| `core.distributions.version-from-fragments` | The release raises the version from the changelog fragments' types, read through .github/changelog_fragments.py as the pull-request check reads them: major for any breaking fragment, minor for any added or removed one, else patch, and nothing without a fragment; it stops, naming each file, when changelog.d/ holds anything that isn't a fragment, and the check fails on such a file for every pull request, Dependabot's included, so the check and the release accept the same files. | mechanical | enforced | yes | pytest `tests/core/test_changelog_fragments.py`, `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
 
 ```mermaid
 flowchart LR
@@ -515,7 +515,7 @@ flowchart LR
   e_pytest_tests_core_test_release_tagging_py["pytest tests/core/test_release_tagging.py"]
   r_core_distributions_release_order("core.distributions.release-order (enforced)")
   r_core_distributions_version_from_fragments("core.distributions.version-from-fragments (enforced)")
-  e_pytest_tests_core_test_changelog_fragments_py["pytest tests/core/test_changelog_fragments.py"]
+  e_pytest_tests_core_test_changelog_fragments_py__tests_core_test_dependabot_py["pytest tests/core/test_changelog_fragments.py, tests/core/test_dependabot.py"]
   r_core_distributions_archive_holds_only_the_package --> e_pytest_tests_core_test_check_distributions_py
   e_pytest_tests_core_test_check_distributions_py --> j_CI_pr_yaml_Test
   r_core_distributions_install_check_outside_the_checkout --> e_pytest_tests_core_test_check_distributions_py
@@ -526,8 +526,8 @@ flowchart LR
   r_core_distributions_release_credentials --> e_pytest_tests_core_test_release_tagging_py
   e_pytest_tests_core_test_release_tagging_py --> j_CI_pr_yaml_Test
   r_core_distributions_release_order --> e_pytest_tests_core_test_release_tagging_py
-  r_core_distributions_version_from_fragments --> e_pytest_tests_core_test_changelog_fragments_py
-  e_pytest_tests_core_test_changelog_fragments_py --> j_CI_pr_yaml_Test
+  r_core_distributions_version_from_fragments --> e_pytest_tests_core_test_changelog_fragments_py__tests_core_test_dependabot_py
+  e_pytest_tests_core_test_changelog_fragments_py__tests_core_test_dependabot_py --> j_CI_pr_yaml_Test
 ```
 
 ## Documentation

@@ -79,8 +79,9 @@ request needs one, including a person's change to `uv.lock`.
 A merge to `master` that adds changelog fragments releases core: push.yaml's
 `versioning` job raises the version in `pyproject.toml` from the fragments'
 types (a `breaking` fragment makes a major release, `added` or `removed` a
-minor one, anything else a patch) and commits it with `CHANGELOG.md` as
-"Update PolicyEngine Core", and the jobs that run on that commit publish it.
+minor one, anything else a patch) and commits it with `CHANGELOG.md` and the
+relocked `uv.lock` as "Update PolicyEngine Core", and the jobs that run on that
+commit publish it.
 
 `make build` builds and checks what PyPI receives (rule
 `core.distributions.package-builds`). It empties `dist/`, builds the source

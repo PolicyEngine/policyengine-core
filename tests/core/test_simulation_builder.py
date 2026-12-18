@@ -1039,7 +1039,7 @@ def test_some_person_without_household(tax_benefit_system):
 
 @pytest.mark.parametrize("flag", ["False", False], ids=["text", "native"])
 @pytest.mark.parametrize("with_axis", [False, True], ids=["plain", "axis"])
-def test_created_household_keeps_boolean_default(
+def test_created_household_gets_the_declared_flag(
     isolated_tax_benefit_system: TaxBenefitSystem, *, flag: str | bool, with_axis: bool
 ) -> None:
     class PaysUtilities(Variable):
@@ -1060,7 +1060,8 @@ def test_created_household_keeps_boolean_default(
     simulation = SimulationBuilder().build_from_entities(
         isolated_tax_benefit_system, situation
     )
-    expected = [False, True] * (2 if with_axis else 1)
+    # As a number does: the household created for Bob repeats Alicia's input.
+    expected = [False, False] * (2 if with_axis else 1)
     np.testing.assert_array_equal(simulation.get_array("PaysUtilities", year), expected)
 
 

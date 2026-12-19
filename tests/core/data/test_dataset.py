@@ -1,11 +1,72 @@
+import pkgutil
 import sys
 import tempfile
 import threading
 import uuid
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from types import ModuleType
 
+import pytest
+
+from policyengine_core import country_template
+from policyengine_core.country_template.data import CountryTemplateDataset
+from policyengine_core.scripts import policyengine_command
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
+
+
+def run_data(monkeypatch: pytest.MonkeyPatch, *args: str) -> None:
+    monkeypatch.setattr(sys, "argv", ["policyengine-core", "data", *args])
+    with pytest.raises(SystemExit) as result:
+        policyengine_command.main()
+    assert result.value.code is None
+
+
+@pytest.mark.parametrize("has_datasets", [True, False], ids=["installed", "fallback"])
+def test_data_selects_a_country_with_datasets(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    has_datasets: bool,
+) -> None:
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", tmp_path / "data.h5")
+    first = ModuleType("policyengine_first")
+    vars(first).update(CountryTaxBenefitSystem=object, Microsimulation=object)
+    countries = [first]
+    if has_datasets:
+        second = ModuleType("policyengine_second")
+        dataset = CountryTemplateDataset()
+        dataset.name = "installed_dataset"
+        vars(second).update(CountryTaxBenefitSystem=object, DATASETS=[dataset])
+        countries.append(second)
+    for country in countries:
+        monkeypatch.setitem(sys.modules, country.__name__, country)
+    modules = [(None, country.__name__, True) for country in countries]
+    monkeypatch.setattr(pkgutil, "iter_modules", lambda: modules)
+
+    run_data(monkeypatch, "datasets", "list")
+    expected = "installed_dataset" if has_datasets else "country_template_dataset"
+    output = capsys.readouterr().out
+    assert expected in output
+    assert "✓" not in output
+    if has_datasets:
+        run_data(monkeypatch, "datasets", "list", "-c", country_template.__name__)
+        assert "country_template_dataset" in capsys.readouterr().out
+
+
+def test_template_dataset_storage_tracks_generation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "template.h5"
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", path)
+    monkeypatch.setattr(pkgutil, "iter_modules", list)
+
+    run_data(monkeypatch, "country_template_dataset", "generate")
+    assert path.is_file()
+    run_data(monkeypatch, "datasets", "list")
+    assert "✓" in capsys.readouterr().out
+    assert country_template.Microsimulation.default_dataset is CountryTemplateDataset
 
 
 def test_dataset_class():

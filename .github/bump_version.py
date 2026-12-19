@@ -1,4 +1,8 @@
-"""Infer semver bump from towncrier fragment types and update version."""
+"""Infer semver bump from towncrier fragment types and update version.
+
+With no fragment there is nothing to release: the script says so and changes
+no file, so .github/update-version.sh releases nothing.
+"""
 
 import re
 import sys
@@ -17,13 +21,12 @@ def get_current_version(pyproject_path: Path) -> str:
     return match.group(1)
 
 
-def infer_bump(changelog_dir: Path) -> str:
+def infer_bump(changelog_dir: Path) -> str | None:
     fragments = [
         f for f in changelog_dir.iterdir() if f.is_file() and f.name != ".gitkeep"
     ]
     if not fragments:
-        print("No changelog fragments found", file=sys.stderr)
-        sys.exit(1)
+        return None
 
     categories = {f.suffix.lstrip(".") for f in fragments}
     for f in fragments:
@@ -65,6 +68,9 @@ def main():
 
     current = get_current_version(pyproject)
     bump = infer_bump(changelog_dir)
+    if bump is None:
+        print("No changelog fragments: nothing to release")
+        return
     new = bump_version(current, bump)
 
     print(f"Version: {current} -> {new} ({bump})")

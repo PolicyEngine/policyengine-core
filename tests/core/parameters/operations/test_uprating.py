@@ -1,5 +1,245 @@
 import pytest
 
+from policyengine_core.parameters import (
+    Parameter,
+    ParameterNode,
+    get_parameter,
+    uprate_parameters,
+)
+from policyengine_core.periods import Instant
+
+
+def _amount_tree(
+    values: dict, uprating: dict | str, index: dict | None = None
+) -> ParameterNode:
+    data: dict = {"amount": {"values": values, "metadata": {"uprating": uprating}}}
+    if index:
+        data["index"] = {"values": index}
+    return ParameterNode(data=data)
+
+
+def _history(
+    root: ParameterNode, name: str = "amount"
+) -> list[tuple[str, float | None]]:
+    return [(v.instant_str, v.value) for v in get_parameter(root, name).values_list]
+
+
+def test_start_instant_keeps_recorded_dates_and_only_adds_new_values() -> None:
+    root = _amount_tree(
+        {"2024-01-01": 100, "2025-01-01": 125},
+        {"parameter": "index", "start_instant": "2024-01-01"},
+        {"2024-01-01": 2, "2025-01-01": 4, "2026-01-01": 3},
+    )
+    expected = [("2026-01-01", 150), ("2025-01-01", 125), ("2024-01-01", 100)]
+    assert _history(uprate_parameters(root)) == expected
+    clone = root.clone()
+    assert _history(uprate_parameters(clone)) == expected
+    get_parameter(clone, "index").update(start=Instant((2027, 1, 1)), value=5)
+    assert _history(uprate_parameters(clone)) == [("2027-01-01", 250), *expected]
+
+
+def test_index_extension_keeps_the_original_rounding_anchor() -> None:
+    root = _amount_tree(
+        {"2024-01-01": 10},
+        {"parameter": "index", "rounding": 1.0},
+        {"2024-01-01": 100, "2025-01-01": 104},
+    )
+    clone = uprate_parameters(root).clone()
+    get_parameter(clone, "index").update(start=Instant((2026, 1, 1)), value=108)
+    assert _history(uprate_parameters(clone))[0] == ("2026-01-01", 11)
+
+
+@pytest.mark.parametrize("options", [{}, {"start_instant": "2024-01-01"}])
+def test_chained_projection_stops_at_removal(options: dict) -> None:
+    root = _amount_tree(
+        {"2024-01-01": 10, "2026-01-01": None},
+        {"parameter": "index", **options},
+        {"2024-01-01": 1, "2025-01-01": 2, "2026-01-01": 3, "2027-01-01": 4},
+    )
+    assert _history(uprate_parameters(root)) == [
+        ("2026-01-01", None),
+        ("2025-01-01", 20),
+        ("2024-01-01", 10),
+    ]
+
+
+def test_chained_projection_skips_null_index() -> None:
+    root = _amount_tree(
+        {"2024-01-01": 10},
+        "index",
+        {"2024-01-01": 1, "2025-01-01": None, "2026-01-01": 2},
+    )
+    assert _history(uprate_parameters(root)) == [("2026-01-01", 20), ("2024-01-01", 10)]
+
+
+def test_zero_index_projects_zero_amounts() -> None:
+    index = {"2024-01-01": 0, "2025-01-01": 1}
+    root = _amount_tree({"2024-01-01": 0}, "index", index)
+    assert _history(uprate_parameters(root))[0] == ("2025-01-01", 0)
+
+
+def test_zero_index_rejects_nonzero_amounts() -> None:
+    index = {"2024-01-01": 0, "2025-01-01": 1}
+    with pytest.raises(ValueError, match="zero index"):
+        uprate_parameters(_amount_tree({"2024-01-01": 1}, "index", index))
+
+
+@pytest.mark.parametrize(
+    "options", ["index", {"parameter": "index", "base": {"period": 2024}}, "self"]
+)
+def test_uprating_refreshes_cached_amounts(options: dict | str) -> None:
+    root = _amount_tree(
+        {"2023-01-01": 1, "2024-01-01": 2}, options, {"2024-01-01": 1, "2025-01-01": 2}
+    )
+    date = Instant((2025, 1, 1))
+    assert root(date).amount == 2
+    uprate_parameters(root)
+    assert root(date).amount == 4
+
+
+def test_self_compounds_the_annual_rate_and_counts_future_values() -> None:
+    root = _amount_tree(
+        {"2020-01-01": 1, "2022-01-01": 4},
+        {"parameter": "self", "from": "2020-01-01", "number": 2},
+    )
+    assert _history(uprate_parameters(root)) == [
+        ("2024-01-01", 16),
+        ("2023-01-01", 8),
+        ("2022-01-01", 4),
+        ("2020-01-01", 1),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first", "last", "final"), [(1, 2, 2048), (1, 0, 0), (0, 0, 0)]
+)
+def test_self_forecast_stays_fixed_on_rerun_and_clone(
+    first: int, last: int, final: int
+) -> None:
+    root = _amount_tree({"2020-01-01": first, "2021-01-01": last}, "self")
+    expected = _history(uprate_parameters(root))
+    for tree in (root, root.clone()):
+        assert _history(uprate_parameters(tree)) == expected
+    assert len(expected) == 12
+    assert expected[0] == ("2031-01-01", final)
+
+
+def test_self_rejects_zero_start_with_nonzero_amount() -> None:
+    with pytest.raises(ValueError, match="zero"):
+        uprate_parameters(_amount_tree({"2020-01-01": 0, "2021-01-01": 1}, "self"))
+
+
+def test_cadence_stops_before_invalid_windows_after_removal() -> None:
+    root = _july_rate_tree(
+        [2, 4, 6, 3, None, 12],
+        carry_unrounded=False,
+        values={"2026-07-01": 2, "2029-07-01": None},
+    )
+    assert _history(uprate_parameters(root), "rate") == [
+        ("2029-07-01", None),
+        ("2028-07-01", 6),
+        ("2027-07-01", 4),
+        ("2026-07-01", 2),
+    ]
+
+
+def test_cadence_skips_null_index_endpoints() -> None:
+    root = _july_rate_tree(
+        [1, None, 2, 4], carry_unrounded=False, values={"2026-07-01": 1}
+    )
+    assert _history(uprate_parameters(root), "rate") == [
+        ("2029-07-01", 2),
+        ("2026-07-01", 1),
+    ]
+
+
+def test_cadence_resets_at_explicit_dates_on_rerun() -> None:
+    root = _july_rate_tree(
+        [1, 2, 4],
+        carry_unrounded=False,
+        values={"2026-07-01": 1, "2027-07-01": 3},
+        effective="2027-07-01",
+    )
+    clone = uprate_parameters(root).clone()
+    assert _history(uprate_parameters(clone), "rate") == [
+        ("2028-07-01", 6),
+        ("2027-07-01", 3),
+        ("2026-07-01", 1),
+    ]
+
+
+@pytest.mark.parametrize("carry", [False, True])
+def test_cadence_with_zero_amount_and_index(*, carry: bool) -> None:
+    root = _july_rate_tree([0, 2], carry, {"2026-07-01": 0})
+    assert _history(uprate_parameters(root), "rate")[0] == ("2027-07-01", 0)
+
+
+@pytest.mark.parametrize(
+    ("year", "latest"), [(2024, "2025-03-01"), (2096, "2104-02-28")]
+)
+def test_latest_leap_day_can_precede_the_last_index_year(
+    year: int, latest: str
+) -> None:
+    cadence = {"start": "2000-01-01", "end": "2000-02-29", "enactment": "2000-03-01"}
+    root = _amount_tree(
+        {f"{year}-02-29": 10},
+        {"parameter": "index", "at_defined_interval": cadence},
+        {f"{year}-01-01": 1, f"{year}-02-29": 2, latest: 3},
+    )
+    assert _history(uprate_parameters(root)) == [
+        (f"{year}-03-01", 20),
+        (f"{year}-02-29", 10),
+    ]
+
+
+@pytest.mark.parametrize("cadence", [False, True])
+@pytest.mark.parametrize(
+    ("amount", "levels", "expected"),
+    [(0.29, [1, 1], 0.29), (0.7, [1, 1], 0.7), (1, [100, 29], 0.29)],
+)
+def test_rounding_down_to_cents_is_exact(
+    amount: float, levels: list[int], expected: float, *, cadence: bool
+) -> None:
+    root = _july_rate_tree(levels, carry_unrounded=False, values={"2026-07-01": amount})
+    if not cadence:
+        get_parameter(root, "rate").metadata["uprating"].pop("at_defined_interval")
+    date = "2027-07-01" if cadence else "2027-05-01"
+    assert _history(uprate_parameters(root), "rate")[0] == (date, expected)
+
+
+@pytest.mark.parametrize(
+    ("amount", "rounding", "expected"),
+    [(0.295, 0.01, 0.30), (0.07, {"type": "upwards", "interval": 0.01}, 0.07)],
+)
+def test_fractional_rounding_at_ties_and_upper_bounds(
+    amount: float, rounding: float | dict, expected: float
+) -> None:
+    root = _amount_tree(
+        {"2024-01-01": amount},
+        {"parameter": "index", "rounding": rounding},
+        {"2024-01-01": 1, "2025-01-01": 1},
+    )
+    assert _history(uprate_parameters(root))[0] == ("2025-01-01", expected)
+
+
+def test_self_horizon_limits_dependent_projections() -> None:
+    root = _amount_tree(
+        {"2020-01-01": 1, "2021-01-01": 2}, {"parameter": "self", "number": 1}
+    )
+    root.add_child(
+        "derived",
+        Parameter(
+            "derived",
+            data={"values": {"2020-01-01": 100}, "metadata": {"uprating": "amount"}},
+        ),
+    )
+    clone = uprate_parameters(root).clone()
+    assert _history(uprate_parameters(clone), "derived") == [
+        ("2022-01-01", 400),
+        ("2021-01-01", 200),
+        ("2020-01-01", 100),
+    ]
+
 
 def test_parameter_uprating_processes_dependencies_before_dependents():
     from policyengine_core.parameters import ParameterNode, uprate_parameters

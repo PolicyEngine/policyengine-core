@@ -86,11 +86,12 @@ class ParameterMetadata:
     uprating: UpratingIndex | UpratingSchema
     """The schema for uprating this parameter.
 
-    By default (chained mode), the process for uprating parameter $X$ based on parameter $Y$ is as follows:
+    By default (chained mode), the process for uprating parameter :math:`X` based on parameter :math:`Y` is as follows:
 
-    1. Look at $X$ and $Y$ at the same time, and move forward in history.
+    1. Look at :math:`X` and :math:`Y` at the same time, and move forward in history.
 
-    2. If $Y$ increases by $z$%, then increase $X$ by $z$%.
+    2. If :math:`Y` increases by :math:`z` percent, then increase :math:`X`
+       by :math:`z` percent.
 
-    With ``base`` (base mode), each value after the last explicit one is a fixed base amount plus the increase $Y$ implies since the base period. See "Uprating" in the parameters guide.
+    With ``base`` (base mode), each value after the last explicit one is a fixed base amount plus the increase :math:`Y` implies since the base period. See "Uprating" in the parameters guide.
     """

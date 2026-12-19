@@ -13,7 +13,6 @@ policyengine_core/data_storage/on_disk_storage.py: ICN001
 policyengine_core/enums/config.py: ICN001
 policyengine_core/enums/enum_array.py: ICN001
 policyengine_core/errors/empty_argument_error.py: ICN001
-policyengine_core/holders/helpers.py: ICN001
 policyengine_core/holders/holder.py: ICN001
 policyengine_core/parameters/helpers.py: ICN001
 policyengine_core/parameters/parameter_node_at_instant.py: ICN001

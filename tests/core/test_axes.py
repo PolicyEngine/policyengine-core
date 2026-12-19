@@ -1,5 +1,6 @@
 import pytest
 
+from policyengine_core.entities import Entity
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import test_runner
 
@@ -18,6 +19,18 @@ def test_add_axis_without_period(persons):
     assert simulation_builder.get_input("salary", "2018-11") == pytest.approx(
         [0, 1500, 3000]
     )
+
+
+def test_parallel_axis_with_none_period_uses_default(persons: Entity) -> None:
+    builder = SimulationBuilder()
+    builder.set_default_period("2018-11")
+    builder.add_person_entity(persons, {"Alicia": {}})
+    builder.register_variable("salary", persons)
+    builder.add_parallel_axis(
+        {"count": 2, "name": "salary", "min": 0, "max": 3000, "period": None}
+    )
+    builder.expand_axes()
+    assert builder.get_input("salary", "2018-11") == pytest.approx([0, 3000])
 
 
 # With variables
@@ -344,3 +357,109 @@ def test_simulation_with_axes(tax_benefit_system):
         [0, 0, 0, 0, 0, 0]
     )
     assert simulation.get_array("rent", "2018-11") == pytest.approx([0, 0, 3000, 0])
+
+
+# Two axes on the same input, person and period
+
+
+def test_parallel_axes_on_the_same_input_raise(persons):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.set_default_period("2018-11")
+    simulation_builder.add_person_entity(persons, {"Alicia": {}})
+    simulation_builder.register_variable("salary", persons)
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 3000}
+    )
+    # Index 0 and the default period are what the first axis left out.
+    simulation_builder.add_parallel_axis(
+        {
+            "count": 3,
+            "name": "salary",
+            "min": 0,
+            "max": 6000,
+            "index": 0,
+            "period": "2018-11",
+        }
+    )
+    with pytest.raises(ValueError, match="salary"):
+        simulation_builder.expand_axes()
+
+
+def test_perpendicular_axes_on_the_same_input_raise(persons):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.set_default_period("2018-11")
+    simulation_builder.add_person_entity(persons, {"Alicia": {}})
+    simulation_builder.register_variable("salary", persons)
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 3000}
+    )
+    simulation_builder.add_perpendicular_axis(
+        {"count": 2, "name": "salary", "min": 0, "max": 6000}
+    )
+    with pytest.raises(ValueError, match="salary"):
+        simulation_builder.expand_axes()
+
+
+@pytest.mark.parametrize("period", [None, 2018])
+def test_duplicate_axis_reports_both_locations_before_expansion(
+    persons: Entity, period: int | None
+) -> None:
+    builder = SimulationBuilder()
+    builder.set_default_period("2018")
+    builder.add_person_entity(persons, {"Alicia": {}, "Javier": {}})
+    builder.register_variable("pension", persons)
+    builder.register_variable("salary", persons)
+    builder.add_parallel_axis({"count": 2, "name": "pension", "min": 0, "max": 100})
+    axis = {"count": 2, "name": "salary", "min": 0, "max": 3000, "index": 1}
+    builder.add_parallel_axis({**axis, "period": period})
+    builder.add_perpendicular_axis({**axis, "period": "2018"})
+
+    with pytest.raises(
+        ValueError,
+        match=r"salary.*2018.*index 1.*group 0, position 1.*group 1, position 0",
+    ):
+        builder.expand_axes()
+
+    assert not builder.input_buffer
+    assert not builder.axes_entity_counts
+    assert not builder.axes_entity_ids
+    assert not builder.axes_roles
+    assert not builder.axes_memberships
+    assert not builder.has_axes
+
+
+def test_axes_on_the_same_input_for_different_people(persons):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.set_default_period("2018-11")
+    simulation_builder.add_person_entity(persons, {"Alicia": {}, "Javier": {}})
+    simulation_builder.register_variable("salary", persons)
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 3000}
+    )
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 300, "index": 1}
+    )
+    simulation_builder.expand_axes()
+    assert simulation_builder.get_input("salary", "2018-11") == pytest.approx(
+        [0, 0, 1500, 150, 3000, 300]
+    )
+
+
+def test_axes_on_the_same_input_in_different_periods(persons):
+    simulation_builder = SimulationBuilder()
+    simulation_builder.set_default_period("2018-11")
+    simulation_builder.add_person_entity(persons, {"Alicia": {}})
+    simulation_builder.register_variable("salary", persons)
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 3000}
+    )
+    simulation_builder.add_parallel_axis(
+        {"count": 3, "name": "salary", "min": 0, "max": 600, "period": "2018-12"}
+    )
+    simulation_builder.expand_axes()
+    assert simulation_builder.get_input("salary", "2018-11") == pytest.approx(
+        [0, 1500, 3000]
+    )
+    assert simulation_builder.get_input("salary", "2018-12") == pytest.approx(
+        [0, 300, 600]
+    )

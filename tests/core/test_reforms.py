@@ -1,11 +1,14 @@
 import warnings
+from unittest.mock import Mock
 
 import pytest
 
 from policyengine_core.country_template.entities import Household, Person
+from policyengine_core.errors import ParameterParsingError
 from policyengine_core.model_api import *
-from policyengine_core.parameters import ParameterNode
+from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.periods import Instant
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import assert_near
 
 
@@ -473,6 +476,82 @@ def test_from_dict_bad_key_is_atomic(tax_benefit_system):
         Reform.from_dict(
             {"taxes.income_tax_rate": {"2026-01-01": 0.9, "not-a-period": 0.5}}
         )(tax_benefit_system)
+
+
+@pytest.mark.parametrize(
+    ("path", "change", "error", "match"),
+    [
+        ("missing", 1, ValueError, "Could not find the parameter"),
+        ("scale[10.amount", 1, ValueError, r"scale\[10\.amount"),
+        ("policy", 1, TypeError, "not a parameter"),
+        ("policy.other", {"bad": 2}, ValueError, "not a valid instant"),
+        ("policy.other", {"2020-01-01\n": 2}, ValueError, "not a valid instant"),
+        ("policy.other", {"2020-02-30": 2}, ValueError, "day"),
+        ("policy.other", {"2020.2020-02-30": 2}, ValueError, "day"),
+        ("policy.other", {"2020-01-01.2019-12-31": 2}, ValueError, "before"),
+        ("policy.other", {"day:2020-01-01:0": 2}, ValueError, "positive"),
+        ("policy.other", {"year:2020:-1": 2}, ValueError, "positive"),
+        ("policy.other", {"year:9999:2": 2}, ValueError, "year"),
+        ("policy.other", "bad", ParameterParsingError, "allowed types"),
+        ("policy.other", {"2020": {}}, ParameterParsingError, "allowed types"),
+    ],
+)
+def test_invalid_in_place_reform_preserves_history(
+    path: str, change: object, error: type[Exception], match: str
+) -> None:
+    system = TaxBenefitSystem([Person])
+    root = ParameterNode(
+        data={
+            "rate": {"2019-01-01": 0},
+            "policy": {"other": {"2019-01-01": 0}},
+            "scale": {
+                "brackets": [
+                    {"threshold": {"2019": 0}, "amount": {"2019": 1}},
+                    {"threshold": {"2019": 10}, "amount": {"2019": 2}},
+                ]
+            },
+        }
+    )
+    system.parameters = root
+    rate = root.children["rate"]
+    assert isinstance(rate, Parameter)
+    history = rate.values_list
+    day = Instant((2020, 1, 1))
+    cached = root(day)
+    count = root._change_count
+
+    with pytest.raises(error, match=match):
+        system.apply_reform_set({"rate": {"2020": 1}, path: change})
+
+    assert rate.values_list is history
+    assert history[0].value == rate(day) == 0
+    assert root(day) is cached
+    assert root._change_count == count
+    assert not rate.modified
+    assert not root.modified
+
+
+def test_empty_in_place_reform_does_not_read_the_parameters() -> None:
+    without_parameters = Mock(spec=[])
+    TaxBenefitSystem.apply_reform_set(without_parameters, {})
+
+
+def test_in_place_reform_ranges_at_last_date() -> None:
+    system = TaxBenefitSystem([Person])
+    root = ParameterNode(data={"a": {"2020-01-01": 0}, "b": {"2020-01-01": 0}})
+    system.parameters = root
+    last = Instant((9999, 12, 31))
+    cached = root(last)
+    assert system.get_parameters_at_instant(last).b == 0
+    count = root._change_count
+    system.apply_reform_set({"a": {"2020.9999-12-30": 1}, "b": {"2020.9999-12-31": 2}})
+
+    assert root(last) is not cached
+    assert root(last).a == 0
+    assert root(last).b == 2
+    assert system.get_parameters_at_instant(last).b == 2
+    assert root(Instant((9999, 12, 30))).a == 1
+    assert root._change_count == count + 2
 
 
 def test_attributes_conservation(tax_benefit_system):

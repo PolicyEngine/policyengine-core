@@ -1,8 +1,14 @@
 from copy import deepcopy
-from typing import Any
+from typing import Any, assert_type, get_type_hints
+
+import numpy as np
+import pytest
+from numpy.typing import NDArray
 
 from policyengine_core import tools
 from policyengine_core.country_template import entities, situation_examples
+from policyengine_core.populations import GroupPopulation, Population
+from policyengine_core.projectors import EntityToPersonProjector
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import test_runner
 
@@ -367,6 +373,86 @@ def test_rank(tax_benefit_system):
     tools.assert_near(rank_in_siblings, [-1, -1, 1, 0, -1, 0])
 
 
+@pytest.mark.parametrize(
+    ("criteria", "condition", "expected"),
+    [
+        pytest.param([0.0, np.inf], [False, True], [-1, 0], id="infinity"),
+        pytest.param(
+            np.array([2**53 + 1, 2**53, 0], dtype=np.int64),
+            [True, True, False],
+            [1, 0, -1],
+            id="wide-integers",
+        ),
+        pytest.param([0.0, np.nan], [False, True], [-1, 0], id="nan"),
+        pytest.param(
+            np.array([2**64 - 1, 2**64 - 2], dtype=np.uint64),
+            True,
+            [1, 0],
+            id="unsigned-integers",
+        ),
+        pytest.param(
+            np.array([None, 2], dtype=object),
+            [False, True],
+            [-1, 0],
+            id="excluded-none",
+        ),
+    ],
+)
+def test_rank_eligible_members(tax_benefit_system, criteria, condition, expected):
+    ids = [str(index) for index in range(len(criteria))]
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": {person_id: {} for person_id in ids},
+            "households": {"h": {"children": ids}},
+        },
+    )
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+
+    rank = simulation.persons.get_rank(household, criteria, condition)
+
+    assert_type(rank, NDArray[np.intp])
+    np.testing.assert_array_equal(rank, expected)
+
+
+@pytest.mark.parametrize(
+    ("order", "expected"),
+    [
+        pytest.param(
+            [0, 1, 2, 3, 4, 5, 6, 7], [-1, 0, 1, 1, 0, 2, -1, 2], id="original"
+        ),
+        pytest.param(
+            [7, 3, 0, 4, 2, 5, 6, 1], [1, 0, -1, 0, 2, 2, -1, 1], id="permuted"
+        ),
+    ],
+)
+def test_rank_eligible_members_across_households(tax_benefit_system, order, expected):
+    criteria = np.array([123, 5, np.nan, 5, np.inf, np.nan, 7, np.nan])
+    eligible = np.array([False, True, True, True, True, True, False, True])
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": {str(index): {} for index in order},
+            "households": {
+                "0": {"children": ["1", "3", "5"]},
+                "1": {},
+                "2": {"children": ["0", "2", "4", "7"]},
+                "3": {"children": ["6"]},
+            },
+        },
+    )
+    households = simulation.populations["household"]
+    assert isinstance(households, GroupPopulation)
+    np.testing.assert_array_equal(households.nb_persons(), [3, 0, 4, 1])
+
+    rank = simulation.persons.get_rank(
+        EntityToPersonProjector(households), criteria[order], eligible[order]
+    )
+
+    np.testing.assert_array_equal(rank, expected)
+
+
 def test_partner(tax_benefit_system):
     test_case = deepcopy(TEST_CASE)
     test_case["persons"]["ind0"]["salary"] = 1000
@@ -378,10 +464,116 @@ def test_partner(tax_benefit_system):
     persons = simulation.persons
 
     salary = persons("salary", period=MONTH)
+    assert isinstance(salary, np.ndarray)
 
     salary_second_parent = persons.value_from_partner(salary, persons.household, PARENT)
 
     tools.assert_near(salary_second_parent, [1500, 1000, 0, 0, 0, 0])
+
+
+@pytest.mark.parametrize(
+    ("person_ids", "households", "values", "expected"),
+    [
+        pytest.param(
+            ["p", "q"],
+            {"empty": {}, "couple": {"parents": ["p", "q"]}},
+            [10, 30],
+            [30, 10],
+            id="empty-household-first",
+        ),
+        pytest.param(
+            ["p", "c", "q"],
+            {"couple": {"parents": ["p", "q"]}, "single": {"children": ["c"]}},
+            [10, 20, 30],
+            [30, 0, 10],
+            id="more-people-than-households",
+        ),
+        pytest.param(
+            ["p"],
+            {"empty": {}, "solo": {"parents": ["p"]}},
+            [10],
+            [0],
+            id="one-person-two-households",
+        ),
+        pytest.param(
+            ["b2", "c", "a2", "s", "b1", "a1"],
+            {
+                "empty": {},
+                "a": {"parents": ["a1", "a2"], "children": ["c"]},
+                "b": {"parents": ["b1", "b2"]},
+                "solo": {"parents": ["s"]},
+            },
+            np.array([60, 50, 20, 99, 40, 10], dtype=np.float32),
+            [40, 0, 10, 0, 60, 20],
+            id="interleaved-float32",
+        ),
+    ],
+)
+def test_partner_group_projection(
+    tax_benefit_system, person_ids, households, values, expected
+):
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": {person_id: {} for person_id in person_ids},
+            "households": households,
+        },
+    )
+    persons = simulation.persons
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    values = np.array(values)
+    expected = np.array(expected, dtype=values.dtype)
+
+    for group in (persons.household, household):
+        result = persons.value_from_partner(values, group, PARENT)
+        np.testing.assert_array_equal(
+            result, expected, err_msg=type(group).__name__, strict=True
+        )
+
+
+def test_partner_subrole_named_value_from_person(tax_benefit_system, monkeypatch):
+    simulation = new_simulation(
+        tax_benefit_system,
+        {
+            "persons": {"p": {}, "q": {}},
+            "households": {"couple": {"parents": ["p", "q"]}, "empty": {}},
+        },
+    )
+    persons = simulation.persons
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    monkeypatch.setattr(FIRST_PARENT, "key", "value_from_person")
+    assert household.get_role("value_from_person") is FIRST_PARENT
+
+    values = np.array([0, 30])
+    for group in (household, persons.household):
+        result = persons.value_from_partner(values, group, PARENT)
+        np.testing.assert_array_equal(result, np.array([30, 0]), strict=True)
+
+
+def test_partner_group_projection_no_people(tax_benefit_system):
+    builder = SimulationBuilder()
+    builder.create_entities(tax_benefit_system)
+    builder.declare_person_entity("person", [])
+    household = builder.declare_entity("household", ["a", "b"])
+    assert isinstance(household, GroupPopulation)
+    household.members_entity_id = []
+    household.members_role = np.empty(0, dtype=object)
+    persons = builder.build(tax_benefit_system).persons
+    values = np.empty(0, dtype=np.float32)
+
+    for group in (persons.household, household):
+        result = persons.value_from_partner(values, group, PARENT)
+        np.testing.assert_array_equal(
+            result, values, err_msg=type(group).__name__, strict=True
+        )
+
+
+def test_partner_group_type_hint_resolves():
+    hints = get_type_hints(Population.value_from_partner)
+    assert hints["array"] is np.ndarray
+    assert hints["entity"] == GroupPopulation | EntityToPersonProjector
 
 
 def test_value_from_first_person(tax_benefit_system):
@@ -398,6 +590,29 @@ def test_value_from_first_person(tax_benefit_system):
     salary_first_person = household.value_from_first_person(salaries)
 
     tools.assert_near(salary_first_person, [1000, 3000])
+
+
+@pytest.mark.parametrize(
+    ("role", "expected_first_parent"), [(PARENT, [7]), (CHILD, [-1])]
+)
+def test_value_from_person_rejects_nonunique_role(
+    tax_benefit_system, role, expected_first_parent
+):
+    situation = {"persons": {"p": {}}, "households": {"h": {role.plural: ["p"]}}}
+    simulation = new_simulation(tax_benefit_system, situation)
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    values = np.array([7])
+
+    with pytest.raises(
+        ValueError, match=rf"unique in household\. Role {role.key} is not unique\."
+    ) as error:
+        household.value_from_person(values, role)
+    assert error.type is ValueError
+    np.testing.assert_array_equal(
+        household.value_from_person(values, FIRST_PARENT, default=-1),
+        expected_first_parent,
+    )
 
 
 def test_projectors_methods(tax_benefit_system):

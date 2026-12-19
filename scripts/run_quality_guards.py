@@ -12,24 +12,31 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts import ruff_baselines  # noqa: E402  # needs the sys.path entry above
 from scripts.rules import (  # noqa: E402  # needs the sys.path entry above
+    ci_scripts,
+    declared_dependencies,
+    file_length,
     guard,
+    locked_installs,
     noqa_comments,
     pyright,
     suppressions,
+    uv_version,
 )
 
 Guard = tuple[str, Callable[[], list[str]]]
 
-# Each guard needs a quality-guard rule in rules/registry.toml. The other
-# checkers in scripts/rules (file length, locked installs, the uv version and
-# workflow scripts) are added here, each together with the rule that registers
-# it.
+# Each guard needs a quality-guard rule in rules/registry.toml.
 GUARDS: tuple[Guard, ...] = (
     ("rules-registry", guard.check),
     ("ruff-baselines", ruff_baselines.check),
     ("noqa-comments", noqa_comments.check),
     ("suppressions", suppressions.check),
     ("pyright-coverage", pyright.check_coverage),
+    ("file-length", file_length.check),
+    ("locked-installs", locked_installs.check),
+    ("uv-version", uv_version.check),
+    ("ci-scripts", ci_scripts.check),
+    ("declared-dependencies", declared_dependencies.check),
 )
 
 

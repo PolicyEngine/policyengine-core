@@ -13,8 +13,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
       - name: Check formatting
-        run: uvx ruff@0.16.10 format --check .
+        run: uv run --frozen --all-extras ruff format --check .
   versioning:
     name: Update versioning
     if: |
@@ -39,11 +41,13 @@ jobs:
           python-version: "3.14"
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
+      # Without changelog fragments the script changes no file, so the next
+      # step commits nothing and no release job starts. With them, it bumps
+      # the version, builds CHANGELOG.md and relocks uv.lock.
       - name: Build changelog
-        run: |
-          uv pip install --system towncrier
-          python .github/bump_version.py
-          towncrier build --yes --version "$(python -c "import re; print(re.search(r'version = \"(.+?)\"', open('pyproject.toml').read()).group(1))")"
+        run: bash .github/update-version.sh
       - name: Preview changelog update
         run: ".github/get-changelog-diff.sh"
       - name: Update changelog
@@ -73,6 +77,8 @@ jobs:
           python-version: "3.14"
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
       - name: Install package
         run: make install
       - name: Run tests
@@ -101,6 +107,8 @@ jobs:
           python-version: "3.14"
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
       - name: Install package
         run: make install
       - name: Generate documentation
@@ -134,6 +142,8 @@ jobs:
           python-version: "3.14"
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
       - name: Install package
         run: make install
       - name: Build package

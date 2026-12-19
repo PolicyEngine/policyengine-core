@@ -25,11 +25,10 @@ Over the domain generated here:
 6. The values base mode adds depend on the explicit values only through the
    base amount and the last explicit instant.
 7. Every chained-mode parameter gets exactly the values, or the error, that
-   the implementation before base mode gives it
-   (``tests/fixtures/chained_uprating_reference.py``, a frozen copy of the
-   module at 7c84d941b), including at rounding boundaries, where a change to
-   the arithmetic before rounding shows. Three such boundaries are also
-   pinned as literals.
+   the independent reference gives it after accounting for occupied dates,
+   self projection counts and fractional rounding
+   (``tests/fixtures/chained_uprating_reference.py``). The checks include
+   rounding boundaries with literal expected values.
 8. ``base.floor: true`` changes nothing where the index is at or above its
    base-period level, to the last bit, and gives exactly the base where the
    index is below it, so a positive base never projects below itself.
@@ -813,8 +812,8 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
     ],
 )
 def test_chained_mode_keeps_its_float_rounding(case, expected):
-    """Chained mode rounds the float product, so float error and half-to-even
-    stay as they were; only base mode rounds exact decimals.
+    """Whole intervals in chained mode retain float products and half-to-even
+    rounding.
     """
     root = uprate_parameters(ParameterNode(data=copy.deepcopy(case.data)))
     assert root.amount("2021-01-01") == expected

@@ -4,14 +4,14 @@ Use this skill whenever adding, moving, or reviewing tests.
 
 ## Commands
 
-Use `uv run` for Python commands so the repo environment is selected
-consistently.
+Use `uv run --frozen --all-extras` for Python commands, as the Makefile does,
+so they run in `.venv` with the versions `uv.lock` records.
 
 Common checks:
 
 ```bash
-uv run pytest tests/core/enums/test_enum.py -v
-uv run pytest tests/core/test_file.py::test_name -v
+uv run --frozen --all-extras pytest tests/core/enums/test_enum.py -v
+uv run --frozen --all-extras pytest tests/core/test_file.py::test_name -v
 make format
 make test
 make documentation

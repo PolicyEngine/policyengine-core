@@ -12,6 +12,7 @@ from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     entities,
 )
+from policyengine_core.country_template.variables.income import salary
 from policyengine_core.entities import build_entity
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.populations import GroupPopulation
@@ -308,6 +309,39 @@ def test_default_delegates_must_fit_the_committee(groups: dict) -> None:
     with pytest.raises(SituationParsingError) as implicit:
         SimulationBuilder().build_from_entities(system, {"persons": people, **groups})
     assert implicit.value.error == error.value.error
+
+
+def test_reused_axes_count_delegates_per_committee() -> None:
+    committee = build_entity(
+        "committee",
+        "committees",
+        "Committee",
+        roles=[{"key": "delegate", "plural": "delegates", "max": 2}],
+    )
+    system = TaxBenefitSystem([entities.Person, committee])
+    system.add_variable(salary)
+    builder = SimulationBuilder()
+    builder.set_default_period("2018-11")
+    people = {"a": {}}
+    ids = builder.add_person_entity(system.person_entity, people)
+    builder.add_group_entity("persons", ids, system.group_entities[0], {"c": {}})
+    builder.register_variable("salary", system.person_entity)
+    builder.add_parallel_axis({"name": "salary", "count": 3, "min": 0, "max": 3000})
+    builder.expand_axes()
+
+    simulation = builder.build_from_dict(
+        system, {"persons": people, "committees": {"c": {}}}
+    )
+    committees = simulation.populations["committee"]
+    assert isinstance(committees, GroupPopulation)
+    assert simulation.persons.count == committees.count == 3
+    np.testing.assert_array_equal(committees.members_entity_id, [0, 1, 2])
+    assert [role.key for role in np.asarray(committees.members_role)] == [
+        "delegate"
+    ] * 3
+    np.testing.assert_array_equal(
+        simulation.get_array("salary", NOVEMBER_2018), [0, 1500, 3000]
+    )
 
 
 def test_ids_stay_unique_in_a_sweep(

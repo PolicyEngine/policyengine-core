@@ -769,7 +769,8 @@ class SimulationBuilder:
             check_type(instance_object, dict, [entity.plural, instance_id])
             self.init_variable_values(entity, instance_object, str(instance_id))
 
-        return self.get_ids(entity.plural)
+        # Allocate roles for one cell even if a previous expansion is retained.
+        return self.entity_ids[entity.plural]
 
     def add_default_group_entity(self, persons_ids: ArrayLike, entity: Entity) -> None:
         persons_count = len(persons_ids)

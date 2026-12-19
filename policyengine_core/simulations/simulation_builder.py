@@ -977,7 +977,7 @@ class SimulationBuilder:
             variable.set_input is divide
             and variable.value_type in (int, float)
             and array.dtype != np.float64
-            and not (variable.value_type is float and isinstance(value, np.float32))
+            and not (variable.value_type is float and type(value) is np.float32)
             and _buffer_period(key).unit != variable.definition_period
         ):
             array = array.astype(np.float64)

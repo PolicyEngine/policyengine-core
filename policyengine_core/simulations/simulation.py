@@ -3185,12 +3185,10 @@ class Simulation:
             # through the holder's method that does not refuse. A holder that
             # is not core's (a test's stand-in, say) may only have the public
             # one.
-            delete_arrays = getattr(holder, "_delete_arrays", None)
-            if delete_arrays is None:
-                holder.delete_arrays(_period)
-            else:
-                for branch_name in self._get_visible_branch_names():
-                    delete_arrays(_period, branch_name)
+            purge = getattr(holder, "_purge_invalidated", None)
+            if purge is None:
+                purge = holder.delete_arrays
+            purge(_period)
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()

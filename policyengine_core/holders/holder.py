@@ -216,6 +216,18 @@ class Holder:
         refuse_on_read_only(getattr(self, "simulation", None), "delete_arrays")
         self._delete_arrays(period, branch_name)
 
+    def _purge_invalidated(self, period: Period) -> None:
+        """Purge the default cache and any visible input winning this conversion.
+
+        A spiral can leave a branch-local result for later calculations.
+        Keep that behavior for values other than conversion inputs.
+        """
+        self._delete_arrays(period)
+        if self._conversion_inputs and period is not None:
+            for branch in self._readable_branches(self.simulation.branch_name):
+                if self._conversion_input_wins(period, branch):
+                    self._delete_arrays(period, branch)
+
     def _delete_arrays(
         self, period: Period = None, branch_name: str = "default"
     ) -> None:

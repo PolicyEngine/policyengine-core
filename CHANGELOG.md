@@ -1,3 +1,10 @@
+## [3.49.29] - 2026-12-19
+
+### Fixed
+
+- Fix `ADD` and `DIVIDE` population reads in UK-style microsimulations that raised a `TypeError` for the `unweighted` keyword.
+
+
 ## [3.49.28] - 2026-12-19
 
 ### Fixed

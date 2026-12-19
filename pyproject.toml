@@ -168,7 +168,8 @@ ignore = [
 "scripts/**" = ["DTZ011", "S310", "S311", "S603", "S607", "T201"]
 
 [tool.pyright]
-# The pr.yaml pyright job checks these paths: python -m scripts.rules pyright.
+# Pyright checks these paths in make quality-check, which pr.yaml's Quality
+# checks job runs: python -m scripts.rules pyright.
 include = ["policyengine_core", "tests"]
 # Pyright's default level, written out so a Pyright upgrade can't change it.
 typeCheckingMode = "standard"

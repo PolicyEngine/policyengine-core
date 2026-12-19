@@ -12,7 +12,7 @@ Common checks:
 ```bash
 uv run --frozen --all-extras pytest tests/core/enums/test_enum.py -v
 uv run --frozen --all-extras pytest tests/core/test_file.py::test_name -v
-make format
+make quality
 make test
 make documentation
 ```

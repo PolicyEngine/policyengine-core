@@ -20,6 +20,7 @@ from policyengine_core.projectors import Projector
 
 if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
+    from policyengine_core.variables import Variable
 
 
 class Population:
@@ -46,6 +47,12 @@ class Population:
 
     def has_any_input(self, variable_name: str) -> bool:
         return len(self.get_holder(variable_name).get_known_periods()) > 0
+
+    def has_stored_values(self) -> bool:
+        """Return whether any existing holder contains inputs or results."""
+        return any(
+            holder.get_known_branch_periods() for holder in self._holders.values()
+        )
 
     def empty_array(self) -> numpy.ndarray:
         return numpy.zeros(self.count)
@@ -251,6 +258,18 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return holder
         self._holders[variable_name] = holder = Holder(variable, self)
         return holder
+
+    def stored_definition(self, variable: "Variable") -> "Variable":
+        """Return the definition an input to ``variable`` is stored under.
+
+        An existing holder keeps its own definition when ``variable`` changes
+        its entity or ``ETERNITY`` storage (see ``get_holder``). This makes
+        and binds no holder.
+        """
+        holder = self._holders.get(variable.name)
+        if holder is None or holder.fits_definition(variable):
+            return variable
+        return holder.variable
 
     def get_memory_usage(self, variables: list[str] = None):
         """The memory the population's holders keep in use, by variable.

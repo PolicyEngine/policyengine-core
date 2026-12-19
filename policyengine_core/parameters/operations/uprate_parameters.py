@@ -315,6 +315,10 @@ def sort_parameters_by_uprating_dependencies(
     return ordered_parameters
 
 
+class _Projection(ParameterAtInstant):
+    """A generated index-date value, never a new anchor, even after cloning."""
+
+
 def uprate_parameter(
     parameter: Parameter,
     root: ParameterNode,
@@ -345,11 +349,16 @@ def uprate_parameter(
         uprate_parameter_from_base(parameter, root, meta, parameter_paths)
         return
 
+    history = [v for v in parameter.values_list if not isinstance(v, _Projection)]
+    last = next((v for v in history if v.value is not None), None)
+    if last is None:
+        return
     # If param is "self", construct the uprating table
     if meta["parameter"] == "self":
         uprating_parameter = construct_uprater_self(
             parameter,
             meta,
+            last.instant_str,
         )
     # Otherwise, pull uprating table from YAML
     else:
@@ -363,7 +372,6 @@ def uprate_parameter(
     # If uprating with a set candence, ensure that all
     # required values are present
     cadence_meta = meta.get("at_defined_interval")
-    cadence_options = {}
     if cadence_meta:
         cadence_options_test = [
             cadence_meta.get("start"),
@@ -413,7 +421,7 @@ def uprate_parameter(
         if "start_instant" in meta:
             last_instant = instant(meta["start_instant"])
         else:
-            last_instant = instant(parameter.values_list[0].instant_str)
+            last_instant = instant(last.instant_str)
 
         # Pre-compute values that don't change in the loop
         value_at_start = parameter(last_instant)
@@ -424,29 +432,32 @@ def uprate_parameter(
                 f"Failed to uprate using {uprating_parameter.name} at {last_instant} for {parameter.name} because the uprating parameter is not defined at {last_instant}."
             )
 
-        has_rounding = "rounding" in meta
+        occupied = {v.instant_str for v in parameter.values_list}
 
         # For each defined instant in the uprating parameter
         for entry in uprating_parameter.values_list[::-1]:
+            if history[0].value is None and entry.instant_str >= history[0].instant_str:
+                break
+            if entry.instant_str in occupied or entry.value is None:
+                continue
             entry_instant = instant(entry.instant_str)
             # If the uprater instant is defined after the last parameter instant
             if entry_instant > last_instant:
                 # Apply the uprater and add to the parameter
                 uprater_at_entry = uprating_parameter(entry_instant)
-                uprater_change = uprater_at_entry / uprater_at_start
-                uprated_value = value_at_start * uprater_change
-                if has_rounding:
-                    uprated_value = round_uprated_value(meta, uprated_value)
+                uprated_value = _project(
+                    value_at_start, uprater_at_start, uprater_at_entry, meta
+                )
                 parameter.values_list.append(
-                    ParameterAtInstant(
+                    _Projection(
                         parameter.name,
                         entry.instant_str,
-                        data=uprated_value,
+                        data={"value": uprated_value},
                     )
                 )
     # Whether using cadence or not, sort the parameter values_list
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
-    if cadence_meta and uprated_data:
+    if len(parameter.values_list) > len(history):
         parent = getattr(parameter, "parent", None)
         if parent is not None:
             parent.clear_parent_cache()
@@ -575,6 +586,8 @@ def uprate_parameter_from_base(
             ParameterAtInstant(parameter.name, entry.instant_str, data=value)
         )
     parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
+    if (parent := getattr(parameter, "parent", None)) is not None:
+        parent.clear_parent_cache()
 
 
 def base_mode_error(parameter: Parameter, reason: str) -> ValueError:
@@ -830,6 +843,29 @@ def project_from_base(
     return float(base + whole_intervals * step)
 
 
+def _exact_growth(value: float | Fraction, start: float, end: float) -> Fraction:
+    base = value if isinstance(value, Fraction) else exact_decimal(value)
+    return base * exact_decimal(end) / exact_decimal(start)
+
+
+def _project(value: float | Fraction, start: float, end: float, meta: dict) -> float:
+    if start == 0:
+        if value == 0:
+            return 0.0
+        msg = "Cannot uprate a nonzero amount from a zero index"
+        raise ValueError(msg)
+    rounding = meta.get("rounding", 1)
+    step = rounding["interval"] if isinstance(rounding, dict) else rounding
+    amount = value * (end / start)
+    if step % 1 and all(map(math.isfinite, (value, start, end, step))):
+        unit = exact_decimal(step)
+        count = _exact_growth(value, start, end) / unit
+        kind = rounding["type"] if isinstance(rounding, dict) else "nearest"
+        fn = round if kind == "nearest" else INCREASE_ROUNDING_FUNCTIONS[kind]
+        return float(fn(count) * unit)
+    return round_uprated_value(meta, amount) if "rounding" in meta else amount
+
+
 def round_uprated_value(meta: dict, uprated_value: float) -> float:
     rounding_config = meta["rounding"]
     if isinstance(rounding_config, float):
@@ -863,7 +899,8 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
     # param_values: ParameterNode = parameter.values_list.clone()
     param_values = []
     for i in range(len(parameter.values_list)):
-        param_values.append(parameter.values_list[i].clone())
+        if parameter.values_list[i].value is not None:
+            param_values.append(parameter.values_list[i].clone())
 
     # There's no guarantee of a particular order for the value list's items;
     # sort the list to ensure newest item is first, akin to defined order elsewhere in repo
@@ -956,6 +993,9 @@ def find_cadence_last(
     # Set the day if interval is "year" or "month", just not "day"
     day_option = cadence_options["end"].day if interval != "day" else None
 
+    if (month_option, day_option) == (2, 29):
+        # Leap days can be eight years apart across a century boundary.
+        start_date = last_param - relativedelta(years=8)
     rrule_obj = rrule.rrule(
         freq=rrule.YEARLY,
         dtstart=start_date,
@@ -1005,9 +1045,8 @@ def uprate_by_cadence(
     carry_unrounded = (
         isinstance(rounding, dict) and rounding.get("carry_unrounded") is True
     )
-    # With unrounded carry, validate index pairs only for dates that project a value.
     last_date = find_cadence_last(
-        uprating_parameter, cadence_options, validate_pair=not carry_unrounded
+        uprating_parameter, cadence_options, validate_pair=False
     )
 
     # Determine the frequency module to utilize within rrule
@@ -1035,11 +1074,7 @@ def uprate_by_cadence(
 
     # Set a starting reference value to calculate against
     reference_value = parameter.get_at_instant(instant(first_date.date()))
-    history = (
-        sorted(parameter.values_list, key=lambda entry: entry.instant_str, reverse=True)
-        if carry_unrounded
-        else []
-    )
+    history = parameter.values_list.copy()
 
     # For each entry (corresponding to an enactment date) in the iteration list...
     for enactment_date in iterations:
@@ -1049,7 +1084,7 @@ def uprate_by_cadence(
             entry = history.pop()
             reference_value = getattr(entry, "_unrounded_cadence_value", entry.value)
             has_value_on_enactment = entry.instant_str == enactment_instant
-        if has_value_on_enactment or (carry_unrounded and reference_value is None):
+        if has_value_on_enactment or reference_value is None:
             continue
 
         # Calculate the start and end calculation dates
@@ -1063,22 +1098,22 @@ def uprate_by_cadence(
         end_val = uprating_parameter.get_at_instant(instant(end_calc_date.date()))
 
         # Ensure that earliest date exists within uprater
-        if not start_val:
+        first = uprating_parameter.values_list[-1].instant_str
+        if end_val is None or (start_val is None and str(start_calc_date) >= first):
+            continue
+        if start_val is None or (start_val == 0 and reference_value != 0):
             raise ValueError(
                 f"Failed to uprate {parameter.name} using {uprating_parameter.name}: uprater missing values at date {start_calc_date.date()}"
             )
 
+        start_val = start_val or 1
         if carry_unrounded and all(
             map(
                 math.isfinite,
                 (reference_value, start_val, end_val, rounding["interval"]),
             )
         ):
-            if not isinstance(reference_value, Fraction):
-                reference_value = exact_decimal(reference_value)
-            unrounded_value = (
-                reference_value * exact_decimal(end_val) / exact_decimal(start_val)
-            )
+            unrounded_value = _exact_growth(reference_value, start_val, end_val)
             step = exact_decimal(rounding["interval"])
             round_intervals = {
                 "nearest": round,
@@ -1087,13 +1122,12 @@ def uprate_by_cadence(
             }[rounding["type"]]
             published_value = float(round_intervals(unrounded_value / step) * step)
         else:
-            unrounded_value = (end_val / start_val) * reference_value
-            published_value = unrounded_value
-            if "rounding" in meta:
-                published_value = round_uprated_value(meta, unrounded_value)
+            published_value = unrounded_value = _project(
+                reference_value, start_val, end_val, meta
+            )
 
         entry = ParameterAtInstant(
-            parameter.name, enactment_instant, data=published_value
+            parameter.name, enactment_instant, data={"value": published_value}
         )
         if carry_unrounded:
             entry._unrounded_cadence_value = unrounded_value
@@ -1153,8 +1187,8 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
     return cadence_options
 
 
-def construct_uprater_self(parameter: Parameter, meta: dict) -> Parameter:
-    last_instant = instant(parameter.values_list[0].instant_str)
+def construct_uprater_self(parameter: Parameter, meta: dict, anchor: str) -> Parameter:
+    last_instant = instant(anchor)
     start_instant = instant(
         meta.get(
             "from",
@@ -1164,14 +1198,13 @@ def construct_uprater_self(parameter: Parameter, meta: dict) -> Parameter:
     start = parameter(start_instant)
     end_instant = instant(meta.get("to", last_instant))
     end = parameter(end_instant)
-    increase = end / start
+    increase = _project(1, start, end, {}) if end != 0 else 0.0
     if "from" in meta:
-        # This won't work for non-year periods, which are more complicated
-        increase / (end_instant.year - start_instant.year)
-    data = {}
-    value = parameter.values_list[0].value
+        increase **= 1 / (end_instant.year - start_instant.year)
+    data = {str(last_instant): 1.0}
+    value = 1.0
     for i in range(meta.get("number", 10)):
-        data[str(last_instant.offset(i, meta.get("interval", "year")))] = (
+        data[str(last_instant.offset(i + 1, meta.get("interval", "year")))] = (
             value * increase
         )
         value *= increase

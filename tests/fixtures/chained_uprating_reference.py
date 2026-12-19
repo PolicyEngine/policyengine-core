@@ -3,7 +3,9 @@
 Between this docstring and the alias at the end, this file is
 ``policyengine_core/parameters/operations/uprate_parameters.py`` at
 PolicyEngine/policyengine-core@7c84d941b, the last commit before base mode,
-copied verbatim (``git show 7c84d941b:<path>``). It imports nothing from the
+with three corrections for the generated cases. Keep occupied dates, compute
+fractional intervals from decimal inputs, and count future self projections
+after a unit index at the anchor. It imports nothing from the
 live uprating module, so a change to a live helper, such as chained mode's
 rounding, shows up as a difference rather than reaching both sides.
 
@@ -14,6 +16,9 @@ alter chained mode should update this copy with the reason.
 """
 
 # ruff: noqa
+
+import math
+from fractions import Fraction
 
 from numpy import ceil, floor
 
@@ -375,13 +380,28 @@ def uprate_parameter(
         for entry in uprating_parameter.values_list[::-1]:
             entry_instant = instant(entry.instant_str)
             # If the uprater instant is defined after the last parameter instant
+            if any(v.instant_str == entry.instant_str for v in parameter.values_list):
+                continue
             if entry_instant > last_instant:
                 # Apply the uprater and add to the parameter
                 uprater_at_entry = uprating_parameter(entry_instant)
                 uprater_change = uprater_at_entry / uprater_at_start
                 uprated_value = value_at_start * uprater_change
                 if has_rounding:
-                    uprated_value = round_uprated_value(meta, uprated_value)
+                    config = meta["rounding"]
+                    rule = config if isinstance(config, dict) else {"interval": config}
+                    if rule["interval"] % 1:
+                        step = Fraction(str(rule["interval"]))
+                        units = Fraction(str(value_at_start)) / step
+                        units *= Fraction(str(uprater_at_entry)) / Fraction(
+                            str(uprater_at_start)
+                        )
+                        fn = {"upwards": math.ceil, "downwards": math.floor}.get(
+                            rule.get("type", "nearest"), round
+                        )
+                        uprated_value = float(fn(units) * step)
+                    else:
+                        uprated_value = round_uprated_value(meta, uprated_value)
                 parameter.values_list.append(
                     ParameterAtInstant(
                         parameter.name,
@@ -692,15 +712,13 @@ def construct_uprater_self(parameter: Parameter, meta: dict) -> Parameter:
     if "from" in meta:
         # This won't work for non-year periods, which are more complicated
         increase / (end_instant.year - start_instant.year)
-    data = {}
-    value = parameter.values_list[0].value
+    data = {str(last_instant): 1.0}
+    value = 1.0
     for i in range(meta.get("number", 10)):
-        data[str(last_instant.offset(i, meta.get("interval", "year")))] = (
-            value * increase
-        )
         value *= increase
+        data[str(last_instant.offset(i + 1, meta.get("interval", "year")))] = value
     return Parameter("self", data=data)
 
 
-#: The frozen ``uprate_parameters``, under the name the tests import.
+#: The reference ``uprate_parameters``, under the name the tests import.
 reference_uprate_parameters = uprate_parameters

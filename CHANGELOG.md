@@ -1,3 +1,10 @@
+## [3.49.28] - 2026-12-19
+
+### Fixed
+
+- Core now checks abolition switches for each source period and consistently applies the requested period’s switch to inputs that formulas supply during conversion.
+
+
 ## [3.49.27] - 2026-12-19
 
 ### Changed

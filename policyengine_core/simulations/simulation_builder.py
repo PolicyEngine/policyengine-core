@@ -344,11 +344,23 @@ def _read_boolean_text(
 
     Anything else stays as it is, for the builder to report with its place.
     """
-    groups = [group for group in situation.values() if isinstance(group, dict)]
-    for inputs in [inputs for group in groups for inputs in group.values()]:
+    roles = {
+        (entity.plural, role.plural or role.key)
+        for entity in tax_benefit_system.group_entities
+        for role in getattr(entity, "roles", [])
+    }
+    rows = (
+        (plural, inputs)
+        for plural, group in situation.items()
+        if isinstance(group, dict)
+        for inputs in group.values()
+    )
+    for plural, inputs in rows:
         if not isinstance(inputs, dict):
             continue
         for name, value in inputs.items():
+            if (plural, name) in roles:
+                continue
             variable = tax_benefit_system.variables.get(name)
             if variable is None or variable.value_type is not bool:
                 continue

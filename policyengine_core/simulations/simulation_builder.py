@@ -17,7 +17,13 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import _check_input_length, _input_period
+from policyengine_core.holders import set_input_divide_by_period as divide
+from policyengine_core.holders.holder import (
+    _check_input_length,
+    _input_period,
+    boolean_from_text,
+    parse_boolean_input,
+)
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
@@ -46,6 +52,23 @@ def _id_array(ids: typing.Iterable[object]) -> np.ndarray:
     ):
         return np.array(values.tolist())
     return values
+
+
+def _buffer_period(value: str | int | Period) -> Period:
+    period = periods.period(value)
+    if period is None:
+        message = f"Invalid input period {value}."
+        raise ValueError(message)
+    return period
+
+
+def _input_key(value: str | int | Period) -> str:
+    """Reject partial starts before string conversion drops the day."""
+    period = _buffer_period(value)
+    if period.unit in (periods.MONTH, periods.YEAR) and period.start.day != 1:
+        message = f"A {period.unit} cannot start on {period.start}."
+        raise ValueError(message)
+    return str(period)
 
 
 def group_positions(
@@ -152,15 +175,22 @@ def _axis_flags(variable: Variable, values: ArrayLike) -> np.ndarray:
         raise SituationParsingError(["axes", variable.name], str(error)) from error
 
 
-def _axis_values(
-    variable: Variable, axis: dict, count: int, mesh: np.ndarray | None = None
-) -> np.ndarray:
-    """Validate flags before the axis buffer can cast them to bool."""
+def _axis_bounds(
+    variable: Variable, axis: dict, count: int, period: str
+) -> tuple[Any, Any]:
+    """Validate both bounds before expanding any population or input."""
     start = axis["min"]
     stop = axis.get("max", start) if count == 1 else axis["max"]
     if variable.value_type is bool:
         # Preserve numeric endpoints: an axis from -1 to 1 crosses zero.
-        flags = _axis_flags(variable, [start, stop])
+        flags = []
+        for bound, value in (("min", start), ("max", stop)):
+            try:
+                # Wrapping a masked array in a list can expose its data.
+                flags.append(variable.parse_boolean_input(value))
+            except ValueError as error:
+                message = f"{bound} in {period}: {error} Use true or false."
+                raise SituationParsingError(["axes", variable.name], message) from error
         start, stop = (
             x[()] if isinstance(x, np.ndarray) and x.ndim == 0 else x
             for x in (start, stop)
@@ -169,6 +199,13 @@ def _axis_values(
             start = int(flags[0])
         if isinstance(stop, (str, bytes, np.bool_)):
             stop = int(flags[1])
+    return start, stop
+
+
+def _axis_values(
+    variable: Variable, axis: dict, count: int, mesh: np.ndarray | None = None
+) -> np.ndarray:
+    start, stop = axis["min"], axis["max"]
     if mesh is None:
         values = np.linspace(start, stop, num=count)
     elif count == 1:
@@ -304,6 +341,45 @@ def _rollback_on_failure(
     return wrapped
 
 
+def _read_boolean_text(
+    tax_benefit_system: "TaxBenefitSystem", situation: dict[str, Any]
+) -> None:
+    """Replace "true" and "false" in place, before a country's hook reads them.
+
+    Anything else stays as it is, for the builder to report with its place.
+    """
+    roles = {
+        (entity.plural, role.plural or role.key)
+        for entity in tax_benefit_system.group_entities
+        for role in getattr(entity, "roles", [])
+    }
+    rows = (
+        (plural, inputs)
+        for plural, group in situation.items()
+        if isinstance(group, dict)
+        for inputs in group.values()
+    )
+    for plural, inputs in rows:
+        if not isinstance(inputs, dict):
+            continue
+        for name, value in inputs.items():
+            if (plural, name) in roles:
+                continue
+            variable = tax_benefit_system.variables.get(name)
+            if variable is None or variable.value_type is not bool:
+                continue
+            target, keys = (
+                (value, list(value)) if isinstance(value, dict) else (inputs, [name])
+            )
+            for key in keys:
+                text = target[key]
+                flag = (
+                    boolean_from_text(text) if isinstance(text, (str, bytes)) else None
+                )
+                if flag is not None:
+                    target[key] = flag
+
+
 class SimulationBuilder:
     def __init__(self):
         self.default_period: Period = (
@@ -314,7 +390,7 @@ class SimulationBuilder:
         )
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
-        self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
+        self.input_buffer: dict[str, dict[str, np.ndarray]] = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
         self.entity_counts: dict[Entity.plural, int] = {}
@@ -412,6 +488,7 @@ class SimulationBuilder:
             )
 
         check_type(input_dict, dict, ["error"])
+        _read_boolean_text(tax_benefit_system, input_dict)
         input_dict = tax_benefit_system.preprocess_situation(
             input_dict, self.default_period
         )
@@ -695,14 +772,40 @@ class SimulationBuilder:
             check_type(instance_object, dict, [entity.plural, instance_id])
             self.init_variable_values(entity, instance_object, str(instance_id))
 
-        return self.get_ids(entity.plural)
+        # Allocate roles for one cell even if a previous expansion is retained.
+        return self.entity_ids[entity.plural]
 
     def add_default_group_entity(self, persons_ids: ArrayLike, entity: Entity) -> None:
         persons_count = len(persons_ids)
         self.entity_ids[entity.plural] = [entity.key]
         self.entity_counts[entity.plural] = 1
         self.memberships[entity.plural] = np.zeros(persons_count, dtype=np.int32)
-        self.roles[entity.plural] = np.repeat(entity.flattened_roles[0], persons_count)
+        self.roles[entity.plural] = self._default_roles(entity, persons_count)
+
+    def _default_roles(self, entity: Entity, count: int) -> list:
+        """Fill each role in turn, respecting the same limits as explicit roles."""
+        roles = [
+            role
+            for role in entity.flattened_roles
+            for _ in range(count if role.max is None else role.max)
+        ]
+        if len(roles) < count:
+            # The first role would otherwise receive every extra person.
+            first = entity.flattened_roles[0]
+            excess = count - len(roles)
+            instance_id = str(self.get_ids(entity.plural)[0])
+            self._check_role_capacity(first, first.max + excess, instance_id)
+        return roles[:count]
+
+    @staticmethod
+    def _check_role_capacity(role: Role, count: int, instance_id: str) -> None:
+        if role.max is not None and count > role.max:
+            plural = role.plural or role.key
+            raise SituationParsingError(
+                [role.entity.plural, instance_id, plural],
+                f"There can be at most {role.max} {plural} in a {role.entity.key}. "
+                f"{count} were declared in '{instance_id}'.",
+            )
 
     def add_group_entity(
         self,
@@ -765,11 +868,7 @@ class SimulationBuilder:
             for role_plural, persons_with_role in roles_json.items():
                 role = role_by_plural[role_plural]
 
-                if role.max is not None and len(persons_with_role) > role.max:
-                    raise SituationParsingError(
-                        [entity.plural, instance_id, role_plural],
-                        f"There can be at most {role.max} {role_plural} in a {entity.key}. {len(persons_with_role)} were declared in '{instance_id}'.",
-                    )
+                self._check_role_capacity(role, len(persons_with_role), instance_id)
 
                 for index_within_role, person_id in enumerate(persons_with_role):
                     person_index = persons_ids.index(person_id)
@@ -782,16 +881,9 @@ class SimulationBuilder:
             self.init_variable_values(entity, variables_json, instance_id)
 
         if persons_to_allocate:
-            entity_ids = entity_ids + list(persons_to_allocate)
-            for person_id in persons_to_allocate:
-                person_index = persons_ids.index(person_id)
-                self.memberships[entity.plural][person_index] = entity_ids.index(
-                    person_id
-                )
-                self.roles[entity.plural][person_index] = entity.flattened_roles[0]
-            # Adjust previously computed ids and counts
-            self.entity_ids[entity.plural] = entity_ids
-            self.entity_counts[entity.plural] = len(entity_ids)
+            self.place_people_in_no_group(
+                persons_ids, persons_to_allocate, entity, entity_ids
+            )
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()
@@ -799,7 +891,7 @@ class SimulationBuilder:
 
     def set_default_period(self, period_str: str) -> None:
         if period_str:
-            self.default_period = str(periods.period(period_str))
+            self.default_period = _input_key(period_str)
         else:
             # If at absolute worst, no period is specified anywhere,
             # use current year
@@ -855,7 +947,7 @@ class SimulationBuilder:
 
             for period_str, value in variable_values.items():
                 try:
-                    periods.period(period_str)
+                    _buffer_period(period_str)
                 except ValueError as e:
                     raise SituationParsingError(path_in_json, e.args[0])
                 variable = entity.get_variable(variable_name)
@@ -868,6 +960,29 @@ class SimulationBuilder:
                     value,
                 )
 
+    def _input_array(
+        self,
+        variable: Variable,
+        period_str: str | int | Period,
+        size: int,
+        value: object = None,
+    ) -> tuple[str, np.ndarray]:
+        key = _input_key(period_str)
+        array = self.get_input(variable.name, key)
+        if array is None:
+            array = variable.default_array(size)
+        # Keep a replayed float32 sum identifiable. A wider total in any
+        # row still needs a wide buffer, regardless of the declaration order.
+        if (
+            variable.set_input is divide
+            and variable.value_type in (int, float)
+            and array.dtype != np.float64
+            and not (variable.value_type is float and type(value) is np.float32)
+            and _buffer_period(key).unit != variable.definition_period
+        ):
+            array = array.astype(np.float64)
+        return key, array
+
     def add_variable_value(
         self, entity, variable, instance_index, instance_id, period_str, value
     ):
@@ -876,20 +991,60 @@ class SimulationBuilder:
         if value is None:
             return
 
-        array = self.get_input(variable.name, str(period_str))
-
-        if array is None:
-            array_size = self.get_count(entity.plural)
-            array = variable.default_array(array_size)
-
         try:
-            value = variable.check_set_value(value)
+            value = parse_boolean_input(variable, period_str, value, path_in_json)
+            key, array = self._input_array(
+                variable, period_str, self.get_count(entity.plural), value
+            )
+            check = variable.check_set_value
+            if array.dtype == np.float64:
+                # Only the built-in check takes a dtype. Let a country
+                # override read the original input before checking its result.
+                if getattr(check, "__func__", None) is not Variable.check_set_value:
+                    value = check(value)
+                value = Variable.check_set_value(variable, value, dtype=array.dtype)
+            else:
+                value = check(value)
         except ValueError as error:
             raise SituationParsingError(path_in_json, *error.args)
 
         array[instance_index] = value
 
-        self.input_buffer[variable.name][str(periods.period(period_str))] = array
+        self.input_buffer[variable.name][key] = array
+
+    def place_people_in_no_group(
+        self,
+        persons_ids: ArrayLike,
+        left_out: set[str],
+        entity: Entity,
+        entity_ids: list[str],
+    ) -> None:
+        """Give each person in ``left_out`` a group of their own, in the order listed.
+
+        If the only group given lists nobody, everyone is in it instead, as when no
+        group is given.
+        """
+        # The object dtype keeps ids as they are when some are numbers.
+        people = np.asarray(persons_ids, dtype=object).tolist()
+        everyone_in_one = len(entity_ids) == 1 and len(left_out) == len(people)
+        group_ids = list(entity_ids)
+        roles = self._default_roles(entity, len(people) if everyone_in_one else 1)
+        for person_id in people:
+            if person_id not in left_out:
+                continue
+            if not everyone_in_one:
+                group_id = person_id
+                while group_id in group_ids:
+                    group_id = f"{group_id}_"
+                group_ids.append(group_id)
+            person_index = persons_ids.index(person_id)
+            self.memberships[entity.plural][person_index] = len(group_ids) - 1
+            self.roles[entity.plural][person_index] = roles[
+                person_index if everyone_in_one else 0
+            ]
+        # Adjust previously computed ids and counts
+        self.entity_ids[entity.plural] = group_ids
+        self.entity_counts[entity.plural] = len(group_ids)
 
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
@@ -913,13 +1068,8 @@ class SimulationBuilder:
             except ValueError:  # Wrong entity, we can just ignore that
                 continue
             buffer = self.input_buffer[variable_name]
-            unsorted_periods = [
-                periods.period(period_str)
-                for period_str in self.input_buffer[variable_name].keys()
-            ]
-            # We need to handle small periods first for set_input to work
-            sorted_periods = sorted(unsorted_periods, key=periods.key_period_size)
-            for period_value in sorted_periods:
+            input_periods = [_buffer_period(key) for key in buffer]
+            for period_value in sorted(input_periods, key=periods.key_period_size):
                 values = buffer[str(period_value)]
                 # Hack to replicate the values in the persons entity
                 # when we have an axis along a group entity but not persons
@@ -930,28 +1080,26 @@ class SimulationBuilder:
                 if (variable.end is None) or (period_value.start.date <= variable.end):
                     holder.set_input(period_value, array)
 
-    def raise_period_mismatch(self, entity, json, e):
-        # This error happens when we try to set a variable value for a period that doesn't match its definition period
-        # It is only raised when we consume the buffer. We thus don't know which exact key caused the error,
-        # so we look for the first instance with a value for that variable and period.
-        # A key that names one of the group's roles holds its members, not a value.
+    def raise_period_mismatch(
+        self, entity: Entity, json: dict, e: PeriodMismatchError
+    ) -> typing.NoReturn:
+        """Find the original spelling in the row that failed validation."""
+        index = e.input_index
+        if index is not None:
+            index %= self.entity_counts[entity.plural]  # Axes repeat the same rows.
+        # A role with the same name holds members, not an input.
         role_names = {role.plural or role.key for role in getattr(entity, "roles", [])}
-        for instance_id, instance in (json or {}).items():
-            values = instance.get(e.variable_name)
-            if values is None or e.variable_name in role_names:
+        for row, (instance_id, inputs) in enumerate((json or {}).items()):
+            if e.variable_name in role_names or (index is not None and row != index):
                 continue
+            values = inputs.get(e.variable_name, {})
             if not isinstance(values, dict):
-                # A value given without a period uses the default one.
                 values = {self.default_period: values}
-            for period_str, value in values.items():
-                if value is not None and periods.period(period_str) == e.period:
-                    raise SituationParsingError(
-                        [entity.plural, instance_id, e.variable_name, period_str],
-                        e.message,
-                    )
-
-        # Fallback: if we can't find the culprit, just set the error at the entities level
-        raise SituationParsingError([entity.plural], e.message)
+            for key, value in reversed(values.items()):
+                if value is not None and _input_key(key) == str(e.period):
+                    path = [entity.plural, instance_id, e.variable_name, key]
+                    raise SituationParsingError(path, e.message) from e
+        raise SituationParsingError([entity.plural], e.message) from e
 
     # Returns the total number of instances of this entity, including when there is replication along axes
     def get_count(self, entity_name):
@@ -974,8 +1122,8 @@ class SimulationBuilder:
         return self.axes_roles.get(entity_name, self.roles.get(entity_name, []))
 
     def add_parallel_axis(self, axis):
-        # All parallel axes have the same count and entity.
-        # Search for a compatible axis, if none exists, error out
+        # Parallel axes move in step, so they share a count. Each one changes a
+        # variable of its own entity.
         self.axes[0].append(axis)
 
     def add_perpendicular_axis(self, axis):
@@ -986,16 +1134,32 @@ class SimulationBuilder:
         period = axis.get("period")
         if period is None:
             period = self.default_period
-        return axis["name"], str(periods.period(period)), axis.get("index", 0)
+        return axis["name"], _input_key(period), axis.get("index", 0)
+
+    @staticmethod
+    def _ids_in_cells(ids: list, cell_count: int) -> list:
+        """Repeat ``ids`` in each cell of the axes, with the cell's number added."""
+        for separator in ("", "_"):
+            in_cells = [
+                f"{entity_id}{separator}{cell}"
+                for cell in range(cell_count)
+                for entity_id in ids
+            ]
+            # "1" in cell 10 and "11" in cell 0 would both be "110".
+            if len(set(in_cells)) == len(in_cells):
+                break
+        return in_cells
 
     def expand_axes(self):
         # This method should be idempotent & allow change in axes
-        perpendicular_dimensions = self.axes
+        axes = [[axis.copy() for axis in group] for group in self.axes]
 
         seen: dict[tuple[str, str, int], str] = {}
         cell_count = 1
-        for group, parallel_axes in enumerate(perpendicular_dimensions):
-            cell_count *= parallel_axes[0]["count"]
+        for group, parallel_axes in enumerate(axes):
+            count = parallel_axes[0]["count"]
+            cell_count *= count
+            first_entity = self.get_variable_entity(parallel_axes[0]["name"])
             for position, axis in enumerate(parallel_axes):
                 target = self._axis_target(axis)
                 location = f"group {group}, position {position}"
@@ -1007,6 +1171,10 @@ class SimulationBuilder:
                     )
                     raise ValueError(message)
                 seen[target] = location
+                variable = first_entity.get_variable(target[0])
+                axis["min"], axis["max"] = _axis_bounds(
+                    variable, axis, count, target[1]
+                )
 
         # Scale the "prototype" situation, repeating it cell_count times
         for entity_name in self.entity_counts.keys():
@@ -1015,16 +1183,12 @@ class SimulationBuilder:
                 self.get_count(entity_name) * cell_count
             )
             # Adjust ids
-            original_ids = self.get_ids(entity_name) * cell_count
-            # indices should be [0, 0, 0, 1, 1, 1, 2, 2, 2, ...] where each number is repeated axis_entity_count times
-            indices = np.repeat(
-                np.arange(0, cell_count), self.entity_counts[entity_name]
+            self.axes_entity_ids[entity_name] = self._ids_in_cells(
+                self.get_ids(entity_name), cell_count
             )
-            adjusted_ids = [id + str(ix) for id, ix in zip(original_ids, indices)]
-            self.axes_entity_ids[entity_name] = adjusted_ids
             # Adjust roles
             original_roles = self.get_roles(entity_name)
-            adjusted_roles = np.repeat(original_roles, cell_count)
+            adjusted_roles = list(original_roles) * cell_count
             self.axes_roles[entity_name] = adjusted_roles
             # Adjust memberships, for group entities only
             if entity_name != self.persons_plural:
@@ -1042,55 +1206,54 @@ class SimulationBuilder:
 
         # Now generate input values along the specified axes
         # TODO - factor out the common logic here
-        if len(self.axes) == 1 and len(self.axes[0]):
-            parallel_axes = self.axes[0]
+        if len(axes) == 1 and len(axes[0]):
+            parallel_axes = axes[0]
             first_axis = parallel_axes[0]
             axis_count: int = first_axis["count"]
-            axis_entity = self.get_variable_entity(first_axis["name"])
-            axis_entity_step_size = self.entity_counts[axis_entity.plural]
+            # Any entity can look up a variable of another.
+            first_entity = self.get_variable_entity(first_axis["name"])
             # Distribute values along axes
             for axis in parallel_axes:
                 axis_name, axis_period, axis_index = self._axis_target(axis)
-                variable = axis_entity.get_variable(axis_name)
-                array = self.get_input(axis_name, axis_period)
-                if array is None:
-                    array = variable.default_array(axis_count * axis_entity_step_size)
-                elif array.size == axis_entity_step_size:
+                variable = first_entity.get_variable(axis_name)
+                axis_entity_step_size = self.entity_counts[variable.entity.plural]
+                key, array = self._input_array(
+                    variable, axis_period, axis_count * axis_entity_step_size
+                )
+                if array.size == axis_entity_step_size:
                     array = np.tile(array, axis_count)
                 array[axis_index::axis_entity_step_size] = _axis_values(
                     variable, axis, axis_count
                 )
                 # Set input
-                self.input_buffer[axis_name][axis_period] = array
+                self.input_buffer[axis_name][key] = array
         else:
-            first_axes_count: list[int] = (
-                parallel_axes[0]["count"] for parallel_axes in self.axes
-            )
+            first_axes_count: list[int] = [
+                parallel_axes[0]["count"] for parallel_axes in axes
+            ]
             axes_linspaces = [
                 np.linspace(0, axis_count - 1, num=axis_count)
                 for axis_count in first_axes_count
             ]
             axes_meshes = np.meshgrid(*axes_linspaces)
-            for parallel_axes, mesh in zip(self.axes, axes_meshes):
+            for parallel_axes, mesh in zip(axes, axes_meshes):
                 first_axis = parallel_axes[0]
                 axis_count = first_axis["count"]
-                axis_entity = self.get_variable_entity(first_axis["name"])
-                axis_entity_step_size = self.entity_counts[axis_entity.plural]
+                first_entity = self.get_variable_entity(first_axis["name"])
                 # Distribute values along the grid
                 for axis in parallel_axes:
                     axis_name, axis_period, axis_index = self._axis_target(axis)
-                    variable = axis_entity.get_variable(axis_name)
-                    array = self.get_input(axis_name, axis_period)
-                    if array is None:
-                        array = variable.default_array(
-                            cell_count * axis_entity_step_size
-                        )
-                    elif array.size == axis_entity_step_size:
+                    variable = first_entity.get_variable(axis_name)
+                    axis_entity_step_size = self.entity_counts[variable.entity.plural]
+                    key, array = self._input_array(
+                        variable, axis_period, cell_count * axis_entity_step_size
+                    )
+                    if array.size == axis_entity_step_size:
                         array = np.tile(array, cell_count)
                     array[axis_index::axis_entity_step_size] = _axis_values(
                         variable, axis, axis_count, mesh
                     )
-                    self.input_buffer[axis_name][axis_period] = array
+                    self.input_buffer[axis_name][key] = array
 
         self.has_axes = True
 

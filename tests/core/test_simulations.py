@@ -1,6 +1,7 @@
 import importlib.metadata
 import io
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -8,6 +9,7 @@ import pytest
 from numpy.typing import ArrayLike
 
 import policyengine_core.simulations.simulation as simulation_module
+from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
 from policyengine_core.country_template.entities import Household, Person
 from policyengine_core.country_template.reforms.add_new_tax import has_car, new_tax
@@ -15,7 +17,7 @@ from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import ETERNITY, MONTH, Period, period
+from policyengine_core.periods import ETERNITY, MONTH, Instant, Period, period
 from policyengine_core.populations import GroupPopulation
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.simulations.simulation_macro_cache import (
@@ -69,6 +71,47 @@ def test_clone(tax_benefit_system):
     assert salary_holder != salary_holder_clone
     assert salary_holder_clone.simulation == simulation_clone
     assert salary_holder_clone.population == simulation_clone.persons
+
+
+def test_colon_branch_name_is_rejected_before_registration(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+    january = Period((MONTH, Instant((2024, 1, 1)), 1))
+    simulation.set_input("salary", january, [1])
+    branches_before = simulation.branches.copy()
+
+    with (
+        simulation.record_dependencies() as recorder,
+        patch.object(simulation, "clone", wraps=simulation.clone) as clone,
+        pytest.raises(ValueError, match="may not contain ':'"),
+    ):
+        simulation.get_branch("a:b")
+
+    clone.assert_not_called()
+    assert simulation.branches == branches_before
+    assert not recorder.record().branch_creations
+
+    empty = simulation.get_branch("")
+    empty.set_input("salary", january, [10])
+    np.testing.assert_array_equal(empty.calculate("salary", january), [10])
+    np.testing.assert_array_equal(simulation.calculate("salary", january), [1])
+
+
+def test_get_branch_resolves_existing_names_with_colons(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+    branch = simulation.clone()
+    branch.branch_name = "a:b"
+    simulation.branches["a:b"] = branch
+
+    assert branch.get_branch("a:b") is branch
+    assert simulation.get_branch("a:b") is branch
+
+    del simulation.branches["a:b"]
+    with pytest.raises(ValueError, match="may not contain ':'"):
+        simulation.get_branch("a:b")
 
 
 @pytest.mark.parametrize(("fractional_delta", "whole_delta"), [(0.5, 1), (-0.5, -1.0)])
@@ -336,7 +379,16 @@ def test_blank_csv_field_names_person_variable_and_month(
 
 @pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
 @pytest.mark.parametrize(
-    "route", ["masked", "csv_cell", "export", "variables", "entities"]
+    "route",
+    [
+        "masked",
+        "csv_cell",
+        "export",
+        "variables",
+        "entities",
+        "partial_variables",
+        "partial_entities",
+    ],
 )
 def test_refused_car_input_preserves_populated_simulation(
     isolated_tax_benefit_system: TaxBenefitSystem, route: str, *, on_branch: bool
@@ -354,7 +406,11 @@ def test_refused_car_input_preserves_populated_simulation(
     sequences = storage._sequence_numbers.copy()
     keys = simulation._user_input_keys.copy()
     writes = simulation._inputs_set
-    mismatch = r"variable has_car for periods\.ETERNITY"
+    span, mismatch = (
+        ("day:2017-12-01:10", "has_car needs whole months")
+        if route.startswith("partial_")
+        else ("ETERNITY", r"variable has_car for periods\.ETERNITY")
+    )
     if route == "csv_cell":
         with pytest.raises(ValueError, match=MISSING_CAR):
             simulation.set_input(
@@ -372,8 +428,8 @@ def test_refused_car_input_preserves_populated_simulation(
         simulation.dataset = Dataset.from_dataframe(exported, str(month))
         with pytest.raises(PeriodMismatchError, match=mismatch):
             simulation.build_from_dataset()
-    elif route == "variables":
-        inputs = {"salary": {"2017-12": [0, 0]}, "has_car": {"ETERNITY": [False, True]}}
+    elif route in ("variables", "partial_variables"):
+        inputs = {"salary": {"2017-12": [0, 0]}, "has_car": {span: [False, True]}}
         with pytest.raises(PeriodMismatchError, match=mismatch):
             SimulationBuilder().build_from_variables(
                 system, inputs, simulation=simulation
@@ -381,7 +437,7 @@ def test_refused_car_input_preserves_populated_simulation(
     else:
         situation = {
             "persons": {
-                "Ann": {"salary": {"2017-12": 0}, "has_car": {"ETERNITY": False}},
+                "Ann": {"salary": {"2017-12": 0}, "has_car": {span: False}},
                 "Bill": {},
             },
             "households": {"A": {"parents": ["Ann"]}, "B": {"parents": ["Bill"]}},
@@ -390,7 +446,7 @@ def test_refused_car_input_preserves_populated_simulation(
             SimulationBuilder().build_from_entities(
                 system, situation, simulation=simulation
             )
-        assert "ETERNITY" in error.value.error["persons"]["Ann"]["has_car"]
+        assert span in error.value.error["persons"]["Ann"]["has_car"]
 
     household = simulation.populations["household"]
     assert isinstance(household, GroupPopulation)

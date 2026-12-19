@@ -1127,7 +1127,8 @@ reads nothing changed since (at most ten times; after that its result
 is returned but not kept), and an input stored for the very period it
 calculates after it began is its result. Setting an input to the
 value the branch already reads for that period, as an input, drops
-nothing.</p>
+nothing unless it replaces an input that took precedence over an
+ADD or DIVIDE result during conversion.</p>
 <p>What this does not track: a branch given a different tax-benefit
 system or parameters (call <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.drop_computed_arrays" title="policyengine_core.simulations.simulation.Simulation.drop_computed_arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">drop_computed_arrays()</span></code></a> on it);
 formulas that write into an array they read instead of returning a
@@ -2472,7 +2473,8 @@ reads nothing changed since (at most ten times; after that its result
 is returned but not kept), and an input stored for the very period it
 calculates after it began is its result. Setting an input to the
 value the branch already reads for that period, as an input, drops
-nothing.</p>
+nothing unless it replaces an input that took precedence over an
+ADD or DIVIDE result during conversion.</p>
 <p>What this does not track: a branch given a different tax-benefit
 system or parameters (call <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.drop_computed_arrays" title="policyengine_core.simulations.microsimulation.Microsimulation.drop_computed_arrays"><code class="xref py py-meth docutils literal notranslate"><span class="pre">drop_computed_arrays()</span></code></a> on it);
 formulas that write into an array they read instead of returning a

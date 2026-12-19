@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 
 from policyengine_core import periods
@@ -99,6 +100,26 @@ def test_boolean_axis_reports_invalid_bound(
     assert ("2024-02" if grid else "2024-01") in message
     assert "maybe" in message
     assert "true or false" in message
+
+
+def test_boolean_grid_rejects_masked_bound(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    salary = {"name": "salary", "count": 2, "min": 0, "max": 100}
+    car = {
+        "name": "has_car",
+        "count": 1,
+        "min": np.ma.array([1], mask=[True]),
+        "max": 0,
+    }
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(
+            add_new_tax(tax_benefit_system),
+            {"persons": {"p": {}}, "axes": [[salary], [car]]},
+        )
+    assert "NaN" in error.value.error["axes"]["has_car"]
 
 
 def test_add_axis_on_a_non_existing_variable(persons):

@@ -190,7 +190,8 @@ def _axis_values(
         flags = []
         for bound, value in (("min", start), ("max", stop)):
             try:
-                flags.append(variable.parse_boolean_input([value])[0])
+                # Wrapping a masked array in a list can expose its data.
+                flags.append(variable.parse_boolean_input(value))
             except ValueError as error:
                 message = f"{bound} in {period}: {error} Use true or false."
                 raise SituationParsingError(["axes", variable.name], message) from error

@@ -56,6 +56,31 @@ def test_boolean_axis_parses_both_bounds(
     assert axis == {"name": "has_car", "count": 2, "min": "false", "max": "true"}
 
 
+def test_invalid_boolean_axis_can_be_corrected_before_expansion(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    builder.add_person_entity(system.person_entity, {"Alicia": {}})
+    builder.register_variable("has_car", system.person_entity)
+    axis = {"name": "has_car", "count": 2, "min": "false", "max": "maybe"}
+    builder.add_parallel_axis(axis)
+    with pytest.raises(SituationParsingError) as error:
+        builder.expand_axes()
+    assert "maybe" in error.value.error["axes"]["has_car"]
+    after_error = builder.get_count("persons"), builder.get_ids("persons")
+
+    axis["max"] = "true"
+    builder.expand_axes()
+    assert builder.get_count("persons") == 2
+    assert builder.get_ids("persons") == ["Alicia0", "Alicia1"]
+    assert after_error == (1, ["Alicia"])
+    np.testing.assert_array_equal(
+        builder.get_input("has_car", "2024-01"), [False, True]
+    )
+
+
 @pytest.mark.parametrize("grid", [False, True])
 def test_single_point_boolean_axis_parses_minimum(
     tax_benefit_system: CountryTaxBenefitSystem, *, grid: bool

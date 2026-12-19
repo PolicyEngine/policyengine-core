@@ -175,14 +175,10 @@ def _axis_flags(variable: Variable, values: ArrayLike) -> np.ndarray:
         raise SituationParsingError(["axes", variable.name], str(error)) from error
 
 
-def _axis_values(
-    variable: Variable,
-    axis: dict,
-    count: int,
-    period: str,
-    mesh: np.ndarray | None = None,
-) -> np.ndarray:
-    """Validate flags before the axis buffer can cast them to bool."""
+def _axis_bounds(
+    variable: Variable, axis: dict, count: int, period: str
+) -> tuple[Any, Any]:
+    """Validate both bounds before expanding any population or input."""
     start = axis["min"]
     stop = axis.get("max", start) if count == 1 else axis["max"]
     if variable.value_type is bool:
@@ -203,6 +199,13 @@ def _axis_values(
             start = int(flags[0])
         if isinstance(stop, (str, bytes, np.bool_)):
             stop = int(flags[1])
+    return start, stop
+
+
+def _axis_values(
+    variable: Variable, axis: dict, count: int, mesh: np.ndarray | None = None
+) -> np.ndarray:
+    start, stop = axis["min"], axis["max"]
     if mesh is None:
         values = np.linspace(start, stop, num=count)
     elif count == 1:
@@ -1137,12 +1140,14 @@ class SimulationBuilder:
 
     def expand_axes(self):
         # This method should be idempotent & allow change in axes
-        axes = self.axes
+        axes = [[axis.copy() for axis in group] for group in self.axes]
 
         seen: dict[tuple[str, str, int], str] = {}
         cell_count = 1
         for group, parallel_axes in enumerate(axes):
-            cell_count *= parallel_axes[0]["count"]
+            count = parallel_axes[0]["count"]
+            cell_count *= count
+            first_entity = self.get_variable_entity(parallel_axes[0]["name"])
             for position, axis in enumerate(parallel_axes):
                 target = self._axis_target(axis)
                 location = f"group {group}, position {position}"
@@ -1154,6 +1159,10 @@ class SimulationBuilder:
                     )
                     raise ValueError(message)
                 seen[target] = location
+                variable = first_entity.get_variable(target[0])
+                axis["min"], axis["max"] = _axis_bounds(
+                    variable, axis, count, target[1]
+                )
 
         # Scale the "prototype" situation, repeating it cell_count times
         for entity_name in self.entity_counts.keys():
@@ -1202,7 +1211,7 @@ class SimulationBuilder:
                 if array.size == axis_entity_step_size:
                     array = np.tile(array, axis_count)
                 array[axis_index::axis_entity_step_size] = _axis_values(
-                    variable, axis, axis_count, axis_period
+                    variable, axis, axis_count
                 )
                 # Set input
                 self.input_buffer[axis_name][key] = array
@@ -1230,7 +1239,7 @@ class SimulationBuilder:
                     if array.size == axis_entity_step_size:
                         array = np.tile(array, cell_count)
                     array[axis_index::axis_entity_step_size] = _axis_values(
-                        variable, axis, axis_count, axis_period, mesh
+                        variable, axis, axis_count, mesh
                     )
                     self.input_buffer[axis_name][key] = array
 

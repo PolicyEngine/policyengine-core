@@ -58,15 +58,32 @@ title = "Country package compatibility"
 # jobs run after merging.
 workflows = [".github/workflows/pr.yaml"]
 # tests/core/test_dependabot.py holds the tests of the Dependabot and
-# lock-only release rules, each of which names its tests. The other structure
-# tests in tests/core (test_release_tagging.py, test_docs_deployment.py and
-# test_country_main_tests.py) run under the tests rule.
-guard_test_globs = ["tests/core/test_dependabot.py"]
+# lock-only release rules, and tests/core/test_workflow_scripts.py those of
+# the composite-action and Python-script rules; each rule names its tests. The
+# other structure tests in tests/core (test_release_tagging.py,
+# test_docs_deployment.py and test_country_main_tests.py) run under the tests
+# rule.
+guard_test_globs = [
+  "tests/core/test_dependabot.py",
+  "tests/core/test_workflow_scripts.py",
+]
 extra_guard_tests = []
 
 [agents]
 instructions = "AGENTS.md"
 adapters = ["CLAUDE.md"]
+
+# What the ci-scripts check reads (the core.ci.multiline-run-is-script,
+# core.ci.workflow-scripts-tested and core.ci.shell-scripts-pass-shellcheck
+# rules). The shell scripts it checks are those directly in
+# [repository].script_directories. The three rules are enforced, so the three
+# lists stay empty.
+[ci_scripts]
+workflows = [".github/workflows/*.yaml"]
+test_globs = ["tests/**/*.py", "scripts/rules/tests/*.py"]
+multiline_baseline = "rules/baselines/ci/multiline-runs.txt"
+untested_baseline = "rules/baselines/ci/untested-scripts.txt"
+shellcheck_baseline = "rules/baselines/ci/shellcheck.txt"
 
 # --- Code quality --------------------------------------------------------------
 
@@ -1389,6 +1406,119 @@ workflow = ".github/workflows/pr.yaml"
 job = "lint-workflows"
 invocation = "rhysd/actionlint"
 
+# Workflow logic lives in tested scripts directly under .github, which the
+# steps call; the ci-scripts check reads the workflows and the shell scripts,
+# and tests/core/test_workflow_scripts.py covers what it doesn't read.
+[[rule]]
+id = "core.ci.multiline-run-is-script"
+category = "ci"
+statement = "Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, || or ;. Longer logic lives in a script directly under .github, which the step calls."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/workflows/*.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/multiline_bad"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/multiline_good"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_multiline_run"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.workflow-scripts-tested"
+category = "ci"
+statement = "Every shell script directly under .github that a workflow under .github/workflows calls is named by a test file under tests/ or scripts/rules/tests/."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/*.sh"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/untested_bad"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/untested_good"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_untested_script"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.shell-scripts-pass-shellcheck"
+category = "ci"
+statement = "Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/*.sh"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "ci-scripts"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "scripts/rules/tests/fixtures/ci_scripts/shellcheck/bad_script.sh"
+good_fixture = "scripts/rules/tests/fixtures/ci_scripts/shellcheck/good_script.sh"
+test = "scripts/rules/tests/test_ci_scripts.py::TestCiScriptsProof::test_rule_proof_shellcheck"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.ci.composite-action-run-is-one-command"
+category = "ci"
+statement = "Every run: step of a composite action under .github/actions is one command: its script, as YAML gives it, is one line of code with no commands chained by &&, || or ;, counted as the ci-scripts check counts a workflow step's, each text line of a folded (>) script included. The ci-scripts check doesn't read composite actions, so a test checks them."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/actions/*/action.yaml"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_workflow_scripts.py::test_composite_action_run_steps_are_one_command",
+  "tests/core/test_workflow_scripts.py::test_a_command_continued_on_another_text_line_is_not_one_command",
+  "tests/core/test_workflow_scripts.py::test_a_step_that_runs_one_command_passes",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.ci.python-workflow-scripts-tested"
+category = "ci"
+statement = "Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are."
+rationale = "docs/engineering/skills/rules-registry.md#workflow-scripts"
+scope = [".github/*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = ["tests/core/test_workflow_scripts.py::test_every_python_script_under_github_is_named_by_a_test"]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
 # --- Process and repository hygiene --------------------------------------------
 
 [[rule]]
@@ -1510,7 +1640,7 @@ reason = "The smoke job installs this core with the released country packages th
 removal = "the smoke job installs released country packages from a lock of their own"
 
 [[rule.exception]]
-path = ".github/actions/policyengine-us-main/action.yaml"
+path = ".github/install-core-into-policyengine-us.sh"
 match = "--reinstall-package policyengine-core ../core"
 reason = "The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there."
 removal = "the policyengine-us jobs stop testing this core in policyengine-us's environment"
@@ -1701,7 +1831,12 @@ id = "core.compatibility.policyengine-us-main-python-tests"
 category = "compatibility"
 statement = "On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
 rationale = "docs/engineering/skills/github-prs.md#policyengine-us-compatibility"
-scope = [".github/country_main_tests.py", ".github/actions/policyengine-us-main/action.yaml"]
+scope = [
+  ".github/country_main_tests.py",
+  ".github/actions/policyengine-us-main/action.yaml",
+  ".github/*policyengine-us*.sh",
+  ".github/update-certificate-authorities.sh",
+]
 tier = "mechanical"
 status = "advisory"
 autofix = false
@@ -1714,7 +1849,7 @@ invocation = "rest_python_shards.py plan"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSRest"
-invocation = "rest_python_shards.py run"
+invocation = "run-policyengine-us-rest-shard.sh"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSMicrosimulation"
@@ -1726,7 +1861,7 @@ invocation = "make test-other-python-spm"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSContrib"
-invocation = "country_main_tests.py run"
+invocation = "run-policyengine-us-contrib-tests.sh"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSCompare"

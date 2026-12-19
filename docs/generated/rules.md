@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 24 | 48 | 1 | 0 | 73 |
+| mechanical | 29 | 48 | 1 | 0 | 78 |
 | metric | 0 | 1 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 73 of 74 rules.
+**Blocking:** 78 of 79 rules.
 
 ## Gaps
 
@@ -26,6 +26,8 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Unproven (no proof that the checker rejects a bad example)
 
+- `core.ci.composite-action-run-is-one-command`
+- `core.ci.python-workflow-scripts-tested`
 - `core.dependencies.dependabot-relock`
 - `core.distributions.lock-only-merges-release-nothing`
 - `core.process.rules-registry`
@@ -129,7 +131,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Exceptions and review dates
 
-- `core.dependencies.install-from-lock`: exception for `.github/actions/policyengine-us-main/action.yaml` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-us jobs stop testing this core in policyengine-us's environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there.)
+- `core.dependencies.install-from-lock`: exception for `.github/install-core-into-policyengine-us.sh` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-us jobs stop testing this core in policyengine-us's environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there.)
 - `core.dependencies.install-from-lock`: exception for `.github/workflows/pr.yaml` (`uv pip install --system . -r .github/requirements/legacy-country-smoke.txt`); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core's uv.lock.)
 - `core.dependencies.test-from-lock`: exception for `.github/workflows/pr.yaml` (`python -m pytest`); remove when the smoke job installs released country packages from a lock of their own (The smoke job runs pytest in the system Python it installed this core and the pinned country releases into, which core's uv.lock doesn't describe.)
 
@@ -377,13 +379,34 @@ flowchart LR
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.ci.composite-action-run-is-one-command` | Every run: step of a composite action under .github/actions is one command: its script, as YAML gives it, is one line of code with no commands chained by &&, \|\| or ;, counted as the ci-scripts check counts a workflow step's, each text line of a folded (>) script included. The ci-scripts check doesn't read composite actions, so a test checks them. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
+| `core.ci.multiline-run-is-script` | Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, \|\| or ;. Longer logic lives in a script directly under .github, which the step calls. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
+| `core.ci.python-workflow-scripts-tested` | Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
+| `core.ci.shell-scripts-pass-shellcheck` | Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
+| `core.ci.workflow-scripts-tested` | Every shell script directly under .github that a workflow under .github/workflows calls is named by a test file under tests/ or scripts/rules/tests/. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
 | `core.ci.workflows-pass-actionlint` | Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step. | mechanical | enforced | yes | CI job `lint-workflows` | `pr.yaml:lint-workflows` | — |
 
 ```mermaid
 flowchart LR
+  r_core_ci_composite_action_run_is_one_command("core.ci.composite-action-run-is-one-command (enforced)")
+  e_pytest_tests_core_test_workflow_scripts_py["pytest tests/core/test_workflow_scripts.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_ci_multiline_run_is_script("core.ci.multiline-run-is-script (enforced)")
+  e_quality_guard_ci_scripts["quality guard ci-scripts"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_ci_python_workflow_scripts_tested("core.ci.python-workflow-scripts-tested (enforced)")
+  r_core_ci_shell_scripts_pass_shellcheck("core.ci.shell-scripts-pass-shellcheck (enforced)")
+  r_core_ci_workflow_scripts_tested("core.ci.workflow-scripts-tested (enforced)")
   r_core_ci_workflows_pass_actionlint("core.ci.workflows-pass-actionlint (enforced)")
   e_CI_job_lint_workflows["CI job lint-workflows"]
   j_CI_pr_yaml_lint_workflows["CI pr.yaml:lint-workflows"]
+  r_core_ci_composite_action_run_is_one_command --> e_pytest_tests_core_test_workflow_scripts_py
+  e_pytest_tests_core_test_workflow_scripts_py --> j_CI_pr_yaml_Test
+  r_core_ci_multiline_run_is_script --> e_quality_guard_ci_scripts
+  e_quality_guard_ci_scripts --> j_CI_pr_yaml_rules
+  r_core_ci_python_workflow_scripts_tested --> e_pytest_tests_core_test_workflow_scripts_py
+  r_core_ci_shell_scripts_pass_shellcheck --> e_quality_guard_ci_scripts
+  r_core_ci_workflow_scripts_tested --> e_quality_guard_ci_scripts
   r_core_ci_workflows_pass_actionlint --> e_CI_job_lint_workflows
   e_CI_job_lint_workflows --> j_CI_pr_yaml_lint_workflows
 ```

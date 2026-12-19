@@ -1,9 +1,8 @@
 """A group's flags land on the same groups as its numbers.
 
-Core creates a group for each person whom no declared group lists. An input to
-the declared groups then repeats across the created ones. Country tests rely on
-this when they give one group without members, as in ``spm_unit: {receives_snap:
-true}``. Core 3.49.19 repeated the numbers but left the flags at their default.
+When the only declared group lists nobody, everyone joins it. Otherwise Core
+creates a group for each unlisted person and repeats the declared groups'
+inputs across the created ones.
 """
 
 import datetime
@@ -100,12 +99,12 @@ def _build(
 @pytest.mark.parametrize("with_axis", [False, True], ids=["plain", "axis"])
 @pytest.mark.parametrize("flag", [True, "true"], ids=["native", "text"])
 @pytest.mark.parametrize("people", [1, 3])
-def test_memberless_group_gives_its_flag_to_created_groups(
+def test_lone_memberless_group_keeps_its_flag_and_amount_once_per_cell(
     system: TaxBenefitSystem, *, people: int, flag: bool | str, with_axis: bool
 ) -> None:
     household = {"GetsHelp": {"2026": flag}, "HelpAmount": {"2026": 500}}
     simulation = _build(system, people, {"home": household}, with_axis=with_axis)
-    groups = (people + 1) * (2 if with_axis else 1)
+    groups = 2 if with_axis else 1
     np.testing.assert_array_equal(
         simulation.get_array("GetsHelp", YEAR), [True] * groups
     )
@@ -114,7 +113,7 @@ def test_memberless_group_gives_its_flag_to_created_groups(
     )
 
 
-def test_text_flag_under_a_default_period_reaches_created_groups(
+def test_text_flag_under_a_default_period_reaches_the_lone_group(
     system: TaxBenefitSystem,
 ) -> None:
     builder = SimulationBuilder()
@@ -122,7 +121,7 @@ def test_text_flag_under_a_default_period_reaches_created_groups(
     persons = {"person0": {}, "person1": {}}
     situation = {"persons": persons, "households": {"home": {"PaysRent": "false"}}}
     simulation = builder.build_from_dict(system, situation)
-    np.testing.assert_array_equal(simulation.get_array("PaysRent", YEAR), [False] * 3)
+    np.testing.assert_array_equal(simulation.get_array("PaysRent", YEAR), [False])
 
 
 LAYOUTS = {

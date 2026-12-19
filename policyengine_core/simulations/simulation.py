@@ -46,6 +46,7 @@ from policyengine_core.data_storage.storage_directory import (
     TemporaryStorageDirectory,
     directory_containing,
 )
+from policyengine_core.data_storage.storage_keys import check_branch_name
 from policyengine_core.data_storage.store_history import (
     StoreHistory,
     next_sequence_number,
@@ -54,7 +55,13 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder, _check_input_length, _input_period
+from policyengine_core.holders import set_input_divide_by_period
+from policyengine_core.holders.holder import (
+    Holder,
+    _check_input_length,
+    _input_period,
+    parse_boolean_input,
+)
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
@@ -938,7 +945,13 @@ def _prepare_inputs(
             count = (
                 sizes if isinstance(sizes, int) else sizes[variable.entity.key].count
             )
-            value = variable.parse_boolean_input(raw)
+            if isinstance(sizes, int):
+                # Flat situations can report the caller's original period key.
+                value = np.asarray(
+                    parse_boolean_input(variable, date, raw, [name, date])
+                )
+            else:
+                value = variable.parse_boolean_input(raw)
             _check_input_length(variable, value, count, when)
         prepared.append((name, when, value))
     return prepared
@@ -3238,18 +3251,32 @@ class Simulation:
 
             sub_periods = list(period.get_subperiods(variable.definition_period))
 
-            def total():
-                result = 0
+            def total() -> ArrayLike:
+                running: np.ndarray | int = 0
+                widen = variable.dtype == np.float32
                 uncached = False
                 for sub_period in sub_periods:
-                    result = result + self.calculate(variable_name, sub_period)
+                    term = self.calculate(variable_name, sub_period)
+                    widen &= (
+                        type(term) is np.ndarray or isinstance(term, np.ma.MaskedArray)
+                    ) and term.dtype == np.float32
+                    # Promote float32 from the first addition without changing
+                    # the input array or losing a mask on a later term.
+                    start = (
+                        np.float64(0) if widen and isinstance(running, int) else running
+                    )
+                    running = start + np.asanyarray(term)
                     # Preserve each returned term's status: a later term can
                     # recalculate an earlier period without changing this sum.
                     uncached |= self._fallback_is_uncached(variable_name, sub_period)
                 self._set_fallback_cache_status(
                     variable_name, period, uncached=uncached
                 )
-                return result
+                return (
+                    running.astype(variable.dtype)
+                    if widen and isinstance(running, np.ndarray)
+                    else running
+                )
 
             # As in ``calculate``: only an outermost sum runs again, and while it
             # sums it is in flight, so its terms do not run again on their own
@@ -3936,6 +3963,8 @@ class Simulation:
         branch and kept stays when the branch's input changes after that
         calculation ended.
 
+        Boolean inputs accept true, false, 1 and 0 as strings or bytes, ignoring
+        case and surrounding whitespace. Other text raises ``ValueError``.
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`); a branch of it takes inputs.
 
@@ -4311,6 +4340,9 @@ class Simulation:
         Returns:
             Simulation: The cloned simulation.
 
+        Raises:
+            ValueError: A new branch name contains ``:``.
+
         """
         if name == self.branch_name:
             return self
@@ -4334,6 +4366,7 @@ class Simulation:
                 # name, so retain the registration actually resolved.
                 frames[-1].registrations.add((self, name, branch))
             return branch
+        check_branch_name(name)
         request = _BranchClone(self)
         token = _branch_clone.set(request)
         try:
@@ -4619,9 +4652,9 @@ class Simulation:
         A name this simulation already holds in ``branches``, or its own
         ``branch_name``, raises ``ValueError`` before anything changes:
         :meth:`get_branch` would return that branch, or this simulation
-        itself, which the block would then change and remove. Other names
-        are accepted, as by :meth:`get_branch`, including the branch name of
-        a simulation this one was branched from.
+        itself, which the block would then change and remove. As with
+        :meth:`get_branch`, a new branch name cannot contain a colon (``:``).
+        You can use an ancestor's name if it meets these conditions.
 
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".
@@ -4633,8 +4666,8 @@ class Simulation:
             Simulation: The new branch.
 
         Raises:
-            ValueError: ``name`` is this simulation's branch name, or the
-                name of a branch this simulation holds.
+            ValueError: ``name`` contains a colon, matches this simulation's
+                branch name, or names a branch this simulation holds.
 
         """
         if name == self.branch_name:
@@ -4685,7 +4718,19 @@ class Simulation:
         Returns:
             ArrayLike: The derivative.
 
+        Raises:
+            TypeError: If the target variable is Boolean or an Enum, even
+                when aggregating it over the period would give a number.
+
         """
+        target = self.tax_benefit_system.get_variable(variable)
+        if target is not None and target.value_type in (bool, Enum):
+            message = (
+                f"Cannot compute a derivative of categorical variable {variable!r}. "
+                "Use a numeric target instead."
+            )
+            raise TypeError(message)
+
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
         elif period is None and self.default_calculation_period is not None:
@@ -5004,6 +5049,7 @@ class Simulation:
             for period in self._get_exportable_input_periods(
                 variable, include_computed_variables
             ):
+                key = str(period)
                 if include_computed_variables:
                     values = self.calculate(variable, period, map_to="person")
                 else:
@@ -5013,8 +5059,16 @@ class Simulation:
                         values = self.map_result(
                             values, variable_meta.entity.key, self.persons.entity.key
                         )
+                        # Replay a compound input without dividing it as a year.
+                        if (
+                            period.unit == periods.YEAR
+                            and variable_meta.definition_period == periods.MONTH
+                            and variable_meta.value_type in (bool, int)
+                            and variable_meta.set_input is set_input_divide_by_period
+                        ):
+                            key = f"month:{period.first_month}:12"
                 if values is not None:
-                    data[variable][str(period)] = values.tolist()
+                    data[variable][key] = values.tolist()
 
             if len(data[variable]) == 0:
                 del data[variable]

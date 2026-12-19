@@ -4,13 +4,19 @@ from typing import Dict, List, Optional
 
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.errors import ParameterParsingError
-from policyengine_core.periods import INSTANT_PATTERN
+from policyengine_core.periods import Instant
 from policyengine_core.periods import period as get_period
+from policyengine_core.periods.helpers import _instant_from_string
 
 from .at_instant_like import AtInstantLike
 from .config import COMMON_KEYS
 from .helpers import _compose_name, _validate_parameter
 from .parameter_at_instant import ParameterAtInstant
+
+
+def _history_date(key: str) -> str:
+    # The all-time sentinel has no datetime.date representation.
+    return key if key == "0000-01-01" else str(_instant_from_string(key))
 
 
 class Parameter(AtInstantLike):
@@ -75,19 +81,15 @@ class Parameter(AtInstantLike):
         else:  # Simplified parameter declaration: only values are provided
             values = data
 
-        instants = sorted(
-            values.keys(), reverse=True
-        )  # sort in reverse chronological order
-
-        values_list = []
-        for instant_str in instants:
-            if not INSTANT_PATTERN.match(instant_str):
+        history: dict[str, ParameterAtInstant] = {}
+        for key, instant_info in values.items():
+            try:
+                instant_str = _history_date(key)
+            except (TypeError, ValueError) as exc:
                 raise ParameterParsingError(
-                    f"Invalid property '{instant_str}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.",
+                    f"Invalid property '{key}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.",
                     file_path,
-                )
-
-            instant_info = values[instant_str]
+                ) from exc
 
             #  Ignore expected values, as they are just metadata
             if instant_info == "expected" or (
@@ -95,16 +97,19 @@ class Parameter(AtInstantLike):
             ):
                 continue
 
+            if instant_str in history:
+                message = f"Duplicate instant '{instant_str}' in '{name}'."
+                raise ParameterParsingError(message, file_path)
             value_name = _compose_name(name, item_name=instant_str)
-            value_at_instant = ParameterAtInstant(
+            history[instant_str] = ParameterAtInstant(
                 value_name,
                 instant_str,
                 data=instant_info,
                 file_path=self.file_path,
                 metadata=self.metadata,
             )
-            values_list.append(value_at_instant)
 
+        values_list = [history[key] for key in sorted(history, reverse=True)]
         self.values_list: list[ParameterAtInstant] = values_list
 
         self.modified: bool = False
@@ -165,7 +170,9 @@ class Parameter(AtInstantLike):
             stop = period.stop
         if start is None:
             start = "0000-01-01"
-        start_str = str(start)
+        start_str = _history_date(start) if isinstance(start, str) else str(start)
+        if isinstance(stop, Instant) and stop == Instant((9999, 12, 31)):
+            stop = None  # There is no next day to restore the old value.
         stop_str = str(stop.offset(1, "day")) if stop else None
 
         old_values = self.values_list
@@ -237,10 +244,8 @@ class Parameter(AtInstantLike):
         return None
 
     def relative_change(self, start_instant, end_instant):
-        start_instant = str(start_instant)
-        end_instant = str(end_instant)
-        end_value = self._get_at_instant(end_instant)
-        start_value = self._get_at_instant(start_instant)
+        start_value = self._get_at_instant(_history_date(str(start_instant)))
+        end_value = self._get_at_instant(_history_date(str(end_instant)))
         if end_value is None or start_value is None:
             return None
         return end_value / start_value - 1

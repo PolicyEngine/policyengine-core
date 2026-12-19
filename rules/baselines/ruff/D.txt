@@ -683,7 +683,6 @@ policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
-policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D404
 policyengine_core/simulations/simulation.py: D404
 policyengine_core/simulations/simulation.py: D415

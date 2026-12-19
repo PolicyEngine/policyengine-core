@@ -186,7 +186,13 @@ therefore settle without exhausting the retry budget.
 An input set again with the value the branch already reads for that very
 period, as an input (not through a `set_input` helper that spreads it over
 other periods, and not `-0.0` for `0.0`), does not trigger branch dependency
-invalidation or count as an input change. An input stored for the very period
+invalidation or count as an input change. One exception is an input a formula
+supplied for the requested period during a month-to-year ADD or year-to-month
+DIVIDE. Repeating that conversion uses the formula's input. Replacing it
+explicitly makes the conversion use its source periods again, so the branch
+invalidates dependent calculations even if the new amount is the same.
+
+An input stored for the very period
 being calculated after the calculation began (by its own formula, say; under the
 branch's name or any it reads, such as `default` through `Holder.set_input`) is the result,
 as it would be had it been set first.

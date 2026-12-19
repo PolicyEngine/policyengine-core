@@ -681,12 +681,10 @@ policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Path | None" cannot be assigned to parameter "cache_file_path" of type "Path" in function "get_cache_value"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Path | None" cannot be assigned to parameter "cache_file_path" of type "Path" in function "set_cache_value"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Path | Unbound | None" cannot be assigned to parameter "cache_file_path" of type "Path" in function "set_cache_value"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Path | Unbound | None" cannot be assigned to parameter "cache_file_path" of type "Path" in function "set_cache_value"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Period | None" cannot be assigned to parameter "period" of type "Period" in function "_get_recorded_input_array"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Period | None" cannot be assigned to parameter "period" of type "Period" in function "earliest_dependency"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Period | str | None" cannot be assigned to parameter "period" of type "Period | None" in function "_report_current_law_call"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Period | str | None" cannot be assigned to parameter "period" of type "Period" in function "check_period_validity"
-policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Period" cannot be assigned to parameter "instant" of type "Instant" in function "__call__"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Period" cannot be assigned to parameter "period" of type "str" in function "record_calculation_start"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Population" cannot be assigned to parameter "group_population" of type "GroupPopulation" in function "join_with_persons"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Argument of type "Population" cannot be assigned to parameter "share_arrays" of type "bool" in function "clone"
@@ -762,7 +760,6 @@ policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Can
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot access attribute "flattened_roles" for class "Entity"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot access attribute "flattened_roles" for class "Entity"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot access attribute "get_formula" for class "str"
-policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot access attribute "gov" for class "object"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot access attribute "keys" for class "Dataset"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot access attribute "keys" for class "Datatype"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot access attribute "keys" for class "ExtensionArray"
@@ -851,7 +848,6 @@ policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator "
 policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator "/" not supported for types "ArrayLike" and "float"
 policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator ">" not supported for types "ArrayLike" and "Literal[0]"
 policyengine_core/simulations/simulation.py :: reportOperatorIssue :: Operator "in" not supported for types "Literal['__']" and "Unknown | Any | str | None"
-policyengine_core/simulations/simulation.py :: reportOptionalCall :: Object of type "None" cannot be called
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "_close" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "_end_calculation" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "_end_formula" is not a known attribute of "None"
@@ -879,13 +875,9 @@ policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "un
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "unit" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportOptionalMemberAccess :: "unit" is not a known attribute of "None"
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "cache_path" is possibly unbound
-policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "cache_path" is possibly unbound
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "data_copy" is possibly unbound
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "mask" is possibly unbound
 policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "smc" is possibly unbound
-policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "smc" is possibly unbound
-policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "values" is possibly unbound
-policyengine_core/simulations/simulation.py :: reportPossiblyUnboundVariable :: "values" is possibly unbound
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "_data_storage_dir" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "_data_storage_dir" is obscured by a declaration of the same name
 policyengine_core/simulations/simulation.py :: reportRedeclaration :: Method declaration "trace" is obscured by a declaration of the same name

@@ -532,19 +532,28 @@ def test_refused_total_names_the_household_and_original_key(
     assert error.value.error["households"]["B"]["HouseholdCount"]["year:2013"]
 
 
-def test_situation_accepts_a_check_set_value_override_without_a_dtype(monkeypatch):
+@pytest.mark.parametrize(
+    ("span", "amount", "expected"), [("2013-01", 3, 3), ("2013", 120, 10)]
+)
+def test_situation_accepts_a_check_set_value_override_without_a_dtype(
+    monkeypatch: pytest.MonkeyPatch, span: str, amount: int, expected: int
+) -> None:
     system = _divided_system("count_m")
     variable = system.get_variable("count_m")
     original = variable.check_set_value
+    calls: list[int] = []
 
-    def without_a_dtype(value):
+    def without_a_dtype(value: int) -> object:
+        calls.append(value)
         return original(value)
 
     monkeypatch.setattr(variable, "check_set_value", without_a_dtype)
     simulation = SimulationBuilder().build_from_entities(
-        system, {"persons": {"p": {"count_m": {"2013-01": 3}}}}
+        system, {"persons": {"p": {"count_m": {span: amount}}}}
     )
-    np.testing.assert_array_equal(read(simulation, "count_m", "2013-01"), [3])
+    assert calls == [amount]
+    for month in MONTHS_2013 if span == "2013" else [span]:
+        np.testing.assert_array_equal(read(simulation, "count_m", month), [expected])
 
 
 def test_divided_input_replaces_a_month_calculated_before_it():

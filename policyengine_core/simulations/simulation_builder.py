@@ -996,10 +996,15 @@ class SimulationBuilder:
             key, array = self._input_array(
                 variable, period_str, self.get_count(entity.plural), value
             )
-            # A variable may override check_set_value without a dtype, so
-            # pass one only for a wide total that will be divided.
-            wide = {"dtype": array.dtype} if array.dtype == np.float64 else {}
-            value = variable.check_set_value(value, **wide)
+            check = variable.check_set_value
+            if array.dtype == np.float64:
+                # Only the built-in check takes a dtype. Let a country
+                # override read the original input before checking its result.
+                if getattr(check, "__func__", None) is not Variable.check_set_value:
+                    value = check(value)
+                value = Variable.check_set_value(variable, value, dtype=array.dtype)
+            else:
+                value = check(value)
         except ValueError as error:
             raise SituationParsingError(path_in_json, *error.args)
 

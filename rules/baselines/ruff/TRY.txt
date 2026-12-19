@@ -31,10 +31,6 @@ policyengine_core/enums/enum.py: TRY003
 policyengine_core/enums/enum_array.py: TRY003
 policyengine_core/errors/read_only_simulation_error.py: TRY003
 policyengine_core/experimental/memory_config.py: TRY003
-policyengine_core/holders/helpers.py: TRY003
-policyengine_core/holders/helpers.py: TRY003
-policyengine_core/holders/helpers.py: TRY003
-policyengine_core/holders/holder.py: TRY003
 policyengine_core/holders/holder.py: TRY003
 policyengine_core/holders/holder.py: TRY003
 policyengine_core/holders/holder.py: TRY003
@@ -84,7 +80,6 @@ policyengine_core/periods/period_.py: TRY003
 policyengine_core/periods/period_.py: TRY003
 policyengine_core/periods/period_.py: TRY003
 policyengine_core/periods/period_.py: TRY003
-policyengine_core/populations/group_population.py: TRY002
 policyengine_core/populations/group_population.py: TRY003
 policyengine_core/populations/population.py: TRY002
 policyengine_core/populations/population.py: TRY003

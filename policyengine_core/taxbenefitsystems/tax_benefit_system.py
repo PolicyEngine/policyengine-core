@@ -36,9 +36,11 @@ from policyengine_core.errors import (
     VariableNotFoundError,
 )
 from policyengine_core.parameters import (
+    AtInstantLike,
     Parameter,
     ParameterNode,
     ParameterNodeAtInstant,
+    ParameterScale,
 )
 from policyengine_core.parameters.operations.homogenize_parameters import (
     homogenize_parameter_structures,
@@ -819,6 +821,22 @@ class TaxBenefitSystem:
 
         run_tests(self, paths, options=dict(verbose=verbose))
 
+    def _clear_parameter_caches(self, *roots: ParameterNode | None) -> None:
+        """Discard reads that direct edits to children or brackets can leave stale."""
+        self._parameters_at_instant_cache = {}
+        pending: list[AtInstantLike | None] = list(roots)
+        seen: set[int] = set()
+        while pending:
+            node = pending.pop()
+            if id(node) in seen:
+                continue
+            seen.add(id(node))
+            if isinstance(node, ParameterNode):
+                node.__dict__["_at_instant_cache"].clear()
+                pending.extend(node.children.values())
+            elif isinstance(node, ParameterScale):
+                pending.extend(node.brackets)
+
     @_timed_step(counted_tree=_system_tree)
     def modify_parameters(
         self, modifier_function: Callable[[ParameterNode], ParameterNode]
@@ -839,11 +857,14 @@ class TaxBenefitSystem:
                         value=modifier_function[parameter][time_period],
                         period=periods.period(time_period),
                     )
+            self._parameters_at_instant_cache = {}
         else:
             parameters = self.parameters
+            reform_parameters = None
             try:
                 reform_parameters = modifier_function(parameters)
             finally:
+                self._clear_parameter_caches(parameters, reform_parameters)
                 # The modifier may have changed the tree in place without
                 # ``update`` (assigning ``values_list``, say), so count a
                 # change where ``mark_as_modified`` would (see
@@ -857,7 +878,6 @@ class TaxBenefitSystem:
                     f"modifier_function {modifier_function.__name__} in module {modifier_function.__module__} must return a ParameterNode"
                 )
             self.parameters = reform_parameters
-        self._parameters_at_instant_cache = {}
         return self
 
     @_timed_step()

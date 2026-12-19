@@ -7,6 +7,7 @@ from typing import List, Type
 
 import numpy
 import sortedcontainers
+from numpy.typing import ArrayLike, NDArray
 
 from policyengine_core import periods, tools
 from policyengine_core.commons.misc import empty_clone
@@ -19,6 +20,7 @@ from policyengine_core.holders import (
 from policyengine_core.periods import DAY, ETERNITY, Period
 
 from . import config, helpers
+from .boolean_input import read_boolean_input
 from .formula_randomness import check_formula_determinism
 
 
@@ -746,7 +748,13 @@ class Variable:
             clone.metadata = dict(self.metadata)
         return clone
 
-    def check_set_value(self, value):
+    def parse_boolean_input(self, value: ArrayLike) -> NDArray[numpy.bool_]:
+        """Read boolean inputs without treating missing values or text as truthy."""
+        return read_boolean_input(self.name, value)
+
+    def check_set_value(self, value, *, dtype: numpy.dtype | None = None):
+        if self.value_type is bool:
+            return self.parse_boolean_input([value])[0]
         if self.value_type == Enum and isinstance(value, str):
             try:
                 value = self.possible_values[value].index
@@ -760,13 +768,13 @@ class Variable:
         if self.value_type in (float, int) and isinstance(value, str):
             try:
                 value = tools.eval_expression(value)
-            except SyntaxError:
+            except (SyntaxError, ArithmeticError):
                 raise ValueError(
                     f"I couldn't understand '{value}' as a value for '{self.name}'"
                 )
 
         try:
-            value = numpy.array([value], dtype=self.dtype)[0]
+            value = numpy.array([value], dtype=dtype or self.dtype)[0]
         except (TypeError, ValueError):
             if self.value_type == datetime.date:
                 error_message = f"Can't deal with date: '{value}'."

@@ -41,6 +41,22 @@ def _input_period(variable: "Variable", date: str | int | Period) -> Period:
         raise PeriodMismatchError(
             variable.name, when, variable.definition_period, message
         )
+    if variable.is_neutralized or (
+        variable.end is not None and when.start.date > variable.end
+    ):
+        return when
+    # Builders must check the same period the holder will write before
+    # replacing any populations. Custom handlers choose their own periods.
+    if variable.set_input and when.unit != variable.definition_period:
+        from policyengine_core.holders.helpers import (
+            PERIOD_HANDLERS,
+            _selected_input_period,
+        )
+
+        if variable.set_input in PERIOD_HANDLERS:
+            _selected_input_period(variable, when)
+    elif variable.definition_period != periods.ETERNITY:
+        check_storable("default", when)
     return when
 
 

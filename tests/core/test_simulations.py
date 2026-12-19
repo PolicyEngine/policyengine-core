@@ -379,7 +379,16 @@ def test_blank_csv_field_names_person_variable_and_month(
 
 @pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
 @pytest.mark.parametrize(
-    "route", ["masked", "csv_cell", "export", "variables", "entities"]
+    "route",
+    [
+        "masked",
+        "csv_cell",
+        "export",
+        "variables",
+        "entities",
+        "partial_variables",
+        "partial_entities",
+    ],
 )
 def test_refused_car_input_preserves_populated_simulation(
     isolated_tax_benefit_system: TaxBenefitSystem, route: str, *, on_branch: bool
@@ -397,7 +406,12 @@ def test_refused_car_input_preserves_populated_simulation(
     sequences = storage._sequence_numbers.copy()
     keys = simulation._user_input_keys.copy()
     writes = simulation._inputs_set
+    span = "ETERNITY"
     mismatch = r"variable has_car for periods\.ETERNITY"
+    if route.startswith("partial_"):
+        route = route.removeprefix("partial_")
+        span = "day:2017-12-01:10"
+        mismatch = "has_car needs whole months"
     if route == "csv_cell":
         with pytest.raises(ValueError, match=MISSING_CAR):
             simulation.set_input(
@@ -416,7 +430,7 @@ def test_refused_car_input_preserves_populated_simulation(
         with pytest.raises(PeriodMismatchError, match=mismatch):
             simulation.build_from_dataset()
     elif route == "variables":
-        inputs = {"salary": {"2017-12": [0, 0]}, "has_car": {"ETERNITY": [False, True]}}
+        inputs = {"salary": {"2017-12": [0, 0]}, "has_car": {span: [False, True]}}
         with pytest.raises(PeriodMismatchError, match=mismatch):
             SimulationBuilder().build_from_variables(
                 system, inputs, simulation=simulation
@@ -424,7 +438,7 @@ def test_refused_car_input_preserves_populated_simulation(
     else:
         situation = {
             "persons": {
-                "Ann": {"salary": {"2017-12": 0}, "has_car": {"ETERNITY": False}},
+                "Ann": {"salary": {"2017-12": 0}, "has_car": {span: False}},
                 "Bill": {},
             },
             "households": {"A": {"parents": ["Ann"]}, "B": {"parents": ["Bill"]}},
@@ -433,7 +447,7 @@ def test_refused_car_input_preserves_populated_simulation(
             SimulationBuilder().build_from_entities(
                 system, situation, simulation=simulation
             )
-        assert "ETERNITY" in error.value.error["persons"]["Ann"]["has_car"]
+        assert span in error.value.error["persons"]["Ann"]["has_car"]
 
     household = simulation.populations["household"]
     assert isinstance(household, GroupPopulation)

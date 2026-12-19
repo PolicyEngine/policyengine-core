@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -10,6 +11,9 @@ from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.holders.holder import Holder, parse_boolean_input
 from policyengine_core.periods import Period
+
+if TYPE_CHECKING:
+    from policyengine_core.variables import Variable
 
 log = logging.getLogger(__name__)
 
@@ -243,9 +247,9 @@ def _is_calculated_overlapping(
     return not _is_input(holder, stored_period, stored_branch_name, storage_name)
 
 
-def _selected_input_period(holder: Holder, period: Period) -> Period:
+def _selected_input_period(variable: "Variable", period: Period) -> Period:
     """Return the whole period the helper writes, including for short selectors."""
-    unit = holder.variable.definition_period
+    unit = variable.definition_period
     start = period.start
     end = start.offset(period.size, period.unit)
     # A date, or a span of months within a year, selects the period starting there.
@@ -256,7 +260,7 @@ def _selected_input_period(holder: Holder, period: Period) -> Period:
     )
     known = unit in (periods.MONTH, periods.YEAR)
     if not known or period.size < 1 or start.day != 1 or not (date or whole):
-        name = holder.variable.name
+        name = variable.name
         message = f"{name} needs whole {unit}s, got {period} starting on {start}."
         raise PeriodMismatchError(name, period, unit, message)
     if date or (months and unit == periods.YEAR):
@@ -308,7 +312,7 @@ def set_input_dispatch_by_period(
     array = parse_boolean_input(holder.variable, period, array)
     array = holder._to_array(array, validate_nan=True)
 
-    selected = _selected_input_period(holder, period)
+    selected = _selected_input_period(holder.variable, period)
     stop = selected.stop
     before_store()
 
@@ -367,7 +371,7 @@ def set_input_divide_by_period(
     refuse_on_read_only(getattr(holder, "simulation", None), "set_input")
     array = parse_boolean_input(holder.variable, period, array)
     variable = holder.variable
-    selected = _selected_input_period(holder, period)
+    selected = _selected_input_period(variable, period)
     stop = selected.stop
     total = holder._to_array(array, validate_nan=True, divide=True)
     _check_one_value_each(holder, total)

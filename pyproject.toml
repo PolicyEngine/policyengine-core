@@ -52,6 +52,7 @@ dev = [
     "sphinx==5.0.0",
     "sphinx-argparse==0.4.0",
     "sphinx-math-dollar==1.2.1",
+    "tables>=3.9",
     "towncrier>=24.8.0",
     # Sphinx 5.0.0 (make documentation) imports imghdr, which Python 3.13
     # removed from the standard library.

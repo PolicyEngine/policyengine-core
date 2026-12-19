@@ -1,0 +1,3 @@
+For table datasets, `Dataset.load()` now returns a read-only store. It previously ignored `mode` and returned a writable store. Any mode other than `"r"` now raises `ValueError`, even when loading a single key. Missing files raise `FileNotFoundError`, and cached tables are reloaded when the file changes.
+
+Use `Dataset.save()` to update one key or `Dataset.save_dataset()` to replace the complete set of tables. Core checks all keys, data and metadata in a temporary file before replacing the original. On Windows, close open readers before saving. On systems that allow replacement with an open reader, reopen it to see the new data.

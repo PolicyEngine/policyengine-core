@@ -98,8 +98,6 @@ policyengine_core/country_template/variables/taxes.py :: reportCallIssue :: Obje
 policyengine_core/country_template/variables/taxes.py :: reportCallIssue :: Object of type "housing_tax*" is not callable
 policyengine_core/country_template/variables/taxes.py :: reportCallIssue :: Object of type "income_tax*" is not callable
 policyengine_core/country_template/variables/taxes.py :: reportCallIssue :: Object of type "social_security_contribution*" is not callable
-policyengine_core/data/dataset.py :: reportArgumentType :: Argument of type "Series | DataFrame" cannot be assigned to parameter "value" of type "DataFrame" in function "__setitem__"
-policyengine_core/data/dataset.py :: reportArgumentType :: Argument of type "ndarray[_AnyShape, dtype[Any]] | DataFrame" cannot be assigned to parameter "value" of type "DataFrame | Series" in function "put"
 policyengine_core/data/dataset.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/data/dataset.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/data/dataset.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
@@ -109,7 +107,6 @@ policyengine_core/data/dataset.py :: reportArgumentType :: Expression of type "N
 policyengine_core/data/dataset.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/data/dataset.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/data/dataset.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Path"
-policyengine_core/data/dataset.py :: reportAssignmentType :: Type "None" is not assignable to declared type "dict[str, DataFrame]"
 policyengine_core/data/dataset.py :: reportAssignmentType :: Type "None" is not assignable to declared type "str"
 policyengine_core/data/dataset.py :: reportAssignmentType :: Type "None" is not assignable to declared type "str"
 policyengine_core/data/dataset.py :: reportAssignmentType :: Type "None" is not assignable to declared type "str"

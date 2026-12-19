@@ -1,6 +1,5 @@
 import logging
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -9,11 +8,12 @@ from policyengine_core import periods
 from policyengine_core.data_storage.store_history import _period_from_storage_key
 from policyengine_core.errors import PeriodMismatchError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder, parse_boolean_input
+from policyengine_core.holders.holder import (
+    Holder,
+    _selected_input_period,
+    parse_boolean_input,
+)
 from policyengine_core.periods import Period
-
-if TYPE_CHECKING:
-    from policyengine_core.variables import Variable
 
 log = logging.getLogger(__name__)
 
@@ -245,27 +245,6 @@ def _is_calculated_overlapping(
     if not _periods_overlap(stored_period, period):
         return False
     return not _is_input(holder, stored_period, stored_branch_name, storage_name)
-
-
-def _selected_input_period(variable: "Variable", period: Period) -> Period:
-    """Return the whole period the helper writes, including for short selectors."""
-    unit = variable.definition_period
-    start = period.start
-    end = start.offset(period.size, period.unit)
-    # A date, or a span of months within a year, selects the period starting there.
-    date = period.unit == periods.DAY and period.size == 1
-    months = period.unit == periods.MONTH and end < start.offset(1, periods.YEAR)
-    whole = end.day == 1 and (
-        unit == periods.MONTH or months or end.month == start.month
-    )
-    known = unit in (periods.MONTH, periods.YEAR)
-    if not known or period.size < 1 or start.day != 1 or not (date or whole):
-        name = variable.name
-        message = f"{name} needs whole {unit}s, got {period} starting on {start}."
-        raise PeriodMismatchError(name, period, unit, message)
-    if date or (months and unit == periods.YEAR):
-        return start.period(unit)
-    return period
 
 
 def _check_one_value_each(holder: Holder, value: np.ndarray) -> None:

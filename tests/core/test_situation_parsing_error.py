@@ -169,14 +169,14 @@ def test_wrong_period_for_a_variable_named_like_a_role(members, default_period):
 
 
 def test_boolean_variable_named_like_a_role_preserves_member_ids() -> None:
-    class children(Variable):
-        value_type = bool
-        entity = entities.Household
-        definition_period = periods.MONTH
-        label = "Has children"
-
+    flag = {
+        "value_type": bool,
+        "entity": entities.Household,
+        "definition_period": periods.MONTH,
+        "label": "Has children",
+    }
     system = CountryTaxBenefitSystem()
-    system.add_variable(children)
+    system.add_variable(type("children", (Variable,), flag))
     simulation = SimulationBuilder().build_from_dict(
         system,
         {

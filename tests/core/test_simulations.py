@@ -406,12 +406,11 @@ def test_refused_car_input_preserves_populated_simulation(
     sequences = storage._sequence_numbers.copy()
     keys = simulation._user_input_keys.copy()
     writes = simulation._inputs_set
-    span = "ETERNITY"
-    mismatch = r"variable has_car for periods\.ETERNITY"
-    if route.startswith("partial_"):
-        route = route.removeprefix("partial_")
-        span = "day:2017-12-01:10"
-        mismatch = "has_car needs whole months"
+    span, mismatch = (
+        ("day:2017-12-01:10", "has_car needs whole months")
+        if route.startswith("partial_")
+        else ("ETERNITY", r"variable has_car for periods\.ETERNITY")
+    )
     if route == "csv_cell":
         with pytest.raises(ValueError, match=MISSING_CAR):
             simulation.set_input(
@@ -429,7 +428,7 @@ def test_refused_car_input_preserves_populated_simulation(
         simulation.dataset = Dataset.from_dataframe(exported, str(month))
         with pytest.raises(PeriodMismatchError, match=mismatch):
             simulation.build_from_dataset()
-    elif route == "variables":
+    elif route in ("variables", "partial_variables"):
         inputs = {"salary": {"2017-12": [0, 0]}, "has_car": {span: [False, True]}}
         with pytest.raises(PeriodMismatchError, match=mismatch):
             SimulationBuilder().build_from_variables(

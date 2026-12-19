@@ -26,6 +26,27 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+def _selected_input_period(variable: "Variable", period: Period) -> Period:
+    """Return the whole period the helper writes, including for short selectors."""
+    unit = variable.definition_period
+    start = period.start
+    end = start.offset(period.size, period.unit)
+    # A date, or a span of months within a year, selects the period starting there.
+    date = period.unit == periods.DAY and period.size == 1
+    months = period.unit == periods.MONTH and end < start.offset(1, periods.YEAR)
+    whole = end.day == 1 and (
+        unit == periods.MONTH or months or end.month == start.month
+    )
+    known = unit in (periods.MONTH, periods.YEAR)
+    if not known or period.size < 1 or start.day != 1 or not (date or whole):
+        name = variable.name
+        message = f"{name} needs whole {unit}s, got {period} starting on {start}."
+        raise PeriodMismatchError(name, period, unit, message)
+    if date or (months and unit == periods.YEAR):
+        return start.period(unit)
+    return period
+
+
 def _input_period(variable: "Variable", date: str | int | Period) -> Period:
     """Validate the period before a builder or holder changes the simulation."""
     when = periods.period(date)
@@ -48,12 +69,10 @@ def _input_period(variable: "Variable", date: str | int | Period) -> Period:
     # Builders must check the same period the holder will write before
     # replacing any populations. Custom handlers choose their own periods.
     if variable.set_input and when.unit != variable.definition_period:
-        from policyengine_core.holders.helpers import (
-            PERIOD_HANDLERS,
-            _selected_input_period,
-        )
-
-        if variable.set_input in PERIOD_HANDLERS:
+        if variable.set_input in (
+            holders.set_input_dispatch_by_period,
+            holders.set_input_divide_by_period,
+        ):
             _selected_input_period(variable, when)
     elif variable.definition_period != periods.ETERNITY:
         check_storable("default", when)

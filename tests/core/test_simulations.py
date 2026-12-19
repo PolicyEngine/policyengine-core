@@ -131,18 +131,9 @@ def test_abolition_applies_to_exact_month_input(
     np.testing.assert_array_equal(simulation.calculate("AnnualBenefit", july), [0])
 
 
-@pytest.mark.parametrize(
-    "consumers",
-    [(), ("First", "Second"), ("Second", "First")],
-    ids=["direct", "first-second", "second-first"],
-)
-@pytest.mark.parametrize(
-    ("option", "supplied", "abolished"),
-    [(ADD, 600, True), (DIVIDE, 100, True), (ADD, 789, False), (DIVIDE, 123, False)],
-)
-def test_repeated_options_respect_formula_input(
-    option: str, supplied: int, consumers: tuple[str, ...], *, abolished: bool
-) -> None:
+def _option_simulation(
+    option: str, supplied: int, *, abolished: bool = False, consumers: bool = False
+) -> tuple[simulation_module.Simulation, str, Period]:
     july = period("2026-07")
     assert july is not None
     year = july.this_year
@@ -182,6 +173,25 @@ def test_repeated_options_respect_formula_input(
                 "formula": read,
             }
             system.add_variable(type(consumer, (Variable,), reader))
+    return simulation, name, target
+
+
+@pytest.mark.parametrize(
+    "consumers",
+    [(), ("First", "Second"), ("Second", "First")],
+    ids=["direct", "first-second", "second-first"],
+)
+@pytest.mark.parametrize(
+    ("option", "supplied", "abolished"),
+    [(ADD, 600, True), (DIVIDE, 100, True), (ADD, 789, False), (DIVIDE, 123, False)],
+)
+def test_repeated_options_respect_formula_input(
+    option: str, supplied: int, consumers: tuple[str, ...], *, abolished: bool
+) -> None:
+    simulation, name, target = _option_simulation(
+        option, supplied, abolished=abolished, consumers=bool(consumers)
+    )
+    if consumers:
         results = [simulation.calculate(consumer, target) for consumer in consumers]
     else:
         calculate = (
@@ -194,6 +204,16 @@ def test_repeated_options_respect_formula_input(
     np.testing.assert_array_equal(
         simulation.get_holder(name).get_array(target), [supplied]
     )
+
+
+def test_divide_input_after_branch_purge() -> None:
+    simulation, name, july = _option_simulation(DIVIDE, 123)
+    branch = simulation.get_branch("named")
+    np.testing.assert_array_equal(branch.calculate_divide(name, july), [123])
+    branch.invalidate_cache_entry(name, july)
+    branch.purge_cache_of_invalid_values()
+    assert branch.get_array(name, july) is None
+    np.testing.assert_array_equal(branch.calculate_divide(name, july), [100])
 
 
 def test_annual_stock_checks_december_abolition() -> None:

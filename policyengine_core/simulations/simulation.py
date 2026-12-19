@@ -3191,8 +3191,10 @@ class Simulation:
             # one.
             delete_arrays = getattr(holder, "_delete_arrays", None)
             if delete_arrays is None:
-                delete_arrays = holder.delete_arrays
-            delete_arrays(_period)
+                holder.delete_arrays(_period)
+            else:
+                for branch_name in self._get_visible_branch_names():
+                    delete_arrays(_period, branch_name)
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()

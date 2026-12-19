@@ -4,6 +4,7 @@ import os
 import sys
 import textwrap
 import traceback
+from collections import OrderedDict
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Dict, List, cast
 
@@ -73,6 +74,8 @@ yaml, Loader = import_yaml()
 import weakref
 
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_REFORM_CACHE_SIZE = 3
+_REFORM_FREE_KEY = ((), None, frozenset())
 
 
 def _inline_parameter_modifiers(
@@ -293,6 +296,14 @@ class YamlItem(pytest.Item):
             if visualize:
                 self.generate_variable_graph(tracer)
 
+    def teardown(self) -> None:
+        """Release the case even while pytest retains the collected item."""
+        if self.tax_benefit_system is not None:
+            # The builder registers the simulation even if input validation fails.
+            self.tax_benefit_system.simulation = None
+        self.simulation = None
+        self.tax_benefit_system = None
+
     def print_computation_log(self, tracer):
         print("Computation log:")  # noqa T001
         tracer.print_computation_log()
@@ -508,23 +519,24 @@ def _get_tax_benefit_system(
     if not isinstance(extensions, list):
         extensions = [extensions]
 
-    # Inner key is (reforms in order, reform_key, extensions as a frozenset).
-    # The outer cache is keyed on the baseline *object* so its entries are
-    # tied to the baseline's lifetime (see bug H9 above).
+    # Each case creates a fresh inline reform class. Its parameter values in
+    # reform_key identify it, and its slot distinguishes it from no reform.
     inner_key = (
-        ":".join([reform if isinstance(reform, str) else "" for reform in reforms]),
-        reform_key,
+        tuple(reform if isinstance(reform, str) else "" for reform in reforms),
+        reform_key or None,
         frozenset(extensions),
     )
-    baseline_entry = _tax_benefit_system_cache.get(baseline)
-    if baseline_entry is not None:
-        cached = baseline_entry.get(inner_key)
-        if cached is not None:
-            return cached
+    baseline_entry = _tax_benefit_system_cache.setdefault(baseline, OrderedDict())
+    if inner_key in baseline_entry:
+        baseline_entry.move_to_end(inner_key)
+        return baseline_entry[inner_key]
 
-    # Only a cache miss builds a system, so only a miss touches collection.
-    # The count covers every baseline's entries.
+    # Count before eviction so a full cache doesn't force a collection on every miss.
     cached_systems = sum(len(entry) for entry in _tax_benefit_system_cache.values())
+    reform_keys = [key for key in baseline_entry if key != _REFORM_FREE_KEY]
+    if inner_key != _REFORM_FREE_KEY and len(reform_keys) >= _REFORM_CACHE_SIZE:
+        del baseline_entry[reform_keys[0]]
+
     with _automatic_gc_paused(collect=cached_systems < _FULL_COLLECTION_CACHE_LIMIT):
         current_tax_benefit_system = baseline.clone()
 
@@ -541,9 +553,6 @@ def _get_tax_benefit_system(
             current_tax_benefit_system = current_tax_benefit_system.clone()
             current_tax_benefit_system.load_extension(extension)
 
-    if baseline_entry is None:
-        baseline_entry = {}
-        _tax_benefit_system_cache[baseline] = baseline_entry
     baseline_entry[inner_key] = current_tax_benefit_system
 
     return current_tax_benefit_system

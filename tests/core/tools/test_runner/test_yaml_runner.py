@@ -1,15 +1,18 @@
 import csv
+import gc
 import os
 import subprocess
 import sys
+import weakref
 from contextlib import nullcontext
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
 from policyengine_core.entities import Entity
-from policyengine_core.errors import VariableNotFoundError
+from policyengine_core.errors import SituationParsingError, VariableNotFoundError
 from policyengine_core.periods import ETERNITY
 from policyengine_core.populations import Population
 from policyengine_core.tools.test_runner import (
@@ -18,6 +21,9 @@ from policyengine_core.tools.test_runner import (
     _get_tax_benefit_system,
 )
 from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from policyengine_core.country_template import CountryTaxBenefitSystem
 
 
 class TaxBenefitSystem:
@@ -296,6 +302,54 @@ def test_entity_scoped_output_with_performance_tables(
             ("salary", "default")
         ]
         assert aggregate_rows[0]["calculation_count"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("inputs", "expected", "error"),
+    [
+        pytest.param({"salary": 123}, 123, None, id="pass"),
+        pytest.param(
+            {"salary": 123, "taxes.income_tax_rate": 0.2},
+            456,
+            AssertionError,
+            id="failed-assertion",
+        ),
+        pytest.param({"persons": {}}, 123, SituationParsingError, id="failed-build"),
+    ],
+)
+def test_teardown_releases_simulation(
+    request: pytest.FixtureRequest,
+    tax_benefit_system: "CountryTaxBenefitSystem",
+    inputs: dict[str, object],
+    expected: int,
+    error: type[Exception] | None,
+) -> None:
+    item = YamlItem.from_parent(
+        make_yaml_file(request.session, Path(__file__)),
+        name="",
+        baseline_tax_benefit_system=tax_benefit_system,
+        test={
+            "period": "2017-01",
+            "input": inputs,
+            "output": {"salary": expected},
+        },
+        options={},
+    )
+    if error is None:
+        item.runtest()
+    else:
+        with pytest.raises(error):
+            item.runtest()
+
+    # Even a failed build can register a simulation before returning to the item.
+    system = item.tax_benefit_system
+    assert system is not None
+    simulation = weakref.ref(system.simulation)
+    item.teardown()
+    gc.collect()
+    assert simulation() is None
+    assert item.simulation is None
+    assert item.tax_benefit_system is None
 
 
 def test_tax_benefit_systems_with_reform_cache():

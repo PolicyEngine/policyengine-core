@@ -3186,10 +3186,9 @@ class Simulation:
             return
         for _name, _period in invalidated_caches:
             holder = self.get_holder(_name)
-            # Part of a calculation, so a read-only simulation runs it too,
-            # through the holder's method that does not refuse. A holder that
-            # is not core's (a test's stand-in, say) may only have the public
-            # one.
+            # Core holders purge the default cache and any visible input that
+            # won the conversion, even in read-only simulations. Other holders
+            # may only provide delete_arrays.
             purge = getattr(holder, "_purge_invalidated", None)
             if purge is None:
                 purge = holder.delete_arrays

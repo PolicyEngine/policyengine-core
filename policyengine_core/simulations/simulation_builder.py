@@ -961,19 +961,26 @@ class SimulationBuilder:
                 )
 
     def _input_array(
-        self, variable: Variable, period_str: str | int | Period, size: int
+        self,
+        variable: Variable,
+        period_str: str | int | Period,
+        size: int,
+        value: object = None,
     ) -> tuple[str, np.ndarray]:
         key = _input_key(period_str)
         array = self.get_input(variable.name, key)
         if array is None:
-            period = _buffer_period(key)
             array = variable.default_array(size)
-            if (
-                variable.set_input is divide
-                and variable.value_type in (int, float)
-                and period.unit != variable.definition_period
-            ):
-                array = array.astype(np.float64)
+        # Keep a replayed float32 sum identifiable. A wider total in any
+        # row still needs a wide buffer, regardless of the declaration order.
+        if (
+            variable.set_input is divide
+            and variable.value_type in (int, float)
+            and array.dtype != np.float64
+            and not (variable.value_type is float and isinstance(value, np.float32))
+            and _buffer_period(key).unit != variable.definition_period
+        ):
+            array = array.astype(np.float64)
         return key, array
 
     def add_variable_value(
@@ -987,7 +994,7 @@ class SimulationBuilder:
         try:
             value = parse_boolean_input(variable, period_str, value, path_in_json)
             key, array = self._input_array(
-                variable, period_str, self.get_count(entity.plural)
+                variable, period_str, self.get_count(entity.plural), value
             )
             # A variable may override check_set_value without a dtype, so
             # pass one only for a wide total that will be divided.

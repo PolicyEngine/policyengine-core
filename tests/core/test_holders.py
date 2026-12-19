@@ -17,7 +17,7 @@ from policyengine_core.country_template.reforms.add_new_tax import (
     new_tax,
 )
 from policyengine_core.country_template.variables import housing
-from policyengine_core.errors import PeriodMismatchError
+from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders import Holder
 from policyengine_core.simulations import Simulation, SimulationBuilder
@@ -222,6 +222,28 @@ def test_annual_salary_accepts_its_own_float32_total(single: Simulation) -> None
         assert single.get_array("salary", month) is original
     with pytest.raises(PeriodMismatchError, match="Inconsistent input"):
         single.set_input("salary", year, total.astype(numpy.float64))
+
+
+def test_entity_salary_accepts_its_own_float32_total(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    months = year.get_subperiods(periods.MONTH)
+    amounts = {
+        str(month): 6_000.16 if month == year.first_month else 6_000 for month in months
+    }
+    total = numpy.float32(72_000.15625)
+    salary: dict[str, float | numpy.floating] = {**amounts, "2024": total}
+    situation = {"persons": {"Ann": {"salary": salary}}}
+    simulation = SimulationBuilder().build_from_entities(tax_benefit_system, situation)
+    for month in months:
+        numpy.testing.assert_array_equal(
+            simulation.get_array("salary", month), [numpy.float32(amounts[str(month)])]
+        )
+    salary["2024"] = numpy.float64(total)
+    with pytest.raises(SituationParsingError, match="Inconsistent input"):
+        SimulationBuilder().build_from_entities(tax_benefit_system, situation)
 
 
 @pytest.mark.parametrize(

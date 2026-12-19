@@ -958,7 +958,6 @@ class Simulation:
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
     _requested_variables: set | None = None
-    _conversion_overrides: dict[tuple[str, str, Period], int] | None = None
     _store_history: StoreHistory | None = None  # see ``_get_store_history``
     _open_frames: set | None = None  # the ``_Frame``s open here, any thread
     # Set while ``count_calculations`` runs; see ``_calculation_counts.py``.
@@ -3112,18 +3111,15 @@ class Simulation:
             return None
         stored_at = holder._stored_sequence_number(period, stored_on) or 0
         if _converts_period(holder.variable, period):
-            key = (holder.variable.name, stored_on, period)
-            overrides = self._conversion_overrides or {}
-            if stored_at > started_at:
-                # Clones share this mapping until one of them writes.
-                self._conversion_overrides = {**overrides, key: stored_at}
-            elif overrides.get(key) != stored_at:
+            if not holder._conversion_input_wins(
+                period, stored_on, supplied=stored_at > started_at
+            ):
                 return None
             if _is_abolished(self.tax_benefit_system, holder.variable.name, period):
                 return holder.default_array()
         elif stored_at <= started_at:
             return None
-        return holder._get_array_from_storage(period, stored_on)
+        return holder.get_array(period, self.branch_name)
 
     def _cache_result(
         self,
@@ -3919,7 +3915,8 @@ class Simulation:
         is returned but not kept), and an input stored for the very period it
         calculates after it began is its result. Setting an input to the
         value the branch already reads for that period, as an input, drops
-        nothing.
+        nothing unless it replaces an input that took precedence over an
+        ADD or DIVIDE result during conversion.
 
         What this does not track: a branch given a different tax-benefit
         system or parameters (call :meth:`drop_computed_arrays` on it);

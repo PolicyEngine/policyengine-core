@@ -71,6 +71,10 @@ class Holder:
     """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
 
     _user_input_storage: dict[tuple[str, str], tuple[Period, frozenset[str]]]
+    # Formula inputs that won a conversion, by branch, storage period and tier.
+    # Clones can share this immutable set. Reform replay keeps the same slots
+    # even though it assigns the inputs new store sequence numbers.
+    _conversion_inputs: frozenset[tuple[str, str, str]] = frozenset()
 
     def __init__(self, variable: "Variable", population: "Population"):
         self.population = population
@@ -310,6 +314,10 @@ class Holder:
             ):
                 forgotten.append(key)
                 recorded.pop(slot, None)
+                if self._conversion_inputs:
+                    self._conversion_inputs = frozenset(
+                        entry for entry in self._conversion_inputs if entry[:2] != slot
+                    )
         user_input_keys.difference_update(forgotten)
 
     def _seed_input_storage(self, period: Period, branch_name: str) -> None:
@@ -489,6 +497,18 @@ class Holder:
                 return _is_input(self, period, branch_name, storage_name)
         return False
 
+    def _conversion_input_wins(
+        self, period: Period, branch_name: str, *, supplied: bool = False
+    ) -> bool:
+        """Recognize a visible input supplied during this or an earlier conversion."""
+        if not supplied and not self._conversion_inputs:
+            return False
+        tier = "memory" if self._memory_storage.has(period, branch_name) else "disk"
+        slot = (branch_name, str(self._storage_period(period)), tier)
+        if supplied:
+            self._conversion_inputs |= {slot}
+        return slot in self._conversion_inputs
+
     def _input_unchanged(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
     ) -> bool:
@@ -505,6 +525,9 @@ class Holder:
             return False
         stored_on = self._branch_storing(period, branch_name)
         if stored_on is None or not self._is_input(period, stored_on):
+            return False
+        # Replacing the formula's input ends its precedence over ADD or DIVIDE.
+        if self._conversion_input_wins(period, stored_on):
             return False
         try:
             stored = self._get_array_from_storage(period, stored_on)
@@ -914,11 +937,11 @@ class Holder:
                 recorder._setting = earlier_setting
         self._evict_fast_cache(period, branch_name)
         if stored_period is not None:
+            tier = "disk" if should_store_on_disk else "memory"
+            if self._conversion_inputs:
+                self._conversion_inputs -= {(branch_name, str(stored_period), tier)}
             self._record_input_storage(
-                stored_period,
-                branch_name,
-                "disk" if should_store_on_disk else "memory",
-                is_input=is_input,
+                stored_period, branch_name, tier, is_input=is_input
             )
         if not derived and simulation is not None:
             from policyengine_core.simulations.simulation import _note_input_change

@@ -19,7 +19,9 @@ from policyengine_core.model_api import Variable
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.periods import ETERNITY, MONTH, YEAR, Instant, Period, period
 from policyengine_core.populations import ADD, DIVIDE, GroupPopulation, Population
+from policyengine_core.reforms import Reform
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations.dependency_record import DependencyKey
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
@@ -132,7 +134,12 @@ def test_abolition_applies_to_exact_month_input(
 
 
 def _option_simulation(
-    option: str, supplied: int, *, abolished: bool = False, consumers: bool = False
+    option: str,
+    supplied: int,
+    *,
+    abolished: bool = False,
+    consumers: bool = False,
+    supply_year: bool = False,
 ) -> tuple[simulation_module.Simulation, str, Period]:
     july = period("2026-07")
     assert july is not None
@@ -147,6 +154,8 @@ def _option_simulation(
     system = simulation.tax_benefit_system
 
     def source(person: Population, source_period: Period) -> np.ndarray:
+        if supply_year:
+            person.simulation.set_input(name, year, [1200])
         if option == DIVIDE or source_period.start.month == 12:
             person.simulation.set_input(name, target, [supplied])
         return person.filled_array(100.0 if option == ADD else 1200.0)
@@ -214,6 +223,50 @@ def test_divide_input_after_branch_purge() -> None:
     branch.purge_cache_of_invalid_values()
     assert branch.get_array(name, july) is None
     np.testing.assert_array_equal(branch.calculate_divide(name, july), [100])
+
+
+def test_divide_input_on_neutralized_clone() -> None:
+    simulation, name, july = _option_simulation(DIVIDE, 123)
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [123])
+    branch = simulation.get_branch("neutral", clone_system=True)
+    branch.tax_benefit_system.neutralize_variable(name)
+    branch.drop_computed_arrays()
+    np.testing.assert_array_equal(branch.calculate(name, july), [0])
+    np.testing.assert_array_equal(branch.calculate_divide(name, july), [0])
+
+
+def test_divide_input_after_reform_replay() -> None:
+    simulation, name, july = _option_simulation(
+        DIVIDE, 123, abolished=True, supply_year=True
+    )
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [0])
+    simulation.apply_reform(Reform.from_dict({}))
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [0])
+
+
+def test_divide_input_after_equal_replacement() -> None:
+    simulation, name, july = _option_simulation(
+        DIVIDE, 123, consumers=True, supply_year=True
+    )
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [123])
+    branch = simulation.get_branch("named")
+    np.testing.assert_array_equal(branch.calculate("First", july), [123])
+    branch.set_input(name, july, [123])
+    np.testing.assert_array_equal(branch.calculate("First", july), [100])
+    np.testing.assert_array_equal(branch.calculate("Second", july), [100])
+    np.testing.assert_array_equal(branch.calculate(name, july), [123])
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [123])
+
+
+def test_divide_input_recorded_as_dependency() -> None:
+    simulation, name, july = _option_simulation(DIVIDE, 123, consumers=True)
+    with simulation.record_dependencies() as recorder:
+        first = simulation.calculate("First", july)
+        second = simulation.calculate("Second", july)
+    np.testing.assert_array_equal([first, second], [[123], [123]])
+    consumer = DependencyKey.of(("default",), "Second", july)
+    reads = recorder.record().keys[consumer].reads
+    assert DependencyKey.of(("default",), name, july) in reads
 
 
 def test_annual_stock_checks_december_abolition() -> None:

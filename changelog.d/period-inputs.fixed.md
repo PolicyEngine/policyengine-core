@@ -1,1 +1,0 @@
-Core now subtracts known inputs in float64 before splitting totals across whole periods, rejects integer or Boolean shares that cannot represent the balance, and lets a span of months select a rolling year.

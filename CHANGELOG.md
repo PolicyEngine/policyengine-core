@@ -1,3 +1,29 @@
+## [3.49.27] - 2026-12-19
+
+### Changed
+
+- Core now uses a float64 running total for ADD and annual flow calculations on plain float32 arrays and rounds once to float32 at the end.
+
+### Fixed
+
+- Core now sums masked months incrementally, accepts its own float32 totals, checks both rounding limits, refreshes stale months, keeps role limits for the people it assigns, rejects partial periods before clearing caches and applies enum checks to NumPy equality.
+- Apply each axis in a group to its own entity, and keep every person in their own role when axes repeat a household.
+- Core now reads `true`, `false`, `1` and `0` in Boolean strings and bytes regardless of case or surrounding whitespace and reports the variable, period and value for other text.
+- Comparing an `EnumArray` with an enum member now matches only if the two enums have the same class name and the same member names.
+- `download_huggingface_dataset` now accepts `repo_type="dataset"`, uses existing logins without prompting and offers one interactive retry if the Hub denies access.
+- Core now warns at load time when a scale bracket never has both a threshold and an amount, rate or average rate, except for positive-infinity end markers.
+- Put everyone in the only group a situation gives for an entity when that group lists nobody, as when it gives no group, instead of leaving it empty beside a new group for each person.
+- Core normalizes parameter dates, validates every dictionary reform entry before applying changes, and refreshes cached values after successful updates.
+- Core now subtracts known inputs in float64 before splitting totals across whole periods, rejects integer or Boolean shares that cannot represent the balance, and lets a span of months select a rolling year.
+- Fix `get_rank` to rank only eligible group members, preserve large integer order, and reject multidimensional criteria or conditions.
+- `GroupPopulation.value_from_person` now raises a descriptive `ValueError` when given a nonunique role.
+- Fix partner lookup when `value_from_partner` receives a raw group population.
+- `Simulation.derivative` now raises `TypeError` for Boolean and Enum targets even when aggregation produces a number, so use a numeric count variable to differentiate a yearly count of monthly flags.
+- Reject new simulation branch names containing a colon before cloning or registering the branch.
+- Reject empty YAML assertion mappings and check included variables for empty results and incompatible result or expected-list shapes.
+- Reject bitwise inversion, unary negation, and subtraction on `EnumArray` category codes, including NumPy writes through identifiable aliases, while preserving inversion and mixed integer subtraction on Boolean comparison masks.
+
+
 ## [3.49.26] - 2026-12-19
 
 ### Fixed

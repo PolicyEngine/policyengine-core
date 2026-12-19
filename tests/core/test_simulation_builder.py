@@ -14,12 +14,19 @@ from policyengine_core.country_template import (
     entities,
     situation_examples,
 )
+from policyengine_core.country_template.reforms.add_new_tax import (
+    add_new_tax,
+    has_car,
+    new_tax,
+)
+from policyengine_core.country_template.variables import income
 from policyengine_core.data import Dataset
 from policyengine_core.enums import Enum
 from policyengine_core.errors import SituationParsingError
-from policyengine_core.populations import Population
+from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import Simulation, SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import test_runner
 from policyengine_core.tools.test_runner import _get_tax_benefit_system
 from policyengine_core.variables import Variable
@@ -122,6 +129,331 @@ def test_build_default_simulation_refuses_a_count_that_is_not_an_integer(
         range(count)
     with pytest.raises(TypeError, match="cannot be interpreted as an integer|index"):
         SimulationBuilder().build_default_simulation(tax_benefit_system, count)
+
+
+def test_build_from_dict_refuses_to_resize_a_cached_simulation(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    simulation = builder.build_from_variables(
+        tax_benefit_system, {"salary": {"2022-01": [1_000] * 10}}
+    )
+    tax = np.asarray(simulation.calculate("income_tax", month))
+    np.testing.assert_allclose(tax, [150] * 10)
+
+    situation = {"persons": {"Alicia": {"salary": {"2022-01": 3_000}}}}
+    with pytest.raises(ValueError, match=r"persons from 10 to 1.*new simulation"):
+        builder.build_from_dict(tax_benefit_system, situation, simulation=simulation)
+
+    assert simulation.persons.count == 10
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [1_000] * 10)
+    assert simulation.calculate("income_tax", month) is tax
+
+
+def test_build_from_variables_allows_resizing_only_before_the_first_input(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    simulation = builder.build_default_simulation(tax_benefit_system, count=2)
+    assert not simulation.get_known_periods("salary")
+    builder.build_from_variables(
+        tax_benefit_system, {"salary": {"2022-01": [1_000]}}, simulation=simulation
+    )
+    simulation.set_input("age", month, [70])
+    builder.build_from_variables(
+        tax_benefit_system, {"salary": {"2022-01": [2_000]}}, simulation=simulation
+    )
+    np.testing.assert_array_equal(simulation.get_array("age", month), [70])
+
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_variables(
+            tax_benefit_system, {"salary": {"2022-01": [0, 0]}}, simulation=simulation
+        )
+    assert simulation.persons.count == 1
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [2_000])
+
+
+def test_build_from_entities_checks_households_before_writing_people(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    simulation = builder.build_default_simulation(tax_benefit_system, count=2)
+    simulation.set_input("salary", month, [100, 200])
+    situation = {
+        "persons": {"Alicia": {"salary": {"2022-01": 300}}, "Javier": {}},
+        "households": {"home": {"parents": ["Alicia", "Javier"]}},
+    }
+    with pytest.raises(ValueError, match=r"households from 2 to 1.*new simulation"):
+        builder.build_from_entities(
+            tax_benefit_system, situation, simulation=simulation
+        )
+
+    np.testing.assert_array_equal(simulation.persons.ids, [0, 1])
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [100, 200])
+    assert simulation.populations["household"].count == 2
+
+    retry = {
+        "persons": {"Alicia": {"age": 35}, "Javier": {"age": 40}},
+        "households": {
+            "first": {"parents": ["Alicia"]},
+            "second": {"parents": ["Javier"]},
+        },
+    }
+    builder.build_from_entities(tax_benefit_system, retry, simulation=simulation)
+    np.testing.assert_array_equal(simulation.get_array("age", month), [35, 40])
+    np.testing.assert_allclose(
+        np.asarray(simulation.calculate("income_tax", month)), [15, 30]
+    )
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [100, 200])
+
+
+def test_variable_inputs_cannot_split_a_household_with_a_stored_result(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    simulation = builder.build_from_entities(
+        tax_benefit_system, {"persons": {"Alicia": {}, "Javier": {}}}
+    )
+    simulation.get_holder("rent").put_in_cache(np.array([800]), month, derived=True)
+
+    with pytest.raises(ValueError, match=r"households from 1 to 2.*new simulation"):
+        builder.build_from_dict(
+            tax_benefit_system, {"salary": {"2022-01": [0, 0]}}, simulation=simulation
+        )
+    assert simulation.persons.ids == ["Alicia", "Javier"]
+    assert simulation.populations["household"].count == 1
+
+
+def test_axis_expansion_cannot_resize_a_simulation_with_only_a_cached_result(
+    tax_benefit_system: TaxBenefitSystem, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    simulation = builder.build_default_simulation(tax_benefit_system)
+    # Keep the result in the fast cache alone.
+    monkeypatch.setattr(tax_benefit_system, "cache_blacklist", ["salary"])
+    simulation.opt_out_cache = True
+    salary = simulation.calculate("salary", month)
+    assert not simulation.get_known_periods("salary")
+
+    axis = {"name": "salary", "period": "2022-01", "min": 0, "max": 100, "count": 2}
+    situation = {"persons": {"Alicia": {}}, "axes": [[axis]]}
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_dict(tax_benefit_system, situation, simulation=simulation)
+    assert simulation.calculate("salary", month) is salary
+
+    builder.build_from_dict(
+        tax_benefit_system, {"persons": {"Alicia": {}}}, simulation=simulation
+    )
+    assert simulation.persons.count == 1
+    assert simulation.persons.ids == ["Alicia"]
+
+
+@pytest.mark.parametrize("stage", ["add_person_entity", "add_variable_value"])
+def test_build_keeps_staged_salary(
+    tax_benefit_system: TaxBenefitSystem, stage: str
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    person = tax_benefit_system.person_entity
+    situation = {"persons": {"Alicia": {"age": 35}}}
+    if stage == "add_person_entity":
+        builder.add_person_entity(person, {"Alicia": {"salary": 3_000}})
+        simulation = builder.build_from_entities(tax_benefit_system, situation)
+    else:
+        builder.add_person_entity(person, {"Alicia": {}})
+        salary = tax_benefit_system.get_variable("salary")
+        builder.add_variable_value(person, salary, 0, "Alicia", month, 3_000)
+        simulation = builder.build_from_dict(tax_benefit_system, situation)
+
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [3_000])
+    np.testing.assert_array_equal(simulation.get_array("age", month), [35])
+    np.testing.assert_allclose(
+        np.asarray(simulation.calculate("income_tax", month)), [450]
+    )
+
+
+def test_build_from_dict_keeps_expanded_axes(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    person = tax_benefit_system.person_entity
+    ids = builder.add_person_entity(person, {"Alicia": {}})
+    builder.add_default_group_entity(ids, tax_benefit_system.group_entities[0])
+    builder.register_variable("salary", person)
+    builder.register_variable("pension", person)
+    builder.add_parallel_axis({"name": "salary", "count": 3, "min": 0, "max": 3_000})
+    builder.add_perpendicular_axis(
+        {"name": "pension", "count": 2, "min": 0, "max": 2_000}
+    )
+    builder.expand_axes()
+
+    simulation = builder.build_from_dict(
+        tax_benefit_system, {"persons": {"Alicia": {}}}
+    )
+
+    assert simulation.persons.count == 6
+    assert simulation.populations["household"].count == 6
+    np.testing.assert_array_equal(
+        simulation.get_array("salary", month), [0, 1_500, 3_000, 0, 1_500, 3_000]
+    )
+    np.testing.assert_array_equal(
+        simulation.get_array("pension", month), [0, 0, 0, 2_000, 2_000, 2_000]
+    )
+
+
+def test_refused_resize_keeps_declared_populations(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    builder.create_entities(tax_benefit_system)
+    builder.declare_person_entity("person", [77])
+    household = builder.declare_entity("household", [80])
+    assert isinstance(household, GroupPopulation)
+    builder.join_with_persons(household, [80], np.array([0]))
+    simulation = builder.build(tax_benefit_system)
+    simulation.set_input("salary", month, [100])
+
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_entities(
+            tax_benefit_system, {"persons": {"Alicia": {}, "Javier": {}}}, simulation
+        )
+
+    np.testing.assert_array_equal(simulation.persons.ids, [77])
+    np.testing.assert_array_equal(simulation.populations["household"].ids, [80])
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [100])
+    np.testing.assert_array_equal(builder.nb_persons("household"), [1])
+    rebuilt = builder.build(tax_benefit_system)
+    assert rebuilt.persons is simulation.persons
+    assert rebuilt.populations["household"] is household
+    np.testing.assert_array_equal(rebuilt.persons.ids, [77])
+    np.testing.assert_array_equal(rebuilt.populations["household"].ids, [80])
+    np.testing.assert_array_equal(rebuilt.get_array("salary", month), [100])
+
+
+def test_parse_error_restores_salary_from_previous_build(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    builder.build_from_entities(
+        tax_benefit_system, {"persons": {"Alicia": {"salary": 3_000}}}
+    )
+
+    with pytest.raises(SituationParsingError, match="unknown_variable"):
+        builder.build_from_dict(
+            tax_benefit_system,
+            {"persons": {"Alicia": {"salary": 4_000, "unknown_variable": 1}}},
+        )
+
+    np.testing.assert_array_equal(builder.get_input("salary", str(month)), [3_000])
+    retry = builder.build_from_entities(
+        tax_benefit_system, {"persons": {"Alicia": {"age": 35}}}
+    )
+    np.testing.assert_array_equal(retry.get_array("salary", month), [3_000])
+
+
+def test_resize_checks_the_original_simulation_after_rebuilding(
+    tax_benefit_system: TaxBenefitSystem, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    monkeypatch.setattr(tax_benefit_system, "cache_blacklist", ["salary", "income_tax"])
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    builder.create_entities(tax_benefit_system)
+    builder.declare_person_entity("person", [77])
+    household = builder.declare_entity("household", [80])
+    assert isinstance(household, GroupPopulation)
+    builder.join_with_persons(household, [80], np.array([0]))
+    simulation = builder.build(tax_benefit_system)
+    simulation.opt_out_cache = True
+    tax = simulation.calculate("income_tax", month)
+    assert not simulation.get_known_periods("salary")
+    assert not simulation.get_known_periods("income_tax")
+
+    update = {"persons": {"Alicia": {"salary": 100}, "Javier": {"salary": 200}}}
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_entities(tax_benefit_system, update, simulation)
+    rebuilt = builder.build(tax_benefit_system)
+    assert rebuilt.persons is simulation.persons
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_entities(tax_benefit_system, update, simulation)
+
+    assert simulation.persons.count == 1
+    np.testing.assert_array_equal(simulation.persons.ids, [77])
+    assert simulation.calculate("income_tax", month) is tax
+    np.testing.assert_array_equal(tax, [0])
+
+
+@pytest.mark.parametrize("dated", [False, True])
+def test_refused_resize_cannot_change_a_salary_from_the_builder_buffer(
+    tax_benefit_system: TaxBenefitSystem, *, dated: bool
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    builder.add_person_entity(
+        tax_benefit_system.person_entity, {"Alicia": {"salary": 100}}
+    )
+    buffered = builder.get_input("salary", str(month))
+    assert isinstance(buffered, np.ndarray)
+    simulation = builder.build_from_variables(
+        tax_benefit_system, {"salary": {str(month): buffered} if dated else buffered}
+    )
+    holder = simulation.get_holder("salary")
+    assert not np.shares_memory(buffered, holder.get_array(month))
+
+    update = {"persons": {"Alicia": {"salary": 300}, "Javier": {}}}
+    with pytest.raises(ValueError, match=r"persons from 1 to 2.*new simulation"):
+        builder.build_from_entities(tax_benefit_system, update, simulation)
+    np.testing.assert_array_equal(holder.get_array(month), [100])
+
+    builder.build_from_variables(tax_benefit_system, {"age": [35]}, simulation)
+    np.testing.assert_array_equal(simulation.get_array("age", month), [35])
+    np.testing.assert_allclose(
+        np.asarray(simulation.calculate("income_tax", month)), [15]
+    )
+
+
+def test_builder_ignores_groups_from_a_previous_system(
+    tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    month = periods.period("2022-01")
+    assert month is not None
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    builder.build_from_dict(tax_benefit_system, {"persons": {"Alicia": {}}})
+
+    people_only = TaxBenefitSystem([entities.Person])
+    people_only.add_variable(income.salary)
+    simulation = builder.build_from_dict(
+        people_only, {"persons": {"Javier": {"salary": 3_000}}}
+    )
+
+    assert simulation.persons.ids == ["Javier"]
+    np.testing.assert_array_equal(simulation.get_array("salary", month), [3_000])
 
 
 def test_explicit_singular_entities(tax_benefit_system):
@@ -434,6 +766,115 @@ def test_fail_on_wrong_data(persons):
     }
 
 
+@pytest.mark.parametrize("dated", [True, False])
+def test_a_countrys_own_step_sees_true_and_false(
+    tax_benefit_system: CountryTaxBenefitSystem,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    dated: bool,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    seen = []
+
+    def record(situation: dict, _default_period: str | None) -> dict:
+        seen.extend(person["has_car"] for person in situation["persons"].values())
+        return situation
+
+    monkeypatch.setattr(system, "preprocess_situation", record)
+    people = {
+        f"person {text!r}": {"has_car": {"2024-01": text} if dated else text}
+        for text in ("false", b" TRUE ", "maybe")
+    }
+    original = copy.deepcopy(people)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    with pytest.raises(SituationParsingError, match="maybe"):
+        builder.build_from_dict(system, {"persons": people})
+
+    read = [False, True, "maybe"]
+    assert seen == ([{"2024-01": value} for value in read] if dated else read)
+    assert people == original
+
+
+@pytest.mark.parametrize(
+    "situation",
+    [
+        {"has_car": {"2024-01": ["false", "true"]}},
+        {
+            "persons": {
+                "Alicia": {"has_car": {"2024-01": "false"}},
+                "Bob": {"has_car": {"2024-01": "true"}},
+            }
+        },
+    ],
+)
+def test_boolean_text_in_situations(
+    tax_benefit_system: CountryTaxBenefitSystem, situation: dict
+) -> None:
+    january = periods.period("2024-01")
+    assert january is not None
+    original = copy.deepcopy(situation)
+    simulation = SimulationBuilder().build_from_dict(
+        add_new_tax(tax_benefit_system), situation
+    )
+    np.testing.assert_array_equal(
+        simulation.get_array("has_car", january), [False, True]
+    )
+    assert situation == original
+
+
+def test_flat_boolean_bytes_describe_one_person(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    january = periods.period("2024-01")
+    assert january is not None
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_from_dict(
+        add_new_tax(tax_benefit_system), {"has_car": b" FaLsE "}
+    )
+    np.testing.assert_array_equal(simulation.get_array("has_car", january), [False])
+
+
+@pytest.mark.parametrize("value", ["maybe", "", " ", b"no"])
+def test_boolean_text_reports_person_and_period(
+    tax_benefit_system: CountryTaxBenefitSystem, value: str | bytes
+) -> None:
+    situation = {"persons": {"Alicia": {"has_car": {"2024-01": value}}}}
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(add_new_tax(tax_benefit_system), situation)
+    message = error.value.error["persons"]["Alicia"]["has_car"]["2024-01"]
+    assert "has_car" in message
+    assert "2024-01" in message
+    assert repr(value) in message
+    assert "true or false" in message
+
+
+@pytest.mark.parametrize("dated", [True, False])
+def test_flat_boolean_text_reports_period_before_storing_any_input(
+    tax_benefit_system: CountryTaxBenefitSystem, *, dated: bool
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_default_simulation(system, 2)
+    flags = np.array(["true", "maybe"], dtype=object)
+    situation = {
+        "salary": {"2024-01": [10, 20]},
+        "has_car": {"2024-01": flags} if dated else flags,
+    }
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(system, situation, simulation)
+    message = error.value.error["has_car"]["2024-01"]
+    assert "has_car" in message
+    assert "2024-01" in message
+    assert "maybe" in message
+    assert "true or false" in message
+    assert flags.tolist() == ["true", "maybe"]
+    assert not simulation._user_input_keys
+    assert simulation.start_instant is None
+
+
 def test_fail_on_ill_formed_expression(persons):
     salary = persons.get_variable("salary")
     instance_index = 0
@@ -452,6 +893,54 @@ def test_fail_on_ill_formed_expression(persons):
             }
         }
     }
+
+
+@pytest.mark.parametrize("amount_type", [int, float])
+@pytest.mark.parametrize("expression", ["1/0", "2**64"])
+def test_situation_reports_arithmetic_errors_in_numeric_expressions(
+    amount_type, expression
+):
+    class Amount(Variable):
+        entity = entities.Person
+        definition_period = periods.MONTH
+        value_type = amount_type
+        label = "Amount"
+
+    system = TaxBenefitSystem([entities.Person])
+    system.add_variable(Amount)
+    month = "2024-01"
+
+    def situation(alicia, javier):
+        return {
+            "persons": {
+                "Alicia": {"Amount": {month: alicia}},
+                "Javier": {"Amount": {month: javier}},
+            }
+        }
+
+    simulation = SimulationBuilder().build_from_dict(system, situation("3+4", 9))
+    january = periods.period(month)
+    assert january is not None
+    np.testing.assert_array_equal(simulation.calculate("Amount", january), [7, 9])
+
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_dict(
+            system, situation("2+3", expression), simulation=simulation
+        )
+    assert expression in error.value.error["persons"]["Javier"]["Amount"][month]
+    np.testing.assert_array_equal(simulation.get_array("Amount", january), [7, 9])
+
+
+def test_numeric_expression_preserves_unrelated_errors(int_variable, monkeypatch):
+    failure = RuntimeError("unexpected evaluator failure")
+
+    def fail_evaluation(expression):
+        raise failure
+
+    monkeypatch.setattr(tools, "eval_expression", fail_evaluation)
+    with pytest.raises(RuntimeError, match="unexpected evaluator failure") as error:
+        int_variable.check_set_value("1+1")
+    assert error.value is failure
 
 
 def test_fail_on_integer_overflow(persons, int_variable):
@@ -548,117 +1037,6 @@ def test_finalize_households(tax_benefit_system):
         simulation.persons.has_role(entities.Household.PARENT),
         [True, True, False, True],
     )
-
-
-def test_check_persons_to_allocate():
-    entity_plural = "familles"
-    persons_plural = "individus"
-    person_id = "Alicia"
-    entity_id = "famille1"
-    role_id = "parents"
-    persons_to_allocate = ["Alicia"]
-    persons_ids = ["Alicia"]
-    index = 0
-    SimulationBuilder().check_persons_to_allocate(
-        persons_plural,
-        entity_plural,
-        persons_ids,
-        person_id,
-        entity_id,
-        role_id,
-        persons_to_allocate,
-        index,
-    )
-
-
-def test_allocate_undeclared_person():
-    entity_plural = "familles"
-    persons_plural = "individus"
-    person_id = "Alicia"
-    entity_id = "famille1"
-    role_id = "parents"
-    persons_to_allocate = ["Alicia"]
-    persons_ids = []
-    index = 0
-    with pytest.raises(SituationParsingError) as exception:
-        SimulationBuilder().check_persons_to_allocate(
-            persons_plural,
-            entity_plural,
-            persons_ids,
-            person_id,
-            entity_id,
-            role_id,
-            persons_to_allocate,
-            index,
-        )
-    assert exception.value.error == {
-        "familles": {
-            "famille1": {
-                "parents": "Unexpected value: Alicia. Alicia has been declared in famille1 parents, but has not been declared in individus."
-            }
-        }
-    }
-
-
-def test_allocate_person_twice():
-    entity_plural = "familles"
-    persons_plural = "individus"
-    person_id = "Alicia"
-    entity_id = "famille1"
-    role_id = "parents"
-    persons_to_allocate = []
-    persons_ids = ["Alicia"]
-    index = 0
-    with pytest.raises(SituationParsingError) as exception:
-        SimulationBuilder().check_persons_to_allocate(
-            persons_plural,
-            entity_plural,
-            persons_ids,
-            person_id,
-            entity_id,
-            role_id,
-            persons_to_allocate,
-            index,
-        )
-    assert exception.value.error == {
-        "familles": {
-            "famille1": {
-                "parents": "Alicia has been declared more than once in familles"
-            }
-        }
-    }
-
-
-def test_one_person_without_household(tax_benefit_system):
-    simulation_dict = {"persons": {"Alicia": {}}}
-    simulation = SimulationBuilder().build_from_dict(
-        tax_benefit_system, simulation_dict
-    )
-    assert simulation.household.count == 1
-    parents_in_households = simulation.household.nb_persons(
-        role=entities.Household.PARENT
-    )
-    assert parents_in_households.tolist() == [
-        1
-    ]  # household member default role is first_parent
-
-
-def test_some_person_without_household(tax_benefit_system):
-    input_yaml = """
-        persons: {'Alicia': {}, 'Bob': {}}
-        household: {'parents': ['Alicia']}
-    """
-    simulation = SimulationBuilder().build_from_dict(
-        tax_benefit_system, test_runner.yaml.safe_load(input_yaml)
-    )
-    assert simulation.household.count == 2
-    parents_in_households = simulation.household.nb_persons(
-        role=entities.Household.PARENT
-    )
-    assert parents_in_households.tolist() == [
-        1,
-        1,
-    ]  # household member default role is first_parent
 
 
 def test_nb_persons_in_households(tax_benefit_system):
@@ -797,6 +1175,177 @@ def test_simulation(tax_benefit_system):
     assert simulation.get_array("salary", "2016-10") == 12000
     simulation.calculate("income_tax", "2016-10")
     simulation.calculate("total_taxes", "2016-10")
+
+
+MISSING_CAR = 'variable "has_car", as the input contains NaN values'
+BAD_CAR = """variable "has_car": 'no' is not true, false, 1 or 0"""
+
+
+@pytest.mark.parametrize(
+    ("minimum", "maximum", "message"),
+    [
+        (0, np.nan, MISSING_CAR),
+        (0, "no", BAD_CAR),
+        (-np.inf, 1, MISSING_CAR),
+    ],
+)
+def test_boolean_axis_rejects_invalid_values(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+    minimum: float,
+    maximum: float | str,
+    message: str,
+) -> None:
+    isolated_tax_benefit_system.add_variable(has_car)
+    axis = {
+        "name": "has_car",
+        "period": "2017-01",
+        "min": minimum,
+        "max": maximum,
+        "count": 2,
+    }
+    with np.errstate(invalid="ignore"), pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_entities(
+            isolated_tax_benefit_system, {"persons": {"Alex": {}}, "axes": [[axis]]}
+        )
+    assert message in error.value.error["axes"]["has_car"]
+
+
+@pytest.mark.parametrize(
+    ("flag", "message"), [("False", None), ("no", BAD_CAR), (None, MISSING_CAR)]
+)
+def test_boolean_axis_on_grid(
+    isolated_tax_benefit_system: TaxBenefitSystem, flag: str | None, message: str | None
+) -> None:
+    isolated_tax_benefit_system.add_variables(has_car, new_tax)
+    month = periods.period("2017-01")
+    assert month is not None
+    axes = [
+        [{"name": "salary", "min": 1000, "max": 2000, "count": 2}],
+        [{"name": "has_car", "min": flag, "max": flag, "count": 1}],
+    ]
+    situation = {"persons": {"Alex": {}}, "axes": axes}
+    builder = SimulationBuilder()
+    builder.set_default_period(str(month))
+    if message:
+        with pytest.raises(SituationParsingError) as error:
+            builder.build_from_entities(isolated_tax_benefit_system, situation)
+        assert message in error.value.error["axes"]["has_car"]
+        return
+    simulation = builder.build_from_entities(isolated_tax_benefit_system, situation)
+    np.testing.assert_array_equal(
+        simulation.get_array("has_car", month), [False, False]
+    )
+    np.testing.assert_array_equal(simulation.calculate("new_tax", month), [0, 0])
+
+
+@pytest.mark.parametrize("spelling", ["month:2017-12:1", "2017-1", "2017-01"])
+def test_boolean_axis_overrides_same_month(
+    isolated_tax_benefit_system: TaxBenefitSystem, spelling: str
+) -> None:
+    isolated_tax_benefit_system.add_variables(has_car, new_tax)
+    month = periods.period(spelling)
+    assert month is not None
+    alex = {"salary": {str(month): 1000}, "has_car": {str(month): True}}
+    axis = {
+        "name": "has_car",
+        "period": spelling,
+        "min": "False",
+        "max": "False",
+        "count": 1,
+    }
+    simulation = SimulationBuilder().build_from_entities(
+        isolated_tax_benefit_system, {"persons": {"Alex": alex}, "axes": [[axis]]}
+    )
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False])
+    np.testing.assert_array_equal(simulation.calculate("new_tax", month), [0])
+
+
+def test_boolean_axis_reads_boxed_text(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    isolated_tax_benefit_system.add_variable(has_car)
+    month = periods.period("2017-12")
+    assert month is not None
+    flag = np.array("False")
+    axis = {
+        "name": "has_car",
+        "period": str(month),
+        "min": flag,
+        "max": flag,
+        "count": 1,
+    }
+    simulation = SimulationBuilder().build_from_entities(
+        isolated_tax_benefit_system, {"persons": {"Alex": {}}, "axes": [[axis]]}
+    )
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False])
+
+
+def test_scalar_bytes_count_as_one_person(
+    isolated_tax_benefit_system: TaxBenefitSystem,
+) -> None:
+    isolated_tax_benefit_system.add_variable(has_car)
+    month = periods.period("2017-12")
+    assert month is not None
+    simulation = SimulationBuilder().build_from_variables(
+        isolated_tax_benefit_system, {"has_car": {str(month): b"False"}}
+    )
+    assert simulation.persons.count == 1
+    np.testing.assert_array_equal(simulation.get_array("has_car", month), [False])
+
+
+def test_boolean_inputs_from_variables(isolated_tax_benefit_system):
+    isolated_tax_benefit_system.add_variable(has_car)
+    inputs = {
+        "2017-01": [" FALSE ", "1", " 0 ", "TrUe"],
+        "2017-02": [False, -3, "false", 0.5],
+        "2017-03": np.array([0, -2, 0, 3]),
+        "2017-04": np.array([0.0, -0.5, -0.0, 2.5]),
+        "2017-05": np.array([False, True, False, True]),
+    }
+    simulation = SimulationBuilder().build_from_variables(
+        isolated_tax_benefit_system, {"has_car": inputs}
+    )
+    for month in inputs:
+        when = periods.period(month)
+        assert when is not None
+        np.testing.assert_array_equal(
+            simulation.calculate("has_car", when), [False, True, False, True]
+        )
+
+
+def test_boolean_household_input_keeps_none_unspecified(isolated_tax_benefit_system):
+    isolated_tax_benefit_system.add_variable(has_car)
+    values = [None, "FaLSe", " 0 ", " true ", "1", 0, -2]
+    people = {str(i): {"has_car": {"2017": value}} for i, value in enumerate(values)}
+    simulation = SimulationBuilder().build_from_entities(
+        isolated_tax_benefit_system, {"persons": people}
+    )
+    month = periods.period("2017-12")
+    assert month is not None
+    # The default for someone who did not give an answer is True.
+    np.testing.assert_array_equal(
+        simulation.calculate("has_car", month),
+        [True, False, False, True, True, False, True],
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        (np.nan, MISSING_CAR),
+        ("no", BAD_CAR),
+        ("", """variable "has_car": '' is not true, false, 1 or 0"""),
+    ],
+)
+def test_boolean_household_error_names_input(
+    isolated_tax_benefit_system, value, message
+):
+    isolated_tax_benefit_system.add_variable(has_car)
+    situation = {"persons": {"Alex": {"has_car": {"2017-01": value}}}}
+    with pytest.raises(SituationParsingError) as error:
+        SimulationBuilder().build_from_entities(isolated_tax_benefit_system, situation)
+    detail = error.value.error["persons"]["Alex"]["has_car"]["2017-01"]
+    assert message in detail
 
 
 def test_vectorial_input(tax_benefit_system):

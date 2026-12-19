@@ -1,4 +1,3 @@
-import functools
 import hashlib
 import json
 import logging
@@ -14,6 +13,7 @@ from threading import Lock
 from typing import (
     TYPE_CHECKING,
     Any,
+    ClassVar,
     Dict,
     List,
     Optional,
@@ -46,6 +46,7 @@ from policyengine_core.data_storage.storage_directory import (
     TemporaryStorageDirectory,
     directory_containing,
 )
+from policyengine_core.data_storage.storage_keys import check_branch_name
 from policyengine_core.data_storage.store_history import (
     StoreHistory,
     next_sequence_number,
@@ -54,7 +55,13 @@ from policyengine_core.entities.entity import Entity
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, ReadOnlySimulationError, SpiralError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder
+from policyengine_core.holders import set_input_divide_by_period
+from policyengine_core.holders.holder import (
+    Holder,
+    _check_input_length,
+    _input_period,
+    parse_boolean_input,
+)
 from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.config import ETERNITY, MONTH, YEAR
 from policyengine_core.periods.helpers import period
@@ -106,6 +113,13 @@ class _BranchClone:
 _branch_clone: ContextVar[_BranchClone | None] = ContextVar(
     "_branch_clone", default=None
 )
+
+
+def _is_whole_derivative_step(delta: float) -> bool:
+    """Check the step without rounding extended-precision NumPy scalars."""
+    if isinstance(delta, np.floating):
+        return bool(np.isfinite(delta) and delta == np.trunc(delta))
+    return float(delta).is_integer()
 
 
 def _stable_hash_to_seed(value: str) -> int:
@@ -231,6 +245,9 @@ _formula_simulation: ContextVar[Optional["Simulation"]] = ContextVar(
 # that changes an input on every run is kept from looping; its last result is
 # returned but not kept.
 _RERUNS_AFTER_INPUT_CHANGE = 10
+
+# Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
+_PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
 
 # The calculations running in this context, innermost last (``_Frame``).
 _calculation_frames: ContextVar[tuple] = ContextVar("_calculation_frames", default=())
@@ -537,56 +554,6 @@ def _note_unrecorded_simulation(simulation: "Simulation") -> None:
         getattr(simulation, "_dependency_recorder", None) is not recorder
     ):
         recorder._note_outside_simulation()
-
-
-def _opens_recording_frame(own_key: bool, abolition_switch: bool = False):
-    """Make a calculation method tell the simulation's dependency recorder,
-    if one is installed, where it begins and ends (see
-    ``tracers.dependency_recorder``). ``own_key``: the method's value is the
-    plain value of the variable at the period (``_calculate``), not a sum or
-    share that may stay unstored. ``abolition_switch``: the method reads the
-    variable's abolition switch without tracing it.
-    """
-
-    def decorate(method):
-        # Without ``*args``: packing them would slow every call down.
-        if own_key:
-
-            @functools.wraps(method)
-            def with_recording_frame(self, variable_name, period=None):
-                # ``getattr``: country packages' tests run these bodies on
-                # stand-ins that do not inherit ``Simulation``'s attributes.
-                recorder = getattr(self, "_dependency_recorder", None)
-                if recorder is None:
-                    return method(self, variable_name, period)
-                frame = recorder._open(
-                    self, variable_name, period, own_key, abolition_switch
-                )
-                try:
-                    return method(self, variable_name, period)
-                finally:
-                    recorder._close(frame)
-
-        else:
-
-            @functools.wraps(method)
-            def with_recording_frame(
-                self, variable_name, period=None, decode_enums=False
-            ):
-                recorder = getattr(self, "_dependency_recorder", None)
-                if recorder is None:
-                    return method(self, variable_name, period, decode_enums)
-                frame = recorder._open(
-                    self, variable_name, period, own_key, abolition_switch
-                )
-                try:
-                    return method(self, variable_name, period, decode_enums)
-                finally:
-                    recorder._close(frame)
-
-        return with_recording_frame
-
-    return decorate
 
 
 def _simulation_and_branches(simulation: "Simulation") -> list["Simulation"]:
@@ -935,6 +902,61 @@ def _untraced(parameters_at_instant: object) -> object:
     return parameters_at_instant
 
 
+def _is_abolished(
+    system: "TaxBenefitSystem", name: str, requested: Period | None
+) -> bool:
+    """Check the switch without recording it as a formula parameter."""
+    try:
+        # An ETERNITY variable can be requested without a date.
+        if requested is None or system.parameters is None:
+            return False
+        gov = getattr(_untraced(system.parameters(requested.start)), "gov", None)
+        if gov is not None and gov.abolitions[name]:
+            return True
+    except Exception:
+        # A system can lack the parameter tree or this variable's switch.
+        pass
+    return False
+
+
+def _converts_period(variable: Variable, requested: Period) -> bool:
+    """Check whether a plain read converts between months and years."""
+    return (variable.definition_period == MONTH and requested.unit == YEAR) or (
+        variable.definition_period == YEAR and requested.unit == MONTH
+    )
+
+
+def _prepare_inputs(
+    system: "TaxBenefitSystem",
+    inputs: list[tuple[str, str | int | Period, ArrayLike]],
+    sizes: int | dict[str, Population],
+) -> list[tuple[str, Period, ArrayLike]]:
+    """Check periods and flags before replacing populations or writing inputs."""
+    prepared: list[tuple[str, Period, ArrayLike]] = []
+    for name, date, raw in inputs:
+        variable = system.get_variable(name, check_existence=True)
+        when = _input_period(variable, date)
+        value = raw
+        if (
+            variable.value_type is bool
+            and not variable.is_neutralized
+            and (variable.end is None or when.start.date <= variable.end)
+        ):
+            count = (
+                sizes if isinstance(sizes, int) else sizes[variable.entity.key].count
+            )
+            if isinstance(sizes, int):
+                # Flat situations can report the caller's original period key.
+                value = np.asarray(
+                    parse_boolean_input(variable, date, raw, [name, date])
+                )
+            else:
+                value = variable.parse_boolean_input(raw)
+            _check_input_length(variable, value, count, when)
+        prepared.append((name, when, value))
+    return prepared
+
+
 class Simulation:
     """Represents a simulation, and handles the calculation logic"""
 
@@ -987,7 +1009,14 @@ class Simulation:
     macro_cache_write: bool = False
     """Whether to write to the macro cache."""
 
-    start_instant: str = None
+    _macro_writes_stopped: ClassVar[bool] = False
+    """Whether a calculation in this process has returned a spiral default.
+
+    Results built on it can reach any simulation here, so none writes the
+    macro cache again. Copies sent to another process don't carry this.
+    """
+
+    start_instant: Instant | None = None
     """The earliest data input instant of the simulation."""
 
     # Set by ``make_read_only``; see ``read_only``.
@@ -1893,10 +1922,11 @@ class Simulation:
                 holder._memory_storage._unmark_dropped_keys()
                 holder._memory_storage._stop_sharing_dropped_keys()
                 holder._memory_storage._forget_dropped_numbers()
-                if holder._disk_storage is not None:
-                    holder._disk_storage._files = {}
-                    holder._disk_storage._derived = set()
-                    holder._disk_storage._forget_dropped_keys()
+                disk_storage = holder._disk_storage
+                if disk_storage is not None:
+                    disk_storage._files = {}
+                    disk_storage._derived = set()
+                    disk_storage._forget_dropped_keys()
                 if hasattr(holder, "_user_input_storage"):
                     holder._user_input_storage = {}
         for frame in _calculation_frames.get():
@@ -1966,13 +1996,12 @@ class Simulation:
         ``default_role=None`` requires a role column.
         """
         refuse_on_read_only(self, "build_from_dataset")
-        self.build_from_populations(self.tax_benefit_system.instantiate_entities())
         from policyengine_core.simulations.simulation_builder import (
             SimulationBuilder,
         )  # Import here to avoid circular dependency
 
         builder = SimulationBuilder()
-        builder.populations = self.populations
+        builder.populations = self.tax_benefit_system.instantiate_entities()
 
         try:
             data = self.dataset.load()
@@ -1982,20 +2011,27 @@ class Simulation:
                 "Make sure you have downloaded or built it using the `policyengine-core data` command."
             ) from e
 
+        preserve_group_ids = (
+            isinstance(data, pd.DataFrame)
+            and data.attrs.get(_PRESERVE_GROUP_IDS) is True
+        )
         if self.dataset.data_format == Dataset.FLAT_FILE:
             data_copy = {col: data[col].values for col in data.copy().columns}
             data = {col: data[col].values for col in data.columns}
 
         person_entity = self.tax_benefit_system.person_entity
         entity_id_field = f"{person_entity.key}_id"
+        structural_columns = set()
 
         def get_eternity_array(name):
             if self.dataset.data_format == Dataset.FLAT_FILE:
                 # Look for any column with variablename__timeperiod
                 for col in data:
                     if col.split("__")[0] == name:
+                        structural_columns.add(col)
                         return data[col]
-            elif self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
+            structural_columns.add(name)
+            if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
                 return data[name][list(data[name].keys())[0]]
             return data[name]
 
@@ -2025,8 +2061,8 @@ class Simulation:
                 # A flat file has one row per person, so it declares each
                 # group only through its members' rows: their membership
                 # column or, failing that, the group's ID column repeated on
-                # each member's row. Number the distinct IDs 0, 1, ... and
-                # give each person their group's number.
+                # each member's row. Ordinary flat files number groups from
+                # zero. A sample already has group IDs to keep.
                 membership_field = next(
                     (
                         field
@@ -2046,7 +2082,11 @@ class Simulation:
                 distinct_ids, person_membership_ids = np.unique(
                     membership_values, return_inverse=True
                 )
-                entity_ids = np.arange(len(distinct_ids))
+                if preserve_group_ids:
+                    entity_ids = distinct_ids
+                    person_membership_ids = membership_values
+                else:
+                    entity_ids = np.arange(len(distinct_ids))
 
             builder.declare_entity(group_entity.key, entity_ids)
 
@@ -2076,37 +2116,36 @@ class Simulation:
                             f"provide an explicit {person_role_field} column."
                         )
                 # Preserve master's one literal default key per declared person.
-                person_roles = np.full(self.persons.count, self.default_role)
+                person_roles = np.full(
+                    builder.populations[person_entity.key].count, self.default_role
+                )
             else:
                 raise ValueError(
                     f"Missing {person_role_field} column in the dataset. Each group entity must have a person role array defined for ETERNITY."
                 )
             builder.join_with_persons(
-                self.populations[group_entity.key],
+                builder.populations[group_entity.key],
                 person_membership_ids,
                 person_roles,
             )
-
-        self.build_from_populations(builder.populations)
 
         if self.dataset.data_format == Dataset.FLAT_FILE:
             # Ensure we're back to all person-level data.
             data = data_copy
 
+        inputs = []
         unknown_columns = []
         if self.dataset.data_format != Dataset.FLAT_FILE:
             for variable in data:
                 if variable in self.tax_benefit_system.variables:
                     if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
-                        for time_period in data[variable]:
-                            self.set_input(
-                                variable,
-                                time_period,
-                                data[variable][time_period],
-                            )
+                        inputs.extend(
+                            (variable, date, data[variable][date])
+                            for date in data[variable]
+                        )
                     else:
-                        self.set_input(
-                            variable, self.dataset.time_period, data[variable]
+                        inputs.append(
+                            (variable, self.dataset.time_period, data[variable])
                         )
                 else:
                     unknown_columns.append(variable)
@@ -2124,7 +2163,7 @@ class Simulation:
 
                 variable_meta = self.tax_benefit_system.get_variable(variable_name)
                 entity = variable_meta.entity
-                population = self.get_population(entity.plural)
+                population = builder.populations[entity.key]
 
                 # A flat file has one row per person, so a group variable's
                 # column holds each member's copy: take the first member's.
@@ -2141,8 +2180,18 @@ class Simulation:
                 else:
                     entity_level_data = data[variable]
 
-                self.set_input(variable_name, time_period, entity_level_data)
+                inputs.append((variable_name, time_period, entity_level_data))
 
+        prepared = _prepare_inputs(self.tax_benefit_system, inputs, builder.populations)
+        self.build_from_populations(builder.populations)
+        # As written, like build_from_variables: an override may read it.
+        for (name, given, _), (_, _, values) in zip(inputs, prepared, strict=True):
+            self.set_input(name, given, values)
+
+        # A structural column can be used even without a matching variable.
+        unknown_columns = [
+            col for col in unknown_columns if col not in structural_columns
+        ]
         if unknown_columns:
             # A skipped column usually means the dataset was built for a
             # different model version (e.g. an input variable was renamed or
@@ -2429,16 +2478,16 @@ class Simulation:
                     # result. Preserve holder input/blacklist rules and the
                     # existing fast-cache guard when keeping the fixed point.
                     keep_state = self._calculation_start()
-                    result = self._cache_result(
-                        self.get_holder(variable_name),
-                        result,
-                        period,
-                        keep_state,
-                    )
+                    holder = self.get_holder(variable_name)
+                    result = self._cache_result(holder, result, period, keep_state)
                     if self._may_keep(keep_state):
                         if hasattr(self, "_fast_cache"):
                             self._fast_cache[(variable_name, period)] = result
-                        if self.check_macro_cache(variable_name, str(period)):
+                        if (
+                            not _converts_period(holder.variable, period)
+                            and self.check_macro_cache(variable_name, str(period))
+                            and self._may_write_macro(variable_name)
+                        ):
                             macro = SimulationMacroCache(self.tax_benefit_system)
                             macro.set_cache_path(
                                 self.dataset.file_path.parent,
@@ -2590,7 +2639,6 @@ class Simulation:
             df[variable_name] = self.calculate(variable_name, period, map_to)
         return df
 
-    @_opens_recording_frame(own_key=True, abolition_switch=True)
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
         """Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
 
@@ -2602,397 +2650,421 @@ class Simulation:
             ArrayLike: The calculated variable.
 
         """
-        if variable_name not in self.tax_benefit_system.variables:
-            raise ValueError(f"Variable {variable_name} does not exist.")
-        counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
-        input_state = self._calculation_start()
-        frames = _calculation_frames.get()
-        self._set_fallback_cache_status(variable_name, period, uncached=False)
-        # Lets a custom ``set_input`` handler tell whether it calculated.
-        self._calculations_started = self._calculations_started + 1
-        population = self.get_variable_population(variable_name)
-        holder = population.get_holder(variable_name)
-        variable = self.tax_benefit_system.get_variable(
-            variable_name, check_existence=True
+        # A wrapper would add a Python frame to every calculation.
+        recorder = getattr(self, "_dependency_recorder", None)
+        recording_frame = (
+            recorder._open(
+                self, variable_name, period, own_key=True, abolition_switch=True
+            )
+            if recorder is not None
+            else None
         )
-
-        # Check if we've neutralized via parameters.
         try:
-            if (
-                variable.is_neutralized
-                or _untraced(self.tax_benefit_system.parameters(period)).gov.abolitions[
-                    variable.name
-                ]
+            if variable_name not in self.tax_benefit_system.variables:
+                raise ValueError(f"Variable {variable_name} does not exist.")
+            counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
+            input_state = self._calculation_start()
+            frames = _calculation_frames.get()
+            self._set_fallback_cache_status(variable_name, period, uncached=False)
+            # Lets a custom ``set_input`` handler tell whether it calculated.
+            self._calculations_started = self._calculations_started + 1
+            population = self.get_variable_population(variable_name)
+            holder = population.get_holder(variable_name)
+            variable = self.tax_benefit_system.get_variable(
+                variable_name, check_existence=True
+            )
+
+            if variable.is_neutralized:
+                return holder.default_array()
+
+            # An exact input belongs to the requested period. A derived sum or
+            # share already reflects the switches of its source periods.
+            converting = _converts_period(variable, period)
+            if not converting and _is_abolished(
+                self.tax_benefit_system, variable_name, period
             ):
                 return holder.default_array()
-        except Exception:
-            pass
 
-        # First look for a value already cached
-        cached_array = holder.get_array(period, self.branch_name)
-        if counts is not None:
-            counts._count_cache(self, STORED_VALUES, cached_array is not None)
-        if cached_array is not None:
-            return cached_array
-
-        if frames and frames[-1].simulation is self:
-            cached_array = frames[-1].recall(variable_name, period)
+            cached_array = holder.get_array(period, self.branch_name)
             if counts is not None:
-                counts._count_cache(self, RETRY_RESULTS, cached_array is not None)
+                counts._count_cache(self, STORED_VALUES, cached_array is not None)
             if cached_array is not None:
+                if (
+                    converting
+                    and not holder.is_derived(period, self.branch_name)
+                    and _is_abolished(self.tax_benefit_system, variable_name, period)
+                ):
+                    return holder.default_array()
                 return cached_array
 
-        # Check if cache can be used, if available, check if path exists
-        is_cache_available = self.check_macro_cache(variable_name, str(period))
-        if is_cache_available:
-            smc = SimulationMacroCache(self.tax_benefit_system)
-            smc.set_cache_path(
-                self.dataset.file_path.parent,
-                self.dataset.name,
-                variable_name,
-                str(period),
-                self.branch_name,
-            )
-            cache_path = smc.get_cache_path()
-            if cache_path.exists():
-                if not self.macro_cache_read or self.tax_benefit_system.data_modified:
-                    value = None
-                else:
-                    value = smc.get_cache_value(cache_path)
-
-                if value is not None:
-                    # Served without being stored: record it, so values
-                    # calculated from it count as later (see ``set_input``).
-                    # What it was calculated from was never calculated here,
-                    # so values from here on may depend on any input.
-                    sequence_number = next_sequence_number()
-                    holder._record_store(period, sequence_number)
-                    self._get_store_history().record_unknown_sources(sequence_number)
-                    if self.read_only:
-                        # As a value read back from disk storage is.
-                        make_non_writable(value)
-                    return value
-
-        if variable.requires_computation_after is not None:
-            variables_in_stack = [node.get("name") for node in self.tracer.stack]
-            variable_in_stack = (
-                variable.requires_computation_after in variables_in_stack
-            )
-            required_holder = self.get_holder(variable.requires_computation_after)
-            if _open_dependency_recordings:
-                from policyengine_core.tracers.dependency_recorder import (
-                    order_only_check,
-                )
-
-                # Decides only whether to raise, not the value calculated.
-                with order_only_check():
-                    required_is_known_periods = required_holder.get_known_periods()
-            else:
-                required_is_known_periods = required_holder.get_known_periods()
-            # A branch input may have dropped the prerequisite's values; it
-            # was still requested.
-            required_was_requested = (
-                variable.requires_computation_after in self._get_requested_variables()
-            )
-            if (
-                (not variable_in_stack)
-                and (not len(required_is_known_periods) > 0)
-                and not required_was_requested
-            ):
-                raise ValueError(
-                    f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
-                )
-        alternate_period_handling = False
-        if variable.definition_period == MONTH and period.unit == YEAR:
-            if variable.quantity_type == QuantityType.STOCK:
-                contained_months = period.get_subperiods(MONTH)
-                source = contained_months[-1]
-                values = self._calculate(variable_name, source)
-                self._set_fallback_cache_status(
-                    variable_name,
-                    period,
-                    uncached=self._fallback_is_uncached(variable_name, source),
-                )
-            else:
-                values = self.calculate_add(variable_name, period)
-            alternate_period_handling = True
-        elif variable.definition_period == YEAR and period.unit == MONTH:
-            alternate_period_handling = True
-            if variable.quantity_type == QuantityType.STOCK:
-                values = self._calculate(variable_name, period.this_year)
-                self._set_fallback_cache_status(
-                    variable_name,
-                    period,
-                    uncached=self._fallback_is_uncached(
-                        variable_name, period.this_year
-                    ),
-                )
-            else:
-                values = self.calculate_divide(variable_name, period)
-
-        if alternate_period_handling:
-            # A formula for the source period can supply the requested
-            # period itself, including during STOCK selection. That input
-            # wins even when the converted fallback must stay uncached.
-            stored_input = self._input_set_meanwhile(holder, period, input_state[2])
-            if stored_input is not None:
-                values = stored_input
-                self._set_fallback_cache_status(variable_name, period, uncached=False)
-            if (
-                is_cache_available
-                and not self._fallback_is_uncached(variable_name, period)
-                and self._may_keep(input_state)
-            ):
-                smc.set_cache_value(cache_path, values)
-            return values
-
-        self._check_period_consistency(period, variable)
-
-        if variable.defined_for is not None:
-            # Registration rejects a non-numeric defined_for variable (see
-            # ``TaxBenefitSystem._check_defined_for``). This catches one set,
-            # or a variable replaced, afterwards. It reads the variable's
-            # type, not the values: mapped to a group entity, an Enum's
-            # indices are summed into numbers, and str or date values fail
-            # inside the mapping.
-            defined_for_variable = self.tax_benefit_system.get_variable(
-                variable.defined_for
-            )
-            if defined_for_variable is not None:
-                variable.check_defined_for_variable(defined_for_variable)
-            mask = (
-                self.calculate(variable.defined_for, period, map_to=variable.entity.key)
-                > 0
-            )
-            if np.all(~mask):
-                array = holder.default_array()
-                array = self._cast_formula_result(array, variable)
-                return self._cache_result(holder, array, period, input_state)
-
-        array = None
-
-        # First, try to run a formula
-        try:
-            self._check_for_cycle(variable.name, period)
-            token = _formula_simulation.set(self)
-            formula_run = None
-            try:
+            if frames and frames[-1].simulation is self:
+                cached_array = frames[-1].recall(variable_name, period)
                 if counts is not None:
-                    formula_run = counts._start_formula(self, variable, period)
-                array = self._run_formula(variable, population, period)
-            finally:
-                try:
-                    _formula_simulation.reset(token)
-                finally:
-                    if formula_run is not None:
-                        counts._end_formula(formula_run, variable_name, period)
+                    counts._count_cache(self, RETRY_RESULTS, cached_array is not None)
+                if cached_array is not None:
+                    return cached_array
 
-            # If no result, carry/uprate an input or use the default value.
-            if array is None:
-                cross_period_fallback = variable.uprating is not None or (
-                    self.tax_benefit_system.auto_carry_over_input_variables
-                    and variable.calculate_output is None
+            # Only source calculations check prerequisites and use the macro
+            # cache. Its key omits the history of the automatic abolition switch.
+            if converting:
+                if variable.quantity_type == QuantityType.STOCK:
+                    source = (
+                        period.get_subperiods(MONTH)[-1]
+                        if period.unit == YEAR
+                        else period.this_year
+                    )
+                    values = self._calculate(variable_name, source)
+                    self._set_fallback_cache_status(
+                        variable_name,
+                        period,
+                        uncached=self._fallback_is_uncached(variable_name, source),
+                    )
+                elif period.unit == YEAR:
+                    values = self.calculate_add(variable_name, period)
+                else:
+                    values = self.calculate_divide(variable_name, period)
+
+                # A source formula can supply the requested period itself.
+                stored_input = self._input_set_meanwhile(holder, period, input_state[2])
+                if stored_input is not None:
+                    self._set_fallback_cache_status(
+                        variable_name, period, uncached=False
+                    )
+                    return stored_input
+                return values
+
+            # Check if cache can be used, if available, check if path exists
+            is_cache_available = self.check_macro_cache(variable_name, str(period))
+            if is_cache_available:
+                smc = SimulationMacroCache(self.tax_benefit_system)
+                smc.set_cache_path(
+                    self.dataset.file_path.parent,
+                    self.dataset.name,
+                    variable_name,
+                    str(period),
+                    self.branch_name,
                 )
-                if cross_period_fallback:
-                    # The value is uprated or carried over from another
-                    # period, or defaults for lack of one: an input set later
-                    # for another period of the variable can change it.
-                    self._get_store_history().record_derived(
-                        variable_name, next_sequence_number()
-                    )
-                # Check if the variable has a previously defined value.
-                # Only periods this branch can read count: a value stored
-                # only under a branch this one cannot read must not change
-                # what it calculates or caches (below, a later stored period
-                # leaves the default uncached).
-                known_periods = holder.get_known_periods(self.branch_name)
-                earlier_known_periods = [
-                    known_period
-                    for known_period in known_periods
-                    if known_period.unit == variable.definition_period
-                    and known_period.start < period.start
-                ]
-                # Uprate only from an input this branch reads (see
-                # ``Holder.get_input_periods``). Every value this simulation
-                # calculated is marked derived when cached, and uprating from
-                # one would make the result depend on which periods were
-                # calculated first: an integer truncated, or a float32
-                # rounded, at an intermediate period would compound, and a
-                # value masked by ``defined_for``, a default, or a value
-                # carried from another unit, cached there, would replace the
-                # input. A period stored only under a branch this one cannot
-                # read would read back as ``None``.
-                earlier_input_periods = []
-                if variable.uprating is not None:
-                    input_periods = set(holder.get_input_periods(self.branch_name))
-                    earlier_input_periods = [
-                        known_period
-                        for known_period in earlier_known_periods
-                        if known_period in input_periods
-                    ]
-                if earlier_input_periods:
-                    # Registration rejects these; an ``uprating`` assigned
-                    # past the setter gets the same message here.
-                    variable.check_uprating_value_type()
-                    # Take the latest period from the filtered list itself.
-                    # Indexing ``known_periods`` with a position in the
-                    # filtered list picked the wrong period whenever a later
-                    # one was stored first. Two inputs can start on the same
-                    # day: a yearly variable stores a ``year:2012:2`` input as
-                    # given, beside one for ``2012``. Break that tie as
-                    # auto-carry-over does (the one that ends last), so the
-                    # source never depends on which was stored first. The
-                    # factor below runs from the source's start either way.
-                    latest_known_period = max(
-                        earlier_input_periods,
-                        key=lambda p: _latest_input_key(p, variable.definition_period),
-                    )
-                    try:
-                        uprating_parameter = get_parameter(
-                            self.tax_benefit_system.parameters,
-                            variable.uprating,
-                        )
-                    except:
-                        raise ValueError(
-                            f"Could not find uprating parameter {variable.uprating} when trying to uprate {variable_name}."
-                        )
-                    value_in_last_period = _uprating_index_value(
-                        uprating_parameter, latest_known_period.start
-                    )
-                    value_in_this_period = _uprating_index_value(
-                        uprating_parameter, period.start
-                    )
-                    if self.trace:
-                        self._record_parameter_read(
-                            uprating_parameter.name,
-                            latest_known_period.start,
-                            value_in_last_period,
-                        )
-                        self._record_parameter_read(
-                            uprating_parameter.name,
-                            period.start,
-                            value_in_this_period,
-                        )
+                cache_path = smc.get_cache_path()
+                if cache_path.exists():
                     if (
-                        value_in_last_period is None
-                        or value_in_this_period is None
-                        or value_in_last_period == 0
+                        not self.macro_cache_read
+                        or self.tax_benefit_system.data_modified
                     ):
-                        uprating_factor = 1
+                        value = None
                     else:
-                        uprating_factor = value_in_this_period / value_in_last_period
+                        value = smc.get_cache_value(cache_path)
 
-                    array = (
-                        holder.get_array(latest_known_period, self.branch_name)
-                        * uprating_factor
+                    if value is not None:
+                        # Served without being stored: record it, so values
+                        # calculated from it count as later (see ``set_input``).
+                        # What it was calculated from was never calculated here,
+                        # so values from here on may depend on any input.
+                        sequence_number = next_sequence_number()
+                        holder._record_store(period, sequence_number)
+                        self._get_store_history().record_unknown_sources(
+                            sequence_number
+                        )
+                        if self.read_only:
+                            # As a value read back from disk storage is.
+                            make_non_writable(value)
+                        return value
+
+            if variable.requires_computation_after is not None:
+                variables_in_stack = [node.get("name") for node in self.tracer.stack]
+                variable_in_stack = (
+                    variable.requires_computation_after in variables_in_stack
+                )
+                required_holder = self.get_holder(variable.requires_computation_after)
+                if _open_dependency_recordings:
+                    from policyengine_core.tracers.dependency_recorder import (
+                        order_only_check,
                     )
-                elif (
-                    self.tax_benefit_system.auto_carry_over_input_variables
-                    and variable.calculate_output is None
-                    and len(known_periods) > 0
+
+                    # Decides only whether to raise, not the value calculated.
+                    with order_only_check():
+                        required_is_known_periods = required_holder.get_known_periods()
+                else:
+                    required_is_known_periods = required_holder.get_known_periods()
+                # A branch input may have dropped the prerequisite's values; it
+                # was still requested.
+                required_was_requested = (
+                    variable.requires_computation_after
+                    in self._get_requested_variables()
+                )
+                if (
+                    (not variable_in_stack)
+                    and (not len(required_is_known_periods) > 0)
+                    and not required_was_requested
                 ):
-                    # Carry over the latest input: of the stored periods that
-                    # start no later than ``period``, the one that starts last
-                    # (on a tie, the one that ends last, then the larger unit;
-                    # see ``_latest_input_key``), preferring periods at the
-                    # variable's own definition-period unit and using another
-                    # unit only when there is none, as for an input to a
-                    # variable with no ``set_input`` helper.
-                    #
-                    # Only inputs carry. Every value this simulation
-                    # calculated is marked derived when cached (formula
-                    # results, carried, uprated and default values, a twelfth
-                    # cached by ``calculate_divide``, a sum cached by
-                    # ``calculate_add``), and carrying one would make the
-                    # result depend on what was calculated first: a later
-                    # period's carried value would hide an earlier input, and
-                    # a value already masked by ``defined_for``, or given by a
-                    # formula that has since ended, would carry forward.
-                    # A later input does not carry backwards.
-                    last_known_period = max(
-                        (
-                            input_period
-                            for input_period in holder.get_input_periods(
-                                self.branch_name
-                            )
-                            if input_period.start <= period.start
-                        ),
-                        key=lambda p: _latest_input_key(p, variable.definition_period),
-                        default=None,
+                    raise ValueError(
+                        f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
                     )
-                    if last_known_period is not None:
-                        # Pass branch_name through so auto-carry-over respects
-                        # the active branch instead of reaching for the
-                        # "default" branch's cache (bug H2).
-                        array = holder.get_array(last_known_period, self.branch_name)
-                    elif any(
-                        known_period.start > period.start
-                        for known_period in known_periods
-                    ):
-                        # No input to carry, but a later period is stored: as
-                        # before, return the default without caching it. A
-                        # cached default would change what a formula testing
-                        # whether a value is stored sees. (The uprating path
-                        # above skips derived periods, so it would not uprate
-                        # from one.)
-                        return self._uncached_fallback(holder, period, input_state)
-                if array is None:
-                    if (
-                        cross_period_fallback
-                        and getattr(self, "parent_branch", None) is None
-                    ):
-                        # Root inputs do not invalidate dependent values.
-                        # Leave this fallback out of every cache so a later
-                        # input for an earlier period takes effect. An input
-                        # set by the formula for this period still wins.
-                        return self._uncached_fallback(holder, period, input_state)
-                    array = holder.default_array()
+
+            self._check_period_consistency(period, variable)
 
             if variable.defined_for is not None:
-                array = np.where(mask, array, variable.default_value)
-                if variable.value_type == Enum:
-                    array = np.array(
-                        [
-                            item.index if isinstance(item, Enum) else item
-                            for item in array
-                        ]
+                # Registration rejects a non-numeric defined_for variable (see
+                # ``TaxBenefitSystem._check_defined_for``). This catches one set,
+                # or a variable replaced, afterwards. It reads the variable's
+                # type, not the values: mapped to a group entity, an Enum's
+                # indices are summed into numbers, and str or date values fail
+                # inside the mapping.
+                defined_for_variable = self.tax_benefit_system.get_variable(
+                    variable.defined_for
+                )
+                if defined_for_variable is not None:
+                    variable.check_defined_for_variable(defined_for_variable)
+                mask = (
+                    self.calculate(
+                        variable.defined_for, period, map_to=variable.entity.key
                     )
-                    array = EnumArray(array, variable.possible_values)
+                    > 0
+                )
+                if np.all(~mask):
+                    array = holder.default_array()
+                    array = self._cast_formula_result(array, variable)
+                    return self._cache_result(holder, array, period, input_state)
 
-            array = self._cast_formula_result(array, variable)
-            array = self._cache_result(holder, array, period, input_state)
+            array = None
 
-        except SpiralError:
-            array = holder.default_array()
-            # Not stored, but what reads it is (see ``set_input``).
-            holder._record_store(period, next_sequence_number())
-        except RecursionError:
-            if isinstance(self.tracer, FullTracer):
-                self.tracer.print_computation_log()
-            stack = self.tracer.stack
-            stack_formatted = "\n".join(
-                [
-                    f"  - {node.get('name')} {node.get('period')}, {node.get('branch_name')}"
-                    for node in stack
-                ]
-            )
-            raise Exception(
-                f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
-            )
+            # First, try to run a formula
+            try:
+                self._check_for_cycle(variable.name, period)
+                token = _formula_simulation.set(self)
+                formula_run = None
+                try:
+                    if counts is not None:
+                        formula_run = counts._start_formula(self, variable, period)
+                    array = self._run_formula(variable, population, period)
+                finally:
+                    try:
+                        _formula_simulation.reset(token)
+                    finally:
+                        if formula_run is not None:
+                            counts._end_formula(formula_run, variable_name, period)
 
-        # Neither cache keeps a result an input change may have made obsolete
-        # (see ``_cache_result``).
-        unchanged = self._may_keep(input_state)
-        if is_cache_available and unchanged:
-            smc.set_cache_value(cache_path, array)
+                # If no result, carry/uprate an input or use the default value.
+                if array is None:
+                    cross_period_fallback = variable.uprating is not None or (
+                        self.tax_benefit_system.auto_carry_over_input_variables
+                        and variable.calculate_output is None
+                    )
+                    if cross_period_fallback:
+                        # The value is uprated or carried over from another
+                        # period, or defaults for lack of one: an input set later
+                        # for another period of the variable can change it.
+                        self._get_store_history().record_derived(
+                            variable_name, next_sequence_number()
+                        )
+                    # Check if the variable has a previously defined value.
+                    # Only periods this branch can read count: a value stored
+                    # only under a branch this one cannot read must not change
+                    # what it calculates or caches (below, a later stored period
+                    # leaves the default uncached).
+                    known_periods = holder.get_known_periods(self.branch_name)
+                    earlier_known_periods = [
+                        known_period
+                        for known_period in known_periods
+                        if known_period.unit == variable.definition_period
+                        and known_period.start < period.start
+                    ]
+                    # Uprate only from an input this branch reads (see
+                    # ``Holder.get_input_periods``). Every value this simulation
+                    # calculated is marked derived when cached, and uprating from
+                    # one would make the result depend on which periods were
+                    # calculated first: an integer truncated, or a float32
+                    # rounded, at an intermediate period would compound, and a
+                    # value masked by ``defined_for``, a default, or a value
+                    # carried from another unit, cached there, would replace the
+                    # input. A period stored only under a branch this one cannot
+                    # read would read back as ``None``.
+                    earlier_input_periods = []
+                    if variable.uprating is not None:
+                        input_periods = set(holder.get_input_periods(self.branch_name))
+                        earlier_input_periods = [
+                            known_period
+                            for known_period in earlier_known_periods
+                            if known_period in input_periods
+                        ]
+                    if earlier_input_periods:
+                        # Registration rejects these; an ``uprating`` assigned
+                        # past the setter gets the same message here.
+                        variable.check_uprating_value_type()
+                        # Take the latest period from the filtered list itself.
+                        # Indexing ``known_periods`` with a position in the
+                        # filtered list picked the wrong period whenever a later
+                        # one was stored first. Two inputs can start on the same
+                        # day: a yearly variable stores a ``year:2012:2`` input as
+                        # given, beside one for ``2012``. Break that tie as
+                        # auto-carry-over does (the one that ends last), so the
+                        # source never depends on which was stored first. The
+                        # factor below runs from the source's start either way.
+                        latest_known_period = max(
+                            earlier_input_periods,
+                            key=lambda p: _latest_input_key(
+                                p, variable.definition_period
+                            ),
+                        )
+                        try:
+                            uprating_parameter = get_parameter(
+                                self.tax_benefit_system.parameters,
+                                variable.uprating,
+                            )
+                        except:
+                            raise ValueError(
+                                f"Could not find uprating parameter {variable.uprating} when trying to uprate {variable_name}."
+                            )
+                        value_in_last_period = _uprating_index_value(
+                            uprating_parameter, latest_known_period.start
+                        )
+                        value_in_this_period = _uprating_index_value(
+                            uprating_parameter, period.start
+                        )
+                        if self.trace:
+                            self._record_parameter_read(
+                                uprating_parameter.name,
+                                latest_known_period.start,
+                                value_in_last_period,
+                            )
+                            self._record_parameter_read(
+                                uprating_parameter.name,
+                                period.start,
+                                value_in_this_period,
+                            )
+                        if (
+                            value_in_last_period is None
+                            or value_in_this_period is None
+                            or value_in_last_period == 0
+                        ):
+                            uprating_factor = 1
+                        else:
+                            uprating_factor = (
+                                value_in_this_period / value_in_last_period
+                            )
 
-        if hasattr(self, "_fast_cache") and unchanged:
-            if self.read_only:
-                # The default a spiral returns is kept here, not stored.
-                make_non_writable(array)
-            self._fast_cache[(variable_name, period)] = array
+                        array = (
+                            holder.get_array(latest_known_period, self.branch_name)
+                            * uprating_factor
+                        )
+                    elif (
+                        self.tax_benefit_system.auto_carry_over_input_variables
+                        and variable.calculate_output is None
+                        and len(known_periods) > 0
+                    ):
+                        # Carry over the latest input: of the stored periods that
+                        # start no later than ``period``, the one that starts last
+                        # (on a tie, the one that ends last, then the larger unit;
+                        # see ``_latest_input_key``), preferring periods at the
+                        # variable's own definition-period unit and using another
+                        # unit only when there is none, as for an input to a
+                        # variable with no ``set_input`` helper.
+                        #
+                        # Only inputs carry. Every value this simulation
+                        # calculated is marked derived when cached (formula
+                        # results, carried, uprated and default values, a twelfth
+                        # cached by ``calculate_divide``, a sum cached by
+                        # ``calculate_add``), and carrying one would make the
+                        # result depend on what was calculated first: a later
+                        # period's carried value would hide an earlier input, and
+                        # a value already masked by ``defined_for``, or given by a
+                        # formula that has since ended, would carry forward.
+                        # A later input does not carry backwards.
+                        last_known_period = max(
+                            (
+                                input_period
+                                for input_period in holder.get_input_periods(
+                                    self.branch_name
+                                )
+                                if input_period.start <= period.start
+                            ),
+                            key=lambda p: _latest_input_key(
+                                p, variable.definition_period
+                            ),
+                            default=None,
+                        )
+                        if last_known_period is not None:
+                            # Pass branch_name through so auto-carry-over respects
+                            # the active branch instead of reaching for the
+                            # "default" branch's cache (bug H2).
+                            array = holder.get_array(
+                                last_known_period, self.branch_name
+                            )
+                        elif any(
+                            known_period.start > period.start
+                            for known_period in known_periods
+                        ):
+                            # No input to carry, but a later period is stored: as
+                            # before, return the default without caching it. A
+                            # cached default would change what a formula testing
+                            # whether a value is stored sees. (The uprating path
+                            # above skips derived periods, so it would not uprate
+                            # from one.)
+                            return self._uncached_fallback(holder, period, input_state)
+                    if array is None:
+                        if (
+                            cross_period_fallback
+                            and getattr(self, "parent_branch", None) is None
+                        ):
+                            # Root inputs do not invalidate dependent values.
+                            # Leave this fallback out of every cache so a later
+                            # input for an earlier period takes effect. An input
+                            # set by the formula for this period still wins.
+                            return self._uncached_fallback(holder, period, input_state)
+                        array = holder.default_array()
 
-        return array
+                if variable.defined_for is not None:
+                    array = np.where(mask, array, variable.default_value)
+                    if variable.value_type == Enum:
+                        array = np.array(
+                            [
+                                item.index if isinstance(item, Enum) else item
+                                for item in array
+                            ]
+                        )
+                        array = EnumArray(array, variable.possible_values)
+
+                array = self._cast_formula_result(array, variable)
+                array = self._cache_result(holder, array, period, input_state)
+
+            except SpiralError:
+                Simulation._macro_writes_stopped = True
+                array = holder.default_array()
+                # Not stored, but what reads it is (see ``set_input``).
+                holder._record_store(period, next_sequence_number())
+            except RecursionError:
+                if isinstance(self.tracer, FullTracer):
+                    self.tracer.print_computation_log()
+                stack = self.tracer.stack
+                stack_formatted = "\n".join(
+                    [
+                        f"  - {node.get('name')} {node.get('period')}, {node.get('branch_name')}"
+                        for node in stack
+                    ]
+                )
+                raise Exception(
+                    f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
+                )
+
+            # Neither cache keeps a result an input change may have made obsolete
+            # (see ``_cache_result``).
+            unchanged = self._may_keep(input_state)
+            if (
+                is_cache_available
+                and unchanged
+                and self._may_write_macro(variable_name)
+            ):
+                smc.set_cache_value(cache_path, array)
+
+            if hasattr(self, "_fast_cache") and unchanged:
+                if self.read_only:
+                    # The default a spiral returns is kept here, not stored.
+                    make_non_writable(array)
+                self._fast_cache[(variable_name, period)] = array
+
+            return array
+        finally:
+            if recording_frame is not None and recorder is not None:
+                recorder._close(recording_frame)
 
     def _may_keep(self, input_state: tuple[int, int, int]) -> bool:
         """Whether a result calculated since ``input_state`` may be kept (see ``_cache_result``)."""
@@ -3041,20 +3113,31 @@ class Simulation:
     def _input_set_meanwhile(
         self, holder: Holder, period: Period, started_at: int
     ) -> ArrayLike | None:
-        """The input this simulation reads for ``period``, if it was stored after ``started_at``.
+        """Return an input supplied during this calculation or an earlier conversion.
 
-        That is an input set while the calculation that began at
-        ``started_at`` ran (by its own formula, say), under any branch name
-        the simulation reads.
+        ADD and DIVIDE ignore pre-existing inputs, but a source formula
+        can supply the requested period itself. Remember that store so it
+        still wins when the source is cached, until another input replaces it.
         """
         stored_on = holder._branch_storing(period, self.branch_name)
-        if (
-            stored_on is not None
-            and holder._is_input(period, stored_on)
-            and (holder._stored_sequence_number(period, stored_on) or 0) > started_at
+        if stored_on is None or not holder._is_input(period, stored_on):
+            return None
+        stored_at = holder._stored_sequence_number(period, stored_on) or 0
+        converting = _converts_period(holder.variable, period)
+        if converting:
+            if not holder._conversion_input_wins(
+                period, stored_on, supplied=stored_at > started_at
+            ):
+                return None
+        elif stored_at <= started_at:
+            return None
+        # Record the winning input even when abolition replaces it with the default.
+        stored_input = holder.get_array(period, self.branch_name)
+        if converting and _is_abolished(
+            self.tax_benefit_system, holder.variable.name, period
         ):
-            return holder._get_array_from_storage(period, stored_on)
-        return None
+            return holder.default_array()
+        return stored_input
 
     def _cache_result(
         self,
@@ -3099,8 +3182,15 @@ class Simulation:
                 frames[-1].remember(holder.variable.name, period, array)
         return array
 
+    def _may_write_macro(self, name: str) -> bool:
+        # Any pending invalidation blocks the variable: one period can be
+        # written several ways, so comparing periods would miss some.
+        return not Simulation._macro_writes_stopped and not any(
+            var == name for var, _ in getattr(self, "invalidated_caches", None) or ()
+        )
+
     def purge_cache_of_invalid_values(self) -> None:
-        # We wait for the end of calculate(), signalled by an empty stack, before purging the cache
+        # Wait for the outermost calculate() to finish before purging the cache.
         if self.tracer.stack:
             return
         _fast_cache = getattr(self, "_fast_cache", None)
@@ -3109,138 +3199,179 @@ class Simulation:
             return
         for _name, _period in invalidated_caches:
             holder = self.get_holder(_name)
-            # Part of a calculation, so a read-only simulation runs it too,
-            # through the holder's method that does not refuse. A holder that
-            # is not core's (a test's stand-in, say) may only have the public
-            # one.
-            delete_arrays = getattr(holder, "_delete_arrays", None)
-            if delete_arrays is None:
-                delete_arrays = holder.delete_arrays
-            delete_arrays(_period)
+            # Core holders purge the default cache and any visible input that
+            # won the conversion, even in read-only simulations. Other holders
+            # may only provide delete_arrays.
+            purge = getattr(holder, "_purge_invalidated", None)
+            if purge is None:
+                purge = holder.delete_arrays
+            purge(_period)
             if _fast_cache is not None:
                 _fast_cache.pop((_name, _period), None)
         self.invalidated_caches = set()
 
-    @_opens_recording_frame(own_key=False)
     def calculate_add(
         self,
         variable_name: str,
         period: Period = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
-        variable = self.tax_benefit_system.get_variable(
-            variable_name, check_existence=True
+        recorder = getattr(self, "_dependency_recorder", None)
+        recording_frame = (
+            recorder._open(
+                self, variable_name, period, own_key=False, abolition_switch=False
+            )
+            if recorder is not None
+            else None
         )
-
-        if period is not None and not isinstance(period, Period):
-            period = periods.period(period)
-
-        # Check that the requested period matches definition_period
-        if periods.unit_weight(variable.definition_period) > periods.unit_weight(
-            period.unit
-        ):
-            raise ValueError(
-                f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' can only be computed for {variable.definition_period}-long periods. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
-            )
-
-        if variable.definition_period not in [
-            periods.DAY,
-            periods.MONTH,
-            periods.YEAR,
-        ]:
-            raise ValueError(
-                f"Unable to sum constant variable '{variable.name}' over period {period}: only variables defined daily, monthly, or yearly can be summed over time."
-            )
-
-        sub_periods = list(period.get_subperiods(variable.definition_period))
-
-        def total():
-            result = 0
-            uncached = False
-            for sub_period in sub_periods:
-                result = result + self.calculate(variable_name, sub_period)
-                # Preserve each returned term's status: a later term can
-                # recalculate an earlier period without changing this sum.
-                uncached |= self._fallback_is_uncached(variable_name, sub_period)
-            self._set_fallback_cache_status(variable_name, period, uncached=uncached)
-            return result
-
-        # As in ``calculate``: only an outermost sum runs again, and while it
-        # sums it is in flight, so its terms do not run again on their own
-        # (and a drop meanwhile keeps the records of what they read).
-        outermost = not self._calculations_in_flight
-        self._calculations_in_flight += 1
-        frame = _frame_for(self, outermost)
         try:
-            with frame if frame is not None else nullcontext():
-                input_state = self._calculation_start()
-                started_at = input_state[2]
-                result = total()
-                previous_transition = None
-                for _ in range(_RERUNS_AFTER_INPUT_CHANGE if outermost else 0):
-                    if not frame.is_stale():
-                        break
-                    transition = frame.transition_signature(result)
-                    if transition is not None and transition == previous_transition:
-                        frame.settle_reads()
-                        break
-                    previous_transition = transition
-                    # An input changed while summing: earlier terms may be
-                    # obsolete (see ``calculate``). Sum again.
-                    frame.restart()
-                    input_state = self._calculation_start()
-                    result = total()
-                return self._cache_option_result(
-                    variable, period, result, input_state, started_at=started_at
-                )
-        finally:
-            self._calculations_in_flight -= 1
+            variable = self.tax_benefit_system.get_variable(
+                variable_name, check_existence=True
+            )
 
-    @_opens_recording_frame(own_key=False)
+            if period is not None and not isinstance(period, Period):
+                period = periods.period(period)
+
+            # Check that the requested period matches definition_period
+            if periods.unit_weight(variable.definition_period) > periods.unit_weight(
+                period.unit
+            ):
+                raise ValueError(
+                    f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' can only be computed for {variable.definition_period}-long periods. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
+                )
+
+            if variable.definition_period not in [
+                periods.DAY,
+                periods.MONTH,
+                periods.YEAR,
+            ]:
+                raise ValueError(
+                    f"Unable to sum constant variable '{variable.name}' over period {period}: only variables defined daily, monthly, or yearly can be summed over time."
+                )
+
+            sub_periods = list(period.get_subperiods(variable.definition_period))
+
+            def total() -> ArrayLike:
+                running: np.ndarray | int = 0
+                widen = variable.dtype == np.float32
+                uncached = False
+                for sub_period in sub_periods:
+                    term = self.calculate(variable_name, sub_period)
+                    widen &= (
+                        type(term) is np.ndarray or isinstance(term, np.ma.MaskedArray)
+                    ) and term.dtype == np.float32
+                    # Promote float32 from the first addition without changing
+                    # the input array or losing a mask on a later term.
+                    start = (
+                        np.float64(0) if widen and isinstance(running, int) else running
+                    )
+                    running = start + np.asanyarray(term)
+                    # Preserve each returned term's status: a later term can
+                    # recalculate an earlier period without changing this sum.
+                    uncached |= self._fallback_is_uncached(variable_name, sub_period)
+                self._set_fallback_cache_status(
+                    variable_name, period, uncached=uncached
+                )
+                return (
+                    running.astype(variable.dtype)
+                    if widen and isinstance(running, np.ndarray)
+                    else running
+                )
+
+            # As in ``calculate``: only an outermost sum runs again, and while it
+            # sums it is in flight, so its terms do not run again on their own
+            # (and a drop meanwhile keeps the records of what they read).
+            outermost = not self._calculations_in_flight
+            self._calculations_in_flight += 1
+            frame = _frame_for(self, outermost)
+            try:
+                with frame if frame is not None else nullcontext():
+                    input_state = self._calculation_start()
+                    started_at = input_state[2]
+                    result = total()
+                    previous_transition = None
+                    for _ in range(_RERUNS_AFTER_INPUT_CHANGE if outermost else 0):
+                        if not frame.is_stale():
+                            break
+                        transition = frame.transition_signature(result)
+                        if transition is not None and transition == previous_transition:
+                            frame.settle_reads()
+                            break
+                        previous_transition = transition
+                        # An input changed while summing: earlier terms may be
+                        # obsolete (see ``calculate``). Sum again.
+                        frame.restart()
+                        input_state = self._calculation_start()
+                        result = total()
+                    return self._cache_option_result(
+                        variable, period, result, input_state, started_at=started_at
+                    )
+            finally:
+                self._calculations_in_flight -= 1
+        finally:
+            if recording_frame is not None and recorder is not None:
+                recorder._close(recording_frame)
+
     def calculate_divide(
         self,
         variable_name: str,
         period: Period = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
-        variable = self.tax_benefit_system.get_variable(
-            variable_name, check_existence=True
+        recorder = getattr(self, "_dependency_recorder", None)
+        recording_frame = (
+            recorder._open(
+                self, variable_name, period, own_key=False, abolition_switch=False
+            )
+            if recorder is not None
+            else None
         )
-
-        if period is not None and not isinstance(period, Period):
-            period = periods.period(period)
-
-        # Check that the requested period matches definition_period
-        if variable.definition_period != periods.YEAR:
-            raise ValueError(
-                f"Unable to divide the value of '{variable_name}' over time on period {period}: only variables defined yearly can be divided over time."
+        try:
+            variable = self.tax_benefit_system.get_variable(
+                variable_name, check_existence=True
             )
 
-        if period.size != 1:
-            raise ValueError(
-                "DIVIDE option can only be used for a one-year or a one-month requested period"
-            )
+            if period is not None and not isinstance(period, Period):
+                period = periods.period(period)
 
-        if period.unit == periods.MONTH:
-            frame = _frame_for(self, outermost=False)
-            with frame if frame is not None else nullcontext():
-                input_state = self._calculation_start()
-                computation_period = period.this_year
-                result = self.calculate(variable_name, period=computation_period) / 12.0
-                self._set_fallback_cache_status(
-                    variable_name,
-                    period,
-                    uncached=self._fallback_is_uncached(
-                        variable_name, computation_period
-                    ),
+            # Check that the requested period matches definition_period
+            if variable.definition_period != periods.YEAR:
+                raise ValueError(
+                    f"Unable to divide the value of '{variable_name}' over time on period {period}: only variables defined yearly can be divided over time."
                 )
-                return self._cache_option_result(variable, period, result, input_state)
-        elif period.unit == periods.YEAR:
-            return self.calculate(variable_name, period)
 
-        raise ValueError(
-            f"Unable to divide the value of '{variable_name}' to match period {period}."
-        )
+            if period.size != 1:
+                raise ValueError(
+                    "DIVIDE option can only be used for a one-year or a one-month requested period"
+                )
+
+            if period.unit == periods.MONTH:
+                frame = _frame_for(self, outermost=False)
+                with frame if frame is not None else nullcontext():
+                    input_state = self._calculation_start()
+                    computation_period = period.this_year
+                    result = (
+                        self.calculate(variable_name, period=computation_period) / 12.0
+                    )
+                    self._set_fallback_cache_status(
+                        variable_name,
+                        period,
+                        uncached=self._fallback_is_uncached(
+                            variable_name, computation_period
+                        ),
+                    )
+                    return self._cache_option_result(
+                        variable, period, result, input_state
+                    )
+            elif period.unit == periods.YEAR:
+                return self.calculate(variable_name, period)
+
+            raise ValueError(
+                f"Unable to divide the value of '{variable_name}' to match period {period}."
+            )
+        finally:
+            if recording_frame is not None and recorder is not None:
+                recorder._close(recording_frame)
 
     def _cache_option_result(
         self,
@@ -3303,10 +3434,10 @@ class Simulation:
             variable.name, period
         ):
             return result
-        routed = (variable.definition_period == MONTH and period.unit == YEAR) or (
-            variable.definition_period == YEAR and period.unit == MONTH
-        )
-        if not routed or np.asarray(result).dtype != variable.dtype:
+        if (
+            not _converts_period(variable, period)
+            or np.asarray(result).dtype != variable.dtype
+        ):
             return result
         return self._cache_result(holder, result, period, input_state)
 
@@ -3813,7 +3944,8 @@ class Simulation:
         is returned but not kept), and an input stored for the very period it
         calculates after it began is its result. Setting an input to the
         value the branch already reads for that period, as an input, drops
-        nothing.
+        nothing unless it replaces an input that took precedence over an
+        ADD or DIVIDE result during conversion.
 
         What this does not track: a branch given a different tax-benefit
         system or parameters (call :meth:`drop_computed_arrays` on it);
@@ -3831,20 +3963,22 @@ class Simulation:
         branch and kept stays when the branch's input changes after that
         calculation ended.
 
+        Boolean inputs accept true, false, 1 and 0 as strings or bytes, ignoring
+        case and surrounding whitespace. Other text raises ``ValueError``.
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`); a branch of it takes inputs.
 
         """
         refuse_on_read_only(self, "set_input")
         period = periods.period(period)
-        if self.start_instant is None or self.start_instant > period.start:
-            self.start_instant = period.start
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
         if (variable.end is not None) and (period.start.date > variable.end):
             return
         self.get_holder(variable_name).set_input(period, value, self.branch_name)
+        if self.start_instant is None or self.start_instant > period.start:
+            self.start_instant = period.start
         _fast_cache = getattr(self, "_fast_cache", None)
         if _fast_cache is not None:
             _fast_cache.pop((variable_name, period), None)
@@ -4206,6 +4340,9 @@ class Simulation:
         Returns:
             Simulation: The cloned simulation.
 
+        Raises:
+            ValueError: A new branch name contains ``:``.
+
         """
         if name == self.branch_name:
             return self
@@ -4229,6 +4366,7 @@ class Simulation:
                 # name, so retain the registration actually resolved.
                 frames[-1].registrations.add((self, name, branch))
             return branch
+        check_branch_name(name)
         request = _BranchClone(self)
         token = _branch_clone.set(request)
         try:
@@ -4514,9 +4652,9 @@ class Simulation:
         A name this simulation already holds in ``branches``, or its own
         ``branch_name``, raises ``ValueError`` before anything changes:
         :meth:`get_branch` would return that branch, or this simulation
-        itself, which the block would then change and remove. Other names
-        are accepted, as by :meth:`get_branch`, including the branch name of
-        a simulation this one was branched from.
+        itself, which the block would then change and remove. As with
+        :meth:`get_branch`, a new branch name cannot contain a colon (``:``).
+        You can use an ancestor's name if it meets these conditions.
 
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".
@@ -4528,8 +4666,8 @@ class Simulation:
             Simulation: The new branch.
 
         Raises:
-            ValueError: ``name`` is this simulation's branch name, or the
-                name of a branch this simulation holds.
+            ValueError: ``name`` contains a colon, matches this simulation's
+                branch name, or names a branch this simulation holds.
 
         """
         if name == self.branch_name:
@@ -4569,7 +4707,8 @@ class Simulation:
             variable (str): The variable to differentiate.
             wrt (str): The variable to differentiate with respect to.
             period (Period): The period for which to compute the derivative.
-            delta (float): The infinitesimal to use for the derivative.
+            delta (float): The scalar step size. Integer-valued inputs require a
+                whole number.
 
         A simulation that compares with current law compares the changed
         copy with the current law of its own inputs: the current-law copy is
@@ -4579,11 +4718,31 @@ class Simulation:
         Returns:
             ArrayLike: The derivative.
 
+        Raises:
+            TypeError: If the target variable is Boolean or an Enum, even
+                when aggregating it over the period would give a number.
+
         """
+        target = self.tax_benefit_system.get_variable(variable)
+        if target is not None and target.value_type in (bool, Enum):
+            message = (
+                f"Cannot compute a derivative of categorical variable {variable!r}. "
+                "Use a numeric target instead."
+            )
+            raise TypeError(message)
+
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
         elif period is None and self.default_calculation_period is not None:
             period = periods.period(self.default_calculation_period)
+
+        wrt_variable = self.tax_benefit_system.get_variable(wrt)
+        if wrt_variable is None:
+            message = f"Variable {wrt} does not exist."
+            raise ValueError(message)
+        if wrt_variable.value_type is int and not _is_whole_derivative_step(delta):
+            message = f"Derivative with respect to {wrt!r} requires an integer delta"
+            raise ValueError(message)
 
         current_law = self._current_law_source()
         if current_law.compares and current_law.owner is self:
@@ -4890,6 +5049,7 @@ class Simulation:
             for period in self._get_exportable_input_periods(
                 variable, include_computed_variables
             ):
+                key = str(period)
                 if include_computed_variables:
                     values = self.calculate(variable, period, map_to="person")
                 else:
@@ -4899,8 +5059,16 @@ class Simulation:
                         values = self.map_result(
                             values, variable_meta.entity.key, self.persons.entity.key
                         )
+                        # Replay a compound input without dividing it as a year.
+                        if (
+                            period.unit == periods.YEAR
+                            and variable_meta.definition_period == periods.MONTH
+                            and variable_meta.value_type in (bool, int)
+                            and variable_meta.set_input is set_input_divide_by_period
+                        ):
+                            key = f"month:{period.first_month}:12"
                 if values is not None:
-                    data[variable][str(period)] = values.tolist()
+                    data[variable][key] = values.tolist()
 
             if len(data[variable]) == 0:
                 del data[variable]
@@ -4988,9 +5156,11 @@ class Simulation:
         Calculated weights and other formula results are recomputed on the
         sample. Calculation branches are recreated on its populations;
         baseline policy is kept.
-        If structural inputs are absent, loaded population IDs, memberships
-        and roles supply the leaves needed to rebuild the same partition.
-        This also supports structural variables whose IDs have formulas.
+        Recorded inputs take precedence. Otherwise the sample keeps the
+        loaded person IDs, group memberships and roles, even when no
+        variable represents them. Membership labels identify sampled groups.
+        Reloading the sampled DataFrame preserves those labels while it
+        retains its metadata. Ordinary flat files number groups from zero.
 
         Args:
             n (int, optional): The number of households to sample. Defaults to 10_000.
@@ -5026,11 +5196,11 @@ class Simulation:
 
         def retain_structure(name, values):
             variable = self.tax_benefit_system.get_variable(name)
-            if variable is None or any(column.split("__")[0] == name for column in df):
+            if any(column.split("__")[0] == name for column in df):
                 return
             structural_period = (
                 ETERNITY
-                if variable.definition_period == ETERNITY
+                if variable is None or variable.definition_period == ETERNITY
                 else periods.period(self.dataset.time_period).start.period(
                     variable.definition_period
                 )
@@ -5175,6 +5345,7 @@ class Simulation:
         # no longer match its IDs.
         self._drop_supplied_current_law("the simulation was subsampled")
         # Rebuilding replaces storage, its input record, and store history.
+        df.attrs[_PRESERVE_GROUP_IDS] = True
         self.dataset = Dataset.from_dataframe(df, self.dataset.time_period)
         self._store_history = StoreHistory()
         self._user_input_keys = set()

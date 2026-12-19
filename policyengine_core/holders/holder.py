@@ -7,16 +7,17 @@ import numpy
 import psutil
 from numpy.typing import ArrayLike
 
-from policyengine_core import commons, periods, tools
+from policyengine_core import commons, holders, periods, tools
 from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
     _ByteCounter,
     _fast_cache_arrays,
 )
+from policyengine_core.data_storage.storage_keys import check_storable
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum
-from policyengine_core.errors import PeriodMismatchError
+from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
 from policyengine_core.periods import Period
 
@@ -25,10 +26,129 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+def _selected_input_period(variable: "Variable", period: Period) -> Period:
+    """Return the whole period the helper writes, including for short selectors."""
+    unit = variable.definition_period
+    start = period.start
+    end = start.offset(period.size, period.unit)
+    # A date, or a span of months within a year, selects the period starting there.
+    date = period.unit == periods.DAY and period.size == 1
+    months = period.unit == periods.MONTH and end < start.offset(1, periods.YEAR)
+    whole = end.day == 1 and (
+        unit == periods.MONTH or months or end.month == start.month
+    )
+    known = unit in (periods.MONTH, periods.YEAR)
+    if not known or period.size < 1 or start.day != 1 or not (date or whole):
+        name = variable.name
+        message = f"{name} needs whole {unit}s, got {period} starting on {start}."
+        raise PeriodMismatchError(name, period, unit, message)
+    if date or (months and unit == periods.YEAR):
+        return start.period(unit)
+    return period
+
+
+def _input_period(variable: "Variable", date: str | int | Period) -> Period:
+    """Validate the period before a builder or holder changes the simulation."""
+    when = periods.period(date)
+    if when is None:
+        message = f"Missing period for {variable.name}."
+        raise ValueError(message)
+    if when.unit == periods.ETERNITY and variable.definition_period != periods.ETERNITY:
+        message = (
+            f"Unable to set a value for variable {variable.name} for periods.ETERNITY."
+            f"{os.linesep}{variable.name} is only defined for "
+            f"{variable.definition_period}s. Please adapt your input."
+        )
+        raise PeriodMismatchError(
+            variable.name, when, variable.definition_period, message
+        )
+    if variable.is_neutralized or (
+        variable.end is not None and when.start.date > variable.end
+    ):
+        return when
+    # Builders must check the same period the holder will write before
+    # replacing any populations. Custom handlers choose their own periods.
+    if variable.set_input and when.unit != variable.definition_period:
+        if variable.set_input in (
+            holders.set_input_dispatch_by_period,
+            holders.set_input_divide_by_period,
+        ):
+            _selected_input_period(variable, when)
+    elif variable.definition_period != periods.ETERNITY:
+        check_storable("default", when)
+    return when
+
+
+def _check_input_length(
+    variable: "Variable", value: numpy.ndarray, count: int, period: Period | None = None
+) -> None:
+    """Check the number of values before an input can invalidate results."""
+    length = len(value) if value.ndim else 1
+    if length == count:
+        return
+    # Only a custom handler can expand compact inputs. _to_array checks
+    # each array it stores without passing a period.
+    if period is not None and period.unit != variable.definition_period:
+        handler = variable.set_input
+        if handler and handler not in (
+            holders.set_input_dispatch_by_period,
+            holders.set_input_divide_by_period,
+        ):
+            return
+    message = (
+        f'Unable to set value "{value}" for variable "{variable.name}", '
+        f"as its length is {length} while there are {count} "
+        f"{variable.entity.plural} in the simulation."
+    )
+    raise ValueError(message)
+
+
+def boolean_from_text(text: str | bytes) -> bool | None:
+    """Return the flag that ``text`` spells, or None if it spells neither."""
+    word = text.decode(errors="replace") if isinstance(text, bytes) else text
+    return {"true": True, "1": True, "false": False, "0": False}.get(
+        word.strip().lower()
+    )
+
+
+def parse_boolean_input(
+    variable: "Variable",
+    period: Period | str | int,
+    value: ArrayLike,
+    path: list[object] | None = None,
+) -> ArrayLike:
+    """Use the variable's input checks and locate unreadable text in the situation."""
+    if getattr(variable, "value_type", None) is not bool:
+        return value
+    try:
+        parsed = variable.parse_boolean_input(value)
+    except ValueError as error:
+        # Preserve the missing-value error, including for masked text.
+        if numpy.ma.is_masked(value):
+            raise
+        for item in numpy.asarray(value, dtype=object).flat:
+            if (
+                not isinstance(item, (str, bytes))
+                or boolean_from_text(item) is not None
+            ):
+                continue
+            raw = f" ({item!r})" if isinstance(item, bytes) else ""
+            message = f"'{variable.name}' in {period}{raw}: {error} Use true or false."
+            if path is not None:
+                raise SituationParsingError(path, message) from error
+            raise ValueError(message) from error
+        raise
+    return parsed.item() if parsed.ndim == 0 else parsed
+
+
 class Holder:
     """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
 
     _user_input_storage: dict[tuple[str, str], tuple[Period, frozenset[str]]]
+    # Formula inputs that won a conversion, by branch, storage period and tier.
+    # Clones can share this immutable set. Reform replay keeps the same slots
+    # even though it assigns the inputs new store sequence numbers.
+    _conversion_inputs: frozenset[tuple[str, str, str]] = frozenset()
 
     def __init__(self, variable: "Variable", population: "Population"):
         self.population = population
@@ -73,15 +193,19 @@ class Holder:
         it is; ``Simulation.apply_reform`` drops such holders when it binds
         them to the reformed system.
         """
-        if variable is self.variable:
-            return
-        if variable.entity.key != self.variable.entity.key:
-            return
-        if (
-            variable.definition_period == periods.ETERNITY
-        ) != self._memory_storage.is_eternal:
-            return
-        self.variable = variable
+        if variable is not self.variable and self.fits_definition(variable):
+            self.variable = variable
+
+    def fits_definition(self, variable: "Variable") -> bool:
+        """Return whether ``variable`` fits this holder's entity and storage.
+
+        The storage fits when both are, or both are not, ``ETERNITY``.
+        """
+        return (
+            variable.entity.key == self.variable.entity.key
+            and (variable.definition_period == periods.ETERNITY)
+            == self._memory_storage.is_eternal
+        )
 
     def clone(self, population: "Population", share_arrays: bool = False) -> "Holder":
         """Copy the holder just enough to be able to run a new simulation without modifying the original simulation.
@@ -165,6 +289,18 @@ class Holder:
         """
         refuse_on_read_only(getattr(self, "simulation", None), "delete_arrays")
         self._delete_arrays(period, branch_name)
+
+    def _purge_invalidated(self, period: Period) -> None:
+        """Purge the default cache and any visible input winning this conversion.
+
+        A spiral can leave a branch-local result for later calculations.
+        Keep that behavior for values other than conversion inputs.
+        """
+        self._delete_arrays(period)
+        if self._conversion_inputs and period is not None:
+            for branch in self._readable_branches(self.simulation.branch_name):
+                if self._conversion_input_wins(period, branch):
+                    self._delete_arrays(period, branch)
 
     def _delete_arrays(
         self, period: Period = None, branch_name: str = "default"
@@ -264,6 +400,10 @@ class Holder:
             ):
                 forgotten.append(key)
                 recorded.pop(slot, None)
+                if self._conversion_inputs:
+                    self._conversion_inputs = frozenset(
+                        entry for entry in self._conversion_inputs if entry[:2] != slot
+                    )
         user_input_keys.difference_update(forgotten)
 
     def _seed_input_storage(self, period: Period, branch_name: str) -> None:
@@ -443,6 +583,18 @@ class Holder:
                 return _is_input(self, period, branch_name, storage_name)
         return False
 
+    def _conversion_input_wins(
+        self, period: Period, branch_name: str, *, supplied: bool = False
+    ) -> bool:
+        """Recognize a visible input supplied during this or an earlier conversion."""
+        if not supplied and not self._conversion_inputs:
+            return False
+        tier = "memory" if self._memory_storage.has(period, branch_name) else "disk"
+        slot = (branch_name, str(self._storage_period(period)), tier)
+        if supplied:
+            self._conversion_inputs |= {slot}
+        return slot in self._conversion_inputs
+
     def _input_unchanged(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
     ) -> bool:
@@ -460,8 +612,14 @@ class Holder:
         stored_on = self._branch_storing(period, branch_name)
         if stored_on is None or not self._is_input(period, stored_on):
             return False
+        # Replacing the formula's input ends its precedence over ADD or DIVIDE.
+        if self._conversion_input_wins(period, stored_on):
+            return False
         try:
             stored = self._get_array_from_storage(period, stored_on)
+            if any(isinstance(x, numpy.ma.MaskedArray) for x in (stored, array)):
+                # The comparison below does not see the masks.
+                return False
             given = numpy.asarray(array)
             return bool(
                 numpy.array_equal(stored, given)
@@ -685,31 +843,21 @@ class Holder:
         """
         refuse_on_read_only(getattr(self, "simulation", None), "set_input")
 
-        period = periods.period(period)
-        if (
-            period.unit == periods.ETERNITY
-            and self.variable.definition_period != periods.ETERNITY
-        ):
-            error_message = os.linesep.join(
-                [
-                    "Unable to set a value for variable {0} for periods.ETERNITY.",
-                    "{0} is only defined for {1}s. Please adapt your input.",
-                ]
-            ).format(self.variable.name, self.variable.definition_period)
-            raise PeriodMismatchError(
-                self.variable.name,
-                period,
-                self.variable.definition_period,
-                error_message,
-            )
+        period = _input_period(self.variable, period)
         if self.variable.is_neutralized:
             warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
             return warnings.warn(warning_message, Warning)
+        array = parse_boolean_input(self.variable, period, array)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
-        self._raise_if_input_contains_nan(numpy.asarray(array))
+        values = numpy.asarray(array)
+        self._raise_if_input_contains_nan(values)
+        _check_input_length(self.variable, values, self.population.count, period)
         simulation = getattr(self, "simulation", None)
-        if simulation is not None:
+
+        def invalidate() -> None:
+            if simulation is None:
+                return
             # On a branch, drop what may have been calculated from the value
             # this input replaces (see ``Simulation.set_input``), unless it
             # replaces the same input. Either way the branch stops reading
@@ -728,16 +876,28 @@ class Holder:
             # A calculation running meanwhile looks for inputs set for its own
             # period (``Simulation._cache_result``).
             simulation._inputs_set += 1
+
+        if simulation is not None:
             if not hasattr(simulation, "_user_input_keys"):
                 simulation._user_input_keys = set()
             if not hasattr(simulation, "_user_input_contexts"):
                 simulation._user_input_contexts = []
             simulation._user_input_contexts.append(branch_name)
         try:
+            from policyengine_core.holders.helpers import (
+                PERIOD_HANDLERS,
+                _drop_calculated_over_own_period,
+            )
+
             if (
                 self.variable.set_input
                 and period.unit != self.variable.definition_period
             ):
+                if self.variable.set_input in PERIOD_HANDLERS:
+                    return self.variable.set_input(
+                        self, period, array, before_store=invalidate
+                    )
+                invalidate()
                 started = getattr(simulation, "_calculations_started", 0)
                 try:
                     return self.variable.set_input(self, period, array)
@@ -752,13 +912,14 @@ class Holder:
                         simulation._drop_values_that_may_depend_on(
                             self.variable.name, period
                         )
-            self._set(period, array, branch_name, validate_nan=True)
+            # Refuse a bad value before anything changes. Countries replace
+            # ``_set``, so it takes the same arguments as ever.
+            value = self._to_array(array, validate_nan=True)
             if self.variable.definition_period != periods.ETERNITY:
-                # Imported here because the helpers module imports this one.
-                from policyengine_core.holders.helpers import (
-                    _drop_calculated_over_own_period,
-                )
-
+                check_storable(branch_name, period)
+            invalidate()
+            self._set(period, value, branch_name, validate_nan=True)
+            if self.variable.definition_period != periods.ETERNITY:
                 _drop_calculated_over_own_period(self, period, branch_name)
         finally:
             if simulation is not None:
@@ -779,16 +940,17 @@ class Holder:
                 f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
             )
 
-    def _to_array(self, value: Any, validate_nan: bool = False) -> ArrayLike:
+    def _to_array(
+        self, value: Any, validate_nan: bool = False, *, divide: bool = False
+    ) -> numpy.ndarray:
+        if validate_nan and self.variable.value_type is bool:
+            value = self.variable.parse_boolean_input(value)
         if not isinstance(value, numpy.ndarray):
             value = numpy.asarray(value)
         if value.ndim == 0:
             # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
             value = value.reshape(1)
-        if len(value) != self.population.count:
-            raise ValueError(
-                f'Unable to set value "{value}" for variable "{self.variable.name}", as its length is {len(value)} while there are {self.population.count} {self.population.entity.plural} in the simulation.'
-            )
+        _check_input_length(self.variable, value, self.population.count)
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         if self.variable.value_type == Enum:
@@ -796,9 +958,15 @@ class Holder:
             value = self.variable.possible_values.encode(value)
             if value.shape != original_value.shape:
                 value = self.variable.possible_values.encode(original_value.astype("O"))
-        if value.dtype != self.variable.dtype:
+        # Keep float32 totals identifiable when replaying a calculated sum.
+        wide = divide and (
+            self.variable.value_type is int
+            or (self.variable.value_type is float and value.dtype != numpy.float32)
+        )
+        dtype = numpy.float64 if wide else self.variable.dtype
+        if value.dtype != dtype:
             try:
-                value = value.astype(self.variable.dtype)
+                value = value.astype(dtype)
             except ValueError:
                 raise ValueError(
                     f'Unable to set value "{value}" for variable "{self.variable.name}", as the variable dtype "{self.variable.dtype}" does not match the value dtype "{value.dtype}".'
@@ -839,6 +1007,8 @@ class Holder:
         previous = None if recorder is None else self._stored_value(period, branch_name)
         should_store_on_disk = (
             self._on_disk_storable
+            # numpy.save cannot serialize the mask.
+            and not isinstance(value, numpy.ma.MaskedArray)
             and self._memory_storage.get(period, branch_name) is None
             and psutil.virtual_memory().percent  # If there is already a value in memory, replace it and don't put a new value in the disk storage
             >= self.simulation.memory_config.max_memory_occupation_pc
@@ -880,11 +1050,11 @@ class Holder:
                 recorder._setting = earlier_setting
         self._evict_fast_cache(period, branch_name)
         if stored_period is not None:
+            tier = "disk" if should_store_on_disk else "memory"
+            if self._conversion_inputs:
+                self._conversion_inputs -= {(branch_name, str(stored_period), tier)}
             self._record_input_storage(
-                stored_period,
-                branch_name,
-                "disk" if should_store_on_disk else "memory",
-                is_input=is_input,
+                stored_period, branch_name, tier, is_input=is_input
             )
         if not derived and simulation is not None:
             from policyengine_core.simulations.simulation import _note_input_change

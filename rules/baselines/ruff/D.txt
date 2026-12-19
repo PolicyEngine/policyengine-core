@@ -265,8 +265,6 @@ policyengine_core/errors/parameter_parsing_error.py: D100
 policyengine_core/errors/parameter_parsing_error.py: D205
 policyengine_core/errors/period_mismatch_error.py: D100
 policyengine_core/errors/period_mismatch_error.py: D107
-policyengine_core/errors/period_mismatch_error.py: D400
-policyengine_core/errors/period_mismatch_error.py: D415
 policyengine_core/errors/read_only_simulation_error.py: D100
 policyengine_core/errors/situation_parsing_error.py: D100
 policyengine_core/errors/situation_parsing_error.py: D105
@@ -487,7 +485,6 @@ policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
-policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D105
 policyengine_core/populations/population.py: D107
 policyengine_core/populations/population.py: D205
@@ -531,7 +528,6 @@ policyengine_core/reforms/reform.py: D415
 policyengine_core/reforms/reform.py: D417
 policyengine_core/reforms/structural_reform_report.py: D105
 policyengine_core/reforms/structural_reform_report.py: D205
-policyengine_core/scripts/__init__.py: D103
 policyengine_core/scripts/__init__.py: D103
 policyengine_core/scripts/__init__.py: D103
 policyengine_core/scripts/__init__.py: D104
@@ -660,7 +656,6 @@ policyengine_core/simulations/simulation.py: D205
 policyengine_core/simulations/simulation.py: D205
 policyengine_core/simulations/simulation.py: D205
 policyengine_core/simulations/simulation.py: D205
-policyengine_core/simulations/simulation.py: D205
 policyengine_core/simulations/simulation.py: D400
 policyengine_core/simulations/simulation.py: D400
 policyengine_core/simulations/simulation.py: D400
@@ -669,7 +664,6 @@ policyengine_core/simulations/simulation.py: D400
 policyengine_core/simulations/simulation.py: D400
 policyengine_core/simulations/simulation.py: D400
 policyengine_core/simulations/simulation.py: D400
-policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
@@ -705,7 +699,6 @@ policyengine_core/simulations/simulation.py: D417
 policyengine_core/simulations/simulation.py: D417
 policyengine_core/simulations/simulation_builder.py: D100
 policyengine_core/simulations/simulation_builder.py: D101
-policyengine_core/simulations/simulation_builder.py: D102
 policyengine_core/simulations/simulation_builder.py: D102
 policyengine_core/simulations/simulation_builder.py: D102
 policyengine_core/simulations/simulation_builder.py: D102

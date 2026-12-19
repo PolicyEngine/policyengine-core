@@ -299,11 +299,16 @@ class GroupPopulation(Population):
         If such a person does not exist, return ``default`` instead
 
         The result is a vector which dimension is the number of entities
+
+        Raises:
+            ValueError: If the role's declared maximum differs from one or is
+                unspecified.
+
         """
         self.entity.check_role_validity(role)
         if role.max != 1:
-            raise Exception(
-                f"You can only use value_from_person with a role that is unique in {self.key}. Role {role.key} is not unique."
+            raise ValueError(
+                f"You can only use value_from_person with a role that is unique in {self.entity.key}. Role {role.key} is not unique."
             )
         self.members.check_array_compatible_with_entity(array)
         members_map = self.ordered_members_map

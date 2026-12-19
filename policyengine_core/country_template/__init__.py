@@ -21,8 +21,6 @@ from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 from .constants import COUNTRY_DIR
 
-DATASETS = [CountryTemplateDataset]  # Important: must be instantiated
-
 
 class CountryTaxBenefitSystem(TaxBenefitSystem):
     entities = entities.entities
@@ -54,5 +52,4 @@ class Microsimulation(CoreMicrosimulation):
     default_calculation_period = "2022-01"
 
 
-# Ensure that the default dataset exists
-CountryTemplateDataset()
+DATASETS = [CountryTemplateDataset()]

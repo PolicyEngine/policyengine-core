@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 17 | 48 | 1 | 0 | 66 |
-| metric | 0 | 0 | 0 | 0 | 0 |
+| mechanical | 29 | 48 | 1 | 0 | 78 |
+| metric | 0 | 1 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 65 of 66 rules.
+**Blocking:** 78 of 79 rules.
 
 ## Gaps
 
@@ -26,6 +26,10 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Unproven (no proof that the checker rejects a bad example)
 
+- `core.ci.composite-action-run-is-one-command`
+- `core.ci.python-workflow-scripts-tested`
+- `core.dependencies.dependabot-relock`
+- `core.distributions.lock-only-merges-release-nothing`
 - `core.process.rules-registry`
 - `core.quality.ruff-baseline-eradicate`
 - `core.quality.ruff-baseline-flake8-annotations`
@@ -76,21 +80,22 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8508 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8395 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.python-file-length`: 9 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
-- `core.quality.ruff-baseline-flake8-annotations`: 1105 remaining in `rules/baselines/ruff/ANN.txt`
+- `core.quality.ruff-baseline-flake8-annotations`: 1078 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
 - `core.quality.ruff-baseline-flake8-blind-except`: 52 remaining in `rules/baselines/ruff/BLE.txt`
-- `core.quality.ruff-baseline-flake8-boolean-trap`: 287 remaining in `rules/baselines/ruff/FBT.txt`
-- `core.quality.ruff-baseline-flake8-bugbear`: 214 remaining in `rules/baselines/ruff/B.txt`
-- `core.quality.ruff-baseline-flake8-builtins`: 15 remaining in `rules/baselines/ruff/A.txt`
+- `core.quality.ruff-baseline-flake8-boolean-trap`: 283 remaining in `rules/baselines/ruff/FBT.txt`
+- `core.quality.ruff-baseline-flake8-bugbear`: 213 remaining in `rules/baselines/ruff/B.txt`
+- `core.quality.ruff-baseline-flake8-builtins`: 14 remaining in `rules/baselines/ruff/A.txt`
 - `core.quality.ruff-baseline-flake8-comprehensions`: 63 remaining in `rules/baselines/ruff/C4.txt`
 - `core.quality.ruff-baseline-flake8-datetimez`: 6 remaining in `rules/baselines/ruff/DTZ.txt`
-- `core.quality.ruff-baseline-flake8-errmsg`: 312 remaining in `rules/baselines/ruff/EM.txt`
+- `core.quality.ruff-baseline-flake8-errmsg`: 308 remaining in `rules/baselines/ruff/EM.txt`
 - `core.quality.ruff-baseline-flake8-executable`: 1 remaining in `rules/baselines/ruff/EXE.txt`
 - `core.quality.ruff-baseline-flake8-fixme`: 10 remaining in `rules/baselines/ruff/FIX.txt`
 - `core.quality.ruff-baseline-flake8-implicit-str-concat`: 8 remaining in `rules/baselines/ruff/ISC.txt`
-- `core.quality.ruff-baseline-flake8-import-conventions`: 51 remaining in `rules/baselines/ruff/ICN.txt`
+- `core.quality.ruff-baseline-flake8-import-conventions`: 50 remaining in `rules/baselines/ruff/ICN.txt`
 - `core.quality.ruff-baseline-flake8-logging`: 5 remaining in `rules/baselines/ruff/LOG.txt`
 - `core.quality.ruff-baseline-flake8-logging-format`: 10 remaining in `rules/baselines/ruff/G.txt`
 - `core.quality.ruff-baseline-flake8-no-pep420`: 1 remaining in `rules/baselines/ruff/INP.txt`
@@ -99,12 +104,12 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-pyi`: 3 remaining in `rules/baselines/ruff/PYI.txt`
 - `core.quality.ruff-baseline-flake8-pytest-style`: 181 remaining in `rules/baselines/ruff/PT.txt`
 - `core.quality.ruff-baseline-flake8-return`: 43 remaining in `rules/baselines/ruff/RET.txt`
-- `core.quality.ruff-baseline-flake8-self`: 289 remaining in `rules/baselines/ruff/SLF.txt`
-- `core.quality.ruff-baseline-flake8-simplify`: 62 remaining in `rules/baselines/ruff/SIM.txt`
+- `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
+- `core.quality.ruff-baseline-flake8-simplify`: 61 remaining in `rules/baselines/ruff/SIM.txt`
 - `core.quality.ruff-baseline-flake8-slots`: 5 remaining in `rules/baselines/ruff/SLOT.txt`
 - `core.quality.ruff-baseline-flake8-tidy-imports`: 6 remaining in `rules/baselines/ruff/TID.txt`
 - `core.quality.ruff-baseline-flake8-todos`: 21 remaining in `rules/baselines/ruff/TD.txt`
-- `core.quality.ruff-baseline-flake8-type-checking`: 31 remaining in `rules/baselines/ruff/TC.txt`
+- `core.quality.ruff-baseline-flake8-type-checking`: 29 remaining in `rules/baselines/ruff/TC.txt`
 - `core.quality.ruff-baseline-flake8-unused-arguments`: 31 remaining in `rules/baselines/ruff/ARG.txt`
 - `core.quality.ruff-baseline-flake8-use-pathlib`: 218 remaining in `rules/baselines/ruff/PTH.txt`
 - `core.quality.ruff-baseline-flynt`: 14 remaining in `rules/baselines/ruff/FLY.txt`
@@ -113,20 +118,22 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pandas-vet`: 12 remaining in `rules/baselines/ruff/PD.txt`
 - `core.quality.ruff-baseline-pep8-naming`: 604 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-perflint`: 10 remaining in `rules/baselines/ruff/PERF.txt`
-- `core.quality.ruff-baseline-pycodestyle-errors`: 643 remaining in `rules/baselines/ruff/E.txt`
+- `core.quality.ruff-baseline-pycodestyle-errors`: 624 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pycodestyle-warnings`: 1 remaining in `rules/baselines/ruff/W.txt`
-- `core.quality.ruff-baseline-pydocstyle`: 1482 remaining in `rules/baselines/ruff/D.txt`
-- `core.quality.ruff-baseline-pyflakes`: 554 remaining in `rules/baselines/ruff/F.txt`
+- `core.quality.ruff-baseline-pydocstyle`: 1475 remaining in `rules/baselines/ruff/D.txt`
+- `core.quality.ruff-baseline-pyflakes`: 553 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pygrep-hooks`: 3 remaining in `rules/baselines/ruff/PGH.txt`
-- `core.quality.ruff-baseline-pylint`: 342 remaining in `rules/baselines/ruff/PL.txt`
-- `core.quality.ruff-baseline-pyupgrade`: 110 remaining in `rules/baselines/ruff/UP.txt`
-- `core.quality.ruff-baseline-ruff-specific-rules`: 187 remaining in `rules/baselines/ruff/RUF.txt`
-- `core.quality.ruff-baseline-tryceratops`: 320 remaining in `rules/baselines/ruff/TRY.txt`
+- `core.quality.ruff-baseline-pylint`: 340 remaining in `rules/baselines/ruff/PL.txt`
+- `core.quality.ruff-baseline-pyupgrade`: 109 remaining in `rules/baselines/ruff/UP.txt`
+- `core.quality.ruff-baseline-ruff-specific-rules`: 186 remaining in `rules/baselines/ruff/RUF.txt`
+- `core.quality.ruff-baseline-tryceratops`: 315 remaining in `rules/baselines/ruff/TRY.txt`
 - `core.quality.suppressions-explained`: 21 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates
 
-- None.
+- `core.dependencies.install-from-lock`: exception for `.github/install-core-into-policyengine-us.sh` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-us jobs stop testing this core in policyengine-us's environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there.)
+- `core.dependencies.install-from-lock`: exception for `.github/workflows/pr.yaml` (`uv pip install --system . -r .github/requirements/legacy-country-smoke.txt`); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core's uv.lock.)
+- `core.dependencies.test-from-lock`: exception for `.github/workflows/pr.yaml` (`python -m pytest`); remove when the smoke job installs released country packages from a lock of their own (The smoke job runs pytest in the system Python it installed this core and the pinned country releases into, which core's uv.lock doesn't describe.)
 
 ## Code quality
 
@@ -137,6 +144,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.every-package-type-checked` | Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it. | mechanical | enforced | yes | quality guard `pyright-coverage` | `pr.yaml:rules` | yes |
 | `core.quality.inline-suppressions-only-shrink` | The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment. | mechanical | ratcheted | yes | quality guard `noqa-comments` | `pr.yaml:rules` | yes |
 | `core.quality.pyright` | policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs. | mechanical | ratcheted | yes | pyright in `.` | `pr.yaml:pyright` | — |
+| `core.quality.python-file-length` | A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests; rules/baselines/long-files.txt lists the files already over their limit. The list may only shrink: a long file it doesn't list fails, and so does a listed file that is within its limit or no longer tracked. | metric | ratcheted | yes | quality guard `file-length` | `pr.yaml:rules` | yes |
 | `core.quality.ruff-baseline-eradicate` | Ruff's eradicate rules (ERA) are ignored by ruff check only while rules/baselines/ruff/ERA.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
 | `core.quality.ruff-baseline-flake8-annotations` | Ruff's flake8-annotations rules (ANN) are ignored by ruff check only while rules/baselines/ruff/ANN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
 | `core.quality.ruff-baseline-flake8-bandit` | Ruff's flake8-bandit rules (S) are ignored by ruff check only while rules/baselines/ruff/S.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
@@ -182,10 +190,10 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.ruff-baseline-pyupgrade` | Ruff's pyupgrade rules (UP) are ignored by ruff check only while rules/baselines/ruff/UP.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
 | `core.quality.ruff-baseline-ruff-specific-rules` | Ruff's Ruff-specific rules (RUF) are ignored by ruff check only while rules/baselines/ruff/RUF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
 | `core.quality.ruff-baseline-tryceratops` | Ruff's tryceratops rules (TRY) are ignored by ruff check only while rules/baselines/ruff/TRY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:rules` | **unproven** |
-| `core.quality.ruff-baselines-tests-pass` | The Ruff baseline check's own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13, the standard library and the pinned Ruff. | mechanical | enforced | yes | CI job `rules` | `pr.yaml:rules` | — |
+| `core.quality.ruff-baselines-tests-pass` | The Ruff baseline check's own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13; they run with python -S in the locked environment, so they still import only the standard library while the pinned Ruff from uv.lock is first on PATH. | mechanical | enforced | yes | CI job `rules` | `pr.yaml:rules` | — |
 | `core.quality.ruff-format` | All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format. | mechanical | enforced | yes | ruff format | `pr.yaml:Lint` | — |
 | `core.quality.ruff-lint` | All Python files and Jupyter notebooks pass ruff check with Ruff 0.16.10 and every Ruff rule selected (ALL), except the ignores in pyproject.toml: COM812 and ISC001, which conflict with ruff format; D203 and D213, which conflict with the kept D211 and D212; CPY001 (copyright notices); the registered per-file exemptions; and the rule families whose findings rules/baselines/ruff/ lists, each under its own core.quality.ruff-baseline-* rule. | mechanical | enforced | yes | ruff check (ALL) | `pr.yaml:Lint` | — |
-| `core.quality.rules-tool-tests-pass` | The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13 and only the standard library. | mechanical | enforced | yes | CI job `rules` | `pr.yaml:rules` | — |
+| `core.quality.rules-tool-tests-pass` | The rules tool's own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml's rules job, on Ubuntu with Python 3.13; they run with python -S in the locked environment, so they still import only the standard library while the locked shellcheck and Ruff are first on PATH. | mechanical | enforced | yes | CI job `rules` | `pr.yaml:rules` | — |
 | `core.quality.suppressions-explained` | Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker's rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists. | mechanical | ratcheted | yes | quality guard `suppressions` | `pr.yaml:rules` | yes |
 | `core.quality.tests-pass` | The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
 | `core.quality.tests-ruff-exemptions` | Test files may use pytest's bare assert, need no docstrings, annotations or named constants for magic numbers, and may reach into private members, live outside packages and import inside a test (S101, D1, ANN, PLR2004, SLF001, INP001, PLC0415). Their fakes may name methods after the interface they replace (N802). They may also use fake credentials, naive datetimes, subprocess calls to repository scripts, SQL built from strings and prints (S105, S106, DTZ001, DTZ011, S603, S607, S608, T201), may import the lazily loaded packages at module level (TID253), and may leave a stand-in's arguments unused (ARG001, ARG002, ARG005). Every other Ruff rule applies to tests. These are API v1's exemptions. | mechanical | enforced | yes | ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for `**/tests/**` | `pr.yaml:Lint` | — |
@@ -206,6 +214,8 @@ flowchart LR
   r_core_quality_pyright("core.quality.pyright (ratcheted)")
   e_pyright_in__["pyright in ."]
   j_CI_pr_yaml_pyright["CI pr.yaml:pyright"]
+  r_core_quality_python_file_length("core.quality.python-file-length (ratcheted)")
+  e_quality_guard_file_length["quality guard file-length"]
   r_core_quality_ruff_baseline_eradicate("core.quality.ruff-baseline-eradicate (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   r_core_quality_ruff_baseline_flake8_annotations("core.quality.ruff-baseline-flake8-annotations (ratcheted)")
@@ -216,7 +226,6 @@ flowchart LR
   r_core_quality_ruff_baseline_flake8_builtins("core.quality.ruff-baseline-flake8-builtins (ratcheted)")
   r_core_quality_ruff_baseline_flake8_comprehensions("core.quality.ruff-baseline-flake8-comprehensions (ratcheted)")
   r_core_quality_ruff_baseline_flake8_datetimez("core.quality.ruff-baseline-flake8-datetimez (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_errmsg("core.quality.ruff-baseline-flake8-errmsg (ratcheted)")
   r_core_quality_ci_cd_scripts_ruff_exemptions --> e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___
   e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___ --> j_CI_pr_yaml_Lint
   r_core_quality_command_line_scripts_ruff_exemptions --> e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___
@@ -227,6 +236,8 @@ flowchart LR
   e_quality_guard_noqa_comments --> j_CI_pr_yaml_rules
   r_core_quality_pyright --> e_pyright_in__
   e_pyright_in__ --> j_CI_pr_yaml_pyright
+  r_core_quality_python_file_length --> e_quality_guard_file_length
+  e_quality_guard_file_length --> j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_eradicate --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_flake8_annotations --> e_quality_guard_ruff_baselines
@@ -237,14 +248,14 @@ flowchart LR
   r_core_quality_ruff_baseline_flake8_builtins --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_comprehensions --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_datetimez --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_errmsg --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_flake8_executable("core.quality.ruff-baseline-flake8-executable (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_errmsg("core.quality.ruff-baseline-flake8-errmsg (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_flake8_executable("core.quality.ruff-baseline-flake8-executable (ratcheted)")
   r_core_quality_ruff_baseline_flake8_fixme("core.quality.ruff-baseline-flake8-fixme (ratcheted)")
   r_core_quality_ruff_baseline_flake8_implicit_str_concat("core.quality.ruff-baseline-flake8-implicit-str-concat (ratcheted)")
   r_core_quality_ruff_baseline_flake8_import_conventions("core.quality.ruff-baseline-flake8-import-conventions (ratcheted)")
@@ -258,9 +269,9 @@ flowchart LR
   r_core_quality_ruff_baseline_flake8_return("core.quality.ruff-baseline-flake8-return (ratcheted)")
   r_core_quality_ruff_baseline_flake8_self("core.quality.ruff-baseline-flake8-self (ratcheted)")
   r_core_quality_ruff_baseline_flake8_simplify("core.quality.ruff-baseline-flake8-simplify (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_slots("core.quality.ruff-baseline-flake8-slots (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_executable --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_errmsg --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_flake8_executable --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_fixme --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_implicit_str_concat --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_import_conventions --> e_quality_guard_ruff_baselines
@@ -274,14 +285,14 @@ flowchart LR
   r_core_quality_ruff_baseline_flake8_return --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_self --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_simplify --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_slots --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_flake8_tidy_imports("core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)")
+  r_core_quality_ruff_baseline_flake8_slots("core.quality.ruff-baseline-flake8-slots (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_flake8_tidy_imports("core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)")
   r_core_quality_ruff_baseline_flake8_todos("core.quality.ruff-baseline-flake8-todos (ratcheted)")
   r_core_quality_ruff_baseline_flake8_type_checking("core.quality.ruff-baseline-flake8-type-checking (ratcheted)")
   r_core_quality_ruff_baseline_flake8_unused_arguments("core.quality.ruff-baseline-flake8-unused-arguments (ratcheted)")
@@ -295,9 +306,9 @@ flowchart LR
   r_core_quality_ruff_baseline_pycodestyle_errors("core.quality.ruff-baseline-pycodestyle-errors (ratcheted)")
   r_core_quality_ruff_baseline_pycodestyle_warnings("core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)")
   r_core_quality_ruff_baseline_pydocstyle("core.quality.ruff-baseline-pydocstyle (ratcheted)")
-  r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_tidy_imports --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_flake8_slots --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_flake8_tidy_imports --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_todos --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_type_checking --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_unused_arguments --> e_quality_guard_ruff_baselines
@@ -311,14 +322,14 @@ flowchart LR
   r_core_quality_ruff_baseline_pycodestyle_errors --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pycodestyle_warnings --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pydocstyle --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pyflakes --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_pygrep_hooks("core.quality.ruff-baseline-pygrep-hooks (ratcheted)")
+  r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_quality_ruff_baseline_pygrep_hooks("core.quality.ruff-baseline-pygrep-hooks (ratcheted)")
   r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
   r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
   r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
@@ -340,8 +351,9 @@ flowchart LR
   e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___["ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**"]
   r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
-  r_core_quality_ruff_baseline_pygrep_hooks --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pyflakes --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_rules
+  r_core_quality_ruff_baseline_pygrep_hooks --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pylint --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pyupgrade --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_ruff_specific_rules --> e_quality_guard_ruff_baselines
@@ -367,13 +379,34 @@ flowchart LR
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.ci.composite-action-run-is-one-command` | Every run: step of a composite action under .github/actions is one command: its script, as YAML gives it, is one line of code with no commands chained by &&, \|\| or ;, counted as the ci-scripts check counts a workflow step's, each text line of a folded (>) script included. The ci-scripts check doesn't read composite actions, so a test checks them. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
+| `core.ci.multiline-run-is-script` | Every run: step of a workflow under .github/workflows is one command: one line of code, with no commands chained by &&, \|\| or ;. Longer logic lives in a script directly under .github, which the step calls. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
+| `core.ci.python-workflow-scripts-tested` | Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
+| `core.ci.shell-scripts-pass-shellcheck` | Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
+| `core.ci.workflow-scripts-tested` | Every shell script directly under .github that a workflow under .github/workflows calls is named by a test file under tests/ or scripts/rules/tests/. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:rules` | yes |
 | `core.ci.workflows-pass-actionlint` | Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step. | mechanical | enforced | yes | CI job `lint-workflows` | `pr.yaml:lint-workflows` | — |
 
 ```mermaid
 flowchart LR
+  r_core_ci_composite_action_run_is_one_command("core.ci.composite-action-run-is-one-command (enforced)")
+  e_pytest_tests_core_test_workflow_scripts_py["pytest tests/core/test_workflow_scripts.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_ci_multiline_run_is_script("core.ci.multiline-run-is-script (enforced)")
+  e_quality_guard_ci_scripts["quality guard ci-scripts"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_ci_python_workflow_scripts_tested("core.ci.python-workflow-scripts-tested (enforced)")
+  r_core_ci_shell_scripts_pass_shellcheck("core.ci.shell-scripts-pass-shellcheck (enforced)")
+  r_core_ci_workflow_scripts_tested("core.ci.workflow-scripts-tested (enforced)")
   r_core_ci_workflows_pass_actionlint("core.ci.workflows-pass-actionlint (enforced)")
   e_CI_job_lint_workflows["CI job lint-workflows"]
   j_CI_pr_yaml_lint_workflows["CI pr.yaml:lint-workflows"]
+  r_core_ci_composite_action_run_is_one_command --> e_pytest_tests_core_test_workflow_scripts_py
+  e_pytest_tests_core_test_workflow_scripts_py --> j_CI_pr_yaml_Test
+  r_core_ci_multiline_run_is_script --> e_quality_guard_ci_scripts
+  e_quality_guard_ci_scripts --> j_CI_pr_yaml_rules
+  r_core_ci_python_workflow_scripts_tested --> e_pytest_tests_core_test_workflow_scripts_py
+  r_core_ci_shell_scripts_pass_shellcheck --> e_quality_guard_ci_scripts
+  r_core_ci_workflow_scripts_tested --> e_quality_guard_ci_scripts
   r_core_ci_workflows_pass_actionlint --> e_CI_job_lint_workflows
   e_CI_job_lint_workflows --> j_CI_pr_yaml_lint_workflows
 ```
@@ -383,7 +416,7 @@ flowchart LR
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core.agents.adapters-point-to-agents-md` | CLAUDE.md only points to AGENTS.md: it names no other document, holds no generated rules block and has at most 20 non-empty lines. Guidance goes in AGENTS.md and the skills it points to, and rules in rules/registry.toml. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yaml:rules` | yes |
-| `core.process.changelog-fragment` | Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job fails a pull request whose changelog.d/ holds no file other than .gitkeep. | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
+| `core.process.changelog-fragment` | Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job (.github/check_changelog.py) fails a pull request whose changelog.d/ holds a subdirectory, or holds no file directly in it other than .gitkeep. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing). | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
 | `core.process.rules-registry` | Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yaml:rules` | **unproven** |
 
 ```mermaid
@@ -402,17 +435,59 @@ flowchart LR
   r_core_process_rules_registry --> e_quality_guard_rules_registry
 ```
 
+## Dependencies
+
+| Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.dependencies.declared-and-used` | Every package policyengine_core imports is declared, in [project] dependencies or the gcs extra, and every declared runtime dependency is imported, as deptry reports with [tool.deptry]: deptry finds no import that no declared distribution provides (DEP001), no declared runtime dependency the package never imports (DEP002), no import of a module installed only as another package's dependency (DEP003), no import of a package declared only in the dev extra (DEP004) and no declared standard-library module (DEP005). | mechanical | enforced | yes | quality guard `declared-dependencies` | `pr.yaml:rules` | yes |
+| `core.dependencies.dependabot-relock` | Dependabot proposes uv.lock updates every week, for the uv ecosystem at the repository root, as one grouped pull request that changes only uv.lock (versioning-strategy lockfile-only); it runs on GitHub's side with its own credentials, so no secret of this repository reaches the code that resolving runs, and its pull requests skip the policyengine-us jobs, which don't read core's uv.lock. | mechanical | enforced | yes | pytest `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
+| `core.dependencies.install-from-lock` | Every install of Python packages in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, installs exactly the locked versions (uv sync --frozen, uv run --frozen); any other install matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked. | mechanical | enforced | yes | quality guard `locked-installs` | `pr.yaml:rules` | yes |
+| `core.dependencies.lock-committed` | The repository root's pyproject.toml has a committed uv.lock that matches it, and the Rules registry job checks the lock with uv lock --check on every pull request. | mechanical | enforced | yes | quality guard `locked-installs` | `pr.yaml:rules`, `pr.yaml:rules` | yes |
+| `core.dependencies.test-from-lock` | Every test command (pytest, coverage run, python -m unittest) in the workflows, the composite action, the shell scripts under .github, the Makefile, and each call in a Python script under .github whose leading arguments, or the list or tuple passed first, give the command as at least two string literals, runs through uv run --frozen, in the locked environment; any other test run matches a registered exception, which names its file and a piece of the command, and a command a Python script builds any other way is not checked. | mechanical | enforced | yes | quality guard `locked-installs` | `pr.yaml:rules` | yes |
+| `core.dependencies.uv-version-pinned` | The one uv release is written once, as the line uv==X.Y.Z in .github/uv-version.txt: each astral-sh/setup-uv step reads it with version-file and writes no version:, any uv container image, install script, release download or package install of uv names it, and the root pyproject.toml's [tool.uv] required-version is a lower bound, written >=X.Y or >=X.Y.Z, that the release meets, so a uv release below that bound refuses the project. | mechanical | enforced | yes | quality guard `uv-version` | `pr.yaml:rules` | yes |
+
+```mermaid
+flowchart LR
+  r_core_dependencies_declared_and_used("core.dependencies.declared-and-used (enforced)")
+  e_quality_guard_declared_dependencies["quality guard declared-dependencies"]
+  j_CI_pr_yaml_rules["CI pr.yaml:rules"]
+  r_core_dependencies_dependabot_relock("core.dependencies.dependabot-relock (enforced)")
+  e_pytest_tests_core_test_dependabot_py["pytest tests/core/test_dependabot.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_dependencies_install_from_lock("core.dependencies.install-from-lock (enforced)")
+  e_quality_guard_locked_installs["quality guard locked-installs"]
+  r_core_dependencies_lock_committed("core.dependencies.lock-committed (enforced)")
+  r_core_dependencies_test_from_lock("core.dependencies.test-from-lock (enforced)")
+  r_core_dependencies_uv_version_pinned("core.dependencies.uv-version-pinned (enforced)")
+  e_quality_guard_uv_version["quality guard uv-version"]
+  r_core_dependencies_declared_and_used --> e_quality_guard_declared_dependencies
+  e_quality_guard_declared_dependencies --> j_CI_pr_yaml_rules
+  r_core_dependencies_dependabot_relock --> e_pytest_tests_core_test_dependabot_py
+  e_pytest_tests_core_test_dependabot_py --> j_CI_pr_yaml_Test
+  r_core_dependencies_install_from_lock --> e_quality_guard_locked_installs
+  e_quality_guard_locked_installs --> j_CI_pr_yaml_rules
+  r_core_dependencies_lock_committed --> e_quality_guard_locked_installs
+  r_core_dependencies_test_from_lock --> e_quality_guard_locked_installs
+  r_core_dependencies_uv_version_pinned --> e_quality_guard_uv_version
+  e_quality_guard_uv_version --> j_CI_pr_yaml_rules
+```
+
 ## Distributions and releases
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `core.distributions.lock-only-merges-release-nothing` | A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml's versioning job makes no version commit and nothing is tagged or published. .github/check_changelog.py finds such a pull request from its author and from the files it changes since it left the base branch (BASE_REF, which it requires), and counts as fragments only files directly in changelog.d/, failing every pull request whose changelog.d/ holds a subdirectory, since the release would skip it; with fragments, update-version.sh bumps the version, builds CHANGELOG.md and runs uv lock, so the version commit carries a current uv.lock. | mechanical | enforced | yes | pytest `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
 | `core.distributions.package-builds` | The wheel and the source archive build with python -m build (make build) in every run of pr.yaml's Test job. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
 
 ```mermaid
 flowchart LR
+  r_core_distributions_lock_only_merges_release_nothing("core.distributions.lock-only-merges-release-nothing (enforced)")
+  e_pytest_tests_core_test_dependabot_py["pytest tests/core/test_dependabot.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
   r_core_distributions_package_builds("core.distributions.package-builds (enforced)")
   e_CI_job_Test["CI job Test"]
-  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_distributions_lock_only_merges_release_nothing --> e_pytest_tests_core_test_dependabot_py
+  e_pytest_tests_core_test_dependabot_py --> j_CI_pr_yaml_Test
   r_core_distributions_package_builds --> e_CI_job_Test
   e_CI_job_Test --> j_CI_pr_yaml_Test
 ```

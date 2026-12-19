@@ -126,9 +126,12 @@ def test_documentation_build_matches_deploy_folder():
     )
     extensions = yaml.safe_load(DOCS_CONFIG.read_text())["sphinx"]["extra_extensions"]
 
-    # ``jb build docs`` writes HTML to docs/_build/html, the deployed folder.
+    # ``jb build docs`` writes HTML to docs/_build/html, the deployed folder. The
+    # recipe runs it through ``uv run``, in the locked environment.
     assert recipe is not None
-    assert "jb build docs" in [line.strip() for line in recipe.group(1).splitlines()]
+    assert any(
+        line.strip().endswith("jb build docs") for line in recipe.group(1).splitlines()
+    )
     # Pages builds a branch source with Jekyll unless its root has .nojekyll,
     # which this extension writes into the HTML output.
     assert "sphinx.ext.githubpages" in extensions

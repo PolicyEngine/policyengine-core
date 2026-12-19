@@ -32,9 +32,6 @@ policyengine_core/enums/enum.py: EM102
 policyengine_core/enums/enum_array.py: EM101
 policyengine_core/errors/read_only_simulation_error.py: EM102
 policyengine_core/experimental/memory_config.py: EM101
-policyengine_core/holders/helpers.py: EM101
-policyengine_core/holders/helpers.py: EM101
-policyengine_core/holders/helpers.py: EM102
 policyengine_core/holders/holder.py: EM101
 policyengine_core/holders/holder.py: EM102
 policyengine_core/holders/holder.py: EM102

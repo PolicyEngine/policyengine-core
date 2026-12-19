@@ -5938,7 +5938,6 @@ tests/core/test_microsimulation_internal_calls.py :: reportCallIssue :: Object o
 tests/core/test_microsimulation_internal_calls.py :: reportCallIssue :: Object of type "MicroSeries" is not callable
 tests/core/test_microsimulation_internal_calls.py :: reportCallIssue :: Object of type "MicroSeries" is not callable
 tests/core/test_microsimulation_internal_calls.py :: reportCallIssue :: Object of type "MicroSeries" is not callable
-tests/core/test_microsimulation_option_reads.py :: reportArgumentType :: Argument of type "Literal['2022']" cannot be assigned to parameter "period" of type "Period" in function "__call__"
 tests/core/test_microsimulation_option_reads.py :: reportArgumentType :: Argument of type "Literal['2022']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_microsimulation_option_reads.py :: reportArgumentType :: Argument of type "Literal['2022']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_microsimulation_option_reads.py :: reportArgumentType :: Argument of type "Literal['2022']" cannot be assigned to parameter "period" of type "Period" in function "calculate"

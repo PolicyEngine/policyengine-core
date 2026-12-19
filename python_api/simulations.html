@@ -653,6 +653,10 @@ copy of it, without the change.</p>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>ArrayLike</p>
 </dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>TypeError</strong> – If the target variable is Boolean or an Enum, even
+    when aggregating it over the period would give a number.</p>
+</dd>
 </dl>
 </dd></dl>
 
@@ -763,6 +767,9 @@ branch.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation">Simulation</a></p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – A new branch name contains <code class="docutils literal notranslate"><span class="pre">:</span></code>.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1136,7 +1143,9 @@ runs only on branches; branches already created from the branch keep
 their values; and a value another simulation calculated from the
 branch and kept stays when the branch’s input changes after that
 calculation ended.</p>
-<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<p>Boolean inputs accept true, false, 1 and 0 as strings or bytes, ignoring
+case and surrounding whitespace. Other text raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.
+Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
 <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.make_read_only" title="policyengine_core.simulations.simulation.Simulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>); a branch of it takes inputs.</p>
 </dd></dl>
 
@@ -1295,9 +1304,9 @@ with <a class="reference internal" href="#policyengine_core.simulations.simulati
 <p>A name this simulation already holds in <code class="docutils literal notranslate"><span class="pre">branches</span></code>, or its own
 <code class="docutils literal notranslate"><span class="pre">branch_name</span></code>, raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before anything changes:
 <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> would return that branch, or this simulation
-itself, which the block would then change and remove. Other names
-are accepted, as by <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, including the branch name of
-a simulation this one was branched from.</p>
+itself, which the block would then change and remove. As with
+<a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.get_branch" title="policyengine_core.simulations.simulation.Simulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, a new branch name cannot contain a colon (<code class="docutils literal notranslate"><span class="pre">:</span></code>).
+You can use an ancestor’s name if it meets these conditions.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1311,8 +1320,8 @@ Defaults to False.</p></li>
 <dd class="field-even"><p><em>Simulation</em> – The new branch.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">name</span></code> is this simulation’s branch name, or the
-    name of a branch this simulation holds.</p>
+<dd class="field-odd"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">name</span></code> contains a colon, matches this simulation’s
+    branch name, or names a branch this simulation holds.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -1983,6 +1992,10 @@ copy of it, without the change.</p>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
 <dd class="field-even"><p>ArrayLike</p>
 </dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>TypeError</strong> – If the target variable is Boolean or an Enum, even
+    when aggregating it over the period would give a number.</p>
+</dd>
 </dl>
 </dd></dl>
 
@@ -2093,6 +2106,9 @@ branch.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation">Simulation</a></p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><strong>ValueError</strong> – A new branch name contains <code class="docutils literal notranslate"><span class="pre">:</span></code>.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -2472,7 +2488,9 @@ runs only on branches; branches already created from the branch keep
 their values; and a value another simulation calculated from the
 branch and kept stays when the branch’s input changes after that
 calculation ended.</p>
-<p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
+<p>Boolean inputs accept true, false, 1 and 0 as strings or bytes, ignoring
+case and surrounding whitespace. Other text raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.
+Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> on a read-only simulation (see
 <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.make_read_only" title="policyengine_core.simulations.microsimulation.Microsimulation.make_read_only"><code class="xref py py-meth docutils literal notranslate"><span class="pre">make_read_only()</span></code></a>); a branch of it takes inputs.</p>
 </dd></dl>
 
@@ -2631,9 +2649,9 @@ with <a class="reference internal" href="#policyengine_core.simulations.microsim
 <p>A name this simulation already holds in <code class="docutils literal notranslate"><span class="pre">branches</span></code>, or its own
 <code class="docutils literal notranslate"><span class="pre">branch_name</span></code>, raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before anything changes:
 <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a> would return that branch, or this simulation
-itself, which the block would then change and remove. Other names
-are accepted, as by <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, including the branch name of
-a simulation this one was branched from.</p>
+itself, which the block would then change and remove. As with
+<a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.get_branch" title="policyengine_core.simulations.microsimulation.Microsimulation.get_branch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_branch()</span></code></a>, a new branch name cannot contain a colon (<code class="docutils literal notranslate"><span class="pre">:</span></code>).
+You can use an ancestor’s name if it meets these conditions.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -2647,8 +2665,8 @@ Defaults to False.</p></li>
 <dd class="field-even"><p><em>Simulation</em> – The new branch.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">name</span></code> is this simulation’s branch name, or the
-    name of a branch this simulation holds.</p>
+<dd class="field-odd"><p><strong>ValueError</strong> – <code class="docutils literal notranslate"><span class="pre">name</span></code> contains a colon, matches this simulation’s
+    branch name, or names a branch this simulation holds.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -2940,9 +2958,18 @@ role capacity.</p>
 <dd></dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.place_people_in_no_group">
+<span class="sig-name descname"><span class="pre">place_people_in_no_group</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">persons_ids</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">left_out</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">set</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">Entity</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity_ids</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.place_people_in_no_group" title="Permalink to this definition">#</a></dt>
+<dd><p>Give each person in <code class="docutils literal notranslate"><span class="pre">left_out</span></code> a group of their own, in the order listed.</p>
+<p>If the only group given lists nobody, everyone is in it instead, as when no
+group is given.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.raise_period_mismatch">
-<span class="sig-name descname"><span class="pre">raise_period_mismatch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">json</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">e</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.raise_period_mismatch" title="Permalink to this definition">#</a></dt>
-<dd></dd></dl>
+<span class="sig-name descname"><span class="pre">raise_period_mismatch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">Entity</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">json</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">e</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="errors.html#policyengine_core.errors.period_mismatch_error.PeriodMismatchError" title="policyengine_core.errors.period_mismatch_error.PeriodMismatchError"><span class="pre">PeriodMismatchError</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">NoReturn</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.raise_period_mismatch" title="Permalink to this definition">#</a></dt>
+<dd><p>Find the original spelling in the row that failed validation.</p>
+</dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.register_variable">

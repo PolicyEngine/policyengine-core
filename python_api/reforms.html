@@ -306,10 +306,8 @@ the value applies over that bounded period only.</p></li>
 later-starting key never clobbers an earlier one. Entries sharing a
 start instant are applied in their given order (the last wins for any
 overlap). Non-string keys are coerced to <code class="docutils literal notranslate"><span class="pre">str</span></code>.</p>
-<p>Invalid input raises during construction <strong>before any parameter is
-modified</strong>: a malformed period key or bad value yields no partial
-reform, and errors from <code class="docutils literal notranslate"><span class="pre">Parameter.update</span></code> propagate rather than
-being silently swallowed.</p>
+<p>The reform checks every path, period and value before applying any update.
+An error inside a custom parameter’s update method can leave partial changes.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>A reform.</p>

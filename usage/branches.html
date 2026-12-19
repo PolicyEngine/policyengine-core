@@ -251,6 +251,12 @@ tax rates use them to recalculate with slightly higher earnings.</p>
 <span class="n">tax_if_itemizing</span> <span class="o">=</span> <span class="n">branch</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;income_tax&quot;</span><span class="p">,</span> <span class="mi">2026</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>New branch names cannot contain a colon (<code class="docutils literal notranslate"><span class="pre">:</span></code>). Core uses the first colon
+in an in-memory storage key to separate the branch name from the period.
+Period strings such as <code class="docutils literal notranslate"><span class="pre">year:2027-02</span></code> remain valid.</p>
+<p><code class="docutils literal notranslate"><span class="pre">get_branch</span></code> and <code class="docutils literal notranslate"><span class="pre">temporary_branch</span></code> raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before cloning or
+registering a new branch whose name contains a colon. <code class="docutils literal notranslate"><span class="pre">get_branch</span></code> still
+returns the current simulation or an existing branch if the name matches.</p>
 <section id="what-a-branch-starts-with">
 <h2>What a branch starts with<a class="headerlink" href="#what-a-branch-starts-with" title="Permalink to this heading">#</a></h2>
 <p>The first <code class="docutils literal notranslate"><span class="pre">get_branch(name)</span></code> call returns a new branch holding every value its

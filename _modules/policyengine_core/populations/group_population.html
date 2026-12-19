@@ -540,11 +540,16 @@
 <span class="sd">        If such a person does not exist, return ``default`` instead</span>
 
 <span class="sd">        The result is a vector which dimension is the number of entities</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValueError: If the role&#39;s declared maximum differs from one or is</span>
+<span class="sd">                unspecified.</span>
+
 <span class="sd">        &quot;&quot;&quot;</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">check_role_validity</span><span class="p">(</span><span class="n">role</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">role</span><span class="o">.</span><span class="n">max</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">Exception</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">&quot;You can only use value_from_person with a role that is unique in </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="si">}</span><span class="s2">. Role </span><span class="si">{</span><span class="n">role</span><span class="o">.</span><span class="n">key</span><span class="si">}</span><span class="s2"> is not unique.&quot;</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">&quot;You can only use value_from_person with a role that is unique in </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">entity</span><span class="o">.</span><span class="n">key</span><span class="si">}</span><span class="s2">. Role </span><span class="si">{</span><span class="n">role</span><span class="o">.</span><span class="n">key</span><span class="si">}</span><span class="s2"> is not unique.&quot;</span>
             <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">members</span><span class="o">.</span><span class="n">check_array_compatible_with_entity</span><span class="p">(</span><span class="n">array</span><span class="p">)</span>
         <span class="n">members_map</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">ordered_members_map</span>

@@ -269,6 +269,22 @@ def test_divide_input_recorded_as_dependency() -> None:
     assert DependencyKey.of(("default",), name, july) in reads
 
 
+@pytest.mark.parametrize(("option", "supplied"), [(DIVIDE, 100), (ADD, 600)])
+def test_abolished_conversion_input_recorded_as_dependency(
+    option: str, supplied: int
+) -> None:
+    simulation, name, target = _option_simulation(
+        option, supplied, abolished=True, consumers=True
+    )
+    with simulation.record_dependencies() as recorder:
+        first = simulation.calculate("First", target)
+        second = simulation.calculate("Second", target)
+    np.testing.assert_array_equal([first, second], [[0], [0]])
+    consumer = DependencyKey.of(("default",), "Second", target)
+    reads = recorder.record().keys[consumer].reads
+    assert DependencyKey.of(("default",), name, target) in reads
+
+
 def test_annual_stock_checks_december_abolition() -> None:
     december = period("2026-12")
     assert december is not None

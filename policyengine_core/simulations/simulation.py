@@ -3110,16 +3110,21 @@ class Simulation:
         if stored_on is None or not holder._is_input(period, stored_on):
             return None
         stored_at = holder._stored_sequence_number(period, stored_on) or 0
-        if _converts_period(holder.variable, period):
+        converting = _converts_period(holder.variable, period)
+        if converting:
             if not holder._conversion_input_wins(
                 period, stored_on, supplied=stored_at > started_at
             ):
                 return None
-            if _is_abolished(self.tax_benefit_system, holder.variable.name, period):
-                return holder.default_array()
         elif stored_at <= started_at:
             return None
-        return holder.get_array(period, self.branch_name)
+        # Record the winning input even when abolition replaces it with the default.
+        stored_input = holder.get_array(period, self.branch_name)
+        if converting and _is_abolished(
+            self.tax_benefit_system, holder.variable.name, period
+        ):
+            return holder.default_array()
+        return stored_input
 
     def _cache_result(
         self,

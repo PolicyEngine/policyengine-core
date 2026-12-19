@@ -1,3 +1,11 @@
+## [3.49.26] - 2026-12-19
+
+### Fixed
+
+- Core now raises `ValueError` when two brackets in one parameter scale share a finite threshold on the same date.
+- The YAML test runner now releases each case's simulation and caches only the three most recently used reform systems alongside the plain system for each baseline.
+
+
 ## [3.49.25] - 2026-12-18
 
 ### Changed

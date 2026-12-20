@@ -282,15 +282,19 @@ def _dead_ref() -> None:
 _T = TypeVar("_T")
 
 
+def _strong_ref(obj: _T) -> Callable[[], _T | None]:
+    return lambda: obj
+
+
 def _safe_weakref(
     obj: _T,
     callback: Callable[[object], None] | None = None,
 ) -> Callable[[], _T | None]:
-    """Return a weak reference to ``obj``, or a dead ref if not weakrefable."""
+    """Return a weak reference to ``obj``, falling back to a strong ref for stand-ins."""
     try:
         return weakref.ref(obj) if callback is None else weakref.ref(obj, callback)
     except TypeError:
-        return _dead_ref
+        return _strong_ref(obj)
 
 
 def _on_tracked_sim_collected(track: "_SimulationTrack") -> Callable[[object], None]:
@@ -338,7 +342,7 @@ class _SimulationTrack:
             self._owner_id = id(simulation)
             ref = _safe_weakref(simulation, _on_tracked_sim_collected(self))
             self.sim_ref = ref
-            self._supports_weakref = ref is not _dead_ref
+            self._supports_weakref = isinstance(ref, weakref.ReferenceType)
 
     def matches(self, simulation: object) -> bool:
         """Return whether this track belongs to ``simulation``."""
@@ -405,11 +409,106 @@ def _as_int_counter(value: object, default: int) -> int:
     return default
 
 
-def _is_registered_in_parent(parent: object, name: str, branch: object) -> bool:
+def _registry_holds(branches: object, name: str, branch: object) -> bool:
+    getter = getattr(branches, "get", None)
+    return callable(getter) and getter(name) is branch
+
+
+def _has_custom_branches_getter(parent: object) -> bool:
+    desc = getattr(type(parent), "branches", None)
+    return (
+        desc is not None
+        and hasattr(desc, "__get__")
+        and not isinstance(desc, types.MemberDescriptorType)
+    )
+
+
+def _is_registered_in_parent(
+    parent: object,
+    name: str,
+    branch: object,
+    *,
+    finalizing: bool = False,
+    was_registered: bool = False,
+) -> bool:
     if parent is None or parent is branch:
         return False
     branches = getattr(parent, "branches", None)
-    return isinstance(branches, Mapping) and branches.get(name) is branch
+    if finalizing and isinstance(branches, weakref.WeakValueDictionary):
+        entry = branches.data.get(name)
+        if entry is None:
+            return False
+        target = entry()
+        return target is branch or (target is None and was_registered)
+    return _registry_holds(branches, name, branch)
+
+
+def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> None:
+    """Snapshot live metadata and parent registration before GC clears refs."""
+    if _SimulationTrack is None or _is_registered_in_parent is None:
+        return
+    if not track.matches_finalizing(simulation):
+        return
+    raw_name = getattr(simulation, "branch_name", track.branch_name)
+    if isinstance(raw_name, str):
+        track.branch_name = raw_name
+    track.fixed_point_branch = bool(
+        getattr(simulation, "_fixed_point_branch", track.fixed_point_branch)
+    )
+    track.epoch = _as_int_counter(
+        getattr(simulation, "_input_epoch", track.epoch), track.epoch
+    )
+    track.inputs_set = _as_int_counter(
+        getattr(simulation, "_inputs_set", track.inputs_set), track.inputs_set
+    )
+    parent = getattr(simulation, "parent_branch", None)
+    if parent is None or parent is simulation:
+        track.parent_track = None
+        track.registered_in_parent = False
+        return
+    parent_dict = getattr(parent, "__dict__", None)
+    parent_track = parent_dict.get("_track") if isinstance(parent_dict, dict) else None
+    valid_parent_track = (
+        parent_track
+        if isinstance(parent_track, _SimulationTrack)
+        and parent_track.matches_finalizing(parent)
+        else None
+    )
+    track.parent_track = valid_parent_track
+    # When the parent is still live and exposes ``branches`` through a custom
+    # property, skip invoking that getter from ``__del__`` so GC triggered
+    # inside a locked registry cannot re-enter a non-reentrant lock.
+    if (
+        valid_parent_track is not None
+        and valid_parent_track.sim_ref() is parent
+        and _has_custom_branches_getter(parent)
+    ):
+        track.registered_in_parent = False
+        return
+    track.registered_in_parent = _is_registered_in_parent(
+        parent,
+        track.branch_name,
+        simulation,
+        finalizing=True,
+        was_registered=track.registered_in_parent,
+    )
+
+
+class _FinalizerGuard:
+    """Fallback finalizer for Simulation subclasses overriding ``__del__``."""
+
+    __slots__ = ("_sim", "_track")
+
+    def __init__(self, simulation: "Simulation", track: _SimulationTrack) -> None:
+        self._sim = simulation
+        self._track = track
+
+    def __reduce__(self) -> tuple[Callable[[], None], tuple[()]]:
+        return (_dead_ref, ())
+
+    def __del__(self) -> None:
+        if _snapshot_before_gc is not None:
+            _snapshot_before_gc(self._sim, self._track)
 
 
 def _track_for(simulation: "Simulation") -> _SimulationTrack:
@@ -433,6 +532,11 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
         if isinstance(existing, _SimulationTrack) and existing.matches(simulation):
             return existing
         sim_dict["_track"] = candidate
+        if (
+            isinstance(simulation, Simulation)
+            and getattr(type(simulation), "__del__", None) is not Simulation.__del__
+        ):
+            sim_dict["_track_guard"] = _FinalizerGuard(simulation, candidate)
     parent = getattr(simulation, "parent_branch", None)
     candidate.parent_track = (
         None if parent is None or parent is simulation else _track_for(parent)
@@ -585,8 +689,7 @@ def _registration_current(registration: tuple) -> bool:
     return (
         parent is not None
         and branch is not None
-        and isinstance(branches, Mapping)
-        and branches.get(name) is branch
+        and _registry_holds(branches, name, branch)
     )
 
 
@@ -1002,7 +1105,7 @@ def _branch_registrations(simulation: "Simulation") -> set:
     while (parent := getattr(simulation, "parent_branch", None)) is not None:
         name = getattr(simulation, "branch_name", "default")
         branches = getattr(parent, "branches", None)
-        if isinstance(branches, Mapping) and branches.get(name) is simulation:
+        if _registry_holds(branches, name, simulation):
             registrations.add((_safe_weakref(parent), name, _safe_weakref(simulation)))
         simulation = parent
     return registrations
@@ -1019,8 +1122,7 @@ def _registered_creations(branches: dict) -> dict:
             if (
                 getattr(branch, "parent_branch", None) is parent
                 and getattr(branch, "branch_name", None) == name
-                and isinstance(parent_branches, Mapping)
-                and parent_branches.get(name) is branch
+                and _registry_holds(parent_branches, name, branch)
             ):
                 result[branch_track] = (parent_track, name)
         elif (
@@ -1388,41 +1490,11 @@ class Simulation:
 
     def __del__(self) -> None:
         """Snapshot live metadata and parent registration before GC clears refs."""
-        if _SimulationTrack is None or _is_registered_in_parent is None:
+        if _SimulationTrack is None or _snapshot_before_gc is None:
             return
         track = self.__dict__.get("_track")
-        if not (isinstance(track, _SimulationTrack) and track.matches_finalizing(self)):
-            return
-        raw_name = getattr(self, "branch_name", track.branch_name)
-        if isinstance(raw_name, str):
-            track.branch_name = raw_name
-        track.fixed_point_branch = bool(
-            getattr(self, "_fixed_point_branch", track.fixed_point_branch)
-        )
-        track.epoch = _as_int_counter(
-            getattr(self, "_input_epoch", track.epoch), track.epoch
-        )
-        track.inputs_set = _as_int_counter(
-            getattr(self, "_inputs_set", track.inputs_set), track.inputs_set
-        )
-        parent = getattr(self, "parent_branch", None)
-        if parent is None or parent is self:
-            track.parent_track = None
-            track.registered_in_parent = False
-            return
-        parent_dict = getattr(parent, "__dict__", None)
-        parent_track = (
-            parent_dict.get("_track") if isinstance(parent_dict, dict) else None
-        )
-        track.parent_track = (
-            parent_track
-            if isinstance(parent_track, _SimulationTrack)
-            and parent_track.matches_finalizing(parent)
-            else None
-        )
-        track.registered_in_parent = _is_registered_in_parent(
-            parent, track.branch_name, self
-        )
+        if isinstance(track, _SimulationTrack):
+            _snapshot_before_gc(self, track)
 
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
@@ -4621,6 +4693,7 @@ class Simulation:
                 "_dependency_recorder",
                 # Each simulation has its own identity/counter track.
                 "_track",
+                "_track_guard",
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a
@@ -4706,10 +4779,12 @@ class Simulation:
         # Calculations running in this simulation are not running in the copy.
         new._calculations_in_flight = 0
         new._open_frames = set()
-        if self._input_epoch or self._inputs_set:
+        epoch = _as_int_counter(getattr(self, "_input_epoch", 0), 0)
+        inputs_set = _as_int_counter(getattr(self, "_inputs_set", 0), 0)
+        if epoch or inputs_set:
             new_track = _track_for(new)
-            new_track.epoch = self._input_epoch
-            new_track.inputs_set = self._inputs_set
+            new_track.epoch = epoch
+            new_track.inputs_set = inputs_set
         # A direct clone can retain its source's branch name and parent while
         # taking different inputs. ``get_branch`` marks the returned branch
         # after assigning its ancestry, for comparable recreated branches.

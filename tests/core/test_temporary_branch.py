@@ -1196,7 +1196,7 @@ def test_userdict_branches_preserves_registered_child():
             a_any: Any = a
             a_any.branches = collections.UserDict(a.branches)
             del person.simulation.branches["a"]
-            del a, b
+            del a_any, a, b
             gc.collect()
         return sal
 
@@ -1315,8 +1315,6 @@ def test_non_weakrefable_standin_clones_and_branches():
 
     class NoWeakrefStandIn:
         __slots__ = ("__dict__",)
-        _input_epoch = 0
-        _inputs_set = 0
         _storage_dir_parent = None
         _requested_variables = None
         _store_history = None
@@ -1373,3 +1371,233 @@ def test_current_epoch_read_does_not_overwrite_cached_epoch():
     track.epoch = 2
     assert track.current_epoch() == 1
     assert track.epoch == 2
+
+
+def test_custom_del_subclass_preserves_gc_detachment():
+    """Subclasses overriding ``__del__`` still record GC child detachment."""
+    import gc
+    from typing import Any
+
+    class CustomDelSim(Simulation):
+        def __del__(self) -> None:
+            return
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def custom_del_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            a.branches = a.branches.copy()
+            del a.branches["b"]
+            del person.simulation.branches["a"]
+            del a, b
+            gc.collect()
+        return sal
+
+    system.add_variable(
+        _make_month_variable("custom_del_detach", "Custom del", custom_del_formula)
+    )
+    sim = CustomDelSim(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate("custom_del_detach", period)
+    assert state["calls"] == 3
+    np.testing.assert_array_equal(out, np.array([4000.0, 2500.0], dtype=np.float32))
+
+
+def test_live_non_weakrefable_parent_preserves_registration():
+    """Live non-weakrefable parents keep valid child registrations without GC."""
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0, "kept": []}
+
+    def live_standin_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            state["kept"].extend([a, b])
+        return sal
+
+    system.add_variable(
+        _make_month_variable("live_nw_parent", "Live NW parent", live_standin_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+
+    class LiveNoWeakrefParent:
+        __slots__ = ("__dict__",)
+        get_branch = Simulation.get_branch
+
+        def __getattr__(self, name: str):
+            return getattr(a0, name)
+
+    parent_any: Any = LiveNoWeakrefParent()
+    sim_branches: Any = sim.branches
+    sim_branches["a"] = parent_any
+    out = sim.calculate("live_nw_parent", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+@pytest.mark.parametrize("detach", [False, True])
+def test_weak_value_branches_preserves_registration_across_gc(detach: bool):
+    """``WeakValueDictionary`` branch registries match master across GC."""
+    import gc
+    import weakref
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def weak_reg_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            a_any: Any = a
+            a_any.branches = weakref.WeakValueDictionary(a.branches)
+            if detach:
+                del a.branches["b"]
+            del person.simulation.branches["a"]
+            del a_any, a, b
+            gc.collect()
+        return sal
+
+    var_name = f"weak_val_reg_{detach}"
+    system.add_variable(
+        _make_month_variable(var_name, "Weak val reg", weak_reg_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate(var_name, period)
+    if detach:
+        assert state["calls"] == 3
+        np.testing.assert_array_equal(out, np.array([4000.0, 2500.0], dtype=np.float32))
+    else:
+        assert state["calls"] == 2
+        np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_locked_branches_property_does_not_deadlock_on_child_gc():
+    """Child GC while caller holds parent's non-reentrant lock does not deadlock."""
+    import gc
+    import threading
+    from typing import Any
+
+    lock = threading.Lock()
+    reentered = {"flag": False}
+
+    def _get_locked_branches(self: Any) -> dict[str, Simulation]:
+        if not lock.acquire(blocking=False):
+            reentered["flag"] = True
+            msg = "deadlocked on non-reentrant branches lock"
+            raise RuntimeError(msg)
+        try:
+            return self.__dict__.setdefault("_locked_branches", {})
+        finally:
+            lock.release()
+
+    def _set_locked_branches(self: Any, value: dict[str, Simulation]) -> None:
+        self.__dict__["_locked_branches"] = value
+
+    locked_sim_cls: Any = type(
+        "LockedBranchesSim",
+        (Simulation,),
+        {"branches": property(_get_locked_branches, _set_locked_branches)},
+    )
+    sim = locked_sim_cls(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    child = sim.get_branch("child")
+    del child
+    with lock:
+        sim.__dict__["_locked_branches"].clear()
+        gc.collect()
+    assert reentered["flag"] is False
+
+
+def test_duck_typed_branches_registry_preserves_registration():
+    """Duck-typed registries with ``.get()`` stay registered across GC."""
+    import gc
+    from typing import Any
+
+    class DuckRegistry:
+        def __init__(self, data: dict[str, Simulation]) -> None:
+            self._data = dict(data)
+
+        def __contains__(self, key: str) -> bool:
+            return key in self._data
+
+        def __getitem__(self, key: str) -> Simulation:
+            return self._data[key]
+
+        def __setitem__(self, key: str, value: Simulation) -> None:
+            self._data[key] = value
+
+        def get(self, key: str, default: Any = None) -> Any:
+            return self._data.get(key, default)
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def duck_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            a_any: Any = a
+            a_any.branches = DuckRegistry(a.branches)
+            del person.simulation.branches["a"]
+            del a_any, a, b
+            gc.collect()
+        return sal
+
+    system.add_variable(_make_month_variable("duck_reg", "Duck reg", duck_formula))
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate("duck_reg", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))

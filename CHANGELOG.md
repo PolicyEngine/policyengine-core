@@ -1,3 +1,10 @@
+## [3.49.31] - 2026-12-20
+
+### Fixed
+
+- The simulation macro cache now returns an `EnumArray` with the variable's possible values when it reads an Enum variable.
+
+
 ## [3.49.30] - 2026-12-20
 
 ### Fixed

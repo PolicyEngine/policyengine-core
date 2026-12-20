@@ -4,6 +4,7 @@ import logging
 import os
 import random
 import types
+import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
@@ -270,6 +271,52 @@ def _note_unobserved_activity() -> None:
             frame.unobserved_activity = True
 
 
+class _SimulationTrack:
+    """Lightweight identity and counter token for a ``Simulation``.
+
+    Calculation frames hold tracks and weak references rather than strong
+    references to foreign branches, so popped temporary branches can be
+    garbage-collected before the enclosing calculation returns while preserving
+    exact epoch, input-count, and fixed-point branch-path checks.
+    """
+
+    __slots__ = (
+        "branch_name",
+        "epoch",
+        "fixed_point_branch",
+        "inputs_set",
+        "parent_track",
+        "sim_ref",
+    )
+
+    def __init__(self, simulation: "Simulation") -> None:
+        self.epoch = 0
+        self.inputs_set = 0
+        self.sim_ref = weakref.ref(simulation)
+        self.parent_track: Optional["_SimulationTrack"] = None
+        self.branch_name: str = "default"
+        self.fixed_point_branch: bool = False
+
+
+def _track_for(simulation: "Simulation") -> _SimulationTrack:
+    track = simulation.__dict__.get("_track")
+    if track is None:
+        track = _SimulationTrack(simulation)
+        simulation.__dict__["_track"] = track
+    return track
+
+
+def _registration_current(registration: tuple) -> bool:
+    parent_ref, name, branch_ref = registration
+    parent = parent_ref()
+    branch = branch_ref()
+    return (
+        parent is not None
+        and branch is not None
+        and parent.branches.get(name) is branch
+    )
+
+
 @dataclass
 class _AttemptResult:
     """Read-only work reusable within one stale attempt, with its dependencies."""
@@ -287,12 +334,12 @@ class _AttemptResult:
             and self.epoch == simulation._input_epoch
             and self.inputs_set == simulation._inputs_set
             and all(
-                other._input_epoch == epoch and other._inputs_set == inputs_set
-                for other, epoch, inputs_set in self.reads
+                other_track.epoch == epoch and other_track.inputs_set == inputs_set
+                for other_track, epoch, inputs_set in self.reads
             )
             and all(
-                parent.branches.get(name) is branch
-                for parent, name, branch in self.registrations
+                _registration_current(registration)
+                for registration in self.registrations
             )
         )
 
@@ -370,7 +417,7 @@ class _Frame:
         )
         self.created_branches = {}
 
-    def note_branch(self, simulation: "Simulation") -> None:
+    def note_branch(self, track: _SimulationTrack) -> None:
         """A name path must refer to just one simulation within an attempt.
 
         A direct clone retains the branch's name and ancestors. Distinct
@@ -378,9 +425,9 @@ class _Frame:
         having reached the same state. Recreating one branch between attempts
         is still comparable, since this map resets on each restart.
         """
-        path = _branch_path(simulation)
-        previous = self.branch_identities.setdefault(path, simulation)
-        if previous is not simulation:
+        path = _branch_path(track)
+        previous = self.branch_identities.setdefault(path, track)
+        if previous is not track:
             self.untracked_changes = True
 
     def transition_signature(self, result: ArrayLike) -> tuple | None:
@@ -394,8 +441,8 @@ class _Frame:
         """
         # Include read-only clones too: the same logged mutation can target
         # a different clone on each attempt after inspecting several clones.
-        for other in tuple(self.reads):
-            self.note_branch(other)
+        for other_track in tuple(self.reads):
+            self.note_branch(other_track)
         if (
             self.untracked_changes
             or not self.changes
@@ -403,9 +450,9 @@ class _Frame:
             or self.inputs_set != self.simulation._inputs_set
         ):
             return None
-        for other, epoch in tuple(self.reads.items()):
-            changed = other._input_epoch - epoch
-            observed = self.drop_epochs.get(other, ())
+        for other_track, epoch in tuple(self.reads.items()):
+            changed = other_track.epoch - epoch
+            observed = self.drop_epochs.get(other_track, ())
             if changed < 0 or sum(number > epoch for number in observed) != changed:
                 return None
         value = _value_signature(result)
@@ -420,17 +467,17 @@ class _Frame:
             | _registered_creations(self.carried_branches).keys()
         )
         changes = tuple(
-            (operation, _branch_path(other, comparable_branches), *details)
-            for operation, other, *details in self.changes
+            (operation, _branch_path(other_track, comparable_branches), *details)
+            for operation, other_track, *details in self.changes
         )
         reads = frozenset(
-            _branch_path(other, comparable_branches) for other in self.reads
+            _branch_path(other_track, comparable_branches) for other_track in self.reads
         )
         return changes, reads, value
 
     def settle_reads(self) -> None:
         """Keep dependencies, at their settled epochs, after a proven fixed point."""
-        self.reads = {other: other._input_epoch for other in self.reads}
+        self.reads = {other_track: other_track.epoch for other_track in self.reads}
 
     def is_stale(self) -> bool:
         """Whether what the frame calculates may come from a value since replaced."""
@@ -439,7 +486,7 @@ class _Frame:
         reads = self.reads
         # A snapshot: a thread handing a read to this frame may add one meanwhile.
         return bool(reads) and any(
-            other._input_epoch != epoch for other, epoch in tuple(reads.items())
+            other_track.epoch != epoch for other_track, epoch in tuple(reads.items())
         )
 
     def may_keep(self) -> bool:
@@ -475,33 +522,36 @@ class _Frame:
             or self.unobserved_activity
             or self.is_stale()
             or any(
-                parent.branches.get(name) is not branch
-                for parent, name, branch in self.registrations
+                not _registration_current(registration)
+                for registration in self.registrations
             )
         ):
             return
-        self.attempt_cache[(self.simulation, variable, period)] = _AttemptResult(
-            array,
-            self.start,
-            self.inputs_set,
-            tuple(
-                (other, epoch, other._inputs_set) for other, epoch in self.reads.items()
-            ),
-            tuple(self.registrations),
-            _unobserved_activity_generation,
+        self.attempt_cache[(_track_for(self.simulation), variable, period)] = (
+            _AttemptResult(
+                array,
+                self.start,
+                self.inputs_set,
+                tuple(
+                    (other_track, epoch, other_track.inputs_set)
+                    for other_track, epoch in self.reads.items()
+                ),
+                tuple(self.registrations),
+                _unobserved_activity_generation,
+            )
         )
 
     def recall(self, variable: str, period: Period) -> ArrayLike | None:
         """Validate a memoized result and pass its foreign reads to this frame."""
-        key = (self.simulation, variable, period)
+        key = (_track_for(self.simulation), variable, period)
         cached = self.attempt_cache.get(key)
         if cached is None:
             return None
         if not cached.is_current(self.simulation):
             del self.attempt_cache[key]
             return None
-        for other, epoch, _ in cached.reads:
-            self.reads.setdefault(other, epoch)
+        for other_track, epoch, _ in cached.reads:
+            self.reads.setdefault(other_track, epoch)
         self.registrations.update(cached.registrations)
         # This simulation's history cannot have been pruned without changing
         # its epoch, so it still records every source of the reused value.
@@ -611,13 +661,14 @@ def _hand_to_caller(outer: tuple, frame: _Frame) -> None:
     caller = outer[-1]
     caller.untracked_changes |= frame.untracked_changes
     caller.registrations.update(frame.registrations)
-    caller_simulation = caller.simulation
+    caller_track = _track_for(caller.simulation)
+    sim_track = _track_for(simulation)
     caller_reads = caller.reads
-    for other, epoch in reads:
-        if other is not caller_simulation and other not in caller_reads:
-            caller_reads[other] = epoch
-    if simulation is not caller_simulation and simulation not in caller_reads:
-        caller_reads[simulation] = frame.start
+    for other_track, epoch in reads:
+        if other_track is not caller_track and other_track not in caller_reads:
+            caller_reads[other_track] = epoch
+    if sim_track is not caller_track and sim_track not in caller_reads:
+        caller_reads[sim_track] = frame.start
 
 
 def _hand_to_waiting_ancestors(
@@ -634,15 +685,17 @@ def _hand_to_waiting_ancestors(
     epoch it notes for a simulation.
     """
     _note_unobserved_activity()
+    sim_track = _track_for(simulation)
     ancestor = getattr(simulation, "parent_branch", None)
     while ancestor is not None:
+        ancestor_track = _track_for(ancestor)
         for open_frame in tuple(getattr(ancestor, "_open_frames", None) or ()):
             open_frame.untracked_changes = True
             open_reads = open_frame.reads
-            for other, epoch in reads:
-                if other is not ancestor:
-                    open_reads.setdefault(other, epoch)
-            open_reads.setdefault(simulation, start)
+            for other_track, epoch in reads:
+                if other_track is not ancestor_track:
+                    open_reads.setdefault(other_track, epoch)
+            open_reads.setdefault(sim_track, start)
         ancestor = getattr(ancestor, "parent_branch", None)
 
 
@@ -672,25 +725,29 @@ def _branch_registrations(simulation: "Simulation") -> set:
         parent = simulation.parent_branch
         name = simulation.branch_name
         if parent.branches.get(name) is simulation:
-            registrations.add((parent, name, simulation))
+            registrations.add((weakref.ref(parent), name, weakref.ref(simulation)))
         simulation = parent
     return registrations
 
 
 def _registered_creations(branches: dict) -> dict:
     """Observed creations still registered under their original parent and name."""
-    return {
-        branch: (parent, name)
-        for branch, (parent, name) in branches.items()
-        if branch.parent_branch is parent
-        and branch.branch_name == name
-        and parent.branches.get(name) is branch
-    }
+    result = {}
+    for branch_track, (parent_ref, name) in branches.items():
+        branch = branch_track.sim_ref()
+        parent = parent_ref()
+        if (
+            branch is not None
+            and parent is not None
+            and branch.parent_branch is parent
+            and branch.branch_name == name
+            and parent.branches.get(name) is branch
+        ):
+            result[branch_track] = (parent_ref, name)
+    return result
 
 
-def _branch_path(
-    simulation: "Simulation", created_branches: set | None = None
-) -> tuple:
+def _branch_path(track: _SimulationTrack, created_branches: set | None = None) -> tuple:
     """Identify recreated ``get_branch`` branches, keeping direct clones distinct.
 
     A direct clone retains its source's name and parent but has independent
@@ -698,14 +755,29 @@ def _branch_path(
     the source's name; only branches made by ``get_branch`` compare by name.
     """
     names = []
-    while (
-        getattr(simulation, "parent_branch", None) is not None
-        and getattr(simulation, "_fixed_point_branch", False)
-        and (created_branches is None or simulation in created_branches)
-    ):
-        names.append(simulation.branch_name)
-        simulation = simulation.parent_branch
-    return simulation, tuple(reversed(names))
+    cur = track
+    while True:
+        sim = cur.sim_ref()
+        if sim is not None:
+            parent = getattr(sim, "parent_branch", None)
+            if (
+                parent is not None
+                and getattr(sim, "_fixed_point_branch", False)
+                and (created_branches is None or cur in created_branches)
+            ):
+                names.append(sim.branch_name)
+                cur = _track_for(parent)
+                continue
+        elif (
+            cur.parent_track is not None
+            and cur.fixed_point_branch
+            and (created_branches is None or cur in created_branches)
+        ):
+            names.append(cur.branch_name)
+            cur = cur.parent_track
+            continue
+        break
+    return cur, tuple(reversed(names))
 
 
 def _note_input_change(
@@ -730,16 +802,17 @@ def _note_input_change(
         for frame in frames:
             frame.untracked_changes = True
         return
+    sim_track = _track_for(simulation)
     change = (
         operation,
-        simulation,
+        sim_track,
         branch_name,
         variable,
         period,
         signature,
     )
     for frame in frames:
-        frame.note_branch(simulation)
+        frame.note_branch(sim_track)
         if (
             simulation is frame.simulation
             or getattr(simulation, "parent_branch", None) is None
@@ -963,11 +1036,26 @@ class Simulation:
     default_tax_benefit_system: type["TaxBenefitSystem"] = None
     """The default tax-benefit system class to use if none is provided."""
 
-    # Counters read on every calculation (see ``set_input``). Class defaults,
-    # so a subclass that skips ``__init__`` reads them too; incrementing one
-    # gives the simulation its own.
-    _input_epoch: int = 0  # drops on this simulation
-    _inputs_set: int = 0  # inputs stored through ``Holder.set_input``
+    # Counters read on every calculation (see ``set_input``), backed by a
+    # lightweight ``_SimulationTrack`` token so frames never pin branches.
+    @property
+    def _input_epoch(self) -> int:
+        track = self.__dict__.get("_track")
+        return 0 if track is None else track.epoch
+
+    @_input_epoch.setter
+    def _input_epoch(self, value: int) -> None:
+        _track_for(self).epoch = value
+
+    @property
+    def _inputs_set(self) -> int:
+        track = self.__dict__.get("_track")
+        return 0 if track is None else track.inputs_set
+
+    @_inputs_set.setter
+    def _inputs_set(self, value: int) -> None:
+        _track_for(self).inputs_set = value
+
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
     _requested_variables: set | None = None
@@ -2431,7 +2519,7 @@ class Simulation:
                     if not frames:
                         _hand_to_waiting_ancestors(self, self._input_epoch, ())
                     elif frames[-1].simulation is not self:
-                        frames[-1].reads.setdefault(self, self._input_epoch)
+                        frames[-1].reads.setdefault(_track_for(self), self._input_epoch)
                         frames[-1].registrations.update(_branch_registrations(self))
                     return _cached
 
@@ -4051,8 +4139,9 @@ class Simulation:
         frames = _calculation_frames.get()
         if not frames:
             _taint_waiting_frames(self)
+        self_track = _track_for(self)
         for frame in frames:
-            frame.drop_epochs.setdefault(self, set()).add(self._input_epoch)
+            frame.drop_epochs.setdefault(self_track, set()).add(self._input_epoch)
         if self._calculations_in_flight:
             # A formula running here may still hold values calculated from
             # what the records describe: keep the records.
@@ -4159,6 +4248,8 @@ class Simulation:
                 "_calculation_counts",
                 # Nor recorded: ``get_branch`` gives a branch the recorder.
                 "_dependency_recorder",
+                # Each simulation has its own identity/counter track.
+                "_track",
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a
@@ -4244,6 +4335,11 @@ class Simulation:
         # Calculations running in this simulation are not running in the copy.
         new._calculations_in_flight = 0
         new._open_frames = set()
+        orig_track = self.__dict__.get("_track")
+        if orig_track is not None:
+            new_track = _track_for(new)
+            new_track.epoch = orig_track.epoch
+            new_track.inputs_set = orig_track.inputs_set
         # A direct clone can retain its source's branch name and parent while
         # taking different inputs. ``get_branch`` marks the returned branch
         # after assigning its ancestry, for comparable recreated branches.
@@ -4364,7 +4460,9 @@ class Simulation:
             if frames:
                 # The lookup name can differ from the branch object's own
                 # name, so retain the registration actually resolved.
-                frames[-1].registrations.add((self, name, branch))
+                frames[-1].registrations.add(
+                    (weakref.ref(self), name, weakref.ref(branch))
+                )
             return branch
         check_branch_name(name)
         request = _BranchClone(self)
@@ -4383,12 +4481,16 @@ class Simulation:
         branch.branch_name = name
         branch.parent_branch = self
         branch._fixed_point_branch = True
+        branch_track = _track_for(branch)
+        branch_track.branch_name = name
+        branch_track.parent_track = _track_for(self)
+        branch_track.fixed_point_branch = True
         frames = _calculation_frames.get()
         if not frames:
             _note_unobserved_activity()
         for frame in frames:
             frame.attempt_cache.clear()
-            frame.created_branches[branch] = (self, name)
+            frame.created_branches[branch_track] = (weakref.ref(self), name)
         recorder = getattr(self, "_dependency_recorder", None)
         if recorder is not None:
             # Before ``trace``, whose setter then keeps the recorder.

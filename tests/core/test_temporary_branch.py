@@ -290,3 +290,128 @@ def test_a_read_only_simulation_keeps_nothing_when_a_block_raises(simulation):
     assert simulation.branches == registered_before
     with simulation.temporary_branch("temporary") as branch:
         np.testing.assert_array_equal(branch.calculate("salary", PERIOD), SALARY)
+
+
+def test_temporary_branch_is_collectible_before_enclosing_calculation_returns():
+    import gc
+    import weakref
+
+    from policyengine_core.country_template.entities import Person
+    from policyengine_core.periods import MONTH
+    from policyengine_core.variables import Variable
+
+    observed = {}
+
+    class inner_temp(Variable):
+        value_type = float
+        entity = Person
+        label = "Income tax in a temporary branch"
+        definition_period = MONTH
+
+        def formula(person, period, parameters):
+            with person.simulation.temporary_branch("ephemeral") as branch:
+                observed["ref"] = weakref.ref(branch)
+                branch.set_input("salary", period, person("salary", period) + 100)
+                return branch.calculate("salary", period)
+
+    class outer_temp(Variable):
+        value_type = float
+        entity = Person
+        label = "Outer variable reading inner_temp"
+        definition_period = MONTH
+
+        def formula(person, period, parameters):
+            result = person("inner_temp", period)
+            gc.collect()
+            observed["alive_mid_outer"] = observed["ref"]() is not None
+            return result + 1
+
+    system = CountryTaxBenefitSystem()
+    system.add_variable(inner_temp)
+    system.add_variable(outer_temp)
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    out = sim.calculate("outer_temp", PERIOD)
+    np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32) + 101)
+    assert observed["alive_mid_outer"] is False
+
+
+def test_manually_deleted_branch_is_collectible_before_enclosing_calculation_returns():
+    import gc
+    import weakref
+
+    from policyengine_core.country_template.entities import Person
+    from policyengine_core.periods import MONTH
+    from policyengine_core.variables import Variable
+
+    observed = {}
+
+    class inner_manual(Variable):
+        value_type = float
+        entity = Person
+        label = "Salary in a manually deleted branch"
+        definition_period = MONTH
+
+        def formula(person, period, parameters):
+            branch = person.simulation.get_branch("manual_tmp")
+            observed["ref"] = weakref.ref(branch)
+            try:
+                branch.set_input("salary", period, person("salary", period) + 50)
+                return branch.calculate("salary", period)
+            finally:
+                del person.simulation.branches["manual_tmp"]
+
+    class outer_manual(Variable):
+        value_type = float
+        entity = Person
+        label = "Outer variable reading inner_manual"
+        definition_period = MONTH
+
+        def formula(person, period, parameters):
+            result = person("inner_manual", period)
+            gc.collect()
+            observed["alive_mid_outer"] = observed["ref"]() is not None
+            return result + 2
+
+    system = CountryTaxBenefitSystem()
+    system.add_variable(inner_manual)
+    system.add_variable(outer_manual)
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    out = sim.calculate("outer_manual", PERIOD)
+    np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32) + 52)
+    assert observed["alive_mid_outer"] is False
+
+
+def test_stale_read_on_collected_temporary_branch_still_prevents_caching():
+    import gc
+    import weakref
+
+    from policyengine_core.country_template.entities import Person
+    from policyengine_core.periods import MONTH
+    from policyengine_core.variables import Variable
+
+    observed = {"calls": 0}
+
+    class mutates_then_discards(Variable):
+        value_type = float
+        entity = Person
+        label = "Reads a branch, mutates it, and discards it"
+        definition_period = MONTH
+
+        def formula(person, period, parameters):
+            observed["calls"] += 1
+            with person.simulation.temporary_branch("stale_tmp") as branch:
+                observed["ref"] = weakref.ref(branch)
+                first = branch.calculate("salary", period)
+                branch.set_input("salary", period, first + 10)
+            del branch
+            gc.collect()
+            observed["alive_after_exit"] = observed["ref"]() is not None
+            return first
+
+    system = CountryTaxBenefitSystem()
+    system.add_variable(mutates_then_discards)
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    out = sim.calculate("mutates_then_discards", PERIOD)
+    np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32))
+    assert observed["alive_after_exit"] is False
+    assert observed["calls"] >= 2

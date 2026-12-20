@@ -451,11 +451,7 @@ class _BranchDict(dict[str, "Simulation"]):
         for key, old in items:
             _sync_registration_flag(owner, key, old, attached=False)
 
-    def setdefault(
-        self,
-        key: str,
-        default: "Simulation" = None,  # type: ignore[assignment]
-    ) -> "Simulation":
+    def setdefault(self, key: str, default: Any = None) -> Any:
         if key in self:
             return super().__getitem__(key)
         self[key] = default

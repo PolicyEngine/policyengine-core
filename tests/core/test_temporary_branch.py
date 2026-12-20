@@ -932,14 +932,17 @@ def test_branch_attribute_deletion_and_normalizing_setter_mirror_to_track():
     import gc
     from typing import Any
 
-    class NormalizingBranchSimulation(Simulation):
-        @property
-        def branch_name(self) -> str:  # type: ignore[override]
-            return self.__dict__.get("_normalized_branch_name", "default")
+    def _get_norm(self: Any) -> str:
+        return self.__dict__.get("_normalized_branch_name", "default")
 
-        @branch_name.setter
-        def branch_name(self, value: str) -> None:
-            self.__dict__["_normalized_branch_name"] = value.strip().lower()
+    def _set_norm(self: Any, value: str) -> None:
+        self.__dict__["_normalized_branch_name"] = value.strip().lower()
+
+    normalizing_sim: Any = type(
+        "NormalizingBranchSimulation",
+        (Simulation,),
+        {"branch_name": property(_get_norm, _set_norm)},
+    )
 
     period = _test_period()
     system = CountryTaxBenefitSystem()
@@ -980,7 +983,7 @@ def test_branch_attribute_deletion_and_normalizing_setter_mirror_to_track():
     system.add_variable(
         _make_month_variable("del_parent_fp", "Del parent FP", del_parent_formula)
     )
-    sim = NormalizingBranchSimulation(tax_benefit_system=system, situation=SITUATION)
+    sim = normalizing_sim(tax_benefit_system=system, situation=SITUATION)
     fp_holder = sim.get_holder("fp_val")
     fp_holder.set_input(period, np.array([1.0, 1.0]), branch_name="a")
     fp_holder.set_input(period, np.array([2.0, 2.0]), branch_name="b")

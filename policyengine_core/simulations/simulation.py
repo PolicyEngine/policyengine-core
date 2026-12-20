@@ -6,7 +6,7 @@ import os
 import random
 import types
 import weakref
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -26,6 +26,7 @@ from typing import (
     Type,
     TypeVar,
     Union,
+    cast,
     overload,
     runtime_checkable,
 )
@@ -291,6 +292,8 @@ class _SimulationTrack:
     """
 
     __slots__ = (
+        "_owner_id",
+        "_supports_weakref",
         "branch_name",
         "epoch",
         "fixed_point_branch",
@@ -303,11 +306,28 @@ class _SimulationTrack:
     def __init__(self, simulation: "Simulation | None" = None) -> None:
         self.epoch = 0
         self.inputs_set = 0
-        self.sim_ref = _dead_ref if simulation is None else weakref.ref(simulation)
+        if simulation is None:
+            self.sim_ref = _dead_ref
+            self._supports_weakref = False
+            self._owner_id = 0
+        else:
+            self._owner_id = id(simulation)
+            try:
+                self.sim_ref = weakref.ref(simulation)
+                self._supports_weakref = True
+            except TypeError:
+                self.sim_ref = _dead_ref
+                self._supports_weakref = False
         self.parent_track: _SimulationTrack | None = None
         self.branch_name: str = "default"
         self.fixed_point_branch: bool = False
         self.registered_in_parent: bool = False
+
+    def matches(self, simulation: object) -> bool:
+        """Return whether this track belongs to ``simulation``."""
+        if self._supports_weakref:
+            return self.sim_ref() is simulation
+        return self._owner_id != 0 and self._owner_id == id(simulation)
 
     def __getstate__(self) -> tuple[int, int]:
         return (self.epoch, self.inputs_set)
@@ -315,6 +335,8 @@ class _SimulationTrack:
     def __setstate__(self, state: tuple[int, int]) -> None:
         self.epoch, self.inputs_set = state
         self.sim_ref = _dead_ref
+        self._supports_weakref = False
+        self._owner_id = 0
         self.parent_track = None
         self.branch_name = "default"
         self.fixed_point_branch = False
@@ -324,20 +346,16 @@ class _SimulationTrack:
         """Return the live ``_input_epoch`` while alive, or the last cached value."""
         sim = self.sim_ref()
         if sim is not None:
-            epoch = getattr(sim, "_input_epoch", self.epoch)
-            if isinstance(epoch, numbers.Integral) and not isinstance(epoch, bool):
-                self.epoch = int(epoch)
+            return _as_int_counter(getattr(sim, "_input_epoch", self.epoch), self.epoch)
         return self.epoch
 
     def current_inputs_set(self) -> int:
         """Return the live ``_inputs_set`` while alive, or the last cached value."""
         sim = self.sim_ref()
         if sim is not None:
-            inputs_set = getattr(sim, "_inputs_set", self.inputs_set)
-            if isinstance(inputs_set, numbers.Integral) and not isinstance(
-                inputs_set, bool
-            ):
-                self.inputs_set = int(inputs_set)
+            return _as_int_counter(
+                getattr(sim, "_inputs_set", self.inputs_set), self.inputs_set
+            )
         return self.inputs_set
 
     def __deepcopy__(self, memo: dict) -> "_SimulationTrack":
@@ -380,11 +398,14 @@ def _sync_registration_flag(
     branch: object,
     *,
     attached: bool,
+    source_dict: object = None,
 ) -> None:
     if owner is None or not isinstance(branch, Simulation):
         return
+    if source_dict is not None and getattr(owner, "branches", None) is not source_dict:
+        return
     track = branch.__dict__.get("_track")
-    if not (isinstance(track, _SimulationTrack) and track.sim_ref() is branch):
+    if not (isinstance(track, _SimulationTrack) and track.matches(branch)):
         return
     owner_track = owner.__dict__.get("_track")
     if attached:
@@ -395,6 +416,7 @@ def _sync_registration_flag(
             track.registered_in_parent = True
     elif (
         isinstance(owner_track, _SimulationTrack)
+        and owner_track.matches(owner)
         and track.parent_track is owner_track
         and track.branch_name == key
     ):
@@ -415,11 +437,19 @@ class _BranchDict(dict[str, "Simulation"]):
 
     def __init__(
         self,
-        owner: "Simulation",
+        owner: "Simulation | None" = None,
         initial: Mapping[str, "Simulation"] | None = None,
     ) -> None:
         super().__init__()
-        self._owner_ref: weakref.ReferenceType[Simulation] = weakref.ref(owner)
+        if owner is None:
+            self._owner_ref: weakref.ReferenceType[Simulation] | Callable[[], None] = (
+                _dead_ref
+            )
+        else:
+            try:
+                self._owner_ref = weakref.ref(owner)
+            except TypeError:
+                self._owner_ref = _dead_ref
         if initial:
             for key, value in initial.items():
                 self[key] = value
@@ -432,14 +462,18 @@ class _BranchDict(dict[str, "Simulation"]):
         if key in self:
             old = super().__getitem__(key)
             if old is not value:
-                _sync_registration_flag(owner, key, old, attached=False)
+                _sync_registration_flag(
+                    owner, key, old, attached=False, source_dict=self
+                )
         super().__setitem__(key, value)
-        _sync_registration_flag(owner, key, value, attached=True)
+        _sync_registration_flag(owner, key, value, attached=True, source_dict=self)
 
     def __delitem__(self, key: str) -> None:
         old = super().__getitem__(key)
         super().__delitem__(key)
-        _sync_registration_flag(self._owner_ref(), key, old, attached=False)
+        _sync_registration_flag(
+            self._owner_ref(), key, old, attached=False, source_dict=self
+        )
 
     @overload
     def pop(self, key: str, /) -> "Simulation": ...
@@ -454,12 +488,16 @@ class _BranchDict(dict[str, "Simulation"]):
         had_key = key in self
         result: object = super().pop(key, *args)
         if had_key:
-            _sync_registration_flag(self._owner_ref(), key, result, attached=False)
+            _sync_registration_flag(
+                self._owner_ref(), key, result, attached=False, source_dict=self
+            )
         return result
 
     def popitem(self) -> tuple[str, "Simulation"]:
         key, old = super().popitem()
-        _sync_registration_flag(self._owner_ref(), key, old, attached=False)
+        _sync_registration_flag(
+            self._owner_ref(), key, old, attached=False, source_dict=self
+        )
         return key, old
 
     def clear(self) -> None:
@@ -467,11 +505,21 @@ class _BranchDict(dict[str, "Simulation"]):
         super().clear()
         owner = self._owner_ref()
         for key, old in items:
-            _sync_registration_flag(owner, key, old, attached=False)
+            _sync_registration_flag(owner, key, old, attached=False, source_dict=self)
 
-    def setdefault(self, key: str, default: "Simulation", /) -> "Simulation":
+    @overload
+    def setdefault(self, key: str, default: "Simulation", /) -> "Simulation": ...
+
+    @overload
+    def setdefault(self, key: str, default: None = None, /) -> "Simulation | None": ...
+
+    def setdefault(
+        self, key: str, default: "Simulation | None" = None, /
+    ) -> "Simulation | None":
         if key in self:
             return super().__getitem__(key)
+        if default is None:
+            return super().setdefault(key, cast("Simulation", None))
         self[key] = default
         return default
 
@@ -486,7 +534,7 @@ class _BranchDict(dict[str, "Simulation"]):
     @overload
     def update(self, /, **kwargs: "Simulation") -> None: ...
 
-    def update(self, *args: object, **kwargs: "Simulation") -> None:
+    def update(self, /, *args: object, **kwargs: "Simulation") -> None:
         if len(args) > 1:
             msg = f"update expected at most 1 argument, got {len(args)}"
             raise TypeError(msg)
@@ -516,7 +564,7 @@ class _BranchDict(dict[str, "Simulation"]):
 def _track_for(simulation: "Simulation") -> _SimulationTrack:
     sim_dict = simulation.__dict__
     track = sim_dict.get("_track")
-    if isinstance(track, _SimulationTrack) and track.sim_ref() is simulation:
+    if isinstance(track, _SimulationTrack) and track.matches(simulation):
         return track
     # Read live metadata outside ``_TRACK_INIT_LOCK`` so custom subclass
     # getters can never cause lock inversion across independent simulations.
@@ -531,7 +579,7 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
     candidate.fixed_point_branch = fixed_point
     with _TRACK_INIT_LOCK:
         existing = sim_dict.get("_track")
-        if isinstance(existing, _SimulationTrack) and existing.sim_ref() is simulation:
+        if isinstance(existing, _SimulationTrack) and existing.matches(simulation):
             return existing
         sim_dict["_track"] = candidate
     parent = getattr(simulation, "parent_branch", None)
@@ -1098,9 +1146,10 @@ def _branch_registrations(simulation: "Simulation") -> set:
     registered ancestors still constrain reuse through that named path.
     """
     registrations = set()
-    while (parent := simulation.parent_branch) is not None:
-        name = simulation.branch_name
-        if parent.branches.get(name) is simulation:
+    while (parent := getattr(simulation, "parent_branch", None)) is not None:
+        name = getattr(simulation, "branch_name", "default")
+        branches = getattr(parent, "branches", None)
+        if isinstance(branches, dict) and branches.get(name) is simulation:
             registrations.add((weakref.ref(parent), name, weakref.ref(simulation)))
         simulation = parent
     return registrations
@@ -1113,10 +1162,12 @@ def _registered_creations(branches: dict) -> dict:
         branch = branch_track.sim_ref()
         parent = parent_track.sim_ref()
         if branch is not None and parent is not None:
+            parent_branches = getattr(parent, "branches", None)
             if (
-                branch.parent_branch is parent
-                and branch.branch_name == name
-                and parent.branches.get(name) is branch
+                getattr(branch, "parent_branch", None) is parent
+                and getattr(branch, "branch_name", None) == name
+                and isinstance(parent_branches, dict)
+                and parent_branches.get(name) is branch
             ):
                 result[branch_track] = (parent_track, name)
         elif (
@@ -1440,7 +1491,7 @@ class Simulation:
 
     def _mirror_tracked_attr(self, name: str) -> None:
         track = self.__dict__.get("_track")
-        if not (isinstance(track, _SimulationTrack) and track.sim_ref() is self):
+        if not (isinstance(track, _SimulationTrack) and track.matches(self)):
             return
         if name == "branch_name":
             raw = getattr(self, "branch_name", "default")
@@ -1488,6 +1539,8 @@ class Simulation:
         """Mirror branch metadata and counter updates to any attached track."""
         if name == "branches":
             old_branches = self.__dict__.get("branches")
+            if type(value) is dict:
+                value = _BranchDict(self, value)
             super().__setattr__(name, value)
             self._sync_branches_replacement(
                 old_branches, getattr(self, "branches", None)
@@ -1509,6 +1562,23 @@ class Simulation:
         super().__delattr__(name)
         if name in _TRACKED_SIM_ATTRS:
             self._mirror_tracked_attr(name)
+
+    def __setstate__(self, state: object) -> None:
+        """Restore pickled or deepcopied simulations with an owner-aware registry."""
+        if isinstance(state, tuple) and len(state) == 2:
+            dict_state, slot_state = state
+            if isinstance(dict_state, dict):
+                self.__dict__.update(dict_state)
+            if isinstance(slot_state, dict):
+                for key, value in slot_state.items():
+                    object.__setattr__(self, key, value)
+        elif isinstance(state, dict):
+            self.__dict__.update(state)
+        branches = self.__dict__.get("branches")
+        if type(branches) is dict:
+            wrapped = _BranchDict(self)
+            self.__dict__["branches"] = wrapped
+            wrapped.update(branches)
 
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun

@@ -907,8 +907,10 @@ def test_detached_parent_and_child_gc_preserves_child_registration():
         sal = b.calculate("salary", period).copy()
         _ = b.calculate("age", period)
         if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
             b.set_input("age", period, [31, 41])
         elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
             b.set_input("age", period, [31, 41])
             del person.simulation.branches["a"]
             del a, b
@@ -972,7 +974,8 @@ def test_branch_attribute_deletion_and_normalizing_setter_mirror_to_track():
         branch.get_holder("fp_val").set_input(
             period, np.array([99.0, 99.0]), branch_name="default"
         )
-        branch.branch_name = "worker"
+        branch.branch_name = "  WORKER  " if state["idx"] % 2 else "worker"
+        assert branch.branch_name == "worker"
         if name == "a":
             del branch.parent_branch
         del person.simulation.branches["worker"]
@@ -1020,3 +1023,197 @@ def test_numpy_integer_input_epoch_preserves_stale_read_invalidation():
     out = sim.calculate("np_stale_epoch", period)
     assert state["calls"] == 2
     np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_registry_replacement_deepcopy_and_pickle_preserve_gc_tracking():
+    """Replacing, deepcopying, or pickling a registry keeps owner-aware detach hooks."""
+    import copy
+    import gc
+    import pickle
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def copy_replace_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            a.branches = a.branches.copy()
+            del a.branches["b"]
+            del person.simulation.branches["a"]
+            del a, b
+            gc.collect()
+        return sal
+
+    system.add_variable(
+        _make_month_variable(
+            "copy_replace_detach", "Copy replace detach", copy_replace_formula
+        )
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate("copy_replace_detach", period)
+    assert state["calls"] == 3
+    np.testing.assert_array_equal(out, np.array([4000.0, 2500.0], dtype=np.float32))
+
+    # Deepcopy and pickle round-trips also restore owner-aware branch registries.
+    from policyengine_core.simulations.simulation import _track_for
+
+    base = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    base_a = base.get_branch("a")
+    base_a.get_branch("b")
+    for cloned in (copy.deepcopy(base), pickle.loads(pickle.dumps(base))):
+        ca = cloned.branches["a"]
+        cb = ca.branches["b"]
+        cb.calculate("salary", period)
+        del ca.branches["b"]
+        assert not _track_for(cb).registered_in_parent
+
+
+def test_shallow_copy_and_obsolete_registry_do_not_detach_registered_children():
+    """Shallow copies and obsolete registries cannot falsely detach children."""
+    import copy
+    import gc
+    from typing import Any
+
+    for mode in ("shallow_copy", "obsolete_dict"):
+        period = _test_period()
+        system = CountryTaxBenefitSystem()
+        state: dict[str, Any] = {"calls": 0}
+
+        def guarded_formula(person: Any, period: Any, parameters: Any):
+            state["calls"] += 1
+            a = person.simulation.get_branch("a")
+            b = a.get_branch("b")
+            sal = b.calculate("salary", period).copy()
+            _ = b.calculate("age", period)
+            if state["calls"] == 1:
+                b.set_input("age", period, [32, 42])
+                b.set_input("age", period, [31, 41])
+            elif state["calls"] == 2:
+                b.set_input("age", period, [32, 42])
+                b.set_input("age", period, [31, 41])
+                if mode == "shallow_copy":
+                    c = copy.copy(a)
+                    c.branches = {}
+                    del c
+                else:
+                    old = a.branches
+                    a.branches = a.branches.copy()
+                    old.clear()
+                    del old
+                del person.simulation.branches["a"]
+                del a, b
+                gc.collect()
+            return sal
+
+        system.add_variable(
+            _make_month_variable(f"guard_{mode}", f"Guard {mode}", guarded_formula)
+        )
+        sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+        a0 = sim.get_branch("a")
+        a0.set_input("salary", period, [5000, 2500])
+        del a0
+        out = sim.calculate(f"guard_{mode}", period)
+        assert state["calls"] == 2
+        np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_slotted_parent_branch_calculate_after_clone_and_delete():
+    """Slotted ``parent_branch`` subclasses calculate cleanly after clone and del."""
+
+    class SlottedParentSimulation(Simulation):
+        __slots__ = ("parent_branch",)
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    sim = SlottedParentSimulation(tax_benefit_system=system, situation=SITUATION)
+    cloned = sim.clone()
+    out = cloned.calculate("age", period)
+    assert cloned._calculations_in_flight == 0
+    np.testing.assert_array_equal(out, np.array([40, 30], dtype=np.int32))
+
+    branch = sim.get_branch("alt")
+    del branch.parent_branch
+    out2 = branch.calculate("age", period)
+    assert branch._calculations_in_flight == 0
+    np.testing.assert_array_equal(out2, np.array([40, 30], dtype=np.int32))
+
+
+def test_branch_dict_supports_standard_dict_operations():
+    """``branches`` supports single-arg setdefault, fromkeys, and update(self=...)."""
+    from typing import Any
+
+    system = CountryTaxBenefitSystem()
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    branch = sim.get_branch("existing")
+    branches: Any = sim.branches
+
+    assert branches.setdefault("existing") is branch
+    from_keys = branches.fromkeys(["x"], branch)
+    assert from_keys == {"x": branch}
+    branches.update(self=branch)
+    assert branches["self"] is branch
+
+
+def test_non_weakrefable_standin_clones_and_branches():
+    """Non-weakrefable stand-ins still support ``clone`` and ``get_branch``."""
+    from typing import Any
+
+    class NoWeakrefStandIn:
+        __slots__ = ("__dict__",)
+        _input_epoch = 0
+        _inputs_set = 0
+        _storage_dir_parent = None
+        _requested_variables = None
+        _store_history = None
+        _open_frames = None
+        _fixed_point_branch = False
+        _dependency_recorder = None
+        _supplied_current_law = None
+        read_only = False
+        trace = False
+        debug = False
+        branch_name = "default"
+        parent_branch = None
+        clone = Simulation.clone
+        get_branch = Simulation.get_branch
+        _current_law_source = Simulation._current_law_source
+        _get_visible_branch_names = Simulation._get_visible_branch_names
+        _get_store_history = Simulation._get_store_history
+        _get_requested_variables = Simulation._get_requested_variables
+
+    system = CountryTaxBenefitSystem()
+    real = Simulation(tax_benefit_system=system, situation=SITUATION)
+    standin: Any = NoWeakrefStandIn()
+    standin.__dict__.update(real.__dict__)
+
+    cloned = standin.clone()
+    assert isinstance(cloned, NoWeakrefStandIn)
+    branch = standin.get_branch("alt")
+    assert branch.branch_name == "alt"
+
+
+def test_current_epoch_read_does_not_overwrite_cached_epoch():
+    """Reading live epoch does not clobber a newer mirrored epoch on the track."""
+    from policyengine_core.simulations.simulation import _track_for
+
+    system = CountryTaxBenefitSystem()
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    track = _track_for(sim)
+    sim.__dict__["_input_epoch"] = 1
+    track.epoch = 2
+    assert track.current_epoch() == 1
+    assert track.epoch == 2

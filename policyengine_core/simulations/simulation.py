@@ -415,7 +415,7 @@ class _BranchDict(dict[str, "Simulation"]):
             for key, value in initial.items():
                 self[key] = value
 
-    def __reduce__(self):
+    def __reduce__(self) -> tuple[type[dict], tuple[dict[str, "Simulation"]]]:
         return (dict, (dict(self),))
 
     def __setitem__(self, key: str, value: "Simulation") -> None:
@@ -432,9 +432,9 @@ class _BranchDict(dict[str, "Simulation"]):
         super().__delitem__(key)
         _sync_registration_flag(self._owner_ref(), key, old, attached=False)
 
-    def pop(self, key: str, *args: Any) -> Any:
+    def pop(self, key: str, *args: object) -> object:
         had_key = key in self
-        result = super().pop(key, *args)
+        result: object = super().pop(key, *args)
         if had_key:
             _sync_registration_flag(self._owner_ref(), key, result, attached=False)
         return result
@@ -451,18 +451,28 @@ class _BranchDict(dict[str, "Simulation"]):
         for key, old in items:
             _sync_registration_flag(owner, key, old, attached=False)
 
-    def setdefault(self, key: str, default: Any = None) -> Any:
+    def setdefault(
+        self, key: str, default: "Simulation | None" = None
+    ) -> "Simulation":
         if key in self:
             return super().__getitem__(key)
+        assert default is not None
         self[key] = default
         return default
 
-    def update(self, *args: Any, **kwargs: "Simulation") -> None:
-        other = dict(*args, **kwargs)
-        for key, value in other.items():
+    def update(
+        self,
+        other: Mapping[str, "Simulation"] | Iterable[tuple[str, "Simulation"]] = (),
+        **kwargs: "Simulation",
+    ) -> None:
+        items = dict(other, **kwargs)
+        for key, value in items.items():
             self[key] = value
 
-    def __ior__(self, other: Any) -> Self:
+    def __ior__(
+        self,
+        other: Mapping[str, "Simulation"] | Iterable[tuple[str, "Simulation"]],
+    ) -> Self:
         self.update(other)
         return self
 

@@ -847,7 +847,7 @@ def test_shallow_copy_preserves_subclass_slots_and_getstate():
 
 
 def test_non_simulation_standin_retains_counters_on_clone_and_branch():
-    """A lightweight stand-in lacking Simulation descriptors supports clone and get_branch."""
+    """A non-Simulation stand-in supports clone() and get_branch()."""
     from typing import Any
 
     from policyengine_core.simulations.simulation import _track_for
@@ -928,7 +928,7 @@ def test_detached_parent_and_child_gc_preserves_child_registration():
 
 
 def test_branch_attribute_deletion_and_normalizing_setter_mirror_to_track():
-    """Deleting ``parent_branch`` and descriptor-normalized ``branch_name`` update tracks."""
+    """Deleting ``parent_branch`` and normalized ``branch_name`` update tracks."""
     import gc
     from typing import Any
 

@@ -5,7 +5,7 @@ title: "PolicyEngine Core"
 url: "https://github.com/PolicyEngine/policyengine-core"
 repository-code: "https://github.com/PolicyEngine/policyengine-core"
 abstract: "The core open-source microsimulation engine powering PolicyEngine tax-benefit models."
-license: AGPL-3.0-or-later
+license: AGPL-3.0-only
 authors:
   - family-names: Ghenis
     given-names: Max

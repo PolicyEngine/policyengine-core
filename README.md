@@ -72,3 +72,7 @@ Distributed under the AGPL License. See [`LICENSE`](./LICENSE) for details.
 
 - Forked from [OpenFisca-Core](https://github.com/OpenFisca/OpenFisca-Core).
 - README template adapted from Othneil Drew's [Best-README-Template](https://github.com/othneildrew/Best-README-Template).
+
+## How to cite
+
+If you use PolicyEngine Core in your research, please cite the PolicyEngine JOSS paper (DOI [10.21105/joss.11115](https://doi.org/10.21105/joss.11115)) or use GitHub's "Cite this repository" button (`CITATION.cff`).

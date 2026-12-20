@@ -1075,7 +1075,8 @@ def test_registry_replacement_deepcopy_and_pickle_preserve_gc_tracking():
     base_a = base.get_branch("a")
     base_a.get_branch("b")
     assert pickle.dumps(base)
-    reconstruct, args = base_a.branches.__reduce__()
+    reduced: Any = base_a.branches.__reduce__()
+    reconstruct, args = reduced
     rebuilt = reconstruct(*args)
     assert isinstance(rebuilt, type(base_a.branches))
     assert args[0] is base_a
@@ -1088,7 +1089,7 @@ def test_registry_replacement_deepcopy_and_pickle_preserve_gc_tracking():
     assert not _track_for(cb).registered_in_parent
 
 
-@pytest.mark.parametrize("mode", ("shallow_copy", "obsolete_dict"))
+@pytest.mark.parametrize("mode", ["shallow_copy", "obsolete_dict"])
 def test_shallow_copy_and_obsolete_registry_do_not_detach_registered_children(
     mode: str,
 ):

@@ -1,3 +1,10 @@
+## [3.49.32] - 2026-12-20
+
+### Changed
+
+- Added `CITATION.cff` and a README citation note referencing the PolicyEngine JOSS paper (DOI `10.21105/joss.11115`).
+
+
 ## [3.49.31] - 2026-12-20
 
 ### Fixed

@@ -19,6 +19,7 @@ from typing import (
     Dict,
     List,
     Optional,
+    Protocol,
     Self,
     Set,
     Tuple,
@@ -26,6 +27,7 @@ from typing import (
     TypeVar,
     Union,
     overload,
+    runtime_checkable,
 )
 
 import numpy as np
@@ -399,6 +401,13 @@ def _sync_registration_flag(
         track.registered_in_parent = False
 
 
+@runtime_checkable
+class _SupportsKeysAndGetItem(Protocol):
+    def keys(self) -> Iterable[str]: ...
+
+    def __getitem__(self, key: str, /) -> "Simulation": ...
+
+
 class _BranchDict(dict[str, "Simulation"]):
     """Branch registry dict that mirrors removals onto child tracks without cycles."""
 
@@ -432,6 +441,15 @@ class _BranchDict(dict[str, "Simulation"]):
         super().__delitem__(key)
         _sync_registration_flag(self._owner_ref(), key, old, attached=False)
 
+    @overload
+    def pop(self, key: str, /) -> "Simulation": ...
+
+    @overload
+    def pop(self, key: str, default: "Simulation", /) -> "Simulation": ...
+
+    @overload
+    def pop(self, key: str, default: _T, /) -> "Simulation | _T": ...
+
     def pop(self, key: str, *args: object) -> object:
         had_key = key in self
         result: object = super().pop(key, *args)
@@ -451,29 +469,47 @@ class _BranchDict(dict[str, "Simulation"]):
         for key, old in items:
             _sync_registration_flag(owner, key, old, attached=False)
 
-    def setdefault(
-        self, key: str, default: "Simulation | None" = None
-    ) -> "Simulation":
+    def setdefault(self, key: str, default: "Simulation", /) -> "Simulation":
         if key in self:
             return super().__getitem__(key)
-        assert default is not None
         self[key] = default
         return default
 
+    @overload
+    def update(self, m: _SupportsKeysAndGetItem, /, **kwargs: "Simulation") -> None: ...
+
+    @overload
     def update(
-        self,
-        other: Mapping[str, "Simulation"] | Iterable[tuple[str, "Simulation"]] = (),
-        **kwargs: "Simulation",
-    ) -> None:
-        items = dict(other, **kwargs)
-        for key, value in items.items():
+        self, m: Iterable[tuple[str, "Simulation"]], /, **kwargs: "Simulation"
+    ) -> None: ...
+
+    @overload
+    def update(self, /, **kwargs: "Simulation") -> None: ...
+
+    def update(self, *args: object, **kwargs: "Simulation") -> None:
+        if len(args) > 1:
+            msg = f"update expected at most 1 argument, got {len(args)}"
+            raise TypeError(msg)
+        if args:
+            source = args[0]
+            if isinstance(source, _SupportsKeysAndGetItem):
+                for key in source.keys():
+                    self[key] = source[key]
+            elif isinstance(source, Iterable):
+                for key, value in source:
+                    self[key] = value
+            else:
+                msg = f"'{type(source).__name__}' object is not iterable"
+                raise TypeError(msg)
+        for key, value in kwargs.items():
             self[key] = value
 
     def __ior__(
         self,
-        other: Mapping[str, "Simulation"] | Iterable[tuple[str, "Simulation"]],
+        value: _SupportsKeysAndGetItem | Iterable[tuple[str, "Simulation"]],
+        /,
     ) -> Self:
-        self.update(other)
+        self.update(value)
         return self
 
 

@@ -290,7 +290,7 @@ def _safe_weakref(
     obj: _T,
     callback: Callable[[object], None] | None = None,
 ) -> Callable[[], _T | None]:
-    """Return a weak reference to ``obj``, falling back to a strong ref for stand-ins."""
+    """Return a weak reference to ``obj``, or a strong ref for stand-ins."""
     try:
         return weakref.ref(obj) if callback is None else weakref.ref(obj, callback)
     except TypeError:
@@ -435,7 +435,8 @@ def _is_registered_in_parent(
         return False
     branches = getattr(parent, "branches", None)
     if finalizing and isinstance(branches, weakref.WeakValueDictionary):
-        entry = branches.data.get(name)
+        raw_data = getattr(branches, "data", None)
+        entry = raw_data.get(name) if isinstance(raw_data, dict) else None
         if entry is None:
             return False
         target = entry()

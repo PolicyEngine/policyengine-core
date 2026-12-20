@@ -1089,12 +1089,14 @@ def test_empty_branches_pickle_stays_plain_dict_and_deepcopy_tracks_gc():
     import gc
     import pickle
     import threading
+    from typing import Any
 
     from policyengine_core.simulations.simulation import _track_for
 
     period = _test_period()
     sim = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
-    sim.my_lock = threading.Lock()
+    sim_any: Any = sim
+    sim_any.my_lock = threading.Lock()
     assert type(sim.branches) is dict
     assert len(pickle.dumps(sim.branches)) == len(pickle.dumps({}))
     assert copy.deepcopy(sim.branches) == {}
@@ -1123,16 +1125,18 @@ def test_slotted_and_property_branches_preserve_gc_detachment(kind: str):
     class SlottedBranchesSim(Simulation):
         __slots__ = ("branches",)
 
-    class PropertyBranchesSim(Simulation):
-        @property
-        def branches(self) -> dict[str, Simulation]:
-            return self.__dict__.setdefault("_prop_branches", {})
+    def _get_branches(self: Any) -> dict[str, Simulation]:
+        return self.__dict__.setdefault("_prop_branches", {})
 
-        @branches.setter
-        def branches(self, value: dict[str, Simulation]) -> None:
-            self.__dict__["_prop_branches"] = value
+    def _set_branches(self: Any, value: dict[str, Simulation]) -> None:
+        self.__dict__["_prop_branches"] = value
 
-    sim_cls = SlottedBranchesSim if kind == "slotted" else PropertyBranchesSim
+    prop_cls: Any = type(
+        "PropertyBranchesSim",
+        (Simulation,),
+        {"branches": property(_get_branches, _set_branches)},
+    )
+    sim_cls: Any = SlottedBranchesSim if kind == "slotted" else prop_cls
     period = _test_period()
     system = CountryTaxBenefitSystem()
     state: dict[str, Any] = {"calls": 0}
@@ -1189,7 +1193,8 @@ def test_userdict_branches_preserves_registered_child():
         elif state["calls"] == 2:
             b.set_input("age", period, [32, 42])
             b.set_input("age", period, [31, 41])
-            a.branches = collections.UserDict(a.branches)
+            a_any: Any = a
+            a_any.branches = collections.UserDict(a.branches)
             del person.simulation.branches["a"]
             del a, b
             gc.collect()
@@ -1283,15 +1288,16 @@ def test_branch_dict_supports_standard_dict_operations():
     """``branches`` supports setdefault, fromkeys, update(self=...), and sequences."""
     from typing import Any
 
+    system = CountryTaxBenefitSystem()
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    branch = sim.get_branch("existing")
+
     class SeqPairs:
         def __getitem__(self, index: int) -> tuple[str, Simulation]:
             if index == 0:
                 return ("seq", branch)
             raise IndexError(index)
 
-    system = CountryTaxBenefitSystem()
-    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    branch = sim.get_branch("existing")
     branches: Any = sim.branches
 
     assert branches.setdefault("existing") is branch

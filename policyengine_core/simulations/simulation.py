@@ -279,10 +279,13 @@ def _dead_ref() -> None:
     return None
 
 
+_T = TypeVar("_T")
+
+
 def _safe_weakref(
-    obj: object,
+    obj: _T,
     callback: Callable[[object], None] | None = None,
-) -> Callable[[], object | None]:
+) -> Callable[[], _T | None]:
     """Return a weak reference to ``obj``, or a dead ref if not weakrefable."""
     try:
         return weakref.ref(obj) if callback is None else weakref.ref(obj, callback)
@@ -328,7 +331,7 @@ class _SimulationTrack:
         self.fixed_point_branch: bool = False
         self.registered_in_parent: bool = False
         if simulation is None:
-            self.sim_ref: Callable[[], object | None] = _dead_ref
+            self.sim_ref: Callable[[], Simulation | None] = _dead_ref
             self._supports_weakref = False
             self._owner_id = 0
         else:
@@ -384,7 +387,6 @@ class _SimulationTrack:
 
 
 _TRACK_INIT_LOCK = Lock()
-_T = TypeVar("_T")
 _MISSING = object()
 _TRACKED_SIM_ATTRS = frozenset(
     {

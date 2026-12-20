@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import numbers
 import os
 import random
 import types
@@ -293,6 +294,7 @@ class _SimulationTrack:
         "fixed_point_branch",
         "inputs_set",
         "parent_track",
+        "registered_in_parent",
         "sim_ref",
     )
 
@@ -303,6 +305,7 @@ class _SimulationTrack:
         self.parent_track: _SimulationTrack | None = None
         self.branch_name: str = "default"
         self.fixed_point_branch: bool = False
+        self.registered_in_parent: bool = False
 
     def __getstate__(self) -> tuple[int, int]:
         return (self.epoch, self.inputs_set)
@@ -313,14 +316,15 @@ class _SimulationTrack:
         self.parent_track = None
         self.branch_name = "default"
         self.fixed_point_branch = False
+        self.registered_in_parent = False
 
     def current_epoch(self) -> int:
         """Return the live ``_input_epoch`` while alive, or the last cached value."""
         sim = self.sim_ref()
         if sim is not None:
             epoch = getattr(sim, "_input_epoch", self.epoch)
-            if isinstance(epoch, int):
-                self.epoch = epoch
+            if isinstance(epoch, numbers.Integral) and not isinstance(epoch, bool):
+                self.epoch = int(epoch)
         return self.epoch
 
     def current_inputs_set(self) -> int:
@@ -328,8 +332,10 @@ class _SimulationTrack:
         sim = self.sim_ref()
         if sim is not None:
             inputs_set = getattr(sim, "_inputs_set", self.inputs_set)
-            if isinstance(inputs_set, int):
-                self.inputs_set = inputs_set
+            if isinstance(inputs_set, numbers.Integral) and not isinstance(
+                inputs_set, bool
+            ):
+                self.inputs_set = int(inputs_set)
         return self.inputs_set
 
     def __deepcopy__(self, memo: dict) -> "_SimulationTrack":
@@ -353,6 +359,118 @@ _TRACKED_SIM_ATTRS = frozenset(
 )
 
 
+def _as_int_counter(value: object, default: int) -> int:
+    if isinstance(value, numbers.Integral) and not isinstance(value, bool):
+        return int(value)
+    return default
+
+
+def _is_registered_in_parent(parent: object, name: str, branch: object) -> bool:
+    if parent is None or parent is branch:
+        return False
+    branches = getattr(parent, "branches", None)
+    return isinstance(branches, dict) and branches.get(name) is branch
+
+
+def _sync_registration_flag(
+    owner: "Simulation | None",
+    key: object,
+    branch: object,
+    *,
+    attached: bool,
+) -> None:
+    if owner is None or not isinstance(branch, Simulation):
+        return
+    track = branch.__dict__.get("_track")
+    if not (isinstance(track, _SimulationTrack) and track.sim_ref() is branch):
+        return
+    owner_track = owner.__dict__.get("_track")
+    if attached:
+        if (
+            getattr(branch, "parent_branch", None) is owner
+            and getattr(branch, "branch_name", None) == key
+        ):
+            track.registered_in_parent = True
+    elif (
+        isinstance(owner_track, _SimulationTrack)
+        and track.parent_track is owner_track
+        and track.branch_name == key
+    ):
+        track.registered_in_parent = False
+
+
+class _BranchDict(dict[str, "Simulation"]):
+    """Branch registry dict that mirrors removals onto child tracks without cycles."""
+
+    __slots__ = ("_owner_ref",)
+
+    def __init__(
+        self,
+        owner: "Simulation",
+        initial: Mapping[str, "Simulation"] | None = None,
+    ) -> None:
+        super().__init__()
+        self._owner_ref: weakref.ReferenceType[Simulation] = weakref.ref(owner)
+        if initial:
+            for key, value in initial.items():
+                self[key] = value
+
+    def __reduce__(self):
+        return (dict, (dict(self),))
+
+    def __setitem__(self, key: str, value: "Simulation") -> None:
+        owner = self._owner_ref()
+        if key in self:
+            old = super().__getitem__(key)
+            if old is not value:
+                _sync_registration_flag(owner, key, old, attached=False)
+        super().__setitem__(key, value)
+        _sync_registration_flag(owner, key, value, attached=True)
+
+    def __delitem__(self, key: str) -> None:
+        old = super().__getitem__(key)
+        super().__delitem__(key)
+        _sync_registration_flag(self._owner_ref(), key, old, attached=False)
+
+    def pop(self, key: str, *args: Any) -> Any:
+        had_key = key in self
+        result = super().pop(key, *args)
+        if had_key:
+            _sync_registration_flag(self._owner_ref(), key, result, attached=False)
+        return result
+
+    def popitem(self) -> tuple[str, "Simulation"]:
+        key, old = super().popitem()
+        _sync_registration_flag(self._owner_ref(), key, old, attached=False)
+        return key, old
+
+    def clear(self) -> None:
+        items = list(self.items())
+        super().clear()
+        owner = self._owner_ref()
+        for key, old in items:
+            _sync_registration_flag(owner, key, old, attached=False)
+
+    def setdefault(
+        self,
+        key: str,
+        default: "Simulation" = None,  # type: ignore[assignment]
+    ) -> "Simulation":
+        if key in self:
+            return super().__getitem__(key)
+        self[key] = default
+        return default
+
+    def update(self, *args: Any, **kwargs: "Simulation") -> None:
+        other = dict(*args, **kwargs)
+        for key, value in other.items():
+            self[key] = value
+
+    def __ior__(self, other: Any) -> Self:
+        self.update(other)
+        return self
+
+
 def _track_for(simulation: "Simulation") -> _SimulationTrack:
     sim_dict = simulation.__dict__
     track = sim_dict.get("_track")
@@ -365,8 +483,8 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
     branch_name = getattr(simulation, "branch_name", "default")
     fixed_point = bool(getattr(simulation, "_fixed_point_branch", False))
     candidate = _SimulationTrack(simulation)
-    candidate.epoch = epoch_val if isinstance(epoch_val, int) else 0
-    candidate.inputs_set = inputs_val if isinstance(inputs_val, int) else 0
+    candidate.epoch = _as_int_counter(epoch_val, 0)
+    candidate.inputs_set = _as_int_counter(inputs_val, 0)
     candidate.branch_name = branch_name if isinstance(branch_name, str) else "default"
     candidate.fixed_point_branch = fixed_point
     with _TRACK_INIT_LOCK:
@@ -377,6 +495,9 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
     parent = getattr(simulation, "parent_branch", None)
     candidate.parent_track = (
         None if parent is None or parent is simulation else _track_for(parent)
+    )
+    candidate.registered_in_parent = _is_registered_in_parent(
+        parent, candidate.branch_name, simulation
     )
     return candidate
 
@@ -389,15 +510,18 @@ def _sync_track(simulation: "Simulation") -> _SimulationTrack:
     branch_name = getattr(simulation, "branch_name", "default")
     track.branch_name = branch_name if isinstance(branch_name, str) else "default"
     track.fixed_point_branch = bool(getattr(simulation, "_fixed_point_branch", False))
-    epoch_val = getattr(simulation, "_input_epoch", track.epoch)
-    if isinstance(epoch_val, int):
-        track.epoch = epoch_val
-    inputs_val = getattr(simulation, "_inputs_set", track.inputs_set)
-    if isinstance(inputs_val, int):
-        track.inputs_set = inputs_val
+    track.epoch = _as_int_counter(
+        getattr(simulation, "_input_epoch", track.epoch), track.epoch
+    )
+    track.inputs_set = _as_int_counter(
+        getattr(simulation, "_inputs_set", track.inputs_set), track.inputs_set
+    )
     parent = getattr(simulation, "parent_branch", None)
     track.parent_track = (
         None if parent is None or parent is simulation else _track_for(parent)
+    )
+    track.registered_in_parent = _is_registered_in_parent(
+        parent, track.branch_name, simulation
     )
     return track
 
@@ -943,17 +1067,24 @@ def _branch_registrations(simulation: "Simulation") -> set:
 def _registered_creations(branches: dict) -> dict:
     """Observed creations still registered under their original parent and name."""
     result = {}
-    for branch_track, (parent_ref, name) in branches.items():
+    for branch_track, (parent_track, name) in branches.items():
         branch = branch_track.sim_ref()
-        parent = parent_ref()
-        if (
-            branch is not None
-            and parent is not None
-            and branch.parent_branch is parent
-            and branch.branch_name == name
-            and parent.branches.get(name) is branch
+        parent = parent_track.sim_ref()
+        if branch is not None and parent is not None:
+            if (
+                branch.parent_branch is parent
+                and branch.branch_name == name
+                and parent.branches.get(name) is branch
+            ):
+                result[branch_track] = (parent_track, name)
+        elif (
+            branch is None
+            and parent is None
+            and branch_track.registered_in_parent
+            and branch_track.parent_track is parent_track
+            and branch_track.branch_name == name
         ):
-            result[branch_track] = (parent_ref, name)
+            result[branch_track] = (parent_track, name)
     return result
 
 
@@ -1265,28 +1396,77 @@ class Simulation:
     _input_epoch: int = 0  # drops on this simulation
     _inputs_set: int = 0  # inputs stored through ``Holder.set_input``
 
-    def __setattr__(self, name: str, value: object) -> None:
-        """Mirror branch metadata and counter updates to any attached track."""
-        super().__setattr__(name, value)
-        if name not in _TRACKED_SIM_ATTRS:
-            return
+    def _mirror_tracked_attr(self, name: str) -> None:
         track = self.__dict__.get("_track")
         if not (isinstance(track, _SimulationTrack) and track.sim_ref() is self):
             return
         if name == "branch_name":
-            track.branch_name = value if isinstance(value, str) else "default"
+            raw = getattr(self, "branch_name", "default")
+            track.branch_name = raw if isinstance(raw, str) else "default"
+            parent = getattr(self, "parent_branch", None)
+            track.registered_in_parent = _is_registered_in_parent(
+                parent, track.branch_name, self
+            )
         elif name == "parent_branch":
+            parent = getattr(self, "parent_branch", None)
             track.parent_track = (
-                _track_for(value)
-                if isinstance(value, Simulation) and value is not self
+                _track_for(parent)
+                if isinstance(parent, Simulation) and parent is not self
                 else None
             )
+            track.registered_in_parent = _is_registered_in_parent(
+                parent, track.branch_name, self
+            )
         elif name == "_fixed_point_branch":
-            track.fixed_point_branch = bool(value)
-        elif name == "_input_epoch" and isinstance(value, int):
-            track.epoch = value
-        elif name == "_inputs_set" and isinstance(value, int):
-            track.inputs_set = value
+            track.fixed_point_branch = bool(getattr(self, "_fixed_point_branch", False))
+        elif name == "_input_epoch":
+            track.epoch = _as_int_counter(
+                getattr(self, "_input_epoch", track.epoch), track.epoch
+            )
+        elif name == "_inputs_set":
+            track.inputs_set = _as_int_counter(
+                getattr(self, "_inputs_set", track.inputs_set), track.inputs_set
+            )
+
+    def _sync_branches_replacement(
+        self, old_branches: object, new_branches: object
+    ) -> None:
+        if isinstance(old_branches, dict):
+            for key, old_branch in old_branches.items():
+                if not (
+                    isinstance(new_branches, dict)
+                    and new_branches.get(key) is old_branch
+                ):
+                    _sync_registration_flag(self, key, old_branch, attached=False)
+        if isinstance(new_branches, dict):
+            for key, new_branch in new_branches.items():
+                _sync_registration_flag(self, key, new_branch, attached=True)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """Mirror branch metadata and counter updates to any attached track."""
+        if name == "branches":
+            old_branches = self.__dict__.get("branches")
+            super().__setattr__(name, value)
+            self._sync_branches_replacement(
+                old_branches, getattr(self, "branches", None)
+            )
+            return
+        super().__setattr__(name, value)
+        if name in _TRACKED_SIM_ATTRS:
+            self._mirror_tracked_attr(name)
+
+    def __delattr__(self, name: str) -> None:
+        """Mirror branch metadata and counter deletions to any attached track."""
+        if name == "branches":
+            old_branches = self.__dict__.get("branches")
+            super().__delattr__(name)
+            self._sync_branches_replacement(
+                old_branches, getattr(self, "branches", None)
+            )
+            return
+        super().__delattr__(name)
+        if name in _TRACKED_SIM_ATTRS:
+            self._mirror_tracked_attr(name)
 
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
@@ -1486,7 +1666,7 @@ class Simulation:
         self._data_storage_dir: str = None
         self._storage_dir_pid = os.getpid()
 
-        self.branches: dict[str, Simulation] = {}
+        self.branches: dict[str, Simulation] = _BranchDict(self)
         self.has_axes = False
 
         np.random.seed(0)
@@ -4535,7 +4715,7 @@ class Simulation:
         new.persons = self.persons.clone(new, **sharing)
         setattr(new, new.persons.entity.key, new.persons)
         new.populations = {new.persons.entity.key: new.persons}
-        new.branches = {}
+        new.branches = _BranchDict(new)
 
         for entity in self.tax_benefit_system.group_entities:
             population = self.populations[entity.key].clone(new, new.persons, **sharing)
@@ -4721,7 +4901,7 @@ class Simulation:
             _note_unobserved_activity()
         for frame in frames:
             frame.attempt_cache.clear()
-            frame.created_branches[branch_track] = (weakref.ref(self), name)
+            frame.created_branches[branch_track] = (_track_for(self), name)
         recorder = getattr(self, "_dependency_recorder", None)
         if recorder is not None:
             # Before ``trace``, whose setter then keeps the recorder.
@@ -5699,9 +5879,14 @@ class Simulation:
         # Other branches still contain the pre-subsample populations. Forget
         # them so a formula's next ``get_branch`` starts from the new sample.
         # Keep the baseline long enough to preserve its policy below.
-        self.branches = {
-            name: branch for name, branch in self.branches.items() if name == "baseline"
-        }
+        self.branches = _BranchDict(
+            self,
+            {
+                name: branch
+                for name, branch in self.branches.items()
+                if name == "baseline"
+            },
+        )
 
         # Ensure a baseline branch that was built has the new data. A
         # current-law copy not built yet is built from the new sample when it

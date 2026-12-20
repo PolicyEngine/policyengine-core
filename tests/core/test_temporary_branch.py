@@ -847,7 +847,7 @@ def test_shallow_copy_preserves_subclass_slots_and_getstate():
 
 
 def test_non_simulation_standin_retains_counters_on_clone_and_branch():
-    """A lightweight stand-in lacking Simulation properties keeps _input_epoch."""
+    """A lightweight stand-in lacking Simulation descriptors supports clone and get_branch."""
     from typing import Any
 
     from policyengine_core.simulations.simulation import _track_for
@@ -857,6 +857,24 @@ def test_non_simulation_standin_retains_counters_on_clone_and_branch():
     class StandIn:
         _input_epoch: int
         _inputs_set: int
+        _storage_dir_parent = None
+        _requested_variables = None
+        _store_history = None
+        _open_frames = None
+        _fixed_point_branch = False
+        _dependency_recorder = None
+        _supplied_current_law = None
+        read_only = False
+        trace = False
+        debug = False
+        branch_name = "default"
+        parent_branch = None
+        clone = Simulation.clone
+        get_branch = Simulation.get_branch
+        _current_law_source = Simulation._current_law_source
+        _get_visible_branch_names = Simulation._get_visible_branch_names
+        _get_store_history = Simulation._get_store_history
+        _get_requested_variables = Simulation._get_requested_variables
 
     standin: Any = StandIn()
     standin.__dict__.update(sim.__dict__)
@@ -865,5 +883,137 @@ def test_non_simulation_standin_retains_counters_on_clone_and_branch():
     track = _track_for(standin)
     assert track.epoch == 3
     assert track.inputs_set == 2
+    cloned = standin.clone()
+    assert cloned._input_epoch == 3
+    branch = standin.get_branch("alt")
+    assert branch.parent_branch is standin
     assert standin._input_epoch == 3
     assert standin._inputs_set == 2
+
+
+def test_detached_parent_and_child_gc_preserves_child_registration():
+    """Collecting a detached parent and its registered child keeps the master result."""
+    import gc
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def nested_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [31, 41])
+            del person.simulation.branches["a"]
+            del a, b
+            gc.collect()
+        return sal
+
+    system.add_variable(
+        _make_month_variable("nested_detach", "Nested detach", nested_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate("nested_detach", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_branch_attribute_deletion_and_normalizing_setter_mirror_to_track():
+    """Deleting ``parent_branch`` and descriptor-normalized ``branch_name`` update tracks."""
+    import gc
+    from typing import Any
+
+    class NormalizingBranchSimulation(Simulation):
+        @property
+        def branch_name(self) -> str:  # type: ignore[override]
+            return self.__dict__.get("_normalized_branch_name", "default")
+
+        @branch_name.setter
+        def branch_name(self, value: str) -> None:
+            self.__dict__["_normalized_branch_name"] = value.strip().lower()
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    system.add_variable(
+        type(
+            "fp_val",
+            (Variable,),
+            {
+                "value_type": float,
+                "entity": Person,
+                "definition_period": MONTH,
+                "label": "FP val",
+                "default_value": 0.0,
+            },
+        )
+    )
+    sequence = ["a", "b", "c", "c"]
+    state: dict[str, Any] = {"idx": 0}
+
+    def del_parent_formula(person: Any, period: Any, parameters: Any):
+        name = sequence[min(state["idx"], len(sequence) - 1)]
+        state["idx"] += 1
+        branch = person.simulation.get_branch("worker")
+        branch.branch_name = f"  {name.upper()}  "
+        assert branch.branch_name == name
+        val = branch.calculate("fp_val", period)
+        branch.get_holder("fp_val").set_input(
+            period, np.array([99.0, 99.0]), branch_name="default"
+        )
+        branch.branch_name = "worker"
+        if name == "a":
+            del branch.parent_branch
+        del person.simulation.branches["worker"]
+        del branch
+        gc.collect()
+        return np.minimum(val, 1.0)
+
+    system.add_variable(
+        _make_month_variable("del_parent_fp", "Del parent FP", del_parent_formula)
+    )
+    sim = NormalizingBranchSimulation(tax_benefit_system=system, situation=SITUATION)
+    fp_holder = sim.get_holder("fp_val")
+    fp_holder.set_input(period, np.array([1.0, 1.0]), branch_name="a")
+    fp_holder.set_input(period, np.array([2.0, 2.0]), branch_name="b")
+    fp_holder.set_input(period, np.array([0.0, 0.0]), branch_name="c")
+    out = sim.calculate("del_parent_fp", period)
+    assert state["idx"] == 4
+    np.testing.assert_array_equal(out, np.array([0.0, 0.0], dtype=np.float32))
+
+
+def test_numpy_integer_input_epoch_preserves_stale_read_invalidation():
+    """NumPy integer ``_input_epoch`` values still trigger stale-read invalidation."""
+    from typing import Any
+
+    shadowed_sim: Any = type(
+        "NumpyEpochSimulation", (Simulation,), {"_input_epoch": np.int64(0)}
+    )
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def stale_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        branch = person.simulation.get_branch("alt")
+        val = branch.calculate("salary", period).copy()
+        if state["calls"] == 1:
+            branch.set_input("salary", period, [5000, 2500])
+        return val
+
+    system.add_variable(
+        _make_month_variable("np_stale_epoch", "NP stale epoch", stale_formula)
+    )
+    sim = shadowed_sim(tax_benefit_system=system, situation=SITUATION)
+    sim.get_branch("alt").set_input("salary", period, [4000, 2500])
+    out = sim.calculate("np_stale_epoch", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))

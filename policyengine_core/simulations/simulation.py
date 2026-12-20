@@ -365,15 +365,8 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
 
 
 def _sync_track(simulation: "Simulation") -> _SimulationTrack:
-    """Return ``simulation``'s track with live branch-path metadata captured."""
-    track = _track_for(simulation)
-    track.branch_name = getattr(simulation, "branch_name", "default")
-    parent = getattr(simulation, "parent_branch", None)
-    track.parent_track = (
-        None if parent is None or parent is simulation else _track_for(parent)
-    )
-    track.fixed_point_branch = bool(getattr(simulation, "_fixed_point_branch", False))
-    return track
+    """Return ``simulation``'s track (kept in sync by property setters)."""
+    return _track_for(simulation)
 
 
 class _DropEpochs(dict[_SimulationTrack, set[int]]):
@@ -1234,10 +1227,11 @@ class Simulation:
 
     @branch_name.setter
     def branch_name(self, value: str) -> None:
-        self.__dict__["branch_name"] = value
-        track = self.__dict__.get("_track")
-        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
-            track.branch_name = value
+        with _TRACK_INIT_LOCK:
+            self.__dict__["branch_name"] = value
+            track = self.__dict__.get("_track")
+            if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
+                track.branch_name = value
 
     @property
     def parent_branch(self) -> "Simulation | None":
@@ -1246,12 +1240,12 @@ class Simulation:
 
     @parent_branch.setter
     def parent_branch(self, value: "Simulation | None") -> None:
-        self.__dict__["parent_branch"] = value
-        track = self.__dict__.get("_track")
-        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
-            track.parent_track = (
-                None if value is None or value is self else _track_for(value)
-            )
+        parent_track = None if value is None or value is self else _track_for(value)
+        with _TRACK_INIT_LOCK:
+            self.__dict__["parent_branch"] = value
+            track = self.__dict__.get("_track")
+            if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
+                track.parent_track = parent_track
 
     @property
     def _fixed_point_branch(self) -> bool:
@@ -1260,10 +1254,11 @@ class Simulation:
     @_fixed_point_branch.setter
     def _fixed_point_branch(self, value: bool) -> None:
         flag = bool(value)
-        self.__dict__["_fixed_point_branch"] = flag
-        track = self.__dict__.get("_track")
-        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
-            track.fixed_point_branch = flag
+        with _TRACK_INIT_LOCK:
+            self.__dict__["_fixed_point_branch"] = flag
+            track = self.__dict__.get("_track")
+            if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
+                track.fixed_point_branch = flag
 
     # Counters read on every calculation (see ``set_input``), backed by a
     # lightweight ``_SimulationTrack`` token so frames never pin branches.
@@ -4415,6 +4410,13 @@ class Simulation:
             population.entity.plural: population.ids
             for population in self.populations.values()
         }
+
+    def __copy__(self) -> "Simulation":
+        _track_for(self)
+        copied = commons.empty_clone(self)
+        copied.__dict__.update(tuple(self.__dict__.items()))
+        _track_for(copied)
+        return copied
 
     def clone(
         self,

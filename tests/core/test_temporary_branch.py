@@ -611,12 +611,16 @@ def test_drop_epochs_accepts_simulation_keys_without_pinning():
     period = _test_period()
     observed: dict[str, Any] = {}
 
+    attempts = {"count": 0}
+
     def external_hook_formula(person: Any, period: Any, parameters: Any):
+        attempts["count"] += 1
         with person.simulation.temporary_branch("hooked") as branch:
             observed["ref"] = weakref.ref(branch)
             val = branch.calculate("salary", period)
-            branch._input_epoch = branch._input_epoch + 1
+            branch.set_input("salary", period, [200, 200])
             for frame in _calculation_frames.get():
+                frame.drop_epochs.clear()
                 frame.drop_epochs |= {branch: {branch._input_epoch}}
         del branch
         gc.collect()
@@ -630,6 +634,8 @@ def test_drop_epochs_accepts_simulation_keys_without_pinning():
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
     sim.calculate("hook_check", period)
     assert observed["alive"] is False
+    assert attempts["count"] == 2
+    assert sim.get_holder("hook_check").get_array(period) is not None
 
     # _DropEpochs normalizes Simulation keys consistently across dict methods.
     epochs = _DropEpochs({sim: {1}})
@@ -638,3 +644,25 @@ def test_drop_epochs_accepts_simulation_keys_without_pinning():
     assert epochs.get(sim) == {4}
     assert epochs.pop(sim, None) == {4}
     assert epochs.pop(sim, None) is None
+
+
+def test_shallow_copy_snapshots_counter_epochs_at_copy_time():
+    """``copy.copy(sim)`` snapshots counters immediately rather than lazily."""
+    import copy
+
+    period = _test_period()
+    sim = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    sim.set_input("salary", period, [100, 200])
+    sim.drop_computed_arrays()
+    initial = (sim._input_epoch, sim._inputs_set)
+    assert initial[0] >= 1 and initial[1] >= 1
+
+    copy_read_now = copy.copy(sim)
+    copy_read_later = copy.copy(sim)
+    assert (copy_read_now._input_epoch, copy_read_now._inputs_set) == initial
+
+    sim.set_input("salary", period, [300, 400])
+    sim.drop_computed_arrays()
+    assert (sim._input_epoch, sim._inputs_set) == (initial[0] + 1, initial[1] + 1)
+    assert (copy_read_now._input_epoch, copy_read_now._inputs_set) == initial
+    assert (copy_read_later._input_epoch, copy_read_later._inputs_set) == initial

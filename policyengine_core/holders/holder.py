@@ -1118,7 +1118,7 @@ class Holder:
 
     def _ignore_neutralized_input(self, array: ArrayLike) -> None:
         warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
-        warnings.warn(warning_message, Warning, stacklevel=3)
+        warnings.warn(warning_message, Warning, stacklevel=2)
 
     def _set_spread_partial_input(
         self,

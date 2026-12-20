@@ -27,6 +27,7 @@ from policyengine_core.holders import (
     set_input_divide_by_period,
 )
 from policyengine_core.model_api import ETERNITY, MONTH
+from policyengine_core.parameters import ParameterNode
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from tests.fixtures.firms import (
@@ -344,6 +345,33 @@ def test_a_year_that_cannot_be_divided_keeps_what_was_spread():
             sim.set_input("monthly", PERIOD, year)
     assert values(sim, "monthly", MARCH) == [2, 3]
     assert firms(sim).supplied("monthly", MARCH).tolist() == [True, False]
+
+
+@pytest.mark.parametrize("spread", [False, True])
+def test_an_abolished_variable_is_the_default_over_a_partial_input(*, spread: bool):
+    switch = {"2000-01-01": {"value": False}, "2024-03-01": {"value": True}}
+    system = FirmSystem()
+    system.parameters = ParameterNode(
+        "", data={"gov": {"abolitions": {"monthly": switch}}}
+    )
+    system.add_variable(
+        variable(
+            "monthly",
+            Firm,
+            definition_period=MONTH,
+            set_input=set_input_divide_by_period,
+            formula=filled(3.0),
+        )
+    )
+    sim = SimulationBuilder().build_from_entities(
+        system, {"people": {"ann": {}}, "firms": {"a": {}, "b": {}}}
+    )
+    given = [PERIOD] if spread else [JANUARY, MARCH]
+    for when in given:
+        sim.set_input("monthly", when, [24.0 if spread else 2.0, 0.0], supplied=[1, 0])
+
+    assert values(sim, "monthly", JANUARY) == [2.0, 3.0]
+    assert values(sim, "monthly", MARCH) == [0.0, 0.0]
 
 
 def test_another_period_over_a_spread_partial_input_is_refused():

@@ -1,3 +1,10 @@
+## [3.49.30] - 2026-12-20
+
+### Fixed
+
+- Raise a `ValueError` that names the parameter, variable and value type when a breakdown refers to a variable other than an `Enum` or `bool`.
+
+
 ## [3.49.29] - 2026-12-19
 
 ### Fixed

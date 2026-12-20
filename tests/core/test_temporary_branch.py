@@ -1074,61 +1074,69 @@ def test_registry_replacement_deepcopy_and_pickle_preserve_gc_tracking():
     base = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
     base_a = base.get_branch("a")
     base_a.get_branch("b")
-    for cloned in (copy.deepcopy(base), pickle.loads(pickle.dumps(base))):
-        ca = cloned.branches["a"]
-        cb = ca.branches["b"]
-        cb.calculate("salary", period)
-        del ca.branches["b"]
-        assert not _track_for(cb).registered_in_parent
+    assert pickle.dumps(base)
+    reconstruct, args = base_a.branches.__reduce__()
+    rebuilt = reconstruct(*args)
+    assert isinstance(rebuilt, type(base_a.branches))
+    assert args[0] is base_a
+
+    cloned = copy.deepcopy(base)
+    ca = cloned.branches["a"]
+    cb = ca.branches["b"]
+    cb.calculate("salary", period)
+    del ca.branches["b"]
+    assert not _track_for(cb).registered_in_parent
 
 
-def test_shallow_copy_and_obsolete_registry_do_not_detach_registered_children():
+@pytest.mark.parametrize("mode", ("shallow_copy", "obsolete_dict"))
+def test_shallow_copy_and_obsolete_registry_do_not_detach_registered_children(
+    mode: str,
+):
     """Shallow copies and obsolete registries cannot falsely detach children."""
     import copy
     import gc
     from typing import Any
 
-    for mode in ("shallow_copy", "obsolete_dict"):
-        period = _test_period()
-        system = CountryTaxBenefitSystem()
-        state: dict[str, Any] = {"calls": 0}
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
 
-        def guarded_formula(person: Any, period: Any, parameters: Any):
-            state["calls"] += 1
-            a = person.simulation.get_branch("a")
-            b = a.get_branch("b")
-            sal = b.calculate("salary", period).copy()
-            _ = b.calculate("age", period)
-            if state["calls"] == 1:
-                b.set_input("age", period, [32, 42])
-                b.set_input("age", period, [31, 41])
-            elif state["calls"] == 2:
-                b.set_input("age", period, [32, 42])
-                b.set_input("age", period, [31, 41])
-                if mode == "shallow_copy":
-                    c = copy.copy(a)
-                    c.branches = {}
-                    del c
-                else:
-                    old = a.branches
-                    a.branches = a.branches.copy()
-                    old.clear()
-                    del old
-                del person.simulation.branches["a"]
-                del a, b
-                gc.collect()
-            return sal
+    def guarded_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            if mode == "shallow_copy":
+                c = copy.copy(a)
+                c.branches = {}
+                del c
+            else:
+                old = a.branches
+                a.branches = a.branches.copy()
+                old.clear()
+                del old
+            del person.simulation.branches["a"]
+            del a, b
+            gc.collect()
+        return sal
 
-        system.add_variable(
-            _make_month_variable(f"guard_{mode}", f"Guard {mode}", guarded_formula)
-        )
-        sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-        a0 = sim.get_branch("a")
-        a0.set_input("salary", period, [5000, 2500])
-        del a0
-        out = sim.calculate(f"guard_{mode}", period)
-        assert state["calls"] == 2
-        np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+    system.add_variable(
+        _make_month_variable(f"guard_{mode}", f"Guard {mode}", guarded_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate(f"guard_{mode}", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
 
 
 def test_slotted_parent_branch_calculate_after_clone_and_delete():

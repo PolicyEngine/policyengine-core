@@ -454,8 +454,12 @@ class _BranchDict(dict[str, "Simulation"]):
             for key, value in initial.items():
                 self[key] = value
 
-    def __reduce__(self) -> tuple[type[dict], tuple[dict[str, "Simulation"]]]:
-        return (dict, (dict(self),))
+    def __reduce__(
+        self,
+    ) -> tuple[
+        type["_BranchDict"], tuple["Simulation | None", dict[str, "Simulation"]]
+    ]:
+        return (_BranchDict, (self._owner_ref(), dict(self)))
 
     def __setitem__(self, key: str, value: "Simulation") -> None:
         owner = self._owner_ref()
@@ -1562,23 +1566,6 @@ class Simulation:
         super().__delattr__(name)
         if name in _TRACKED_SIM_ATTRS:
             self._mirror_tracked_attr(name)
-
-    def __setstate__(self, state: object) -> None:
-        """Restore pickled or deepcopied simulations with an owner-aware registry."""
-        if isinstance(state, tuple) and len(state) == 2:
-            dict_state, slot_state = state
-            if isinstance(dict_state, dict):
-                self.__dict__.update(dict_state)
-            if isinstance(slot_state, dict):
-                for key, value in slot_state.items():
-                    object.__setattr__(self, key, value)
-        elif isinstance(state, dict):
-            self.__dict__.update(state)
-        branches = self.__dict__.get("branches")
-        if type(branches) is dict:
-            wrapped = _BranchDict(self)
-            self.__dict__["branches"] = wrapped
-            wrapped.update(branches)
 
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun

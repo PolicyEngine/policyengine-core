@@ -77,6 +77,15 @@ def homogenize_parameter_node(
             )
         elif dtype == bool:
             possible_values = [True, False]
+        else:
+            type_name = getattr(dtype, "__name__", str(dtype))
+            msg = (
+                f"Parameter {node.name} uses breakdown variable '{first_breakdown}' "
+                f"with unsupported value type '{type_name}'. "
+                "Use an Enum or bool variable, a literal list, or a range(...) "
+                "expression."
+            )
+            raise ValueError(msg)
     else:
         possible_values = evaluate_dynamic_breakdown(first_breakdown)
     if not isinstance(node, ParameterNode):

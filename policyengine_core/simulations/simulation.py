@@ -493,7 +493,7 @@ class _BranchDict(dict[str, "Simulation"]):
         if args:
             source = args[0]
             if isinstance(source, _SupportsKeysAndGetItem):
-                for key in source.keys():
+                for key in tuple(source.keys()):
                     self[key] = source[key]
             elif isinstance(source, Iterable):
                 for key, value in source:

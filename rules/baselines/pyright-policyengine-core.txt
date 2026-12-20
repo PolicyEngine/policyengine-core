@@ -804,7 +804,6 @@ policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Can
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_storage_dir_keeper" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_storage_directory" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_storage_directory" for class "Simulation*"
-policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "_user_input_contexts" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "dataset" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "memory_config" for class "Simulation*"
 policyengine_core/simulations/simulation.py :: reportAttributeAccessIssue :: Cannot assign to attribute "simulation" for class "TaxBenefitSystem"
@@ -3958,7 +3957,6 @@ tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot 
 tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot access attribute "tolist" for class "str"
 tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot access attribute "tolist" for class "str"
 tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot access attribute "worker" for class "Simulation"
-tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot assign to attribute "cloned_by_country" for class "Simulation"
 tests/core/test_branch_shared_arrays.py :: reportAttributeAccessIssue :: Cannot assign to attribute "dtype" for class "NDArray[floating[_32Bit]]"
 tests/core/test_branch_shared_arrays.py :: reportCallIssue :: No overloads for "__call__" match the provided arguments
 tests/core/test_branch_shared_arrays.py :: reportCallIssue :: No overloads for "getmaskarray" match the provided arguments
@@ -4478,7 +4476,6 @@ tests/core/test_current_law_reads.py :: reportAttributeAccessIssue :: Cannot acc
 tests/core/test_current_law_reads.py :: reportAttributeAccessIssue :: Cannot access attribute "sum" for class "declared_household_yearly_tax*"
 tests/core/test_current_law_reads.py :: reportAttributeAccessIssue :: Cannot access attribute "trees" for class "SimpleTracer"
 tests/core/test_current_law_reads.py :: reportAttributeAccessIssue :: Cannot access attribute "trees" for class "SimpleTracer"
-tests/core/test_current_law_reads.py :: reportAttributeAccessIssue :: Cannot assign to attribute "built_by_override" for class "Simulation"
 tests/core/test_current_law_reads.py :: reportAttributeAccessIssue :: Cannot assign to attribute "tracer" for class "DeclaredSimulation"
 tests/core/test_current_law_reads.py :: reportCallIssue :: No overloads for "assert_allclose" match the provided arguments
 tests/core/test_current_law_reads.py :: reportCallIssue :: No overloads for "assert_allclose" match the provided arguments
@@ -7492,7 +7489,6 @@ tests/core/test_temporary_branch.py :: reportArgumentType :: Argument of type "L
 tests/core/test_temporary_branch.py :: reportArgumentType :: Argument of type "Literal['2022-01']" cannot be assigned to parameter "period" of type "Period" in function "get_array"
 tests/core/test_temporary_branch.py :: reportAttributeAccessIssue :: Cannot access attribute "request_seen_by_the_override" for class "Simulation"
 tests/core/test_temporary_branch.py :: reportAttributeAccessIssue :: Cannot access attribute "simulation" for class "income_tax_after_a_salary_rise*"
-tests/core/test_temporary_branch.py :: reportAttributeAccessIssue :: Cannot assign to attribute "request_seen_by_the_override" for class "Simulation"
 tests/core/test_temporary_branch.py :: reportCallIssue :: Object of type "income_tax_after_a_salary_rise*" is not callable
 tests/core/test_tracer_parameter_reads.py :: reportAttributeAccessIssue :: Cannot assign to attribute "children" for class "ParameterNode"
 tests/core/test_tracers.py :: reportArgumentType :: Argument of type "Literal['2015-01-01']" cannot be assigned to parameter "instant" of type "Instant" in function "__call__"

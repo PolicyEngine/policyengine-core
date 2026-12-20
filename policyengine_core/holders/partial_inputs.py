@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from policyengine_core import periods
+from policyengine_core import holders, periods
 from policyengine_core.enums import Enum, EnumArray
 
 if TYPE_CHECKING:
@@ -166,30 +166,63 @@ def spreads(variable: "Variable", period: "Period") -> bool:
     return True
 
 
+def _divided_defaults(
+    holder: "Holder",
+    period: "Period",
+    partial: "tuple[np.ndarray, ArrayLike]",
+    branch_name: str,
+) -> "ArrayLike":
+    """Give records that supply nothing the total that divides into the default.
+
+    ``set_input_divide_by_period`` shares what is left of each record's total
+    after the inputs it finds. A record that supplies none must not be refused
+    for a total that cannot be shared, nor get part of the default.
+    """
+    mask, values = partial
+    variable = holder.variable
+    if variable.set_input is not holders.set_input_divide_by_period or (
+        variable.value_type not in (float, int)
+    ):
+        return values
+    totals = np.array(values)
+    if totals.dtype != np.float32:
+        totals = totals.astype(np.float64)
+    left_out = np.zeros(len(totals))
+    for when in holder.input_subperiods(period):
+        known = holders.helpers.get_stored_input(holder, when, branch_name)
+        left_out += np.asarray(
+            variable.default_value if known is None else known, dtype=np.float64
+        )
+    totals[~mask] = left_out[~mask]
+    return totals
+
+
 def set_supplied(
     holder: "Holder",
     period: "Period",
-    mask: np.ndarray,
-    store: "Callable[[Period], None]",
+    partial: "tuple[np.ndarray, ArrayLike]",
+    store: "Callable[[Period, ArrayLike], None]",
     branch_name: str = "default",
 ) -> None:
-    """Store an input for ``period``, then mark the records in ``mask``.
+    """Store an input for ``period``, then mark the records that supplied it.
 
-    ``store`` stores the values, with the default outside ``mask``: through
-    the holder's ``set_input``, or a simulation's, which a package may replace.
+    ``partial`` holds their mask and the values, with the default outside the
+    mask. ``store`` stores the values: through the holder's ``set_input``, or a
+    simulation's, which a package may replace.
     A value for a longer period is spread by the variable's helper, and each
     period it stores now keeps the mask; one an input was already given for
     keeps that input, as the helper does. An input for the same period
     replaces what this one spread.
     """
+    mask, values = partial
     if not spreads(holder.variable, period):
-        store(period)
+        store(period, values)
         holder.mark_supplied(period, mask, branch_name)
         return
     # What an input for the same period spread before is replaced.
     replaced = set(holder.spread_from(period, branch_name))
     before = set(holder.get_input_periods(branch_name)) - replaced
-    store(period)
+    store(period, _divided_defaults(holder, period, partial, branch_name))
     unit = holder.variable.definition_period
     for when in holder.get_input_periods(branch_name):
         if when not in before and when.unit == unit and period.contains(when):

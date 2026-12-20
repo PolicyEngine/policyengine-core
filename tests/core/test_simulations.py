@@ -1,6 +1,7 @@
 import importlib.metadata
 import io
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -8,6 +9,7 @@ import pytest
 from numpy.typing import ArrayLike
 
 import policyengine_core.simulations.simulation as simulation_module
+from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template import Simulation as CountryTemplateSimulation
 from policyengine_core.country_template.entities import Household, Person
 from policyengine_core.country_template.reforms.add_new_tax import has_car, new_tax
@@ -15,13 +17,380 @@ from policyengine_core.country_template.situation_examples import single
 from policyengine_core.data import Dataset
 from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.model_api import Variable
-from policyengine_core.periods import ETERNITY, MONTH, Period, period
-from policyengine_core.populations import GroupPopulation
+from policyengine_core.parameters import Parameter, ParameterNode
+from policyengine_core.periods import ETERNITY, MONTH, YEAR, Instant, Period, period
+from policyengine_core.populations import ADD, DIVIDE, GroupPopulation, Population
+from policyengine_core.reforms import Reform
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations.dependency_record import DependencyKey
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
 )
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.variables import QuantityType
+
+
+def _abolition_simulation(
+    variable: str,
+    start: Instant,
+    stop: Instant,
+    *,
+    dataset: type[Dataset] | None = None,
+    abolished: bool = True,
+) -> simulation_module.Simulation:
+    monthly_benefits = ["basic_income"]
+
+    class AnnualBenefit(Variable):
+        value_type = float
+        entity = Person
+        definition_period = YEAR
+        label = "Annual basic income"
+        adds = monthly_benefits
+
+    system = CountryTaxBenefitSystem()
+    system.add_variable(AnnualBenefit)
+    assert system.parameters is not None
+    system.parameters.add_child("gov", ParameterNode("gov", data={}))
+    system.add_abolition_parameters()
+    switch = system.parameters.get_child("gov.abolitions").children[variable]
+    assert isinstance(switch, Parameter)
+    if abolished:
+        switch.update(start=start, stop=stop, value=True)
+    if dataset is not None:
+        return CountryTemplateSimulation(tax_benefit_system=system, dataset=dataset)
+    return SimulationBuilder().build_default_simulation(system)
+
+
+@pytest.mark.parametrize("variable", ["basic_income", "AnnualBenefit"])
+def test_annual_sum_checks_abolition_for_each_month(variable: str) -> None:
+    year = period(2026)
+    assert year is not None
+    months = year.get_subperiods(MONTH)
+    # Pay the month number so the two halves have different totals.
+    for abolished, expected in ((months, 0), (months[6:], 21), (months[:6], 57)):
+        simulation = _abolition_simulation(
+            "basic_income", abolished[0].start, abolished[-1].stop
+        )
+        for month in months:
+            simulation.set_input("basic_income", month, [month.start.month])
+
+        total = simulation.calculate(variable, year)
+        np.testing.assert_array_equal(
+            total, simulation.calculate_add("basic_income", year)
+        )
+        np.testing.assert_array_equal(total, [expected])
+        # A cached sum still includes active months after an abolished January.
+        np.testing.assert_array_equal(
+            simulation.calculate("basic_income", year), [expected]
+        )
+
+
+def test_abolition_applies_to_twelve_month_input_stored_as_year() -> None:
+    months = period("month:2026-01:12")
+    assert months is not None
+    year = months.this_year
+    simulation = _abolition_simulation("basic_income", year.start, year.stop)
+    simulation.set_input("basic_income", months, [1200])
+
+    np.testing.assert_array_equal(simulation.calculate("basic_income", months), [0])
+    np.testing.assert_array_equal(simulation.calculate_add("basic_income", year), [0])
+    np.testing.assert_array_equal(simulation.calculate("basic_income", year), [0])
+
+
+@pytest.mark.parametrize("route", ["input", "calculate", "calculate_divide"])
+def test_abolition_applies_to_exact_month_input(
+    monkeypatch: pytest.MonkeyPatch, route: str
+) -> None:
+    july = period("2026-07")
+    assert july is not None
+    simulation = _abolition_simulation("AnnualBenefit", july.start, july.stop)
+
+    def supply_july(person: Population, year: Period) -> np.ndarray:
+        person.simulation.set_input("AnnualBenefit", year.first_month.offset(6), [123])
+        return np.array([1200.0])
+
+    class AnnualBenefit(Variable):
+        value_type = float
+        entity = Person
+        definition_period = YEAR
+        label = "Annual benefit with a July override"
+
+        formula = supply_july
+
+    system = simulation.tax_benefit_system
+    system.replace_variable(AnnualBenefit)
+    monkeypatch.setattr(system.get_variable("AnnualBenefit"), "set_input", None)
+    if route == "input":
+        simulation.set_input("AnnualBenefit", july, [123])
+    calculate = (
+        simulation.calculate_divide
+        if route == "calculate_divide"
+        else simulation.calculate
+    )
+    for _ in range(2):
+        np.testing.assert_array_equal(calculate("AnnualBenefit", july), [0])
+    holder = simulation.get_holder("AnnualBenefit")
+    np.testing.assert_array_equal(holder.get_array(july), [123])
+    np.testing.assert_array_equal(simulation.calculate("AnnualBenefit", july), [0])
+
+
+def _option_simulation(
+    option: str,
+    supplied: int,
+    *,
+    abolished: bool = False,
+    consumers: bool = False,
+    supply_year: bool = False,
+) -> tuple[simulation_module.Simulation, str, Period]:
+    july = period("2026-07")
+    assert july is not None
+    year = july.this_year
+    if option == ADD:
+        name, target = "basic_income", year
+        start, stop = year.start, july.last_month.stop
+    else:
+        name, target = "AnnualBenefit", july
+        start, stop = july.start, year.stop
+    simulation = _abolition_simulation(name, start, stop, abolished=abolished)
+    system = simulation.tax_benefit_system
+
+    def source(person: Population, source_period: Period) -> np.ndarray:
+        if supply_year:
+            person.simulation.set_input(name, year, [1200])
+        if option == DIVIDE or source_period.start.month == 12:
+            person.simulation.set_input(name, target, [supplied])
+        return person.filled_array(100.0 if option == ADD else 1200.0)
+
+    def read(person: Population, requested: Period) -> np.ndarray:
+        return np.asarray(person(name, requested, options=[option]))
+
+    attributes = {
+        "value_type": float,
+        "entity": Person,
+        "label": name,
+        "definition_period": MONTH if option == ADD else YEAR,
+        "set_input": None,
+        "formula": source,
+    }
+    system.replace_variable(type(name, (Variable,), attributes))
+    if consumers:
+        for consumer in ("First", "Second"):
+            reader = {
+                "value_type": float,
+                "entity": Person,
+                "label": consumer,
+                "definition_period": target.unit,
+                "formula": read,
+            }
+            system.add_variable(type(consumer, (Variable,), reader))
+    return simulation, name, target
+
+
+@pytest.mark.parametrize(
+    "consumers",
+    [(), ("First", "Second"), ("Second", "First")],
+    ids=["direct", "first-second", "second-first"],
+)
+@pytest.mark.parametrize(
+    ("option", "supplied", "abolished"),
+    [(ADD, 600, True), (DIVIDE, 100, True), (ADD, 789, False), (DIVIDE, 123, False)],
+)
+def test_repeated_options_respect_formula_input(
+    option: str, supplied: int, consumers: tuple[str, ...], *, abolished: bool
+) -> None:
+    simulation, name, target = _option_simulation(
+        option, supplied, abolished=abolished, consumers=bool(consumers)
+    )
+    if consumers:
+        results = [simulation.calculate(consumer, target) for consumer in consumers]
+    else:
+        calculate = (
+            simulation.calculate_add if option == ADD else simulation.calculate_divide
+        )
+        results = [calculate(name, target) for _ in range(2)]
+
+    expected = 0 if abolished else supplied
+    np.testing.assert_array_equal(results, [[expected], [expected]])
+    np.testing.assert_array_equal(
+        simulation.get_holder(name).get_array(target), [supplied]
+    )
+
+
+def test_divide_input_after_branch_purge() -> None:
+    simulation, name, july = _option_simulation(DIVIDE, 123)
+    branch = simulation.get_branch("named")
+    np.testing.assert_array_equal(branch.calculate_divide(name, july), [123])
+    branch.invalidate_cache_entry(name, july)
+    branch.purge_cache_of_invalid_values()
+    assert branch.get_array(name, july) is None
+    np.testing.assert_array_equal(branch.calculate_divide(name, july), [100])
+
+
+def test_divide_input_on_neutralized_clone() -> None:
+    simulation, name, july = _option_simulation(DIVIDE, 123)
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [123])
+    branch = simulation.get_branch("neutral", clone_system=True)
+    branch.tax_benefit_system.neutralize_variable(name)
+    branch.drop_computed_arrays()
+    np.testing.assert_array_equal(branch.calculate(name, july), [0])
+    np.testing.assert_array_equal(branch.calculate_divide(name, july), [0])
+
+
+def test_divide_input_after_reform_replay() -> None:
+    simulation, name, july = _option_simulation(
+        DIVIDE, 123, abolished=True, supply_year=True
+    )
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [0])
+    simulation.apply_reform(Reform.from_dict({}))
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [0])
+
+
+def test_divide_input_after_equal_replacement() -> None:
+    simulation, name, july = _option_simulation(
+        DIVIDE, 123, consumers=True, supply_year=True
+    )
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [123])
+    branch = simulation.get_branch("named")
+    np.testing.assert_array_equal(branch.calculate("First", july), [123])
+    branch.set_input(name, july, [123])
+    np.testing.assert_array_equal(branch.calculate("First", july), [100])
+    np.testing.assert_array_equal(branch.calculate("Second", july), [100])
+    np.testing.assert_array_equal(branch.calculate(name, july), [123])
+    np.testing.assert_array_equal(simulation.calculate_divide(name, july), [123])
+
+
+def test_divide_input_recorded_as_dependency() -> None:
+    simulation, name, july = _option_simulation(DIVIDE, 123, consumers=True)
+    with simulation.record_dependencies() as recorder:
+        first = simulation.calculate("First", july)
+        second = simulation.calculate("Second", july)
+    np.testing.assert_array_equal([first, second], [[123], [123]])
+    consumer = DependencyKey.of(("default",), "Second", july)
+    reads = recorder.record().keys[consumer].reads
+    assert DependencyKey.of(("default",), name, july) in reads
+
+
+@pytest.mark.parametrize(("option", "supplied"), [(DIVIDE, 100), (ADD, 600)])
+def test_abolished_conversion_input_recorded_as_dependency(
+    option: str, supplied: int
+) -> None:
+    simulation, name, target = _option_simulation(
+        option, supplied, abolished=True, consumers=True
+    )
+    with simulation.record_dependencies() as recorder:
+        first = simulation.calculate("First", target)
+        second = simulation.calculate("Second", target)
+    np.testing.assert_array_equal([first, second], [[0], [0]])
+    consumer = DependencyKey.of(("default",), "Second", target)
+    reads = recorder.record().keys[consumer].reads
+    assert DependencyKey.of(("default",), name, target) in reads
+
+
+def test_annual_stock_checks_december_abolition() -> None:
+    december = period("2026-12")
+    assert december is not None
+    year = december.this_year
+    for abolished, expected in ((december, 0), (year.first_month, 42)):
+        simulation = _abolition_simulation("age", abolished.start, abolished.stop)
+        simulation.set_input("age", december, [42])
+        np.testing.assert_array_equal(simulation.calculate("age", year), [expected])
+
+
+@pytest.mark.parametrize(
+    ("quantity", "amount", "expected"),
+    [(QuantityType.FLOW, 1200, 100), (QuantityType.STOCK, 42, 42)],
+)
+def test_july_uses_annual_switch_before_prerequisite(
+    quantity: str, amount: int, expected: int
+) -> None:
+    july = period("2026-07")
+    assert july is not None
+    year = july.this_year
+    for start, stop, value in (
+        (july.start, year.stop, expected),
+        (year.start, july.last_month.stop, 0),
+        (year.start, year.stop, 0),
+    ):
+        simulation = _abolition_simulation("AnnualBenefit", start, stop)
+        variable = simulation.tax_benefit_system.get_variable("AnnualBenefit")
+        variable.quantity_type = quantity
+        variable.requires_computation_after = "salary"
+        if value:
+            with pytest.raises(ValueError, match="requires salary"):
+                simulation.calculate("AnnualBenefit", july)
+            simulation.calculate("salary", july)
+        simulation.set_input("AnnualBenefit", year, [amount])
+
+        np.testing.assert_array_equal(
+            simulation.calculate("AnnualBenefit", july), [value]
+        )
+        share = amount / 12 if value else 0
+        np.testing.assert_array_equal(
+            simulation.calculate_divide("AnnualBenefit", july), [share]
+        )
+        np.testing.assert_array_equal(
+            simulation.calculate("AnnualBenefit", july), [value]
+        )
+
+
+def test_monthly_prerequisite_only_applies_to_active_months() -> None:
+    year = period(2026)
+    assert year is not None
+    for stop in (year.first_month.stop, year.stop):
+        simulation = _abolition_simulation("basic_income", year.start, stop)
+        variable = simulation.tax_benefit_system.get_variable("basic_income")
+        variable.requires_computation_after = "salary"
+        if stop != year.stop:
+            with pytest.raises(ValueError, match="requires salary"):
+                simulation.calculate("basic_income", year)
+            continue
+        np.testing.assert_array_equal(simulation.calculate("basic_income", year), [0])
+        np.testing.assert_array_equal(
+            simulation.calculate_add("basic_income", year), [0]
+        )
+        np.testing.assert_array_equal(simulation.calculate("basic_income", year), [0])
+
+
+@pytest.mark.parametrize("abolished_first", [False, True])
+def test_annual_sum_ignores_macro_cache_across_abolitions(
+    tmp_path: Path, *, abolished_first: bool
+) -> None:
+    class OnePerson(Dataset):
+        name = "one_person"
+        label = "One person"
+        file_path = tmp_path / "one_person.h5"
+        data_format = Dataset.ARRAYS
+        time_period = "2026"
+
+    OnePerson().save_dataset(
+        {
+            "person_id": np.array([1]),
+            "household_id": np.array([1]),
+            "person_household_id": np.array([1]),
+            "person_household_role": np.array([0]),
+            "basic_income": np.array([1200.0]),
+        }
+    )
+    year = period(2026)
+    assert year is not None
+    for abolished in (abolished_first, not abolished_first):
+        simulation = _abolition_simulation(
+            "basic_income",
+            year.start,
+            year.stop,
+            dataset=OnePerson,
+            abolished=abolished,
+        )
+        variable = simulation.tax_benefit_system.get_variable("basic_income")
+        variable.exhaustive_parameter_dependencies = []
+        simulation.macro_cache_read = True
+        np.testing.assert_array_equal(
+            simulation.calculate("basic_income", year), [0 if abolished else 1200]
+        )
+
+    assert not (
+        tmp_path / "one_person_variable_cache" / "basic_income_2026_default.h5"
+    ).exists()
 
 
 def test_calculate_full_tracer(tax_benefit_system):
@@ -69,6 +438,47 @@ def test_clone(tax_benefit_system):
     assert salary_holder != salary_holder_clone
     assert salary_holder_clone.simulation == simulation_clone
     assert salary_holder_clone.population == simulation_clone.persons
+
+
+def test_colon_branch_name_is_rejected_before_registration(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+    january = Period((MONTH, Instant((2024, 1, 1)), 1))
+    simulation.set_input("salary", january, [1])
+    branches_before = simulation.branches.copy()
+
+    with (
+        simulation.record_dependencies() as recorder,
+        patch.object(simulation, "clone", wraps=simulation.clone) as clone,
+        pytest.raises(ValueError, match="may not contain ':'"),
+    ):
+        simulation.get_branch("a:b")
+
+    clone.assert_not_called()
+    assert simulation.branches == branches_before
+    assert not recorder.record().branch_creations
+
+    empty = simulation.get_branch("")
+    empty.set_input("salary", january, [10])
+    np.testing.assert_array_equal(empty.calculate("salary", january), [10])
+    np.testing.assert_array_equal(simulation.calculate("salary", january), [1])
+
+
+def test_get_branch_resolves_existing_names_with_colons(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(tax_benefit_system)
+    branch = simulation.clone()
+    branch.branch_name = "a:b"
+    simulation.branches["a:b"] = branch
+
+    assert branch.get_branch("a:b") is branch
+    assert simulation.get_branch("a:b") is branch
+
+    del simulation.branches["a:b"]
+    with pytest.raises(ValueError, match="may not contain ':'"):
+        simulation.get_branch("a:b")
 
 
 @pytest.mark.parametrize(("fractional_delta", "whole_delta"), [(0.5, 1), (-0.5, -1.0)])
@@ -147,10 +557,9 @@ def test_macro_cache(tax_benefit_system):
     assert cache.get_cache_path() == Path(
         "tests/core/test_dataset_variable_cache/test_variable_2020_test_branch.h5"
     )
-    assert np.array_equal(
-        cache.get_cache_value(cache.cache_file_path),
-        np.array([1, 2, 3], dtype=np.float32),
-    )
+    cached = cache.get_cache_value(cache.cache_file_path)
+    assert cached is not None
+    assert np.array_equal(cached, np.array([1, 2, 3], dtype=np.float32))
     cache.clear_cache(cache.cache_folder_path)
     assert not cache.cache_folder_path.exists()
 
@@ -336,7 +745,16 @@ def test_blank_csv_field_names_person_variable_and_month(
 
 @pytest.mark.parametrize("on_branch", [False, True], ids=["root", "branch"])
 @pytest.mark.parametrize(
-    "route", ["masked", "csv_cell", "export", "variables", "entities"]
+    "route",
+    [
+        "masked",
+        "csv_cell",
+        "export",
+        "variables",
+        "entities",
+        "partial_variables",
+        "partial_entities",
+    ],
 )
 def test_refused_car_input_preserves_populated_simulation(
     isolated_tax_benefit_system: TaxBenefitSystem, route: str, *, on_branch: bool
@@ -354,7 +772,11 @@ def test_refused_car_input_preserves_populated_simulation(
     sequences = storage._sequence_numbers.copy()
     keys = simulation._user_input_keys.copy()
     writes = simulation._inputs_set
-    mismatch = r"variable has_car for periods\.ETERNITY"
+    span, mismatch = (
+        ("day:2017-12-01:10", "has_car needs whole months")
+        if route.startswith("partial_")
+        else ("ETERNITY", r"variable has_car for periods\.ETERNITY")
+    )
     if route == "csv_cell":
         with pytest.raises(ValueError, match=MISSING_CAR):
             simulation.set_input(
@@ -372,8 +794,8 @@ def test_refused_car_input_preserves_populated_simulation(
         simulation.dataset = Dataset.from_dataframe(exported, str(month))
         with pytest.raises(PeriodMismatchError, match=mismatch):
             simulation.build_from_dataset()
-    elif route == "variables":
-        inputs = {"salary": {"2017-12": [0, 0]}, "has_car": {"ETERNITY": [False, True]}}
+    elif route in ("variables", "partial_variables"):
+        inputs = {"salary": {"2017-12": [0, 0]}, "has_car": {span: [False, True]}}
         with pytest.raises(PeriodMismatchError, match=mismatch):
             SimulationBuilder().build_from_variables(
                 system, inputs, simulation=simulation
@@ -381,7 +803,7 @@ def test_refused_car_input_preserves_populated_simulation(
     else:
         situation = {
             "persons": {
-                "Ann": {"salary": {"2017-12": 0}, "has_car": {"ETERNITY": False}},
+                "Ann": {"salary": {"2017-12": 0}, "has_car": {span: False}},
                 "Bill": {},
             },
             "households": {"A": {"parents": ["Ann"]}, "B": {"parents": ["Bill"]}},
@@ -390,7 +812,7 @@ def test_refused_car_input_preserves_populated_simulation(
             SimulationBuilder().build_from_entities(
                 system, situation, simulation=simulation
             )
-        assert "ETERNITY" in error.value.error["persons"]["Ann"]["has_car"]
+        assert span in error.value.error["persons"]["Ann"]["has_car"]
 
     household = simulation.populations["household"]
     assert isinstance(household, GroupPopulation)

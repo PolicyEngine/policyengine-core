@@ -257,8 +257,8 @@ def set_supplied(
     partial_inputs.set_supplied(
         holder,
         when,
-        supplied,
-        lambda period: simulation.set_input(variable.name, period, filled),
+        (supplied, filled),
+        lambda period, given: simulation.set_input(variable.name, period, given),
         simulation.branch_name,
     )
 

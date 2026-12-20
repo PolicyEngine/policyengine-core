@@ -61,15 +61,19 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### CI workflows and scripts
 
-- Checked: `core.ci.workflows-pass-actionlint`
+- Checked: `core.ci.composite-action-run-is-one-command`, `core.ci.multiline-run-is-script`, `core.ci.python-workflow-scripts-tested`, `core.ci.shell-scripts-pass-shellcheck`, `core.ci.workflow-scripts-tested`, `core.ci.workflows-pass-actionlint`
 
 ### Process and repository hygiene
 
 - Checked: `core.agents.adapters-point-to-agents-md`, `core.process.changelog-fragment`, `core.process.rules-registry`
 
+### Dependencies
+
+- Checked: `core.dependencies.declared-and-used`, `core.dependencies.dependabot-relock`, `core.dependencies.install-from-lock`, `core.dependencies.lock-committed`, `core.dependencies.test-from-lock`, `core.dependencies.uv-version-pinned`
+
 ### Distributions and releases
 
-- Checked: `core.distributions.package-builds`
+- Checked: `core.distributions.lock-only-merges-release-nothing`, `core.distributions.package-builds`
 
 ### Documentation
 

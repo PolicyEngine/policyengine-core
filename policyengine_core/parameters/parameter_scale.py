@@ -1,7 +1,10 @@
 import copy
+import math
 import os
 import typing
+import warnings
 from collections.abc import Iterable
+from math import inf
 from typing import Any
 
 from policyengine_core import commons, parameters, tools
@@ -15,10 +18,46 @@ from policyengine_core.taxscales import (
     SingleAmountTaxScale,
     TaxScaleLike,
 )
+from policyengine_core.warnings import ParameterBracketWarning
+
+
+def _bracket_issue(bracket: "parameters.ParameterScaleBracket") -> str | None:
+    """Explain why a bracket cannot contribute at any date."""
+    histories: dict[str, dict[str, float | None]] = {
+        key: {entry.instant_str: entry.value for entry in child.values_list}
+        for key, child in bracket.children.items()
+        if key in ("threshold", "amount", "rate", "average_rate")
+        and isinstance(child, parameters.Parameter)
+    }
+    thresholds = histories.pop("threshold", {})
+    if thresholds and all(t == math.inf for t in thresholds.values()):
+        return None
+
+    missing = []
+    if not any(t is not None for t in thresholds.values()):
+        missing.append("a threshold")
+    if not any(v is not None for h in histories.values() for v in h.values()):
+        missing.append("an amount, rate or average_rate")
+    if missing:
+        return "it lacks " + " and ".join(missing)
+
+    # Each entry stays in effect until the next change, including an explicit null.
+    for history in histories.values():
+        threshold = value = None
+        for date in sorted(thresholds.keys() | history.keys()):
+            threshold = thresholds.get(date, threshold)
+            value = history.get(date, value)
+            if threshold is not None and value is not None:
+                return None
+    return "its threshold and value never overlap"
 
 
 class ParameterScale(AtInstantLike):
-    """A parameter scale (for instance a  marginal scale)."""
+    """A parameter scale with unique finite thresholds at each instant.
+
+    Reading the scale raises ValueError if two brackets in use on that date share
+    a finite threshold. Retired brackets can share an infinite threshold.
+    """
 
     # 'unit' and 'reference' are only listed here for backward compatibility
     _allowed_keys = config.COMMON_KEYS.union({"brackets"})
@@ -49,6 +88,14 @@ class ParameterScale(AtInstantLike):
             bracket = parameters.ParameterScaleBracket(
                 name=bracket_name, data=bracket_data, file_path=file_path
             )
+            if issue := _bracket_issue(bracket):
+                label = bracket_name or f"{file_path or 'scale'}[{i}]"
+                source = f" in '{file_path}'" if name and file_path else ""
+                warnings.warn(
+                    f"The scale skips bracket '{label}'{source} because {issue}.",
+                    ParameterBracketWarning,
+                    stacklevel=2,
+                )
             bracket.parent = self
             brackets.append(bracket)
         self.brackets: list[parameters.ParameterScaleBracket] = brackets
@@ -127,8 +174,31 @@ class ParameterScale(AtInstantLike):
 
         return clone
 
+    def _validate_thresholds(
+        self, brackets: list[parameters.ParameterNodeAtInstant], instant: Instant
+    ) -> None:
+        values = ("amount", "average_rate", "rate")
+        # Core builds the scale from the first of these that any bracket has.
+        value = next((v for v in values if any(hasattr(b, v) for b in brackets)), "")
+        first_index: dict[float, int] = {}
+        for index, bracket in enumerate(brackets):
+            threshold = getattr(bracket, "threshold", None)
+            # Core leaves out a bracket with no threshold or value on this date.
+            if not hasattr(bracket, value) or not isinstance(threshold, int | float):
+                continue
+            if not -inf < threshold < inf:
+                continue
+            if threshold in first_index:
+                message = (
+                    f"Scale '{self.name}' on {instant} has duplicate threshold "
+                    f"{threshold} in brackets {first_index[threshold]} and {index}."
+                )
+                raise ValueError(message)
+            first_index[threshold] = index
+
     def _get_at_instant(self, instant: Instant) -> TaxScaleLike:
         brackets = [bracket.get_at_instant(instant) for bracket in self.brackets]
+        self._validate_thresholds(brackets, instant)
 
         if self.metadata.get("type") == "single_amount":
             scale = SingleAmountTaxScale()

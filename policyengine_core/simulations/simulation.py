@@ -4412,6 +4412,7 @@ class Simulation:
         }
 
     def __copy__(self) -> "Simulation":
+        """Return a shallow copy with its own counter snapshot."""
         _track_for(self)
         copied = commons.empty_clone(self)
         copied.__dict__.update(tuple(self.__dict__.items()))

@@ -655,7 +655,8 @@ def test_shallow_copy_snapshots_counter_epochs_at_copy_time():
     sim.set_input("salary", period, [100, 200])
     sim.drop_computed_arrays()
     initial = (sim._input_epoch, sim._inputs_set)
-    assert initial[0] >= 1 and initial[1] >= 1
+    assert initial[0] >= 1
+    assert initial[1] >= 1
 
     copy_read_now = copy.copy(sim)
     copy_read_later = copy.copy(sim)

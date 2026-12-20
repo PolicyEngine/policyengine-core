@@ -1277,7 +1277,9 @@ class Simulation:
             track.branch_name = value if isinstance(value, str) else "default"
         elif name == "parent_branch":
             track.parent_track = (
-                None if value is None or value is self else _track_for(value)
+                _track_for(value)
+                if isinstance(value, Simulation) and value is not self
+                else None
             )
         elif name == "_fixed_point_branch":
             track.fixed_point_branch = bool(value)

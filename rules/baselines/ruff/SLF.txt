@@ -249,12 +249,6 @@ policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/simulations/simulation.py: SLF001
-policyengine_core/simulations/simulation.py: SLF001
-policyengine_core/simulations/simulation.py: SLF001
-policyengine_core/simulations/simulation.py: SLF001
-policyengine_core/simulations/simulation.py: SLF001
-policyengine_core/simulations/simulation.py: SLF001
-policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001

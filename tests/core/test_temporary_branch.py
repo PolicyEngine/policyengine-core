@@ -292,45 +292,48 @@ def test_a_read_only_simulation_keeps_nothing_when_a_block_raises(simulation):
         np.testing.assert_array_equal(branch.calculate("salary", PERIOD), SALARY)
 
 
+def _make_month_variable(name: str, label: str, formula):
+    from policyengine_core.variables import Variable
+
+    return type(
+        name,
+        (Variable,),
+        {
+            "value_type": float,
+            "entity": Person,
+            "label": label,
+            "definition_period": MONTH,
+            "formula": formula,
+        },
+    )
+
+
 def test_temporary_branch_is_collectible_before_enclosing_calculation_returns():
     import gc
     import weakref
+    from typing import Any
 
-    from policyengine_core.country_template.entities import Person
-    from policyengine_core.periods import MONTH
-    from policyengine_core.variables import Variable
+    from policyengine_core import periods
 
-    observed = {}
+    observed: dict[str, Any] = {}
 
-    class inner_temp(Variable):
-        value_type = float
-        entity = Person
-        label = "Income tax in a temporary branch"
-        definition_period = MONTH
+    def inner_formula(person: Any, period: Any, parameters: Any):
+        with person.simulation.temporary_branch("ephemeral") as branch:
+            observed["ref"] = weakref.ref(branch)
+            branch.set_input("salary", period, person("salary", period) + 100)
+            return branch.calculate("salary", period)
 
-        def formula(person, period, parameters):
-            with person.simulation.temporary_branch("ephemeral") as branch:
-                observed["ref"] = weakref.ref(branch)
-                branch.set_input("salary", period, person("salary", period) + 100)
-                return branch.calculate("salary", period)
-
-    class outer_temp(Variable):
-        value_type = float
-        entity = Person
-        label = "Outer variable reading inner_temp"
-        definition_period = MONTH
-
-        def formula(person, period, parameters):
-            result = person("inner_temp", period)
-            gc.collect()
-            observed["alive_mid_outer"] = observed["ref"]() is not None
-            return result + 1
+    def outer_formula(person: Any, period: Any, parameters: Any):
+        result = person("inner_temp", period)
+        gc.collect()
+        observed["alive_mid_outer"] = observed["ref"]() is not None
+        return result + 1
 
     system = CountryTaxBenefitSystem()
-    system.add_variable(inner_temp)
-    system.add_variable(outer_temp)
+    system.add_variable(_make_month_variable("inner_temp", "Inner temp", inner_formula))
+    system.add_variable(_make_month_variable("outer_temp", "Outer temp", outer_formula))
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    out = sim.calculate("outer_temp", PERIOD)
+    out = sim.calculate("outer_temp", periods.period(PERIOD))
     np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32) + 101)
     assert observed["alive_mid_outer"] is False
 
@@ -338,45 +341,36 @@ def test_temporary_branch_is_collectible_before_enclosing_calculation_returns():
 def test_manually_deleted_branch_is_collectible_before_enclosing_calculation_returns():
     import gc
     import weakref
+    from typing import Any
 
-    from policyengine_core.country_template.entities import Person
-    from policyengine_core.periods import MONTH
-    from policyengine_core.variables import Variable
+    from policyengine_core import periods
 
-    observed = {}
+    observed: dict[str, Any] = {}
 
-    class inner_manual(Variable):
-        value_type = float
-        entity = Person
-        label = "Salary in a manually deleted branch"
-        definition_period = MONTH
+    def inner_formula(person: Any, period: Any, parameters: Any):
+        branch = person.simulation.get_branch("manual_tmp")
+        observed["ref"] = weakref.ref(branch)
+        try:
+            branch.set_input("salary", period, person("salary", period) + 50)
+            return branch.calculate("salary", period)
+        finally:
+            del person.simulation.branches["manual_tmp"]
 
-        def formula(person, period, parameters):
-            branch = person.simulation.get_branch("manual_tmp")
-            observed["ref"] = weakref.ref(branch)
-            try:
-                branch.set_input("salary", period, person("salary", period) + 50)
-                return branch.calculate("salary", period)
-            finally:
-                del person.simulation.branches["manual_tmp"]
-
-    class outer_manual(Variable):
-        value_type = float
-        entity = Person
-        label = "Outer variable reading inner_manual"
-        definition_period = MONTH
-
-        def formula(person, period, parameters):
-            result = person("inner_manual", period)
-            gc.collect()
-            observed["alive_mid_outer"] = observed["ref"]() is not None
-            return result + 2
+    def outer_formula(person: Any, period: Any, parameters: Any):
+        result = person("inner_manual", period)
+        gc.collect()
+        observed["alive_mid_outer"] = observed["ref"]() is not None
+        return result + 2
 
     system = CountryTaxBenefitSystem()
-    system.add_variable(inner_manual)
-    system.add_variable(outer_manual)
+    system.add_variable(
+        _make_month_variable("inner_manual", "Inner manual", inner_formula)
+    )
+    system.add_variable(
+        _make_month_variable("outer_manual", "Outer manual", outer_formula)
+    )
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    out = sim.calculate("outer_manual", PERIOD)
+    out = sim.calculate("outer_manual", periods.period(PERIOD))
     np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32) + 52)
     assert observed["alive_mid_outer"] is False
 
@@ -384,34 +378,164 @@ def test_manually_deleted_branch_is_collectible_before_enclosing_calculation_ret
 def test_stale_read_on_collected_temporary_branch_still_prevents_caching():
     import gc
     import weakref
+    from typing import Any
 
-    from policyengine_core.country_template.entities import Person
-    from policyengine_core.periods import MONTH
-    from policyengine_core.variables import Variable
+    from policyengine_core import periods
 
-    observed = {"calls": 0}
+    observed: dict[str, Any] = {"calls": 0}
 
-    class mutates_then_discards(Variable):
-        value_type = float
-        entity = Person
-        label = "Reads a branch, mutates it, and discards it"
-        definition_period = MONTH
-
-        def formula(person, period, parameters):
-            observed["calls"] += 1
-            with person.simulation.temporary_branch("stale_tmp") as branch:
-                observed["ref"] = weakref.ref(branch)
-                first = branch.calculate("salary", period)
-                branch.set_input("salary", period, first + 10)
-            del branch
-            gc.collect()
-            observed["alive_after_exit"] = observed["ref"]() is not None
-            return first
+    def stale_formula(person: Any, period: Any, parameters: Any):
+        observed["calls"] += 1
+        with person.simulation.temporary_branch("stale_tmp") as branch:
+            observed["ref"] = weakref.ref(branch)
+            first = branch.calculate("salary", period)
+            branch.set_input("salary", period, first + 10)
+        del branch
+        gc.collect()
+        observed["alive_after_exit"] = observed["ref"]() is not None
+        return first
 
     system = CountryTaxBenefitSystem()
-    system.add_variable(mutates_then_discards)
+    system.add_variable(
+        _make_month_variable("mutates_then_discards", "Mutates", stale_formula)
+    )
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    out = sim.calculate("mutates_then_discards", PERIOD)
+    out = sim.calculate("mutates_then_discards", periods.period(PERIOD))
     np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32))
     assert observed["alive_after_exit"] is False
     assert observed["calls"] >= 2
+
+
+def test_simulation_track_pickling_deepcopy_and_shallow_clone():
+    import copy
+    import gc
+    import pickle
+    from typing import Any
+
+    from policyengine_core import periods
+
+    system = CountryTaxBenefitSystem()
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    sim.set_input("salary", PERIOD, np.array(RAISED_SALARY))
+    sim.drop_computed_arrays()
+    assert sim._input_epoch >= 1
+    assert sim._inputs_set >= 1
+
+    # Pickle serialization succeeds once the tracking token exists, and
+    # _SimulationTrack restores counters without retaining the old owner ref.
+    payload = pickle.dumps(sim)
+    assert len(payload) > 0
+    track_state = sim._track.__getstate__()
+    assert track_state == (sim._input_epoch, sim._inputs_set)
+
+    # Legacy pickle dicts storing plain integer counters preserve them too.
+    legacy = copy.copy(sim)
+    legacy.__dict__.pop("_track", None)
+    legacy.__dict__["_input_epoch"] = 7
+    legacy.__dict__["_inputs_set"] = 9
+    assert legacy._input_epoch == 7
+    assert legacy._inputs_set == 9
+    legacy.drop_computed_arrays()
+    assert legacy._input_epoch == 8
+    assert legacy._inputs_set == 9
+
+    # Deepcopy rebinds the copied track to the new owner rather than the source.
+    deep = copy.deepcopy(sim)
+    deep.set_input("salary", PERIOD, np.array(SALARY))
+    assert deep._inputs_set == sim._inputs_set + 1
+    assert sim._inputs_set != deep._inputs_set
+
+    # Custom shallow clone (copy.copy(self)) never creates a self-parent track cycle.
+    class ShallowCloneSim(Simulation):
+        def clone(self, *args: Any, **kwargs: Any) -> Simulation:
+            cloned = copy.copy(self)
+            cloned.branches = {}
+            return cloned
+
+    def shallow_formula(person: Any, period: Any, parameters: Any):
+        outer = ShallowCloneSim(tax_benefit_system=system, situation=SITUATION)
+        branch = outer.get_branch("child")
+        branch.calculate("salary", period)
+        branch.drop_computed_arrays()
+        del branch
+        del outer
+        gc.collect()
+        return person("salary", period)
+
+    system2 = CountryTaxBenefitSystem()
+    system2.add_variable(
+        _make_month_variable("shallow_check", "Shallow check", shallow_formula)
+    )
+    sim2 = Simulation(tax_benefit_system=system2, situation=SITUATION)
+    out = sim2.calculate("shallow_check", periods.period(PERIOD))
+    np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32))
+
+
+def test_renamed_temporary_branch_preserves_fixed_point_after_gc():
+    import gc
+    from typing import Any
+
+    from policyengine_core import periods
+
+    system = CountryTaxBenefitSystem()
+    holder_var = _make_month_variable(
+        "fp_val", "Fixed point value", lambda p, period, params: np.zeros(p.count)
+    )
+    sequence = ["a", "b", "c", "c", "c"]
+    state = {"idx": 0}
+
+    def renamed_formula(person: Any, period: Any, parameters: Any):
+        name = sequence[min(state["idx"], len(sequence) - 1)]
+        state["idx"] += 1
+        with person.simulation.temporary_branch("worker") as branch:
+            branch.branch_name = name
+            val = branch.calculate("fp_val", period)
+            branch.get_holder("fp_val").set_input(
+                period, np.array([99.0, 99.0]), branch_name="default"
+            )
+        del branch
+        gc.collect()
+        return np.minimum(val, 1.0)
+
+    system.add_variable(holder_var)
+    system.add_variable(
+        _make_month_variable("renamed_fp", "Renamed fixed point", renamed_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    fp_holder = sim.get_holder("fp_val")
+    fp_holder.set_input(PERIOD, np.array([1.0, 1.0]), branch_name="a")
+    fp_holder.set_input(PERIOD, np.array([2.0, 2.0]), branch_name="b")
+    fp_holder.set_input(PERIOD, np.array([0.0, 0.0]), branch_name="c")
+    out = sim.calculate("renamed_fp", periods.period(PERIOD))
+    np.testing.assert_array_equal(out, np.array([0.0, 0.0], dtype=np.float32))
+
+
+def test_drop_epochs_accepts_simulation_keys_without_pinning():
+    import gc
+    import weakref
+    from typing import Any
+
+    from policyengine_core import periods
+    from policyengine_core.simulations.simulation import _calculation_frames
+
+    observed: dict[str, Any] = {}
+
+    def external_hook_formula(person: Any, period: Any, parameters: Any):
+        with person.simulation.temporary_branch("hooked") as branch:
+            observed["ref"] = weakref.ref(branch)
+            val = branch.calculate("salary", period)
+            branch._input_epoch = branch._input_epoch + 1
+            for frame in _calculation_frames.get():
+                frame.drop_epochs.setdefault(branch, set()).add(branch._input_epoch)
+        del branch
+        gc.collect()
+        observed["alive"] = observed["ref"]() is not None
+        return val
+
+    system = CountryTaxBenefitSystem()
+    system.add_variable(
+        _make_month_variable("hook_check", "Hook check", external_hook_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    sim.calculate("hook_check", periods.period(PERIOD))
+    assert observed["alive"] is False

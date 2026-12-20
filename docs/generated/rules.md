@@ -80,7 +80,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8393 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8392 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.python-file-length`: 9 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1078 remaining in `rules/baselines/ruff/ANN.txt`
@@ -104,7 +104,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-pyi`: 3 remaining in `rules/baselines/ruff/PYI.txt`
 - `core.quality.ruff-baseline-flake8-pytest-style`: 181 remaining in `rules/baselines/ruff/PT.txt`
 - `core.quality.ruff-baseline-flake8-return`: 43 remaining in `rules/baselines/ruff/RET.txt`
-- `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
+- `core.quality.ruff-baseline-flake8-self`: 282 remaining in `rules/baselines/ruff/SLF.txt`
 - `core.quality.ruff-baseline-flake8-simplify`: 61 remaining in `rules/baselines/ruff/SIM.txt`
 - `core.quality.ruff-baseline-flake8-slots`: 5 remaining in `rules/baselines/ruff/SLOT.txt`
 - `core.quality.ruff-baseline-flake8-tidy-imports`: 6 remaining in `rules/baselines/ruff/TID.txt`

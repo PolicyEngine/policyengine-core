@@ -727,7 +727,6 @@ policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression 
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "Any | None" is not assignable to declared type "Simulation"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Dataset"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Simulation"
-policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Simulation"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TaxBenefitSystem"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TemporaryStorageDirectory"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TemporaryStorageDirectory"

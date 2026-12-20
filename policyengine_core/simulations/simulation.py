@@ -271,6 +271,10 @@ def _note_unobserved_activity() -> None:
             frame.unobserved_activity = True
 
 
+def _dead_ref() -> None:
+    return None
+
+
 class _SimulationTrack:
     """Lightweight identity and counter token for a ``Simulation``.
 
@@ -289,21 +293,100 @@ class _SimulationTrack:
         "sim_ref",
     )
 
-    def __init__(self, simulation: "Simulation") -> None:
+    def __init__(self, simulation: "Simulation | None" = None) -> None:
         self.epoch = 0
         self.inputs_set = 0
-        self.sim_ref = weakref.ref(simulation)
-        self.parent_track: Optional["_SimulationTrack"] = None
+        self.sim_ref = _dead_ref if simulation is None else weakref.ref(simulation)
+        self.parent_track: _SimulationTrack | None = None
         self.branch_name: str = "default"
         self.fixed_point_branch: bool = False
 
+    def __getstate__(self) -> tuple[int, int]:
+        return (self.epoch, self.inputs_set)
+
+    def __setstate__(self, state: tuple[int, int]) -> None:
+        self.epoch, self.inputs_set = state
+        self.sim_ref = _dead_ref
+        self.parent_track = None
+        self.branch_name = "default"
+        self.fixed_point_branch = False
+
+    def __deepcopy__(self, memo: dict) -> "_SimulationTrack":
+        copied = _SimulationTrack()
+        copied.epoch = self.epoch
+        copied.inputs_set = self.inputs_set
+        return copied
+
 
 def _track_for(simulation: "Simulation") -> _SimulationTrack:
-    track = simulation.__dict__.get("_track")
-    if track is None:
-        track = _SimulationTrack(simulation)
-        simulation.__dict__["_track"] = track
+    sim_dict = simulation.__dict__
+    track = sim_dict.get("_track")
+    if track is not None and track.sim_ref() is simulation:
+        return track
+    new_track = _SimulationTrack(simulation)
+    if track is not None:
+        new_track.epoch = track.epoch
+        new_track.inputs_set = track.inputs_set
+        sim_dict["_track"] = new_track
+        return new_track
+    legacy_epoch = sim_dict.pop("_input_epoch", None)
+    if isinstance(legacy_epoch, int):
+        new_track.epoch = legacy_epoch
+    legacy_inputs = sim_dict.pop("_inputs_set", None)
+    if isinstance(legacy_inputs, int):
+        new_track.inputs_set = legacy_inputs
+    return sim_dict.setdefault("_track", new_track)
+
+
+def _sync_track(simulation: "Simulation") -> _SimulationTrack:
+    """Return ``simulation``'s track with live branch-path metadata captured."""
+    track = _track_for(simulation)
+    track.branch_name = getattr(simulation, "branch_name", "default")
+    parent = getattr(simulation, "parent_branch", None)
+    track.parent_track = (
+        None if parent is None or parent is simulation else _track_for(parent)
+    )
+    track.fixed_point_branch = bool(getattr(simulation, "_fixed_point_branch", False))
     return track
+
+
+class _DropEpochs(dict[_SimulationTrack, set[int]]):
+    """Per-simulation drop-epoch map accepting either a Simulation or its track."""
+
+    @staticmethod
+    def _normalize_key(key: "_SimulationTrack | Simulation") -> _SimulationTrack:
+        return key if isinstance(key, _SimulationTrack) else _sync_track(key)
+
+    def __getitem__(self, key: "_SimulationTrack | Simulation") -> set[int]:
+        return super().__getitem__(self._normalize_key(key))
+
+    def __setitem__(
+        self, key: "_SimulationTrack | Simulation", value: set[int]
+    ) -> None:
+        super().__setitem__(self._normalize_key(key), value)
+
+    def __contains__(self, key: object) -> bool:
+        if isinstance(key, _SimulationTrack):
+            return super().__contains__(key)
+        if isinstance(key, Simulation):
+            return super().__contains__(_sync_track(key))
+        return False
+
+    def get(
+        self,
+        key: "_SimulationTrack | Simulation",
+        default: object = None,
+    ) -> object:
+        return super().get(self._normalize_key(key), default)
+
+    def setdefault(
+        self,
+        key: "_SimulationTrack | Simulation",
+        default: set[int] | None = None,
+    ) -> set[int]:
+        return super().setdefault(
+            self._normalize_key(key), set() if default is None else default
+        )
 
 
 def _registration_current(registration: tuple) -> bool:
@@ -393,6 +476,7 @@ class _Frame:
 
     def restart(self) -> None:
         """Begin again, as when the calculation runs again."""
+        _sync_track(self.simulation)
         self.start = self.simulation._input_epoch
         self.inputs_set = self.simulation._inputs_set
         self.reads = {}
@@ -400,7 +484,7 @@ class _Frame:
         # replace a registration. Foreign callers inherit these exact links.
         self.registrations = _branch_registrations(self.simulation)
         self.changes = []
-        self.drop_epochs = {}
+        self.drop_epochs = _DropEpochs()
         self.untracked_changes = False
         self.unobserved_activity = False
         self.branch_identities = {}
@@ -661,8 +745,8 @@ def _hand_to_caller(outer: tuple, frame: _Frame) -> None:
     caller = outer[-1]
     caller.untracked_changes |= frame.untracked_changes
     caller.registrations.update(frame.registrations)
-    caller_track = _track_for(caller.simulation)
-    sim_track = _track_for(simulation)
+    caller_track = _sync_track(caller.simulation)
+    sim_track = _sync_track(simulation)
     caller_reads = caller.reads
     for other_track, epoch in reads:
         if other_track is not caller_track and other_track not in caller_reads:
@@ -685,10 +769,10 @@ def _hand_to_waiting_ancestors(
     epoch it notes for a simulation.
     """
     _note_unobserved_activity()
-    sim_track = _track_for(simulation)
+    sim_track = _sync_track(simulation)
     ancestor = getattr(simulation, "parent_branch", None)
     while ancestor is not None:
-        ancestor_track = _track_for(ancestor)
+        ancestor_track = _sync_track(ancestor)
         for open_frame in tuple(getattr(ancestor, "_open_frames", None) or ()):
             open_frame.untracked_changes = True
             open_reads = open_frame.reads
@@ -756,25 +840,35 @@ def _branch_path(track: _SimulationTrack, created_branches: set | None = None) -
     """
     names = []
     cur = track
+    seen = {cur}
     while True:
         sim = cur.sim_ref()
         if sim is not None:
             parent = getattr(sim, "parent_branch", None)
             if (
                 parent is not None
+                and parent is not sim
                 and getattr(sim, "_fixed_point_branch", False)
                 and (created_branches is None or cur in created_branches)
             ):
+                next_track = _track_for(parent)
+                if next_track in seen:
+                    break
                 names.append(sim.branch_name)
-                cur = _track_for(parent)
+                seen.add(next_track)
+                cur = next_track
                 continue
         elif (
             cur.parent_track is not None
             and cur.fixed_point_branch
             and (created_branches is None or cur in created_branches)
         ):
+            next_track = cur.parent_track
+            if next_track in seen:
+                break
             names.append(cur.branch_name)
-            cur = cur.parent_track
+            seen.add(next_track)
+            cur = next_track
             continue
         break
     return cur, tuple(reversed(names))
@@ -802,7 +896,7 @@ def _note_input_change(
         for frame in frames:
             frame.untracked_changes = True
         return
-    sim_track = _track_for(simulation)
+    sim_track = _sync_track(simulation)
     change = (
         operation,
         sim_track,
@@ -1041,7 +1135,10 @@ class Simulation:
     @property
     def _input_epoch(self) -> int:
         track = self.__dict__.get("_track")
-        return 0 if track is None else track.epoch
+        if track is not None:
+            return track.epoch
+        legacy = self.__dict__.get("_input_epoch")
+        return legacy if isinstance(legacy, int) else 0
 
     @_input_epoch.setter
     def _input_epoch(self, value: int) -> None:
@@ -1050,7 +1147,10 @@ class Simulation:
     @property
     def _inputs_set(self) -> int:
         track = self.__dict__.get("_track")
-        return 0 if track is None else track.inputs_set
+        if track is not None:
+            return track.inputs_set
+        legacy = self.__dict__.get("_inputs_set")
+        return legacy if isinstance(legacy, int) else 0
 
     @_inputs_set.setter
     def _inputs_set(self, value: int) -> None:
@@ -2519,7 +2619,9 @@ class Simulation:
                     if not frames:
                         _hand_to_waiting_ancestors(self, self._input_epoch, ())
                     elif frames[-1].simulation is not self:
-                        frames[-1].reads.setdefault(_track_for(self), self._input_epoch)
+                        frames[-1].reads.setdefault(
+                            _sync_track(self), self._input_epoch
+                        )
                         frames[-1].registrations.update(_branch_registrations(self))
                     return _cached
 
@@ -4139,7 +4241,7 @@ class Simulation:
         frames = _calculation_frames.get()
         if not frames:
             _taint_waiting_frames(self)
-        self_track = _track_for(self)
+        self_track = _sync_track(self)
         for frame in frames:
             frame.drop_epochs.setdefault(self_track, set()).add(self._input_epoch)
         if self._calculations_in_flight:
@@ -4335,11 +4437,10 @@ class Simulation:
         # Calculations running in this simulation are not running in the copy.
         new._calculations_in_flight = 0
         new._open_frames = set()
-        orig_track = self.__dict__.get("_track")
-        if orig_track is not None:
+        if self._input_epoch or self._inputs_set:
             new_track = _track_for(new)
-            new_track.epoch = orig_track.epoch
-            new_track.inputs_set = orig_track.inputs_set
+            new_track.epoch = self._input_epoch
+            new_track.inputs_set = self._inputs_set
         # A direct clone can retain its source's branch name and parent while
         # taking different inputs. ``get_branch`` marks the returned branch
         # after assigning its ancestry, for comparable recreated branches.
@@ -4481,10 +4582,7 @@ class Simulation:
         branch.branch_name = name
         branch.parent_branch = self
         branch._fixed_point_branch = True
-        branch_track = _track_for(branch)
-        branch_track.branch_name = name
-        branch_track.parent_track = _track_for(self)
-        branch_track.fixed_point_branch = True
+        branch_track = _sync_track(branch)
         frames = _calculation_frames.get()
         if not frames:
             _note_unobserved_activity()
@@ -4795,6 +4893,7 @@ class Simulation:
         try:
             yield branch
         finally:
+            _sync_track(branch)
             # Remove only the branch this block was given: the block may have
             # replaced it, and a read-only simulation never kept it.
             if self.branches.get(name) is branch:

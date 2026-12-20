@@ -10,7 +10,7 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Lock
+from threading import Lock, RLock
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -18,6 +18,7 @@ from typing import (
     Dict,
     List,
     Optional,
+    Self,
     Set,
     Tuple,
     Type,
@@ -320,7 +321,7 @@ class _SimulationTrack:
         return copied
 
 
-_TRACK_INIT_LOCK = Lock()
+_TRACK_INIT_LOCK = RLock()
 _T = TypeVar("_T")
 _MISSING = object()
 
@@ -345,35 +346,43 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
             legacy_inputs = sim_dict.get("_inputs_set")
             if isinstance(legacy_inputs, int):
                 new_track.inputs_set = legacy_inputs
-        # Publish the populated track before removing legacy dict keys so a
-        # concurrent counter read never sees a transient (0, 0).
+        branch_name = sim_dict.get("branch_name")
+        new_track.branch_name = (
+            branch_name if isinstance(branch_name, str) else "default"
+        )
+        new_track.fixed_point_branch = bool(sim_dict.get("_fixed_point_branch", False))
+        # Publish the populated track before removing legacy dict keys or
+        # linking the parent so concurrent readers never see a transient (0, 0)
+        # and self-referential parent chains terminate cleanly.
         sim_dict["_track"] = new_track
         sim_dict.pop("_input_epoch", None)
         sim_dict.pop("_inputs_set", None)
+        parent = sim_dict.get("parent_branch")
+        new_track.parent_track = (
+            None if parent is None or parent is simulation else _track_for(parent)
+        )
         return new_track
 
 
 def _sync_track(simulation: "Simulation") -> _SimulationTrack:
     """Return ``simulation``'s track with live branch-path metadata captured."""
-    first_track = _track_for(simulation)
-    cur: Simulation | None = simulation
-    seen: set[int] = set()
-    while cur is not None and id(cur) not in seen:
-        seen.add(id(cur))
-        track = first_track if cur is simulation else _track_for(cur)
-        track.branch_name = getattr(cur, "branch_name", "default")
-        parent = getattr(cur, "parent_branch", None)
-        track.fixed_point_branch = bool(getattr(cur, "_fixed_point_branch", False))
-        if parent is None or parent is cur:
-            track.parent_track = None
-            break
-        track.parent_track = _track_for(parent)
-        cur = parent
-    return first_track
+    track = _track_for(simulation)
+    track.branch_name = getattr(simulation, "branch_name", "default")
+    parent = getattr(simulation, "parent_branch", None)
+    track.parent_track = (
+        None if parent is None or parent is simulation else _track_for(parent)
+    )
+    track.fixed_point_branch = bool(getattr(simulation, "_fixed_point_branch", False))
+    return track
 
 
 class _DropEpochs(dict[_SimulationTrack, set[int]]):
     """Per-simulation drop-epoch map accepting either a Simulation or its track."""
+
+    def __init__(self, *args: object, **kwargs: set[int]) -> None:
+        super().__init__()
+        if args or kwargs:
+            self.update(*args, **kwargs)
 
     @staticmethod
     def _normalize_key(key: "_SimulationTrack | Simulation") -> _SimulationTrack:
@@ -471,6 +480,10 @@ class _DropEpochs(dict[_SimulationTrack, set[int]]):
             else:
                 msg = f"{type(other).__name__!r} object is not iterable"
                 raise TypeError(msg)
+
+    def __ior__(self, other: object, /) -> Self:
+        self.update(other)
+        return self
 
 
 def _registration_current(registration: tuple) -> bool:
@@ -1227,15 +1240,40 @@ class Simulation:
         if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
             track.branch_name = value
 
+    @property
+    def parent_branch(self) -> "Simulation | None":
+        """Parent simulation when this instance is a branch."""
+        return self.__dict__.get("parent_branch")
+
+    @parent_branch.setter
+    def parent_branch(self, value: "Simulation | None") -> None:
+        self.__dict__["parent_branch"] = value
+        track = self.__dict__.get("_track")
+        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
+            track.parent_track = (
+                None if value is None or value is self else _track_for(value)
+            )
+
+    @property
+    def _fixed_point_branch(self) -> bool:
+        return bool(self.__dict__.get("_fixed_point_branch", False))
+
+    @_fixed_point_branch.setter
+    def _fixed_point_branch(self, value: bool) -> None:
+        flag = bool(value)
+        self.__dict__["_fixed_point_branch"] = flag
+        track = self.__dict__.get("_track")
+        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
+            track.fixed_point_branch = flag
+
     # Counters read on every calculation (see ``set_input``), backed by a
     # lightweight ``_SimulationTrack`` token so frames never pin branches.
     @property
     def _input_epoch(self) -> int:
         track = self.__dict__.get("_track")
-        if isinstance(track, _SimulationTrack):
+        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
             return track.epoch
-        legacy = self.__dict__.get("_input_epoch")
-        return legacy if isinstance(legacy, int) else 0
+        return _track_for(self).epoch
 
     @_input_epoch.setter
     def _input_epoch(self, value: int) -> None:
@@ -1244,10 +1282,9 @@ class Simulation:
     @property
     def _inputs_set(self) -> int:
         track = self.__dict__.get("_track")
-        if isinstance(track, _SimulationTrack):
+        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
             return track.inputs_set
-        legacy = self.__dict__.get("_inputs_set")
-        return legacy if isinstance(legacy, int) else 0
+        return _track_for(self).inputs_set
 
     @_inputs_set.setter
     def _inputs_set(self, value: int) -> None:
@@ -4428,10 +4465,11 @@ class Simulation:
         )
         if share_arrays:
             request.pending = False
+        _track_for(self)
         new = commons.empty_clone(self)
         new_dict = new.__dict__
 
-        for key, value in self.__dict__.items():
+        for key, value in tuple(self.__dict__.items()):
             if key not in (
                 "debug",
                 "trace",

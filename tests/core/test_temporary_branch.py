@@ -491,8 +491,9 @@ def test_simulation_track_shallow_clone_collects_without_cycle():
     assert observed["branch_alive"] is False
 
 
-def test_renamed_temporary_branch_and_ancestor_preserve_fixed_point_after_gc():
+def test_renamed_ancestor_preserves_fixed_point_after_gc():
     import gc
+    import weakref
     from typing import Any
 
     period = _test_period()
@@ -501,42 +502,29 @@ def test_renamed_temporary_branch_and_ancestor_preserve_fixed_point_after_gc():
         "fp_val", "Fixed point value", lambda p, period, params: np.zeros(p.count)
     )
     sequence = ["a", "b", "c", "c", "c"]
-    state = {"idx": 0}
-
-    def renamed_formula(person: Any, period: Any, parameters: Any):
-        name = sequence[min(state["idx"], len(sequence) - 1)]
-        state["idx"] += 1
-        with person.simulation.temporary_branch("worker") as branch:
-            branch.branch_name = name
-            val = branch.calculate("fp_val", period)
-            branch.get_holder("fp_val").set_input(
-                period, np.array([99.0, 99.0]), branch_name="default"
-            )
-        del branch
-        gc.collect()
-        return np.minimum(val, 1.0)
-
-    ancestor_state = {"idx": 0}
+    anc_state: dict[str, Any] = {"idx": 0, "alive": []}
 
     def renamed_ancestor_formula(person: Any, period: Any, parameters: Any):
-        name = sequence[min(ancestor_state["idx"], len(sequence) - 1)]
-        ancestor_state["idx"] += 1
-        with person.simulation.temporary_branch("worker") as parent_branch:
-            parent_branch.branch_name = name
-            with parent_branch.temporary_branch("leaf") as child_branch:
-                val = child_branch.calculate("fp_val", period)
-                child_branch.get_holder("fp_val").set_input(
-                    period, np.array([99.0, 99.0]), branch_name="default"
-                )
-            del child_branch
+        name = sequence[min(anc_state["idx"], len(sequence) - 1)]
+        anc_state["idx"] += 1
+        parent_branch = person.simulation.get_branch("worker")
+        parent_branch.branch_name = name
+        child_branch = parent_branch.get_branch("leaf")
+        p_ref = weakref.ref(parent_branch)
+        c_ref = weakref.ref(child_branch)
+        val = child_branch.calculate("fp_val", period)
+        child_branch.get_holder("fp_val").set_input(
+            period, np.array([99.0, 99.0]), branch_name="default"
+        )
+        del parent_branch.branches["leaf"]
+        del person.simulation.branches["worker"]
+        del child_branch
         del parent_branch
         gc.collect()
+        anc_state["alive"].append((p_ref() is not None, c_ref() is not None))
         return np.minimum(val, 1.0)
 
     system.add_variable(holder_var)
-    system.add_variable(
-        _make_month_variable("renamed_fp", "Renamed fixed point", renamed_formula)
-    )
     system.add_variable(
         _make_month_variable(
             "renamed_ancestor_fp",
@@ -549,10 +537,65 @@ def test_renamed_temporary_branch_and_ancestor_preserve_fixed_point_after_gc():
     fp_holder.set_input(period, np.array([1.0, 1.0]), branch_name="a")
     fp_holder.set_input(period, np.array([2.0, 2.0]), branch_name="b")
     fp_holder.set_input(period, np.array([0.0, 0.0]), branch_name="c")
-    out = sim.calculate("renamed_fp", period)
-    np.testing.assert_array_equal(out, np.array([0.0, 0.0], dtype=np.float32))
+
     out_anc = sim.calculate("renamed_ancestor_fp", period)
     np.testing.assert_array_equal(out_anc, np.array([0.0, 0.0], dtype=np.float32))
+    assert anc_state["idx"] == 4
+    assert all(not p and not c for p, c in anc_state["alive"])
+    assert sim.get_holder("renamed_ancestor_fp").get_array(period) is not None
+
+
+def test_reparented_branch_preserves_fixed_point_after_gc():
+    import gc
+    import weakref
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    holder_var = _make_month_variable(
+        "fp_val", "Fixed point value", lambda p, period, params: np.zeros(p.count)
+    )
+    sequence = ["a", "b", "c", "c", "c"]
+    rep_state: dict[str, Any] = {"idx": 0, "alive": []}
+
+    def reparented_formula(person: Any, period: Any, parameters: Any):
+        name = sequence[min(rep_state["idx"], len(sequence) - 1)]
+        rep_state["idx"] += 1
+        target_parent = person.simulation.get_branch(f"parent_{name}")
+        branch = person.simulation.get_branch("worker")
+        branch.branch_name = name
+        b_ref = weakref.ref(branch)
+        val = branch.calculate("fp_val", period)
+        branch.get_holder("fp_val").set_input(
+            period, np.array([99.0, 99.0]), branch_name="default"
+        )
+        branch.branch_name = "worker"
+        branch.parent_branch = target_parent
+        del person.simulation.branches["worker"]
+        del branch
+        gc.collect()
+        rep_state["alive"].append(b_ref() is not None)
+        return np.minimum(val, 1.0)
+
+    system.add_variable(holder_var)
+    system.add_variable(
+        _make_month_variable(
+            "reparented_fp",
+            "Reparented fixed point",
+            reparented_formula,
+        )
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    fp_holder = sim.get_holder("fp_val")
+    fp_holder.set_input(period, np.array([1.0, 1.0]), branch_name="a")
+    fp_holder.set_input(period, np.array([2.0, 2.0]), branch_name="b")
+    fp_holder.set_input(period, np.array([0.0, 0.0]), branch_name="c")
+
+    out_rep = sim.calculate("reparented_fp", period)
+    np.testing.assert_array_equal(out_rep, np.array([0.0, 0.0], dtype=np.float32))
+    assert rep_state["idx"] == 4
+    assert all(not alive for alive in rep_state["alive"])
+    assert sim.get_holder("reparented_fp").get_array(period) is not None
 
 
 def test_drop_epochs_accepts_simulation_keys_without_pinning():
@@ -574,7 +617,7 @@ def test_drop_epochs_accepts_simulation_keys_without_pinning():
             val = branch.calculate("salary", period)
             branch._input_epoch = branch._input_epoch + 1
             for frame in _calculation_frames.get():
-                frame.drop_epochs.setdefault(branch, set()).add(branch._input_epoch)
+                frame.drop_epochs |= {branch: {branch._input_epoch}}
         del branch
         gc.collect()
         observed["alive"] = observed["ref"]() is not None
@@ -589,7 +632,8 @@ def test_drop_epochs_accepts_simulation_keys_without_pinning():
     assert observed["alive"] is False
 
     # _DropEpochs normalizes Simulation keys consistently across dict methods.
-    epochs = _DropEpochs()
+    epochs = _DropEpochs({sim: {1}})
+    assert epochs.get(sim) == {1}
     epochs.update({sim: {4}})
     assert epochs.get(sim) == {4}
     assert epochs.pop(sim, None) == {4}

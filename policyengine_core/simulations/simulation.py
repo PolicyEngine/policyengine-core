@@ -10,7 +10,7 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Lock, RLock
+from threading import Lock
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -314,16 +314,43 @@ class _SimulationTrack:
         self.branch_name = "default"
         self.fixed_point_branch = False
 
+    def current_epoch(self) -> int:
+        """Return the live ``_input_epoch`` while alive, or the last cached value."""
+        sim = self.sim_ref()
+        if sim is not None:
+            epoch = getattr(sim, "_input_epoch", self.epoch)
+            if isinstance(epoch, int):
+                self.epoch = epoch
+        return self.epoch
+
+    def current_inputs_set(self) -> int:
+        """Return the live ``_inputs_set`` while alive, or the last cached value."""
+        sim = self.sim_ref()
+        if sim is not None:
+            inputs_set = getattr(sim, "_inputs_set", self.inputs_set)
+            if isinstance(inputs_set, int):
+                self.inputs_set = inputs_set
+        return self.inputs_set
+
     def __deepcopy__(self, memo: dict) -> "_SimulationTrack":
         copied = _SimulationTrack()
-        copied.epoch = self.epoch
-        copied.inputs_set = self.inputs_set
+        copied.epoch = self.current_epoch()
+        copied.inputs_set = self.current_inputs_set()
         return copied
 
 
-_TRACK_INIT_LOCK = RLock()
+_TRACK_INIT_LOCK = Lock()
 _T = TypeVar("_T")
 _MISSING = object()
+_TRACKED_SIM_ATTRS = frozenset(
+    {
+        "branch_name",
+        "parent_branch",
+        "_fixed_point_branch",
+        "_input_epoch",
+        "_inputs_set",
+    }
+)
 
 
 def _track_for(simulation: "Simulation") -> _SimulationTrack:
@@ -331,71 +358,47 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
     track = sim_dict.get("_track")
     if isinstance(track, _SimulationTrack) and track.sim_ref() is simulation:
         return track
+    # Read live metadata outside ``_TRACK_INIT_LOCK`` so custom subclass
+    # getters can never cause lock inversion across independent simulations.
+    epoch_val = getattr(simulation, "_input_epoch", 0)
+    inputs_val = getattr(simulation, "_inputs_set", 0)
+    branch_name = getattr(simulation, "branch_name", "default")
+    fixed_point = bool(getattr(simulation, "_fixed_point_branch", False))
+    candidate = _SimulationTrack(simulation)
+    candidate.epoch = epoch_val if isinstance(epoch_val, int) else 0
+    candidate.inputs_set = inputs_val if isinstance(inputs_val, int) else 0
+    candidate.branch_name = branch_name if isinstance(branch_name, str) else "default"
+    candidate.fixed_point_branch = fixed_point
     with _TRACK_INIT_LOCK:
-        track = sim_dict.get("_track")
-        if isinstance(track, _SimulationTrack) and track.sim_ref() is simulation:
-            return track
-        new_track = _SimulationTrack(simulation)
-        if isinstance(track, _SimulationTrack):
-            new_track.epoch = track.epoch
-            new_track.inputs_set = track.inputs_set
-        else:
-            legacy_epoch = sim_dict.get("_input_epoch")
-            if isinstance(legacy_epoch, int):
-                new_track.epoch = legacy_epoch
-            legacy_inputs = sim_dict.get("_inputs_set")
-            if isinstance(legacy_inputs, int):
-                new_track.inputs_set = legacy_inputs
-        branch_name = sim_dict.get("branch_name")
-        new_track.branch_name = (
-            branch_name if isinstance(branch_name, str) else "default"
-        )
-        new_track.fixed_point_branch = bool(sim_dict.get("_fixed_point_branch", False))
-        # Publish the populated track before removing legacy dict keys or
-        # linking the parent so concurrent readers never see a transient (0, 0)
-        # and self-referential parent chains terminate cleanly.
-        sim_dict["_track"] = new_track
-        sim_dict.pop("_input_epoch", None)
-        sim_dict.pop("_inputs_set", None)
-        parent = sim_dict.get("parent_branch")
-        new_track.parent_track = (
-            None if parent is None or parent is simulation else _track_for(parent)
-        )
-        return new_track
+        existing = sim_dict.get("_track")
+        if isinstance(existing, _SimulationTrack) and existing.sim_ref() is simulation:
+            return existing
+        sim_dict["_track"] = candidate
+    parent = getattr(simulation, "parent_branch", None)
+    candidate.parent_track = (
+        None if parent is None or parent is simulation else _track_for(parent)
+    )
+    return candidate
 
 
-def _sync_track(
-    simulation: "Simulation",
-    _seen: set[int] | None = None,
-) -> _SimulationTrack:
-    """Return ``simulation``'s track, syncing any shadowed branch metadata."""
+def _sync_track(simulation: "Simulation") -> _SimulationTrack:
+    """Return ``simulation``'s track in O(1); refresh non-Simulation stand-ins."""
     track = _track_for(simulation)
-    sim_type = type(simulation)
-    if sim_type is Simulation or (
-        getattr(sim_type, "branch_name", None) is Simulation.branch_name
-        and getattr(sim_type, "parent_branch", None) is Simulation.parent_branch
-        and getattr(sim_type, "_fixed_point_branch", None)
-        is getattr(Simulation, "_fixed_point_branch", None)
-    ):
+    if isinstance(simulation, Simulation):
         return track
-    if _seen is None:
-        _seen = set()
-    sim_id = id(simulation)
-    if sim_id in _seen:
-        return track
-    _seen.add(sim_id)
-    with _TRACK_INIT_LOCK:
-        branch_name = getattr(simulation, "branch_name", "default")
-        track.branch_name = branch_name if isinstance(branch_name, str) else "default"
-        parent = getattr(simulation, "parent_branch", None)
-        track.parent_track = (
-            None
-            if parent is None or parent is simulation
-            else _sync_track(parent, _seen)
-        )
-        track.fixed_point_branch = bool(
-            getattr(simulation, "_fixed_point_branch", False)
-        )
+    branch_name = getattr(simulation, "branch_name", "default")
+    track.branch_name = branch_name if isinstance(branch_name, str) else "default"
+    track.fixed_point_branch = bool(getattr(simulation, "_fixed_point_branch", False))
+    epoch_val = getattr(simulation, "_input_epoch", track.epoch)
+    if isinstance(epoch_val, int):
+        track.epoch = epoch_val
+    inputs_val = getattr(simulation, "_inputs_set", track.inputs_set)
+    if isinstance(inputs_val, int):
+        track.inputs_set = inputs_val
+    parent = getattr(simulation, "parent_branch", None)
+    track.parent_track = (
+        None if parent is None or parent is simulation else _track_for(parent)
+    )
     return track
 
 
@@ -537,7 +540,8 @@ class _AttemptResult:
             and self.epoch == simulation._input_epoch
             and self.inputs_set == simulation._inputs_set
             and all(
-                other_track.epoch == epoch and other_track.inputs_set == inputs_set
+                other_track.current_epoch() == epoch
+                and other_track.current_inputs_set() == inputs_set
                 for other_track, epoch, inputs_set in self.reads
             )
             and all(
@@ -655,7 +659,7 @@ class _Frame:
         ):
             return None
         for other_track, epoch in tuple(self.reads.items()):
-            changed = other_track.epoch - epoch
+            changed = other_track.current_epoch() - epoch
             observed = self.drop_epochs.get(other_track, ())
             if changed < 0 or sum(number > epoch for number in observed) != changed:
                 return None
@@ -681,7 +685,9 @@ class _Frame:
 
     def settle_reads(self) -> None:
         """Keep dependencies, at their settled epochs, after a proven fixed point."""
-        self.reads = {other_track: other_track.epoch for other_track in self.reads}
+        self.reads = {
+            other_track: other_track.current_epoch() for other_track in self.reads
+        }
 
     def is_stale(self) -> bool:
         """Whether what the frame calculates may come from a value since replaced."""
@@ -690,7 +696,8 @@ class _Frame:
         reads = self.reads
         # A snapshot: a thread handing a read to this frame may add one meanwhile.
         return bool(reads) and any(
-            other_track.epoch != epoch for other_track, epoch in tuple(reads.items())
+            other_track.current_epoch() != epoch
+            for other_track, epoch in tuple(reads.items())
         )
 
     def may_keep(self) -> bool:
@@ -737,7 +744,7 @@ class _Frame:
                 self.start,
                 self.inputs_set,
                 tuple(
-                    (other_track, epoch, other_track.inputs_set)
+                    (other_track, epoch, other_track.current_inputs_set())
                     for other_track, epoch in self.reads.items()
                 ),
                 tuple(self.registrations),
@@ -1249,70 +1256,35 @@ class Simulation:
     default_tax_benefit_system: type["TaxBenefitSystem"] = None
     """The default tax-benefit system class to use if none is provided."""
 
-    @property
-    def branch_name(self) -> str:
-        """Branch name used to key this simulation's storage."""
-        value = self.__dict__.get("branch_name")
-        return value if isinstance(value, str) else "default"
+    branch_name: str = "default"
+    parent_branch: "Simulation | None" = None
+    _fixed_point_branch: bool = False
+    # Counters read on every calculation (see ``set_input``). Class defaults,
+    # so a subclass that skips ``__init__`` reads them too; incrementing one
+    # gives the simulation its own.
+    _input_epoch: int = 0  # drops on this simulation
+    _inputs_set: int = 0  # inputs stored through ``Holder.set_input``
 
-    @branch_name.setter
-    def branch_name(self, value: str) -> None:
-        with _TRACK_INIT_LOCK:
-            self.__dict__["branch_name"] = value
-            track = self.__dict__.get("_track")
-            if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
-                track.branch_name = value
-
-    @property
-    def parent_branch(self) -> "Simulation | None":
-        """Parent simulation when this instance is a branch."""
-        return self.__dict__.get("parent_branch")
-
-    @parent_branch.setter
-    def parent_branch(self, value: "Simulation | None") -> None:
-        parent_track = None if value is None or value is self else _track_for(value)
-        with _TRACK_INIT_LOCK:
-            self.__dict__["parent_branch"] = value
-            track = self.__dict__.get("_track")
-            if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
-                track.parent_track = parent_track
-
-    @property
-    def _fixed_point_branch(self) -> bool:
-        return bool(self.__dict__.get("_fixed_point_branch", False))
-
-    @_fixed_point_branch.setter
-    def _fixed_point_branch(self, value: bool) -> None:
-        flag = bool(value)
-        with _TRACK_INIT_LOCK:
-            self.__dict__["_fixed_point_branch"] = flag
-            track = self.__dict__.get("_track")
-            if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
-                track.fixed_point_branch = flag
-
-    # Counters read on every calculation (see ``set_input``), backed by a
-    # lightweight ``_SimulationTrack`` token so frames never pin branches.
-    @property
-    def _input_epoch(self) -> int:
+    def __setattr__(self, name: str, value: object) -> None:
+        """Mirror branch metadata and counter updates to any attached track."""
+        super().__setattr__(name, value)
+        if name not in _TRACKED_SIM_ATTRS:
+            return
         track = self.__dict__.get("_track")
-        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
-            return track.epoch
-        return _track_for(self).epoch
-
-    @_input_epoch.setter
-    def _input_epoch(self, value: int) -> None:
-        _track_for(self).epoch = value
-
-    @property
-    def _inputs_set(self) -> int:
-        track = self.__dict__.get("_track")
-        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
-            return track.inputs_set
-        return _track_for(self).inputs_set
-
-    @_inputs_set.setter
-    def _inputs_set(self, value: int) -> None:
-        _track_for(self).inputs_set = value
+        if not (isinstance(track, _SimulationTrack) and track.sim_ref() is self):
+            return
+        if name == "branch_name":
+            track.branch_name = value if isinstance(value, str) else "default"
+        elif name == "parent_branch":
+            track.parent_track = (
+                None if value is None or value is self else _track_for(value)
+            )
+        elif name == "_fixed_point_branch":
+            track.fixed_point_branch = bool(value)
+        elif name == "_input_epoch" and isinstance(value, int):
+            track.epoch = value
+        elif name == "_inputs_set" and isinstance(value, int):
+            track.inputs_set = value
 
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
@@ -4440,34 +4412,6 @@ class Simulation:
             population.entity.plural: population.ids
             for population in self.populations.values()
         }
-
-    def __copy__(self) -> "Simulation":
-        """Return a shallow copy with its own counter snapshot."""
-        _track_for(self)
-        copied = commons.empty_clone(self)
-        copied.__dict__.update(tuple(self.__dict__.items()))
-        for cls in type(self).__mro__:
-            slots = cls.__dict__.get("__slots__", ())
-            if isinstance(slots, str):
-                slots = (slots,)
-            for slot in slots:
-                if slot in ("__dict__", "__weakref__"):
-                    continue
-                attr = (
-                    f"_{cls.__name__.lstrip('_')}{slot}"
-                    if slot.startswith("__") and not slot.endswith("__")
-                    else slot
-                )
-                descriptor = cls.__dict__.get(attr)
-                if not isinstance(descriptor, types.MemberDescriptorType):
-                    continue
-                try:
-                    value = descriptor.__get__(self, type(self))
-                except AttributeError:
-                    continue
-                descriptor.__set__(copied, value)
-        _track_for(copied)
-        return copied
 
     def clone(
         self,

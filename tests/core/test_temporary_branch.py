@@ -670,26 +670,35 @@ def test_shallow_copy_snapshots_counter_epochs_at_copy_time():
 
 
 def test_subclass_shadowing_branch_name_preserves_fixed_point_invalidation():
-    """A subclass shadowing ``branch_name`` still syncs track metadata on GC."""
+    """Subclasses shadowing branch_name, parent_branch, or _input_epoch stay accurate."""
     import gc
     from typing import Any
 
-    class ShadowedBranchSimulation(Simulation):
-        branch_name = "default"
+    ShadowedBranchSim: Any = type(
+        "ShadowedBranchSimulation", (Simulation,), {"branch_name": "default"}
+    )
+    ShadowedParentSim: Any = type(
+        "ShadowedParentSimulation", (Simulation,), {"parent_branch": None}
+    )
+    ShadowedEpochSim: Any = type(
+        "ShadowedEpochSimulation", (Simulation,), {"_input_epoch": 0}
+    )
 
     period = _test_period()
-    system = CountryTaxBenefitSystem()
-    system.add_variable(
+
+    # 1. Shadowed branch_name = "default"
+    system1 = CountryTaxBenefitSystem()
+    system1.add_variable(
         _make_month_variable(
             "fp_val", "Fixed point value", lambda p, period, params: np.zeros(p.count)
         )
     )
     sequence = ["a", "b", "c", "c"]
-    state: dict[str, Any] = {"idx": 0}
+    state1: dict[str, Any] = {"idx": 0}
 
     def shadowed_fp_formula(person: Any, period: Any, parameters: Any):
-        name = sequence[min(state["idx"], len(sequence) - 1)]
-        state["idx"] += 1
+        name = sequence[min(state1["idx"], len(sequence) - 1)]
+        state1["idx"] += 1
         with person.simulation.temporary_branch(name) as branch:
             val = branch.calculate("fp_val", period)
             branch.get_holder("fp_val").set_input(
@@ -699,42 +708,154 @@ def test_subclass_shadowing_branch_name_preserves_fixed_point_invalidation():
         gc.collect()
         return np.minimum(val, 1.0)
 
-    system.add_variable(
+    system1.add_variable(
         _make_month_variable("shadowed_fp", "Shadowed FP", shadowed_fp_formula)
     )
-    sim = ShadowedBranchSimulation(tax_benefit_system=system, situation=SITUATION)
-    fp_holder = sim.get_holder("fp_val")
-    fp_holder.set_input(period, np.array([1.0, 1.0]), branch_name="a")
-    fp_holder.set_input(period, np.array([2.0, 2.0]), branch_name="b")
-    fp_holder.set_input(period, np.array([0.0, 0.0]), branch_name="c")
+    sim1 = ShadowedBranchSim(tax_benefit_system=system1, situation=SITUATION)
+    fp_holder1 = sim1.get_holder("fp_val")
+    fp_holder1.set_input(period, np.array([1.0, 1.0]), branch_name="a")
+    fp_holder1.set_input(period, np.array([2.0, 2.0]), branch_name="b")
+    fp_holder1.set_input(period, np.array([0.0, 0.0]), branch_name="c")
+    out1 = sim1.calculate("shadowed_fp", period)
+    assert state1["idx"] == 4
+    np.testing.assert_array_equal(out1, np.array([0.0, 0.0], dtype=np.float32))
 
-    out = sim.calculate("shadowed_fp", period)
-    assert state["idx"] == 4
-    np.testing.assert_array_equal(out, np.array([0.0, 0.0], dtype=np.float32))
+    # 2. Shadowed parent_branch = None with reparenting right before GC
+    import weakref
+
+    system2 = CountryTaxBenefitSystem()
+    system2.add_variable(
+        _make_month_variable(
+            "fp_val", "Fixed point value", lambda p, period, params: np.zeros(p.count)
+        )
+    )
+    state2: dict[str, Any] = {"idx": 0, "alive": []}
+
+    def reparent_formula(person: Any, period: Any, parameters: Any):
+        name = sequence[min(state2["idx"], len(sequence) - 1)]
+        state2["idx"] += 1
+        target_parent = person.simulation.get_branch(f"parent_{name}")
+        branch = person.simulation.get_branch("worker")
+        branch.branch_name = name
+        b_ref = weakref.ref(branch)
+        val = branch.calculate("fp_val", period)
+        branch.get_holder("fp_val").set_input(
+            period, np.array([99.0, 99.0]), branch_name="default"
+        )
+        branch.branch_name = "worker"
+        branch.parent_branch = target_parent
+        del person.simulation.branches["worker"]
+        del branch
+        gc.collect()
+        state2["alive"].append(b_ref() is not None)
+        return np.minimum(val, 1.0)
+
+    system2.add_variable(
+        _make_month_variable("reparent_fp", "Reparent FP", reparent_formula)
+    )
+    sim2 = ShadowedParentSim(tax_benefit_system=system2, situation=SITUATION)
+    fp_holder2 = sim2.get_holder("fp_val")
+    fp_holder2.set_input(period, np.array([1.0, 1.0]), branch_name="a")
+    fp_holder2.set_input(period, np.array([2.0, 2.0]), branch_name="b")
+    fp_holder2.set_input(period, np.array([0.0, 0.0]), branch_name="c")
+    out2 = sim2.calculate("reparent_fp", period)
+    assert state2["idx"] == 4
+    assert all(not alive for alive in state2["alive"])
+    np.testing.assert_array_equal(out2, np.array([0.0, 0.0], dtype=np.float32))
+
+    # 3. Shadowed _input_epoch = 0 still invalidates stale foreign reads
+    system3 = CountryTaxBenefitSystem()
+    state3: dict[str, Any] = {"calls": 0}
+
+    def stale_formula(person: Any, period: Any, parameters: Any):
+        state3["calls"] += 1
+        branch = person.simulation.get_branch("alt")
+        val = branch.calculate("salary", period).copy()
+        if state3["calls"] == 1:
+            branch.set_input("salary", period, [5000, 2500])
+        return val
+
+    system3.add_variable(
+        _make_month_variable("stale_epoch", "Stale epoch", stale_formula)
+    )
+    sim3 = ShadowedEpochSim(tax_benefit_system=system3, situation=SITUATION)
+    sim3.get_branch("alt").set_input("salary", period, [4000, 2500])
+    out3 = sim3.calculate("stale_epoch", period)
+    assert state3["calls"] == 2
+    np.testing.assert_array_equal(out3, np.array([5000.0, 2500.0], dtype=np.float32))
 
 
-def test_shallow_copy_preserves_subclass_slots():
-    """``copy.copy(sim)`` preserves subclass ``__slots__`` alongside counters."""
+def test_shallow_copy_preserves_subclass_slots_and_getstate():
+    """``copy.copy(sim)`` preserves subclass slots, ``__getstate__``/``__setstate__``, and counters."""
     import copy
 
     class SlottedSimulation(Simulation):
-        __slots__ = ("dataset_id", "unset_slot", "__private_tag")
+        __slots__ = ("__private_tag", "dataset_id", "unset_slot")
+
+        def set_private(self, tag: str) -> None:
+            self.__private_tag = tag
+
+        def get_private(self) -> str:
+            return self.__private_tag
+
+    class StatefulSimulation(Simulation):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.local_cache: dict[str, int] = {"v": 1}
+
+        def __getstate__(self):
+            state = self.__dict__.copy()
+            state.pop("local_cache", None)
+            return state
+
+        def __setstate__(self, state):
+            self.__dict__.update(state)
+            self.local_cache = {"v": 1}
 
     period = _test_period()
     sim = SlottedSimulation(
         tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
     )
     sim.dataset_id = 11
-    sim._SlottedSimulation__private_tag = "ok"
+    sim.set_private("ok")
     sim.set_input("salary", period, [100, 200])
     sim.drop_computed_arrays()
     initial = (sim._input_epoch, sim._inputs_set)
 
     copied = copy.copy(sim)
     assert copied.dataset_id == 11
-    assert copied._SlottedSimulation__private_tag == "ok"
+    assert copied.get_private() == "ok"
     assert not hasattr(copied, "unset_slot")
     assert (copied._input_epoch, copied._inputs_set) == initial
 
     sim.set_input("salary", period, [300, 400])
     assert (copied._input_epoch, copied._inputs_set) == initial
+
+    stateful = StatefulSimulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    copied_stateful = copy.copy(stateful)
+    assert copied_stateful.local_cache is not stateful.local_cache
+
+
+def test_non_simulation_standin_retains_counters_on_clone_and_branch():
+    """A lightweight stand-in lacking Simulation properties keeps _input_epoch."""
+    from typing import Any
+
+    from policyengine_core.simulations.simulation import _track_for
+
+    sim = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+
+    class StandIn:
+        _input_epoch: int
+        _inputs_set: int
+
+    standin: Any = StandIn()
+    standin.__dict__.update(sim.__dict__)
+    standin._input_epoch = 3
+    standin._inputs_set = 2
+    track = _track_for(standin)
+    assert track.epoch == 3
+    assert track.inputs_set == 2
+    assert standin._input_epoch == 3
+    assert standin._inputs_set == 2

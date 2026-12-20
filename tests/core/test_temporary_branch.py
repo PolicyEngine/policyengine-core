@@ -308,12 +308,18 @@ def _make_month_variable(name: str, label: str, formula):
     )
 
 
+def _test_period():
+    from policyengine_core import periods
+
+    period = periods.period(PERIOD)
+    assert period is not None
+    return period
+
+
 def test_temporary_branch_is_collectible_before_enclosing_calculation_returns():
     import gc
     import weakref
     from typing import Any
-
-    from policyengine_core import periods
 
     observed: dict[str, Any] = {}
 
@@ -333,7 +339,7 @@ def test_temporary_branch_is_collectible_before_enclosing_calculation_returns():
     system.add_variable(_make_month_variable("inner_temp", "Inner temp", inner_formula))
     system.add_variable(_make_month_variable("outer_temp", "Outer temp", outer_formula))
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    out = sim.calculate("outer_temp", periods.period(PERIOD))
+    out = sim.calculate("outer_temp", _test_period())
     np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32) + 101)
     assert observed["alive_mid_outer"] is False
 
@@ -342,8 +348,6 @@ def test_manually_deleted_branch_is_collectible_before_enclosing_calculation_ret
     import gc
     import weakref
     from typing import Any
-
-    from policyengine_core import periods
 
     observed: dict[str, Any] = {}
 
@@ -370,7 +374,7 @@ def test_manually_deleted_branch_is_collectible_before_enclosing_calculation_ret
         _make_month_variable("outer_manual", "Outer manual", outer_formula)
     )
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    out = sim.calculate("outer_manual", periods.period(PERIOD))
+    out = sim.calculate("outer_manual", _test_period())
     np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32) + 52)
     assert observed["alive_mid_outer"] is False
 
@@ -379,8 +383,6 @@ def test_stale_read_on_collected_temporary_branch_still_prevents_caching():
     import gc
     import weakref
     from typing import Any
-
-    from policyengine_core import periods
 
     observed: dict[str, Any] = {"calls": 0}
 
@@ -400,7 +402,7 @@ def test_stale_read_on_collected_temporary_branch_still_prevents_caching():
         _make_month_variable("mutates_then_discards", "Mutates", stale_formula)
     )
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    out = sim.calculate("mutates_then_discards", periods.period(PERIOD))
+    out = sim.calculate("mutates_then_discards", _test_period())
     np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32))
     assert observed["alive_after_exit"] is False
     assert observed["calls"] >= 2
@@ -410,13 +412,13 @@ def test_simulation_track_pickling_deepcopy_and_shallow_clone():
     import copy
     import gc
     import pickle
+    import weakref
     from typing import Any
 
-    from policyengine_core import periods
-
+    period = _test_period()
     system = CountryTaxBenefitSystem()
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    sim.set_input("salary", PERIOD, np.array(RAISED_SALARY))
+    sim.set_input("salary", period, np.array(RAISED_SALARY))
     sim.drop_computed_arrays()
     assert sim._input_epoch >= 1
     assert sim._inputs_set >= 1
@@ -425,7 +427,7 @@ def test_simulation_track_pickling_deepcopy_and_shallow_clone():
     # _SimulationTrack restores counters without retaining the old owner ref.
     payload = pickle.dumps(sim)
     assert len(payload) > 0
-    track_state = sim._track.__getstate__()
+    track_state = sim.__dict__["_track"].__getstate__()
     assert track_state == (sim._input_epoch, sim._inputs_set)
 
     # Legacy pickle dicts storing plain integer counters preserve them too.
@@ -441,25 +443,35 @@ def test_simulation_track_pickling_deepcopy_and_shallow_clone():
 
     # Deepcopy rebinds the copied track to the new owner rather than the source.
     deep = copy.deepcopy(sim)
-    deep.set_input("salary", PERIOD, np.array(SALARY))
+    deep.set_input("salary", period, np.array(SALARY))
     assert deep._inputs_set == sim._inputs_set + 1
     assert sim._inputs_set != deep._inputs_set
 
-    # Custom shallow clone (copy.copy(self)) never creates a self-parent track cycle.
+    # Custom shallow clone (copy.copy(self)) never creates a self-parent track
+    # cycle and collects both outer and child simulations cleanly.
     class ShallowCloneSim(Simulation):
         def clone(self, *args: Any, **kwargs: Any) -> Simulation:
             cloned = copy.copy(self)
             cloned.branches = {}
             return cloned
 
+    observed: dict[str, Any] = {}
+
     def shallow_formula(person: Any, period: Any, parameters: Any):
-        outer = ShallowCloneSim(tax_benefit_system=system, situation=SITUATION)
+        local_system = CountryTaxBenefitSystem()
+        outer = ShallowCloneSim(tax_benefit_system=local_system, situation=SITUATION)
         branch = outer.get_branch("child")
+        observed["outer_ref"] = weakref.ref(outer)
+        observed["branch_ref"] = weakref.ref(branch)
         branch.calculate("salary", period)
         branch.drop_computed_arrays()
+        del outer.branches["child"]
         del branch
         del outer
+        del local_system
         gc.collect()
+        observed["outer_alive"] = observed["outer_ref"]() is not None
+        observed["branch_alive"] = observed["branch_ref"]() is not None
         return person("salary", period)
 
     system2 = CountryTaxBenefitSystem()
@@ -467,16 +479,17 @@ def test_simulation_track_pickling_deepcopy_and_shallow_clone():
         _make_month_variable("shallow_check", "Shallow check", shallow_formula)
     )
     sim2 = Simulation(tax_benefit_system=system2, situation=SITUATION)
-    out = sim2.calculate("shallow_check", periods.period(PERIOD))
+    out = sim2.calculate("shallow_check", period)
     np.testing.assert_array_equal(out, np.array(SALARY, dtype=np.float32))
+    assert observed["outer_alive"] is False
+    assert observed["branch_alive"] is False
 
 
-def test_renamed_temporary_branch_preserves_fixed_point_after_gc():
+def test_renamed_temporary_branch_and_ancestor_preserve_fixed_point_after_gc():
     import gc
     from typing import Any
 
-    from policyengine_core import periods
-
+    period = _test_period()
     system = CountryTaxBenefitSystem()
     holder_var = _make_month_variable(
         "fp_val", "Fixed point value", lambda p, period, params: np.zeros(p.count)
@@ -497,17 +510,43 @@ def test_renamed_temporary_branch_preserves_fixed_point_after_gc():
         gc.collect()
         return np.minimum(val, 1.0)
 
+    ancestor_state = {"idx": 0}
+
+    def renamed_ancestor_formula(person: Any, period: Any, parameters: Any):
+        name = sequence[min(ancestor_state["idx"], len(sequence) - 1)]
+        ancestor_state["idx"] += 1
+        with person.simulation.temporary_branch("worker") as parent_branch:
+            parent_branch.branch_name = name
+            with parent_branch.temporary_branch("leaf") as child_branch:
+                val = child_branch.calculate("fp_val", period)
+                child_branch.get_holder("fp_val").set_input(
+                    period, np.array([99.0, 99.0]), branch_name="default"
+                )
+            del child_branch
+        del parent_branch
+        gc.collect()
+        return np.minimum(val, 1.0)
+
     system.add_variable(holder_var)
     system.add_variable(
         _make_month_variable("renamed_fp", "Renamed fixed point", renamed_formula)
     )
+    system.add_variable(
+        _make_month_variable(
+            "renamed_ancestor_fp",
+            "Renamed ancestor fixed point",
+            renamed_ancestor_formula,
+        )
+    )
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
     fp_holder = sim.get_holder("fp_val")
-    fp_holder.set_input(PERIOD, np.array([1.0, 1.0]), branch_name="a")
-    fp_holder.set_input(PERIOD, np.array([2.0, 2.0]), branch_name="b")
-    fp_holder.set_input(PERIOD, np.array([0.0, 0.0]), branch_name="c")
-    out = sim.calculate("renamed_fp", periods.period(PERIOD))
+    fp_holder.set_input(period, np.array([1.0, 1.0]), branch_name="a")
+    fp_holder.set_input(period, np.array([2.0, 2.0]), branch_name="b")
+    fp_holder.set_input(period, np.array([0.0, 0.0]), branch_name="c")
+    out = sim.calculate("renamed_fp", period)
     np.testing.assert_array_equal(out, np.array([0.0, 0.0], dtype=np.float32))
+    out_anc = sim.calculate("renamed_ancestor_fp", period)
+    np.testing.assert_array_equal(out_anc, np.array([0.0, 0.0], dtype=np.float32))
 
 
 def test_drop_epochs_accepts_simulation_keys_without_pinning():
@@ -515,9 +554,12 @@ def test_drop_epochs_accepts_simulation_keys_without_pinning():
     import weakref
     from typing import Any
 
-    from policyengine_core import periods
-    from policyengine_core.simulations.simulation import _calculation_frames
+    from policyengine_core.simulations.simulation import (
+        _calculation_frames,
+        _DropEpochs,
+    )
 
+    period = _test_period()
     observed: dict[str, Any] = {}
 
     def external_hook_formula(person: Any, period: Any, parameters: Any):
@@ -537,5 +579,12 @@ def test_drop_epochs_accepts_simulation_keys_without_pinning():
         _make_month_variable("hook_check", "Hook check", external_hook_formula)
     )
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
-    sim.calculate("hook_check", periods.period(PERIOD))
+    sim.calculate("hook_check", period)
     assert observed["alive"] is False
+
+    # _DropEpochs normalizes Simulation keys consistently across dict methods.
+    epochs = _DropEpochs()
+    epochs.update({sim: {4}})
+    assert epochs.get(sim) == {4}
+    assert epochs.pop(sim, None) == {4}
+    assert epochs.pop(sim, None) is None

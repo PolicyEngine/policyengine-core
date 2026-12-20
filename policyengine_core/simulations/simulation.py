@@ -5,7 +5,7 @@ import os
 import random
 import types
 import weakref
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -21,7 +21,9 @@ from typing import (
     Set,
     Tuple,
     Type,
+    TypeVar,
     Union,
+    overload,
 )
 
 import numpy as np
@@ -318,36 +320,56 @@ class _SimulationTrack:
         return copied
 
 
+_TRACK_INIT_LOCK = Lock()
+_T = TypeVar("_T")
+_MISSING = object()
+
+
 def _track_for(simulation: "Simulation") -> _SimulationTrack:
     sim_dict = simulation.__dict__
     track = sim_dict.get("_track")
-    if track is not None and track.sim_ref() is simulation:
+    if isinstance(track, _SimulationTrack) and track.sim_ref() is simulation:
         return track
-    new_track = _SimulationTrack(simulation)
-    if track is not None:
-        new_track.epoch = track.epoch
-        new_track.inputs_set = track.inputs_set
+    with _TRACK_INIT_LOCK:
+        track = sim_dict.get("_track")
+        if isinstance(track, _SimulationTrack) and track.sim_ref() is simulation:
+            return track
+        new_track = _SimulationTrack(simulation)
+        if isinstance(track, _SimulationTrack):
+            new_track.epoch = track.epoch
+            new_track.inputs_set = track.inputs_set
+        else:
+            legacy_epoch = sim_dict.get("_input_epoch")
+            if isinstance(legacy_epoch, int):
+                new_track.epoch = legacy_epoch
+            legacy_inputs = sim_dict.get("_inputs_set")
+            if isinstance(legacy_inputs, int):
+                new_track.inputs_set = legacy_inputs
+        # Publish the populated track before removing legacy dict keys so a
+        # concurrent counter read never sees a transient (0, 0).
         sim_dict["_track"] = new_track
+        sim_dict.pop("_input_epoch", None)
+        sim_dict.pop("_inputs_set", None)
         return new_track
-    legacy_epoch = sim_dict.pop("_input_epoch", None)
-    if isinstance(legacy_epoch, int):
-        new_track.epoch = legacy_epoch
-    legacy_inputs = sim_dict.pop("_inputs_set", None)
-    if isinstance(legacy_inputs, int):
-        new_track.inputs_set = legacy_inputs
-    return sim_dict.setdefault("_track", new_track)
 
 
 def _sync_track(simulation: "Simulation") -> _SimulationTrack:
     """Return ``simulation``'s track with live branch-path metadata captured."""
-    track = _track_for(simulation)
-    track.branch_name = getattr(simulation, "branch_name", "default")
-    parent = getattr(simulation, "parent_branch", None)
-    track.parent_track = (
-        None if parent is None or parent is simulation else _track_for(parent)
-    )
-    track.fixed_point_branch = bool(getattr(simulation, "_fixed_point_branch", False))
-    return track
+    first_track = _track_for(simulation)
+    cur: Simulation | None = simulation
+    seen: set[int] = set()
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        track = first_track if cur is simulation else _track_for(cur)
+        track.branch_name = getattr(cur, "branch_name", "default")
+        parent = getattr(cur, "parent_branch", None)
+        track.fixed_point_branch = bool(getattr(cur, "_fixed_point_branch", False))
+        if parent is None or parent is cur:
+            track.parent_track = None
+            break
+        track.parent_track = _track_for(parent)
+        cur = parent
+    return first_track
 
 
 class _DropEpochs(dict[_SimulationTrack, set[int]]):
@@ -365,6 +387,9 @@ class _DropEpochs(dict[_SimulationTrack, set[int]]):
     ) -> None:
         super().__setitem__(self._normalize_key(key), value)
 
+    def __delitem__(self, key: "_SimulationTrack | Simulation") -> None:
+        super().__delitem__(self._normalize_key(key))
+
     def __contains__(self, key: object) -> bool:
         if isinstance(key, _SimulationTrack):
             return super().__contains__(key)
@@ -372,12 +397,40 @@ class _DropEpochs(dict[_SimulationTrack, set[int]]):
             return super().__contains__(_sync_track(key))
         return False
 
+    @overload
+    def get(
+        self, key: "_SimulationTrack | Simulation", default: None = None
+    ) -> set[int] | None: ...
+
+    @overload
+    def get(
+        self, key: "_SimulationTrack | Simulation", default: _T
+    ) -> set[int] | _T: ...
+
     def get(
         self,
         key: "_SimulationTrack | Simulation",
         default: object = None,
     ) -> object:
         return super().get(self._normalize_key(key), default)
+
+    @overload
+    def pop(self, key: "_SimulationTrack | Simulation") -> set[int]: ...
+
+    @overload
+    def pop(
+        self, key: "_SimulationTrack | Simulation", default: _T
+    ) -> set[int] | _T: ...
+
+    def pop(
+        self,
+        key: "_SimulationTrack | Simulation",
+        default: object = _MISSING,
+    ) -> object:
+        norm = self._normalize_key(key)
+        if default is _MISSING:
+            return super().pop(norm)
+        return super().pop(norm, default)
 
     def setdefault(
         self,
@@ -387,6 +440,25 @@ class _DropEpochs(dict[_SimulationTrack, set[int]]):
         return super().setdefault(
             self._normalize_key(key), set() if default is None else default
         )
+
+    def update(self, *args: object, **kwargs: set[int]) -> None:
+        if len(args) > 1:
+            msg = f"update expected at most 1 argument, got {len(args)}"
+            raise TypeError(msg)
+        if kwargs:
+            msg = "_DropEpochs keys must be Simulation or _SimulationTrack"
+            raise TypeError(msg)
+        if args:
+            other = args[0]
+            if isinstance(other, Mapping):
+                for key, value in other.items():
+                    self[key] = value
+            elif isinstance(other, Iterable):
+                for key, value in other:
+                    self[key] = value
+            else:
+                msg = f"{type(other).__name__!r} object is not iterable"
+                raise TypeError(msg)
 
 
 def _registration_current(registration: tuple) -> bool:
@@ -1130,12 +1202,25 @@ class Simulation:
     default_tax_benefit_system: type["TaxBenefitSystem"] = None
     """The default tax-benefit system class to use if none is provided."""
 
+    @property
+    def branch_name(self) -> str:
+        """Branch name used to key this simulation's storage."""
+        value = self.__dict__.get("branch_name")
+        return value if isinstance(value, str) else "default"
+
+    @branch_name.setter
+    def branch_name(self, value: str) -> None:
+        self.__dict__["branch_name"] = value
+        track = self.__dict__.get("_track")
+        if isinstance(track, _SimulationTrack) and track.sim_ref() is self:
+            track.branch_name = value
+
     # Counters read on every calculation (see ``set_input``), backed by a
     # lightweight ``_SimulationTrack`` token so frames never pin branches.
     @property
     def _input_epoch(self) -> int:
         track = self.__dict__.get("_track")
-        if track is not None:
+        if isinstance(track, _SimulationTrack):
             return track.epoch
         legacy = self.__dict__.get("_input_epoch")
         return legacy if isinstance(legacy, int) else 0
@@ -1147,7 +1232,7 @@ class Simulation:
     @property
     def _inputs_set(self) -> int:
         track = self.__dict__.get("_track")
-        if track is not None:
+        if isinstance(track, _SimulationTrack):
             return track.inputs_set
         legacy = self.__dict__.get("_inputs_set")
         return legacy if isinstance(legacy, int) else 0

@@ -19,16 +19,13 @@ from typing import (
     Dict,
     List,
     Optional,
-    Protocol,
     Self,
     Set,
     Tuple,
     Type,
     TypeVar,
     Union,
-    cast,
     overload,
-    runtime_checkable,
 )
 
 import numpy as np
@@ -282,6 +279,26 @@ def _dead_ref() -> None:
     return None
 
 
+def _safe_weakref(
+    obj: object,
+    callback: Callable[[object], None] | None = None,
+) -> Callable[[], object | None]:
+    """Return a weak reference to ``obj``, or a dead ref if not weakrefable."""
+    try:
+        return weakref.ref(obj) if callback is None else weakref.ref(obj, callback)
+    except TypeError:
+        return _dead_ref
+
+
+def _on_tracked_sim_collected(track: "_SimulationTrack") -> Callable[[object], None]:
+    def _callback(_ref: object) -> None:
+        parent_track = track.parent_track
+        if parent_track is not None and parent_track.sim_ref() is not None:
+            track.registered_in_parent = False
+
+    return _callback
+
+
 class _SimulationTrack:
     """Lightweight identity and counter token for a ``Simulation``.
 
@@ -306,27 +323,28 @@ class _SimulationTrack:
     def __init__(self, simulation: "Simulation | None" = None) -> None:
         self.epoch = 0
         self.inputs_set = 0
-        if simulation is None:
-            self.sim_ref = _dead_ref
-            self._supports_weakref = False
-            self._owner_id = 0
-        else:
-            self._owner_id = id(simulation)
-            try:
-                self.sim_ref = weakref.ref(simulation)
-                self._supports_weakref = True
-            except TypeError:
-                self.sim_ref = _dead_ref
-                self._supports_weakref = False
         self.parent_track: _SimulationTrack | None = None
         self.branch_name: str = "default"
         self.fixed_point_branch: bool = False
         self.registered_in_parent: bool = False
+        if simulation is None:
+            self.sim_ref: Callable[[], object | None] = _dead_ref
+            self._supports_weakref = False
+            self._owner_id = 0
+        else:
+            self._owner_id = id(simulation)
+            ref = _safe_weakref(simulation, _on_tracked_sim_collected(self))
+            self.sim_ref = ref
+            self._supports_weakref = ref is not _dead_ref
 
     def matches(self, simulation: object) -> bool:
         """Return whether this track belongs to ``simulation``."""
         if self._supports_weakref:
             return self.sim_ref() is simulation
+        return self._owner_id != 0 and self._owner_id == id(simulation)
+
+    def matches_finalizing(self, simulation: object) -> bool:
+        """Return whether this track belongs to ``simulation`` during ``__del__``."""
         return self._owner_id != 0 and self._owner_id == id(simulation)
 
     def __getstate__(self) -> tuple[int, int]:
@@ -389,180 +407,7 @@ def _is_registered_in_parent(parent: object, name: str, branch: object) -> bool:
     if parent is None or parent is branch:
         return False
     branches = getattr(parent, "branches", None)
-    return isinstance(branches, dict) and branches.get(name) is branch
-
-
-def _sync_registration_flag(
-    owner: "Simulation | None",
-    key: object,
-    branch: object,
-    *,
-    attached: bool,
-    source_dict: object = None,
-) -> None:
-    if owner is None or not isinstance(branch, Simulation):
-        return
-    if source_dict is not None and getattr(owner, "branches", None) is not source_dict:
-        return
-    track = branch.__dict__.get("_track")
-    if not (isinstance(track, _SimulationTrack) and track.matches(branch)):
-        return
-    owner_track = owner.__dict__.get("_track")
-    if attached:
-        if (
-            getattr(branch, "parent_branch", None) is owner
-            and getattr(branch, "branch_name", None) == key
-        ):
-            track.registered_in_parent = True
-    elif (
-        isinstance(owner_track, _SimulationTrack)
-        and owner_track.matches(owner)
-        and track.parent_track is owner_track
-        and track.branch_name == key
-    ):
-        track.registered_in_parent = False
-
-
-@runtime_checkable
-class _SupportsKeysAndGetItem(Protocol):
-    def keys(self) -> Iterable[str]: ...
-
-    def __getitem__(self, key: str, /) -> "Simulation": ...
-
-
-class _BranchDict(dict[str, "Simulation"]):
-    """Branch registry dict that mirrors removals onto child tracks without cycles."""
-
-    __slots__ = ("_owner_ref",)
-
-    def __init__(
-        self,
-        owner: "Simulation | None" = None,
-        initial: Mapping[str, "Simulation"] | None = None,
-    ) -> None:
-        super().__init__()
-        if owner is None:
-            self._owner_ref: weakref.ReferenceType[Simulation] | Callable[[], None] = (
-                _dead_ref
-            )
-        else:
-            try:
-                self._owner_ref = weakref.ref(owner)
-            except TypeError:
-                self._owner_ref = _dead_ref
-        if initial:
-            for key, value in initial.items():
-                self[key] = value
-
-    def __reduce__(
-        self,
-    ) -> tuple[
-        type["_BranchDict"], tuple["Simulation | None", dict[str, "Simulation"]]
-    ]:
-        return (_BranchDict, (self._owner_ref(), dict(self)))
-
-    def __setitem__(self, key: str, value: "Simulation") -> None:
-        owner = self._owner_ref()
-        if key in self:
-            old = super().__getitem__(key)
-            if old is not value:
-                _sync_registration_flag(
-                    owner, key, old, attached=False, source_dict=self
-                )
-        super().__setitem__(key, value)
-        _sync_registration_flag(owner, key, value, attached=True, source_dict=self)
-
-    def __delitem__(self, key: str) -> None:
-        old = super().__getitem__(key)
-        super().__delitem__(key)
-        _sync_registration_flag(
-            self._owner_ref(), key, old, attached=False, source_dict=self
-        )
-
-    @overload
-    def pop(self, key: str, /) -> "Simulation": ...
-
-    @overload
-    def pop(self, key: str, default: "Simulation", /) -> "Simulation": ...
-
-    @overload
-    def pop(self, key: str, default: _T, /) -> "Simulation | _T": ...
-
-    def pop(self, key: str, *args: object) -> object:
-        had_key = key in self
-        result: object = super().pop(key, *args)
-        if had_key:
-            _sync_registration_flag(
-                self._owner_ref(), key, result, attached=False, source_dict=self
-            )
-        return result
-
-    def popitem(self) -> tuple[str, "Simulation"]:
-        key, old = super().popitem()
-        _sync_registration_flag(
-            self._owner_ref(), key, old, attached=False, source_dict=self
-        )
-        return key, old
-
-    def clear(self) -> None:
-        items = list(self.items())
-        super().clear()
-        owner = self._owner_ref()
-        for key, old in items:
-            _sync_registration_flag(owner, key, old, attached=False, source_dict=self)
-
-    @overload
-    def setdefault(self, key: str, default: "Simulation", /) -> "Simulation": ...
-
-    @overload
-    def setdefault(self, key: str, default: None = None, /) -> "Simulation | None": ...
-
-    def setdefault(
-        self, key: str, default: "Simulation | None" = None, /
-    ) -> "Simulation | None":
-        if key in self:
-            return super().__getitem__(key)
-        if default is None:
-            return super().setdefault(key, cast("Simulation", None))
-        self[key] = default
-        return default
-
-    @overload
-    def update(self, m: _SupportsKeysAndGetItem, /, **kwargs: "Simulation") -> None: ...
-
-    @overload
-    def update(
-        self, m: Iterable[tuple[str, "Simulation"]], /, **kwargs: "Simulation"
-    ) -> None: ...
-
-    @overload
-    def update(self, /, **kwargs: "Simulation") -> None: ...
-
-    def update(self, /, *args: object, **kwargs: "Simulation") -> None:
-        if len(args) > 1:
-            msg = f"update expected at most 1 argument, got {len(args)}"
-            raise TypeError(msg)
-        if args:
-            source = args[0]
-            if isinstance(source, _SupportsKeysAndGetItem):
-                for key in tuple(source.keys()):
-                    self[key] = source[key]
-            elif isinstance(source, Iterable):
-                for key, value in source:
-                    self[key] = value
-            else:
-                msg = f"'{type(source).__name__}' object is not iterable"
-                raise TypeError(msg)
-        for key, value in kwargs.items():
-            self[key] = value
-
-    def __ior__(
-        self,
-        value: _SupportsKeysAndGetItem | Iterable[tuple[str, "Simulation"]],
-        /,
-    ) -> Self:
-        self.update(value)
-        return self
+    return isinstance(branches, Mapping) and branches.get(name) is branch
 
 
 def _track_for(simulation: "Simulation") -> _SimulationTrack:
@@ -734,10 +579,12 @@ def _registration_current(registration: tuple) -> bool:
     parent_ref, name, branch_ref = registration
     parent = parent_ref()
     branch = branch_ref()
+    branches = getattr(parent, "branches", None)
     return (
         parent is not None
         and branch is not None
-        and parent.branches.get(name) is branch
+        and isinstance(branches, Mapping)
+        and branches.get(name) is branch
     )
 
 
@@ -1153,8 +1000,8 @@ def _branch_registrations(simulation: "Simulation") -> set:
     while (parent := getattr(simulation, "parent_branch", None)) is not None:
         name = getattr(simulation, "branch_name", "default")
         branches = getattr(parent, "branches", None)
-        if isinstance(branches, dict) and branches.get(name) is simulation:
-            registrations.add((weakref.ref(parent), name, weakref.ref(simulation)))
+        if isinstance(branches, Mapping) and branches.get(name) is simulation:
+            registrations.add((_safe_weakref(parent), name, _safe_weakref(simulation)))
         simulation = parent
     return registrations
 
@@ -1170,7 +1017,7 @@ def _registered_creations(branches: dict) -> dict:
             if (
                 getattr(branch, "parent_branch", None) is parent
                 and getattr(branch, "branch_name", None) == name
-                and isinstance(parent_branches, dict)
+                and isinstance(parent_branches, Mapping)
                 and parent_branches.get(name) is branch
             ):
                 result[branch_track] = (parent_track, name)
@@ -1525,47 +1372,55 @@ class Simulation:
                 getattr(self, "_inputs_set", track.inputs_set), track.inputs_set
             )
 
-    def _sync_branches_replacement(
-        self, old_branches: object, new_branches: object
-    ) -> None:
-        if isinstance(old_branches, dict):
-            for key, old_branch in old_branches.items():
-                if not (
-                    isinstance(new_branches, dict)
-                    and new_branches.get(key) is old_branch
-                ):
-                    _sync_registration_flag(self, key, old_branch, attached=False)
-        if isinstance(new_branches, dict):
-            for key, new_branch in new_branches.items():
-                _sync_registration_flag(self, key, new_branch, attached=True)
-
     def __setattr__(self, name: str, value: object) -> None:
         """Mirror branch metadata and counter updates to any attached track."""
-        if name == "branches":
-            old_branches = self.__dict__.get("branches")
-            if type(value) is dict:
-                value = _BranchDict(self, value)
-            super().__setattr__(name, value)
-            self._sync_branches_replacement(
-                old_branches, getattr(self, "branches", None)
-            )
-            return
         super().__setattr__(name, value)
         if name in _TRACKED_SIM_ATTRS:
             self._mirror_tracked_attr(name)
 
     def __delattr__(self, name: str) -> None:
         """Mirror branch metadata and counter deletions to any attached track."""
-        if name == "branches":
-            old_branches = self.__dict__.get("branches")
-            super().__delattr__(name)
-            self._sync_branches_replacement(
-                old_branches, getattr(self, "branches", None)
-            )
-            return
         super().__delattr__(name)
         if name in _TRACKED_SIM_ATTRS:
             self._mirror_tracked_attr(name)
+
+    def __del__(self) -> None:
+        """Snapshot live metadata and parent registration before GC clears refs."""
+        if _SimulationTrack is None or _is_registered_in_parent is None:
+            return
+        track = self.__dict__.get("_track")
+        if not (isinstance(track, _SimulationTrack) and track.matches_finalizing(self)):
+            return
+        raw_name = getattr(self, "branch_name", track.branch_name)
+        if isinstance(raw_name, str):
+            track.branch_name = raw_name
+        track.fixed_point_branch = bool(
+            getattr(self, "_fixed_point_branch", track.fixed_point_branch)
+        )
+        track.epoch = _as_int_counter(
+            getattr(self, "_input_epoch", track.epoch), track.epoch
+        )
+        track.inputs_set = _as_int_counter(
+            getattr(self, "_inputs_set", track.inputs_set), track.inputs_set
+        )
+        parent = getattr(self, "parent_branch", None)
+        if parent is None or parent is self:
+            track.parent_track = None
+            track.registered_in_parent = False
+            return
+        parent_dict = getattr(parent, "__dict__", None)
+        parent_track = (
+            parent_dict.get("_track") if isinstance(parent_dict, dict) else None
+        )
+        track.parent_track = (
+            parent_track
+            if isinstance(parent_track, _SimulationTrack)
+            and parent_track.matches_finalizing(parent)
+            else None
+        )
+        track.registered_in_parent = _is_registered_in_parent(
+            parent, track.branch_name, self
+        )
 
     _calculations_in_flight: int = 0  # ``calculate``/``calculate_add`` running
     _calculations_started: int = 0  # ``_calculate`` calls begun
@@ -1765,7 +1620,7 @@ class Simulation:
         self._data_storage_dir: str = None
         self._storage_dir_pid = os.getpid()
 
-        self.branches: dict[str, Simulation] = _BranchDict(self)
+        self.branches: dict[str, Simulation] = {}
         self.has_axes = False
 
         np.random.seed(0)
@@ -4814,7 +4669,7 @@ class Simulation:
         new.persons = self.persons.clone(new, **sharing)
         setattr(new, new.persons.entity.key, new.persons)
         new.populations = {new.persons.entity.key: new.persons}
-        new.branches = _BranchDict(new)
+        new.branches = {}
 
         for entity in self.tax_benefit_system.group_entities:
             population = self.populations[entity.key].clone(new, new.persons, **sharing)
@@ -4974,7 +4829,7 @@ class Simulation:
                 # The lookup name can differ from the branch object's own
                 # name, so retain the registration actually resolved.
                 frames[-1].registrations.add(
-                    (weakref.ref(self), name, weakref.ref(branch))
+                    (_safe_weakref(self), name, _safe_weakref(branch))
                 )
             return branch
         check_branch_name(name)
@@ -5978,14 +5833,9 @@ class Simulation:
         # Other branches still contain the pre-subsample populations. Forget
         # them so a formula's next ``get_branch`` starts from the new sample.
         # Keep the baseline long enough to preserve its policy below.
-        self.branches = _BranchDict(
-            self,
-            {
-                name: branch
-                for name, branch in self.branches.items()
-                if name == "baseline"
-            },
-        )
+        self.branches = {
+            name: branch for name, branch in self.branches.items() if name == "baseline"
+        }
 
         # Ensure a baseline branch that was built has the new data. A
         # current-law copy not built yet is built from the new sample when it

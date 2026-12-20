@@ -1025,11 +1025,14 @@ def test_numpy_integer_input_epoch_preserves_stale_read_invalidation():
     np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
 
 
-def test_registry_replacement_deepcopy_and_pickle_preserve_gc_tracking():
-    """Replacing, deepcopying, or pickling a registry keeps owner-aware detach hooks."""
-    import copy
+@pytest.mark.parametrize(
+    "mode",
+    ["copy_replace", "fromkeys", "ordered_dict", "alias_dict"],
+)
+def test_registry_replacement_variants_preserve_gc_detachment(mode: str):
+    """Replaced, aliased, and custom-mapping registries track GC detachment."""
+    import collections
     import gc
-    import pickle
     from typing import Any
 
     period = _test_period()
@@ -1048,8 +1051,19 @@ def test_registry_replacement_deepcopy_and_pickle_preserve_gc_tracking():
         elif state["calls"] == 2:
             b.set_input("age", period, [32, 42])
             b.set_input("age", period, [31, 41])
-            a.branches = a.branches.copy()
-            del a.branches["b"]
+            if mode == "copy_replace":
+                a.branches = a.branches.copy()
+                del a.branches["b"]
+            elif mode == "fromkeys":
+                a.branches = a.branches.fromkeys(["b"], b)
+                del a.branches["b"]
+            elif mode == "ordered_dict":
+                a.branches = collections.OrderedDict(a.branches)
+                del a.branches["b"]
+            else:
+                alias = a.branches.copy()
+                a.branches = alias
+                del alias["b"]
             del person.simulation.branches["a"]
             del a, b
             gc.collect()
@@ -1057,36 +1071,140 @@ def test_registry_replacement_deepcopy_and_pickle_preserve_gc_tracking():
 
     system.add_variable(
         _make_month_variable(
-            "copy_replace_detach", "Copy replace detach", copy_replace_formula
+            f"replace_detach_{mode}", f"Replace detach {mode}", copy_replace_formula
         )
     )
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
     a0 = sim.get_branch("a")
     a0.set_input("salary", period, [5000, 2500])
     del a0
-    out = sim.calculate("copy_replace_detach", period)
+    out = sim.calculate(f"replace_detach_{mode}", period)
     assert state["calls"] == 3
     np.testing.assert_array_equal(out, np.array([4000.0, 2500.0], dtype=np.float32))
 
-    # Deepcopy and pickle round-trips also restore owner-aware branch registries.
+
+def test_empty_branches_pickle_stays_plain_dict_and_deepcopy_tracks_gc():
+    """``branches`` stays a plain dict for pickle and deepcopy round-trips."""
+    import copy
+    import gc
+    import pickle
+    import threading
+
     from policyengine_core.simulations.simulation import _track_for
+
+    period = _test_period()
+    sim = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    sim.my_lock = threading.Lock()
+    assert type(sim.branches) is dict
+    assert len(pickle.dumps(sim.branches)) == len(pickle.dumps({}))
+    assert copy.deepcopy(sim.branches) == {}
 
     base = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
     base_a = base.get_branch("a")
     base_a.get_branch("b")
-    assert pickle.dumps(base)
-    reduced: Any = base_a.branches.__reduce__()
-    reconstruct, args = reduced
-    rebuilt = reconstruct(*args)
-    assert isinstance(rebuilt, type(base_a.branches))
-    assert args[0] is base_a
-
     cloned = copy.deepcopy(base)
     ca = cloned.branches["a"]
     cb = ca.branches["b"]
     cb.calculate("salary", period)
+    track_b = _track_for(cb)
     del ca.branches["b"]
-    assert not _track_for(cb).registered_in_parent
+    del cloned.branches["a"]
+    del ca, cb
+    gc.collect()
+    assert not track_b.registered_in_parent
+
+
+@pytest.mark.parametrize("kind", ["slotted", "property"])
+def test_slotted_and_property_branches_preserve_gc_detachment(kind: str):
+    """Slotted and property-backed ``branches`` registries track GC detachment."""
+    import gc
+    from typing import Any
+
+    class SlottedBranchesSim(Simulation):
+        __slots__ = ("branches",)
+
+    class PropertyBranchesSim(Simulation):
+        @property
+        def branches(self) -> dict[str, Simulation]:
+            return self.__dict__.setdefault("_prop_branches", {})
+
+        @branches.setter
+        def branches(self, value: dict[str, Simulation]) -> None:
+            self.__dict__["_prop_branches"] = value
+
+    sim_cls = SlottedBranchesSim if kind == "slotted" else PropertyBranchesSim
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def detach_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            a.branches = {}
+            del person.simulation.branches["a"]
+            del a, b
+            gc.collect()
+        return sal
+
+    system.add_variable(
+        _make_month_variable(f"branches_{kind}", f"Branches {kind}", detach_formula)
+    )
+    sim = sim_cls(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate(f"branches_{kind}", period)
+    assert state["calls"] == 3
+    np.testing.assert_array_equal(out, np.array([4000.0, 2500.0], dtype=np.float32))
+
+
+def test_userdict_branches_preserves_registered_child():
+    """Mutable mappings such as ``UserDict`` still count as registered branches."""
+    import collections
+    import gc
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def userdict_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            a.branches = collections.UserDict(a.branches)
+            del person.simulation.branches["a"]
+            del a, b
+            gc.collect()
+        return sal
+
+    system.add_variable(
+        _make_month_variable("userdict_reg", "UserDict reg", userdict_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate("userdict_reg", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
 
 
 @pytest.mark.parametrize("mode", ["shallow_copy", "obsolete_dict"])
@@ -1162,8 +1280,14 @@ def test_slotted_parent_branch_calculate_after_clone_and_delete():
 
 
 def test_branch_dict_supports_standard_dict_operations():
-    """``branches`` supports single-arg setdefault, fromkeys, and update(self=...)."""
+    """``branches`` supports setdefault, fromkeys, update(self=...), and sequences."""
     from typing import Any
+
+    class SeqPairs:
+        def __getitem__(self, index: int) -> tuple[str, Simulation]:
+            if index == 0:
+                return ("seq", branch)
+            raise IndexError(index)
 
     system = CountryTaxBenefitSystem()
     sim = Simulation(tax_benefit_system=system, situation=SITUATION)
@@ -1175,10 +1299,12 @@ def test_branch_dict_supports_standard_dict_operations():
     assert from_keys == {"x": branch}
     branches.update(self=branch)
     assert branches["self"] is branch
+    branches.update(SeqPairs())
+    assert branches["seq"] is branch
 
 
 def test_non_weakrefable_standin_clones_and_branches():
-    """Non-weakrefable stand-ins still support ``clone`` and ``get_branch``."""
+    """Non-weakrefable stand-ins support ``clone``, ``get_branch``, and formulas."""
     from typing import Any
 
     class NoWeakrefStandIn:
@@ -1194,6 +1320,7 @@ def test_non_weakrefable_standin_clones_and_branches():
         _supplied_current_law = None
         read_only = False
         trace = False
+        tracer = None
         debug = False
         branch_name = "default"
         parent_branch = None
@@ -1204,15 +1331,29 @@ def test_non_weakrefable_standin_clones_and_branches():
         _get_store_history = Simulation._get_store_history
         _get_requested_variables = Simulation._get_requested_variables
 
+    period = _test_period()
     system = CountryTaxBenefitSystem()
+    standin_box: list[Any] = []
+
+    def standin_formula(person: Any, period: Any, parameters: Any):
+        resolved = standin_box[0].get_branch("alt")
+        assert resolved.branch_name == "alt"
+        return person("age", period)
+
+    system.add_variable(
+        _make_month_variable("standin_age", "Standin age", standin_formula)
+    )
     real = Simulation(tax_benefit_system=system, situation=SITUATION)
     standin: Any = NoWeakrefStandIn()
     standin.__dict__.update(real.__dict__)
+    standin_box.append(standin)
 
     cloned = standin.clone()
     assert isinstance(cloned, NoWeakrefStandIn)
     branch = standin.get_branch("alt")
     assert branch.branch_name == "alt"
+    out = real.calculate("standin_age", period)
+    np.testing.assert_array_equal(out, np.array([40, 30], dtype=np.int32))
 
 
 def test_current_epoch_read_does_not_overwrite_cached_epoch():

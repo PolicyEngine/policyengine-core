@@ -399,33 +399,45 @@ class _DropEpochs(dict[_SimulationTrack, set[int]]):
 
     @overload
     def get(
-        self, key: "_SimulationTrack | Simulation", default: None = None
+        self, key: "_SimulationTrack | Simulation", default: None = None, /
     ) -> set[int] | None: ...
 
     @overload
     def get(
-        self, key: "_SimulationTrack | Simulation", default: _T
+        self, key: "_SimulationTrack | Simulation", default: set[int], /
+    ) -> set[int]: ...
+
+    @overload
+    def get(
+        self, key: "_SimulationTrack | Simulation", default: _T, /
     ) -> set[int] | _T: ...
 
     def get(
         self,
         key: "_SimulationTrack | Simulation",
         default: object = None,
+        /,
     ) -> object:
         return super().get(self._normalize_key(key), default)
 
     @overload
-    def pop(self, key: "_SimulationTrack | Simulation") -> set[int]: ...
+    def pop(self, key: "_SimulationTrack | Simulation", /) -> set[int]: ...
 
     @overload
     def pop(
-        self, key: "_SimulationTrack | Simulation", default: _T
+        self, key: "_SimulationTrack | Simulation", default: set[int], /
+    ) -> set[int]: ...
+
+    @overload
+    def pop(
+        self, key: "_SimulationTrack | Simulation", default: _T, /
     ) -> set[int] | _T: ...
 
     def pop(
         self,
         key: "_SimulationTrack | Simulation",
         default: object = _MISSING,
+        /,
     ) -> object:
         norm = self._normalize_key(key)
         if default is _MISSING:

@@ -408,12 +408,9 @@ def test_stale_read_on_collected_temporary_branch_still_prevents_caching():
     assert observed["calls"] >= 2
 
 
-def test_simulation_track_pickling_deepcopy_and_shallow_clone():
+def test_simulation_track_pickling_and_deepcopy():
     import copy
-    import gc
     import pickle
-    import weakref
-    from typing import Any
 
     period = _test_period()
     system = CountryTaxBenefitSystem()
@@ -446,6 +443,15 @@ def test_simulation_track_pickling_deepcopy_and_shallow_clone():
     deep.set_input("salary", period, np.array(SALARY))
     assert deep._inputs_set == sim._inputs_set + 1
     assert sim._inputs_set != deep._inputs_set
+
+
+def test_simulation_track_shallow_clone_collects_without_cycle():
+    import copy
+    import gc
+    import weakref
+    from typing import Any
+
+    period = _test_period()
 
     # Custom shallow clone (copy.copy(self)) never creates a self-parent track
     # cycle and collects both outer and child simulations cleanly.

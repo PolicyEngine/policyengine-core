@@ -210,6 +210,34 @@ def test_an_axis_on_a_person_keeps_a_household_s_null_calculated():
     assert values(sim, "household_tax") == [5.0, 100.0] * 3
 
 
+def test_parallel_axes_on_two_entities_keep_each_null_calculated():
+    # Three people in two households, so the two entities' steps differ.
+    situation = {
+        "people": {
+            "ann": {"person_tax": {YEAR_KEY: 5.0}},
+            "bob": {"person_tax": {YEAR_KEY: None}},
+            "cat": {"person_tax": {YEAR_KEY: None}},
+        },
+        "households": {
+            "one": {"members": ["ann", "bob"], "household_tax": {YEAR_KEY: None}},
+            "two": {"members": ["cat"], "household_tax": {YEAR_KEY: None}},
+        },
+        "axes": [
+            [
+                {"name": "person_tax", "index": 1, "count": 2, "min": 1, "max": 2},
+                {"name": "household_tax", "index": 1, "count": 2, "min": 3, "max": 4},
+            ]
+        ],
+    }
+    for group in situation["axes"]:
+        for axis in group:
+            axis["period"] = YEAR_KEY
+    sim = SimulationBuilder().build_from_entities(system(partial=True), situation)
+
+    assert values(sim, "person_tax") == [5.0, 1.0, 100.0, 5.0, 2.0, 100.0]
+    assert values(sim, "household_tax") == [100.0, 3.0, 100.0, 4.0]
+
+
 def test_axes_without_partial_inputs_give_the_default_as_before():
     assert axis_on(1, partial=False) == [5.0, 300.0, 5.0, 600.0, 5.0, 900.0]
     assert axis_on(0, partial=False) == [300.0, 0.0, 600.0, 0.0, 900.0, 0.0]

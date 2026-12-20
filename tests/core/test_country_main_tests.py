@@ -463,13 +463,22 @@ def steps_of(job):
     return {step["name"]: step for step in workflow()["jobs"][job]["steps"]}
 
 
+def called_script_text(step):
+    """Return the text of the script under .github that the step's command runs."""
+    script = step["run"].split("/.github/", 1)[1]
+    return (ROOT / ".github" / script).read_text()
+
+
 def test_the_policyengine_us_jobs_run_on_prs_marked_ready():
     triggers = workflow()[True]["pull_request"]
     assert "ready_for_review" in triggers["types"]
     assert {"opened", "synchronize", "reopened"} <= set(triggers["types"])
     jobs = workflow()["jobs"]
+    # Dependabot's pull requests change only uv.lock, which no policyengine-us
+    # job reads, so they skip the jobs too.
     assert jobs["PolicyEngineUSPlan"]["if"] == (
-        "${{ !github.event.pull_request.draft }}"
+        "${{ !github.event.pull_request.draft "
+        "&& github.event.pull_request.user.login != 'dependabot[bot]' }}"
     )
     # Every other job waits for the plan, so a draft skips them all.
     for name in POLICYENGINE_US_JOBS[1:]:
@@ -500,7 +509,11 @@ def test_every_job_installs_this_core_at_the_release_runs_commit():
     # The candidate replaces the locked Core even at the same version number,
     # the step checks that it was installed from the checkout, and the
     # dependency set must still resolve.
-    install = action["Install this Core"]["run"]
+    install_step = action["Install this Core"]
+    assert install_step["run"] == (
+        "bash ../core/.github/install-core-into-policyengine-us.sh"
+    )
+    install = called_script_text(install_step)
     assert "--reinstall-package policyengine-core ../core" in install
     # policyengine-us can keep Core below a release that breaks it. Neither its
     # constraint-dependencies nor its dependencies may stop these jobs.
@@ -512,7 +525,11 @@ def test_every_job_installs_this_core_at_the_release_runs_commit():
 
 def test_the_plan_uses_the_release_runs_reports_and_policyengine_uss_planner():
     steps = steps_of("PolicyEngineUSPlan")
-    release = steps["Download the latest successful release run's reports"]["run"]
+    release_step = steps["Download the latest successful release run's reports"]
+    assert (
+        release_step["run"] == "bash core/.github/download-policyengine-us-reports.sh"
+    )
+    release = called_script_text(release_step)
     assert "--status success" in release
     assert '.displayTitle == "Update PolicyEngine US" and .attempt == 1' in release
     for pattern in (
@@ -523,7 +540,8 @@ def test_the_plan_uses_the_release_runs_reports_and_policyengine_uss_planner():
         assert f"--pattern {pattern}" in release
     plan = steps["Plan the Rest Python shards"]["run"]
     assert plan.startswith(
-        "uv run --no-sync python policyengine_us/tests/rest_python_shards.py plan "
+        "uv run --frozen --no-sync python "
+        "policyengine_us/tests/rest_python_shards.py plan "
         "--timings ../released"
     )
     kept = steps["Keep the release run's reports for the comparison"]["with"]
@@ -542,24 +560,27 @@ def test_test_jobs_report_every_test_for_compare_to_judge():
         # run left out.
         assert step["continue-on-error"] is True
         assert "--continue-on-collection-errors" in step["env"]["PYTEST_ADDOPTS"]
-    # The step's block scalar ends with a newline.
-    rest = steps_of("PolicyEngineUSRest")[tests["PolicyEngineUSRest"]]["run"]
+    rest_step = steps_of("PolicyEngineUSRest")[tests["PolicyEngineUSRest"]]
+    assert rest_step["run"] == "bash ../core/.github/run-policyengine-us-rest-shard.sh"
+    # The script ends with a newline.
+    rest = called_script_text(rest_step)
     assert rest.rstrip().endswith("rest_python_shards.py run --report-dir ../candidate")
     assert (
         steps_of("PolicyEngineUSMicrosimulation")["Run the microsimulation tests"][
             "run"
         ]
-        == "uv run --no-sync make test-microsimulation"
+        == "uv run --frozen --no-sync make test-microsimulation"
     )
     assert (
         steps_of("PolicyEngineUSSPM")["Run the SPM tests"]["run"]
-        == "uv run --no-sync make test-other-python-spm"
+        == "uv run --frozen --no-sync make test-other-python-spm"
     )
     # No report lists the contrib tests that ran, so the script's run fails
     # the job if pytest stops early.
     contrib = steps_of("PolicyEngineUSContrib")["Run the contrib Python tests"]
     assert "continue-on-error" not in contrib
-    assert contrib["run"].splitlines()[-1] == (
+    assert contrib["run"] == "bash ../core/.github/run-policyengine-us-contrib-tests.sh"
+    assert called_script_text(contrib).rstrip().splitlines()[-1] == (
         "python ../core/.github/country_main_tests.py run ../contrib.txt "
         "../candidate/contrib-python.xml"
     )

@@ -752,7 +752,7 @@ class Variable:
         """Read boolean inputs without treating missing values or text as truthy."""
         return read_boolean_input(self.name, value)
 
-    def check_set_value(self, value):
+    def check_set_value(self, value, *, dtype: numpy.dtype | None = None):
         if self.value_type is bool:
             return self.parse_boolean_input([value])[0]
         if self.value_type == Enum and isinstance(value, str):
@@ -774,7 +774,7 @@ class Variable:
                 )
 
         try:
-            value = numpy.array([value], dtype=self.dtype)[0]
+            value = numpy.array([value], dtype=dtype or self.dtype)[0]
         except (TypeError, ValueError):
             if self.value_type == datetime.date:
                 error_message = f"Can't deal with date: '{value}'."

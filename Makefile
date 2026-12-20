@@ -1,42 +1,46 @@
 all: install format test build changelog
 
+# Every Python command runs through uv run --frozen --all-extras, in the .venv
+# that make install creates from uv.lock.
 documentation:
-	jb clean docs
-	jb build docs
-	python docs/add_plotly_to_book.py docs/_build
+	uv run --frozen --all-extras jb clean docs
+	uv run --frozen --all-extras jb build docs
+	uv run --frozen --all-extras python docs/add_plotly_to_book.py docs/_build
 
 format:
-	ruff format .
-	ruff check .
+	uv run --frozen --all-extras ruff format .
+	uv run --frozen --all-extras ruff check .
 
 install:
-	uv pip install $(if $(VIRTUAL_ENV),,--system) -e ".[dev]" --config-settings editable_mode=compat
+	uv sync --frozen --all-extras
 
 test-country-template:
-	policyengine-core test policyengine_core/country_template/tests -c policyengine_core.country_template
+	uv run --frozen --all-extras policyengine-core test policyengine_core/country_template/tests -c policyengine_core.country_template
 
 pyright:
-	python -m scripts.rules pyright --sync
+	uv run --frozen --all-extras python -m scripts.rules pyright
 
 test: test-country-template
-	coverage run -a --branch -m pytest tests --disable-pytest-warnings --reruns 2 --reruns-delay 5
-	coverage xml -i
+	uv run --frozen --all-extras coverage run -a --branch -m pytest tests --disable-pytest-warnings --reruns 2 --reruns-delay 5
+	uv run --frozen --all-extras coverage xml -i
 
 # Compare the country template's calculated values between a base version of
 # core (BASE, by default where this branch left origin/master) and this working
 # tree. Lists every value that differs; OUTPUT_DIR keeps both value files.
 compare-template-values:
-	python scripts/template_values.py run $(if $(BASE),--base "$(BASE)") $(if $(OUTPUT_DIR),--output-dir "$(OUTPUT_DIR)")
+	uv run --frozen --all-extras python scripts/template_values.py run $(if $(BASE),--base "$(BASE)") $(if $(OUTPUT_DIR),--output-dir "$(OUTPUT_DIR)")
 
 # Measure a country package's import, system build, reformed simulation, one
 # household and a population sample in two Python environments side by side.
 # ARGS holds the script's arguments; see docs/usage/benchmark_country_packages.md.
 benchmark-country-packages:
-	python scripts/benchmark_country_packages.py run $(ARGS)
+	uv run --frozen --all-extras python scripts/benchmark_country_packages.py run $(ARGS)
 
 build:
-	python -m build
+	uv run --frozen --all-extras python -m build
 
+# What the release job runs after a merge: with fragments in changelog.d, it
+# bumps the version, builds CHANGELOG.md and relocks; without, it changes
+# nothing.
 changelog:
-	python .github/bump_version.py
-	towncrier build --yes --version "$$(python -c "import re; print(re.search(r'version = \"(.+?)\"', open('pyproject.toml').read()).group(1))")"
+	bash .github/update-version.sh

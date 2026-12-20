@@ -17,7 +17,11 @@ import pytest
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.entities import Entity, build_entity
-from policyengine_core.errors import PartialInputError, PartialInputNotCarriedWarning
+from policyengine_core.errors import (
+    PartialInputError,
+    PartialInputNotCarriedWarning,
+    PeriodMismatchError,
+)
 from policyengine_core.holders import (
     set_input_dispatch_by_period,
     set_input_divide_by_period,
@@ -275,6 +279,71 @@ def test_a_refused_input_for_the_year_keeps_what_was_spread():
         sim.set_input(name, PERIOD, ["many", 1])
     assert values(sim, name, MARCH) == [5.0, 3.0]
     assert firms(sim).supplied(name, MARCH).tolist() == [True, False]
+
+
+@pytest.mark.parametrize("value_type", [int, float])
+@pytest.mark.parametrize("formula", [filled(3), None])
+def test_a_record_left_out_of_a_divided_year_is_not_divided(value_type, formula):
+    system = FirmSystem()
+    system.add_variable(
+        variable(
+            "monthly",
+            Firm,
+            value_type=value_type,
+            default_value=value_type(1),
+            definition_period=MONTH,
+            set_input=set_input_divide_by_period,
+            formula=formula,
+        )
+    )
+    left_out = 1 if formula is None else 3
+    situation = {
+        "people": {"ann": {}},
+        "firms": {
+            "a": {"monthly": {YEAR_KEY: 24}},
+            "b": {"monthly": {YEAR_KEY: None}},
+        },
+    }
+    sim = SimulationBuilder().build_from_entities(system, situation)
+    assert values(sim, "monthly", JANUARY) == [2, left_out]
+
+    # A month both firms gave keeps its values; the year's remainder is firm a's.
+    sim = SimulationBuilder().build_from_entities(
+        system, {"people": {"ann": {}}, "firms": {"a": {}, "b": {}}}
+    )
+    sim.set_input("monthly", MARCH, [2, 5])
+    sim.set_input("monthly", PERIOD, [24, 0], supplied=[1, 0])
+    assert values(sim, "monthly", MARCH) == [2, 5]
+    assert values(sim, "monthly", JANUARY) == [2, left_out]
+
+    # A year that cannot be divided leaves what was there.
+    if value_type is int:
+        with pytest.raises(PeriodMismatchError, match="Cannot split"):
+            sim.set_input("monthly", PERIOD, [25, 0], supplied=[1, 0])
+        assert values(sim, "monthly", JANUARY) == [2, left_out]
+
+
+def test_a_year_that_cannot_be_divided_keeps_what_was_spread():
+    system = FirmSystem()
+    system.add_variable(
+        variable(
+            "monthly",
+            Firm,
+            value_type=int,
+            definition_period=MONTH,
+            set_input=set_input_divide_by_period,
+            formula=filled(3),
+        )
+    )
+    sim = SimulationBuilder().build_from_entities(
+        system, {"people": {"ann": {}}, "firms": {"a": {}, "b": {}}}
+    )
+    sim.set_input("monthly", PERIOD, [24, 0], supplied=[1, 0])
+    for year in ([25, 12], [24.5, 12]):
+        with pytest.raises(PeriodMismatchError, match="Cannot split"):
+            sim.set_input("monthly", PERIOD, year)
+    assert values(sim, "monthly", MARCH) == [2, 3]
+    assert firms(sim).supplied("monthly", MARCH).tolist() == [True, False]
 
 
 def test_another_period_over_a_spread_partial_input_is_refused():

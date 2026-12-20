@@ -166,7 +166,6 @@ policyengine_core/simulations/simulation.py: PLR2004
 policyengine_core/simulations/simulation.py: PLW0603
 policyengine_core/simulations/simulation.py: PLW0603
 policyengine_core/simulations/simulation.py: PLW0603
-policyengine_core/simulations/simulation_builder.py: PLR0912
 policyengine_core/simulations/simulation_builder.py: PLR0913
 policyengine_core/simulations/simulation_builder.py: PLR0913
 policyengine_core/simulations/simulation_builder.py: PLR0915
@@ -219,7 +218,6 @@ policyengine_core/tools/google_cloud.py: PLC0415
 policyengine_core/tools/google_cloud.py: PLC0415
 policyengine_core/tools/google_cloud.py: PLR2004
 policyengine_core/tools/hugging_face.py: PLR2004
-policyengine_core/tools/test_runner.py: PLC0415
 policyengine_core/tools/test_runner.py: PLC0415
 policyengine_core/tools/test_runner.py: PLC0415
 policyengine_core/tools/test_runner.py: PLC0415

@@ -11,6 +11,8 @@ which NumPy cannot index with.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pytest
 
@@ -18,6 +20,9 @@ from policyengine_core.entities import build_entity
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
 PERSON = build_entity("person", "persons", "Person", is_person=True)
 HOUSEHOLD = build_entity(
@@ -68,6 +73,38 @@ def test_no_members_given_as_a_plain_empty_list():
     assert households.max(np.array([], dtype=float)).tolist() == [-np.inf]
 
 
+def test_rank_nan_in_shorter_group():
+    persons, households = populations([0, 1, 1], 3)
+
+    rank = persons.get_rank(households, [np.nan, -np.inf, np.inf])
+
+    np.testing.assert_array_equal(rank, [0, 0, 1])
+
+
+@pytest.mark.parametrize(
+    ("members", "criteria", "condition"),
+    [
+        pytest.param([0, 0], [[2, 1]], True, id="row-criteria"),
+        pytest.param([0, 0], [2, 1], [[True, False]], id="row-condition"),
+        pytest.param([0, 0], [[2], [1]], True, id="column-criteria"),
+        pytest.param([], [[]], True, id="empty-row"),
+    ],
+)
+def test_rank_rejects_multidimensional_inputs(
+    members: list[int], criteria: ArrayLike, condition: ArrayLike
+) -> None:
+    persons, households = populations(members, 1)
+
+    with pytest.raises(ValueError, match="one-dimensional"):
+        persons.get_rank(households, criteria, condition)
+
+
+def test_rank_broadcasts_scalar_criteria_and_condition() -> None:
+    persons, households = populations([0, 1, 0], 2)
+
+    np.testing.assert_array_equal(persons.get_rank(households, 5), [0, 0, 1])
+
+
 def test_default_simulation_of_no_one():
     simulation = SimulationBuilder().build_default_simulation(
         TaxBenefitSystem([PERSON, HOUSEHOLD]), count=0
@@ -77,11 +114,13 @@ def test_default_simulation_of_no_one():
     no_values = np.array([], dtype=float)
 
     assert households.ids.dtype.kind == "i"
-    assert persons.get_rank(households, no_values).tolist() == []
     assert households.value_nth_person(0, no_values).tolist() == []
     assert households.project(no_values).tolist() == []
     assert persons.household.max(no_values).tolist() == []
     assert households.all(no_values > 0).tolist() == []
+
+    assert isinstance(households, GroupPopulation)
+    assert persons.get_rank(households, no_values).tolist() == []
 
 
 INTEGER_COUNT_TYPES = [

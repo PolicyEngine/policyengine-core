@@ -1,5 +1,6 @@
 import os
 
+import numpy as np
 import pytest
 
 from policyengine_core import periods
@@ -9,6 +10,7 @@ from policyengine_core.country_template import (
 )
 from policyengine_core.entities import build_entity
 from policyengine_core.errors import SituationParsingError
+from policyengine_core.populations import GroupPopulation
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.variables import Variable
 
@@ -164,6 +166,28 @@ def test_wrong_period_for_a_variable_named_like_a_role(members, default_period):
 
     # The axis holds the value. The household's "children" are its members.
     assert error.value.error == {"households": ETERNITY_MESSAGE.format("children")}
+
+
+def test_boolean_variable_named_like_a_role_preserves_member_ids() -> None:
+    flag = {
+        "value_type": bool,
+        "entity": entities.Household,
+        "definition_period": periods.MONTH,
+        "label": "Has children",
+    }
+    system = CountryTaxBenefitSystem()
+    system.add_variable(type("children", (Variable,), flag))
+    simulation = SimulationBuilder().build_from_dict(
+        system,
+        {
+            "persons": {"Ann": {}, "1": {}},
+            "households": {"home": {"parents": ["Ann"], "children": "1"}},
+        },
+    )
+    household = simulation.populations["household"]
+    assert isinstance(household, GroupPopulation)
+    np.testing.assert_array_equal(household.members_entity_id, [0, 0])
+    assert np.asarray(household.members_role)[1] is entities.Household.CHILD
 
 
 def test_wrong_period_for_a_group_listed_before_another():

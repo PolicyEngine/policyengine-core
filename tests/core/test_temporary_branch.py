@@ -667,3 +667,74 @@ def test_shallow_copy_snapshots_counter_epochs_at_copy_time():
     assert (sim._input_epoch, sim._inputs_set) == (initial[0] + 1, initial[1] + 1)
     assert (copy_read_now._input_epoch, copy_read_now._inputs_set) == initial
     assert (copy_read_later._input_epoch, copy_read_later._inputs_set) == initial
+
+
+def test_subclass_shadowing_branch_name_preserves_fixed_point_invalidation():
+    """A subclass shadowing ``branch_name`` still syncs track metadata on GC."""
+    import gc
+    from typing import Any
+
+    class ShadowedBranchSimulation(Simulation):
+        branch_name = "default"
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    system.add_variable(
+        _make_month_variable(
+            "fp_val", "Fixed point value", lambda p, period, params: np.zeros(p.count)
+        )
+    )
+    sequence = ["a", "b", "c", "c"]
+    state: dict[str, Any] = {"idx": 0}
+
+    def shadowed_fp_formula(person: Any, period: Any, parameters: Any):
+        name = sequence[min(state["idx"], len(sequence) - 1)]
+        state["idx"] += 1
+        with person.simulation.temporary_branch(name) as branch:
+            val = branch.calculate("fp_val", period)
+            branch.get_holder("fp_val").set_input(
+                period, np.array([99.0, 99.0]), branch_name="default"
+            )
+        del branch
+        gc.collect()
+        return np.minimum(val, 1.0)
+
+    system.add_variable(
+        _make_month_variable("shadowed_fp", "Shadowed FP", shadowed_fp_formula)
+    )
+    sim = ShadowedBranchSimulation(tax_benefit_system=system, situation=SITUATION)
+    fp_holder = sim.get_holder("fp_val")
+    fp_holder.set_input(period, np.array([1.0, 1.0]), branch_name="a")
+    fp_holder.set_input(period, np.array([2.0, 2.0]), branch_name="b")
+    fp_holder.set_input(period, np.array([0.0, 0.0]), branch_name="c")
+
+    out = sim.calculate("shadowed_fp", period)
+    assert state["idx"] == 4
+    np.testing.assert_array_equal(out, np.array([0.0, 0.0], dtype=np.float32))
+
+
+def test_shallow_copy_preserves_subclass_slots():
+    """``copy.copy(sim)`` preserves subclass ``__slots__`` alongside counters."""
+    import copy
+
+    class SlottedSimulation(Simulation):
+        __slots__ = ("dataset_id", "unset_slot", "__private_tag")
+
+    period = _test_period()
+    sim = SlottedSimulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    sim.dataset_id = 11
+    sim._SlottedSimulation__private_tag = "ok"
+    sim.set_input("salary", period, [100, 200])
+    sim.drop_computed_arrays()
+    initial = (sim._input_epoch, sim._inputs_set)
+
+    copied = copy.copy(sim)
+    assert copied.dataset_id == 11
+    assert copied._SlottedSimulation__private_tag == "ok"
+    assert not hasattr(copied, "unset_slot")
+    assert (copied._input_epoch, copied._inputs_set) == initial
+
+    sim.set_input("salary", period, [300, 400])
+    assert (copied._input_epoch, copied._inputs_set) == initial

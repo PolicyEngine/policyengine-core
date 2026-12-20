@@ -364,9 +364,39 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
         return new_track
 
 
-def _sync_track(simulation: "Simulation") -> _SimulationTrack:
-    """Return ``simulation``'s track (kept in sync by property setters)."""
-    return _track_for(simulation)
+def _sync_track(
+    simulation: "Simulation",
+    _seen: set[int] | None = None,
+) -> _SimulationTrack:
+    """Return ``simulation``'s track, syncing any shadowed branch metadata."""
+    track = _track_for(simulation)
+    sim_type = type(simulation)
+    if sim_type is Simulation or (
+        getattr(sim_type, "branch_name", None) is Simulation.branch_name
+        and getattr(sim_type, "parent_branch", None) is Simulation.parent_branch
+        and getattr(sim_type, "_fixed_point_branch", None)
+        is getattr(Simulation, "_fixed_point_branch", None)
+    ):
+        return track
+    if _seen is None:
+        _seen = set()
+    sim_id = id(simulation)
+    if sim_id in _seen:
+        return track
+    _seen.add(sim_id)
+    with _TRACK_INIT_LOCK:
+        branch_name = getattr(simulation, "branch_name", "default")
+        track.branch_name = branch_name if isinstance(branch_name, str) else "default"
+        parent = getattr(simulation, "parent_branch", None)
+        track.parent_track = (
+            None
+            if parent is None or parent is simulation
+            else _sync_track(parent, _seen)
+        )
+        track.fixed_point_branch = bool(
+            getattr(simulation, "_fixed_point_branch", False)
+        )
+    return track
 
 
 class _DropEpochs(dict[_SimulationTrack, set[int]]):
@@ -4416,6 +4446,26 @@ class Simulation:
         _track_for(self)
         copied = commons.empty_clone(self)
         copied.__dict__.update(tuple(self.__dict__.items()))
+        for cls in type(self).__mro__:
+            slots = cls.__dict__.get("__slots__", ())
+            if isinstance(slots, str):
+                slots = (slots,)
+            for slot in slots:
+                if slot in ("__dict__", "__weakref__"):
+                    continue
+                attr = (
+                    f"_{cls.__name__.lstrip('_')}{slot}"
+                    if slot.startswith("__") and not slot.endswith("__")
+                    else slot
+                )
+                descriptor = cls.__dict__.get(attr)
+                if not isinstance(descriptor, types.MemberDescriptorType):
+                    continue
+                try:
+                    value = descriptor.__get__(self, type(self))
+                except AttributeError:
+                    continue
+                descriptor.__set__(copied, value)
         _track_for(copied)
         return copied
 

@@ -1293,7 +1293,7 @@ def test_branch_dict_supports_standard_dict_operations():
     branch = sim.get_branch("existing")
 
     class SeqPairs:
-        def __getitem__(self, index: int) -> tuple[str, Simulation]:
+        def __getitem__(self, index: int):
             if index == 0:
                 return ("seq", branch)
             raise IndexError(index)

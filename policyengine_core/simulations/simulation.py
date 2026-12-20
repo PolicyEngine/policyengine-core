@@ -902,8 +902,7 @@ def _branch_registrations(simulation: "Simulation") -> set:
     registered ancestors still constrain reuse through that named path.
     """
     registrations = set()
-    while getattr(simulation, "parent_branch", None) is not None:
-        parent = simulation.parent_branch
+    while (parent := simulation.parent_branch) is not None:
         name = simulation.branch_name
         if parent.branches.get(name) is simulation:
             registrations.add((weakref.ref(parent), name, weakref.ref(simulation)))

@@ -33,6 +33,11 @@ RECORDER_SYSTEMS = "policyengine_core.tools._version_comparison._recorder_system
 RECORDER_POPULATION = "policyengine_core.tools._version_comparison._recorder_population"
 RECORDER_TEST_CASES = "policyengine_core.tools._version_comparison._recorder_test_cases"
 
+HOLDER = "policyengine_core.holders.holder"
+SIMULATION_BUILDER = "policyengine_core.simulations.simulation_builder"
+BUILDER_ENTITIES = "policyengine_core.simulations._builder_entities"
+TAX_BENEFIT_SYSTEM = "policyengine_core.taxbenefitsystems.tax_benefit_system"
+
 SIMULATIONS = "policyengine_core.simulations"
 SIMULATION = f"{SIMULATIONS}.simulation"
 INPUT_PERIODS = f"{SIMULATIONS}._input_periods"
@@ -111,6 +116,23 @@ NAMES_KEPT = [
     (RECORDER, "_tests_root", RECORDER_TEST_CASES),
     (RECORDER, "find_test_cases", RECORDER_TEST_CASES),
     (RECORDER, "run_test_cases", RECORDER_TEST_CASES),
+    # policyengine-us, policyengine-uk, .py and core's own modules and tests
+    # import these from simulation_builder.py, holder.py and the
+    # policyengine_core.taxbenefitsystems package, which imports
+    # TaxBenefitSystem from tax_benefit_system.py.
+    (SIMULATION_BUILDER, "SimulationBuilder", SIMULATION_BUILDER),
+    (SIMULATION_BUILDER, "group_positions", BUILDER_ENTITIES),
+    (HOLDER, "Holder", HOLDER),
+    (HOLDER, "_check_input_length", HOLDER),
+    (HOLDER, "_input_period", HOLDER),
+    (HOLDER, "_selected_input_period", HOLDER),
+    (HOLDER, "boolean_from_text", HOLDER),
+    (HOLDER, "parse_boolean_input", HOLDER),
+    (TAX_BENEFIT_SYSTEM, "TaxBenefitSystem", TAX_BENEFIT_SYSTEM),
+    # The packages most outside code imports the three classes from.
+    ("policyengine_core.holders", "Holder", HOLDER),
+    ("policyengine_core.simulations", "SimulationBuilder", SIMULATION_BUILDER),
+    ("policyengine_core.taxbenefitsystems", "TaxBenefitSystem", TAX_BENEFIT_SYSTEM),
     # policyengine-us, policyengine-uk, microcosm, .py and core's own modules
     # and tests import these from simulation.py, or read them from it with
     # getattr (policyengine-us's Social Security state-machine test helper).
@@ -150,9 +172,11 @@ NAMES_KEPT = [
     ),
 ]
 
-
 #: The classes split into private base classes, as ``module.ClassName``.
 CLASSES_KEPT = [
+    f"{HOLDER}.Holder",
+    f"{SIMULATION_BUILDER}.SimulationBuilder",
+    f"{TAX_BENEFIT_SYSTEM}.TaxBenefitSystem",
     f"{SIMULATION}.Simulation",
 ]
 

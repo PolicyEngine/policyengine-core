@@ -4445,7 +4445,7 @@ class Simulation:
         _register_live_sim(instance)
         return instance
 
-    def __setstate__(self, state: Any) -> None:
+    def __setstate__(self, state: dict) -> None:
         """Restore copied/unpickled state and track non-dict branch registries."""
         super_setstate = getattr(super(), "__setstate__", None)
         if super_setstate is not None:

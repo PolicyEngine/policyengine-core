@@ -1,0 +1,4 @@
+# The git hooks are shell scripts, which sh can't read with CRLF line endings,
+# and Git for Windows converts text files to CRLF on checkout by default.
+# make install runs .githooks/turn-on.sh, also in the Windows Test jobs.
+.githooks/* text eol=lf

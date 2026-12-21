@@ -289,3 +289,62 @@ def branching_simulation(earn=(10.0, 20.0, 30.0), period="2020"):
     )
     simulation.set_input("earn", period, np.asarray(earn))
     return simulation
+
+
+# ----- Simulations of the country template, for the examples ----- #
+
+
+JANUARY = periods.period("2017-01")
+
+SITUATION = {
+    "persons": {
+        "a": {"birth": {"ETERNITY": "1980-01-01"}, "salary": {"2017-01": 4000}},
+        "b": {"birth": {"ETERNITY": "1985-01-01"}, "salary": {"2017-01": 1000}},
+    },
+    "households": {
+        "h": {
+            "parents": ["a", "b"],
+            "accommodation_size": {"2017-01": 80},
+            "housing_occupancy_status": {"2017-01": "tenant"},
+            "rent": {"2017-01": 900},
+        }
+    },
+}
+
+
+def _build(tax_benefit_system, situation=SITUATION):
+    return SimulationBuilder().build_from_entities(tax_benefit_system, situation)
+
+
+def _with_salary(tax_benefit_system, salary, period=JANUARY):
+    """A new simulation given ``salary`` before calculating anything."""
+    simulation = _build(tax_benefit_system)
+    simulation.set_input("salary", period, np.asarray(salary, dtype=float))
+    return simulation
+
+
+def _stored_keys(simulation, variable):
+    return set(simulation.get_holder(variable)._memory_storage._arrays)
+
+
+def _one_person_system(*variables):
+    from policyengine_core.country_template import CountryTaxBenefitSystem
+
+    system = CountryTaxBenefitSystem()
+    system.add_variables(*variables)
+    return system
+
+
+def _yearly_variable(name, formula=None):
+    from policyengine_core.country_template import entities
+    from policyengine_core.variables import Variable
+
+    namespace = dict(
+        value_type=float,
+        entity=entities.Person,
+        definition_period=periods.YEAR,
+        label=name,
+    )
+    if formula is not None:
+        namespace["formula"] = formula
+    return type(name, (Variable,), namespace)

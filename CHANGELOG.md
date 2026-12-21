@@ -1,3 +1,17 @@
+## [3.49.36] - 2026-12-21
+
+### Changed
+
+- Split three long files (two package modules and the benchmark script) and two long test files into private parts, keeping every name other code reads importable from its old module.
+
+
+## [3.49.35] - 2026-12-21
+
+### Changed
+
+- Ran Ruff, Pyright, the lock check and the quality guards through one command, `make quality-check`, in one Quality checks job that replaces the Lint, Pyright and Rules registry jobs; `make install` now turns on a pre-commit hook that runs `make quality`; added a Required checks job that passes only when every other pull-request job but the policyengine-us ones succeeded, a PR description check that the first line is `Fixes #N` naming an open issue, and the written rules on bypassing branch rules, on adding inline suppressions and on the one way a formula reads current law.
+
+
 ## [3.49.34] - 2026-12-21
 
 ### Changed

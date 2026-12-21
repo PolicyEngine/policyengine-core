@@ -1400,7 +1400,10 @@ def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> No
     elif any(key is track.branch_name for key in matched) or (
         type(track.branch_name) is str
         and all(type(key) is str for key in matched)
-        and any(str.__eq__(key, track.branch_name) is True for key in matched)
+        and any(
+            isinstance(key, str) and str.__eq__(key, track.branch_name) is True
+            for key in matched
+        )
     ):
         track.registered_in_parent = True
         track.gc_matched_keys = ()
@@ -1410,7 +1413,10 @@ def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> No
         and all(isinstance(key, str) for key in matched)
         and _static_class_attr(type(track.branch_name), "__hash__")
         in (str.__hash__, np.str_.__hash__)
-        and not any(str.__eq__(key, track.branch_name) is True for key in matched)
+        and not any(
+            isinstance(key, str) and str.__eq__(key, track.branch_name) is True
+            for key in matched
+        )
     ):
         track.registered_in_parent = (
             dict.get(parent_branches, track.branch_name) is simulation

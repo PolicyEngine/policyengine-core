@@ -329,13 +329,16 @@ def test_r42_cached_reads_zero_heap_scans():
     assert calls["n"] == 0
 
 
-class _R42PropUD(collections.UserDict):
-    def __init__(self, backing: Any) -> None:
-        self._data = backing
-
-    @property
-    def data(self) -> Any:  # type: ignore[override]
-        return self._data
+def _make_r42_prop_ud(backing: Any) -> Any:
+    cls: Any = type(
+        "_R42PropUD",
+        (collections.UserDict,),
+        {
+            "__init__": lambda self, d: setattr(self, "_data", d),
+            "data": property(lambda self: self._data),
+        },
+    )
+    return cls(backing)
 
 
 def _configure_r42_owner(ok: Any, kind: str, wvd: Any) -> None:
@@ -352,7 +355,7 @@ def _configure_r42_owner(ok: Any, kind: str, wvd: Any) -> None:
     elif kind == "many_maps":
         ok.branches = collections.ChainMap(*({} for _ in range(16)), wvd)
     else:
-        ok.branches = _R42PropUD(wvd)
+        ok.branches = _make_r42_prop_ud(wvd)
 
 
 def test_r42_shared_cache_large_and_property_userdict_registries():
@@ -598,19 +601,20 @@ def test_r42_guarded_metaclass_and_unhashable_observer():
     s9.get_branch("b").set_input("salary", p, [5000, 2500])
     np.testing.assert_array_equal(s9.calculate("f9", p), exp5)
 
-    class UnhashableMeta(type):
-        __hash__ = None  # type: ignore[assignment]
-
-    class SlottedObs(metaclass=UnhashableMeta):
-        __slots__ = ("ref",)
-
-        def __init__(self, r: weakref.ref[Any]) -> None:
-            self.ref = r
+    unhashable_meta: Any = type("UnhashableMeta", (type,), {"__hash__": None})
+    slotted_obs: Any = unhashable_meta(
+        "SlottedObs",
+        (),
+        {
+            "__slots__": ("ref",),
+            "__init__": lambda self, r: setattr(self, "ref", r),
+        },
+    )
 
     s10 = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
     obs_holder: list[Any] = []
     with s10.temporary_branch("tmp") as tb10:
-        obs_holder.append(SlottedObs(weakref.ref(tb10)))
+        obs_holder.append(slotted_obs(weakref.ref(tb10)))
         tb10.calculate("salary", p)
     assert "tmp" not in s10.branches
 

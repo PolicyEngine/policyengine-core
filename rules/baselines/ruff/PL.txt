@@ -237,15 +237,12 @@ scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLR0913
 scripts/_benchmark_measurement.py: PLR0917
 scripts/_benchmark_report.py: PLR0912
 scripts/_benchmark_report.py: PLR0915
 scripts/_benchmark_report.py: PLR2004
 scripts/_benchmark_report.py: PLR2004
-scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415

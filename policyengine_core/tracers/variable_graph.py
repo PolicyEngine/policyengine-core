@@ -6,8 +6,6 @@ import typing
 from typing import Optional, Union
 
 import numpy
-from pyvis.network import Network
-from pyvis.node import Node
 
 from policyengine_core.enums import EnumArray
 
@@ -15,6 +13,7 @@ from .. import tracers
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
+    from pyvis.network import Network
 
     Array = Union[EnumArray, ArrayLike]
 
@@ -92,6 +91,8 @@ class VariableGraph:
             os.chdir("..")
 
     def _network(self) -> Network:
+        from pyvis.network import Network
+
         net = Network(
             height="100vh",
             directed=True,

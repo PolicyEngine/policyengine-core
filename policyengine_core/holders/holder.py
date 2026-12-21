@@ -4,7 +4,6 @@ import warnings
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
 import numpy
-import psutil
 from numpy.typing import ArrayLike
 
 from policyengine_core import commons, holders, periods, tools
@@ -25,6 +24,13 @@ from policyengine_core.periods import Period
 if TYPE_CHECKING:
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
+
+
+def _memory_used_percent() -> float:
+    """Return the share of the machine's memory in use, in percent."""
+    import psutil
+
+    return psutil.virtual_memory().percent
 
 
 def _selected_input_period(variable: "Variable", period: Period) -> Period:
@@ -656,7 +662,7 @@ class Holder(_HolderInputs):
             # numpy.save cannot serialize the mask.
             and not isinstance(value, numpy.ma.MaskedArray)
             and self._memory_storage.get(period, branch_name) is None
-            and psutil.virtual_memory().percent  # If there is already a value in memory, replace it and don't put a new value in the disk storage
+            and _memory_used_percent()  # If there is already a value in memory, replace it and don't put a new value in the disk storage
             >= self.simulation.memory_config.max_memory_occupation_pc
         )
 

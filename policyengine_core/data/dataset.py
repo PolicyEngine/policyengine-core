@@ -3,12 +3,10 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import Dict, List, Union
+from typing import TYPE_CHECKING, Dict, List, Union
 
-import h5py
 import numpy as np
 import pandas as pd
-import requests
 
 from policyengine_core.tools.google_cloud import (
     download_gcs_file,
@@ -17,6 +15,9 @@ from policyengine_core.tools.google_cloud import (
 )
 from policyengine_core.tools.hugging_face import *
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
+
+if TYPE_CHECKING:
+    import h5py
 
 
 def atomic_write(file: Path, content: bytes) -> None:
@@ -113,7 +114,7 @@ class Dataset:
 
     def load(
         self, key: str = None, mode: str = "r"
-    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
+    ) -> "h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore":
         """Loads the dataset for a given year, returning a H5 file reader. You can then access the
         dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
 
@@ -127,6 +128,8 @@ class Dataset:
         """
         file = self.file_path
         if self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             if key is None:
                 # If no key provided, return the basic H5 reader.
                 return h5py.File(file, mode=mode)
@@ -165,6 +168,8 @@ class Dataset:
         """
         file = self.file_path
         if self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             with h5py.File(file, "a") as f:
                 # Overwrite if existing
                 if key in f:
@@ -204,6 +209,8 @@ class Dataset:
             for table_name, dataframe in data.items():
                 self.save(table_name, dataframe)
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
+            import h5py
+
             with h5py.File(file, "w") as f:
                 for variable, values in data.items():
                     for time_period, value in values.items():
@@ -218,6 +225,8 @@ class Dataset:
                                 f"Could not save {key} to {file}. The value is {value}."
                             )
         elif self.data_format == Dataset.ARRAYS:
+            import h5py
+
             with h5py.File(file, "a" if file.exists() else "w") as f:
                 for variable, value in data.items():
                     # Overwrite if existing
@@ -246,6 +255,8 @@ class Dataset:
             with pd.HDFStore(file) as f:
                 data = {table_name: f[table_name] for table_name in f.keys()}
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
+            import h5py
+
             with h5py.File(file, "r") as f:
                 data = {}
                 for variable in f.keys():
@@ -254,6 +265,8 @@ class Dataset:
                         key = f"{variable}/{time_period}"
                         data[variable][time_period] = np.array(f[key])
         elif self.data_format == Dataset.ARRAYS:
+            import h5py
+
             with h5py.File(file, "r") as f:
                 data = {variable: np.array(f[variable]) for variable in f.keys()}
         return data
@@ -291,6 +304,8 @@ class Dataset:
             with pd.HDFStore(self.file_path) as f:
                 return list(f.keys())
         elif self.data_format in (Dataset.ARRAYS, Dataset.TIME_PERIOD_ARRAYS):
+            import h5py
+
             with h5py.File(self.file_path, "r") as f:
                 return list(f.keys())
         elif self.data_format == Dataset.FLAT_FILE:
@@ -339,6 +354,8 @@ class Dataset:
             url (str): The url to download.
 
         """
+        import requests
+
         if url is None:
             url = self.url
 
@@ -462,6 +479,8 @@ class Dataset:
         # If it's a h5 file, check the first key
 
         if file_path.suffix == ".h5":
+            import h5py
+
             with h5py.File(file_path, "r") as f:
                 first_key = list(f.keys())[0]
                 first_value = f[first_key]
@@ -519,6 +538,8 @@ class Dataset:
             model_name (str): The model name.
 
         """
+        from huggingface_hub import HfApi
+
         print(
             f"Uploading to HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,

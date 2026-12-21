@@ -440,14 +440,18 @@ def _registry_holds(branches: object, name: str, branch: object) -> bool:
     return callable(getter) and getter(name) is branch
 
 
+_TYPE_MRO = type.__dict__["__mro__"].__get__
+_TYPE_DICT = type.__dict__["__dict__"].__get__
+
+
 def _safe_mro(cls: type) -> tuple[type, ...]:
-    """Return ``cls.__mro__`` without invoking metaclass ``__getattribute__``."""
-    return cast("tuple[type, ...]", type.__getattribute__(cls, "__mro__"))
+    """Return ``cls.__mro__`` without invoking metaclass descriptors."""
+    return cast("tuple[type, ...]", _TYPE_MRO(cls, type))
 
 
 def _safe_class_dict(cls: type) -> Mapping[str, object]:
-    """Return ``cls.__dict__`` without invoking metaclass ``__getattribute__``."""
-    return cast("Mapping[str, object]", type.__getattribute__(cls, "__dict__"))
+    """Return ``cls.__dict__`` without invoking metaclass descriptors."""
+    return cast("Mapping[str, object]", _TYPE_DICT(cls, type))
 
 
 def _type_in(cls: type, targets: tuple[type, ...]) -> bool:
@@ -469,23 +473,39 @@ def _static_class_attr(cls: type, name: str) -> object:
     return None
 
 
+def _is_descriptor_obj(obj: object) -> bool:
+    return _static_class_attr(type(obj), "__get__") is not None
+
+
 def _own_instance_dict(obj: object) -> dict[str, object] | None:
     """Return ``obj``'s own ``__dict__`` without invoking custom getters."""
     obj_type = type(obj)
-    if isinstance(_static_class_attr(obj_type, "__dict__"), types.GetSetDescriptorType):
+    if obj_type is Simulation or obj_type is Population or obj_type is GroupPopulation:
+        return obj.__dict__
+    if type(_static_class_attr(obj_type, "__dict__")) is types.GetSetDescriptorType:
         try:
             obj_dict = object.__getattribute__(obj, "__dict__")
         except AttributeError:
             return None
-        return obj_dict if isinstance(obj_dict, dict) else None
+        return (
+            cast("dict[str, object]", obj_dict)
+            if _is_subclass_fast(type(obj_dict), dict)
+            else None
+        )
     if _is_subclass_fast(obj_type, Simulation):
         sim_dict_desc = _safe_class_dict(Simulation).get("__dict__")
-        if isinstance(sim_dict_desc, types.GetSetDescriptorType):
+        if type(sim_dict_desc) is types.GetSetDescriptorType:
             try:
-                obj_dict = sim_dict_desc.__get__(obj, Simulation)
+                obj_dict = cast("types.GetSetDescriptorType", sim_dict_desc).__get__(
+                    obj, Simulation
+                )
             except TypeError:
                 return None
-            return obj_dict if isinstance(obj_dict, dict) else None
+            return (
+                cast("dict[str, object]", obj_dict)
+                if _is_subclass_fast(type(obj_dict), dict)
+                else None
+            )
     return None
 
 
@@ -505,20 +525,20 @@ def _has_custom_attr_getter(obj: object, name: str) -> bool:
     desc = _static_class_attr(type(obj), name)
     return (
         desc is not None
-        and hasattr(desc, "__get__")
-        and not isinstance(desc, types.MemberDescriptorType)
+        and _is_descriptor_obj(desc)
+        and type(desc) is not types.MemberDescriptorType
     )
 
 
 def _safe_raw_attr(obj: object, name: str, default: object = None) -> object:
     """Read a plain or slotted attribute without invoking custom getters."""
     desc = _static_class_attr(type(obj), name)
-    if isinstance(desc, types.MemberDescriptorType):
+    if type(desc) is types.MemberDescriptorType:
         try:
-            return desc.__get__(obj, type(obj))
+            return cast("types.MemberDescriptorType", desc).__get__(obj, type(obj))
         except (AttributeError, TypeError):
             return default
-    if desc is not None and hasattr(desc, "__get__"):
+    if desc is not None and _is_descriptor_obj(desc):
         return default
     obj_dict = _own_instance_dict(obj)
     if obj_dict is not None and name in obj_dict:
@@ -664,11 +684,11 @@ def _slot_values(obj: object) -> list[object]:
     obj_type = type(obj)
     for base in _safe_mro(obj_type):
         for name, desc in _safe_class_dict(base).items():
-            if name in seen_slots or not isinstance(desc, types.MemberDescriptorType):
+            if name in seen_slots or type(desc) is not types.MemberDescriptorType:
                 continue
             seen_slots.add(name)
             with suppress(AttributeError, TypeError):
-                val = desc.__get__(obj, obj_type)
+                val = cast("types.MemberDescriptorType", desc).__get__(obj, obj_type)
                 if val is not None:
                     values.append(val)
     return values
@@ -695,7 +715,15 @@ def _closure_values(fget: types.FunctionType) -> list[object]:
         with suppress(ValueError):
             if cell.cell_contents is not None:
                 values.append(cell.cell_contents)
+    for default in fget.__defaults__ or ():
+        if default is not None:
+            values.append(default)
+    if fget.__kwdefaults__:
+        values.extend(v for v in dict.values(fget.__kwdefaults__) if v is not None)
     return values
+
+
+_DYNAMIC_LOOKUP_NAMES = frozenset({"getattr", "__dict__", "get"})
 
 
 def _lookup_property_names(
@@ -711,12 +739,12 @@ def _lookup_property_names(
                 values.append(obj_dict[name])
             continue
         desc = _static_class_attr(obj_type, name)
-        if isinstance(desc, types.MemberDescriptorType):
+        if type(desc) is types.MemberDescriptorType:
             with suppress(AttributeError, TypeError):
-                val = desc.__get__(obj, obj_type)
+                val = cast("types.MemberDescriptorType", desc).__get__(obj, obj_type)
                 if val is not None:
                     values.append(val)
-        elif desc is not None and not hasattr(desc, "__get__"):
+        elif desc is not None and not _is_descriptor_obj(desc):
             values.append(desc)
         elif desc is not None:
             return None
@@ -729,26 +757,28 @@ def _property_backing_values(
     skip_attrs: frozenset[str] = frozenset(),
 ) -> list[object]:
     fget = prop.fget
-    if not isinstance(fget, types.FunctionType):
+    if type(fget) is not types.FunctionType:
         return _fallback_instance_values(obj, skip_attrs)
-    names = fget.__code__.co_names
+    fget_fn = cast("types.FunctionType", fget)
+    names = fget_fn.__code__.co_names
+    values = _closure_values(fget_fn)
+    if names and all(name in _DYNAMIC_LOOKUP_NAMES for name in names):
+        const_names = [
+            c
+            for c in fget_fn.__code__.co_consts
+            if type(c) is str and c not in skip_attrs
+        ]
+        if const_names:
+            found = _lookup_property_names(obj, const_names)
+            return (
+                _fallback_instance_values(obj, skip_attrs)
+                if found is None
+                else values + found
+            )
     if any(name in _OPAQUE_CODE_NAMES for name in names):
         return _fallback_instance_values(obj, skip_attrs)
-    values = _closure_values(fget)
-    if "getattr" in names:
-        const_names = [
-            c for c in fget.__code__.co_consts if type(c) is str and c not in skip_attrs
-        ]
-        extra = [n for n in names if n != "getattr"]
-        if not const_names or extra:
-            return _fallback_instance_values(obj, skip_attrs)
-        found = _lookup_property_names(obj, const_names)
-        return (
-            _fallback_instance_values(obj, skip_attrs)
-            if found is None
-            else values + found
-        )
-    found = _lookup_property_names(obj, [n for n in names if n not in skip_attrs])
+    filtered = [n for n in names if n != "__class__" and n not in skip_attrs]
+    found = _lookup_property_names(obj, filtered)
     return (
         _fallback_instance_values(obj, skip_attrs) if found is None else values + found
     )
@@ -762,12 +792,12 @@ def _attr_backing_values(
     if _has_custom_getattribute(obj):
         return _fallback_instance_values(obj, skip_attrs)
     desc = _static_class_attr(type(obj), attr)
-    if isinstance(desc, property):
-        return _property_backing_values(obj, desc, skip_attrs)
+    if _is_subclass_fast(type(desc), property):
+        return _property_backing_values(obj, cast("property", desc), skip_attrs)
     if (
         desc is not None
-        and hasattr(desc, "__get__")
-        and not isinstance(desc, types.MemberDescriptorType)
+        and _is_descriptor_obj(desc)
+        and type(desc) is not types.MemberDescriptorType
     ):
         return _fallback_instance_values(obj, skip_attrs)
     raw = _safe_raw_attr(obj, attr)
@@ -791,40 +821,41 @@ def _resolve_proxy_in_sim(proxy: object, sim: object) -> object:
     return None
 
 
-def _expand_mapping_node(
-    node: object, node_type: type
-) -> list[tuple[object, bool]] | None:
+def _all_sim_weakref_ids(sim_refs: tuple[weakref.ref[object], ...]) -> set[int]:
+    ids: set[int] = set()
+    for sim_ref in sim_refs:
+        sim = sim_ref()
+        if sim is not None:
+            for wr in weakref.getweakrefs(sim):
+                ids.add(id(wr))
+    return ids
+
+
+def _expand_mapping_node(node: object, node_type: type) -> list[object] | None:
     if node_type is dict:
-        return [(v, False) for v in dict.values(cast("dict[object, object]", node))]
+        return list(dict.values(cast("dict[object, object]", node)))
     if _is_subclass_fast(node_type, dict):
-        items = [(v, False) for v in dict.values(cast("dict[object, object]", node))]
+        items = list(dict.values(cast("dict[object, object]", node)))
         getitem = _static_class_attr(node_type, "__getitem__")
         if getitem is not dict.__getitem__ and getitem is not OrderedDict.__getitem__:
-            items.extend((v, True) for v in _fallback_instance_values(node))
+            items.extend(_fallback_instance_values(node))
         return items
     if _is_subclass_fast(node_type, weakref.WeakValueDictionary) or _is_subclass_fast(
         node_type, UserDict
     ):
-        return [(v, True) for v in _attr_backing_values(node, "data")]
+        return _attr_backing_values(node, "data")
     if _is_subclass_fast(node_type, ChainMap):
-        return [(v, True) for v in _attr_backing_values(node, "maps")]
+        return _attr_backing_values(node, "maps")
     return None
 
 
-def _expand_sequence_node(
-    node: object, node_type: type, *, is_registry_pos: bool
-) -> list[tuple[object, bool]] | None:
+def _expand_sequence_node(node: object, node_type: type) -> list[object] | None:
     if _is_subclass_fast(node_type, list):
-        return [(v, is_registry_pos) for v in list.__iter__(cast("list[object]", node))]
+        return list(list.__iter__(cast("list[object]", node)))
     if _is_subclass_fast(node_type, tuple):
-        return [
-            (v, is_registry_pos)
-            for v in tuple.__iter__(cast("tuple[object, ...]", node))
-        ]
+        return list(tuple.__iter__(cast("tuple[object, ...]", node)))
     if _is_subclass_fast(node_type, deque):
-        return [
-            (v, is_registry_pos) for v in deque.__iter__(cast("deque[object]", node))
-        ]
+        return list(deque.__iter__(cast("deque[object]", node)))
     return None
 
 
@@ -832,14 +863,18 @@ def _expand_proxy_node(
     node: object,
     sim: object,
     live_proxies: set[int],
-    *,
-    is_registry_pos: bool,
-) -> list[tuple[object, bool]]:
-    if not is_registry_pos or not _is_live_proxy(node):
+    sim_refs: tuple[weakref.ref[object], ...],
+    sim_wr_cache: list[set[int] | None],
+) -> list[object]:
+    if not _is_live_proxy(node):
+        return []
+    if sim_wr_cache[0] is None:
+        sim_wr_cache[0] = _all_sim_weakref_ids(sim_refs)
+    if id(node) in sim_wr_cache[0]:
         return []
     resolved = _resolve_proxy_in_sim(node, sim)
     if resolved is not None:
-        return [(resolved, True)]
+        return [resolved]
     live_proxies.add(id(node))
     return []
 
@@ -848,9 +883,9 @@ def _expand_registry_node(
     node: object,
     sim: object,
     live_proxies: set[int],
-    *,
-    is_registry_pos: bool,
-) -> list[tuple[object, bool]]:
+    sim_refs: tuple[weakref.ref[object], ...],
+    sim_wr_cache: list[set[int] | None],
+) -> list[object]:
     node_type = type(node)
     if (
         _type_in(node_type, _LEAF_SKIP_TYPES)
@@ -859,32 +894,32 @@ def _expand_registry_node(
     ):
         return []
     if _type_in(node_type, weakref.ProxyTypes):
-        return _expand_proxy_node(
-            node, sim, live_proxies, is_registry_pos=is_registry_pos
-        )
+        return _expand_proxy_node(node, sim, live_proxies, sim_refs, sim_wr_cache)
     if node_type is types.MappingProxyType:
-        return [(v, is_registry_pos) for v in gc.get_referents(node)]
+        return list(gc.get_referents(node))
     mapped = _expand_mapping_node(node, node_type)
     if mapped is not None:
         return mapped
-    seq = _expand_sequence_node(node, node_type, is_registry_pos=is_registry_pos)
+    seq = _expand_sequence_node(node, node_type)
     if seq is not None:
         return seq
-    return [(v, is_registry_pos) for v in _fallback_instance_values(node)]
+    return _fallback_instance_values(node)
 
 
 def _registry_contains_weakref(
     sim: object,
     target_wr_ids: set[int],
     live_proxies: set[int],
+    sim_refs: tuple[weakref.ref[object], ...],
+    sim_wr_cache: list[set[int] | None],
 ) -> bool:
     roots = _attr_backing_values(sim, "branches", _NON_REGISTRY_SIM_ATTRS)
     if not roots:
         return False
     seen: set[int] = set()
-    stack: list[tuple[object, bool]] = [(r, True) for r in roots]
+    stack: list[object] = list(roots)
     while stack:
-        node, is_registry_pos = stack.pop()
+        node = stack.pop()
         if node is None:
             continue
         nid = id(node)
@@ -894,11 +929,21 @@ def _registry_contains_weakref(
             continue
         seen.add(nid)
         stack.extend(
-            _expand_registry_node(
-                node, sim, live_proxies, is_registry_pos=is_registry_pos
-            )
+            _expand_registry_node(node, sim, live_proxies, sim_refs, sim_wr_cache)
         )
     return False
+
+
+_EPHEMERAL_REFERRER_MAX_REFS = 3
+_PROXY_WALK_SKIP_TYPES = (
+    types.FrameType,
+    types.ModuleType,
+    types.FunctionType,
+    types.MethodType,
+    types.CodeType,
+    types.CellType,
+    types.TracebackType,
+)
 
 
 def _weakref_reaches_proxy(
@@ -906,21 +951,24 @@ def _weakref_reaches_proxy(
     other_wrs: list[object],
     live_proxies: set[int],
 ) -> bool:
-    seen: set[int] = {id(obj), *(id(wr) for wr in other_wrs)}
+    seen: set[int] = {id(obj), id(other_wrs), *(id(wr) for wr in other_wrs)}
     frontier: list[object] = list(other_wrs)
+    seen.add(id(frontier))
     while frontier:
         next_frontier: list[object] = []
-        skip = {id(obj), id(frontier), id(next_frontier)}
+        seen.add(id(next_frontier))
         for node in frontier:
             referrers = gc.get_referrers(node)
-            skip.add(id(referrers))
+            seen.add(id(referrers))
             for ref in referrers:
                 rid = id(ref)
                 rtype = type(ref)
                 if (
                     rid in seen
-                    or rid in skip
+                    or sys.getrefcount(ref) <= _EPHEMERAL_REFERRER_MAX_REFS
                     or rtype is _Frame
+                    or _is_subclass_fast(rtype, type)
+                    or _type_in(rtype, _PROXY_WALK_SKIP_TYPES)
                     or _type_in(rtype, _LEAF_SKIP_TYPES)
                     or _is_subclass_fast(rtype, Simulation)
                 ):
@@ -942,10 +990,11 @@ def _is_in_sim_weak_registry(obj: object) -> bool:
     with _ALL_LIVE_SIMS_LOCK:
         sim_refs = tuple(_ALL_LIVE_SIMS.values())
     live_proxies: set[int] = set()
+    sim_wr_cache: list[set[int] | None] = [None]
     for sim_ref in sim_refs:
         sim = sim_ref()
         if sim is not None and _registry_contains_weakref(
-            sim, target_wr_ids, live_proxies
+            sim, target_wr_ids, live_proxies, sim_refs, sim_wr_cache
         ):
             return True
     if live_proxies:
@@ -1201,6 +1250,14 @@ def _collect_frame_weak_candidates(
     return candidates, read_ids
 
 
+def _has_custom_branch_keys(sim: object) -> bool:
+    sim_dict = _own_instance_dict(sim)
+    raw_branches = sim_dict.get("branches") if sim_dict is not None else None
+    return type(raw_branches) is dict and any(
+        type(key) is not str for key in dict.keys(raw_branches)
+    )
+
+
 def _retain_weak_aliased_before_gc(phase: str, _info: object) -> None:
     """Temporarily pin observed weak-aliased branches during a GC cycle."""
     if phase == "stop":
@@ -1214,6 +1271,8 @@ def _retain_weak_aliased_before_gc(phase: str, _info: object) -> None:
     for frame in open_frames:
         candidates, _read_ids = _collect_frame_weak_candidates(frame)
         for bid, sim in candidates.items():
+            if _has_custom_branch_keys(sim):
+                _retain_branch(frame, sim, export=True)
             if bid not in seen and _is_in_sim_weak_registry(sim):
                 seen.add(bid)
                 _PRE_GC_PINNED.append(sim)
@@ -2239,16 +2298,17 @@ def _branch_registrations(simulation: "Simulation") -> set:
 def _gc_key_matches(key: object, name: str) -> bool:
     if key is name:
         return True
-    if (
-        isinstance(key, str)
-        and isinstance(name, str)
-        and _static_class_attr(type(key), "__eq__") is str.__eq__
-        and _static_class_attr(type(name), "__eq__") is str.__eq__
-    ):
-        return str.__eq__(key, name) is True
-    with suppress(RuntimeError, ValueError, TypeError):
-        if hash(key) != hash(name):
-            return False
+    if isinstance(key, str) and isinstance(name, str):
+        same_text = str.__eq__(key, name) is True
+        if (
+            _static_class_attr(type(key), "__eq__") is str.__eq__
+            and _static_class_attr(type(name), "__eq__") is str.__eq__
+        ):
+            return same_text
+        if same_text:
+            return bool(key == name)
+    if hash(key) != hash(name):
+        return False
     return bool(key == name)
 
 
@@ -4198,34 +4258,85 @@ class Simulation:
                     elif frames[-1].simulation is not self:
                         frame = frames[-1]
                         live_epoch = self._input_epoch
-                        sim_track = _track_for(self)
+                        self_dict = self.__dict__ if type(self) is Simulation else None
+                        raw_track = (
+                            self_dict.get("_track") if self_dict is not None else None
+                        )
+                        sim_track = (
+                            raw_track
+                            if type(raw_track) is _SimulationTrack
+                            and raw_track.sim_ref() is self
+                            else _track_for(self)
+                        )
                         sim_track.epoch = max(
                             sim_track.epoch,
                             _as_int_counter(live_epoch, sim_track.epoch),
                         )
                         frame.reads.setdefault(sim_track, live_epoch)
                         parent = (
-                            self.__dict__.get("parent_branch")
-                            if type(self) is Simulation
+                            self_dict.get("parent_branch")
+                            if self_dict is not None
+                            else None
+                        )
+                        parent_dict = (
+                            parent.__dict__
+                            if parent is frame.simulation and type(parent) is Simulation
                             else None
                         )
                         parent_branches = (
-                            parent.__dict__.get("branches")
-                            if parent is frame.simulation
-                            and type(parent) is Simulation
-                            and parent.__dict__.get("parent_branch") is None
+                            parent_dict.get("branches")
+                            if parent_dict is not None
+                            and parent_dict.get("parent_branch") is None
                             else None
                         )
-                        branch_name = self.__dict__.get("branch_name")
+                        branch_name = (
+                            self_dict.get("branch_name")
+                            if self_dict is not None
+                            else None
+                        )
                         if (
                             type(parent_branches) is dict
                             and type(branch_name) is str
                             and dict.get(parent_branches, branch_name) is self
                             and not gc.is_finalized(self)
-                            and not _non_track_weakrefs(self)
-                            and not _is_shallow_branch_copy(self)
+                            and (
+                                (
+                                    weakref.getweakrefcount(self) == _PAIR_STATE_LEN
+                                    and id(self) in _ALL_LIVE_SIMS
+                                    and sim_track.sim_ref() is self
+                                )
+                                or not _non_track_weakrefs(self)
+                            )
+                            and not (
+                                type(pops := self_dict.get("populations")) is dict
+                                and pops
+                                and (
+                                    (first_pop := next(iter(dict.values(pops))))
+                                    is not None
+                                    and (
+                                        pop_sim := (
+                                            first_pop.__dict__.get("simulation")
+                                            if type(first_pop) is Population
+                                            or type(first_pop) is GroupPopulation
+                                            else _safe_raw_attr(first_pop, "simulation")
+                                        )
+                                    )
+                                    is not self
+                                    and pop_sim is not parent
+                                )
+                            )
                         ):
-                            parent_track = _track_for(parent)
+                            raw_pt = (
+                                parent_dict.get("_track")
+                                if parent_dict is not None
+                                else None
+                            )
+                            parent_track = (
+                                raw_pt
+                                if type(raw_pt) is _SimulationTrack
+                                and raw_pt.sim_ref() is parent
+                                else _track_for(parent)
+                            )
                             frame.registrations.add(
                                 (parent_track.sim_ref, branch_name, sim_track.sim_ref)
                             )

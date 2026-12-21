@@ -275,8 +275,10 @@ def test_r58_locals_cells_logging_and_class_getter():
         def _use() -> tuple[Any, Any]:
             return b, arr
 
+        assert _use()[0] is b
         br, ar = weakref.ref(b), weakref.ref(arr)
-    del b, arr, _use
+    if snapshot:
+        del b, arr, _use
     gc.collect()
     assert x == expected_x
     assert snapshot["x"] == expected_x

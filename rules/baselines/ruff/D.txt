@@ -11,9 +11,6 @@
 .github/country_main_tests.py: D103
 .github/country_main_tests.py: D103
 .github/country_main_tests.py: D103
-.github/country_main_tests.py: D103
-.github/country_main_tests.py: D103
-.github/country_main_tests.py: D103
 .github/country_main_tests.py: D401
 .github/country_main_tests.py: D401
 .github/country_main_tests.py: D401

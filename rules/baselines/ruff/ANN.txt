@@ -45,15 +45,6 @@
 .github/country_main_tests.py: ANN001
 .github/country_main_tests.py: ANN001
 .github/country_main_tests.py: ANN001
-.github/country_main_tests.py: ANN001
-.github/country_main_tests.py: ANN001
-.github/country_main_tests.py: ANN001
-.github/country_main_tests.py: ANN001
-.github/country_main_tests.py: ANN001
-.github/country_main_tests.py: ANN201
-.github/country_main_tests.py: ANN201
-.github/country_main_tests.py: ANN201
-.github/country_main_tests.py: ANN201
 .github/country_main_tests.py: ANN201
 .github/country_main_tests.py: ANN201
 .github/country_main_tests.py: ANN201

@@ -258,7 +258,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/ANN.txt"
-count = 1078
+count = 1069
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-annotations rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -378,7 +378,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/C90.txt"
-count = 66
+count = 64
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its mccabe rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -402,7 +402,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/D.txt"
-count = 1451
+count = 1448
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1919,6 +1919,12 @@ reason = "The policyengine-us jobs install policyengine-us from its own uv.lock,
 removal = "the policyengine-us jobs stop testing this core in policyengine-us's environment"
 
 [[rule.exception]]
+path = ".github/actions/policyengine-uk-main/action.yaml"
+match = "--reinstall-package policyengine-core ../core"
+reason = "The policyengine-uk jobs install policyengine-uk from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-uk's tests run with this core; core's uv.lock doesn't apply there."
+removal = "the policyengine-uk jobs stop testing this core in policyengine-uk's environment"
+
+[[rule.exception]]
 path = ".github/check_distributions.py"
 match = "uv pip install --python"
 reason = "The install check installs the built wheel as a user would, resolving its dependencies without the lock."
@@ -2247,7 +2253,7 @@ invocation = "pytest -m smoke"
 id = "core.compatibility.policyengine-us-main-python-tests"
 category = "compatibility"
 statement = "On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
-rationale = "docs/engineering/skills/github-prs.md#policyengine-us-compatibility"
+rationale = "docs/engineering/skills/github-prs.md#country-package-compatibility"
 scope = [
   ".github/country_main_tests.py",
   ".github/actions/policyengine-us-main/action.yaml",
@@ -2282,7 +2288,41 @@ invocation = "run-policyengine-us-contrib-tests.sh"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSCompare"
-invocation = "country_main_tests.py compare"
+invocation = "country_main_tests.py compare --package us"
+
+# Advisory, as the policyengine-us rule is: a test this core breaks is
+# reported, not failed. The jobs fail only when the comparison can't be trusted.
+[[rule]]
+id = "core.compatibility.policyengine-uk-main-python-tests"
+category = "compatibility"
+statement = "On every pull request that is not a draft, policyengine-uk's Python tests outside the shard that needs a licensed dataset, and its YAML policy tests, at the commit its latest successful release run tested, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork."
+rationale = "docs/engineering/skills/github-prs.md#country-package-compatibility"
+scope = [
+  ".github/country_main_tests.py",
+  ".github/actions/policyengine-uk-main/action.yaml",
+  ".github/*policyengine-uk*.sh",
+]
+tier = "mechanical"
+status = "advisory"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKPlan"
+invocation = "download-policyengine-uk-outcomes.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKPython"
+invocation = "run-policyengine-uk-python-shard.sh"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKYAML"
+invocation = "policyengine-core test policyengine_uk/tests/policy"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "PolicyEngineUKCompare"
+invocation = "country_main_tests.py compare --package uk"
 
 # Inline suppressions: the total may not grow, and each new one names its
 # codes and gives a reason.

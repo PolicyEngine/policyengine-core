@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Run shard SHARD of policyengine-uk's Python tests (1 to 9 of 10) with the
+# command its test-suite.yaml runs them with, writing policyengine-uk's
+# outcome log to ../candidate/outcomes-$SHARD.jsonl. Run by pr.yaml's
+# PolicyEngineUKPython job from the policyengine-uk checkout, with SHARD and
+# PYTHONPATH (where pytest finds the outcome log plugin) set in the step's
+# environment.
+#
+# --continue-on-collection-errors keeps a module that this Core stops
+# importing from stopping the shard's other tests. The one test left out
+# passes only with the Core versions policyengine-uk has qualified, and
+# compare leaves it out of the release run's results too (UK.left_out in
+# country_main_tests.py). `--frozen --no-sync` keeps policyengine-uk's lock
+# unread and this Core in place of the locked one.
+set -euo pipefail
+
+: "${SHARD:?Set SHARD to the shard number, 1 to 9}"
+uv run --frozen --no-sync pytest policyengine_uk/tests -c pyproject.toml \
+  -p no:cacheprovider -p pytest_outcome_log "--outcome-log=../candidate/outcomes-$SHARD.jsonl" \
+  -o xfail_strict=true --maxfail=0 -n 4 --dist worksteal --shard "$SHARD/10" \
+  --continue-on-collection-errors \
+  --deselect policyengine_uk/tests/code_health/test_core_version_gate.py::test_the_installed_core_is_qualified

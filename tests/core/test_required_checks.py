@@ -3,10 +3,9 @@
 Rule core.ci.required-checks: pr.yaml's Required checks job waits for every
 other pr.yaml job except the six policyengine-us jobs and the four
 policyengine-uk jobs, whose rules are advisory, and passes only when each of
-them succeeded. A skipped job fails it, as a
-failed or cancelled one does. Rule core.process.pr-tracking-issue's PR
-description workflow runs whenever a pull request's description or commits
-change.
+them succeeded. A skipped job fails it, as a failed or cancelled one does.
+Rule core.process.pr-tracking-issue's PR description workflow runs whenever a
+pull request's description or commits change.
 
 GitHub evaluates the job's expression; these tests evaluate it with
 ``evaluate``, which reads the subset of GitHub's expression syntax the job

@@ -15,8 +15,8 @@ Current skills:
 - `documentation_review.md`: model-neutral review checklist for public API,
   architecture, documentation, and generated artifact changes.
 - `github-prs.md`: canonical PR workflow, required changelog fragments, PR head
-  verification, title conventions, and the policyengine-us compatibility
-  comment to wait for.
+  verification, title conventions, and the policyengine-us and
+  policyengine-uk compatibility comments to wait for.
 - `rules-registry.md`: the rules registry (`rules/registry.toml`), the rules
   tool that checks it, and how to add or change a rule.
 - `testing.md`: test placement, fixture scope, command, and environment

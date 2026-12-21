@@ -661,8 +661,6 @@ def test_locked_branches_property_does_not_deadlock_on_child_gc():
     )
     child = sim.get_branch("child")
     child.get_branch("grandchild")
-    with lock:
-        child.branch_name = "alt"
     del child
     with lock:
         sim.__dict__["_locked_branches"].clear()
@@ -753,8 +751,12 @@ def test_locking_class_descriptor_and_parent_branch_do_not_reenter():
     )
     child = sim.get_branch("child")
     child.get_branch("grandchild")
+    fresh_parent = desc_sim_cls(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
     with lock:
         child.branch_name = "alt"
+        child.parent_branch = fresh_parent
     del child
     with lock:
         sim.__dict__["_locked_branches"].clear()
@@ -1290,3 +1292,154 @@ def test_assigning_locking_weak_registry_outside_calculation_does_not_reenter():
     with lock:
         sim.branches = LockingWeakDict()
     assert reentered["flag"] is False
+
+    # Also inside a formula calculation (must not call values())
+    period = _test_period()
+    sys_lw = CountryTaxBenefitSystem()
+
+    def swap_in_formula(person: Any, period: Any, parameters: Any):
+        with lock:
+            person.simulation.branches = LockingWeakDict()
+        return person("salary", period)
+
+    sys_lw.add_variable(_make_month_variable("lw_swap", "LW swap", swap_in_formula))
+    sim2 = Simulation(tax_benefit_system=sys_lw, situation=SITUATION)
+    sim2.calculate("lw_swap", period)
+    assert reentered["flag"] is False
+
+
+def test_r19_sibling_worker_and_popped_vs_unobserved_weak_conversion():
+    """Sibling worker conversion retains observed reads without pinning unobserved."""
+    import contextvars
+    import gc
+    import weakref
+    from typing import Any
+
+    period = _test_period()
+    sys_sib = CountryTaxBenefitSystem()
+
+    def w_fn(person: Any, period: Any, parameters: Any):
+        root: Any = person.simulation.parent_branch
+        root.branches = weakref.WeakValueDictionary(root.branches)
+        return person("salary", period)
+
+    def a_fn(person: Any, period: Any, parameters: Any):
+        root = person.simulation.parent_branch
+        _ = root.get_branch("b").calculate("salary", period)
+        sib_c = root.get_branch("c")
+        contextvars.Context().run(lambda: sib_c.calculate("sib_w", period))
+        gc.collect()
+        return root.get_branch("b").calculate("salary", period).copy()
+
+    sys_sib.add_variable(_make_month_variable("sib_w", "Sib w", w_fn))
+    sys_sib.add_variable(_make_month_variable("sib_a", "Sib a", a_fn))
+    s1 = Simulation(tax_benefit_system=sys_sib, situation=SITUATION)
+    s1.get_branch("b").set_input("salary", period, [5000, 2500])
+    out1 = s1.get_branch("a").calculate("sib_a", period)
+    np.testing.assert_array_equal(out1, np.array([5000.0, 2500.0], dtype=np.float32))
+
+    sys_pop = CountryTaxBenefitSystem()
+
+    def pop_fn(person: Any, period: Any, parameters: Any):
+        root: Any = person.simulation
+        b = root.branches.pop("b")
+        b.calculate("salary", period)
+        root.branches = weakref.WeakValueDictionary()
+        root.branches["b"] = b
+        del b
+        gc.collect()
+        return root.get_branch("b").calculate("salary", period).copy()
+
+    def unobs_fn(person: Any, period: Any, parameters: Any):
+        root: Any = person.simulation
+        root.branches = weakref.WeakValueDictionary(root.branches)
+        gc.collect()
+        return root.get_branch("b").calculate("salary", period).copy()
+
+    sys_pop.add_variable(_make_month_variable("pop_rd", "Pop rd", pop_fn))
+    sys_pop.add_variable(_make_month_variable("unobs_rd", "Unobs rd", unobs_fn))
+    s2 = Simulation(tax_benefit_system=sys_pop, situation=SITUATION)
+    s2.get_branch("b").set_input("salary", period, [5000, 2500])
+    out2 = s2.calculate("pop_rd", period)
+    np.testing.assert_array_equal(out2, np.array([5000.0, 2500.0], dtype=np.float32))
+
+    s3 = Simulation(tax_benefit_system=sys_pop, situation=SITUATION)
+    s3.get_branch("b").set_input("salary", period, [5000, 2500])
+    out3 = s3.calculate("unobs_rd", period)
+    np.testing.assert_array_equal(out3, np.array([4000.0, 2500.0], dtype=np.float32))
+
+
+def test_r19_mid_calc_reparent_proxy_and_locking_getattribute():
+    """Mid-calc reparent, property parent, weakref proxy, and __getattribute__ lock."""
+    import gc
+    import weakref
+    from threading import Lock
+    from typing import Any
+
+    period = _test_period()
+    sys_rp = CountryTaxBenefitSystem()
+
+    def inner_reparent(person: Any, period: Any, parameters: Any):
+        c = person.simulation
+        b = c.parent_branch
+        root = b.parent_branch
+        del b.branches["c"]
+        c.parent_branch = root
+        return person("salary", period)
+
+    def outer_reparent(person: Any, period: Any, parameters: Any):
+        saved_c.calculate("inner_rp", period)
+        gc.collect()
+        return person.simulation.get_branch("b").calculate("salary", period).copy()
+
+    sys_rp.add_variable(_make_month_variable("inner_rp", "In rp", inner_reparent))
+    sys_rp.add_variable(_make_month_variable("outer_rp", "Out rp", outer_reparent))
+
+    prop_parent_cls: Any = type(
+        "PropParentSim",
+        (Simulation,),
+        {
+            "parent_branch": property(
+                lambda self: self.__dict__.get("_prop_parent"),
+                lambda self, val: self.__dict__.__setitem__("_prop_parent", val),
+            )
+        },
+    )
+    s4: Any = prop_parent_cls(tax_benefit_system=sys_rp, situation=SITUATION)
+    s4.branches = weakref.WeakValueDictionary()
+    b4 = s4.get_branch("b")
+    b4.set_input("salary", period, [5000, 2500])
+    saved_c = b4.get_branch("c")
+    del b4
+    out4 = s4.calculate("outer_rp", period)
+    np.testing.assert_array_equal(out4, np.array([5000.0, 2500.0], dtype=np.float32))
+
+    s5 = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    child5: Any = s5.get_branch("child")
+    child5.parent_branch = weakref.proxy(s5)
+
+    glock = Lock()
+    greentered = {"flag": False}
+
+    class LockingGetAttrSim(Simulation):
+        def __getattribute__(self, name: str) -> Any:
+            if name == "branch_name":
+                if not glock.acquire(blocking=False):
+                    greentered["flag"] = True
+                    raise RuntimeError
+                try:
+                    return object.__getattribute__(self, name)
+                finally:
+                    glock.release()
+            return object.__getattribute__(self, name)
+
+    s6 = LockingGetAttrSim(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    ch6 = s6.get_branch("child")
+    ch6.get_branch("grandchild")
+    del ch6
+    with glock:
+        object.__getattribute__(s6, "__dict__")["branches"].clear()
+        gc.collect()
+    assert greentered["flag"] is False

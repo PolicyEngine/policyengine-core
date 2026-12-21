@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Union
 
 import numpy
 
-from policyengine_core import parameters, periods, tools
+from policyengine_core import _text_helpers, parameters, periods
 from policyengine_core.errors import ParameterNotFoundError
 from policyengine_core.parameters import helpers
 
@@ -289,7 +289,9 @@ class ParameterNodeAtInstant:
     def __repr__(self) -> str:
         result = os.linesep.join(
             [
-                os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
+                os.linesep.join(["{}:", "{}"]).format(
+                    name, _text_helpers.indent(repr(value))
+                )
                 for name, value in self._children.items()
             ]
         )

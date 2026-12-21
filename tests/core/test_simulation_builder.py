@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from policyengine_core import periods, tools
+from policyengine_core import _text_helpers, periods, tools
 from policyengine_core.country_template import (
     CountryTaxBenefitSystem,
     entities,
@@ -937,7 +937,7 @@ def test_numeric_expression_preserves_unrelated_errors(int_variable, monkeypatch
     def fail_evaluation(expression):
         raise failure
 
-    monkeypatch.setattr(tools, "eval_expression", fail_evaluation)
+    monkeypatch.setattr(_text_helpers, "eval_expression", fail_evaluation)
     with pytest.raises(RuntimeError, match="unexpected evaluator failure") as error:
         int_variable.check_set_value("1+1")
     assert error.value is failure

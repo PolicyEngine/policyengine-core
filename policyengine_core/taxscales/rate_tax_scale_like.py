@@ -7,7 +7,7 @@ import typing
 
 import numpy
 
-from policyengine_core import tools
+from policyengine_core import _text_helpers
 from policyengine_core.errors import EmptyArgumentError
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
@@ -32,7 +32,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         self.rates = []
 
     def __repr__(self) -> str:
-        return tools.indent(
+        return _text_helpers.indent(
             os.linesep.join(
                 [
                     f"- threshold: {threshold}{os.linesep}  rate: {rate}"

@@ -3,7 +3,7 @@ import bisect
 import os
 import typing
 
-from policyengine_core import tools
+from policyengine_core import _text_helpers
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
 
@@ -24,7 +24,7 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
         self.amounts = []
 
     def __repr__(self) -> str:
-        return tools.indent(
+        return _text_helpers.indent(
             os.linesep.join(
                 [
                     f"- threshold: {threshold}{os.linesep}  amount: {amount}"

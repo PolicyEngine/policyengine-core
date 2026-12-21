@@ -1,7 +1,5 @@
-import os
-
-import numexpr
-
+from policyengine_core._text_helpers import eval_expression as eval_expression
+from policyengine_core._text_helpers import indent as indent
 from policyengine_core.enums import EnumArray
 
 from .test_from_situation import generate_test_from_situation
@@ -79,10 +77,6 @@ def assert_enum_equals(value, target_value, message=""):
     )
 
 
-def indent(text):
-    return "  {}".format(text.replace(os.linesep, f"{os.linesep}  "))
-
-
 def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     import json
     import urllib
@@ -103,10 +97,3 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
         )
     )
     return url
-
-
-def eval_expression(expression):
-    try:
-        return numexpr.evaluate(expression)
-    except (KeyError, TypeError):
-        return expression

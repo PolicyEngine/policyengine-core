@@ -9,7 +9,7 @@ import numpy
 import sortedcontainers
 from numpy.typing import ArrayLike, NDArray
 
-from policyengine_core import periods, tools
+from policyengine_core import _text_helpers, periods
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.entities import Entity
 from policyengine_core.enums import Enum, EnumArray
@@ -767,7 +767,7 @@ class Variable:
                 )
         if self.value_type in (float, int) and isinstance(value, str):
             try:
-                value = tools.eval_expression(value)
+                value = _text_helpers.eval_expression(value)
             except (SyntaxError, ArithmeticError):
                 raise ValueError(
                     f"I couldn't understand '{value}' as a value for '{self.name}'"

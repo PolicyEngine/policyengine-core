@@ -5,7 +5,7 @@ import typing
 from collections.abc import Iterable
 from typing import List, Type, Union
 
-from policyengine_core import _calculation_counts, commons, parameters, tools
+from policyengine_core import _calculation_counts, _text_helpers, commons, parameters
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.data_structures import Reference
 from policyengine_core.periods.instant_ import Instant
@@ -372,7 +372,9 @@ class ParameterNode(AtInstantLike):
     def __repr__(self) -> str:
         result = os.linesep.join(
             [
-                os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
+                os.linesep.join(["{}:", "{}"]).format(
+                    name, _text_helpers.indent(repr(value))
+                )
                 for name, value in sorted(self.children.items())
             ]
         )

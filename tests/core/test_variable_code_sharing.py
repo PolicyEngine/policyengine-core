@@ -19,7 +19,7 @@ from importlib.machinery import SourceFileLoader
 import pytest
 
 from policyengine_core.country_template import CountryTaxBenefitSystem
-from policyengine_core.taxbenefitsystems import tax_benefit_system as tbs_module
+from policyengine_core.taxbenefitsystems import _variable_loading as tbs_module
 
 VARIABLE_FILE = textwrap.dedent(
     """

@@ -24,6 +24,7 @@ from policyengine_core.country_template import (
 )
 from policyengine_core.country_template.entities import Person
 from policyengine_core.periods import MONTH
+from policyengine_core.simulations.simulation import _TRACK_ATTR
 from policyengine_core.variables import Variable
 
 PERIOD = "2022-01"
@@ -424,12 +425,12 @@ def test_simulation_track_pickling_and_deepcopy():
     # _SimulationTrack restores counters without retaining the old owner ref.
     payload = pickle.dumps(sim)
     assert len(payload) > 0
-    track_state = sim.__dict__["_track"].__getstate__()
+    track_state = sim.__dict__[_TRACK_ATTR].__getstate__()
     assert track_state == (sim._input_epoch, sim._inputs_set)
 
     # Legacy pickle dicts storing plain integer counters preserve them too.
     legacy = copy.copy(sim)
-    legacy.__dict__.pop("_track", None)
+    legacy.__dict__.pop(_TRACK_ATTR, None)
     legacy.__dict__["_input_epoch"] = 7
     legacy.__dict__["_inputs_set"] = 9
     assert legacy._input_epoch == 7

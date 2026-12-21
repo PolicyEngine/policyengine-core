@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
-from functools import lru_cache, partial
+from functools import cached_property, lru_cache, partial
 from pathlib import Path
 from threading import Lock, RLock
 from typing import (
@@ -524,6 +524,7 @@ def _is_descriptor_obj(obj: object) -> bool:
     return _static_class_attr(type(obj), "__get__") is not None
 
 
+_TRACK_ATTR = "_Simulation__branch_track"
 _FAST_SIM_OVERRIDE_NAMES = frozenset(
     {
         "__getattribute__",
@@ -534,7 +535,7 @@ _FAST_SIM_OVERRIDE_NAMES = frozenset(
         "parent_branch",
         "branch_name",
         "populations",
-        "_track",
+        _TRACK_ATTR,
         "_input_epoch",
     }
 )
@@ -643,7 +644,7 @@ def _safe_raw_attr(obj: object, name: str, default: object = None) -> object:
 def _safe_parent_of(obj: object) -> object:
     """Return ``obj``'s parent branch without invoking custom getters."""
     obj_dict = _own_instance_dict(obj)
-    track = dict.get(obj_dict, "_track") if obj_dict is not None else None
+    track = dict.get(obj_dict, _TRACK_ATTR) if obj_dict is not None else None
     if (
         isinstance(track, _SimulationTrack)
         and track.matches(obj)
@@ -696,7 +697,7 @@ _OPAQUE_CODE_NAMES = frozenset({"vars", "__dict__", "globals", "locals"})
 _NON_MAPPING_SKIP_TYPES = (set, frozenset, weakref.ReferenceType)
 _NON_REGISTRY_SIM_ATTRS = frozenset(
     {
-        "_track",
+        _TRACK_ATTR,
         "_live_sim_ref",
         "populations",
         "tax_benefit_system",
@@ -816,20 +817,30 @@ def _fallback_instance_values(
 def _closure_values(
     fget: types.FunctionType,
     skip_freevars: frozenset[str] = frozenset(),
+    skip_params: frozenset[str] = frozenset(),
 ) -> list[object]:
     values: list[object] = []
     closure = fget.__closure__ or ()
-    freevars = fget.__code__.co_freevars
+    code = fget.__code__
+    freevars = code.co_freevars
     for idx, cell in enumerate(closure):
         if idx < len(freevars) and freevars[idx] in skip_freevars:
             continue
         with suppress(ValueError):
             if cell.cell_contents is not None:
                 values.append(cell.cell_contents)
-    if fget.__defaults__:
-        values.extend(d for d in fget.__defaults__ if d is not None)
+    defaults = fget.__defaults__
+    if defaults:
+        arg_names = code.co_varnames[: code.co_argcount]
+        offset = len(arg_names) - len(defaults)
+        for idx, dval in enumerate(defaults):
+            pname = arg_names[offset + idx] if offset + idx >= 0 else ""
+            if dval is not None and pname not in skip_params:
+                values.append(dval)
     if fget.__kwdefaults__:
-        values.extend(v for v in dict.values(fget.__kwdefaults__) if v is not None)
+        for kname, kval in dict.items(fget.__kwdefaults__):
+            if kval is not None and kname not in skip_params:
+                values.append(kval)
     return values
 
 
@@ -930,7 +941,9 @@ _LOOKUP_DUNDER_NAMES: frozenset[str] = frozenset(
 _MUTATOR_ONLY_METHODS: frozenset[str] = frozenset(
     {
         "append",
+        "appendleft",
         "extend",
+        "extendleft",
         "add",
         "insert",
         "clear",
@@ -944,7 +957,26 @@ _MUTATOR_ONLY_METHODS: frozenset[str] = frozenset(
         "error",
     }
 )
+_FAST_LOAD_OPS: frozenset[str] = frozenset(
+    {
+        "LOAD_FAST",
+        "LOAD_FAST_BORROW",
+        "LOAD_FAST_CHECK",
+        "LOAD_FAST_AND_CLEAR",
+    }
+)
+_ATTR_LOAD_OPS: frozenset[str] = frozenset(
+    {"LOAD_ATTR", "LOAD_METHOD", "LOAD_SUPER_ATTR"}
+)
+_CALL_DISCARD_SKIP_OPS: frozenset[str] = frozenset(
+    {"PRECALL", "KW_NAMES", "CACHE", "NOP", "COPY_FREE_VARS", "RESUME"}
+)
+_CALL_DISCARD_STOP_OPS: frozenset[str] = frozenset(
+    {"RETURN_VALUE", "RETURN_CONST", "RAISE_VARARGS", "FOR_ITER", "POP_TOP"}
+)
+_MUTATOR_CALL_LOOKAHEAD = 20
 _MAX_CALLABLE_WALK = 64
+_MAX_CALLABLE_OBJ_DEPTH = 1
 _LOAD_ATTR_METHOD_BIT = sys.version_info >= (3, 12)
 _SAFE_GETATTRIBUTES: tuple[object, ...] = (
     object.__getattribute__,
@@ -955,6 +987,7 @@ _BUILTIN_METHOD_DESC_TYPES: tuple[type, ...] = (
     types.WrapperDescriptorType,
 )
 _DYNAMIC_BUILTIN_FUNCS: tuple[object, ...] = (getattr, vars)
+_LRU_CACHE_WRAPPER_TYPE: type = type(lru_cache(maxsize=1)(lambda: None))
 _TYPE_NAME_GET = cast("types.GetSetDescriptorType", type.__dict__["__name__"]).__get__
 _TYPE_MODULE_GET = cast(
     "types.GetSetDescriptorType", type.__dict__["__module__"]
@@ -962,24 +995,45 @@ _TYPE_MODULE_GET = cast(
 _TYPE_QUALNAME_GET = cast(
     "types.GetSetDescriptorType", type.__dict__["__qualname__"]
 ).__get__
+_PROXY_REFERENT_CACHE_LOCK = RLock()
+_PROXY_REFERENT_CACHE: dict[int, _InternalBranchRef] = {}
+_PROXY_HEX_OFFSET = 4
+_PROXY_QUOTED_PREFIX_LEN = 6
+_PROXY_PLAIN_PREFIX_LEN = 4
+_FRAME_SCAN_MAX_DEPTH = 32
+_LOCALS_ALIAS_NAMES: frozenset[str] = frozenset(
+    {
+        "locals",
+        "vars",
+        "f_locals",
+        "eval",
+        "exec",
+        "_getframe",
+        "currentframe",
+        "inspect",
+    }
+)
 
 
 def _str_eq_safe(value: object, target: str) -> bool:
     return isinstance(value, str) and str.__eq__(value, target) is True
 
 
-def _parse_proxy_type_name(raw_repr: str) -> str:
+def _parse_proxy_info(raw_repr: str) -> tuple[str, int | None]:
+    addr: int | None = None
+    addr_idx = raw_repr.rfind(" at 0x")
+    if addr_idx != -1 and raw_repr.endswith(">"):
+        with suppress(ValueError):
+            addr = int(raw_repr[addr_idx + _PROXY_HEX_OFFSET : -1], 16)
     idx = raw_repr.find("; to '")
     if idx != -1:
-        end = raw_repr.find("' at 0x", idx + 6)
-        if end > idx + 6:
-            return raw_repr[idx + 6 : end]
+        end = raw_repr.find("' at 0x", idx + _PROXY_QUOTED_PREFIX_LEN)
+        if end > idx + _PROXY_QUOTED_PREFIX_LEN:
+            return raw_repr[idx + _PROXY_QUOTED_PREFIX_LEN : end], addr
     idx = raw_repr.find(" to ")
-    if idx != -1:
-        end = raw_repr.rfind(" at 0x")
-        if end > idx + 4:
-            return raw_repr[idx + 4 : end]
-    return ""
+    if idx != -1 and addr_idx > idx + _PROXY_PLAIN_PREFIX_LEN:
+        return raw_repr[idx + _PROXY_PLAIN_PREFIX_LEN : addr_idx], addr
+    return "", addr
 
 
 def _class_matches_proxy_name(cls: type, tname: str) -> bool:
@@ -1029,7 +1083,8 @@ def _raw_mro_attr(cls: type, name: str) -> object:
 
 
 def _class_allows_safe_sizeof(cls: type) -> bool:
-    if _raw_mro_attr(cls, "__getattribute__") not in _SAFE_GETATTRIBUTES:
+    ga = _raw_mro_attr(cls, "__getattribute__")
+    if all(ga is not safe for safe in _SAFE_GETATTRIBUTES):
         return False
     return _type_in(
         type(_raw_mro_attr(cls, "__sizeof__")),
@@ -1037,22 +1092,116 @@ def _class_allows_safe_sizeof(cls: type) -> bool:
     )
 
 
-def _unwrap_safe_proxy(node: object) -> object:
-    """Return the referent of ``node`` when all name-matching classes are safe."""
-    tname = _parse_proxy_type_name(_proxy_raw_repr(node))
-    if not tname:
+def _proxy_target_verified(node: object, target: object) -> bool:
+    with suppress(TypeError):
+        return any(wr is node for wr in weakref.getweakrefs(target))
+    return False
+
+
+def _get_cached_proxy_referent(node: object) -> object:
+    pid = id(node)
+    with _PROXY_REFERENT_CACHE_LOCK:
+        target_ref = _PROXY_REFERENT_CACHE.get(pid)
+    if target_ref is None:
         return None
-    matches = _find_proxy_matching_classes(tname)
-    if not matches or not all(_class_allows_safe_sizeof(cls) for cls in matches):
+    target = target_ref()
+    if target is not None and _proxy_target_verified(node, target):
+        return target
+    return None
+
+
+def _store_cached_proxy_referent(node: object, target: object) -> None:
+    pid = id(node)
+
+    def _discard(ref: object, _pid: int = pid) -> None:
+        if _PROXY_REFERENT_CACHE_LOCK is None or _PROXY_REFERENT_CACHE is None:
+            return
+        with _PROXY_REFERENT_CACHE_LOCK:
+            if _PROXY_REFERENT_CACHE.get(_pid) is ref:
+                _PROXY_REFERENT_CACHE.pop(_pid, None)
+
+    try:
+        t_ref = _InternalBranchRef(target, _discard)
+    except TypeError:
+        return
+    with _PROXY_REFERENT_CACHE_LOCK:
+        _PROXY_REFERENT_CACHE[pid] = t_ref
+
+
+def _find_proxy_target_by_gc_addr(
+    node: object, matches: list[type], target_addr: int
+) -> object:
+    for cls in matches:
+        refs = gc.get_referrers(cls)
+        try:
+            for cand in refs:
+                if (
+                    id(cand) == target_addr
+                    and type(cand) is cls
+                    and _proxy_target_verified(node, cand)
+                ):
+                    return cand
+        finally:
+            refs.clear()
+    return None
+
+
+def _find_proxy_target_in_frames(node: object, target_addr: int) -> object:
+    frame: types.FrameType | None = _GET_FRAME(2)
+    try:
+        depth = 0
+        while frame is not None and depth < _FRAME_SCAN_MAX_DEPTH:
+            depth += 1
+            f_globals = frame.f_globals
+            if type(f_globals) is dict:
+                for val in dict.values(f_globals):
+                    if id(val) == target_addr and _proxy_target_verified(node, val):
+                        return val
+            if not _PRE_PEP667_FRAMES:
+                for val in frame.f_locals.values():
+                    if id(val) == target_addr and _proxy_target_verified(node, val):
+                        return val
+            frame = frame.f_back
+    finally:
+        del frame
+    return None
+
+
+def _unwrap_proxy_via_sizeof(node: object, matches: list[type]) -> object:
+    if not all(_class_allows_safe_sizeof(cls) for cls in matches):
         return None
     with suppress(ReferenceError):
         bound = cast("Any", node).__sizeof__
         if type(bound) is types.BuiltinMethodType:
             target = bound.__self__
-            with suppress(TypeError):
-                if any(wr is node for wr in weakref.getweakrefs(target)):
-                    return target
+            if _proxy_target_verified(node, target):
+                _store_cached_proxy_referent(node, target)
+                return target
     return None
+
+
+def _unwrap_safe_proxy(node: object) -> object:
+    """Return the referent of ``node`` without invoking untrusted hooks."""
+    cached = _get_cached_proxy_referent(node)
+    if cached is not None:
+        return cached
+    tname, target_addr = _parse_proxy_info(_proxy_raw_repr(node))
+    matches = _find_proxy_matching_classes(tname) if tname else []
+    if not matches:
+        return None
+    if target_addr is not None:
+        found = _find_proxy_target_by_gc_addr(node, matches, target_addr)
+        if found is None and gc.get_freeze_count() > 0:
+            found = _find_proxy_target_in_frames(node, target_addr)
+        if found is not None:
+            _store_cached_proxy_referent(node, found)
+            return found
+    return _unwrap_proxy_via_sizeof(node, matches)
+
+
+def _cache_proxy_referent_from_value(value: object) -> None:
+    if _type_in(type(value), weakref.ProxyTypes) and _is_live_proxy(value):
+        _unwrap_safe_proxy(value)
 
 
 def _is_method_load_instr(instr: dis.Instruction) -> bool:
@@ -1060,16 +1209,52 @@ def _is_method_load_instr(instr: dis.Instruction) -> bool:
         return True
     return (
         _LOAD_ATTR_METHOD_BIT
-        and instr.opname == "LOAD_ATTR"
+        and instr.opname in {"LOAD_ATTR", "LOAD_SUPER_ATTR"}
         and bool(instr.arg is not None and instr.arg & 1)
     )
+
+
+def _call_arg_depth_needed(op: str, arg: int | None) -> int:
+    if op == "CALL":
+        return arg or 0
+    if op == "CALL_KW":
+        return (arg or 0) + 1
+    return 2 if bool((arg or 0) & 1) else 1
+
+
+def _call_result_discarded(instrs: list[dis.Instruction], load_idx: int) -> bool:
+    depth = 0
+    n_instrs = len(instrs)
+    end = min(n_instrs, load_idx + _MUTATOR_CALL_LOOKAHEAD)
+    for pos in range(load_idx + 1, end):
+        ins = instrs[pos]
+        op = ins.opname
+        if op in {"CALL", "CALL_KW", "CALL_FUNCTION_EX"}:
+            if depth <= _call_arg_depth_needed(op, ins.arg):
+                return pos + 1 < n_instrs and instrs[pos + 1].opname == "POP_TOP"
+        elif op in _CALL_DISCARD_SKIP_OPS:
+            continue
+        elif "JUMP" in op or op in _CALL_DISCARD_STOP_OPS:
+            return False
+        try:
+            depth += dis.stack_effect(ins.opcode, ins.arg)
+        except ValueError:
+            return False
+        if depth < 0:
+            return False
+    return False
 
 
 def _is_mutator_call_next(instrs: list[dis.Instruction], idx: int) -> bool:
     if idx + 1 >= len(instrs):
         return False
     nxt = instrs[idx + 1]
-    return _is_method_load_instr(nxt) and nxt.argval in _MUTATOR_ONLY_METHODS
+    return (
+        _is_method_load_instr(nxt)
+        and type(nxt.argval) is str
+        and nxt.argval in _MUTATOR_ONLY_METHODS
+        and _call_result_discarded(instrs, idx + 1)
+    )
 
 
 def _collect_attr_chain(instrs: list[dis.Instruction], idx: int) -> tuple[str, ...]:
@@ -1078,10 +1263,7 @@ def _collect_attr_chain(instrs: list[dis.Instruction], idx: int) -> tuple[str, .
     n_instrs = len(instrs)
     while pos < n_instrs:
         nxt = instrs[pos]
-        if (
-            nxt.opname not in {"LOAD_ATTR", "LOAD_METHOD"}
-            or type(nxt.argval) is not str
-        ):
+        if nxt.opname not in _ATTR_LOAD_OPS or type(nxt.argval) is not str:
             break
         if _is_mutator_call_next(instrs, pos):
             break
@@ -1097,6 +1279,9 @@ class _CodeRefs:
     global_chains: frozenset[tuple[str, tuple[str, ...]]]
     deref_chains: frozenset[tuple[str, tuple[str, ...]]]
     mutator_only_derefs: frozenset[str]
+    mutator_only_params: frozenset[str]
+    import_names: frozenset[str]
+    import_froms: frozenset[str]
     has_dynamic: bool
 
 
@@ -1108,6 +1293,58 @@ class _CodeScanAccum:
     deref_chains: set[tuple[str, tuple[str, ...]]]
     mutator_derefs: set[str]
     non_mutator_derefs: set[str]
+    mutator_fasts: set[str]
+    non_mutator_fasts: set[str]
+    import_names: set[str]
+    import_froms: set[str]
+
+
+def _scan_var_load_op(
+    instrs: list[dis.Instruction],
+    idx: int,
+    op: str,
+    val: str,
+    acc: _CodeScanAccum,
+) -> None:
+    is_mut = _is_mutator_call_next(instrs, idx)
+    if op == "LOAD_GLOBAL":
+        if not is_mut:
+            acc.global_names.add(val)
+            chain = _collect_attr_chain(instrs, idx)
+            if chain:
+                acc.global_chains.add((val, chain))
+        return
+    if op in {"LOAD_DEREF", "LOAD_CLASSDEREF"}:
+        if is_mut:
+            acc.mutator_derefs.add(val)
+        else:
+            acc.non_mutator_derefs.add(val)
+            chain = _collect_attr_chain(instrs, idx)
+            if chain:
+                acc.deref_chains.add((val, chain))
+        return
+    if is_mut:
+        acc.mutator_fasts.add(val)
+    else:
+        acc.non_mutator_fasts.add(val)
+
+
+def _scan_code_op(
+    instrs: list[dis.Instruction],
+    idx: int,
+    op: str,
+    val: str,
+    acc: _CodeScanAccum,
+) -> None:
+    if op in {"LOAD_GLOBAL", "LOAD_DEREF", "LOAD_CLASSDEREF"} or op in _FAST_LOAD_OPS:
+        _scan_var_load_op(instrs, idx, op, val, acc)
+    elif op in _ATTR_LOAD_OPS and not _is_mutator_call_next(instrs, idx):
+        acc.attr_names.add(val)
+    elif op == "IMPORT_NAME":
+        acc.import_names.add(val)
+    elif op == "IMPORT_FROM":
+        acc.import_froms.add(val)
+        acc.attr_names.add(val)
 
 
 def _scan_code_instructions(
@@ -1115,33 +1352,16 @@ def _scan_code_instructions(
     acc: _CodeScanAccum,
 ) -> None:
     for idx, instr in enumerate(instrs):
-        op = instr.opname
         val = instr.argval
-        if type(val) is not str:
-            continue
-        if op == "LOAD_GLOBAL":
-            if not _is_mutator_call_next(instrs, idx):
-                acc.global_names.add(val)
-                chain = _collect_attr_chain(instrs, idx)
-                if chain:
-                    acc.global_chains.add((val, chain))
-        elif op in {"LOAD_DEREF", "LOAD_CLASSDEREF"}:
-            if _is_mutator_call_next(instrs, idx):
-                acc.mutator_derefs.add(val)
-            else:
-                acc.non_mutator_derefs.add(val)
-                chain = _collect_attr_chain(instrs, idx)
-                if chain:
-                    acc.deref_chains.add((val, chain))
-        elif op in {"LOAD_ATTR", "LOAD_METHOD"} and not _is_mutator_call_next(
-            instrs, idx
-        ):
-            acc.attr_names.add(val)
+        if type(val) is str:
+            _scan_code_op(instrs, idx, instr.opname, val, acc)
 
 
 @lru_cache(maxsize=512)
 def _code_referenced_names(code: types.CodeType) -> _CodeRefs:
-    acc = _CodeScanAccum(set(), set(), set(), set(), set(), set())
+    acc = _CodeScanAccum(
+        set(), set(), set(), set(), set(), set(), set(), set(), set(), set()
+    )
     pending: list[types.CodeType] = [code]
     seen_codes: set[int] = set()
     while pending:
@@ -1161,23 +1381,97 @@ def _code_referenced_names(code: types.CodeType) -> _CodeRefs:
         frozenset(acc.global_chains),
         frozenset(acc.deref_chains),
         frozenset(acc.mutator_derefs - acc.non_mutator_derefs),
+        frozenset(acc.mutator_fasts - acc.non_mutator_fasts),
+        frozenset(acc.import_names),
+        frozenset(acc.import_froms),
         has_dynamic,
     )
 
 
 def _unwrap_callable_method(val: object) -> types.FunctionType | None:
     fn_obj: object = val
-    if type(val) is classmethod or type(val) is staticmethod:
-        fn_obj = getattr(val, "__func__", None)
-    elif _is_subclass_fast(type(val), property):
-        fn_obj = cast("types.GetSetDescriptorType", property.__dict__["fget"]).__get__(
-            val, property
-        )
+    for _ in range(4):
+        ftype = type(fn_obj)
+        if ftype is types.FunctionType:
+            return cast("types.FunctionType", fn_obj)
+        if ftype is classmethod or ftype is staticmethod:
+            fn_obj = cast("Any", fn_obj).__func__
+        elif _is_subclass_fast(ftype, property):
+            fn_obj = cast(
+                "types.GetSetDescriptorType", property.__dict__["fget"]
+            ).__get__(fn_obj, property)
+        elif ftype is _LRU_CACHE_WRAPPER_TYPE:
+            fn_obj = cast("Any", fn_obj).__wrapped__
+        elif ftype is cached_property:
+            fn_obj = cast("cached_property[object]", fn_obj).func
+        else:
+            return None
     return (
         cast("types.FunctionType", fn_obj)
         if type(fn_obj) is types.FunctionType
         else None
     )
+
+
+_SKIP_NAMESPACE_PREFIXES: tuple[str, ...] = (
+    "builtins",
+    "collections",
+    "contextlib",
+    "copy",
+    "dis",
+    "functools",
+    "gc",
+    "importlib",
+    "inspect",
+    "logging",
+    "numpy",
+    "operator",
+    "os",
+    "pandas",
+    "policyengine_core",
+    "pytest",
+    "_pytest",
+    "sys",
+    "threading",
+    "types",
+    "typing",
+    "weakref",
+)
+
+
+def _is_skipped_module_name(mod_name: object) -> bool:
+    if not isinstance(mod_name, str):
+        return False
+    raw = str.__str__(mod_name)
+    return any(
+        raw == prefix or raw.startswith(f"{prefix}.")
+        for prefix in _SKIP_NAMESPACE_PREFIXES
+    )
+
+
+def _is_attr_namespace(obj: object) -> bool:
+    otype = type(obj)
+    if _is_subclass_fast(otype, types.ModuleType):
+        obj_dict = _own_instance_dict(obj)
+        mod_name = dict.get(obj_dict, "__name__") if obj_dict is not None else None
+        return not _is_skipped_module_name(mod_name)
+    if _is_subclass_fast(otype, type):
+        cls = cast("type", obj)
+        if _skip_proxy_walk_type(cls):
+            return False
+        return not _is_skipped_module_name(_safe_class_dict(cls).get("__module__"))
+    return False
+
+
+def _namespace_attr_lookup(root: object, aname: str) -> object:
+    if _is_subclass_fast(type(root), types.ModuleType):
+        cdict = _own_instance_dict(root)
+        if cdict is not None and dict.__contains__(cdict, aname):
+            return dict.__getitem__(cdict, aname)
+        return None
+    if _is_subclass_fast(type(root), type):
+        return _raw_mro_attr(cast("type", root), aname)
+    return None
 
 
 def _record_global_target(
@@ -1190,10 +1484,33 @@ def _record_global_target(
         return
     g_fn = _unwrap_callable_method(gval)
     if g_fn is not None:
-        if id(g_fn) not in seen_funcs and g_fn.__module__ != __name__:
+        if id(g_fn) not in seen_funcs and not _str_eq_safe(g_fn.__module__, __name__):
             pending.append(g_fn)
     elif not _type_in(type(gval), _LEAF_SKIP_TYPES) and not _is_descriptor_obj(gval):
         values.append(gval)
+
+
+def _walk_namespace_attrs(
+    root: object,
+    names: Iterable[str],
+    seen_ns: set[int],
+    target_ctx: tuple[set[int], list[types.FunctionType], list[object]],
+) -> None:
+    if not _is_attr_namespace(root) or len(seen_ns) >= _MAX_CALLABLE_WALK:
+        return
+    rid = id(root)
+    if rid in seen_ns:
+        return
+    seen_ns.add(rid)
+    seen_funcs, pending, values = target_ctx
+    name_list = tuple(names)
+    for aname in name_list:
+        nxt_val = _namespace_attr_lookup(root, aname)
+        if nxt_val is None:
+            continue
+        _record_global_target(nxt_val, seen_funcs, pending, values)
+        if _is_attr_namespace(nxt_val):
+            _walk_namespace_attrs(nxt_val, name_list, seen_ns, target_ctx)
 
 
 def _walk_module_attr_chain(
@@ -1203,14 +1520,11 @@ def _walk_module_attr_chain(
     pending: list[types.FunctionType],
     values: list[object],
 ) -> None:
-    if not _is_subclass_fast(type(root), types.ModuleType):
+    if not _is_attr_namespace(root):
         return
     cur: object = root
     for aname in chain:
-        cdict = _own_instance_dict(cur)
-        if cdict is None or not dict.__contains__(cdict, aname):
-            break
-        nxt_val = dict.__getitem__(cdict, aname)
+        nxt_val = _namespace_attr_lookup(cur, aname)
         if nxt_val is None:
             break
         cur = nxt_val
@@ -1220,62 +1534,89 @@ def _walk_module_attr_chain(
 def _collect_fn_globals(
     fn: types.FunctionType,
     refs: _CodeRefs,
-    seen_funcs: set[int],
-    pending: list[types.FunctionType],
-    values: list[object],
-) -> None:
-    fn_globals = fn.__globals__ if type(fn.__globals__) is dict else None
-    if fn_globals is None:
-        return
-    for gname in refs.global_names:
-        if dict.__contains__(fn_globals, gname):
-            _record_global_target(
-                dict.__getitem__(fn_globals, gname), seen_funcs, pending, values
-            )
-    for gname, chain in refs.global_chains:
-        if dict.__contains__(fn_globals, gname):
-            _walk_module_attr_chain(
-                dict.__getitem__(fn_globals, gname), chain, seen_funcs, pending, values
-            )
-
-
-def _record_deref_module_chains(
-    fname: str,
-    cval: object,
-    refs: _CodeRefs,
+    seen_ns: set[int],
     target_ctx: tuple[set[int], list[types.FunctionType], list[object]],
 ) -> None:
-    if not (fname and _is_subclass_fast(type(cval), types.ModuleType)):
-        return
     seen_funcs, pending, values = target_ctx
-    for dname, chain in refs.deref_chains:
-        if dname == fname:
-            _walk_module_attr_chain(cval, chain, seen_funcs, pending, values)
+    fn_globals = fn.__globals__ if type(fn.__globals__) is dict else None
+    all_attrs = refs.attr_names | refs.import_froms
+    if fn_globals is not None:
+        for gname in refs.global_names:
+            if dict.__contains__(fn_globals, gname):
+                gval = dict.__getitem__(fn_globals, gname)
+                _record_global_target(gval, seen_funcs, pending, values)
+                if all_attrs and _is_attr_namespace(gval):
+                    _walk_namespace_attrs(gval, all_attrs, seen_ns, target_ctx)
+        for gname, chain in refs.global_chains:
+            if dict.__contains__(fn_globals, gname):
+                _walk_module_attr_chain(
+                    dict.__getitem__(fn_globals, gname),
+                    chain,
+                    seen_funcs,
+                    pending,
+                    values,
+                )
+    for mod_name in refs.import_names:
+        mod = sys.modules.get(mod_name)
+        if mod is not None and all_attrs:
+            _walk_namespace_attrs(mod, all_attrs, seen_ns, target_ctx)
+
+
+def _record_target_and_attrs(
+    val: object,
+    all_attrs: frozenset[str],
+    seen_ns: set[int],
+    target_ctx: tuple[set[int], list[types.FunctionType], list[object]],
+) -> None:
+    seen_funcs, pending, values = target_ctx
+    _record_global_target(val, seen_funcs, pending, values)
+    if all_attrs and _is_attr_namespace(val):
+        _walk_namespace_attrs(val, all_attrs, seen_ns, target_ctx)
+
+
+def _collect_fn_default_targets(
+    fn: types.FunctionType,
+    refs: _CodeRefs,
+    seen_ns: set[int],
+    target_ctx: tuple[set[int], list[types.FunctionType], list[object]],
+) -> None:
+    code = fn.__code__
+    all_attrs = refs.attr_names | refs.import_froms
+    defaults = fn.__defaults__
+    if defaults:
+        arg_names = code.co_varnames[: code.co_argcount]
+        offset = len(arg_names) - len(defaults)
+        for idx, dval in enumerate(defaults):
+            pname = arg_names[offset + idx] if offset + idx >= 0 else ""
+            if pname not in refs.mutator_only_params:
+                _record_target_and_attrs(dval, all_attrs, seen_ns, target_ctx)
+    if fn.__kwdefaults__:
+        for kname, kval in dict.items(fn.__kwdefaults__):
+            if kname not in refs.mutator_only_params:
+                _record_target_and_attrs(kval, all_attrs, seen_ns, target_ctx)
 
 
 def _collect_fn_closure_targets(
     fn: types.FunctionType,
     refs: _CodeRefs,
-    seen_funcs: set[int],
-    pending: list[types.FunctionType],
-    values: list[object],
+    seen_ns: set[int],
+    target_ctx: tuple[set[int], list[types.FunctionType], list[object]],
 ) -> None:
+    seen_funcs, pending, values = target_ctx
     closure = fn.__closure__ or ()
     freevars = fn.__code__.co_freevars
-    target_ctx = (seen_funcs, pending, values)
+    all_attrs = refs.attr_names | refs.import_froms
     for idx, cell in enumerate(closure):
         fname = freevars[idx] if idx < len(freevars) else ""
         if fname and fname in refs.mutator_only_derefs:
             continue
         with suppress(ValueError):
             cval = cell.cell_contents
-            _record_global_target(cval, seen_funcs, pending, values)
-            _record_deref_module_chains(fname, cval, refs, target_ctx)
-    for dval in fn.__defaults__ or ():
-        _record_global_target(dval, seen_funcs, pending, values)
-    if fn.__kwdefaults__:
-        for kval in dict.values(fn.__kwdefaults__):
-            _record_global_target(kval, seen_funcs, pending, values)
+            _record_target_and_attrs(cval, all_attrs, seen_ns, target_ctx)
+            for dname, chain in refs.deref_chains:
+                if dname == fname:
+                    _walk_module_attr_chain(cval, chain, seen_funcs, pending, values)
+    _collect_fn_default_targets(fn, refs, seen_ns, target_ctx)
 
 
 def _expand_callable_dependencies(
@@ -1287,6 +1628,8 @@ def _expand_callable_dependencies(
     has_dynamic = False
     pending: list[types.FunctionType] = list(seed_funcs)
     seen_funcs: set[int] = set()
+    seen_ns: set[int] = set()
+    target_ctx = (seen_funcs, pending, values)
     while pending and len(seen_funcs) < _MAX_CALLABLE_WALK:
         fn = pending.pop()
         fid = id(fn)
@@ -1304,8 +1647,8 @@ def _expand_callable_dependencies(
         )
         if w_fn is not None and id(w_fn) not in seen_funcs:
             pending.append(w_fn)
-        _collect_fn_closure_targets(fn, refs, seen_funcs, pending, values)
-        _collect_fn_globals(fn, refs, seen_funcs, pending, values)
+        _collect_fn_closure_targets(fn, refs, seen_ns, target_ctx)
+        _collect_fn_globals(fn, refs, seen_ns, target_ctx)
     return values, attr_names, has_dynamic
 
 
@@ -1357,6 +1700,7 @@ class _AttrResolveState:
     seen_vals: set[int]
     skip_attrs: frozenset[str] = frozenset()
     fallback_done: bool = False
+    depth: int = 0
 
 
 def _trigger_attr_fallback(state: _AttrResolveState, target: object) -> None:
@@ -1384,7 +1728,7 @@ def _expand_bound_method_attr(
 
 
 def _expand_partial_attr(state: _AttrResolveState, part: partial[object]) -> None:
-    if part.func in _DYNAMIC_BUILTIN_FUNCS:
+    if any(part.func is fn for fn in _DYNAMIC_BUILTIN_FUNCS):
         target = part.args[0] if part.args else state.obj
         _trigger_attr_fallback(state, target)
     _append_resolved_attr_value(state, part.func)
@@ -1393,6 +1737,32 @@ def _expand_partial_attr(state: _AttrResolveState, part: partial[object]) -> Non
     if part.keywords:
         for kw_val in dict.values(part.keywords):
             _append_resolved_attr_value(state, kw_val)
+
+
+def _expand_callable_object_attr(
+    state: _AttrResolveState, val: object, vtype: type
+) -> None:
+    if (
+        state.depth >= _MAX_CALLABLE_OBJ_DEPTH
+        or val is state.obj
+        or _type_in(vtype, _LEAF_SKIP_TYPES)
+        or _type_in(vtype, _NON_MAPPING_SKIP_TYPES)
+        or _is_subclass_fast(vtype, Simulation)
+        or _skip_proxy_walk_type(vtype)
+    ):
+        return
+    call_desc = _raw_mro_attr(vtype, "__call__")
+    if _unwrap_callable_method(call_desc) is None:
+        return
+    state.items.extend(
+        _lookup_override_values(
+            val,
+            vtype,
+            ("__call__",),
+            seen_vals=state.seen_vals,
+            depth=state.depth + 1,
+        )
+    )
 
 
 def _append_resolved_attr_value(state: _AttrResolveState, val: object) -> None:
@@ -1421,8 +1791,37 @@ def _append_resolved_attr_value(state: _AttrResolveState, val: object) -> None:
                 state.obj, cast("operator.attrgetter", val), state.skip_attrs
             )
         )
+    elif vtype is _LRU_CACHE_WRAPPER_TYPE:
+        unwrapped = _unwrap_callable_method(val)
+        if unwrapped is not None:
+            _append_resolved_attr_value(state, unwrapped)
     else:
         state.items.append(val)
+        _expand_callable_object_attr(state, val, vtype)
+
+
+def _resolve_raw_attr_values(
+    obj: object,
+    raw_values: Iterable[object],
+    skip_attrs: frozenset[str] = frozenset(),
+    seen_vals: set[int] | None = None,
+    depth: int = 0,
+) -> list[object]:
+    active_seen = seen_vals if seen_vals is not None else set()
+    active_seen.add(id(obj))
+    state = _AttrResolveState(
+        obj=obj,
+        items=[],
+        pending_attrs=[],
+        seen_attrs=set(),
+        seen_vals=active_seen,
+        skip_attrs=skip_attrs,
+        depth=depth,
+    )
+    for val in raw_values:
+        _append_resolved_attr_value(state, val)
+    _drain_attr_resolve_state(state, type(obj))
+    return state.items
 
 
 def _expand_class_desc_attr(
@@ -1492,19 +1891,30 @@ def _lookup_override_values(
     obj: object,
     obj_type: type,
     method_names: tuple[str, ...],
+    *,
+    seen_vals: set[int] | None = None,
+    depth: int = 0,
 ) -> list[object]:
     values, attr_names, has_dynamic = _collect_lookup_method_functions(
         obj_type, method_names
     )
+    active_seen = seen_vals if seen_vals is not None else set()
+    active_seen.add(id(obj))
     if has_dynamic:
-        values.extend(_fallback_class_and_instance_values(obj))
-        return values
+        inst_resolved = _resolve_raw_attr_values(
+            obj,
+            [*values, *_fallback_instance_values(obj)],
+            seen_vals=active_seen,
+            depth=depth,
+        )
+        return [*inst_resolved, *_fallback_class_and_instance_values(obj)]
     state = _AttrResolveState(
         obj=obj,
         items=[],
         pending_attrs=list(attr_names),
         seen_attrs=set(),
-        seen_vals=set(),
+        seen_vals=active_seen,
+        depth=depth,
     )
     for val in values:
         _append_resolved_attr_value(state, val)
@@ -1535,7 +1945,11 @@ def _fallback_class_and_instance_values(
             fn_obj = _unwrap_callable_method(val)
             if fn_obj is not None:
                 refs = _code_referenced_names(fn_obj.__code__)
-                values.extend(_closure_values(fn_obj, refs.mutator_only_derefs))
+                values.extend(
+                    _closure_values(
+                        fn_obj, refs.mutator_only_derefs, refs.mutator_only_params
+                    )
+                )
                 values.extend(_function_global_values(fn_obj))
             elif (
                 val is not None
@@ -1565,7 +1979,9 @@ def _property_backing_values(
     fget_globals = fget_fn.__globals__ if type(fget_fn.__globals__) is dict else None
     if names and all(name in _DYNAMIC_LOOKUP_NAMES for name in names):
         refs = _code_referenced_names(fget_fn.__code__)
-        values = _closure_values(fget_fn, refs.mutator_only_derefs)
+        values = _closure_values(
+            fget_fn, refs.mutator_only_derefs, refs.mutator_only_params
+        )
         const_names = [
             c
             for c in (*fget_fn.__code__.co_consts, *values)
@@ -1573,14 +1989,19 @@ def _property_backing_values(
         ]
         if const_names:
             found = _lookup_property_names(obj, const_names, fget_globals)
-            return (
+            raw_vals = (
                 _fallback_class_and_instance_values(obj, skip_attrs, values)
                 if found is None
                 else values + found
             )
+            return _resolve_raw_attr_values(obj, raw_vals, skip_attrs)
     values, attr_names, has_dynamic = _expand_callable_dependencies((fget_fn,))
     if has_dynamic or any(name in _OPAQUE_CODE_NAMES for name in names):
-        return _fallback_class_and_instance_values(obj, skip_attrs, values)
+        return _resolve_raw_attr_values(
+            obj,
+            _fallback_class_and_instance_values(obj, skip_attrs, values),
+            skip_attrs,
+        )
     filtered_attrs = [
         n
         for n in attr_names
@@ -1606,7 +2027,11 @@ def _attr_backing_values(
     skip_attrs: frozenset[str] = frozenset(),
 ) -> list[object]:
     if _has_custom_getattribute(obj):
-        return _fallback_instance_values(obj, skip_attrs)
+        raw = [
+            *_lookup_override_values(obj, type(obj), ("__getattribute__",)),
+            *_fallback_class_and_instance_values(obj, skip_attrs),
+        ]
+        return _resolve_raw_attr_values(obj, raw, skip_attrs)
     desc = _static_class_attr(type(obj), attr)
     if _is_subclass_fast(type(desc), property):
         return _property_backing_values(obj, cast("property", desc), skip_attrs)
@@ -1960,7 +2385,7 @@ def _is_finalize_weakref(wr: object) -> bool:
 def _skip_proxy_walk_type(cls: type) -> bool:
     if id(cls) in _PROXY_WALK_SKIP_CLASS_IDS or _is_subclass_fast(cls, Simulation):
         return True
-    return _safe_class_dict(cls).get("__module__") == "builtins"
+    return _str_eq_safe(_safe_class_dict(cls).get("__module__"), "builtins")
 
 
 def _seed_callback_targets(
@@ -1999,6 +2424,12 @@ _GET_FRAME: Callable[[int], types.FrameType] = cast(
 _LOCALS_UNALIASED_REFCOUNT = 3
 
 
+def _frame_may_alias_locals(frame: types.FrameType) -> bool:
+    if sys.gettrace() is not None:
+        return True
+    return bool(set(frame.f_code.co_names) & _LOCALS_ALIAS_NAMES)
+
+
 def _count_stack_local_refs(
     node: object,
     skip_frame_ids: set[int],
@@ -2012,7 +2443,9 @@ def _count_stack_local_refs(
         depth = 0
         while frame is not None and depth < _PROXY_WALK_MAX_DEPTH:
             depth += 1
-            if id(frame) not in skip_frame_ids:
+            if id(frame) not in skip_frame_ids and not (
+                _PRE_PEP667_FRAMES and _frame_may_alias_locals(frame)
+            ):
                 code = frame.f_code
                 cell_or_free = code.co_cellvars + code.co_freevars
                 start = (
@@ -2486,7 +2919,7 @@ def _resolve_plain_parent_link(
         or dict.get(parent_branches, branch_name) is not cur
     ):
         return None
-    raw_pt = dict.get(parent_dict, "_track")
+    raw_pt = dict.get(parent_dict, _TRACK_ATTR)
     parent_track = (
         raw_pt
         if type(raw_pt) is _SimulationTrack and raw_pt.sim_ref() is parent
@@ -2556,7 +2989,7 @@ def _plain_frame_root(frame: "_Frame") -> object:
             return None
         parent = dict.get(cur_dict, "parent_branch")
         if parent is None or parent is cur:
-            raw_t = dict.get(cur_dict, "_track")
+            raw_t = dict.get(cur_dict, _TRACK_ATTR)
             frame.root_track = (
                 raw_t
                 if type(raw_t) is _SimulationTrack and raw_t.sim_ref() is cur
@@ -2687,6 +3120,15 @@ def _is_shallow_branch_copy(obj: object) -> bool:
     return pop_sim is not obj and pop_sim is not _safe_parent_of(obj)
 
 
+def _has_custom_mro_method(cls: type, name: str) -> bool:
+    for base in _safe_mro(cls):
+        if base is Simulation or base is object:
+            continue
+        if name in _safe_class_dict(base):
+            return True
+    return False
+
+
 def _is_standard_sim(obj: object) -> bool:
     cls = type(obj)
     if cls is Simulation:
@@ -2694,8 +3136,8 @@ def _is_standard_sim(obj: object) -> bool:
     return (
         _is_subclass_fast(cls, Simulation)
         and not gc.is_finalized(obj)
-        and _static_class_attr(cls, "__del__") is Simulation.__del__
-        and _static_class_attr(cls, "__setattr__") is Simulation.__setattr__
+        and not _has_custom_mro_method(cls, "__del__")
+        and not _has_custom_mro_method(cls, "__setattr__")
         and not _has_custom_getattribute(obj)
         and not _has_custom_attr_getter(obj, "branches")
         and not _has_custom_attr_getter(obj, "parent_branch")
@@ -2862,7 +3304,7 @@ def _retain_weak_aliased_branch(
     if not open_frames:
         return False
     sim_dict = _own_instance_dict(branch)
-    raw_track = dict.get(sim_dict, "_track") if sim_dict is not None else None
+    raw_track = dict.get(sim_dict, _TRACK_ATTR) if sim_dict is not None else None
     track: _SimulationTrack | None
     if finalizing:
         track = (
@@ -3200,7 +3642,9 @@ def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> No
         track.registered_in_parent = False
         return
     parent_dict = _own_instance_dict(parent)
-    parent_track = dict.get(parent_dict, "_track") if parent_dict is not None else None
+    parent_track = (
+        dict.get(parent_dict, _TRACK_ATTR) if parent_dict is not None else None
+    )
     valid_parent_track = (
         parent_track
         if isinstance(parent_track, _SimulationTrack)
@@ -3276,7 +3720,7 @@ def _track_for(
     sim_dict = _own_instance_dict(sim_obj)
     if sim_dict is None:
         return _track_for_dictless(sim_obj)
-    track = dict.get(sim_dict, "_track")
+    track = dict.get(sim_dict, _TRACK_ATTR)
     if isinstance(track, _SimulationTrack) and track.matches(sim_obj):
         return track
     # Read live metadata without invoking custom getters so lock-guarded
@@ -3291,10 +3735,10 @@ def _track_for(
     candidate.branch_name = branch_name if isinstance(branch_name, str) else "default"
     candidate.fixed_point_branch = fixed_point
     with _TRACK_INIT_LOCK:
-        existing = dict.get(sim_dict, "_track")
+        existing = dict.get(sim_dict, _TRACK_ATTR)
         if isinstance(existing, _SimulationTrack) and existing.matches(simulation):
             return existing
-        sim_dict["_track"] = candidate
+        sim_dict[_TRACK_ATTR] = candidate
     parent = (
         known_parent
         if known_parent is not _MISSING
@@ -4348,7 +4792,7 @@ def _has_untracked_custom_ancestor(obj: object) -> bool:
     while cur is not None and id(cur) not in seen:
         seen.add(id(cur))
         cur_dict = _own_instance_dict(cur)
-        existing = dict.get(cur_dict, "_track") if cur_dict is not None else None
+        existing = dict.get(cur_dict, _TRACK_ATTR) if cur_dict is not None else None
         if isinstance(existing, _SimulationTrack) and existing.matches(cur):
             return False
         if _has_custom_tracked_access(cur):
@@ -4368,7 +4812,7 @@ def _safe_parent_track(child: object, parent: object) -> _SimulationTrack | None
     ):
         return None
     parent_dict = _own_instance_dict(parent)
-    existing = dict.get(parent_dict, "_track") if parent_dict is not None else None
+    existing = dict.get(parent_dict, _TRACK_ATTR) if parent_dict is not None else None
     if isinstance(existing, _SimulationTrack) and existing.matches(parent):
         return existing
     if _has_untracked_custom_ancestor(parent):
@@ -4393,7 +4837,7 @@ class Simulation:
 
     def _mirror_tracked_attr(self, name: str, value: object = _MISSING) -> None:
         sim_dict = _own_instance_dict(self)
-        track = dict.get(sim_dict, "_track") if sim_dict is not None else None
+        track = dict.get(sim_dict, _TRACK_ATTR) if sim_dict is not None else None
         if not (isinstance(track, _SimulationTrack) and track.matches(self)):
             return
         if value is _MISSING and _has_custom_attr_getter(self, name):
@@ -4456,15 +4900,19 @@ class Simulation:
                 self.__dict__.update(dict_state)
             if slot_state is not None:
                 for key, val in slot_state.items():
-                    object.__setattr__(self, key, val)
+                    setattr(self, key, val)
         elif state is not None:
             self.__dict__.update(cast("Any", state))
         _register_live_sim(self)
+        sim_dict = _own_instance_dict(self)
+        if sim_dict is not None and dict.__contains__(sim_dict, "branches"):
+            _cache_proxy_referent_from_value(dict.__getitem__(sim_dict, "branches"))
 
     def __setattr__(self, name: str, value: object) -> None:
         """Mirror branch metadata and counter updates to any attached track."""
         if name == "branches":
             _register_live_sim(self)
+            _cache_proxy_referent_from_value(value)
             if type(value) is not dict:
                 _bump_exotic_registry_epoch()
                 _retain_non_dict_registry_branches(self)
@@ -4496,7 +4944,7 @@ class Simulation:
                 resurrected = True
                 return
             sim_dict = _own_instance_dict(self)
-            track = dict.get(sim_dict, "_track") if sim_dict is not None else None
+            track = dict.get(sim_dict, _TRACK_ATTR) if sim_dict is not None else None
             if isinstance(track, _SimulationTrack):
                 _snapshot_before_gc(self, track)
         finally:
@@ -5989,7 +6437,7 @@ class Simulation:
                             return _cached
                         self_dict = _plain_sim_dict(self)
                         raw_track = (
-                            dict.get(self_dict, "_track")
+                            dict.get(self_dict, _TRACK_ATTR)
                             if self_dict is not None
                             else None
                         )
@@ -7752,7 +8200,7 @@ class Simulation:
                 # Nor recorded: ``get_branch`` gives a branch the recorder.
                 "_dependency_recorder",
                 # Each simulation has its own identity/counter track.
-                "_track",
+                _TRACK_ATTR,
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a

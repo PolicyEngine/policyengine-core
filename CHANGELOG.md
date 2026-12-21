@@ -1,3 +1,10 @@
+## [3.49.37] - 2026-12-21
+
+### Changed
+
+- Split `simulation_builder.py`, `tax_benefit_system.py` and `holder.py` into private base classes, keeping every class member, import path and step name.
+
+
 ## [3.49.36] - 2026-12-21
 
 ### Changed

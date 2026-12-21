@@ -698,9 +698,162 @@ def test_locked_dict_branches_does_not_deadlock_on_clear():
     sim_any.branches = LockedBranchesDict()
     child = sim.get_branch("child")
     child.get_branch("grandchild")
+    with lock:
+        child.clone()
+    with lock:
+        sim.branches["alt"] = sim.branches.pop("child")
+        child.branch_name = "alt"
     del child
     sim.branches.clear()
     assert reentered["flag"] is False
+
+
+def test_locking_class_descriptor_and_parent_branch_do_not_reenter():
+    """Static descriptor lookup avoids invoking locking descriptors during GC."""
+    import gc
+    import threading
+    from typing import Any
+
+    lock = threading.Lock()
+    reentered = {"flag": False}
+
+    class LockingDescriptor:
+        def __init__(self, slot: str) -> None:
+            self._slot = slot
+
+        def __get__(self, instance: Any, owner: Any = None) -> Any:
+            if not lock.acquire(blocking=False):
+                reentered["flag"] = True
+                msg = "reentered descriptor lock"
+                raise RuntimeError(msg)
+            try:
+                if instance is None:
+                    return self
+                return instance.__dict__.get(self._slot)
+            finally:
+                lock.release()
+
+        def __set__(self, instance: Any, value: Any) -> None:
+            instance.__dict__[self._slot] = value
+
+    desc_sim_cls: Any = type(
+        "LockingDescSim",
+        (Simulation,),
+        {
+            "branches": LockingDescriptor("_locked_branches"),
+            "parent_branch": LockingDescriptor("_locked_parent"),
+        },
+    )
+    sim = desc_sim_cls(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    child = sim.get_branch("child")
+    child.get_branch("grandchild")
+    del child
+    with lock:
+        sim.__dict__["_locked_branches"].clear()
+        gc.collect()
+    assert reentered["flag"] is False
+
+
+def test_weak_value_preexisting_ref_and_isolated_context_retains_inputs():
+    """Preexisting weak refs and isolated worker contexts retain inputs."""
+    import contextvars
+    import gc
+    import weakref
+    from concurrent.futures import ThreadPoolExecutor
+    from typing import Any
+
+    period = _test_period()
+
+    for mode in ("preexisting", "context", "thread"):
+        system = CountryTaxBenefitSystem()
+        state: dict[str, Any] = {"calls": 0}
+
+        def _make_formula(run_mode: str, st: dict[str, Any]):
+            def formula(person: Any, period: Any, parameters: Any):
+                st["calls"] += 1
+
+                def worker():
+                    b = st.pop("seed", None) or person.simulation.get_branch("b")
+                    out = b.calculate("salary", period).copy()
+                    if st["calls"] == 1:
+                        b.set_input("salary", period, [5000, 2500])
+                    del b
+                    gc.collect()
+                    return out
+
+                if run_mode == "context":
+                    return contextvars.Context().run(worker)
+                if run_mode == "thread":
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        return pool.submit(worker).result()
+                return worker()
+
+            return formula
+
+        var_name = f"weak_ctx_{mode}"
+        system.add_variable(
+            _make_month_variable(var_name, "Weak ctx", _make_formula(mode, state))
+        )
+        sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+        sim_any: Any = sim
+        sim_any.branches = weakref.WeakValueDictionary()
+        if mode == "preexisting":
+            state["seed"] = sim.get_branch("b")
+        out = sim.calculate(var_name, period)
+        assert state["calls"] == 2
+        np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+        cached = sim.calculate(var_name, period)
+        np.testing.assert_array_equal(
+            cached, np.array([5000.0, 2500.0], dtype=np.float32)
+        )
+
+
+def test_dictless_standin_forwarding_dunder_dict_preserves_backing_track():
+    """A dictless stand-in forwarding ``__dict__`` keeps backing simulation intact."""
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def standin_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        _ = a.calculate("age", period)
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            del person.simulation.branches["a"]
+        return sal
+
+    system.add_variable(
+        _make_month_variable("dictless_fwd", "Dictless fwd", standin_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+
+    class ForwardingStandIn:
+        __slots__ = ()
+        get_branch = Simulation.get_branch
+
+        def __getattr__(self, name: str):
+            return getattr(a0, name)
+
+    parent_any: Any = ForwardingStandIn()
+    sim_branches: Any = sim.branches
+    sim_branches["a"] = parent_any
+    out = sim.calculate("dictless_fwd", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
 
 
 def test_duck_typed_branches_registry_preserves_registration():

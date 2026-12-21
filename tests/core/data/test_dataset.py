@@ -7,10 +7,12 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import ModuleType
 
+import huggingface_hub
 import pytest
 
 from policyengine_core import country_template
 from policyengine_core.country_template.data import CountryTemplateDataset
+from policyengine_core.data import dataset as dataset_module
 from policyengine_core.scripts import policyengine_command
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
 
@@ -67,6 +69,52 @@ def test_template_dataset_storage_tracks_generation(
     run_data(monkeypatch, "datasets", "list")
     assert "✓" in capsys.readouterr().out
     assert country_template.Microsimulation.default_dataset is CountryTemplateDataset
+
+
+def test_data_lists_one_dataset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "template.h5"
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", path)
+    monkeypatch.setattr(pkgutil, "iter_modules", list)
+
+    run_data(monkeypatch, "country_template_dataset", "list")
+    assert capsys.readouterr().out == "No saved datasets.\n"
+    run_data(monkeypatch, "country_template_dataset", "generate")
+    capsys.readouterr()
+    run_data(monkeypatch, "country_template_dataset", "list")
+    assert capsys.readouterr().out == (
+        f"Saved datasets:\n  * template.h5  | {path.absolute()}\n"
+    )
+
+
+def test_upload_to_huggingface_sends_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    uploads: list[dict[str, object]] = []
+
+    class RecordingHfApi:
+        def upload_file(self, **arguments: object) -> None:
+            uploads.append(arguments)
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", RecordingHfApi)
+    monkeypatch.setattr(
+        dataset_module, "get_or_prompt_hf_token", lambda: "made-up-token"
+    )
+    path = tmp_path / "template.h5"
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", path)
+
+    CountryTemplateDataset().upload_to_huggingface("owner", "model", "data.h5")
+
+    assert uploads == [
+        {
+            "path_or_fileobj": path,
+            "path_in_repo": "data.h5",
+            "repo_id": "owner/model",
+            "repo_type": "model",
+            "token": "made-up-token",
+        }
+    ]
 
 
 def test_dataset_class():

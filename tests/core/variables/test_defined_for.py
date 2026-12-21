@@ -43,7 +43,7 @@ def test_defined_for_no_deps():
         },
     )
 
-    assert all(simulation.calculate("income", 2022) == np.array([1, 0]))
+    assert np.all(simulation.calculate("income", 2022) == np.array([1, 0]))
 
 
 def test_defined_for_with_deps():
@@ -93,7 +93,7 @@ def test_defined_for_with_deps():
         },
     )
 
-    assert all(simulation.calculate("income", 2022) == np.array([0.5, 0]))
+    assert np.all(simulation.calculate("income", 2022) == np.array([0.5, 0]))
 
 
 test_defined_for_with_deps()

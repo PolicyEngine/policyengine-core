@@ -1,0 +1,1 @@
+Added `policyengine_core.country_api`, the module country packages import core's names from, and declared `__all__` in it, in the top-level package (which now also exports the period, parameter, dataset, download and error names applications need) and in `policyengine_core.model_api` (with the 80 names its star import already handed over).

@@ -424,7 +424,7 @@ def _static_class_attr(cls: type, name: str) -> object:
 
 
 def _own_instance_dict(obj: object) -> dict[str, object] | None:
-    """Return ``obj``'s own ``__dict__`` without invoking ``__getattr__`` or descriptors."""
+    """Return ``obj``'s own ``__dict__`` without invoking custom getters."""
     if not isinstance(
         _static_class_attr(type(obj), "__dict__"), types.GetSetDescriptorType
     ):
@@ -518,19 +518,6 @@ def _retain_in_waiting_ancestors(start: object, branch: object) -> None:
         if _has_custom_attr_getter(ancestor, "parent_branch"):
             break
         ancestor = getattr(ancestor, "parent_branch", None)
-
-
-def _record_branch_lookup(
-    frames: tuple, parent: "Simulation", name: str, branch: "Simulation"
-) -> None:
-    if frames:
-        frames[-1].registrations.add(
-            (_safe_weakref(parent), name, _safe_weakref(branch))
-        )
-        if _should_retain_branch_in_frame(parent, branch) or _is_exotic_branch(branch):
-            _retain_branch(frames[-1], branch)
-    elif _should_retain_branch_in_frame(parent, branch) or _is_exotic_branch(branch):
-        _retain_in_waiting_ancestors(parent, branch)
 
 
 def _record_branch_creation(
@@ -5093,7 +5080,19 @@ class Simulation:
                 return current_law.get(make_read_only=False)
         if name in self.branches:
             branch = self.branches[name]
-            _record_branch_lookup(_calculation_frames.get(), self, name, branch)
+            frames = _calculation_frames.get()
+            if frames:
+                frames[-1].registrations.add(
+                    (_safe_weakref(self), name, _safe_weakref(branch))
+                )
+                if _should_retain_branch_in_frame(self, branch) or _is_exotic_branch(
+                    branch
+                ):
+                    _retain_branch(frames[-1], branch)
+            elif _should_retain_branch_in_frame(self, branch) or _is_exotic_branch(
+                branch
+            ):
+                _retain_in_waiting_ancestors(self, branch)
             return branch
         check_branch_name(name)
         request = _BranchClone(self)

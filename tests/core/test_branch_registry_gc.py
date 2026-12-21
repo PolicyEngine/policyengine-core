@@ -850,18 +850,18 @@ def test_dictless_standin_forwarding_dunder_dict_preserves_backing_track():
         def __getattr__(self, name: str):
             return getattr(a0, name)
 
-    class PropertyDictStandIn:
-        __slots__ = ()
-        get_branch = Simulation.get_branch
+    property_dict_standin_cls: Any = type(
+        "PropertyDictStandIn",
+        (),
+        {
+            "__slots__": (),
+            "get_branch": Simulation.get_branch,
+            "__dict__": property(lambda self: a0.__dict__),
+            "__getattr__": lambda self, name: getattr(a0, name),
+        },
+    )
 
-        @property
-        def __dict__(self):
-            return a0.__dict__
-
-        def __getattr__(self, name: str):
-            return getattr(a0, name)
-
-    for standin_cls in (ForwardingStandIn, PropertyDictStandIn):
+    for standin_cls in (ForwardingStandIn, property_dict_standin_cls):
         state["calls"] = 0
         sim = Simulation(tax_benefit_system=system, situation=SITUATION)
         a0 = sim.get_branch("a")

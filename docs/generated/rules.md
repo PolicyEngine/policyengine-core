@@ -123,7 +123,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pydocstyle`: 1475 remaining in `rules/baselines/ruff/D.txt`
 - `core.quality.ruff-baseline-pyflakes`: 553 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pygrep-hooks`: 3 remaining in `rules/baselines/ruff/PGH.txt`
-- `core.quality.ruff-baseline-pylint`: 340 remaining in `rules/baselines/ruff/PL.txt`
+- `core.quality.ruff-baseline-pylint`: 339 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 109 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 186 remaining in `rules/baselines/ruff/RUF.txt`
 - `core.quality.ruff-baseline-tryceratops`: 315 remaining in `rules/baselines/ruff/TRY.txt`

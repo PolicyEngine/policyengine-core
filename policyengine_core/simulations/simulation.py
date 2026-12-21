@@ -8,7 +8,7 @@ import sys
 import types
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
@@ -505,9 +505,22 @@ def _safe_parent_of(obj: object) -> object:
     return _safe_raw_attr(obj, "parent_branch")
 
 
+def _is_plain_str_key(obj: object) -> bool:
+    """Return True if ``obj`` is a ``str`` using built-in hashing and equality."""
+    if type(obj) is str:
+        return True
+    if not isinstance(obj, str):
+        return False
+    cls = type(obj)
+    return (
+        _static_class_attr(cls, "__hash__") is str.__hash__
+        and _static_class_attr(cls, "__eq__") is str.__eq__
+    )
+
+
 def _is_plain_dict_registered(parent: object, name: str, branch: object) -> bool:
-    """Check registration without invoking custom getters or non-dict ``.get()``."""
-    if parent is None or parent is branch or type(name) is not str:
+    """Check registration without invoking custom getters or key hooks."""
+    if parent is None or parent is branch or not _is_plain_str_key(name):
         return False
     if _has_custom_getattribute(parent) or _has_custom_attr_getter(parent, "branches"):
         return False
@@ -515,7 +528,12 @@ def _is_plain_dict_registered(parent: object, name: str, branch: object) -> bool
     if parent_dict is None:
         return False
     branches = parent_dict.get("branches")
-    return type(branches) is dict and dict.get(branches, name) is branch
+    if type(branches) is not dict:
+        return False
+    return any(
+        val is branch and _is_plain_str_key(key) and str.__eq__(key, name) is True
+        for key, val in dict.items(branches)
+    )
 
 
 def _should_retain_branch_in_frame(parent: object, branch: object) -> bool:
@@ -543,10 +561,15 @@ def _should_retain_branch_in_frame(parent: object, branch: object) -> bool:
         or _has_custom_attr_getter(branch, "parent_branch")
         or _has_custom_attr_getter(branch, "branch_name")
     ):
+        if _has_custom_attr_getter(parent, "branches"):
+            _register_exotic_owner(parent)
         return True
     parent_dict = _own_instance_dict(parent)
     raw_branches = parent_dict.get("branches") if parent_dict is not None else None
-    return type(raw_branches) is not dict
+    if type(raw_branches) is not dict:
+        _register_exotic_owner(parent)
+        return True
+    return False
 
 
 def _is_exotic_object(obj: object) -> bool:
@@ -559,45 +582,98 @@ def _is_exotic_object(obj: object) -> bool:
     )
 
 
-_EXOTIC_REGISTRY_OWNERS: weakref.WeakSet["Simulation"] = weakref.WeakSet()
+_EXOTIC_REGISTRY_OWNERS: dict[int, weakref.ref] = {}
 
 
-def _has_weak_registry_ref(obj: object) -> bool:
+def _register_exotic_owner(owner: object) -> None:
+    """Record ``owner`` by identity without invoking ``hash()`` or ``__eq__``."""
+    oid = id(owner)
+    if oid in _EXOTIC_REGISTRY_OWNERS:
+        return
+    try:
+        ref = weakref.ref(
+            owner, lambda _r, key=oid: _EXOTIC_REGISTRY_OWNERS.pop(key, None)
+        )
+    except TypeError:
+        return
+    _EXOTIC_REGISTRY_OWNERS[oid] = ref
+
+
+def _maybe_register_exotic_owner(owner: object) -> None:
+    if not isinstance(owner, Simulation):
+        return
+    if _has_custom_attr_getter(owner, "branches"):
+        _register_exotic_owner(owner)
+        return
+    owner_dict = _own_instance_dict(owner)
+    raw_branches = owner_dict.get("branches") if owner_dict is not None else None
+    if raw_branches is not None and type(raw_branches) is not dict:
+        _register_exotic_owner(owner)
+
+
+def _custom_registry_holds_obj(raw_branches: object, obj: object) -> bool:
+    """Check whether a non-dict, non-WeakValueDictionary registry holds ``obj``."""
+    if isinstance(raw_branches, dict):
+        return any(val is obj for val in dict.values(raw_branches))
+    reg_dict = _own_instance_dict(raw_branches)
+    if reg_dict is not None:
+        for slot_val in dict.values(reg_dict):
+            if type(slot_val) is dict:
+                for val in dict.values(slot_val):
+                    if val is obj or (type(val) is weakref.ref and val() is obj):
+                        return True
+        return False
+    values_fn = getattr(raw_branches, "values", None)
+    if callable(values_fn):
+        with suppress(Exception):
+            vals = values_fn()
+            if isinstance(vals, Iterable):
+                return any(val is obj for val in vals)
+    return False
+
+
+def _is_in_any_exotic_registry(obj: object) -> bool:
     if not _EXOTIC_REGISTRY_OWNERS:
         return False
     try:
-        return any(
-            isinstance(ref, weakref.KeyedRef) for ref in weakref.getweakrefs(obj)
-        )
+        refs = weakref.getweakrefs(obj)
     except TypeError:
-        return False
-
-
-def _exotic_retention_chain(branch: object) -> list[object]:
-    """Return ``branch`` plus ancestors through the highest exotic link."""
-    chain: list[object] = []
-    highest_exotic = -1
-    cur: object = branch
-    seen: set[int] = set()
-    while cur is not None and id(cur) not in seen:
-        seen.add(id(cur))
-        chain.append(cur)
-        if _is_exotic_object(cur):
-            highest_exotic = len(chain) - 1
-        parent = _safe_parent_of(cur)
-        if parent is None or parent is cur:
-            if len(chain) == 1 and _has_weak_registry_ref(cur):
-                highest_exotic = 0
-            break
-        if _should_retain_branch_in_frame(parent, cur):
-            highest_exotic = len(chain) - 1
-        cur = parent
-    return chain[: highest_exotic + 1] if highest_exotic >= 0 else []
+        refs = ()
+    # Exact type check avoids consulting custom ``__class__`` descriptors.
+    if any(type(ref) is weakref.KeyedRef for ref in refs):
+        return True
+    for owner_ref in tuple(_EXOTIC_REGISTRY_OWNERS.values()):
+        owner = owner_ref()
+        if owner is None:
+            continue
+        owner_dict = _own_instance_dict(owner)
+        raw_branches = owner_dict.get("branches") if owner_dict is not None else None
+        if (
+            raw_branches is None
+            or type(raw_branches) is dict
+            or type(raw_branches) is weakref.WeakValueDictionary
+        ):
+            continue
+        if _custom_registry_holds_obj(raw_branches, obj):
+            return True
+    return False
 
 
 def _is_exotic_branch(branch: object) -> bool:
     """Return True if ``branch`` or any ancestor sits in an exotic registry."""
-    return bool(_exotic_retention_chain(branch))
+    cur: object = branch
+    seen: set[int] = set()
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if _is_exotic_object(cur) or _is_in_any_exotic_registry(cur):
+            return True
+        parent = _safe_parent_of(cur)
+        if parent is None or parent is cur:
+            break
+        if _should_retain_branch_in_frame(parent, cur):
+            return True
+        cur = parent
+    return False
 
 
 def _retain_branch(
@@ -610,15 +686,26 @@ def _retain_branch(
     frame.retained_branches[id(branch)] = branch
     if export:
         frame.export_retained[id(branch)] = branch
-    for ancestor in _exotic_retention_chain(branch):
-        frame.retained_branches[id(ancestor)] = ancestor
+    if (
+        known_parent is not None
+        and known_parent is not branch
+        and _is_exotic_branch(known_parent)
+    ):
+        frame.retained_branches[id(known_parent)] = known_parent
         if export:
-            frame.export_retained[id(ancestor)] = ancestor
-    if known_parent is not None and known_parent is not branch:
-        for ancestor in _exotic_retention_chain(known_parent):
-            frame.retained_branches[id(ancestor)] = ancestor
-            if export:
-                frame.export_retained[id(ancestor)] = ancestor
+            frame.export_retained[id(known_parent)] = known_parent
+
+
+def _retain_frame_registrations(frame: "_Frame", registrations: Iterable) -> None:
+    """Keep exotic registered branches alive in same-context frames."""
+    for parent_ref, _name, branch_ref in registrations:
+        parent = parent_ref()
+        branch = branch_ref()
+        if branch is not None and (
+            (parent is not None and _should_retain_branch_in_frame(parent, branch))
+            or _is_exotic_branch(branch)
+        ):
+            frame.retained_branches[id(branch)] = branch
 
 
 def _record_branch_creation(
@@ -630,13 +717,14 @@ def _record_branch_creation(
     if not frames:
         _note_unobserved_activity()
         return
-    branch_track = _sync_track(branch)
+    branch_track = _sync_track(branch, known_parent=parent)
     parent_track = _track_for(parent)
     for frame in frames:
         frame.attempt_cache.clear()
         frame.created_branches[branch_track] = (parent_track, name)
     if _should_retain_branch_in_frame(parent, branch) or _is_exotic_branch(branch):
-        _retain_branch(frames[-1], branch, known_parent=parent)
+        for frame in frames:
+            _retain_branch(frame, branch, known_parent=parent)
 
 
 _ALL_OPEN_FRAMES_LOCK = Lock()
@@ -702,7 +790,11 @@ def _collect_observed_branches(
     export_matched: dict[int, object] = {}
     local_matched: dict[int, object] = {}
     for bid, branch in track_candidates.items():
-        if bid in old_value_ids or _branch_owned_by(branch, owner):
+        if (
+            bid in old_value_ids
+            or _branch_owned_by(branch, owner)
+            or (bid in read_ids and branch is not owner)
+        ):
             if bid in read_ids:
                 export_matched[bid] = branch
             else:
@@ -765,9 +857,23 @@ def _snapshot_tracked_metadata(
     raw_ep = _safe_raw_attr(simulation, "_input_epoch", _MISSING)
     if raw_ep is not _MISSING:
         track.epoch = _as_int_counter(raw_ep, track.epoch)
+    elif not _has_custom_getattribute(simulation) and _has_custom_attr_getter(
+        simulation, "_input_epoch"
+    ):
+        with suppress(Exception):
+            track.epoch = _as_int_counter(
+                getattr(simulation, "_input_epoch", track.epoch), track.epoch
+            )
     raw_in = _safe_raw_attr(simulation, "_inputs_set", _MISSING)
     if raw_in is not _MISSING:
         track.inputs_set = _as_int_counter(raw_in, track.inputs_set)
+    elif not _has_custom_getattribute(simulation) and _has_custom_attr_getter(
+        simulation, "_inputs_set"
+    ):
+        with suppress(Exception):
+            track.inputs_set = _as_int_counter(
+                getattr(simulation, "_inputs_set", track.inputs_set), track.inputs_set
+            )
 
 
 def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> None:
@@ -827,7 +933,19 @@ def _track_for_dictless(simulation: "Simulation") -> _SimulationTrack:
     return candidate
 
 
-def _track_for(simulation: "Simulation") -> _SimulationTrack:
+def _read_track_attr(
+    simulation: "Simulation", name: str, *, default: object = None
+) -> object:
+    if _has_custom_getattribute(simulation) or _has_custom_attr_getter(
+        simulation, name
+    ):
+        return _safe_raw_attr(simulation, name, default)
+    return getattr(simulation, name, default)
+
+
+def _track_for(
+    simulation: "Simulation", *, known_parent: object = _MISSING
+) -> _SimulationTrack:
     sim_dict = _own_instance_dict(simulation)
     if sim_dict is None:
         return _track_for_dictless(simulation)
@@ -836,10 +954,20 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
         return track
     # Read live metadata outside ``_TRACK_INIT_LOCK`` so custom subclass
     # getters can never cause lock inversion across independent simulations.
-    epoch_val = getattr(simulation, "_input_epoch", 0)
-    inputs_val = getattr(simulation, "_inputs_set", 0)
-    branch_name = getattr(simulation, "branch_name", "default")
-    fixed_point = bool(getattr(simulation, "_fixed_point_branch", False))
+    epoch_val = (
+        _safe_raw_attr(simulation, "_input_epoch", 0)
+        if _has_custom_getattribute(simulation)
+        else getattr(simulation, "_input_epoch", 0)
+    )
+    inputs_val = (
+        _safe_raw_attr(simulation, "_inputs_set", 0)
+        if _has_custom_getattribute(simulation)
+        else getattr(simulation, "_inputs_set", 0)
+    )
+    branch_name = _read_track_attr(simulation, "branch_name", default="default")
+    fixed_point = bool(
+        _read_track_attr(simulation, "_fixed_point_branch", default=False)
+    )
     candidate = _SimulationTrack(simulation)
     candidate.epoch = _as_int_counter(epoch_val, 0)
     candidate.inputs_set = _as_int_counter(inputs_val, 0)
@@ -850,7 +978,11 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
         if isinstance(existing, _SimulationTrack) and existing.matches(simulation):
             return existing
         sim_dict["_track"] = candidate
-    parent = getattr(simulation, "parent_branch", None)
+    parent = (
+        known_parent
+        if known_parent is not _MISSING
+        else _read_track_attr(simulation, "parent_branch")
+    )
     candidate.parent_track = (
         None if parent is None or parent is simulation else _track_for(parent)
     )
@@ -860,10 +992,26 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
     return candidate
 
 
-def _sync_track(simulation: "Simulation") -> _SimulationTrack:
-    """Return ``simulation``'s track in O(1); refresh non-Simulation stand-ins."""
-    track = _track_for(simulation)
+def _sync_track(
+    simulation: "Simulation", *, known_parent: object = _MISSING
+) -> _SimulationTrack:
+    """Return ``simulation``'s track in O(1); refresh custom counter/stand-in tracks."""
+    track = _track_for(simulation, known_parent=known_parent)
+    if type(simulation) is Simulation:
+        return track
     if isinstance(simulation, Simulation):
+        cls = type(simulation)
+        if not _has_custom_getattribute(simulation) and (
+            _static_class_attr(cls, "__setattr__") is not Simulation.__setattr__
+            or _has_custom_attr_getter(simulation, "_input_epoch")
+            or _has_custom_attr_getter(simulation, "_inputs_set")
+        ):
+            track.epoch = _as_int_counter(
+                getattr(simulation, "_input_epoch", track.epoch), track.epoch
+            )
+            track.inputs_set = _as_int_counter(
+                getattr(simulation, "_inputs_set", track.inputs_set), track.inputs_set
+            )
         return track
     branch_name = getattr(simulation, "branch_name", "default")
     track.branch_name = branch_name if isinstance(branch_name, str) else "default"
@@ -1096,9 +1244,11 @@ class _Frame:
         self.start = self.simulation._input_epoch
         self.inputs_set = self.simulation._inputs_set
         self.reads = {}
+        _maybe_register_exotic_owner(self.simulation)
         # Capture this calculation's named path before its formula can
         # replace a registration. Foreign callers inherit these exact links.
         self.registrations = _branch_registrations(self.simulation)
+        _retain_frame_registrations(self, self.registrations)
         self.changes = []
         self.drop_epochs = _DropEpochs()
         self.untracked_changes = False
@@ -1561,14 +1711,14 @@ def _note_input_change(
     # still change what a foreign calculation reads during this attempt.
     for frame in frames:
         frame.attempt_cache.clear()
-    if _is_exotic_branch(simulation):
-        for frame in frames:
-            _retain_branch(frame, simulation)
     signature = _value_signature(value) if operation == "set" else None
     if operation == "set" and signature is None:
         for frame in frames:
             frame.untracked_changes = True
         return
+    if _is_exotic_branch(simulation):
+        for frame in frames:
+            _retain_branch(frame, simulation)
     sim_track = _sync_track(simulation)
     change = (
         operation,
@@ -1597,9 +1747,10 @@ def _taint_waiting_frames(simulation: "Simulation") -> None:
     """
     _note_unobserved_activity()
     while simulation is not None:
-        open_frames = _safe_raw_attr(simulation, "_open_frames")
-        for frame in tuple(open_frames or ()):
-            frame.untracked_changes = True
+        open_frames = getattr(simulation, "_open_frames", None)
+        if isinstance(open_frames, Iterable):
+            for frame in tuple(open_frames):
+                frame.untracked_changes = True
         simulation = getattr(simulation, "parent_branch", None)
 
 
@@ -1898,7 +2049,7 @@ class Simulation:
     def __setattr__(self, name: str, value: object) -> None:
         """Mirror branch metadata and counter updates to any attached track."""
         if name == "branches" and type(value) is not dict:
-            _EXOTIC_REGISTRY_OWNERS.add(self)
+            _register_exotic_owner(self)
             _retain_non_dict_registry_branches(self)
         super().__setattr__(name, value)
         if name in _TRACKED_SIM_ATTRS:
@@ -3387,7 +3538,9 @@ class Simulation:
                         frames[-1].reads.setdefault(
                             _sync_track(self), self._input_epoch
                         )
-                        frames[-1].registrations.update(_branch_registrations(self))
+                        regs = _branch_registrations(self)
+                        frames[-1].registrations.update(regs)
+                        _retain_frame_registrations(frames[-1], regs)
                         if _is_exotic_branch(self):
                             _retain_branch(frames[-1], self, export=True)
                     return _cached
@@ -5663,11 +5816,14 @@ class Simulation:
         try:
             yield branch
         finally:
-            _sync_track(branch)
-            # Remove only the branch this block was given: the block may have
-            # replaced it, and a read-only simulation never kept it.
-            if self.branches.get(name) is branch:
-                del self.branches[name]
+            try:
+                if not _has_untracked_custom_ancestor(branch):
+                    _sync_track(branch)
+            finally:
+                # Remove only the branch this block was given: the block may have
+                # replaced it, and a read-only simulation never kept it.
+                if self.branches.get(name) is branch:
+                    del self.branches[name]
 
     def derivative(
         self, variable: str, wrt: str, period: Period = None, delta: float = 1

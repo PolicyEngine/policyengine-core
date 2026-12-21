@@ -5,6 +5,7 @@ import gc
 import gzip
 import importlib
 import json
+import shutil
 import subprocess
 import sys
 import weakref
@@ -394,7 +395,7 @@ def test_population_sample_loads_when_the_export_has_no_person_ids(
     monkeypatch.setattr(
         Microsimulation, "to_input_dataframe", export_without_person_ids
     )
-    monkeypatch.setattr(recorder, "_population_samples", {})
+    monkeypatch.setattr(recorder._population, "_population_samples", {})
     job_id = "population--current-law"
     plan = template_plan(
         [{"id": job_id, "kind": "population", "reform": None}], population_size=1
@@ -551,7 +552,7 @@ def test_test_case_run_records_each_checked_output(tmp_path):
 
 @pytest.fixture
 def inline_override_yaml(tmp_path, monkeypatch):
-    monkeypatch.setattr(recorder, "_test_case_systems", {})
+    monkeypatch.setattr(recorder._test_cases, "_test_case_systems", {})
     path = tmp_path / "inline_override.yaml"
     path.write_text(
         """\
@@ -792,6 +793,39 @@ def test_the_population_sample_gets_a_worker_of_its_own():
     ]
 
 
+def test_recorder_runs_as_a_program_with_its_parts_from_its_folder(tmp_path):
+    # The command runs recorder.py with each side's Python and -I, which puts
+    # no folder on sys.path, under a core that may have no parts or other
+    # versions of them; so the parts must come from the file's own folder.
+    folder = Path(recorder.__file__).resolve().parent
+    copied_folder = tmp_path / "recorder"
+    copied_folder.mkdir()
+    shutil.copy(folder / "recorder.py", copied_folder)
+    parts = sorted(folder.glob("_recorder_*.py"))
+    assert parts, f"{folder} holds no _recorder_*.py part to copy"
+    for part in parts:
+        shutil.copy(part, copied_folder)
+
+    def run_copy():
+        return subprocess.run(
+            [sys.executable, "-I", str(copied_folder / "recorder.py"), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+
+    loaded = run_copy()
+    assert loaded.returncode == 0, loaded.stdout + loaded.stderr
+    marker = "the recorder loaded this part from the copy's folder"
+    (copied_folder / "_recorder_values.py").write_text(
+        f"raise RuntimeError({marker!r})\n"
+    )
+    marked = run_copy()
+    assert marked.returncode != 0
+    assert marker in marked.stderr
+
+
 def test_compare_versions_finds_no_difference_between_an_environment_and_itself(
     tmp_path,
 ):
@@ -1004,7 +1038,7 @@ def test_reformed_systems_are_recorded_one_at_a_time(monkeypatch):
         built.append(weakref.ref(system))
         return system
 
-    monkeypatch.setattr(recorder, "_system_under", build_system)
+    monkeypatch.setattr(recorder._systems, "_system_under", build_system)
     plan = template_plan(
         [],
         reforms_by_name={

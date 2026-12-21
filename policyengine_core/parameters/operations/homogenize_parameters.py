@@ -43,12 +43,14 @@ def get_breakdown_variables(node: ParameterNode) -> list[str]:
         if not isinstance(breakdown, list):
             # Not a list, skip process and warn.
             logging.warning(
-                f"Invalid breakdown metadata for parameter {node.name}: {type(breakdown)}"
+                "Invalid breakdown metadata for parameter %s: %s",
+                node.name,
+                type(breakdown),
             )
             return None
         if len(breakdown) == 0:
             logging.warning(
-                f"Invalid breakdown metadata for parameter {node.name}: empty list"
+                "Invalid breakdown metadata for parameter %s: empty list", node.name
             )
             return None
         return breakdown

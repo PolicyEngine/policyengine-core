@@ -2209,9 +2209,11 @@ class Simulation:
             if len(unknown_columns) > 10:
                 shown += f", … ({len(unknown_columns) - 10} more)"
             logging.warning(
-                f"The dataset contains {len(unknown_columns)} column(s) that "
-                f"do not match any variable in the tax-benefit system and "
-                f"were ignored: {shown}"
+                "The dataset contains %s column(s) that "
+                "do not match any variable in the tax-benefit system and "
+                "were ignored: %s",
+                len(unknown_columns),
+                shown,
             )
 
         self.default_calculation_period = (

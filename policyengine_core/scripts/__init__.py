@@ -91,9 +91,8 @@ def detect_country_package(required_export: str | None = None) -> str:
         raise ImportError(msg)
     if len(installed_country_packages) > 1:
         log.warning(
-            "Several country packages detected : `{}`. Using `{}` by default. To use another package, please use the --country-package option.".format(
-                ", ".join(installed_country_packages),
-                installed_country_packages[0],
-            )
+            "Several country packages detected : `%s`. Using `%s` by default. To use another package, please use the --country-package option.",
+            ", ".join(installed_country_packages),
+            installed_country_packages[0],
         )
     return installed_country_packages[0]

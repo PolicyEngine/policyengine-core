@@ -65,7 +65,6 @@ policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "
 policyengine_core/country_template/reforms/add_new_tax.py :: reportCallIssue :: Object of type "new_tax*" is not callable
 policyengine_core/country_template/reforms/add_new_tax.py :: reportCallIssue :: Object of type "new_tax*" is not callable
 policyengine_core/country_template/reforms/flat_social_security_contribution.py :: reportCallIssue :: Object of type "social_security_contribution*" is not callable
-policyengine_core/country_template/tests/test_microsimulation.py :: reportArgumentType :: Argument of type "Literal['2022-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 policyengine_core/country_template/variables/benefits.py :: reportAssignmentType :: Type "Literal['2016-11-30']" is not assignable to declared type "date"
 policyengine_core/country_template/variables/benefits.py :: reportAssignmentType :: Type "list[str]" is not assignable to declared type "str"
 policyengine_core/country_template/variables/benefits.py :: reportAttributeAccessIssue :: Cannot access attribute "any" for class "parenting_allowance*"
@@ -5624,7 +5623,6 @@ tests/core/test_input_tier_invalidation.py :: reportArgumentType :: Argument of 
 tests/core/test_input_tier_invalidation.py :: reportOptionalMemberAccess :: "get" is not a known attribute of "None"
 tests/core/test_input_tier_invalidation.py :: reportOptionalMemberAccess :: "put" is not a known attribute of "None"
 tests/core/test_input_tier_invalidation.py :: reportOptionalMemberAccess :: "put" is not a known attribute of "None"
-tests/core/test_input_tier_invalidation.py :: reportRedeclaration :: Function declaration "test_reform_tier_selection_matches_fresh_inputs" is obscured by a declaration of the same name
 tests/core/test_join_with_persons_identity.py :: reportArgumentType :: Argument of type "Dataset" cannot be assigned to parameter "dataset" of type "str | type[Dataset]" in function "__init__"
 tests/core/test_join_with_persons_identity.py :: reportArgumentType :: Argument of type "Dataset" cannot be assigned to parameter "dataset" of type "str | type[Dataset]" in function "__init__"
 tests/core/test_join_with_persons_identity.py :: reportArgumentType :: Argument of type "Dataset" cannot be assigned to parameter "dataset" of type "str | type[Dataset]" in function "__init__"
@@ -6160,7 +6158,6 @@ tests/core/test_read_only_simulation.py :: reportArgumentType :: Argument of typ
 tests/core/test_read_only_simulation.py :: reportArgumentType :: Argument of type "Literal['2022']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_read_only_simulation.py :: reportArgumentType :: Argument of type "Literal['2022']" cannot be assigned to parameter "period" of type "Period" in function "calculate_add"
 tests/core/test_read_only_simulation.py :: reportArgumentType :: Argument of type "Literal['2022']" cannot be assigned to parameter "period" of type "Period" in function "calculate_add"
-tests/core/test_read_only_simulation.py :: reportArgumentType :: Argument of type "Literal['2022-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_read_only_simulation.py :: reportArgumentType :: Argument of type "Literal['2022-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_read_only_simulation.py :: reportArgumentType :: Argument of type "Literal['2022-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_read_only_simulation.py :: reportArgumentType :: Argument of type "Literal['2022-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
@@ -8040,7 +8037,6 @@ tests/core/test_user_input_keys_soundness.py :: reportOptionalMemberAccess :: "p
 tests/core/test_user_input_keys_soundness.py :: reportOptionalMemberAccess :: "put" is not a known attribute of "None"
 tests/core/test_user_input_keys_soundness.py :: reportOptionalMemberAccess :: "put" is not a known attribute of "None"
 tests/core/test_user_input_keys_soundness.py :: reportOptionalMemberAccess :: "put" is not a known attribute of "None"
-tests/core/test_user_input_keys_soundness.py :: reportRedeclaration :: Function declaration "test_tier_provenance_replays_the_same_inputs_as_a_fresh_simulation" is obscured by a declaration of the same name
 tests/core/test_variable_code_sharing.py :: reportArgumentType :: Argument of type "CodeType" cannot be assigned to parameter "value" of type "Iterable[None]" in function "__setitem__"
 tests/core/test_variable_code_sharing.py :: reportArgumentType :: Argument of type "Literal['2024-01']" cannot be assigned to parameter "period" of type "Period" in function "calculate"
 tests/core/test_variable_code_sharing.py :: reportCallIssue :: No overloads for "__setitem__" match the provided arguments

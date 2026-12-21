@@ -1,3 +1,10 @@
+## [3.49.33] - 2026-12-21
+
+### Changed
+
+- Every test must now check its outcome (rule core.quality.tests-assert, copied from API v1's asserting-tests check). A pytest test under tests/ without the smoke mark now runs with the credential variables removed, and fails if it looks up or connects to a host other than this machine (rule core.quality.tests-stay-off-the-network).
+
+
 ## [3.49.32] - 2026-12-20
 
 ### Changed

@@ -93,8 +93,9 @@ def test_r39_shallow_copy_weak_alias_and_dead_proxy_cleanup():
 
     dead: Any = weakref.WeakValueDictionary()
     other6: Any = Simulation(tax_benefit_system=t2, situation=SITUATION)
-    other6.branches = collections.UserDict()
-    other6.branches.cache = weakref.proxy(dead)
+    ud6: Any = collections.UserDict()
+    ud6.cache = weakref.proxy(dead)
+    other6.branches = ud6
     del dead
     gc.collect()
     s6 = Simulation(tax_benefit_system=t2, situation=SITUATION)
@@ -108,18 +109,20 @@ def test_r39_property_raw_and_proxy_foreign_weak_registries():
     p = _test_period()
     exp52 = np.array([5200.0, 2500.0], np.float32)
 
-    class PropSim(Simulation):
-        @property
-        def branches(self) -> Any:
-            return self._branches
-
-        @branches.setter
-        def branches(self, val: Any) -> None:
-            self._branches = val
+    prop_sim: Any = type(
+        "PropSim",
+        (Simulation,),
+        {
+            "branches": property(
+                lambda self: self._branches,
+                lambda self, val: setattr(self, "_branches", val),
+            )
+        },
+    )
 
     def _make_owner(kind: str, tbs: Any, bk: Any) -> Any:
         if kind == "prop":
-            owner: Any = PropSim(tax_benefit_system=tbs, situation=SITUATION)
+            owner: Any = prop_sim(tax_benefit_system=tbs, situation=SITUATION)
             owner.branches = bk
             return owner
         owner = Simulation(tax_benefit_system=tbs, situation=SITUATION)
@@ -128,7 +131,8 @@ def test_r39_property_raw_and_proxy_foreign_weak_registries():
         elif kind == "proxy":
             owner.branches = weakref.proxy(bk)
         else:
-            owner.branches = collections.ChainMap({}, types.MappingProxyType(bk))
+            mp: Any = types.MappingProxyType(bk)
+            owner.branches = collections.ChainMap({}, mp)
         return owner
 
     for kind in ("prop", "raw", "proxy", "mproxy"):
@@ -275,8 +279,9 @@ def test_r39_nested_child_derivative_clone_and_aux_userdict_zero_retention():
     t9 = CountryTaxBenefitSystem()
     cache9: weakref.WeakValueDictionary[str, Any] = weakref.WeakValueDictionary()
     other9: Any = Simulation(tax_benefit_system=t9, situation=SITUATION)
-    other9.branches = collections.UserDict()
-    other9.branches.history = cache9
+    ud9: Any = collections.UserDict()
+    ud9.history = cache9
+    other9.branches = ud9
     refs9: list[weakref.ref] = []
 
     def f_aux(person: Any, period: Any, _p: Any):

@@ -103,13 +103,12 @@ policyengine_core/data/dataset.py :: reportAssignmentType :: Type "None" is not 
 policyengine_core/data/dataset.py :: reportAssignmentType :: Type "Path" is not assignable to declared type "str"
 policyengine_core/data/dataset.py :: reportAssignmentType :: Type "Path" is not assignable to declared type "str"
 policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "exists" for class "str"
-policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "keys" for class "Dataset"
-policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "keys" for class "Datatype"
 policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "keys" for class "Datatype"
 policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "stem" for class "str"
 policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "stem" for class "str"
 policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "suffix" for class "str"
 policyengine_core/data/dataset.py :: reportAttributeAccessIssue :: Cannot access attribute "to_csv" for class "ndarray[_AnyShape, dtype[Any]]"
+policyengine_core/data/dataset.py :: reportGeneralTypeIssues :: "Datatype" is not iterable
 policyengine_core/data/dataset.py :: reportPossiblyUnboundVariable :: "data" is possibly unbound
 policyengine_core/data/dataset.py :: reportReturnType :: Type "Series | DataFrame" is not assignable to return type "File | ndarray[_AnyShape, dtype[Any]] | DataFrame | HDFStore"
 policyengine_core/data_storage/in_memory_storage.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "array" of type "ndarray[_AnyShape, dtype[Any]]" in function "_read_only_view"
@@ -6956,10 +6955,6 @@ tests/core/test_step_timings.py :: reportOptionalMemberAccess :: "clone" is not 
 tests/core/test_step_timings.py :: reportOptionalOperand :: Operator "-" not supported for "None"
 tests/core/test_step_timings.py :: reportOptionalOperand :: Operator "<=" not supported for "None"
 tests/core/test_step_timings.py :: reportOptionalOperand :: Operator ">=" not supported for "None"
-tests/core/test_step_timings.py :: reportPossiblyUnboundVariable :: "timings" is possibly unbound
-tests/core/test_step_timings.py :: reportPossiblyUnboundVariable :: "timings" is possibly unbound
-tests/core/test_step_timings.py :: reportPossiblyUnboundVariable :: "timings" is possibly unbound
-tests/core/test_step_timings.py :: reportPossiblyUnboundVariable :: "timings" is possibly unbound
 tests/core/test_storage_anchored_periods.py :: reportArgumentType :: Argument of type "Literal['2024-01']" cannot be assigned to parameter "period" of type "Period" in function "put"
 tests/core/test_storage_anchored_periods.py :: reportArgumentType :: Argument of type "Literal['2024-01']" cannot be assigned to parameter "period" of type "Period" in function "put"
 tests/core/test_storage_anchored_periods.py :: reportArgumentType :: Argument of type "Literal['2024-01']" cannot be assigned to parameter "period" of type "Period" in function "put"

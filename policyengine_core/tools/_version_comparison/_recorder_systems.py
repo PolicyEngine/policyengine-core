@@ -147,7 +147,7 @@ def record_variables(system) -> dict:
                 ),
                 "min_value": canonical(getattr(variable, "min_value", None)),
                 "max_value": canonical(getattr(variable, "max_value", None)),
-                "formula_start_dates": [str(start) for start in formulas.keys()],
+                "formula_start_dates": [str(start) for start in formulas],
             },
             "description": {
                 "label": canonical(getattr(variable, "label", None)),

@@ -22,7 +22,7 @@ class AtInstantLike(abc.ABC):
         # For other types, use a cache to avoid repeated conversions
         # Create a hashable cache key
         cache_key = None
-        if isinstance(instant, str) or isinstance(instant, tuple):
+        if isinstance(instant, (str, tuple)):
             cache_key = instant
         elif isinstance(instant, int):
             cache_key = (instant,)

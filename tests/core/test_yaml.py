@@ -111,9 +111,11 @@ def test_failing_shell_script():
         "-c",
         "openfisca_dummy_country",
     ]
-    with open(os.devnull, "wb") as devnull:
-        with pytest.raises(subprocess.CalledProcessError):
-            subprocess.check_call(command, stdout=devnull, stderr=devnull)
+    with (
+        open(os.devnull, "wb") as devnull,
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        subprocess.check_call(command, stdout=devnull, stderr=devnull)
 
 
 def test_shell_script_with_extension():

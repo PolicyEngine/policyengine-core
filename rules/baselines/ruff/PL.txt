@@ -74,7 +74,6 @@ policyengine_core/parameters/parameter_node.py: PLW2901
 policyengine_core/parameters/parameter_node.py: PLW2901
 policyengine_core/parameters/parameter_node.py: PLW2901
 policyengine_core/parameters/parameter_node_at_instant.py: PLW0603
-policyengine_core/parameters/parameter_scale.py: PLR0912
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: PLR0912
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: PLR0915
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: PLR1704

@@ -275,18 +275,18 @@ class Dataset:
         file = self.file_path
         if self.data_format == Dataset.TABLES:
             with pd.HDFStore(file) as f:
-                data = {table_name: f[table_name] for table_name in f.keys()}
+                data = {table_name: f[table_name] for table_name in f}
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
             with h5py.File(file, "r") as f:
                 data = {}
-                for variable in f.keys():
+                for variable in f:
                     data[variable] = {}
-                    for time_period in f[variable].keys():
+                    for time_period in f[variable]:
                         key = f"{variable}/{time_period}"
                         data[variable][time_period] = np.array(f[key])
         elif self.data_format == Dataset.ARRAYS:
             with h5py.File(file, "r") as f:
-                data = {variable: np.array(f[variable]) for variable in f.keys()}
+                data = {variable: np.array(f[variable]) for variable in f}
         return data
 
     def generate(self):

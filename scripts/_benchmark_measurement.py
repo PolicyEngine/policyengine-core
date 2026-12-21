@@ -350,23 +350,29 @@ def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
 
 
 def _run_import(plan, package, sample, record, counted):
-    with _step_timings(record, counted):
-        with _timed_part(record, "total", collect=False):
-            return importlib.import_module(plan["country_package"])
+    with (
+        _step_timings(record, counted),
+        _timed_part(record, "total", collect=False),
+    ):
+        return importlib.import_module(plan["country_package"])
 
 
 def _run_system_build(plan, package, sample, record, counted):
-    with _step_timings(record, counted):
-        with _timed_part(record, "total", collect=False):
-            return package.CountryTaxBenefitSystem()
+    with (
+        _step_timings(record, counted),
+        _timed_part(record, "total", collect=False),
+    ):
+        return package.CountryTaxBenefitSystem()
 
 
 def _run_reform(plan, package, sample, record, counted):
     situation = copy.deepcopy(plan["situation"])
     reform = copy.deepcopy(plan["reform"])
-    with _step_timings(record, counted):
-        with _timed_part(record, "total", collect=False):
-            return package.Simulation(situation=situation, reform=reform)
+    with (
+        _step_timings(record, counted),
+        _timed_part(record, "total", collect=False),
+    ):
+        return package.Simulation(situation=situation, reform=reform)
 
 
 def _run_household(plan, package, sample, record, counted):

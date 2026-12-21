@@ -59,12 +59,10 @@ def _is_random_member(obj: object) -> bool:
         return True
     if isinstance(obj, _RNG_INSTANCE_TYPES):
         return True
-    if (
+    return bool(
         module == "policyengine_core.commons.formulas"
         and getattr(obj, "__name__", None) == "random"
-    ):
-        return True
-    return False
+    )
 
 
 def _describe(obj: object) -> str:

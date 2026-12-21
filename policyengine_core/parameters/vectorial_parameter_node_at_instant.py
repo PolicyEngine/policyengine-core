@@ -220,7 +220,7 @@ class VectorialParameterNodeAtInstant:
                         raise_type_inhomogeneity_error(first_name, name)
                     first_node_keys = first_node._children.keys()
                     node_keys = node._children.keys()
-                    if not first_node_keys == node_keys:
+                    if first_node_keys != node_keys:
                         missing_keys = set(first_node_keys).difference(node_keys)
                         if missing_keys:  # If the first_node has a key that node hasn't
                             raise_key_inhomogeneity_error(
@@ -233,9 +233,9 @@ class VectorialParameterNodeAtInstant:
                             raise_key_inhomogeneity_error(name, first_name, missing_key)
                     children.update(extract_named_children(node))
                 check_nodes_homogeneous(children)
-            elif isinstance(first_node, float) or isinstance(first_node, int):
+            elif isinstance(first_node, (float, int)):
                 for node, name in list(zip(nodes, names))[1:]:
-                    if isinstance(node, int) or isinstance(node, float):
+                    if isinstance(node, (int, float)):
                         pass
                     elif isinstance(node, parameters.ParameterNodeAtInstant):
                         raise_type_inhomogeneity_error(name, first_name)

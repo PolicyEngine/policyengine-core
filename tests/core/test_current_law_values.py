@@ -887,10 +887,12 @@ def test_supplying_values_to_a_branch_is_refused():
 def test_a_failed_subsample_keeps_the_supplied_values(caplog):
     simulation = _simulation(current_law_values=_exported())
 
-    with caplog.at_level(logging.WARNING, logger=VALUES_LOGGER):
-        # A simulation built from a situation has no dataset to subsample.
-        with pytest.raises(AttributeError):
-            simulation.subsample(n=1)
+    # A simulation built from a situation has no dataset to subsample.
+    with (
+        caplog.at_level(logging.WARNING, logger=VALUES_LOGGER),
+        pytest.raises(AttributeError),
+    ):
+        simulation.subsample(n=1)
 
     assert (
         simulation.supplied_current_law_value("stored_monthly_tax", MONTH_PERIOD)

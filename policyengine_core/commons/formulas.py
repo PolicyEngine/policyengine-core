@@ -223,10 +223,7 @@ def for_each_variable(
                 variable_population(variable, period)
             ) / variable_population.project(variable_population.nb_persons())
             values = entity.sum(person_shares)
-        if result is None:
-            result = values
-        else:
-            result = agg_func(result, values)
+        result = values if result is None else agg_func(result, values)
     return result
 
 

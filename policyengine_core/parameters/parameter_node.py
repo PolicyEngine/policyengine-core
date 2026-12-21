@@ -64,11 +64,7 @@ def _can_expose_child_as_attribute(node: "ParameterNode", child_name: str) -> bo
 
 
 def _check_child_type(child) -> None:
-    if not (
-        isinstance(child, ParameterNode)
-        or isinstance(child, Parameter)
-        or isinstance(child, parameters.ParameterScale)
-    ):
+    if not (isinstance(child, (ParameterNode, Parameter, parameters.ParameterScale))):
         raise TypeError(
             "child must be of type ParameterNode, Parameter, or Scale. "
             f"Instead got {type(child)}"

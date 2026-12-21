@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 import typing
@@ -69,10 +70,8 @@ class VariableGraph:
 
         The graph opens in the web browser.
         """
-        try:
+        with contextlib.suppress(FileExistsError):
             os.mkdir(dir)
-        except FileExistsError:
-            pass
         os.chdir(dir)
 
         try:
@@ -83,13 +82,9 @@ class VariableGraph:
 
             file_name = f"{self._to_snake_case(name)}.html"
 
-            # redirect stdout to prevent net.show from printing the file name
-            old_stdout = sys.stdout  # backup current stdout
-            sys.stdout = open(os.devnull, "w")
-
-            net.show(file_name, notebook=False)
-
-            sys.stdout = old_stdout
+            # Send what net.show prints (the file name) nowhere.
+            with open(os.devnull, "w") as devnull, contextlib.redirect_stdout(devnull):
+                net.show(file_name, notebook=False)
         finally:
             os.chdir("..")
 

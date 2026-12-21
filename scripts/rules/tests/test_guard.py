@@ -1216,6 +1216,99 @@ class BaselineTest(unittest.TestCase):
             check_baselines(current, base), ([], ["rule ex.layers.ratcheted is new"])
         )
 
+    def grew(self, old: int, new: int) -> str:
+        """Return the violation for the ratcheted rule's count growing."""
+        return (
+            f"[ex.layers.ratcheted] baseline: baseline grew from {old} to {new}. "
+            "Fix: fix the new violations instead of adding them to the baseline."
+        )
+
+    def with_max_count(self, count: int, max_count: int | None) -> Registry:
+        """Return the ratcheted rule at ``count``, downgraded, with ``max_count``."""
+        downgrade = '[rule.downgrade]\nreason = "explained comments"\nissue = 912\n'
+        if max_count is not None:
+            downgrade += f"max_count = {max_count}\n"
+        return self.registry(
+            RATCHETED_RULE.format(count=count).replace(
+                "[rule.baseline]", f"{downgrade}[rule.baseline]"
+            )
+        )
+
+    def test_a_rise_within_the_base_branch_max_count_passes_with_a_note(
+        self,
+    ) -> None:
+        base = self.with_max_count(24, 365)
+        current = self.with_max_count(50, 365)
+
+        self.assertEqual(
+            check_baselines(current, base),
+            (
+                [],
+                [
+                    (
+                        "rule ex.layers.ratcheted: baseline grew from 24 to 50, "
+                        "within max_count 365 on the base branch"
+                    )
+                ],
+            ),
+        )
+
+    def test_a_rise_above_the_base_branch_max_count_fails(self) -> None:
+        base = self.with_max_count(300, 365)
+        current = self.with_max_count(366, 365)
+
+        violations, notes = check_baselines(current, base)
+
+        self.assertEqual(
+            [str(violation) for violation in violations],
+            [self.grew(300, 366)],
+        )
+        self.assertEqual(notes, [])
+
+    def test_a_max_count_added_with_a_rise_does_not_allow_it(self) -> None:
+        base = self.with_max_count(24, None)
+        added = "rule ex.layers.ratcheted: max_count changed from None to 365"
+
+        self.assertEqual(
+            check_baselines(self.with_max_count(24, 365), base), ([], [added])
+        )
+        violations, notes = check_baselines(self.with_max_count(50, 365), base)
+        self.assertEqual(
+            [str(violation) for violation in violations],
+            [self.grew(24, 50)],
+        )
+        self.assertEqual(notes, [added])
+
+    def test_a_rise_after_max_count_is_removed_fails(self) -> None:
+        base = self.with_max_count(300, None)
+        current = self.with_max_count(301, None)
+
+        violations, notes = check_baselines(current, base)
+
+        self.assertEqual(
+            [str(violation) for violation in violations],
+            [self.grew(300, 301)],
+        )
+        self.assertEqual(notes, [])
+
+    def test_removing_max_count_passes_with_a_note(self) -> None:
+        base = self.with_max_count(300, 365)
+        current = self.with_max_count(305, None)
+
+        self.assertEqual(
+            check_baselines(current, base),
+            (
+                [],
+                [
+                    (
+                        "rule ex.layers.ratcheted: baseline grew from 300 to 305, "
+                        "within max_count 365 on the base branch"
+                    ),
+                    "rule ex.layers.ratcheted: max_count changed from 365 to None",
+                ],
+            ),
+        )
+
     def test_compares_against_git_base_ref(self) -> None:
         with Repo(with_rule(RATCHETED_RULE.format(count=1)), render=False) as repo:
             repo.write("rules/baselines/ratcheted.txt", "pkg/routes.py\n")

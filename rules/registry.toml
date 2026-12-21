@@ -1725,7 +1725,7 @@ invocation = "make test"
 [[rule]]
 id = "core.ci.required-checks"
 category = "ci"
-statement = "pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs, whose rule is advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it."
+statement = "pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs and the four policyengine-uk jobs, whose rules are advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it."
 rationale = "docs/engineering/skills/rules-registry.md#agents-never-bypass-branch-rules"
 scope = [".github/workflows/pr.yaml"]
 tier = "mechanical"
@@ -1734,7 +1734,7 @@ autofix = false
 [rule.enforcer]
 kind = "pytest"
 nodes = [
-  "tests/core/test_required_checks.py::test_required_checks_waits_for_every_job_but_the_policyengine_us_jobs",
+  "tests/core/test_required_checks.py::test_required_checks_waits_for_every_job_but_the_country_package_jobs",
   "tests/core/test_required_checks.py::test_required_checks_fails_unless_every_job_succeeded",
   "tests/core/test_required_checks.py::test_pr_descriptions_are_checked_on_every_event_that_changes_them",
 ]

@@ -197,6 +197,50 @@ MODEL_API_STAR_NAMES = (
     "where",
 )
 
+# The core module each name the country-package module or the top-level
+# package exports is taken from.
+NAME_SOURCES = {
+    "policyengine_core._step_timings": (
+        "StepTiming",
+        "StepTimings",
+        "record_step_timings",
+    ),
+    "policyengine_core.build_metadata": ("get_runtime_metadata",),
+    "policyengine_core.data": ("Dataset",),
+    "policyengine_core.entities": ("build_entity",),
+    "policyengine_core.enums": ("Enum", "EnumArray"),
+    "policyengine_core.errors": ERROR_CLASS_NAMES,
+    "policyengine_core.holders": ("Holder",),
+    "policyengine_core.parameters": (
+        "Parameter",
+        "ParameterNode",
+        "ParameterScale",
+        "ParameterScaleBracket",
+        "ParameterAtInstant",
+        "get_parameter",
+        "load_parameter_file",
+    ),
+    "policyengine_core.periods": PERIOD_NAMES,
+    "policyengine_core.populations": ("Population", "GroupPopulation"),
+    "policyengine_core.projectors": ("Projector",),
+    "policyengine_core.reforms": ("Reform",),
+    "policyengine_core.simulations": (
+        "Simulation",
+        "Microsimulation",
+        "SimulationBuilder",
+    ),
+    "policyengine_core.taxbenefitsystems": ("TaxBenefitSystem",),
+    "policyengine_core.tools.google_cloud": ("download_gcs_file",),
+    "policyengine_core.tools.hugging_face": ("download_huggingface_dataset",),
+    "policyengine_core.types": ("ArrayLike",),
+    "policyengine_core.variables": ("Variable", "QuantityType"),
+    "policyengine_core.warnings": (
+        "LibYAMLWarning",
+        "ParameterKeyWarning",
+        "TempfileWarning",
+    ),
+}
+
 PUBLIC_MODULE_NAMES = (
     "policyengine_core",
     "policyengine_core.country_api",
@@ -292,6 +336,27 @@ def test_star_import_of_model_api_is_unchanged(tmp_path):
 
     assert len(MODEL_API_STAR_NAMES) == 80
     assert_module_exports(model_api, MODEL_API_STAR_NAMES, tmp_path)
+
+
+@pytest.mark.parametrize(
+    "public_module_name", ["policyengine_core", "policyengine_core.country_api"]
+)
+def test_exported_names_are_the_objects_their_core_modules_bind(public_module_name):
+    public_module = importlib.import_module(public_module_name)
+    source_of_name = {
+        name: source_module_name
+        for source_module_name, names in NAME_SOURCES.items()
+        for name in names
+    }
+    different_objects = sorted(
+        name
+        for name in public_module.__all__
+        if getattr(public_module, name)
+        is not getattr(importlib.import_module(source_of_name[name]), name)
+    )
+
+    assert set(source_of_name) == set(COUNTRY_MODULE_NAMES) | set(TOP_LEVEL_NAMES)
+    assert different_objects == []
 
 
 def test_model_api_binds_the_objects_commons_formulas_binds():

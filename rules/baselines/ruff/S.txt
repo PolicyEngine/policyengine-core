@@ -43,7 +43,7 @@ policyengine_core/tools/test_runner.py: S101
 policyengine_core/tools/test_runner.py: S101
 policyengine_core/tracers/dependency_recorder.py: S110
 scripts/_benchmark_measurement.py: S301
-scripts/template_values.py: S202
+scripts/_template_values_environments.py: S202
 tests/core/parameters/test_parameter_node_at_instant_copies.py: S301
 tests/core/parameters/test_parameter_node_at_instant_copies.py: S301
 tests/core/parameters/test_parameter_node_at_instant_copies.py: S301

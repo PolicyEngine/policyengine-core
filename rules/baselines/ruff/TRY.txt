@@ -264,6 +264,11 @@ scripts/_benchmark_measurement.py: TRY003
 scripts/_benchmark_measurement.py: TRY003
 scripts/_benchmark_measurement.py: TRY301
 scripts/_benchmark_measurement.py: TRY301
+scripts/_template_values_environments.py: TRY003
+scripts/_template_values_environments.py: TRY003
+scripts/_template_values_environments.py: TRY003
+scripts/_template_values_environments.py: TRY003
+scripts/_template_values_environments.py: TRY003
 scripts/benchmark_country_packages.py: TRY003
 scripts/benchmark_country_packages.py: TRY003
 scripts/benchmark_country_packages.py: TRY003
@@ -275,11 +280,6 @@ scripts/benchmark_country_packages.py: TRY003
 scripts/benchmark_country_packages.py: TRY003
 scripts/benchmark_country_packages.py: TRY003
 scripts/benchmark_country_packages.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
 scripts/template_values.py: TRY003
 scripts/template_values.py: TRY003
 scripts/template_values.py: TRY003

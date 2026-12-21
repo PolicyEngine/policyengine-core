@@ -245,6 +245,8 @@ scripts/_benchmark_report.py: PLR0912
 scripts/_benchmark_report.py: PLR0915
 scripts/_benchmark_report.py: PLR2004
 scripts/_benchmark_report.py: PLR2004
+scripts/_template_values_environments.py: PLW1510
+scripts/_template_values_environments.py: PLW1510
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
 scripts/benchmark_country_packages.py: PLC0415
@@ -262,8 +264,6 @@ scripts/template_values.py: PLC0415
 scripts/template_values.py: PLC0415
 scripts/template_values.py: PLC0415
 scripts/template_values.py: PLC0415
-scripts/template_values.py: PLW1510
-scripts/template_values.py: PLW1510
 tests/core/enums/test_enum.py: PLC2401
 tests/core/parameters/operations/test_base_uprating_property.py: PLR0913
 tests/core/parameters/operations/test_base_uprating_property.py: PLR0917

@@ -1134,6 +1134,8 @@ scripts/_benchmark_report.py: D205
 scripts/_benchmark_report.py: D205
 scripts/_benchmark_report.py: D205
 scripts/_benchmark_report.py: D401
+scripts/_template_values_environments.py: D401
+scripts/_template_values_environments.py: D401
 scripts/benchmark_country_packages.py: D205
 scripts/benchmark_country_packages.py: D205
 scripts/benchmark_country_packages.py: D205
@@ -1144,8 +1146,6 @@ scripts/benchmark_country_packages.py: D401
 scripts/template_values.py: D103
 scripts/template_values.py: D103
 scripts/template_values.py: D103
-scripts/template_values.py: D401
-scripts/template_values.py: D401
 tests/conftest.py: D404
 tests/core/enums/test_enum.py: D205
 tests/core/enums/test_enum.py: D400

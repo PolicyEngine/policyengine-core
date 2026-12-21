@@ -37,6 +37,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from types import ModuleType
 
+    from policyengine_core._public_names.deprecated_names import DeprecatedName
+
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_NAMES = "policyengine_core/_public_names"
 SNAPSHOT = f"{PUBLIC_NAMES}/public_names.json"
@@ -174,6 +176,17 @@ def problems(
             f"fragment {CHANGELOG_DIRECTORY}/<slug>.breaking.md."
         )
     return found
+
+
+def first_release_problems(
+    base: Mapping[str, DeprecatedName], head: Mapping[str, DeprecatedName]
+) -> list[str]:
+    """Return why the pull request's new or changed entries are refused.
+
+    Interface stub: the next commit writes it.
+    """
+    del base, head
+    return []
 
 
 def adds_breaking_fragment(directory: Path) -> bool:

@@ -113,6 +113,16 @@ def test_fill_first_release_leaves_no_next(tmp_path):
     )
 
 
+def test_fill_first_release_fills_a_single_quoted_next(tmp_path):
+    """TOML reads 'next' in single quotes as next too, so the release fills it."""
+    record = tmp_path / "deprecated_names.toml"
+    record.write_text(RECORD.replace('"next"', "'next'"), encoding="utf-8")
+
+    version_script.fill_first_release(record, "3.50.0")
+
+    assert record.read_text(encoding="utf-8") == RECORD.replace('"next"', '"3.50.0"')
+
+
 def test_main_bumps_the_version_and_fills_the_record(tmp_path):
     """One release run raises the version and fills in the record's next."""
     (tmp_path / "pyproject.toml").write_text(

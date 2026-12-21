@@ -141,6 +141,15 @@ def read_record(text: str) -> dict[str, DeprecatedName]:
     return entries
 
 
+def with_first_release(text: str, version: str) -> str:
+    """Return the record's text with ``version`` for each first_release "next".
+
+    Interface stub: the next commit writes it.
+    """
+    del version
+    return text
+
+
 def public_form(name: str, snapshot: Mapping) -> str | None:
     """Return how the snapshot of public names writes a record name, or None.
 

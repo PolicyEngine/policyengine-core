@@ -2262,6 +2262,9 @@ nodes = [
   "tests/core/test_deprecation.py::test_record_and_decorators_agree",
   "tests/core/test_deprecation.py::test_core_code_that_uses_a_deprecated_name_fails_the_tests",
   "tests/core/test_deprecation.py::test_recorded_public_names_use_their_public_path",
+  "tests/core/test_deprecation.py::test_core_declares_no_subclass_of_a_deprecated_class",
+  "tests/core/test_deprecation.py::test_record_and_warn_deprecated_calls_agree",
+  "tests/core/test_deprecation.py::test_the_release_can_fill_every_unreleased_entry_of_the_record",
   "tests/core/test_check_distributions.py::test_a_wheel_without_the_record_of_deprecated_names_is_refused",
 ]
 [[rule.ci]]

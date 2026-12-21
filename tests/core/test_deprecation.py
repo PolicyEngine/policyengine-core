@@ -20,10 +20,13 @@ import pytest
 
 from policyengine_core._public_names import deprecation
 from policyengine_core._public_names.deprecated_names import (
+    RECORD_FILE,
+    UNRELEASED,
     DeprecatedName,
     public_form,
     read_record,
     still_public,
+    with_first_release,
 )
 from policyengine_core._public_names.deprecation import (
     CoreDeprecationWarning,
@@ -133,6 +136,15 @@ def find_deprecated_definitions(
             find_deprecated_definitions(statement.body, qualified_name, found)
 
 
+def core_sources() -> dict[str, str]:
+    """Return the source of each module of policyengine_core, by module name."""
+    sources = {}
+    for source in sorted(PACKAGE.rglob("*.py")):
+        module = ".".join(source.relative_to(ROOT).with_suffix("").parts)
+        sources[module.removesuffix(".__init__")] = source.read_text(encoding="utf-8")
+    return sources
+
+
 def deprecated_definitions() -> dict[str, ast.Call]:
     """Return each definition in policyengine_core that @deprecated marks.
 
@@ -140,12 +152,27 @@ def deprecated_definitions() -> dict[str, ast.Call]:
     policyengine_core.taxscales.abstract_tax_scale.AbstractTaxScale.
     """
     found: dict[str, ast.Call] = {}
-    for source in sorted(PACKAGE.rglob("*.py")):
-        module = ".".join(source.relative_to(ROOT).with_suffix("").parts)
-        module = module.removesuffix(".__init__")
-        tree = ast.parse(source.read_text(encoding="utf-8"))
-        find_deprecated_definitions(tree.body, module, found)
+    for module, source in core_sources().items():
+        find_deprecated_definitions(ast.parse(source).body, module, found)
     return found
+
+
+def subclasses_of(class_names: set[str], sources: dict[str, str]) -> list[str]:
+    """Return each class in ``sources`` that lists one of ``class_names`` as a base.
+
+    Interface stub: the next commit writes it.
+    """
+    del class_names, sources
+    return []
+
+
+def warn_deprecated_calls(sources: dict[str, str]) -> tuple[set[str], list[str]]:
+    """Return the names ``sources`` pass to warn_deprecated, and calls it can't read.
+
+    Interface stub: the next commit writes it.
+    """
+    del sources
+    return set(), []
 
 
 def keyword_value_name(call: ast.Call, keyword_name: str) -> str | None:
@@ -265,6 +292,108 @@ def test_record_and_decorators_agree():
     assert set(RETIRED_TAX_SCALES) <= set(recorded_paths.values())
 
 
+EXAMPLE_SOURCES = {
+    "policyengine_core.example": (
+        "from policyengine_core import taxscales\n"
+        "from policyengine_core.taxscales import AbstractTaxScale\n"
+        "\n"
+        "\n"
+        "class Direct(AbstractTaxScale): ...\n"
+        "\n"
+        "\n"
+        "class Qualified(taxscales.AbstractRateTaxScale): ...\n"
+        "\n"
+        "\n"
+        "class Unrelated(taxscales.TaxScaleLike): ...\n"
+        "\n"
+        "\n"
+        "def build():\n"
+        "    class Nested(AbstractTaxScale): ...\n"
+        "\n"
+        "    return Nested\n"
+    ),
+}
+
+
+def test_the_subclass_scan_finds_each_subclass_of_a_deprecated_class():
+    found = subclasses_of({"AbstractTaxScale", "AbstractRateTaxScale"}, EXAMPLE_SOURCES)
+    assert found == [
+        "policyengine_core.example.Direct subclasses AbstractTaxScale",
+        "policyengine_core.example.Nested subclasses AbstractTaxScale",
+        "policyengine_core.example.Qualified subclasses AbstractRateTaxScale",
+    ]
+
+
+def test_core_declares_no_subclass_of_a_deprecated_class():
+    """Core may not subclass a deprecated class, which the error filter can miss.
+
+    typing_extensions.deprecated warns when a subclass is declared, but for a
+    class derived from abc.ABC, as both retired tax-scale classes are, the
+    warning is attributed to the abc module, which pytest.ini's error filter
+    doesn't match. So this test reads core's source instead.
+    """
+    deprecated_classes = {
+        name.rpartition(".")[2]
+        for name, entry in deprecation.deprecated_names().items()
+        if entry.kind == "class"
+    }
+    assert subclasses_of(deprecated_classes, core_sources()) == []
+
+
+WARN_SOURCES = {
+    "policyengine_core.example": (
+        "from policyengine_core._public_names import deprecation\n"
+        "from policyengine_core._public_names.deprecation import warn_deprecated\n"
+        "\n"
+        "\n"
+        "def read(name):\n"
+        '    warn_deprecated("policyengine_core.example.OLD_CONSTANT")\n'
+        "    deprecation.warn_deprecated(\n"
+        '        name="policyengine_core.example.old_key", stacklevel=3\n'
+        "    )\n"
+        "    warn_deprecated(name)\n"
+    ),
+}
+
+
+def test_the_warn_deprecated_scan_reads_each_literal_name():
+    names, problems = warn_deprecated_calls(WARN_SOURCES)
+    assert names == {
+        "policyengine_core.example.OLD_CONSTANT",
+        "policyengine_core.example.old_key",
+    }
+    assert problems == [
+        (
+            "policyengine_core.example, text line 10, passes warn_deprecated a "
+            "name that isn't a literal string"
+        )
+    ]
+
+
+def test_record_and_warn_deprecated_calls_agree():
+    """Each name core passes to warn_deprecated is recorded, and the reverse.
+
+    warn_deprecated raises KeyError for a name the record lacks, which would
+    reach users in place of a warning. An entry of a kind no decorator marks,
+    without covered_by, needs a warn_deprecated call that names it as a
+    literal string, which this test reads.
+    """
+    record = deprecation.deprecated_names()
+    names, problems = warn_deprecated_calls(core_sources())
+    problems += [
+        f"warn_deprecated is passed {name}, which the record doesn't have"
+        for name in sorted(names - set(record))
+    ]
+    problems += [
+        f"{name} is recorded as a {entry.kind}, but no warn_deprecated call names it"
+        for name, entry in record.items()
+        if entry.kind not in DECORATED_KINDS
+        and entry.covered_by is None
+        and name not in names
+    ]
+    assert problems == []
+
+
 def test_warn_deprecated_takes_the_message_from_the_record(monkeypatch):
     """warn_deprecated warns with the record's message, at its caller's caller."""
     entry = DeprecatedName(
@@ -361,6 +490,76 @@ SECOND_ENTRY = RECORD_ENTRY.replace(".old", ".older")
 def test_the_record_refuses_a_malformed_entry(second_entry, problem):
     with pytest.raises(ValueError, match=problem):
         read_record(f"{RECORD_ENTRY}\n{second_entry}")
+
+
+THIRD_ENTRY = RECORD_ENTRY.replace(".old", ".oldest")
+
+
+def covered(entry: str, covered_by: str) -> str:
+    """Return ``entry`` with covered_by = policyengine_core.example.<covered_by>."""
+    return f'{entry}covered_by = "policyengine_core.example.{covered_by}"\n'
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(
+            f"{covered(RECORD_ENTRY, 'older')}\n{covered(SECOND_ENTRY, 'old')}",
+            id="each-other",
+        ),
+        pytest.param(
+            f"{RECORD_ENTRY}\n{covered(SECOND_ENTRY, 'old')}\n"
+            f"{covered(THIRD_ENTRY, 'older')}",
+            id="chain",
+        ),
+    ],
+)
+def test_the_record_refuses_a_covered_by_that_has_one_of_its_own(text):
+    """covered_by names the entry whose own warning reaches the users."""
+    with pytest.raises(ValueError, match="covered_by of its own"):
+        read_record(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(
+            '[deprecated_name]\nname = "policyengine_core.example.old"\n',
+            id="one-table",
+        ),
+        pytest.param(
+            'deprecated_name = ["policyengine_core.example.old"]\n', id="names"
+        ),
+    ],
+)
+def test_the_record_refuses_deprecated_name_that_isnt_an_array_of_tables(text):
+    with pytest.raises(ValueError, match=r"\[\[deprecated_name\]\]"):
+        read_record(text)
+
+
+@pytest.mark.parametrize("written", ['"next"', "'next'"])
+def test_with_first_release_fills_next_in_either_quotes(written):
+    text = SECOND_ENTRY.replace('"3.50.0"', written)
+    assert with_first_release(text, "3.51.0") == SECOND_ENTRY.replace(
+        '"3.50.0"', '"3.51.0"'
+    )
+
+
+def test_with_first_release_refuses_a_next_it_cant_rewrite():
+    """The release fails, rather than leave an entry that says next after it."""
+    text = SECOND_ENTRY.replace('"3.50.0"', '"""next"""')
+    with pytest.raises(ValueError, match=r"policyengine_core\.example\.older"):
+        with_first_release(text, "3.51.0")
+
+
+def test_the_release_can_fill_every_unreleased_entry_of_the_record():
+    filled = read_record(
+        with_first_release(RECORD_FILE.read_text(encoding="utf-8"), "9.9.9")
+    )
+    unreleased = [
+        entry.name for entry in filled.values() if entry.first_release == UNRELEASED
+    ]
+    assert unreleased == []
 
 
 def test_the_record_reads_released_unreleased_and_covered_entries():

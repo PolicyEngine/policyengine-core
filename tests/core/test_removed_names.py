@@ -193,6 +193,58 @@ def test_release_dates_read_each_heading_with_or_without_a_time():
     }
 
 
+OLD_FUNCTION = "policyengine_core.old_function"
+
+
+def entries(*pairs: tuple[str, str | None]) -> dict:
+    """Return the entries of record_text(*pairs), by name."""
+    return removal_check.deprecated_names.read_record(record_text(*pairs))
+
+
+@pytest.mark.parametrize(
+    ("base", "head", "refused"),
+    [
+        pytest.param([], [(OLD_FUNCTION, "3.50.0")], True, id="added-released"),
+        pytest.param([], [(OLD_FUNCTION, "next")], False, id="added-next"),
+        pytest.param([], [(OLD_FUNCTION, None)], False, id="added-never-warned"),
+        pytest.param(
+            [(OLD_FUNCTION, "3.49.0")], [(OLD_FUNCTION, "3.49.0")], False, id="kept"
+        ),
+        pytest.param(
+            [(OLD_FUNCTION, "next")],
+            [(OLD_FUNCTION, "3.49.0")],
+            True,
+            id="next-to-released",
+        ),
+        pytest.param(
+            [(OLD_FUNCTION, "3.50.0")],
+            [(OLD_FUNCTION, "3.49.0")],
+            True,
+            id="released-to-earlier",
+        ),
+        pytest.param(
+            [(OLD_FUNCTION, "3.49.0")],
+            [(OLD_FUNCTION, "next")],
+            False,
+            id="released-to-next",
+        ),
+    ],
+)
+def test_a_new_or_changed_entry_must_say_next(base, head, refused):
+    """Only the release writes a version into first_release.
+
+    A pull request that wrote a released version could remove the name in
+    the next pull request, without 90 days of warnings.
+    """
+    found = removal_check.first_release_problems(entries(*base), entries(*head))
+    if refused:
+        assert len(found) == 1
+        assert OLD_FUNCTION in found[0]
+        assert '"next"' in found[0]
+    else:
+        assert found == []
+
+
 # Git settings for the temporary repositories: none of the user's or the
 # system's, so a signing or hook setting can't change the commits.
 GIT_ENVIRONMENT = {
@@ -319,3 +371,105 @@ def test_the_check_refuses_a_pull_request_that_deletes_the_snapshot(tmp_path):
 
     assert result.returncode == 1
     assert "public_names.json" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("base_has_record", "first_release", "expected_status"),
+    [
+        pytest.param(True, "3.50.0", 1, id="released"),
+        pytest.param(True, "next", 0, id="next"),
+        pytest.param(False, "3.50.0", 0, id="record-added-by-the-pull-request"),
+    ],
+)
+def test_the_check_refuses_an_entry_added_with_a_released_first_release(
+    tmp_path, base_has_record, first_release, expected_status
+):
+    """A pull request's new entry says next, unless the merge base has no record.
+
+    The pull request that adds the record lists warnings that earlier
+    releases shipped, so it gives their releases.
+    """
+    base_files = {PUBLIC_NAMES / "public_names.json": json.dumps(BASE_SNAPSHOT)}
+    if base_has_record:
+        base_files[PUBLIC_NAMES / "deprecated_names.toml"] = record_text(
+            (OLD_FUNCTION, "3.49.0")
+        )
+    repository = repository_with_base(tmp_path, base_files)
+    write_files(
+        repository,
+        {
+            PUBLIC_NAMES / "deprecated_names.toml": record_text(
+                (OLD_FUNCTION, "3.49.0"),
+                ("policyengine_core.kept_function", first_release),
+            )
+        },
+    )
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "Deprecate kept_function")
+
+    result = run_check(repository)
+
+    assert result.returncode == expected_status, result.stdout + result.stderr
+    if expected_status:
+        assert "policyengine_core.kept_function" in result.stdout
+
+
+def merge_into_moved_base(repository: Path, base_files: dict[Path, str]) -> None:
+    """Check out the pull request merged into a base branch that moved on, as CI does.
+
+    ``base_files`` are committed to master after the pull request's branch
+    left it, origin/master points there, and HEAD is the merge commit.
+    """
+    git(repository, "switch", "--quiet", "master")
+    write_files(repository, base_files)
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "Base moves on")
+    git(repository, "update-ref", "refs/remotes/origin/master", "HEAD")
+    git(repository, "switch", "--quiet", "--detach")
+    git(repository, "merge", "--quiet", "--no-ff", "-m", "Merge", "pull-request")
+
+
+@pytest.mark.parametrize(
+    ("fragment", "expected_status"),
+    [
+        pytest.param("drop-old.breaking.md", 0, id="added-by-the-pull-request"),
+        pytest.param("drop-old.removed.md", 1, id="only-on-the-base-branch"),
+    ],
+)
+def test_on_a_merge_commit_only_the_pull_requests_fragments_count(
+    tmp_path, fragment, expected_status
+):
+    """CI checks out the pull request merged into the base branch's tip.
+
+    The merge base is then that tip. A breaking fragment that the base branch
+    already holds, waiting for its release, doesn't count for the pull
+    request.
+    """
+    repository = repository_with_base(
+        tmp_path,
+        {
+            PUBLIC_NAMES / "public_names.json": json.dumps(BASE_SNAPSHOT),
+            PUBLIC_NAMES / "deprecated_names.toml": record_text(
+                (OLD_FUNCTION, "3.49.0")
+            ),
+        },
+    )
+    head = without(BASE_SNAPSHOT, "policyengine_core", "old_function")
+    write_files(
+        repository,
+        {
+            PUBLIC_NAMES / "public_names.json": json.dumps(head),
+            Path("changelog.d") / fragment: "Removed old_function.\n",
+        },
+    )
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "Remove old_function")
+    merge_into_moved_base(
+        repository,
+        {Path("changelog.d") / "other-change.breaking.md": "Removed another name.\n"},
+    )
+
+    result = run_check(repository)
+
+    assert result.returncode == expected_status, result.stdout + result.stderr
+    assert OLD_FUNCTION in result.stdout

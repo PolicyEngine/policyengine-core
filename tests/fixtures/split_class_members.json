@@ -13,7 +13,6 @@
     "_input_unchanged": "function",
     "_is_input": "function",
     "_make_read_only": "function",
-    "_mark_derived_except": "function",
     "_memory_usage": "function",
     "_purge_invalidated": "function",
     "_raise_if_input_contains_nan": "function",

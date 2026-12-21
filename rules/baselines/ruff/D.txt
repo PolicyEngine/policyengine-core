@@ -284,7 +284,6 @@ policyengine_core/extension_template/local_benefit.py: D101
 policyengine_core/extension_template/local_benefit.py: D404
 policyengine_core/holders/__init__.py: D104
 policyengine_core/holders/_holder_inputs.py: D205
-policyengine_core/holders/_holder_inputs.py: D205
 policyengine_core/holders/_holder_inputs.py: D401
 policyengine_core/holders/_holder_inputs.py: D401
 policyengine_core/holders/_holder_inputs.py: D401

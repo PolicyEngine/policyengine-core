@@ -351,21 +351,6 @@ class _HolderInputs(_HolderStorage):
             number = self._disk_storage._sequence_numbers.get(f"{branch_name}_{period}")
         return number
 
-    def _mark_derived_except(self, kept) -> None:
-        """Mark every stored value derived except those stored for the
-        ``(branch_name, period)`` pairs in ``kept``.
-        """
-        memory_keys, disk_keys = set(), set()
-        for branch_name, period in kept:
-            if self.variable.definition_period == periods.ETERNITY:
-                period = periods.ETERNITY
-            period = periods.period(period)
-            memory_keys.add(f"{branch_name}:{period}")
-            disk_keys.add(f"{branch_name}_{period}")
-        self._memory_storage.mark_derived_except(memory_keys)
-        if self._disk_storage is not None:
-            self._disk_storage.mark_derived_except(disk_keys)
-
     def _has_unnumbered_values(self) -> bool:
         return self._memory_storage.has_unnumbered_values() or (
             self._disk_storage is not None

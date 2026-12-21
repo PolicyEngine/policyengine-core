@@ -1971,10 +1971,6 @@ class Simulation:
         # the new one.
         self._drop_supplied_current_law("the simulation's population was rebuilt")
         self.populations = populations
-        self.link_to_entities_instances()
-        self.create_shortcuts()
-
-        self.populations = populations
         self.persons: Population = self.populations[
             self.tax_benefit_system.person_entity.key
         ]

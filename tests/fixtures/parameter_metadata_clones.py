@@ -248,4 +248,5 @@ def apply_edit(root, edit):
         for key, value in list(metadata.items()):
             metadata[key] = replaced(value)
     else:
-        raise ValueError(f"Unknown edit {edit!r}")
+        msg = f"Unknown edit {edit!r}"
+        raise ValueError(msg)

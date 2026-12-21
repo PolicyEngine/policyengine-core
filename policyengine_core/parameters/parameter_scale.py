@@ -77,8 +77,9 @@ class ParameterScale(AtInstantLike):
         self.metadata.update(data.get("metadata", {}))
 
         if not isinstance(data.get("brackets", []), list):
+            msg = f"Property 'brackets' of scale '{self.name}' must be of type array."
             raise ParameterParsingError(
-                f"Property 'brackets' of scale '{self.name}' must be of type array.",
+                msg,
                 self.file_path,
             )
 

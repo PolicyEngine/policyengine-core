@@ -160,10 +160,11 @@ class YamlFile(pytest.File):
 
         for test in tests:
             if not isinstance(test, dict):
-                raise ValueError(
+                msg = (
                     f"'{self.path}' is not a valid YAML test file. "
                     "Expected a mapping or a list of mappings."
                 )
+                raise ValueError(msg)
             if not self.should_ignore(test):
                 yield YamlItem.from_parent(
                     self,
@@ -179,10 +180,11 @@ class YamlFile(pytest.File):
         if keywords is None:
             keywords = []
         if not isinstance(keywords, list):
-            raise ValueError(
+            msg = (
                 f"'{self.path}' is not a valid YAML test file. "
                 "'keywords' must be a list."
             )
+            raise ValueError(msg)
         return (
             name_filter is not None
             and name_filter not in os.path.splitext(self.fspath.basename)[0]
@@ -222,15 +224,13 @@ class YamlItem(pytest.Item):
     def runtest(self):
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
-            raise ValueError(
-                f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
-            )
+            msg = f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
+            raise ValueError(msg)
 
         if not TEST_KEYWORDS.issuperset(self.test.keys()):
             unexpected_keys = set(self.test.keys()).difference(TEST_KEYWORDS)
-            raise ValueError(
-                f"Unexpected keys {unexpected_keys} in test '{self.name}' in file '{self.fspath}'"
-            )
+            msg = f"Unexpected keys {unexpected_keys} in test '{self.name}' in file '{self.fspath}'"
+            raise ValueError(msg)
 
         builder = SimulationBuilder()
         unsafe_input = self.test.get("input", {})

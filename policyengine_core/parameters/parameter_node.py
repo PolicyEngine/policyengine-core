@@ -69,9 +69,8 @@ def _check_child_type(child) -> None:
         or isinstance(child, Parameter)
         or isinstance(child, parameters.ParameterScale)
     ):
-        raise TypeError(
-            f"child must be of type ParameterNode, Parameter, or Scale. Instead got {type(child)}"
-        )
+        msg = f"child must be of type ParameterNode, Parameter, or Scale. Instead got {type(child)}"
+        raise TypeError(msg)
 
 
 def _clear_at_instant_caches_upward(node) -> None:
@@ -316,7 +315,8 @@ class ParameterNode(AtInstantLike):
         built without the new child, so they are cleared.
         """
         if name in self.children:
-            raise ValueError(f"{self.name} has already a child named {name}")
+            msg = f"{self.name} has already a child named {name}"
+            raise ValueError(msg)
         _check_child_type(child)
         # Nodes at instant cached here and above were built without the child.
         _clear_at_instant_caches_upward(self)
@@ -342,17 +342,20 @@ class ParameterNode(AtInstantLike):
         # Check every argument before changing anything, so a rejected call
         # leaves the tree as it was.
         if name not in self.children:
-            raise KeyError(f"{self.name} has no child named {name} to replace")
+            msg = f"{self.name} has no child named {name} to replace"
+            raise KeyError(msg)
         if not isinstance(name, str):
-            raise TypeError(f"Child names must be strings. {self.name} got {name!r}")
+            msg = f"Child names must be strings. {self.name} got {name!r}"
+            raise TypeError(msg)
         _check_child_type(child)
         node_or_ancestor = self
         while node_or_ancestor is not None:
             if node_or_ancestor is child:
-                raise ValueError(
+                msg = (
                     f"{self.name} cannot hold itself or one of its ancestors ({child.name}) as a "
                     "child"
                 )
+                raise ValueError(msg)
             node_or_ancestor = getattr(node_or_ancestor, "parent", None)
 
         self._link_child(name, child)
@@ -468,11 +471,9 @@ class ParameterNode(AtInstantLike):
                         index = int(index[:-1])
                         node = node.children[name].brackets[index]
                     except:
-                        raise ValueError(
-                            "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
-                        )
+                        msg = "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
+                        raise ValueError(msg)
             except:
-                raise ValueError(
-                    f"Could not find the parameter {path} (failed at {name})."
-                )
+                msg = f"Could not find the parameter {path} (failed at {name})."
+                raise ValueError(msg)
         return node

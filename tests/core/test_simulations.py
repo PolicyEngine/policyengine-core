@@ -569,10 +569,11 @@ def test_calculate_without_macro_cache_does_not_build_macro_cache(
 ):
     class UnexpectedSimulationMacroCache:
         def __init__(self, tax_benefit_system):
-            raise AssertionError(
+            msg = (
                 "SimulationMacroCache should not be constructed when "
                 "macro cache reads are disabled"
             )
+            raise AssertionError(msg)
 
     monkeypatch.setattr(
         simulation_module,

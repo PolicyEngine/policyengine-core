@@ -474,7 +474,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/EM.txt"
-count = 306
+count = 17
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-errmsg rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1242,7 +1242,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TRY.txt"
-count = 311
+count = 36
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its tryceratops rules, listed so they can be fixed in later pull requests"
 issue = 732

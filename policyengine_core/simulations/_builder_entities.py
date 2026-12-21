@@ -126,10 +126,11 @@ def _group_positions_by_lookup(
             count=len(persons_group_ids),
         )
     except TypeError as error:
-        raise ValueError(
+        msg = (
             f"Person {entity_key} IDs ({persons_group_ids.dtype}) cannot be "
             f"matched with the declared {entity_key} IDs ({group_ids.dtype})."
-        ) from error
+        )
+        raise ValueError(msg) from error
     undeclared = positions < 0
     if undeclared.any():
         _raise_undeclared_group_ids(
@@ -141,16 +142,16 @@ def _group_positions_by_lookup(
 
 
 def _raise_repeated_group_ids(entity_key: str, repeated: list) -> None:
-    raise ValueError(
-        f"{entity_key} IDs must be unique, but these repeat: {repeated[:5]}."
-    )
+    msg = f"{entity_key} IDs must be unique, but these repeat: {repeated[:5]}."
+    raise ValueError(msg)
 
 
 def _raise_undeclared_group_ids(entity_key: str, count: int, undeclared: list) -> None:
-    raise ValueError(
+    msg = (
         f"{count} person(s) belong to {entity_key} IDs that were not "
         f"declared: {undeclared[:5]}."
     )
+    raise ValueError(msg)
 
 
 class _BuilderState:
@@ -275,11 +276,12 @@ class _EntityDeclaration(_BuilderState):
         if roles_array.ndim != 1 or len(roles_array) != len(persons_group_assignment):
             # ``members_role`` is indexed like ``members_entity_id``: one entry
             # per membership. Other shapes can make queries fail or broadcast incorrectly.
-            raise ValueError(
+            msg = (
                 f"Got {roles_array.size} {group_population.entity.key} role(s) "
                 f"for {len(persons_group_assignment)} person(s); give one role "
                 "per person."
             )
+            raise ValueError(msg)
         group_population.members_entity_id = group_positions(
             group_population.ids,
             persons_group_assignment,

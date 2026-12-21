@@ -233,7 +233,8 @@ class Variable:
         self.label = self.set(attr, "label", allowed_type=str, setter=self.set_label)
 
         if self.label is None:
-            raise ValueError(f'Variable "{self.name}" has no label')
+            msg = f'Variable "{self.name}" has no label'
+            raise ValueError(msg)
 
         self.end = self.set(attr, "end", allowed_type=str, setter=self.set_end)
         self.reference = self.set(attr, "reference", setter=self.set_reference)
@@ -352,11 +353,10 @@ class Variable:
         check_formula_determinism(self)
 
         if unexpected_attrs:
-            raise ValueError(
-                'Unexpected attributes in definition of variable "{}": {!r}'.format(
-                    self.name, ", ".join(sorted(unexpected_attrs.keys()))
-                )
+            msg = 'Unexpected attributes in definition of variable "{}": {!r}'.format(
+                self.name, ", ".join(sorted(unexpected_attrs.keys()))
             )
+            raise ValueError(msg)
 
         self.is_neutralized = False
 
@@ -419,12 +419,13 @@ class Variable:
     def check_computation_modes(self):
         computation_modes = self.get_explicit_computation_modes()
         if len(computation_modes) > 1:
-            raise ValueError(
+            msg = (
                 f'Variable "{self.name}" mixes computation modes: '
                 f"{' and '.join(computation_modes)}. Variables must use at "
                 "most one of formula, adds/subtracts, or uprating; plain "
                 "input or constant variables should use none."
             )
+            raise ValueError(msg)
 
     def check_uprating_value_type(self):
         """Reject ``uprating`` on a variable whose values cannot be multiplied.
@@ -460,12 +461,13 @@ class Variable:
                 "Remove uprating: with auto_carry_over_input_variables, an "
                 "input without it carries over to later periods unchanged."
             )
-        raise ValueError(
+        msg = (
             f'Variable "{self.name}" has uprating "{self.uprating}", but its '
             f"value_type is {_value_type_name(value_type)}. Uprating "
             "multiplies the latest earlier input by an index ratio, so only "
             f"bool, int and float variables can be uprated. {advice}"
         )
+        raise ValueError(msg)
 
     def check_defined_for_variable(self, defined_for_variable: "Variable") -> None:
         """Reject a ``defined_for`` variable that cannot be compared with zero.
@@ -482,7 +484,7 @@ class Variable:
         value_type = getattr(defined_for_variable, "value_type", None)
         if value_type is None or value_type in NUMERIC_VALUE_TYPES:
             return
-        raise ValueError(
+        msg = (
             f'Variable "{self.name}" is defined_for "{defined_for_variable.name}", '
             f"whose value_type is {_value_type_name(value_type)}. defined_for "
             "keeps values where that variable is greater than zero, so it must "
@@ -490,6 +492,7 @@ class Variable:
             "a bool variable that compares it with a member (for example "
             "`state == State.present`) and name that variable instead."
         )
+        raise ValueError(msg)
 
     def set(
         self,
@@ -505,13 +508,11 @@ class Variable:
         if value is None and self.baseline_variable:
             return getattr(self.baseline_variable, attribute_name)
         if required and value is None:
-            raise ValueError(
-                f"Missing attribute '{attribute_name}' in definition of variable '{self.name}'."
-            )
+            msg = f"Missing attribute '{attribute_name}' in definition of variable '{self.name}'."
+            raise ValueError(msg)
         if required and allowed_values is not None and value not in allowed_values:
-            raise ValueError(
-                f"Invalid value '{value}' for attribute '{attribute_name}' in variable '{self.name}'. Allowed values are '{allowed_values}'."
-            )
+            msg = f"Invalid value '{value}' for attribute '{attribute_name}' in variable '{self.name}'. Allowed values are '{allowed_values}'."
+            raise ValueError(msg)
         if (
             allowed_type is not None
             and value is not None
@@ -520,9 +521,8 @@ class Variable:
             if allowed_type == float and isinstance(value, int):
                 value = float(value)
             else:
-                raise ValueError(
-                    f"Invalid value '{value}' for attribute '{attribute_name}' in variable '{self.name}'. Must be of type '{allowed_type}'."
-                )
+                msg = f"Invalid value '{value}' for attribute '{attribute_name}' in variable '{self.name}'. Must be of type '{allowed_type}'."
+                raise ValueError(msg)
         if setter is not None:
             value = setter(value)
         if value is None and default is not None:
@@ -531,16 +531,14 @@ class Variable:
 
     def set_entity(self, entity):
         if not isinstance(entity, Entity):
-            raise ValueError(
-                f"Invalid value '{entity}' for attribute 'entity' in variable '{self.name}'. Must be an instance of Entity."
-            )
+            msg = f"Invalid value '{entity}' for attribute 'entity' in variable '{self.name}'. Must be an instance of Entity."
+            raise ValueError(msg)
         return entity
 
     def set_possible_values(self, possible_values):
         if not issubclass(possible_values, Enum):
-            raise ValueError(
-                f"Invalid value '{possible_values}' for attribute 'possible_values' in variable '{self.name}'. Must be a subclass of {Enum}."
-            )
+            msg = f"Invalid value '{possible_values}' for attribute 'possible_values' in variable '{self.name}'. Must be a subclass of {Enum}."
+            raise ValueError(msg)
         return possible_values
 
     def set_label(self, label):
@@ -552,9 +550,8 @@ class Variable:
             try:
                 return datetime.datetime.strptime(end, "%Y-%m-%d").date()
             except ValueError:
-                raise ValueError(
-                    f"Incorrect 'end' attribute format in '{self.name}'. 'YYYY-MM-DD' expected where YYYY, MM and DD are year, month and day. Found: {end}"
-                )
+                msg = f"Incorrect 'end' attribute format in '{self.name}'. 'YYYY-MM-DD' expected where YYYY, MM and DD are year, month and day. Found: {end}"
+                raise ValueError(msg)
 
     def set_reference(self, reference):
         if reference:
@@ -589,9 +586,8 @@ class Variable:
             starting_date = self.parse_formula_name(formula_name)
 
             if self.end is not None and starting_date > self.end:
-                raise ValueError(
-                    f'You declared that "{self.name}" ends on "{self.end}", but you wrote a formula to calculate it from "{starting_date}" ({formula_name}). The "end" attribute of a variable must be posterior to the start dates of all its formulas.'
-                )
+                msg = f'You declared that "{self.name}" ends on "{self.end}", but you wrote a formula to calculate it from "{starting_date}" ({formula_name}). The "end" attribute of a variable must be posterior to the start dates of all its formulas.'
+                raise ValueError(msg)
 
             formulas[str(starting_date)] = formula
 
@@ -617,13 +613,15 @@ class Variable:
     def set_min_value(self, min_value):
         if min_value is not None:
             if self.max_value is not None and min_value > self.max_value:
-                raise ValueError("min_value cannot be greater than max_value")
+                msg = "min_value cannot be greater than max_value"
+                raise ValueError(msg)
             return min_value
 
     def set_max_value(self, max_value):
         if max_value is not None:
             if self.min_value is not None and max_value < self.min_value:
-                raise ValueError("max_value cannot be smaller than min_value")
+                msg = "max_value cannot be smaller than min_value"
+                raise ValueError(msg)
             return max_value
 
     def parse_formula_name(self, attribute_name):
@@ -638,9 +636,8 @@ class Variable:
         """
 
         def raise_error():
-            raise ValueError(
-                f'Unrecognized formula name in variable "{self.name}". Expecting "formula_YYYY" or "formula_YYYY_MM" or "formula_YYYY_MM_DD where YYYY, MM and DD are year, month and day. Found: "{attribute_name}".'
-            )
+            msg = f'Unrecognized formula name in variable "{self.name}". Expecting "formula_YYYY" or "formula_YYYY_MM" or "formula_YYYY_MM_DD where YYYY, MM and DD are year, month and day. Found: "{attribute_name}".'
+            raise ValueError(msg)
 
         if attribute_name == config.FORMULA_NAME_PREFIX:
             return datetime.date.min
@@ -760,18 +757,16 @@ class Variable:
                 value = self.possible_values[value].index
             except KeyError:
                 possible_values = [item.name for item in self.possible_values]
-                raise ValueError(
-                    "'{}' is not a known value for '{}'. Possible values are ['{}'].".format(
-                        value, self.name, "', '".join(possible_values)
-                    )
+                msg = "'{}' is not a known value for '{}'. Possible values are ['{}'].".format(
+                    value, self.name, "', '".join(possible_values)
                 )
+                raise ValueError(msg)
         if self.value_type in (float, int) and isinstance(value, str):
             try:
                 value = tools.eval_expression(value)
             except (SyntaxError, ArithmeticError):
-                raise ValueError(
-                    f"I couldn't understand '{value}' as a value for '{self.name}'"
-                )
+                msg = f"I couldn't understand '{value}' as a value for '{self.name}'"
+                raise ValueError(msg)
 
         try:
             value = numpy.array([value], dtype=dtype or self.dtype)[0]

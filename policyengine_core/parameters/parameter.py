@@ -86,8 +86,9 @@ class Parameter(AtInstantLike):
             try:
                 instant_str = _history_date(key)
             except (TypeError, ValueError) as exc:
+                msg = f"Invalid property '{key}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15."
                 raise ParameterParsingError(
-                    f"Invalid property '{key}' in '{self.name}'. Properties must be valid YYYY-MM-DD instants, such as 2017-01-15.",
+                    msg,
                     file_path,
                 ) from exc
 
@@ -161,9 +162,8 @@ class Parameter(AtInstantLike):
         """
         if period is not None:
             if start is not None or stop is not None:
-                raise TypeError(
-                    "Wrong input for 'update' method: use either 'update(period, value = value)' or 'update(start = start, stop = stop, value = value)'. You cannot both use 'period' and 'start' or 'stop'."
-                )
+                msg = "Wrong input for 'update' method: use either 'update(period, value = value)' or 'update(start = start, stop = stop, value = value)'. You cannot both use 'period' and 'start' or 'stop'."
+                raise TypeError(msg)
             if isinstance(period, str):
                 period = get_period(period)
             start = period.start

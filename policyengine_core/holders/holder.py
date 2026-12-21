@@ -582,9 +582,8 @@ class Holder(_HolderInputs):
         except (TypeError, ValueError):
             return
         if contains_nan:
-            raise ValueError(
-                f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
-            )
+            msg = f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
+            raise ValueError(msg)
 
     def _to_array(
         self, value: Any, validate_nan: bool = False, *, divide: bool = False
@@ -614,9 +613,8 @@ class Holder(_HolderInputs):
             try:
                 value = value.astype(dtype)
             except ValueError:
-                raise ValueError(
-                    f'Unable to set value "{value}" for variable "{self.variable.name}", as the variable dtype "{self.variable.dtype}" does not match the value dtype "{value.dtype}".'
-                )
+                msg = f'Unable to set value "{value}" for variable "{self.variable.name}", as the variable dtype "{self.variable.dtype}" does not match the value dtype "{value.dtype}".'
+                raise ValueError(msg)
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         return value
@@ -645,9 +643,8 @@ class Holder(_HolderInputs):
         value = self._to_array(value, validate_nan=validate_nan)
         if self.variable.definition_period != periods.ETERNITY:
             if period is None:
-                raise ValueError(
-                    "A period must be specified to set values, except for variables with periods.ETERNITY as as period_definition."
-                )
+                msg = "A period must be specified to set values, except for variables with periods.ETERNITY as as period_definition."
+                raise ValueError(msg)
 
         recorder = getattr(simulation, "_dependency_recorder", None)
         previous = None if recorder is None else self._stored_value(period, branch_name)

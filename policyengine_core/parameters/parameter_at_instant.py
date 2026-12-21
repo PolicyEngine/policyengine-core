@@ -48,8 +48,9 @@ class ParameterAtInstant:
         try:
             value = data["value"]
         except KeyError:
+            msg = f"Missing 'value' property for {self.name}"
             raise ParameterParsingError(
-                f"Missing 'value' property for {self.name}",
+                msg,
                 self.file_path,
             )
         self.validate_value(self.name, value, self.file_path)
@@ -58,8 +59,9 @@ class ParameterAtInstant:
     def validate_value(name: str, value: object, file_path: str | None = None) -> None:
         """Check a history or reform value before writing it."""
         if not isinstance(value, ALLOWED_PARAM_TYPES):
+            msg = f"Value in {name} has type {type(value)}, which is not one of the allowed types ({ALLOWED_PARAM_TYPES}): {value}"
             raise ParameterParsingError(
-                f"Value in {name} has type {type(value)}, which is not one of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
+                msg,
                 file_path,
             )
 

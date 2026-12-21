@@ -51,9 +51,8 @@ def build_tax_benefit_system(country_package_name, extensions, reforms):
 
         raise ImportError(message)
     if not hasattr(country_package, "CountryTaxBenefitSystem"):
-        raise ImportError(
-            f"`{country_package_name}` does not seem to be a valid Openfisca country package."
-        )
+        msg = f"`{country_package_name}` does not seem to be a valid Openfisca country package."
+        raise ImportError(msg)
 
     country_package = importlib.import_module(country_package_name)
     tax_benefit_system = country_package.CountryTaxBenefitSystem()
@@ -88,9 +87,8 @@ def detect_country_package(required_export: str | None = None) -> str:
     installed_country_packages.append(country_template.__name__)
 
     if len(installed_country_packages) == 0:
-        raise ImportError(
-            "No country package has been detected on your environment. If your country package is installed but not detected, please use the --country-package option."
-        )
+        msg = "No country package has been detected on your environment. If your country package is installed but not detected, please use the --country-package option."
+        raise ImportError(msg)
     if len(installed_country_packages) > 1:
         log.warning(
             "Several country packages detected : `{}`. Using `{}` by default. To use another package, please use the --country-package option.".format(

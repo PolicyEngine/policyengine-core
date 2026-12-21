@@ -159,21 +159,24 @@ def build_plan(
         if plan[key] is None
     ]
     if missing:
-        raise PlanError(
+        msg = (
             f"core has no default household, reform, variable or period for "
             f"{country_package}; pass {', '.join(missing)}"
         )
+        raise PlanError(msg)
     if plan["population_size"] < 1:
-        raise PlanError("--population-size must be at least 1")
+        msg = "--population-size must be at least 1"
+        raise PlanError(msg)
     if (
         "population" in (stages or STAGES)
         and defaults.get("needs_dataset")
         and not dataset
     ):
-        raise PlanError(
+        msg = (
             f"{country_package} has no default dataset: pass --dataset, or "
             "leave the population stage out with --stages"
         )
+        raise PlanError(msg)
     return plan
 
 
@@ -427,7 +430,8 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
     }
     try:
         if stage not in STAGE_RUNNERS:
-            raise PlanError(f"no stage named {stage!r}")
+            msg = f"no stage named {stage!r}"
+            raise PlanError(msg)
         # Everything a stage needs before its timed part, so that only the
         # stage itself is timed.
         package = None
@@ -436,7 +440,8 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         sample = None
         if stage == "population":
             if sample_path is None:
-                raise PlanError("the population stage needs its sample")
+                msg = "the population stage needs its sample"
+                raise PlanError(msg)
             import pandas as pd
 
             sample = pd.read_pickle(sample_path)
@@ -472,9 +477,8 @@ def household_id_column(frame) -> str:
         for column in frame.columns:
             if str(column).startswith(prefix):
                 return column
-    raise LookupError(
-        "the input frame has no household_id or person_household_id column"
-    )
+    msg = "the input frame has no household_id or person_household_id column"
+    raise LookupError(msg)
 
 
 def _household_id_text(household_id) -> str:

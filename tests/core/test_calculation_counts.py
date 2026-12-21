@@ -358,7 +358,8 @@ def test_a_second_block_on_a_counted_simulation_or_its_branch_is_refused():
 
 def test_a_formula_that_raises_leaves_no_calculation_open():
     def raises(person, period):
-        raise ValueError("cc_raises")
+        msg = "cc_raises"
+        raise ValueError(msg)
 
     simulation = _one_person_simulation(
         _system_with(_person_variable("cc_raises", raises))
@@ -473,7 +474,8 @@ def test_a_failing_counter_leaves_the_calculation_cleaned_up(monkeypatch):
     from policyengine_core._calculation_counts import CalculationCounts
 
     def fails(*arguments):
-        raise RuntimeError("counter failed")
+        msg = "counter failed"
+        raise RuntimeError(msg)
 
     # The failing end calls leave their entries in this thread's list of
     # counted calculations in progress; a list of its own keeps them out of

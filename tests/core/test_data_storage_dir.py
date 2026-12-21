@@ -531,7 +531,8 @@ def test_a_forked_process_reads_values_the_parent_has_collected(tmp_path, own):
     # The child ran to the end, and the parent removed its folder.
     assert (status, removed) == ("0", "True")
     if reported == "FileNotFoundError":
-        raise FileNotFoundError(f"the child read no value ({own=})")
+        msg = f"the child read no value ({own=})"
+        raise FileNotFoundError(msg)
     assert reported == "read"
 
 

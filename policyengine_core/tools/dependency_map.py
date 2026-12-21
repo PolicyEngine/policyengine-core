@@ -475,7 +475,8 @@ def build_dependency_map(
         edge_sets.append(edges)
         populations["microdata"] = {"households": households, "year": year, **stats}
     if not edge_sets:
-        raise ValueError(f"unknown population {population!r}")
+        msg = f"unknown population {population!r}"
+        raise ValueError(msg)
 
     readers, consumers = merge_edges(*edge_sets)
     return {

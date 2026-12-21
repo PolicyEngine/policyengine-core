@@ -209,7 +209,8 @@ def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):
         del gc_calls[:]
         with pytest.raises(BuildFailed), _automatic_gc_paused():
             assert not gc.isenabled()
-            raise BuildFailed("body")
+            msg = "body"
+            raise BuildFailed(msg)
         assert gc.isenabled() is enabled_before
         assert collections(gc_calls) == []
 

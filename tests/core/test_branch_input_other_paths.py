@@ -418,7 +418,8 @@ def test_value_recovered_after_a_failed_call_is_kept(input_first):
     def leaf(person, period):
         if np.any(person("source", period) != 3):
             person.simulation.set_input("source", period, np.full(person.count, 3.0))
-            raise ValueError("input was normalised; retry")
+            msg = "input was normalised; retry"
+            raise ValueError(msg)
         return person("source", period) * 2
 
     worker = _worker(leaf, input_first)

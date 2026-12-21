@@ -40,6 +40,7 @@ class WindowsAtomicFileManager:
     def read(self) -> str:
         with self.lock:
             if not self.target_path.exists():
-                raise FileNotFoundError(f"{self.target_path} does not exist.")
+                msg = f"{self.target_path} does not exist."
+                raise FileNotFoundError(msg)
             with open(self.target_path, "rb") as file:
                 return file.read()

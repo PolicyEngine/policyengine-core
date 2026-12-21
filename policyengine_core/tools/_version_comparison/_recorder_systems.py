@@ -257,9 +257,8 @@ def _system_under(package, plan: dict, changes: dict):
     """
     households = (plan.get("households") or {}).get("households") or []
     if not households:
-        raise LookupError(
-            "a reformed system is built from a household, and the households file has none"
-        )
+        msg = "a reformed system is built from a household, and the households file has none"
+        raise LookupError(msg)
     system = _default_system(package)
     situation = situation_for_year(households[0]["situation"], system, plan["years"][0])
     return package.Simulation(situation=situation, reform=changes).tax_benefit_system
@@ -284,7 +283,8 @@ def _run_systems(plan: dict, package) -> dict:
         try:
             leaves = _boolean_leaves(baseline_system, path)
             if not leaves:
-                raise LookupError(f"{path} holds no true/false parameter")
+                msg = f"{path} holds no true/false parameter"
+                raise LookupError(msg)
         except Exception as error:
             record["switches"][path] = {"error": describe_error(error)}
             continue

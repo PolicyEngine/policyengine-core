@@ -58,4 +58,5 @@ def main(parser: ArgumentParser):
                 filepath = dataset.file(year).absolute()
                 print("  * " + filepath.name + "  | " + str(filepath.absolute()))
     else:
-        raise ValueError(f"Action {args.action} not recognised.")
+        msg = f"Action {args.action} not recognised."
+        raise ValueError(msg)

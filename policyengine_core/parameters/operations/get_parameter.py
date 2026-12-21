@@ -24,11 +24,9 @@ def get_parameter(root: ParameterNode, parameter: str) -> Parameter:
                     index = int(index[:-1])
                     node = node.children[name].brackets[index]
                 except:
-                    raise ValueError(
-                        "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
-                    )
+                    msg = "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
+                    raise ValueError(msg)
         except:
-            raise ValueError(
-                f"Could not find the parameter {parameter} (failed at {name})."
-            )
+            msg = f"Could not find the parameter {parameter} (failed at {name})."
+            raise ValueError(msg)
     return node

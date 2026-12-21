@@ -91,9 +91,8 @@ class _VariableLoading(_SystemState):
         # Check if a Variable with the same name is already registered.
         baseline_variable = self.get_variable(name)
         if baseline_variable and not update:
-            raise VariableNameConflictError(
-                f"You've already defined {name} in {baseline_variable.module_name}. You tried to define it again in {variable_class.module_name}."
-            )
+            msg = f"You've already defined {name} in {baseline_variable.module_name}. You tried to define it again in {variable_class.module_name}."
+            raise VariableNameConflictError(msg)
 
         variable = variable_class(baseline_variable=baseline_variable)
         if not self._defined_for_checks_deferred:

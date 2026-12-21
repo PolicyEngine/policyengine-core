@@ -116,10 +116,11 @@ def get_uprating_dependency_name(parameter: Parameter) -> str | None:
     meta = normalize_uprating_metadata(meta)
     dependency_name = meta.get("parameter") if isinstance(meta, dict) else None
     if not isinstance(dependency_name, str):
-        raise ValueError(
+        msg = (
             f"Failed to uprate {parameter.name}: its uprating metadata "
             f"{meta!r} has no `parameter` that names an index."
         )
+        raise ValueError(msg)
     if dependency_name == "self":
         return None
     return dependency_name
@@ -339,22 +340,19 @@ def _cadence_options_checked(
 
     # Ensure that all options are properly defined
     if not all(cadence_options_test):
-        raise SyntaxError(
-            f"Failed to uprate {parameter.name} using cadence; start, end, and enactment must all be provided"
-        )
+        msg = f"Failed to uprate {parameter.name} using cadence; start, end, and enactment must all be provided"
+        raise SyntaxError(msg)
 
     # Construct cadence options object
     cadence_options = construct_cadence_options(cadence_meta, parameter)
 
     # Ensure that end comes after start and enactment comes after end
     if cadence_options["end"] <= cadence_options["start"]:
-        raise ValueError(
-            f"Failed to uprate {parameter.name} using {uprating_parameter.name}: end must come after start"
-        )
+        msg = f"Failed to uprate {parameter.name} using {uprating_parameter.name}: end must come after start"
+        raise ValueError(msg)
     if cadence_options["enactment"] <= cadence_options["end"]:
-        raise ValueError(
-            f"Failed to uprate {parameter.name} using {uprating_parameter.name}: enactment must come after end"
-        )
+        msg = f"Failed to uprate {parameter.name} using {uprating_parameter.name}: enactment must come after end"
+        raise ValueError(msg)
     return cadence_options
 
 
@@ -446,9 +444,8 @@ def uprate_parameter(
         uprater_at_start = uprating_parameter(last_instant)
 
         if uprater_at_start is None:
-            raise ValueError(
-                f"Failed to uprate using {uprating_parameter.name} at {last_instant} for {parameter.name} because the uprating parameter is not defined at {last_instant}."
-            )
+            msg = f"Failed to uprate using {uprating_parameter.name} at {last_instant} for {parameter.name} because the uprating parameter is not defined at {last_instant}."
+            raise ValueError(msg)
 
         occupied = {v.instant_str for v in parameter.values_list}
 

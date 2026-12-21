@@ -133,7 +133,8 @@ def test_a_parameter_whose_values_cannot_be_read_is_recorded_with_its_error():
     class RemovedParameter(Parameter):
         @property
         def values_list(self):
-            raise ValueError("this parameter has been removed")
+            msg = "this parameter has been removed"
+            raise ValueError(msg)
 
         @values_list.setter
         def values_list(self, values):
@@ -1121,7 +1122,8 @@ def test_a_folder_given_as_the_interpreter_exits_with_3(tmp_path):
 
 def test_an_unexpected_error_exits_with_4(tmp_path, monkeypatch):
     def fail(*arguments):
-        raise RuntimeError("a fault in the comparison")
+        msg = "a fault in the comparison"
+        raise RuntimeError(msg)
 
     monkeypatch.setattr(compare, "compare_records", fail)
     arguments = comparison_arguments(tmp_path, "--parts", "systems")

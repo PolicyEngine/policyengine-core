@@ -799,11 +799,12 @@ class _CurrentLawSource:
         copy = self.simulation
         if copy is None:
             if self.building:
-                raise RuntimeError(
+                msg = (
                     "The current-law copy of this simulation was requested while "
                     "it was being built. _build_current_law_simulation must not "
                     "read current-law values or the baseline alias."
                 )
+                raise RuntimeError(msg)
             self.building = True
             try:
                 copy = self.owner._build_current_law_simulation()
@@ -1085,9 +1086,10 @@ class Simulation:
         try:
             return self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError(
+            msg = (
                 f"{type(self).__name__!r} object has no attribute 'tax_benefit_system'"
-            ) from None
+            )
+            raise AttributeError(msg) from None
 
     @tax_benefit_system.setter
     def tax_benefit_system(self, system: "TaxBenefitSystem") -> None:
@@ -1103,7 +1105,8 @@ class Simulation:
         try:
             del self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError("tax_benefit_system") from None
+            msg = "tax_benefit_system"
+            raise AttributeError(msg) from None
 
     def __init__(
         self,
@@ -1173,9 +1176,8 @@ class Simulation:
 
         if situation is not None:
             if dataset is not None:
-                raise ValueError(
-                    "You provided both a situation and a dataset. Only one input method is allowed."
-                )
+                msg = "You provided both a situation and a dataset. Only one input method is allowed."
+                raise ValueError(msg)
             self.build_from_populations(self.tax_benefit_system.instantiate_entities())
             from policyengine_core.simulations.simulation_builder import (
                 SimulationBuilder,
@@ -1380,19 +1382,21 @@ class Simulation:
         recorded_children, recorded_change_counts = self._read_only_parameters
         parameters = self.tax_benefit_system.parameters
         if getattr(parameters, "children", None) is not recorded_children:
-            raise ReadOnlySimulationError(
+            msg = (
                 "The tax-benefit system of this read-only simulation has a "
                 "different parameter tree from the one it had when "
                 "make_read_only() was called, so the values it holds may no "
                 "longer match its parameters."
             )
+            raise ReadOnlySimulationError(msg)
         for counting_node, recorded_change_count in recorded_change_counts:
             if getattr(counting_node, "_change_count", 0) != recorded_change_count:
-                raise ReadOnlySimulationError(
+                msg = (
                     "A parameter of this read-only simulation changed after "
                     "make_read_only() was called, so the values it holds may "
                     "no longer match its parameters."
                 )
+                raise ReadOnlySimulationError(msg)
 
     def _current_law_source(self) -> _CurrentLawSource:
         """This simulation's record of where its current-law values come from.
@@ -1546,16 +1550,18 @@ class Simulation:
         refuse_on_read_only(self, "supply_current_law_values")
         current_law = self._current_law_source()
         if current_law.owner is not self:
-            raise ValueError(
+            msg = (
                 "This simulation reads the current-law copy of the simulation "
                 "it was branched from (it is a branch, or a clone of one); "
                 "supply current-law values to that simulation."
             )
+            raise ValueError(msg)
         if current_law.simulation is not None and not current_law.assigned:
-            raise ValueError(
+            msg = (
                 "Current-law values must be supplied before the simulation's "
                 "current-law copy is built, and this simulation has built it."
             )
+            raise ValueError(msg)
         check_population(self, values)
         system = self._current_law_system()
         supplied = prepare_supplied_values(values, system)
@@ -1654,11 +1660,12 @@ class Simulation:
             variable_name, check_existence=True
         )
         if not variable.current_law_read:
-            raise UndeclaredCurrentLawReadError(
+            msg = (
                 f'The variable "{variable_name}" does not declare '
                 "current_law_read = True, so formulas may not read its "
                 f"current-law value with {call}(). Declare it on the variable."
             )
+            raise UndeclaredCurrentLawReadError(msg)
         return variable
 
     def _seed_current_law_copy(self, copy: "Simulation") -> None:
@@ -1720,9 +1727,8 @@ class Simulation:
         except AttributeError as error:
             # Raised from a property, it would make ``getattr(simulation,
             # "baseline", None)`` return ``None`` as if there were no copy.
-            raise RuntimeError(
-                f"Building the current-law copy of this simulation failed: {error}"
-            ) from error
+            msg = f"Building the current-law copy of this simulation failed: {error}"
+            raise RuntimeError(msg) from error
 
     @baseline.setter
     def baseline(self, simulation: Optional["Simulation"]) -> None:
@@ -2006,10 +2012,11 @@ class Simulation:
         try:
             data = self.dataset.load()
         except FileNotFoundError as e:
-            raise FileNotFoundError(
+            msg = (
                 f"The dataset file {self.dataset.name} could not be found. "
                 "Make sure you have downloaded or built it using the `policyengine-core data` command."
-            ) from e
+            )
+            raise FileNotFoundError(msg) from e
 
         preserve_group_ids = (
             isinstance(data, pd.DataFrame)
@@ -2075,10 +2082,11 @@ class Simulation:
                 if pd.isna(membership_values).any():
                     # np.unique would merge every missing membership into one
                     # group.
-                    raise ValueError(
+                    msg = (
                         f"{int(pd.isna(membership_values).sum())} person(s) "
                         f"have no {membership_field} in the dataset."
                     )
+                    raise ValueError(msg)
                 distinct_ids, person_membership_ids = np.unique(
                     membership_values, return_inverse=True
                 )
@@ -2109,20 +2117,20 @@ class Simulation:
                         person_membership_ids, return_counts=True
                     )[1]
                     if np.any(membership_counts > default_role.max):
-                        raise ValueError(
+                        msg = (
                             f"Cannot assign default role {self.default_role!r} "
                             f"to every person in {group_entity.key}: at most "
                             f"{default_role.max} member(s) per group may hold it; "
                             f"provide an explicit {person_role_field} column."
                         )
+                        raise ValueError(msg)
                 # Preserve master's one literal default key per declared person.
                 person_roles = np.full(
                     builder.populations[person_entity.key].count, self.default_role
                 )
             else:
-                raise ValueError(
-                    f"Missing {person_role_field} column in the dataset. Each group entity must have a person role array defined for ETERNITY."
-                )
+                msg = f"Missing {person_role_field} column in the dataset. Each group entity must have a person role array defined for ETERNITY."
+                raise ValueError(msg)
             builder.join_with_persons(
                 builder.populations[group_entity.key],
                 person_membership_ids,
@@ -2576,7 +2584,8 @@ class Simulation:
                 "all",
                 "value_from_first_person",
             ):
-                raise ValueError("Not a valid function.")
+                msg = "Not a valid function."
+                raise ValueError(msg)
             return target_pop.__getattribute__(how or "sum")(values)
         if (
             source_entity in self.tax_benefit_system.group_entity_keys
@@ -2625,7 +2634,8 @@ class Simulation:
         # Check each variable exists
         for variable_name in variable_names:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
         df = pd.DataFrame()
         entities = [
             self.tax_benefit_system.get_variable(variable_name).entity.key
@@ -2661,7 +2671,8 @@ class Simulation:
         )
         try:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
             counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
             input_state = self._calculation_start()
             frames = _calculation_frames.get()
@@ -2796,9 +2807,8 @@ class Simulation:
                     and (not len(required_is_known_periods) > 0)
                     and not required_was_requested
                 ):
-                    raise ValueError(
-                        f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
-                    )
+                    msg = f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
+                    raise ValueError(msg)
 
             self._check_period_consistency(period, variable)
 
@@ -2911,9 +2921,8 @@ class Simulation:
                                 variable.uprating,
                             )
                         except:
-                            raise ValueError(
-                                f"Could not find uprating parameter {variable.uprating} when trying to uprate {variable_name}."
-                            )
+                            msg = f"Could not find uprating parameter {variable.uprating} when trying to uprate {variable_name}."
+                            raise ValueError(msg)
                         value_in_last_period = _uprating_index_value(
                             uprating_parameter, latest_known_period.start
                         )
@@ -3041,9 +3050,8 @@ class Simulation:
                         for node in stack
                     ]
                 )
-                raise Exception(
-                    f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
-                )
+                msg = f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
+                raise Exception(msg)
 
             # Neither cache keeps a result an input change may have made obsolete
             # (see ``_cache_result``).
@@ -3236,18 +3244,16 @@ class Simulation:
             if periods.unit_weight(variable.definition_period) > periods.unit_weight(
                 period.unit
             ):
-                raise ValueError(
-                    f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' can only be computed for {variable.definition_period}-long periods. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
-                )
+                msg = f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' can only be computed for {variable.definition_period}-long periods. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
+                raise ValueError(msg)
 
             if variable.definition_period not in [
                 periods.DAY,
                 periods.MONTH,
                 periods.YEAR,
             ]:
-                raise ValueError(
-                    f"Unable to sum constant variable '{variable.name}' over period {period}: only variables defined daily, monthly, or yearly can be summed over time."
-                )
+                msg = f"Unable to sum constant variable '{variable.name}' over period {period}: only variables defined daily, monthly, or yearly can be summed over time."
+                raise ValueError(msg)
 
             sub_periods = list(period.get_subperiods(variable.definition_period))
 
@@ -3336,14 +3342,12 @@ class Simulation:
 
             # Check that the requested period matches definition_period
             if variable.definition_period != periods.YEAR:
-                raise ValueError(
-                    f"Unable to divide the value of '{variable_name}' over time on period {period}: only variables defined yearly can be divided over time."
-                )
+                msg = f"Unable to divide the value of '{variable_name}' over time on period {period}: only variables defined yearly can be divided over time."
+                raise ValueError(msg)
 
             if period.size != 1:
-                raise ValueError(
-                    "DIVIDE option can only be used for a one-year or a one-month requested period"
-                )
+                msg = "DIVIDE option can only be used for a one-year or a one-month requested period"
+                raise ValueError(msg)
 
             if period.unit == periods.MONTH:
                 frame = _frame_for(self, outermost=False)
@@ -3366,9 +3370,8 @@ class Simulation:
             elif period.unit == periods.YEAR:
                 return self.calculate(variable_name, period)
 
-            raise ValueError(
-                f"Unable to divide the value of '{variable_name}' to match period {period}."
-            )
+            msg = f"Unable to divide the value of '{variable_name}' to match period {period}."
+            raise ValueError(msg)
         finally:
             if recording_frame is not None and recorder is not None:
                 recorder._close(recording_frame)
@@ -3485,9 +3488,8 @@ class Simulation:
                             variable.adds,
                         )
                     except:
-                        raise ValueError(
-                            f"In the variable '{variable.name}', the 'adds' attribute is a string '{variable.adds}' that does not match any parameter."
-                        )
+                        msg = f"In the variable '{variable.name}', the 'adds' attribute is a string '{variable.adds}' that does not match any parameter."
+                        raise ValueError(msg)
                     adds_list = adds_parameter(period.start)
                     if self.trace:
                         self._record_parameter_read(
@@ -3514,9 +3516,8 @@ class Simulation:
                                 )
                             values = values + added_value
                         except:
-                            raise ValueError(
-                                f"In the variable '{variable.name}', the 'adds' attribute is a list that contains a string '{added_variable}' that does not match any variable or parameter."
-                            )
+                            msg = f"In the variable '{variable.name}', the 'adds' attribute is a list that contains a string '{added_variable}' that does not match any variable or parameter."
+                            raise ValueError(msg)
             if variable.subtracts is not None and len(variable.subtracts) > 0:
                 if isinstance(variable.subtracts, str):
                     try:
@@ -3525,9 +3526,8 @@ class Simulation:
                             variable.subtracts,
                         )
                     except:
-                        raise ValueError(
-                            f"In the variable '{variable.name}', the 'subtracts' attribute is a string '{variable.subtracts}' that does not match any parameter."
-                        )
+                        msg = f"In the variable '{variable.name}', the 'subtracts' attribute is a string '{variable.subtracts}' that does not match any parameter."
+                        raise ValueError(msg)
                     subtracts_list = subtracts_parameter(period.start)
                     if self.trace:
                         self._record_parameter_read(
@@ -3561,9 +3561,8 @@ class Simulation:
                                 )
                             values = values - subtracted_value
                         except:
-                            raise ValueError(
-                                f"In the variable '{variable.name}', the 'subtracts' attribute is a list that contains a string '{subtracted_variable}' that does not match any variable or parameter."
-                            )
+                            msg = f"In the variable '{variable.name}', the 'subtracts' attribute is a list that contains a string '{subtracted_variable}' that does not match any variable or parameter."
+                            raise ValueError(msg)
             return values
 
         parameters_at = self.tax_benefit_system.parameters
@@ -3593,27 +3592,20 @@ class Simulation:
             return  # For variables which values are constant in time, all periods are accepted
 
         if variable.definition_period == periods.MONTH and period.unit != periods.MONTH:
-            raise ValueError(
-                f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' must be computed for a whole month. You can use the ADD option to sum '{variable.name}' over the requested period, or change the requested period to 'period.first_month'."
-            )
+            msg = f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' must be computed for a whole month. You can use the ADD option to sum '{variable.name}' over the requested period, or change the requested period to 'period.first_month'."
+            raise ValueError(msg)
 
         if variable.definition_period == periods.YEAR and period.unit != periods.YEAR:
-            raise ValueError(
-                f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' must be computed for a whole year. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
-            )
+            msg = f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' must be computed for a whole year. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
+            raise ValueError(msg)
 
         if period.size != 1:
-            raise ValueError(
-                "Unable to compute variable '{0}' for period {1}: '{0}' must be computed for a whole {2}. You can use the ADD option to sum '{0}' over the requested period.".format(
-                    variable.name,
-                    period,
-                    (
-                        "month"
-                        if variable.definition_period == periods.MONTH
-                        else "year"
-                    ),
-                )
+            msg = "Unable to compute variable '{0}' for period {1}: '{0}' must be computed for a whole {2}. You can use the ADD option to sum '{0}' over the requested period.".format(
+                variable.name,
+                period,
+                ("month" if variable.definition_period == periods.MONTH else "year"),
             )
+            raise ValueError(msg)
 
     def _cast_formula_result(self, value: Any, variable: str) -> ArrayLike:
         if variable.value_type == Enum and not isinstance(value, EnumArray):
@@ -4502,10 +4494,11 @@ class Simulation:
         for simulation in counted:
             open_counts = simulation.__dict__.get("_calculation_counts")
             if open_counts is not None and not open_counts._finished:
-                raise RuntimeError(
+                msg = (
                     "This simulation, or one of its branches, is already "
                     "counted by an open count_calculations block."
                 )
+                raise RuntimeError(msg)
         counts = CalculationCounts(peak_memory)
         counts._start()
         try:
@@ -4580,10 +4573,11 @@ class Simulation:
         recorded = _simulation_and_branches(self)
         for simulation in recorded:
             if simulation.__dict__.get("_dependency_recorder") is not None:
-                raise RuntimeError(
+                msg = (
                     "This simulation, or one of its branches, is already "
                     "recorded by an open record_dependencies block."
                 )
+                raise RuntimeError(msg)
         recorder = DependencyRecorder()
         _start_recording(recorder)
         _open_dependency_recordings += 1
@@ -4671,17 +4665,19 @@ class Simulation:
 
         """
         if name == self.branch_name:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: that is this "
                 "simulation's own branch name, so get_branch would return "
                 "the simulation itself."
             )
+            raise ValueError(msg)
         if name in self.branches:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: this simulation "
                 "already holds a branch with that name, which the block would "
                 "change and remove."
             )
+            raise ValueError(msg)
         try:
             branch = self.get_branch(name, clone_system=clone_system)
         except BaseException:
@@ -5132,10 +5128,11 @@ class Simulation:
         )
         if dataset_period in inputs:
             return dataset_period
-        raise ValueError(
+        msg = (
             f"No household_weight source is available for {requested}, "
             f"and no input weights exist for dataset period {dataset_period}."
         )
+        raise ValueError(msg)
 
     def subsample(
         self,
@@ -5257,7 +5254,8 @@ class Simulation:
         h_df = sampling_df.groupby(df_household_id_column).first()
         h_ids = pd.Series(h_df.index)
         if n is None and frac is None:
-            raise ValueError("Either n or frac must be provided.")
+            msg = "Either n or frac must be provided."
+            raise ValueError(msg)
         if n is None:
             n = int(len(h_ids) * frac)
         h_weights = pd.Series(h_df["household_weight"].values)
@@ -5333,10 +5331,11 @@ class Simulation:
                     _, first_retained = np.unique(memberships, return_index=True)
                     selected_total = subset_df[col].values[first_retained].sum()
                 if selected_total == 0:
-                    raise ValueError(
+                    msg = (
                         f"Cannot preserve {col} total: the retained entities have "
                         "zero weight. Use quantize_weights=True or a different sample."
                     )
+                    raise ValueError(msg)
                 subset_df[col] *= target_total_weight / selected_total
 
         df = subset_df

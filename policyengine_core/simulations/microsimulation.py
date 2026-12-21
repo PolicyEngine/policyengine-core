@@ -278,7 +278,8 @@ class Microsimulation(Simulation):
 
         for variable_name in variable_names:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
         entities = [
             self.tax_benefit_system.get_variable(variable_name).entity.key
             for variable_name in variable_names

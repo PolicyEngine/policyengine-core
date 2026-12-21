@@ -171,7 +171,8 @@ def record_simulation_arrays(root, clones=(), keep_values: bool = False) -> dict
 def _calculate(simulation, variable_name: str, year: int):
     variable = simulation.tax_benefit_system.get_variable(variable_name)
     if variable is None:
-        raise LookupError(f"{variable_name} is not a variable of this system")
+        msg = f"{variable_name} is not a variable of this system"
+        raise LookupError(msg)
     unit = _period_unit(variable)
     if unit == "eternity":
         return simulation.calculate(variable_name, "eternity")
@@ -252,7 +253,8 @@ def _child(node, name: str):
     children = getattr(node, "children", None)
     if isinstance(children, dict):
         if name not in children:
-            raise LookupError(f"{getattr(node, 'name', '')!r} has no child {name!r}")
+            msg = f"{getattr(node, 'name', '')!r} has no child {name!r}"
+            raise LookupError(msg)
         return children[name]
     return getattr(node, name)
 

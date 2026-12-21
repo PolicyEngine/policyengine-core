@@ -99,14 +99,16 @@ class Enum(enum.Enum):
             if np.any(invalid_mask):
                 invalid_values = np.unique(array[invalid_mask])
                 valid_names = [item.name for item in cls]
-                raise ValueError(
+                msg = (
                     f"Invalid value(s) {invalid_values.tolist()} for enum "
                     f"{cls.__name__}. Valid values are: {valid_names}"
                 )
+                raise ValueError(msg)
         elif array.dtype.kind in {"i", "u"}:
             # Integer array - already indices
             indices = array
         else:
-            raise ValueError(f"Unsupported array dtype: {array.dtype}")
+            msg = f"Unsupported array dtype: {array.dtype}"
+            raise ValueError(msg)
 
         return EnumArray(indices.astype(ENUM_ARRAY_DTYPE), cls)

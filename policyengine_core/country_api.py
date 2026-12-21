@@ -1,11 +1,11 @@
 """The names a country package imports from core to define its model.
 
-A country package builds its tax-benefit system, entities, variables,
-parameters and reforms from these names, and its own simulation classes on
-core's. Formula files star-import ``policyengine_core.model_api`` instead,
-and applications import the top-level package. Every name here is defined
-elsewhere in core and only re-exported, so it is the same object as at its
-other import paths. See docs/usage/public_modules.md.
+A country package builds its tax-benefit system, entities, parameters,
+reforms and its own simulation classes from these names. Its variable files
+star-import ``policyengine_core.model_api`` instead, and applications import
+the top-level package. Every name here is defined elsewhere in core and
+only re-exported, so it is the same object as at its other import paths.
+See docs/usage/public_modules.md.
 """
 
 from policyengine_core.build_metadata import get_runtime_metadata

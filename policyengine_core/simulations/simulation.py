@@ -607,28 +607,22 @@ def _custom_weak_map_holds(reg: object, target_refs: set[int]) -> bool:
     return False
 
 
-def _is_in_sim_weak_registry(obj: object) -> bool:
-    if not _SIM_WEAK_REGISTRIES and not _NON_DICT_BRANCH_OWNERS:
-        return False
-    try:
-        wrs = weakref.getweakrefs(obj)
-    except TypeError:
-        return False
-    if not wrs:
-        return False
-    if _SIM_WEAK_REGISTRIES:
-        for wr in wrs:
-            if type(wr) is weakref.KeyedRef:
-                cb = getattr(wr, "__callback__", None)
-                defs = getattr(cb, "__defaults__", None)
-                if defs and type(defs[0]) is weakref.ref:
-                    owner_reg = defs[0]()
-                    if owner_reg is not None and _is_in_weak_registry_map(
-                        owner_reg, _SIM_WEAK_REGISTRIES
-                    ):
-                        return True
-    if not _NON_DICT_BRANCH_OWNERS:
-        return False
+def _in_weak_value_registry(wrs: list) -> bool:
+    for wr in wrs:
+        if type(wr) is not weakref.KeyedRef:
+            continue
+        cb = getattr(wr, "__callback__", None)
+        defs = getattr(cb, "__defaults__", None)
+        if defs and type(defs[0]) is weakref.ref:
+            owner_reg = defs[0]()
+            if owner_reg is not None and _is_in_weak_registry_map(
+                owner_reg, _SIM_WEAK_REGISTRIES
+            ):
+                return True
+    return False
+
+
+def _in_custom_weak_registry(wrs: list) -> bool:
     target_refs = {id(wr) for wr in wrs}
     for owner_ref in tuple(_NON_DICT_BRANCH_OWNERS.values()):
         owner = owner_ref()
@@ -643,6 +637,20 @@ def _is_in_sim_weak_registry(obj: object) -> bool:
         ):
             return True
     return False
+
+
+def _is_in_sim_weak_registry(obj: object) -> bool:
+    if not _SIM_WEAK_REGISTRIES and not _NON_DICT_BRANCH_OWNERS:
+        return False
+    try:
+        wrs = weakref.getweakrefs(obj)
+    except TypeError:
+        return False
+    if not wrs:
+        return False
+    return (_SIM_WEAK_REGISTRIES and _in_weak_value_registry(wrs)) or (
+        bool(_NON_DICT_BRANCH_OWNERS) and _in_custom_weak_registry(wrs)
+    )
 
 
 def _has_exotic_registry(sim: object) -> bool:

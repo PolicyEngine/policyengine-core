@@ -223,6 +223,7 @@ def period(value):
         return _period_from_string(value)
 
     _raise_period_error(value)
+    return None
 
 
 def key_period_size(period):

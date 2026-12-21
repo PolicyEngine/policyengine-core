@@ -24,8 +24,7 @@ class uses_multiplication(Variable):
 
     def formula(person, period):
         choice = person("choice", period)
-        result = (choice == 1) * 80 + (choice == 2) * 90
-        return result
+        return (choice == 1) * 80 + (choice == 2) * 90
 
 
 class returns_scalar(Variable):
@@ -48,14 +47,13 @@ class uses_switch(Variable):
 
     def formula(person, period):
         choice = person("choice", period)
-        result = commons.switch(
+        return commons.switch(
             choice,
             {
                 1: 80,
                 2: 90,
             },
         )
-        return result
 
 
 @pytest.fixture(scope="module", autouse=True)

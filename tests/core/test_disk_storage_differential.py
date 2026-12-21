@@ -100,6 +100,7 @@ class _Family:
                 population._holders = {}
         elif kind == "drop" and member.parent is not None:
             self.drop(member)
+        return None
 
     def drop(self, member: _Member) -> None:
         dropped = [member]

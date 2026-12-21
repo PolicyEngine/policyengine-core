@@ -115,7 +115,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-print`: 29 remaining in `rules/baselines/ruff/T20.txt`
 - `core.quality.ruff-baseline-flake8-pyi`: 3 remaining in `rules/baselines/ruff/PYI.txt`
 - `core.quality.ruff-baseline-flake8-pytest-style`: 12 remaining in `rules/baselines/ruff/PT.txt`
-- `core.quality.ruff-baseline-flake8-return`: 43 remaining in `rules/baselines/ruff/RET.txt`
+- `core.quality.ruff-baseline-flake8-return`: 9 remaining in `rules/baselines/ruff/RET.txt`
 - `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
 - `core.quality.ruff-baseline-flake8-simplify`: 8 remaining in `rules/baselines/ruff/SIM.txt`
 - `core.quality.ruff-baseline-flake8-slots`: 5 remaining in `rules/baselines/ruff/SLOT.txt`
@@ -128,7 +128,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-mccabe`: 66 remaining in `rules/baselines/ruff/C90.txt`
 - `core.quality.ruff-baseline-numpy-specific-rules`: 15 remaining in `rules/baselines/ruff/NPY.txt`
 - `core.quality.ruff-baseline-pandas-vet`: 12 remaining in `rules/baselines/ruff/PD.txt`
-- `core.quality.ruff-baseline-pep8-naming`: 604 remaining in `rules/baselines/ruff/N.txt`
+- `core.quality.ruff-baseline-pep8-naming`: 603 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-perflint`: 10 remaining in `rules/baselines/ruff/PERF.txt`
 - `core.quality.ruff-baseline-pycodestyle-errors`: 189 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pycodestyle-warnings`: 1 remaining in `rules/baselines/ruff/W.txt`

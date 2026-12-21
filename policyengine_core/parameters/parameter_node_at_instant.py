@@ -288,13 +288,12 @@ class ParameterNodeAtInstant:
         return iter(self._children)
 
     def __repr__(self) -> str:
-        result = os.linesep.join(
+        return os.linesep.join(
             [
                 os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
                 for name, value in self._children.items()
             ]
         )
-        return result
 
 
 def _resolve(state: _LazyChildren, child_name):

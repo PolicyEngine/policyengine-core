@@ -51,12 +51,10 @@ class VariableGraph:
     ) -> VisualizeNode:
         depth = 1
 
-        node_by_tree = [
+        return [
             self._get_node(node, depth, aggregate, max_depth, output_vars)
             for node in self._full_tracer.trees
         ]
-
-        return node_by_tree
 
     def visualize(
         self,
@@ -147,15 +145,13 @@ class VariableGraph:
         ]
 
         is_leaf = len(node.children) == 0
-        visualization_node = VisualizeNode(
+        return VisualizeNode(
             node,
             children,
             is_leaf=is_leaf,
             aggregate=aggregate,
             output_vars=output_vars,
         )
-
-        return visualization_node
 
     def _to_snake_case(self, string: str):
         return string.replace(" ", "_").lower()

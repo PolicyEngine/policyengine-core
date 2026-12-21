@@ -34,3 +34,4 @@ def get_projector_from_shortcut(population, shortcut, parent=None):
                 projectors.FirstPersonToEntityProjector(population, parent),
                 shortcut,
             )
+    return None

@@ -781,7 +781,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/N.txt"
-count = 604
+count = 603
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pep8-naming rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1021,7 +1021,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/RET.txt"
-count = 43
+count = 9
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-return rules, listed so they can be fixed in later pull requests"
 issue = 732

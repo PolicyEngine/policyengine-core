@@ -189,6 +189,7 @@ def main():
         from policyengine_core.tools._version_comparison.command import main
 
         return sys.exit(main(parser))
+    return None
 
 
 if __name__ == "__main__":

@@ -503,6 +503,7 @@ class OpenFiscaPlugin:
                 tax_benefit_system=self.tax_benefit_system,
                 options=self.options,
             )
+        return None
 
 
 # A cache miss forces a full collection only while the cache holds fewer than
@@ -674,3 +675,4 @@ def assert_near(
             f"{message}{value} differs from {target_value} with a relative "
             f"margin {diff} > {abs(relative_error_margin * target_value)}"
         )
+    return None

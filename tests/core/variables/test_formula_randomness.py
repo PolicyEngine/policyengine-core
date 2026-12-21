@@ -115,8 +115,7 @@ def _attribute_named_random(person, period, parameters):
 
 
 def _local_named_random(person, period, parameters):
-    random = 5  # a local, not the module
-    return random
+    return 5  # a local, not the module
 
 
 def _string_argument_random(person, period, parameters):

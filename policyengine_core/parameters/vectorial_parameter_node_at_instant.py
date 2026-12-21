@@ -244,6 +244,7 @@ class VectorialParameterNodeAtInstant:
 
             else:
                 raise_not_implemented(first_name, type(first_node).__name__)
+            return None
 
         check_nodes_homogeneous(extract_named_children(node))
 
@@ -464,3 +465,4 @@ class VectorialParameterNodeAtInstant:
                 )
 
             return result
+        return None

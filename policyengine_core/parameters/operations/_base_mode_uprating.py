@@ -344,5 +344,4 @@ def round_uprated_value(meta: dict, uprated_value: float) -> float:
             "upwards": ceil,
             "downwards": floor,
         }[rounding_config["type"]]
-    uprated_value = rounding_fn(uprated_value / interval) * interval
-    return uprated_value
+    return rounding_fn(uprated_value / interval) * interval

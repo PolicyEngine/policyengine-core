@@ -101,10 +101,7 @@ class pension(Variable):
         In French: retraite selon l'âge.
         In Arabic: تقاعد.
         """
-        age_condition = (
-            person("age", period) >= parameters(period).general.age_of_retirement
-        )
-        return age_condition
+        return person("age", period) >= parameters(period).general.age_of_retirement
 
 
 class parenting_allowance(Variable):

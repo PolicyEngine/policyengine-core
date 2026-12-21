@@ -66,6 +66,7 @@ def assert_near(
             f"{message}{value} differs from {target_value} with a relative "
             f"margin {diff} > {abs(relative_error_margin * target_value)}"
         )
+    return None
 
 
 def assert_datetime_equals(value, target_value, message=""):
@@ -94,7 +95,7 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
         "scenarios": [scenario_json],
         "variables": variables,
     }
-    url = (
+    return (
         trace_tool_url
         + "?"
         + urllib.urlencode(
@@ -104,7 +105,6 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
             }
         )
     )
-    return url
 
 
 def eval_expression(expression):

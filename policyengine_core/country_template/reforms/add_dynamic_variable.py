@@ -18,7 +18,7 @@ from policyengine_core.variables import Variable
 
 def create_dynamic_variable(name, **variable):
     """Create new variable dynamically."""
-    NewVariable = type(
+    return type(
         name,
         (Variable,),
         {
@@ -30,8 +30,6 @@ def create_dynamic_variable(name, **variable):
             "reference": variable["reference"],
         },
     )
-
-    return NewVariable
 
 
 class add_dynamic_variable(Reform):

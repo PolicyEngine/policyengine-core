@@ -209,6 +209,7 @@ class _VariableAttributes:
     def set_label(self, label):
         if label:
             return label
+        return None
 
     def set_end(self, end):
         if end:
@@ -220,6 +221,7 @@ class _VariableAttributes:
                     "'YYYY-MM-DD' expected where YYYY, MM and DD are "
                     f"year, month and day. Found: {end}"
                 )
+        return None
 
     def set_reference(self, reference):
         if reference:
@@ -237,6 +239,7 @@ class _VariableAttributes:
     def set_documentation(self, documentation):
         if documentation:
             return textwrap.dedent(documentation)
+        return None
 
     def set_set_input(self, set_input):
         if not set_input and self.baseline_variable:
@@ -290,12 +293,14 @@ class _VariableAttributes:
             if self.max_value is not None and min_value > self.max_value:
                 raise ValueError("min_value cannot be greater than max_value")
             return min_value
+        return None
 
     def set_max_value(self, max_value):
         if max_value is not None:
             if self.min_value is not None and max_value < self.min_value:
                 raise ValueError("max_value cannot be smaller than min_value")
             return max_value
+        return None
 
     def parse_formula_name(self, attribute_name):
         """Returns the starting date of a formula based on its name.

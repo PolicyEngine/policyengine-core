@@ -78,7 +78,7 @@ class FlatTrace:
     ) -> Trace:
         key = self.key(node)
 
-        node_trace = {
+        return {
             key: {
                 "dependencies": [self.key(child) for child in node.children],
                 "parameters": {
@@ -90,5 +90,3 @@ class FlatTrace:
                 "formula_time": node.formula_time(),
             },
         }
-
-        return node_trace

@@ -38,6 +38,7 @@ def _compose_name(path, child_name=None, item_name=None):
         return f"{path}.{child_name}"
     if item_name is not None:
         return f"{path}[{item_name}]"
+    return None
 
 
 def _load_yaml_file(file_path):

@@ -388,7 +388,7 @@ policyengine_core/periods/period_.py :: reportArgumentType :: Argument of type "
 policyengine_core/periods/period_.py :: reportArgumentType :: Argument of type "Literal['first-of']" cannot be assigned to parameter "offset" of type "int" in function "offset"
 policyengine_core/periods/period_.py :: reportArgumentType :: Argument of type "Literal['first-of']" cannot be assigned to parameter "offset" of type "int" in function "offset"
 policyengine_core/periods/period_.py :: reportGeneralTypeIssues :: Expected class but received "(self: datetime) -> _Date"
-policyengine_core/periods/period_.py :: reportReturnType :: Function with declared return type "list[Period]" must return value on all code paths
+policyengine_core/periods/period_.py :: reportReturnType :: Type "None" is not assignable to return type "list[Period]"
 policyengine_core/populations/group_population.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "array" of type "ndarray[_AnyShape, dtype[Any]]" in function "check_array_compatible_with_entity"
 policyengine_core/populations/group_population.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "array" of type "ndarray[_AnyShape, dtype[Any]]" in function "check_array_compatible_with_entity"
 policyengine_core/populations/group_population.py :: reportArgumentType :: Argument of type "ArrayLike" cannot be assigned to parameter "array" of type "ndarray[_AnyShape, dtype[Any]]" in function "check_array_compatible_with_entity"

@@ -234,6 +234,7 @@ class Reform(TaxBenefitSystem):
                 "ParameterNode"
             )
         self.parameters = reform_parameters
+        return None
 
     @staticmethod
     def from_dict(

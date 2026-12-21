@@ -160,8 +160,7 @@ class Dataset:
                 return h5py.File(file, mode=mode)
             # If key provided, return only the values requested.
             with h5py.File(file, mode=mode) as f:
-                values = np.array(f[key])
-            return values
+                return np.array(f[key])
         if self.data_format == Dataset.TABLES:
             if key is None:
                 # Non-openfisca datasets are assumed to be of the format (table name:
@@ -511,7 +510,7 @@ class Dataset:
                         time_period = subkeys[0]
         else:
             data_format = Dataset.FLAT_FILE
-        dataset = type(
+        return type(
             "Dataset",
             (Dataset,),
             {
@@ -523,8 +522,6 @@ class Dataset:
             },
         )()
 
-        return dataset
-
     @staticmethod
     def from_dataframe(dataframe: pd.DataFrame, time_period: str | None = None):
         """Creates a dataset from a DataFrame.
@@ -533,7 +530,7 @@ class Dataset:
             Dataset: The dataset.
 
         """
-        dataset = type(
+        return type(
             "Dataset",
             (Dataset,),
             {
@@ -545,8 +542,6 @@ class Dataset:
                 "load": lambda self: dataframe,
             },
         )()
-
-        return dataset
 
     def upload_to_huggingface(self, owner_name: str, model_name: str, file_name: str):
         """Uploads the dataset to HuggingFace.

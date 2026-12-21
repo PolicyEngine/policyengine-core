@@ -385,13 +385,12 @@ class ParameterNode(AtInstantLike):
         child.parent = self
 
     def __repr__(self) -> str:
-        result = os.linesep.join(
+        return os.linesep.join(
             [
                 os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
                 for name, value in sorted(self.children.items())
             ]
         )
-        return result
 
     def get_descendants(self) -> Iterable[Union["ParameterNode", Parameter]]:
         """Return a generator of every parameter and node under this `ParameterNode`"""

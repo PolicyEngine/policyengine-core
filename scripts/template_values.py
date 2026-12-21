@@ -54,7 +54,6 @@ import tarfile
 import tempfile
 import types
 import warnings
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
@@ -84,6 +83,8 @@ def _part(name: str) -> types.ModuleType:
 
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from scripts._template_values_environments import (
         CommandError,
         _install,

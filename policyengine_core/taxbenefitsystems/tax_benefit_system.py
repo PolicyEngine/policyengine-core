@@ -10,9 +10,7 @@ import os
 import sys
 import threading
 import traceback
-import types
 import typing
-from collections.abc import Callable, Sequence
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import (
@@ -30,7 +28,6 @@ import yaml
 from policyengine_core import _calculation_counts, commons, periods, variables
 from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
-from policyengine_core.entities import Entity
 from policyengine_core.errors import (
     VariableNameConflictError,
     VariableNotFoundError,
@@ -61,6 +58,10 @@ from policyengine_core.variables import Variable
 from policyengine_core.variables.variable import NUMERIC_VALUE_TYPES
 
 if TYPE_CHECKING:
+    import types
+    from collections.abc import Callable, Sequence
+
+    from policyengine_core.entities import Entity
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )

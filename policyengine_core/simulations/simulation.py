@@ -218,10 +218,10 @@ def _latest_input_key(period: Period, definition_period: str) -> tuple:
 
 
 if TYPE_CHECKING:
+    from policyengine_core.experimental import MemoryConfig
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
-from policyengine_core.experimental import MemoryConfig
 from policyengine_core.parameters import get_parameter
 from policyengine_core.parameters.parameter_node import change_counting_nodes
 from policyengine_core.populations import GroupPopulation, Population

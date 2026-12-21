@@ -39,8 +39,8 @@ from __future__ import annotations
 
 import dataclasses
 import types
-from collections.abc import Iterable, Mapping
 from typing import (
+    TYPE_CHECKING,
     Any,
     Dict,
     FrozenSet,
@@ -63,6 +63,9 @@ from policyengine_core.simulations.dependency_record import (
     DependencyKey,
     DependencyRecord,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
 
 __all__ = [
     "KeyClassification",

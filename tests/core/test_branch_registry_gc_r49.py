@@ -1306,7 +1306,10 @@ class _R57LoggingUD(collections.UserDict):
         return super().__getitem__(key)
 
 
-class _R57ForwardAttrUD(collections.UserDict):
+_AnyUserDict: Any = collections.UserDict
+
+
+class _R57ForwardAttrUD(_AnyUserDict):
     def __init__(self) -> None:
         self.entries: dict[Any, Any] = {}
 
@@ -1341,6 +1344,7 @@ def _r57_temp_branch_result(other: Any, dest: Any) -> Any:
 def _r57_temp_branch_alive(log: list[Any]) -> bool:
     p = _test_period()
     s = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    alive = False
     with sim_mod._Frame(s):
         with s.temporary_branch("b") as b:
             arr = b.calculate("salary", p)

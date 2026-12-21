@@ -236,4 +236,4 @@ def test_subperiods(test):
         assert subperiods[0] == first
         assert subperiods[-1] == last
 
-        check_subperiods(*test)
+    check_subperiods(*test)

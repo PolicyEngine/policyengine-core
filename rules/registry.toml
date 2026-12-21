@@ -58,13 +58,15 @@ title = "Country package compatibility"
 # jobs run after merging.
 workflows = [".github/workflows/pr.yaml"]
 # tests/core/test_dependabot.py holds the tests of the Dependabot and
-# lock-only release rules, and tests/core/test_workflow_scripts.py those of
-# the composite-action and Python-script rules; each rule names its tests. The
-# other structure tests in tests/core (test_release_tagging.py,
+# lock-only release rules, tests/core/test_workflow_scripts.py those of the
+# composite-action and Python-script rules, and tests/core/test_no_network.py
+# those of rule core.quality.tests-stay-off-the-network; each rule names its
+# tests. The other structure tests in tests/core (test_release_tagging.py,
 # test_docs_deployment.py and test_country_main_tests.py) run under the tests
 # rule.
 guard_test_globs = [
   "tests/core/test_dependabot.py",
+  "tests/core/test_no_network.py",
   "tests/core/test_workflow_scripts.py",
 ]
 extra_guard_tests = []
@@ -456,7 +458,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/EM.txt"
-count = 308
+count = 306
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-errmsg rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -936,7 +938,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PTH.txt"
-count = 218
+count = 216
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-use-pathlib rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1224,7 +1226,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TRY.txt"
-count = 315
+count = 311
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its tryceratops rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1329,6 +1331,59 @@ workflow = ".github/workflows/pr.yaml"
 job = "rules"
 invocation = "unittest discover -s scripts/ruff_baselines/tests"
 
+[[rule]]
+id = "core.quality.tests-assert"
+category = "quality"
+statement = "Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest's self.assertEqual, a mock's assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test's class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template's tests and elsewhere), apart from the proof fixtures, and collects the tests under scripts/rules/tests and scripts/ruff_baselines/tests by unittest's rules. It lists no tolerated tests."
+rationale = "docs/engineering/skills/testing.md#every-test-checks-something"
+scope = ["**/test_*.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "quality-guard"
+name = "asserting-tests"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "run_quality_guards.py"
+[rule.proof]
+bad_fixture = "rules/fixtures/core.quality.tests-assert/rejected_tests.txt"
+good_fixture = "rules/fixtures/core.quality.tests-assert/accepted_tests.txt"
+test = "scripts/rules/tests/test_asserting_tests.py::TestAssertingTestsProof::test_rule_proof_tests_assert"
+workflow = ".github/workflows/pr.yaml"
+job = "rules"
+invocation = "unittest discover -s scripts/rules/tests"
+
+[[rule]]
+id = "core.quality.tests-stay-off-the-network"
+category = "quality"
+statement = "A pytest test under tests/ without the smoke mark opens no connection to a host other than this machine and runs with none of the credential variables HUGGING_FACE_TOKEN, HF_TOKEN, HUGGING_FACE_HUB_TOKEN, GOOGLE_APPLICATION_CREDENTIALS, POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN, GITHUB_TOKEN and GH_TOKEN set."
+rationale = "docs/engineering/skills/testing.md#tests-stay-off-the-network"
+scope = ["tests/conftest.py", "tests/fixtures/network_guard.py", "tests/core/test_no_network.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+    "tests/core/test_no_network.py::test_a_test_cannot_connect_to_another_host",
+    "tests/core/test_no_network.py::test_a_test_can_connect_to_this_machine",
+    "tests/core/test_no_network.py::test_a_test_can_look_up_this_machine",
+    "tests/core/test_no_network.py::test_a_refusal_in_a_thread_started_inside_the_guard_fails_when_it_ends",
+    "tests/core/test_no_network.py::test_a_refusal_in_a_thread_already_running_is_named_as_such",
+    "tests/core/test_no_network.py::test_a_test_that_undoes_its_monkeypatch_stays_guarded",
+    "tests/core/test_no_network.py::test_the_guards_replacements_are_found_while_installed",
+    "tests/core/test_no_network.py::test_leftover_replacements_are_put_back",
+    "tests/core/test_no_network.py::test_credential_variables_are_removed",
+    "tests/core/test_no_network.py::test_a_test_may_patch_the_socket_functions_with_monkeypatch",
+    "tests/core/test_no_network.py::test_smoke_tests_keep_network_access",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
 # --- Type checking ------------------------------------------------------------
 
 [[rule]]
@@ -1383,7 +1438,7 @@ job = "pyright"
 invocation = "python -m scripts.rules pyright"
 [rule.baseline]
 file = "rules/baselines/pyright-policyengine-core.txt"
-count = 8393
+count = 8389
 [rule.downgrade]
 reason = "policyengine_core and its tests had these Pyright errors when the check was added; they are listed instead of fixed in that pull request, and the issue tracks bringing them to zero."
 issue = 698

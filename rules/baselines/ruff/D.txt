@@ -69,9 +69,6 @@ policyengine_core/commons/rates.py: D100
 policyengine_core/commons/rates.py: D401
 policyengine_core/commons/rates.py: D401
 policyengine_core/country_template/__init__.py: D101
-policyengine_core/country_template/__init__.py: D101
-policyengine_core/country_template/__init__.py: D101
-policyengine_core/country_template/__init__.py: D104
 policyengine_core/country_template/__init__.py: D401
 policyengine_core/country_template/constants.py: D100
 policyengine_core/country_template/data/__init__.py: D104

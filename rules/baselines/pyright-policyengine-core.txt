@@ -61,7 +61,6 @@ policyengine_core/commons/rates.py :: reportInvalidTypeForm :: Could not special
 policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "Path" is not assignable to declared type "str"
 policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "Path" is not assignable to declared type "str"
 policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "Path" is not assignable to declared type "str"
-policyengine_core/country_template/__init__.py :: reportAssignmentType :: Type "default_dataset" is not assignable to declared type "Dataset"
 policyengine_core/country_template/reforms/add_new_tax.py :: reportCallIssue :: Object of type "new_tax*" is not callable
 policyengine_core/country_template/reforms/add_new_tax.py :: reportCallIssue :: Object of type "new_tax*" is not callable
 policyengine_core/country_template/reforms/flat_social_security_contribution.py :: reportCallIssue :: Object of type "social_security_contribution*" is not callable
@@ -754,7 +753,6 @@ policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression 
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/simulations/simulation.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "Any | None" is not assignable to declared type "Simulation"
-policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Dataset"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Simulation"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "Simulation"
 policyengine_core/simulations/simulation.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TaxBenefitSystem"

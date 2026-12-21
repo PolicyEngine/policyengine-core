@@ -1,11 +1,20 @@
+"""A template for a country model.
+
+``system``, ``Simulation``, ``Microsimulation`` and ``DATASETS`` are built in
+``_first_use.py`` when one of them is first read, not when this package is
+imported: building them builds a tax-benefit system and a dataset, and the
+dataset creates its storage folder in the installed package.
+"""
+
+import importlib
 import logging
 import os
 from pathlib import Path
-from typing import Dict, Type
+from typing import TYPE_CHECKING, Dict, Type
 
 from policyengine_core.country_template import entities
 from policyengine_core.country_template.data.datasets.country_template_dataset import (
-    CountryTemplateDataset,
+    CountryTemplateDataset as CountryTemplateDataset,
 )
 from policyengine_core.country_template.situation_examples import couple
 from policyengine_core.data.dataset import Dataset
@@ -13,13 +22,22 @@ from policyengine_core.populations.population import Population
 from policyengine_core.reforms.structural_reform_report import (
     StructuralReformReport,
 )
-from policyengine_core.simulations import (
-    Microsimulation as CoreMicrosimulation,
-)
-from policyengine_core.simulations import Simulation as CoreSimulation
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 from .constants import COUNTRY_DIR
+
+if TYPE_CHECKING:
+    from policyengine_core.country_template._first_use import DATASETS as DATASETS
+    from policyengine_core.country_template._first_use import (
+        Microsimulation as Microsimulation,
+    )
+    from policyengine_core.country_template._first_use import (
+        Simulation as Simulation,
+    )
+    from policyengine_core.country_template._first_use import system as system
+
+#: The names ``_first_use.py`` defines, which ``__getattr__`` reads from it.
+_BUILT_ON_FIRST_USE = ("DATASETS", "Microsimulation", "Simulation", "system")
 
 
 class CountryTaxBenefitSystem(TaxBenefitSystem):
@@ -34,22 +52,14 @@ class CountryTaxBenefitSystem(TaxBenefitSystem):
         return StructuralReformReport()
 
 
-system = CountryTaxBenefitSystem()
+def __getattr__(name: str) -> object:
+    """Build the template's system, simulation classes and datasets on first use.
 
-
-class Simulation(CoreSimulation):
-    default_tax_benefit_system = CountryTaxBenefitSystem
-    default_tax_benefit_system_instance = system
-    default_role = "parent"
-    default_calculation_period = "2022-01"
-    default_input_period = "2022-01"
-
-
-class Microsimulation(CoreMicrosimulation):
-    default_tax_benefit_system = CountryTaxBenefitSystem
-    default_dataset = CountryTemplateDataset
-    default_tax_benefit_system_instance = system
-    default_calculation_period = "2022-01"
-
-
-DATASETS = [CountryTemplateDataset()]
+    Python calls this for a name the package doesn't hold. For one of
+    ``_BUILT_ON_FIRST_USE`` it imports ``_first_use.py``, once, and returns
+    its attribute.
+    """
+    if name in _BUILT_ON_FIRST_USE:
+        return getattr(importlib.import_module(f"{__name__}._first_use"), name)
+    message = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(message)

@@ -981,7 +981,7 @@ class Simulation:
     default_tax_benefit_system_instance: "TaxBenefitSystem" = None
     """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is initialised when importing a country package. This will slow down the import, but may speed up individual simulations."""
 
-    default_dataset: Dataset = None
+    default_dataset: str | type[Dataset] | Dataset | None = None
     """The default dataset class to use if none is provided."""
 
     default_role: str = "member"

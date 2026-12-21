@@ -628,9 +628,9 @@ def _accepts_weak_container(
 ) -> bool:
     ref_type = type(ref)
     if ref_type is list:
-        return depth > 0 and len(cast(list[object], ref)) <= _MAX_CONTAINER_LEN
+        return depth > 0 and len(cast("list[object]", ref)) <= _MAX_CONTAINER_LEN
     if ref_type is dict:
-        ref_map = cast(dict[object, object], ref)
+        ref_map = cast("dict[object, object]", ref)
         if depth > 0 and len(ref_map) > _MAX_DICT_LEN:
             return False
         return any(v is node for v in dict.values(ref_map))

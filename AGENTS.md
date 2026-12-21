@@ -79,7 +79,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 - Checked: `core.agents.adapters-point-to-agents-md`, `core.process.changelog-fragment`, `core.process.pr-tracking-issue`, `core.process.rules-registry`
 - `core.process.agents-never-bypass`: Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person. (doc-only, not checked: follow it yourself)
-- `core.process.agents-suppress-as-last-resort`: Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink. (doc-only, not checked: follow it yourself)
+- `core.process.agents-suppress-as-last-resort`: Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows, except up to a maximum a person recorded on the base branch, is core.quality.inline-suppressions-only-shrink. (doc-only, not checked: follow it yourself)
 
 ### Dependencies
 

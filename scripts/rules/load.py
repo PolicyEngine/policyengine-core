@@ -472,13 +472,13 @@ def _downgrade(
             f"{where}.issue must be a positive issue number",
             DOWNGRADE_ISSUE_FIX,
         )
-    max_count = _max_count(c, rule_id, downgrade_raw, where)
+    max_count = _read_max_count(c, rule_id, downgrade_raw, where)
     if not reason or issue is None:
         return None
     return Downgrade(reason, issue, max_count)
 
 
-def _max_count(
+def _read_max_count(
     c: _Collector, rule_id: str | None, downgrade_raw: dict[str, Any], where: str
 ) -> int | None:
     """Read ``max_count``, which is optional, from a ``[rule.downgrade]`` table.

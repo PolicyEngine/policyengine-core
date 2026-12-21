@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import unittest
 from datetime import date
 from typing import TYPE_CHECKING, ClassVar
+from unittest import mock
 
 from scripts.rules.baseline import check_baselines, check_pyright_packages
 from scripts.rules.load import load_text
@@ -40,6 +42,19 @@ count = {count}
 
 def with_rule(extra: str) -> dict[str, str]:
     return {"rules/registry.toml": REGISTRY + extra}
+
+
+def downgraded_ratcheted_rule(count: int, max_count: str | None) -> str:
+    """Return RATCHETED_RULE at ``count`` with a ``[rule.downgrade]`` section.
+
+    ``max_count`` is the TOML text of the section's max_count, or None for none.
+    """
+    downgrade = '[rule.downgrade]\nreason = "explained comments"\nissue = 912\n'
+    if max_count is not None:
+        downgrade += f"max_count = {max_count}\n"
+    return RATCHETED_RULE.format(count=count).replace(
+        "[rule.baseline]", f"{downgrade}[rule.baseline]"
+    )
 
 
 def per_file_ignore_rule(name: str, pattern: str) -> str:
@@ -1225,12 +1240,9 @@ class BaselineTest(unittest.TestCase):
 
     def with_max_count(self, count: int, max_count: int | None) -> Registry:
         """Return the ratcheted rule at ``count``, downgraded, with ``max_count``."""
-        downgrade = '[rule.downgrade]\nreason = "explained comments"\nissue = 912\n'
-        if max_count is not None:
-            downgrade += f"max_count = {max_count}\n"
         return self.registry(
-            RATCHETED_RULE.format(count=count).replace(
-                "[rule.baseline]", f"{downgrade}[rule.baseline]"
+            downgraded_ratcheted_rule(
+                count, None if max_count is None else str(max_count)
             )
         )
 
@@ -1309,6 +1321,42 @@ class BaselineTest(unittest.TestCase):
             ),
         )
 
+    def test_a_rise_to_exactly_the_base_branch_max_count_passes(self) -> None:
+        base = self.with_max_count(300, 365)
+        current = self.with_max_count(365, 365)
+
+        self.assertEqual(
+            check_baselines(current, base),
+            (
+                [],
+                [
+                    (
+                        "rule ex.layers.ratcheted: baseline grew from 300 to 365, "
+                        "within max_count 365 on the base branch"
+                    )
+                ],
+            ),
+        )
+
+    def test_an_invalid_max_count_on_the_base_branch_allows_no_rise(self) -> None:
+        for invalid_max_count in ("-1", '"365"', "365.0", "true"):
+            with self.subTest(max_count=invalid_max_count):
+                base, problems = load_text(
+                    REGISTRY + downgraded_ratcheted_rule(300, invalid_max_count)
+                )
+                assert base is not None and problems, problems
+
+                violations, notes = check_baselines(self.with_max_count(301, 365), base)
+
+                self.assertEqual(
+                    [str(violation) for violation in violations],
+                    [self.grew(300, 301)],
+                )
+                self.assertEqual(
+                    notes,
+                    ["rule ex.layers.ratcheted: max_count changed from None to 365"],
+                )
+
     def test_compares_against_git_base_ref(self) -> None:
         with Repo(with_rule(RATCHETED_RULE.format(count=1)), render=False) as repo:
             repo.write("rules/baselines/ratcheted.txt", "pkg/routes.py\n")
@@ -1323,6 +1371,44 @@ class BaselineTest(unittest.TestCase):
             self.assertIn(
                 "baseline grew from 1 to 2", "\n".join(repo.messages(base_ref="HEAD"))
             )
+
+    def test_reads_max_count_from_the_git_base_ref(self) -> None:
+        # Without a token or CI, the guard notes the downgrade's issue unchecked
+        # instead of asking GitHub.
+        environment = mock.patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+        for name in ("GH_TOKEN", "GITHUB_TOKEN", "GITHUB_ACTIONS", "GITHUB_REPOSITORY"):
+            os.environ.pop(name, None)
+        rule = downgraded_ratcheted_rule(1, "3")
+        with Repo(with_rule(rule), render=False) as repo:
+            repo.write("rules/baselines/ratcheted.txt", "pkg/routes.py\n")
+            repo.render()
+            git = ["git", "-c", "user.email=t@example.com", "-c", "user.name=t"]
+            subprocess.run(["git", "init", "-q"], cwd=repo.root, check=True)
+            subprocess.run([*git, "add", "-A"], cwd=repo.root, check=True)
+            subprocess.run([*git, "commit", "-qm", "base"], cwd=repo.root, check=True)
+            repo.edit("rules/registry.toml", "\ncount = 1", "\ncount = 2")
+            repo.write("rules/baselines/ratcheted.txt", "pkg/routes.py\npkg/other.py\n")
+            repo.render()
+
+            within = repo.guard(base_ref="HEAD")
+
+            self.assertNotIn("baseline grew", "\n".join(map(str, within.violations)))
+            self.assertIn(
+                "rule ex.layers.ratcheted: baseline grew from 1 to 2, within "
+                "max_count 3 on the base branch",
+                within.notes,
+            )
+
+            repo.edit("rules/registry.toml", "\ncount = 2", "\ncount = 4")
+            repo.write(
+                "rules/baselines/ratcheted.txt",
+                "pkg/routes.py\npkg/other.py\npkg/third.py\npkg/fourth.py\n",
+            )
+            repo.render()
+
+            self.assertIn(self.grew(1, 4), repo.messages(base_ref="HEAD"))
 
 
 CI_SCRIPTS_TABLE = """

@@ -13,10 +13,10 @@ differs in three places: tests/test_pr_description.py reads the expected rule
 id's prefix from this repository's registry instead of naming the emitter's;
 noqa_comments.py also counts type checkers' ignore comments (its docstring
 lists the changes); and a ``[rule.downgrade]`` may record ``max_count``, the
-highest count a pull request may raise the rule's count to, which
-baseline.py reads from the base branch (model.py's ``Downgrade``, load.py's
-``_max_count`` and baseline.py's ``check_baselines``). Anthony approved that
-difference on 2026-12-16, without changing the emitter first, so that
+highest count a pull request may raise the rule's count to, which baseline.py
+reads from the base branch (model.py's ``Downgrade``, load.py's
+``_read_max_count`` and baseline.py's ``check_baselines``). Anthony approved
+that difference on 2026-12-16, without changing the emitter first, so that
 policyengine-core's Ruff fix pull requests can add the explained suppressions
 he approved.
 

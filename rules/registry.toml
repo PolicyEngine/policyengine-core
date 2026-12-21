@@ -1822,7 +1822,7 @@ kind = "none"
 [[rule]]
 id = "core.process.agents-suppress-as-last-resort"
 category = "process"
-statement = "Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink."
+statement = "Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows, except up to a maximum a person recorded on the base branch, is core.quality.inline-suppressions-only-shrink."
 rationale = "docs/engineering/skills/rules-registry.md#suppression-comments-are-a-last-resort"
 scope = ["**/*.py"]
 tier = "judgment"

@@ -402,7 +402,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/D.txt"
-count = 1474
+count = 1461
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -450,7 +450,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/E.txt"
-count = 624
+count = 618
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle errors rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -546,7 +546,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 553
+count = 516
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -810,7 +810,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PD.txt"
-count = 12
+count = 11
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pandas-vet rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -906,7 +906,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PL.txt"
-count = 339
+count = 338
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pylint rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -2366,7 +2366,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/long-files.txt"
-count = 9
+count = 8
 [rule.downgrade]
 reason = "The rule starts ratcheted with the Python files that were over their limit when the check was added, rather than enforced with none; the issue tracks splitting them."
 issue = 793

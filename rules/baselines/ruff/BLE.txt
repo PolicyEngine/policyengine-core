@@ -6,8 +6,8 @@
 policyengine_core/_step_timings.py: BLE001
 policyengine_core/holders/holder.py: BLE001
 policyengine_core/parameters/helpers.py: BLE001
+policyengine_core/simulations/_simulation_cached_calculation.py: BLE001
 policyengine_core/simulations/helpers.py: BLE001
-policyengine_core/simulations/simulation.py: BLE001
 policyengine_core/tools/_version_comparison/command.py: BLE001
 policyengine_core/tools/_version_comparison/recorder.py: BLE001
 policyengine_core/tools/_version_comparison/recorder.py: BLE001

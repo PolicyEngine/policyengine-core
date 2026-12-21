@@ -39,6 +39,10 @@ from policyengine_core.data_storage.store_history import (
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.model_api import Reform
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations import (
+    _simulation_cached_calculation as cached_calculation_module,
+)
+from policyengine_core.simulations import _simulation_calculation as calculation_module
 from tests.fixtures.branch_input_invalidation import (
     CARRY_OVER_SYSTEM,
     FORMULA_RUNS,
@@ -286,7 +290,10 @@ def test_value_served_from_the_macro_cache_is_tracked(tax_benefit_system, monkey
         def get_cache_value(self, path):
             return np.array([100.0, 100.0], dtype=np.float32)
 
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", CachedIncomeTax)
+    monkeypatch.setattr(calculation_module, "SimulationMacroCache", CachedIncomeTax)
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", CachedIncomeTax
+    )
     simulation = _build(tax_benefit_system)
     simulation.macro_cache_read = True
     simulation.dataset = type(
@@ -1665,7 +1672,8 @@ def test_branch_input_stops_macro_reads_before_any_read(monkeypatch):
         def set_cache_value(self, path, value):
             pass
 
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", CachedResult)
+    monkeypatch.setattr(calculation_module, "SimulationMacroCache", CachedResult)
+    monkeypatch.setattr(cached_calculation_module, "SimulationMacroCache", CachedResult)
     system = _one_person_system(
         _yearly_variable("source", lambda person, period: np.ones(person.count)),
         _yearly_variable("result", lambda person, period: person("source", period) * 2),
@@ -1718,7 +1726,10 @@ def test_result_obsolete_after_its_own_input_change_is_not_written_to_the_macro_
             person.simulation.set_input("source", period, np.full(person.count, 3.0))
         return source * 2
 
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", RecordingCache)
+    monkeypatch.setattr(calculation_module, "SimulationMacroCache", RecordingCache)
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", RecordingCache
+    )
     system = _one_person_system(
         _yearly_variable("source", lambda person, period: np.ones(person.count)),
         _yearly_variable("result", result),
@@ -1758,7 +1769,8 @@ def test_macro_cache_read_counts_as_depending_on_every_input(monkeypatch):
         def set_cache_value(self, path, value):
             pass
 
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", CachedResult)
+    monkeypatch.setattr(calculation_module, "SimulationMacroCache", CachedResult)
+    monkeypatch.setattr(cached_calculation_module, "SimulationMacroCache", CachedResult)
     system = _one_person_system(
         _yearly_variable("source", lambda person, period: np.ones(person.count)),
         _yearly_variable("result", lambda person, period: person("source", period) * 2),
@@ -2466,7 +2478,10 @@ def test_unchanged_branch_input_still_stops_macro_reads(monkeypatch):
         def set_cache_value(self, path, value):
             pass
 
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", OtherBranchesFile)
+    monkeypatch.setattr(calculation_module, "SimulationMacroCache", OtherBranchesFile)
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", OtherBranchesFile
+    )
     system = _one_person_system(
         _yearly_variable("source"),
         _yearly_variable("result", lambda person, period: person("source", period) * 2),

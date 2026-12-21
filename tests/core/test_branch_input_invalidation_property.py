@@ -22,10 +22,6 @@ import tempfile
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core import periods
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.tools.simulation_dumper import (
@@ -39,6 +35,11 @@ from tests.fixtures.branch_input_invalidation import (
     YEARS,
     synthetic_simulation,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 SETTABLE = [
     "p_a",

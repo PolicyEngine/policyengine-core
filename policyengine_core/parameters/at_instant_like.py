@@ -9,7 +9,7 @@ _instant_str_cache: dict = {}
 
 
 class AtInstantLike(abc.ABC):
-    """Base class for various types of parameters implementing the at instant protocol."""
+    """Base class for types of parameters implementing the at instant protocol."""
 
     def __call__(self, instant: Instant) -> Any:
         return self.get_at_instant(instant)

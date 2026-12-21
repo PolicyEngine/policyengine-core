@@ -258,7 +258,8 @@ def _system_under(package, plan: dict, changes: dict):
     households = (plan.get("households") or {}).get("households") or []
     if not households:
         raise LookupError(
-            "a reformed system is built from a household, and the households file has none"
+            "a reformed system is built from a household, and the "
+            "households file has none"
         )
     system = _default_system(package)
     situation = situation_for_year(households[0]["situation"], system, plan["years"][0])

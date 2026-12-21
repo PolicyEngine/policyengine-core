@@ -26,13 +26,17 @@ from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
 
 
 def atomic_write(file: Path, content: bytes) -> None:
-    """Atomically update the target file with the content. Any existing file will be unlinked rather than overritten.
+    """Atomically update the target file with the content.
+
+    Any existing file will be unlinked rather than overritten.
 
     Implemented by
     1. Downloading the file to a temporary file with a unique name
-    2. renaming (not copying) the file to the target name so that the operation is atomic (either the file is there or it's not, no partial file)
+    2. renaming (not copying) the file to the target name so that the operation is
+       atomic (either the file is there or it's not, no partial file)
 
-    If a process is reading the original file when a new file is renamed, that should relink the file, not clear and overwrite the old one so
+    If a process is reading the original file when a new file is renamed, that should
+    relink the file, not clear and overwrite the old one so
     both processes should continue happily.
     """
     if sys.platform == "win32":
@@ -56,23 +60,40 @@ def atomic_write(file: Path, content: bytes) -> None:
 
 
 class Dataset:
-    """The `Dataset` class is a base class for datasets used directly or indirectly for microsimulation models.
-    A dataset defines a generation function to create it from other data, and this class provides common features
+    """The `Dataset` class is a base class for datasets used directly or indirectly
+    for microsimulation models.
+    A dataset defines a generation function to create it from other data, and this class
+    provides common features
     like storage, metadata and loading.
     """
 
     name: str = None
-    """The name of the dataset. This is used to generate filenames and is used as the key in the `datasets` dictionary."""
+    """The name of the dataset. This is used to generate filenames and is used as the
+    key in the `datasets` dictionary.
+    """
     label: str = None
-    """The label of the dataset. This is used for logging and is used as the key in the `datasets` dictionary."""
+    """The label of the dataset. This is used for logging and is used as the key in the
+    `datasets` dictionary.
+    """
     data_format: str = None
-    """The format of the dataset. This can be either `Dataset.ARRAYS`, `Dataset.TIME_PERIOD_ARRAYS`, `Dataset.TABLES` or `Dataset.FLAT_FILE`. If `Dataset.ARRAYS`, the dataset is stored as a collection of arrays. If `Dataset.TIME_PERIOD_ARRAYS`, the dataset is stored as a collection of arrays, with one array per time period. If `Dataset.TABLES`, the dataset is stored as a collection of tables (DataFrames). If `Dataset.FLAT_FILE`, the dataset is stored as a single CSV file (DataFrame)."""
+    """The format of the dataset. This can be either `Dataset.ARRAYS`,
+    `Dataset.TIME_PERIOD_ARRAYS`, `Dataset.TABLES` or `Dataset.FLAT_FILE`. If
+    `Dataset.ARRAYS`, the dataset is stored as a collection of arrays. If
+    `Dataset.TIME_PERIOD_ARRAYS`, the dataset is stored as a collection of arrays, with
+    one array per time period. If `Dataset.TABLES`, the dataset is stored as a
+    collection of tables (DataFrames). If `Dataset.FLAT_FILE`, the dataset is stored as
+    a single CSV file (DataFrame).
+    """
     file_path: Path = None
     """The path to the dataset file. This is used to load the dataset from a file."""
     time_period: str = None
-    """The time period of the dataset. This is used to automatically enter the values in the correct time period if the data type is `Dataset.ARRAYS`."""
+    """The time period of the dataset. This is used to automatically enter the values in
+    the correct time period if the data type is `Dataset.ARRAYS`.
+    """
     url: str = None
-    """The URL to download the dataset from. This is used to download the dataset if it does not exist."""
+    """The URL to download the dataset from. This is used to download the dataset if it
+    does not exist.
+    """
 
     # Data formats
     TABLES = "tables"
@@ -106,7 +127,8 @@ class Dataset:
             Dataset.TIME_PERIOD_ARRAYS,
             Dataset.FLAT_FILE,
         ], (
-            f"You tried to instantiate a Dataset object, but your data_format attribute is invalid ({self.data_format})."
+            "You tried to instantiate a Dataset object, but your "
+            f"data_format attribute is invalid ({self.data_format})."
         )
 
         self._table_cache = {}
@@ -120,8 +142,8 @@ class Dataset:
     def load(
         self, key: str = None, mode: str = "r"
     ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
-        """Loads the dataset for a given year, returning a H5 file reader. You can then access the
-        dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
+        """Loads the dataset for a given year, returning a H5 file reader. You can then
+        access the dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
 
         Args:
             key (str, optional): The key to load. Defaults to None.
@@ -142,7 +164,8 @@ class Dataset:
             return values
         if self.data_format == Dataset.TABLES:
             if key is None:
-                # Non-openfisca datasets are assumed to be of the format (table name: [table], ...).
+                # Non-openfisca datasets are assumed to be of the format (table name:
+                # [table], ...).
                 return pd.HDFStore(file)
             if key in self._table_cache:
                 return self._table_cache[key]
@@ -155,7 +178,8 @@ class Dataset:
             if key is None:
                 return pd.read_csv(file)
             raise ValueError(
-                "You tried to load a key from a flat file dataset, but flat file datasets do not support keys."
+                "You tried to load a key from a flat file dataset, but "
+                "flat file datasets do not support keys."
             )
         raise ValueError(
             f"Invalid data format {self.data_format} for dataset {self.label}."
@@ -219,10 +243,10 @@ class Dataset:
                             del f[key]
                         try:
                             f.create_dataset(key, data=value)
-                        except:
+                        except Exception as error:
                             raise ValueError(
                                 f"Could not save {key} to {file}. The value is {value}."
-                            )
+                            ) from error
         elif self.data_format == Dataset.ARRAYS:
             with h5py.File(file, "a" if file.exists() else "w") as f:
                 for variable, value in data.items():
@@ -231,10 +255,11 @@ class Dataset:
                         del f[variable]
                     try:
                         f.create_dataset(variable, data=value)
-                    except:
+                    except Exception as error:
                         raise ValueError(
-                            f"Could not save {variable} to {file}. The value is {value}."
-                        )
+                            f"Could not save {variable} to {file}. The "
+                            f"value is {value}."
+                        ) from error
         elif self.data_format == Dataset.FLAT_FILE:
             data.to_csv(file, index=False)
 
@@ -265,14 +290,18 @@ class Dataset:
         return data
 
     def generate(self):
-        """Generates the dataset for a given year (all datasets should implement this method).
+        """Generates the dataset for a given year.
+
+        All datasets should implement this method.
 
         Raises:
             NotImplementedError: If the function has not been overriden.
 
         """
         raise NotImplementedError(
-            f"You tried to generate the dataset for {self.label}, but no dataset generation implementation has been provided for {self.label}."
+            f"You tried to generate the dataset for {self.label}, but no "
+            "dataset generation implementation has been provided for "
+            f"{self.label}."
         )
 
     @property
@@ -352,7 +381,8 @@ class Dataset:
             auth_headers = {}
         else:
             auth_headers = {
-                "Authorization": f"token {os.environ['POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN']}",
+                "Authorization": "token "
+                f"{os.environ['POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN']}",
             }
 
         # "release://" is a special protocol for downloading from GitHub releases
@@ -380,7 +410,8 @@ class Dataset:
                     break
             else:
                 raise ValueError(
-                    f"File {file_path} not found in release {release_tag} of {org}/{repo}."
+                    f"File {file_path} not found in release {release_tag} "
+                    f"of {org}/{repo}."
                 )
         elif url.startswith("hf://"):
             owner_name, model_name, file_name, hf_version = parse_hf_url(url)

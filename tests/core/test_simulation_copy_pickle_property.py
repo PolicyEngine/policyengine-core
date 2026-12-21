@@ -14,10 +14,6 @@ import pickle
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.enums import EnumArray
 from policyengine_core.tools import assert_near
@@ -29,6 +25,11 @@ from tests.fixtures.simulation_copy import (
     CopyEnum,
     build_simulation,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 YEAR = "2025"
 VARIABLES = (

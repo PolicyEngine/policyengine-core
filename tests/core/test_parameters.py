@@ -217,7 +217,8 @@ def test_parameter_documentation(tax_benefit_system):
     parameter = tax_benefit_system.parameters.benefits.housing_allowance
     assert (
         parameter.documentation
-        == "A fraction of the rent.\nFrom the 1st of Dec 2016, the housing allowance no longer exists.\n"
+        == "A fraction of the rent.\nFrom the 1st of Dec 2016, the housing "
+        "allowance no longer exists.\n"
     )
 
 

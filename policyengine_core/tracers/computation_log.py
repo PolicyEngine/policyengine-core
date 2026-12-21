@@ -111,7 +111,10 @@ class ComputationLog:
         else:
             formatted_value = self.display(value)
 
-        return f"{indent}{node.name}<{node.period}, ({node.branch_name})> = {formatted_value}"
+        return (
+            f"{indent}{node.name}<{node.period}, ({node.branch_name})> = "
+            f"{formatted_value}"
+        )
 
     def _flatten(
         self,

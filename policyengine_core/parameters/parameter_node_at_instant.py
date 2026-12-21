@@ -155,7 +155,8 @@ class ParameterNodeAtInstant:
         :param node: Original :any:`ParameterNode` instance.
         :param instant_str: A date in the format `YYYY-MM-DD`.
         """
-        # The "technical" attributes are hidden, so that the node children can be easily browsed with auto-completion without pollution
+        # The "technical" attributes are hidden, so that the node children can be easily
+        # browsed with auto-completion without pollution
         self._name = name
         self._instant_str = instant_str
         source = dict(node.children.items())

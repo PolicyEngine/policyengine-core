@@ -316,7 +316,7 @@ def _names(enum_array):
     return [item.name for item in enum_array.decode()]
 
 
-def test_export_save_load_and_supply_give_the_copys_values_for_every_registered_variable(
+def test_export_save_load_and_supply_give_the_copys_values_for_each_registered_variable(
     tmp_path,
 ):
     module = _values_module()

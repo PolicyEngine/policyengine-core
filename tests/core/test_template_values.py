@@ -66,7 +66,7 @@ def float32_entry(*numbers):
 
 
 def git_repository(directory):
-    """Make a git repository in ``directory`` and return a function running git in it."""
+    """Make a git repository in ``directory``; return a function running git in it."""
     directory.mkdir()
 
     def git(*arguments):

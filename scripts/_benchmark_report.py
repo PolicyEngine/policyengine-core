@@ -164,7 +164,10 @@ def _signed_percent(value) -> str:
 def _with_minimum(figures: dict, format_value) -> str:
     if figures["median"] is None:
         return "n/a"
-    return f"{format_value(figures['median'])} (minimum {format_value(figures['minimum'])})"
+    return (
+        f"{format_value(figures['median'])} (minimum "
+        f"{format_value(figures['minimum'])})"
+    )
 
 
 STAGE_TITLES = {
@@ -229,7 +232,8 @@ def _time_and_memory_rows(stage: str, figures: dict) -> list:
         ),
     ]
     return [
-        f"| {STAGE_TITLES.get(stage, stage)} | {measure} | {first} | {second} | {change} |"
+        f"| {STAGE_TITLES.get(stage, stage)} | {measure} | {first} | "
+        f"{second} | {change} |"
         for measure, first, second, change in rows
     ]
 
@@ -410,7 +414,8 @@ def render_report(report: dict) -> str:
             for name, values in rows.items():
                 lines.append(
                     f"| {STAGE_TITLES.get(stage, stage)} | {name} | "
-                    f"{values.get('baseline', 'n/a')} | {values.get('candidate', 'n/a')} |"
+                    f"{values.get('baseline', 'n/a')} | "
+                    f"{values.get('candidate', 'n/a')} |"
                 )
     failures = [
         record

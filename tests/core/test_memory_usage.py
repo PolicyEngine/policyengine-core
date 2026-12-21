@@ -26,7 +26,7 @@ SALARY_NB_BYTES = 2 * 4
 
 
 def _figures(usage: dict, expected: dict) -> dict:
-    """The figures ``expected`` names, as ``usage`` reports them (``None`` if missing)."""
+    """The figures ``expected`` names, as ``usage`` gives them (``None`` if missing)."""
     return {key: usage.get(key) for key in expected}
 
 

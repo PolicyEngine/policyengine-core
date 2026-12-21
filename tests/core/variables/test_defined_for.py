@@ -47,7 +47,7 @@ def test_defined_for_no_deps():
 
 
 def test_defined_for_with_deps():
-    """An intermediate test of the defined-for logic, on a variable with one dependent variable."""
+    """An intermediate defined-for test, on a variable with one dependent variable."""
     Person = Entity("person", "people", "Person", "A person")
     system = TaxBenefitSystem([Person])
 

@@ -12,7 +12,10 @@ except ImportError:
     message = [
         "libyaml is not installed in your environment.",
         "This can make OpenFisca slower to start.",
-        "Once you have installed libyaml, run 'pip uninstall pyyaml && pip install pyyaml --no-cache-dir'",
+        (
+            "Once you have installed libyaml, run 'pip uninstall pyyaml && pip "
+            "install pyyaml --no-cache-dir'"
+        ),
         "so that it is used in your Python environment." + os.linesep,
     ]
     warnings.warn(" ".join(message), LibYAMLWarning)

@@ -15,12 +15,13 @@ from functools import partial
 import numpy as np
 import pytest
 
+from policyengine_core.simulations import Simulation
+from tests.fixtures.disk_storage import build_simulation, unraisable_exceptions
+
 # The country-package smoke job installs no dev dependencies.
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
-from policyengine_core.simulations import Simulation
-from tests.fixtures.disk_storage import build_simulation, unraisable_exceptions
 
 MONTHS = ["2017-01", "2017-02"]
 NAMES = ["a", "b", "c"]

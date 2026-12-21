@@ -65,7 +65,10 @@ class VariableGraph:
         max_depth: int | None = None,
         dir="_variable_graphs",
     ) -> None:
-        """Visualize the computation log of a simulation as a relationship graph in the web browser."""
+        """Visualize the computation log of a simulation as a relationship graph.
+
+        The graph opens in the web browser.
+        """
         try:
             os.mkdir(dir)
         except FileExistsError:

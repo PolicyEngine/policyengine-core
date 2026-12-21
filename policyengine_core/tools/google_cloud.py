@@ -53,7 +53,8 @@ def download_gcs_file(
         bucket: The GCS bucket name.
         file_path: The path to the file within the bucket.
         version: The generation/version of the file (optional).
-        local_path: The local path to save the file to. If None, downloads to a temp directory.
+        local_path: The local path to save the file to. If None, downloads to a temp
+            directory.
 
     Returns:
         The local path where the file was saved.

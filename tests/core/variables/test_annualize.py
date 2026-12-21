@@ -28,7 +28,8 @@ def monthly_variable():
 
 
 class PopulationMock:
-    # Simulate a population for whom a variable has already been put in cache for January.
+    # Simulate a population for whom a variable has already been put in cache for
+    # January.
 
     def __init__(self, variable):
         self.variable = variable

@@ -57,10 +57,19 @@ def _value_type_name(value_type: type) -> str:
 
 
 class Variable(_VariableAttributes):
-    """A `variable <https://openfisca.org/doc/key-concepts/variables.html>`_ of the legislation."""
+    """A `variable`_ of the legislation.
+
+    .. _variable: https://openfisca.org/doc/key-concepts/variables.html
+    """
 
     current_law_read: bool = False
-    """Whether formulas may read the variable's current-law value with ``Population.current_law``. In a simulation with a reform, that call returns the value calculated under current law; without a reform, the simulation's own value. Reading the current-law value of a variable that does not declare this raises ``UndeclaredCurrentLawReadError``. A reform's ``update_variable`` keeps it unless the new class sets it."""
+    """Whether formulas may read the variable's current-law value with
+    ``Population.current_law``. In a simulation with a reform, that call returns the
+    value calculated under current law; without a reform, the simulation's own value.
+    Reading the current-law value of a variable that does not declare this raises
+    ``UndeclaredCurrentLawReadError``. A reform's ``update_variable`` keeps it unless
+    the new class sets it.
+    """
 
     def __init__(self, baseline_variable=None):
         self.name = self.__class__.__name__
@@ -104,7 +113,7 @@ class Variable(_VariableAttributes):
                 required=True,
                 setter=self.set_possible_values,
             )
-        if self.value_type == str:
+        if self.value_type is str:
             self.max_length = self.set(attr, "max_length", allowed_type=int)
             if self.max_length:
                 self.dtype = f"|S{self.max_length}"
@@ -268,7 +277,19 @@ class Variable(_VariableAttributes):
 
     @property
     def uprating(self):
-        """Name of a parameter used to uprate the variable. Only ``bool``, ``int`` and ``float`` variables can be uprated; ``uprating`` on an Enum, ``str`` or date variable raises a ``ValueError`` when the variable is defined or the attribute is assigned. When the variable has no value for a requested period, its value in the latest earlier input period this branch reads is multiplied by the ratio of this parameter at the two period starts, or carried over unchanged if the parameter is zero at the earlier start. Calculated and defaulted cached values are not used as sources. Where the parameter has no value it is held flat: before its first value it takes that first value, and after an explicit null it keeps the last value before the null. The variable therefore carries over unchanged across any span the parameter does not cover."""
+        """Name of a parameter used to uprate the variable.
+
+        Only ``bool``, ``int`` and ``float`` variables can be uprated; ``uprating`` on
+        an Enum, ``str`` or date variable raises a ``ValueError`` when the variable is
+        defined or the attribute is assigned. When the variable has no value for a
+        requested period, its value in the latest earlier input period this branch reads
+        is multiplied by the ratio of this parameter at the two period starts, or
+        carried over unchanged if the parameter is zero at the earlier start. Calculated
+        and defaulted cached values are not used as sources. Where the parameter has no
+        value it is held flat: before its first value it takes that first value, and
+        after an explicit null it keeps the last value before the null. The variable
+        therefore carries over unchanged across any span the parameter does not cover.
+        """
         return getattr(self, "_uprating", None)
 
     @uprating.setter
@@ -414,7 +435,8 @@ class Variable(_VariableAttributes):
         """
         comments = inspect.getcomments(cls)
 
-        # Handle dynamically generated variable classes or Jupyter Notebooks, which have no source.
+        # Handle dynamically generated variable classes or Jupyter Notebooks, which have
+        # no source.
         try:
             absolute_file_path = inspect.getsourcefile(cls)
         except TypeError:
@@ -434,7 +456,8 @@ class Variable(_VariableAttributes):
     def get_formula(self, period=None):
         """Returns the formula used to compute the variable at the given period.
 
-        If no period is given and the variable has several formula, return the oldest formula.
+        If no period is given and the variable has several formula, return the oldest
+        formula.
 
         :returns: Formula used to compute the variable
 
@@ -443,11 +466,11 @@ class Variable(_VariableAttributes):
             return None
 
         if period is None:
-            return self.formulas.peekitem(
-                index=0
-            )[
+            return self.formulas.peekitem(index=0)[
                 1
-            ]  # peekitem gets the 1st key-value tuple (the oldest start_date and formula). Return the formula.
+                # peekitem gets the 1st key-value tuple (the oldest start_date and
+                # formula). Return the formula.
+            ]
 
         if isinstance(period, Period):
             instant = period.start
@@ -498,9 +521,8 @@ class Variable(_VariableAttributes):
             except KeyError:
                 possible_values = [item.name for item in self.possible_values]
                 raise ValueError(
-                    "'{}' is not a known value for '{}'. Possible values are ['{}'].".format(
-                        value, self.name, "', '".join(possible_values)
-                    )
+                    "'{}' is not a known value for '{}'. Possible values "
+                    "are ['{}'].".format(value, self.name, "', '".join(possible_values))
                 )
         if self.value_type in (float, int) and isinstance(value, str):
             try:
@@ -516,10 +538,16 @@ class Variable(_VariableAttributes):
             if self.value_type == datetime.date:
                 error_message = f"Can't deal with date: '{value}'."
             else:
-                error_message = f"Can't deal with value: expected type {self.json_type}, received '{value}'."
+                error_message = (
+                    f"Can't deal with value: expected type {self.json_type}, "
+                    f"received '{value}'."
+                )
             raise ValueError(error_message)
         except OverflowError:
-            error_message = f"Can't deal with value: '{value}', it's too large for type '{self.json_type}'."
+            error_message = (
+                f"Can't deal with value: '{value}', it's too large for type "
+                f"'{self.json_type}'."
+            )
             raise ValueError(error_message)
 
         return value

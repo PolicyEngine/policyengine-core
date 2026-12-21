@@ -55,7 +55,7 @@ _INPUTS_RECORDED = "_inputs_recorded"
 
 
 class InMemoryStorage:
-    """Low-level class responsible for storing and retrieving calculated vectors in memory"""
+    """Low-level class that stores and retrieves calculated vectors in memory"""
 
     _arrays: dict[Period, ArrayLike]
     # Keys of ``_arrays`` whose array still belongs to the storage this one
@@ -365,7 +365,7 @@ class InMemoryStorage:
         return len(dropped)
 
     def inputs_since(self, since: int | None = None) -> list[tuple[Period, int]]:
-        """The period and number of each input stored at ``since`` or later (or ever)."""
+        """The period and number of each input stored at ``since`` or later, or ever."""
         numbers = self._sequence_numbers
         return [
             (_period_from_storage_key(key.split(":", 1)[1]), numbers[key])

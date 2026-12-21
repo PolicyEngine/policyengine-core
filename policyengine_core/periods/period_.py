@@ -12,7 +12,8 @@ from policyengine_core.periods.instant_ import Instant
 class Period(tuple):
     """Toolbox to handle date intervals.
 
-    A period is a triple (unit, start, size), where unit is either "month" or "year", where start format is a
+    A period is a triple (unit, start, size), where unit is either "month" or "year",
+    where start format is a
     (year, month, day) triple, and where size is an integer > 1.
 
     Since a period is a triple it can be used as a dictionary key.
@@ -347,7 +348,10 @@ class Period(tuple):
         )
 
     def contains(self, other: Period) -> bool:
-        """Returns ``True`` if the period contains ``other``. For instance, ``period(2015)`` contains ``period(2015-01)``"""
+        """Returns ``True`` if the period contains ``other``.
+
+        For instance, ``period(2015)`` contains ``period(2015-01)``
+        """
         return self.start <= other.start and self.stop >= other.stop
 
     @property

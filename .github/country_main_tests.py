@@ -277,10 +277,12 @@ def summary(released, candidate, result, baseline=RELEASE_RUN):
     ]
     titles = {
         "broken": "**This Core breaks {}:**",
-        "uncollected": "**Passed in the release run; this Core cannot collect their file: {}**",
+        "uncollected": "**Passed in the release run; this Core cannot collect their "
+        "file: {}**",
         "missing": "**Passed in the release run but did not run with this Core: {}**",
         "skipped": "Passed in the release run; skipped with this Core: {}",
-        "unsure": "Failing with this Core in files the release run could not collect: {}",
+        "unsure": "Failing with this Core in files the release run could not "
+        "collect: {}",
         "both": "Failing in both runs: {}",
     }
     for key, title in titles.items():

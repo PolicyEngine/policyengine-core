@@ -15,12 +15,13 @@ MAX_DYNAMIC_BREAKDOWN_VALUES = 10_000
 def homogenize_parameter_structures(
     root: ParameterNode, variables: dict[str, Variable], default_value: Any = 0
 ) -> ParameterNode:
-    """Homogenize the structure of a parameter tree to match the structure of the variables.
+    """Homogenize a parameter tree's structure to match the structure of the variables.
 
     Args:
         root (ParameterNode): The root of the parameter tree.
         variables (Dict[str, Variable]): The variables to match the structure to.
-        default_value (Any, optional): The default value to use for missing parameters. Defaults to 0.
+        default_value (Any, optional): The default value to use for missing parameters.
+            Defaults to 0.
 
     Returns:
         ParameterNode: The root of the homogenized parameter tree.
@@ -43,7 +44,8 @@ def get_breakdown_variables(node: ParameterNode) -> list[str]:
         if not isinstance(breakdown, list):
             # Not a list, skip process and warn.
             logging.warning(
-                f"Invalid breakdown metadata for parameter {node.name}: {type(breakdown)}"
+                f"Invalid breakdown metadata for parameter {node.name}: "
+                f"{type(breakdown)}"
             )
             return None
         if len(breakdown) == 0:
@@ -75,7 +77,7 @@ def homogenize_parameter_node(
                     variables[first_breakdown].possible_values,
                 )
             )
-        elif dtype == bool:
+        elif dtype is bool:
             possible_values = [True, False]
         else:
             type_name = getattr(dtype, "__name__", str(dtype))
@@ -216,5 +218,6 @@ def evaluate_dynamic_breakdown_node(node: ast.AST) -> Any:
                 "list() only supports range() and literal collection expressions"
             )
     raise ValueError(
-        f"Unsupported dynamic breakdown expression: {ast.unparse(node) if hasattr(ast, 'unparse') else type(node).__name__}"
+        "Unsupported dynamic breakdown expression: "
+        f"{ast.unparse(node) if hasattr(ast, 'unparse') else type(node).__name__}"
     )

@@ -93,7 +93,8 @@ class Population:
         projector = projectors.get_projector_from_shortcut(self, attribute)
         if not projector:
             raise AttributeError(
-                f"You tried to use the '{attribute}' of '{self.entity.key}' but that is not a known attribute."
+                f"You tried to use the '{attribute}' of "
+                f"'{self.entity.key}' but that is not a known attribute."
             )
         return projector
 
@@ -105,7 +106,9 @@ class Population:
     def check_array_compatible_with_entity(self, array: np.ndarray) -> None:
         if not self.count == array.size:
             raise ValueError(
-                f"Input {array} is not a valid value for the entity {self.entity.key} (size = {array.size} != {self.count} = count)"
+                f"Input {array} is not a valid value for the entity "
+                f"{self.entity.key} (size = {array.size} != {self.count} = "
+                "count)"
             )
 
     def check_period_validity(self, variable_name: str, period: Period) -> None:
@@ -114,9 +117,12 @@ class Population:
             filename, line_number, function_name, line_of_code = stack[-3]
             raise ValueError(
                 f"""
-You requested computation of variable "{variable_name}", but you did not specify on which period in "{filename}:{line_number}":
+You requested computation of variable "{variable_name}", but you did not specify \
+on which period in "{filename}:{line_number}":
     {line_of_code}
-When you request the computation of a variable within a formula, you must always specify the period as the second parameter. The convention is to call this parameter "period". For example:
+When you request the computation of a variable within a formula, you must always \
+specify the period as the second parameter. The convention is to call this \
+parameter "period". For example:
     computed_salary = person('salary', period).
 See more information at <https://openfisca.org/doc/coding-the-legislation/35_periods.html#periods-in-variable-definition>.
 """
@@ -128,7 +134,9 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         period: Period = None,
         options: Container[str] | None = None,
     ):
-        """Calculate the variable ``variable_name`` for the entity and the period ``period``, using the variable formula if it exists.
+        """Calculate ``variable_name`` for the entity and the period ``period``.
+
+        It uses the variable's formula if it exists.
 
         Example:
         >>> person('salary', '2017-04')
@@ -145,7 +153,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         if config.ADD in options and config.DIVIDE in options:
             raise ValueError(
-                f"Options  config.ADD and  config.DIVIDE are incompatible (trying to compute variable {variable_name})".encode()
+                "Options  config.ADD and  config.DIVIDE are incompatible "
+                f"(trying to compute variable {variable_name})".encode()
             )
 
         from policyengine_core.simulations.microsimulation import (
@@ -154,7 +163,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         calculate_kwargs = {}
         if isinstance(self.simulation, Microsimulation):
-            # Internal simulation code shouldn't use weights in order to avoid performance slowdowns.
+            # Internal simulation code shouldn't use weights in order to avoid
+            # performance slowdowns.
             calculate_kwargs["use_weights"] = False
         elif "micro" in type(self.simulation).__name__.lower() and not options:
             # Handle the UK class
@@ -199,7 +209,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         reform, or one of its branches), the value its current-law copy
         calculates (see ``Simulation.current_law_simulation``), which this
         builds if there is none yet and makes read-only (unless it is a
-        simulation assigned to ``baseline``, which is kept as it was given). Otherwise the
+        simulation assigned to ``baseline``, which is kept as it was given). Otherwise
+        the
         simulation is current law itself, and this is the same as calling
         the population. ``period`` and ``options`` are as for a call.
 
@@ -353,7 +364,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         if not role.subroles or not len(role.subroles) == 2:
             raise Exception(
-                "Projection to partner is only implemented for roles having exactly two subroles."
+                "Projection to partner is only implemented for roles "
+                "having exactly two subroles."
             )
 
         # A role shortcut on a projector can shadow value_from_person.
@@ -383,7 +395,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
     ) -> NDArray[np.intp]:
         """Get the rank of a person within an entity according to a criteria.
         The person with rank 0 has the minimum value of criteria.
-        If condition is specified, then the persons who don't respect it are not taken into account and their rank is -1.
+        If condition is specified, then the persons who don't respect it are not taken
+        into account and their rank is -1.
 
         ``criteria`` and ``condition`` must broadcast to a scalar or a
         one-dimensional array with one value per person.
@@ -393,8 +406,11 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         >>> person.get_rank(household, age)
         >>> [3, 4, 1, 2, 0]
 
-        >>> is_child = person.has_role(Household.CHILD)  # [False, False, True, True, True]
-        >>> person.get_rank(household, - age, condition = is_child)  # Sort in reverse order so that the eldest child gets the rank 0.
+        >>> is_child = person.has_role(Household.CHILD)
+        >>> is_child
+        >>> [False, False, True, True, True]
+        >>> # Sort in reverse order so that the eldest child gets the rank 0.
+        >>> person.get_rank(household, - age, condition = is_child)
         >>> [-1, -1, 1, 0, 2]
 
         """

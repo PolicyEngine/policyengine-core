@@ -3,7 +3,8 @@
 Each example sets some inputs, has one simulation calculate random lists of
 requests (on it, then on up to two branches created one inside the other),
 then sets more inputs on the last of these and on the same branch of a
-simulation that calculated nothing, and compares the two. It also compares both with a model
+simulation that calculated nothing, and compares the two. It also compares both with a
+model
 that holds inputs only (``tests/fixtures/set_input_helper_order.py``).
 ``test_set_input_helper_order.py`` pins the same behaviour with examples.
 
@@ -29,10 +30,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from tests.fixtures.set_input_helper_order import (
     BRANCH_NAMES,
     COUNT,
@@ -55,6 +52,11 @@ from tests.fixtures.set_input_helper_order import (
     storable_on_disk,
     sub_periods,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 SYSTEM = build_system()
 STATUSES = [status.name for status in Status]

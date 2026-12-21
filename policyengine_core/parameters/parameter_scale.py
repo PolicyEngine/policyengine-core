@@ -64,7 +64,8 @@ class ParameterScale(AtInstantLike):
 
     def __init__(self, name: str, data: dict, file_path: str):
         """:param name: name of the scale, eg "taxes.some_scale"
-        :param data: Data loaded from a YAML file. In case of a reform, the data can also be created dynamically.
+        :param data: Data loaded from a YAML file. In case of a reform, the data can
+            also be created dynamically.
         :param file_path: File the parameter was loaded from.
         """
         self.name: str = name

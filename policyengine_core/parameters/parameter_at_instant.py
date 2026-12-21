@@ -59,7 +59,8 @@ class ParameterAtInstant:
         """Check a history or reform value before writing it."""
         if not isinstance(value, ALLOWED_PARAM_TYPES):
             raise ParameterParsingError(
-                f"Value in {name} has type {type(value)}, which is not one of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
+                f"Value in {name} has type {type(value)}, which is not one "
+                f"of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
                 file_path,
             )
 

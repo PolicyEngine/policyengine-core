@@ -174,9 +174,12 @@ def for_each_variable(
         entity (Population): The entity population, as passed in formulas.
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
-        agg_func (str, optional): The operation to apply to combine variable results. Defaults to "add".
-        group_agg_func (str, optional): The operation to apply to transform values to the target entity level. Defaults to "add".
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
+        agg_func (str, optional): The operation to apply to combine variable results.
+            Defaults to "add".
+        group_agg_func (str, optional): The operation to apply to transform values to
+            the target entity level. Defaults to "add".
+        options (List[str], optional): Options to pass to the `entity(variable, period)`
+            call. Defaults to None.
 
     Raises:
         ValueError: If any target variable is not at or below the target entity level.
@@ -204,7 +207,9 @@ def for_each_variable(
             values = group_agg_func(entity.members(variable, period, options=options))
         elif entity.entity.is_person:
             raise ValueError(
-                f"You requested to aggregate {variable} (defined for {variable_entity.plural}) to {entity.entity.plural}, but this is not yet implemented."
+                f"You requested to aggregate {variable} (defined for "
+                f"{variable_entity.plural}) to {entity.entity.plural}, but "
+                "this is not yet implemented."
             )
         else:  # Group-to-group aggregation
             variable_population = entity.simulation.populations[variable_entity.key]
@@ -231,7 +236,8 @@ def add(
         entity (Population): The entity population, as passed in formulas.
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
+        options (List[str], optional): Options to pass to the `entity(variable, period)`
+            call. Defaults to None.
 
     Raises:
         ValueError: If any target variable is not at or below the target entity level.
@@ -255,7 +261,8 @@ def and_(
         entity (Population): The entity population, as passed in formulas.
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
+        options (List[str], optional): Options to pass to the `entity(variable, period)`
+            call. Defaults to None.
 
     Raises:
         ValueError: If any target variable is not at the target entity level.
@@ -353,7 +360,8 @@ def between(
         values (ArrayLike): The input array.
         lower (float): The lower bound.
         upper (float): The upper bound.
-        inclusive (bool, optional): Whether to include or exclude the bounds. Defaults to True.
+        inclusive (bool, optional): Whether to include or exclude the bounds. Defaults
+            to True.
 
     Returns:
         ArrayLike: The resulting array.
@@ -363,10 +371,13 @@ def between(
 
 
 def uprated(by: str = None, start_year: int = 2015) -> Callable:
-    """Attaches a formula applying an uprating factor to input variables (going back as far as 2015).
+    """Attaches a formula applying an uprating factor to input variables.
+
+    It goes back as far as 2015.
 
     Args:
-        by (str, optional): The name of the parameter (under parameters.uprating). Defaults to None (no uprating applied).
+        by (str, optional): The name of the parameter (under parameters.uprating).
+            Defaults to None (no uprating applied).
 
     Returns:
         Callable: A class decorator.
@@ -435,7 +446,8 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
 
     """
     warn(
-        "Sum-of-variables formulas are deprecated- please use `adds` or `subtracts` instead."
+        "Sum-of-variables formulas are deprecated- please use `adds` or "
+        "`subtracts` instead."
     )
 
     def sum_of_variables(entity, period, parameters):
@@ -466,10 +478,12 @@ def index_(
 
     Args:
         into (Parameter): The parameter to index into.
-        indices (Union[ArrayLike, List[ArrayLike]]): The full, un-filtered index array. Can be a list of arrays
+        indices (Union[ArrayLike, List[ArrayLike]]): The full, un-filtered index array.
+            Can be a list of arrays
             for sequential indexing.
         where (ArrayLike): A filter for indexing.
-        fill (float, optional): The value to fill where `index_where` is False. Defaults to 0.
+        fill (float, optional): The value to fill where `index_where` is False. Defaults
+            to 0.
 
     Returns:
         ArrayLike: The indexed result.

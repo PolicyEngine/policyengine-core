@@ -97,7 +97,8 @@ class Reform(TaxBenefitSystem):
 
     All reforms must subclass `Reform` and implement a method `apply()`.
 
-    In this method, the reform can add or replace variables and call `modify_parameters` to modify the parameters of the legislation.
+    In this method, the reform can add or replace variables and call `modify_parameters`
+    to modify the parameters of the legislation.
 
     Example:
         >>> from policyengine_core import reforms
@@ -105,11 +106,15 @@ class Reform(TaxBenefitSystem):
         >>>
         >>> def modify_my_parameters(parameters):
         >>>     # Add new parameters
-        >>>     new_parameters = load_parameter_file(name='reform_name', file_path='path_to_yaml_file.yaml')
+        >>>     new_parameters = load_parameter_file(
+        >>>         name='reform_name', file_path='path_to_yaml_file.yaml'
+        >>>     )
         >>>     parameters.add_child('reform_name', new_parameters)
         >>>
         >>>     # Update a value
-        >>>     parameters.taxes.some_tax.some_param.update(period=some_period, value=1000.0)
+        >>>     parameters.taxes.some_tax.some_param.update(
+        >>>         period=some_period, value=1000.0
+        >>>     )
         >>>
         >>>    return parameters
         >>>
@@ -203,10 +208,12 @@ class Reform(TaxBenefitSystem):
     ) -> None:
         """Make modifications on the parameters of the legislation.
 
-        Call this function in `apply()` if the reform asks for legislation parameter modifications.
+        Call this function in `apply()` if the reform asks for legislation parameter
+        modifications.
 
         Args:
-            modifier_function: A function that takes a :obj:`.ParameterNode` and should return an object of the same type.
+            modifier_function: A function that takes a :obj:`.ParameterNode` and should
+                return an object of the same type.
 
         """
         baseline_parameters = self.baseline.parameters
@@ -222,7 +229,9 @@ class Reform(TaxBenefitSystem):
             self._clear_parameter_caches(baseline_parameters_copy, reform_parameters)
         if not isinstance(reform_parameters, ParameterNode):
             return ValueError(
-                f"modifier_function {modifier_function.__name__} in module {modifier_function.__module__} must return a ParameterNode"
+                f"modifier_function {modifier_function.__name__} in module "
+                f"{modifier_function.__module__} must return a "
+                "ParameterNode"
             )
         self.parameters = reform_parameters
 
@@ -342,14 +351,15 @@ def set_parameter(
                         name, index = name.split("[")
                         index = int(index[:-1])
                         node = node.children[name].brackets[index]
-                    except:
+                    except Exception as error:
                         raise ValueError(
-                            "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
-                        )
-            except:
+                            "Invalid bracket syntax (should be e.g. "
+                            "tax.brackets[3].rate"
+                        ) from error
+            except Exception as error:
                 raise ValueError(
                     f"Could not find the parameter {path} (failed at {name})."
-                )
+                ) from error
         node.update(period=period, value=value, start=start, stop=stop)
         return parameters
 

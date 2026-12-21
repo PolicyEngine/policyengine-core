@@ -6,8 +6,6 @@
 policyengine_core/charts/bar.py: B006
 policyengine_core/charts/bar.py: B905
 policyengine_core/commons/formulas.py: B028
-policyengine_core/data/dataset.py: B904
-policyengine_core/data/dataset.py: B904
 policyengine_core/experimental/memory_config.py: B028
 policyengine_core/holders/holder.py: B028
 policyengine_core/holders/holder.py: B904
@@ -15,16 +13,10 @@ policyengine_core/parameters/config.py: B028
 policyengine_core/parameters/helpers.py: B904
 policyengine_core/parameters/helpers.py: B904
 policyengine_core/parameters/operations/_base_mode_uprating.py: B018
-policyengine_core/parameters/operations/get_parameter.py: B904
-policyengine_core/parameters/operations/get_parameter.py: B904
 policyengine_core/parameters/parameter_at_instant.py: B904
-policyengine_core/parameters/parameter_node.py: B904
-policyengine_core/parameters/parameter_node.py: B904
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: B905
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: B905
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: B905
-policyengine_core/reforms/reform.py: B904
-policyengine_core/reforms/reform.py: B904
 policyengine_core/scripts/__init__.py: B904
 policyengine_core/simulations/current_law_values.py: B905
 policyengine_core/simulations/simulation.py: B904

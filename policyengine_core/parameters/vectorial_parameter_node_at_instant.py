@@ -94,7 +94,8 @@ def _wrapped(wrapper: object, attribute: str, key: str) -> object:
 
 class VectorialParameterNodeAtInstant:
     """Parameter node of the legislation at a given instant which has been vectorized.
-    Vectorized parameters allow requests such as parameters.housing_benefit[zipcode], where zipcode is a vector
+    Vectorized parameters allow requests such as parameters.housing_benefit[zipcode],
+    where zipcode is a vector
     """
 
     @staticmethod
@@ -135,7 +136,7 @@ class VectorialParameterNodeAtInstant:
 
     @staticmethod
     def check_node_vectorisable(node: "ParameterNode") -> None:
-        """Check that a node can be casted to a vectorial node, in order to be able to use fancy indexing."""
+        """Check that a node can be casted to a vectorial node, for fancy indexing."""
         MESSAGE_PART_1 = "Cannot use fancy indexing on parameter node '{}', as"
         MESSAGE_PART_3 = (
             "To use fancy indexing on parameter node, its children must be homogenous."
@@ -178,7 +179,10 @@ class VectorialParameterNodeAtInstant:
             message = " ".join(
                 [
                     MESSAGE_PART_1,
-                    "'{}' is a '{}', and fancy indexing has not been implemented yet on this kind of parameters.",
+                    (
+                        "'{}' is a '{}', and fancy indexing has not been "
+                        "implemented yet on this kind of parameters."
+                    ),
                     MESSAGE_PART_4,
                 ]
             ).format(
@@ -197,11 +201,13 @@ class VectorialParameterNodeAtInstant:
         def check_nodes_homogeneous(named_nodes):
             # PolicyEngine models skip this check. The upsides:
             # * It cuts runtimes down by about 40%.
-            # * Developers no longer get a helpful error message when attempting to use fancy
+            # * Developers no longer get a helpful error message when attempting to use
+            # fancy
             #   indexing on a non-homogeneous parameter.
             return True
             """
-            Check than several nodes (or parameters, or baremes) have the same structure.
+            Check than several nodes (or parameters, or baremes) have the same
+            structure.
             """
             names = list(named_nodes.keys())
             nodes = list(named_nodes.values())

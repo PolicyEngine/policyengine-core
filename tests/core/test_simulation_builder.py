@@ -759,7 +759,8 @@ def test_fail_on_wrong_data(persons):
         "persons": {
             "Alicia": {
                 "salary": {
-                    "2018-11": "Can't deal with value: expected type number, received 'alicia'."
+                    "2018-11": "Can't deal with value: expected type number, received "
+                    "'alicia'."
                 }
             }
         }
@@ -888,7 +889,8 @@ def test_fail_on_ill_formed_expression(persons):
         "persons": {
             "Alicia": {
                 "salary": {
-                    "2018-11": "I couldn't understand '2 * / 1000' as a value for 'salary'"
+                    "2018-11": "I couldn't understand '2 * / 1000' as a value for "
+                    "'salary'"
                 }
             }
         }
@@ -960,7 +962,8 @@ def test_fail_on_integer_overflow(persons, int_variable):
         "persons": {
             "Alicia": {
                 "intvar": {
-                    "2018-11": "Can't deal with value: '9223372036854775808', it's too large for type 'integer'."
+                    "2018-11": "Can't deal with value: '9223372036854775808', it's "
+                    "too large for type 'integer'."
                 }
             }
         }

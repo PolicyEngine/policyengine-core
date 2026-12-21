@@ -65,7 +65,9 @@ class GroupPopulation(Population):
     @property
     def members_position(self) -> ArrayLike:
         if self._members_position is None and self.members_entity_id is not None:
-            # We could use self.count and self.members.count , but with the current initilization, we are not sure count will be set before members_position is called
+            # We could use self.count and self.members.count , but with the current
+            # initilization, we are not sure count will be set before members_position
+            # is called
             nb_entities = (
                 np.max(self.members_entity_id) + 1 if len(self.members_entity_id) else 0
             )
@@ -110,7 +112,8 @@ class GroupPopulation(Population):
     @property
     def ordered_members_map(self) -> ArrayLike:
         """Mask to group the persons by entity
-        This function only caches the map value, to see what the map is used for, see value_nth_person method.
+        This function only caches the map value, to see what the map is used for, see
+        value_nth_person method.
         """
         if self._ordered_members_map is None:
             self._ordered_members_map = np.argsort(self.members_entity_id)
@@ -130,10 +133,11 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.sum(salaries)
         >>> array([3500])
 
@@ -159,10 +163,11 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.any(salaries >= 1800)
         >>> array([True])
 
@@ -189,8 +194,10 @@ class GroupPopulation(Population):
         )  # Neutral value that will be returned if no one with the given role exists.
 
         # We loop over the positions in the entity
-        # Looping over the entities is tempting, but potentielly slow if there are a lot of entities
-        # With no persons there is no position, and every entity keeps the neutral element.
+        # Looping over the entities is tempting, but potentielly slow if there are a lot
+        # of entities
+        # With no persons there is no position, and every entity keeps the neutral
+        # element.
         biggest_entity_size = (
             np.max(position_in_entity) + 1 if len(position_in_entity) else 0
         )
@@ -207,10 +214,11 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.all(salaries >= 1800)
         >>> array([False])
 
@@ -225,10 +233,11 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.max(salaries)
         >>> array([2000])
 
@@ -246,13 +255,15 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.min(salaries)
         >>> array([0])
-        >>> household.min(salaries, role = Household.PARENT)  # Assuming the 1st two persons are parents
+        >>> # Assuming the 1st two persons are parents
+        >>> household.min(salaries, role = Household.PARENT)
         >>> array([1500])
 
         """
@@ -267,7 +278,8 @@ class GroupPopulation(Population):
     def nb_persons(self, role: Role = None) -> ArrayLike:
         """Returns the number of persons contained in the entity.
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
         """
         if role:
             if role.subroles:
@@ -304,7 +316,9 @@ class GroupPopulation(Population):
         self.entity.check_role_validity(role)
         if role.max != 1:
             raise ValueError(
-                f"You can only use value_from_person with a role that is unique in {self.entity.key}. Role {role.key} is not unique."
+                "You can only use value_from_person with a role that is "
+                f"unique in {self.entity.key}. Role {role.key} is not "
+                "unique."
             )
         self.members.check_array_compatible_with_entity(array)
         members_map = self.ordered_members_map
@@ -333,8 +347,10 @@ class GroupPopulation(Population):
         nb_persons_per_entity = self.nb_persons()
         members_map = self.ordered_members_map
         result = self.filled_array(default, dtype=array.dtype)
-        # For households that have at least n persons, set the result as the value of criteria for the person for which the position is n.
-        # The map is needed b/c the order of the nth persons of each household in the persons vector is not necessarily the same than the household order.
+        # For households that have at least n persons, set the result as the value of
+        # criteria for the person for which the position is n.
+        # The map is needed b/c the order of the nth persons of each household in the
+        # persons vector is not necessarily the same than the household order.
         result[nb_persons_per_entity > n] = array[members_map][
             positions[members_map] == n
         ]

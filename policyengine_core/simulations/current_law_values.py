@@ -551,7 +551,8 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
             )
             detail = (
                 f"the {len(ids)} IDs differ, first at position {int(different[0])} "
-                f"({ids[different[0]]!r} here, {expected[different[0]]!r} in the values)"
+                f"({ids[different[0]]!r} here, {expected[different[0]]!r} "
+                "in the values)"
             )
         else:
             detail = f"it has {len(ids)} IDs here and {len(expected)} in the values"

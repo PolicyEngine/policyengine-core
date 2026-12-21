@@ -34,10 +34,6 @@ import warnings
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core import periods
 from policyengine_core.enums import EnumArray
 from policyengine_core.experimental import MemoryConfig
@@ -47,6 +43,11 @@ from tests.fixtures.uprated_inputs import (
     build_simulation,
     build_system,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 YEARS = ["2012", "2013", "2014"]
 MONTHS = ["2013-01", "2013-02", "2014-06"]

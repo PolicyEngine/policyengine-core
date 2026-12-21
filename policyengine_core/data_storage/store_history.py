@@ -243,7 +243,9 @@ class StoreHistory:
         self._merged = weakref.WeakKeyDictionary()
 
     def earliest_dependency(self, variable_name: str, period: Period) -> int | None:
-        """The first sequence number from which a value may depend on ``variable_name`` at ``period``.
+        """The first sequence number from which a value may depend on a variable.
+
+        The variable is ``variable_name``, at ``period``.
 
         This is the earliest recorded store of the variable for any period
         that shares a day with ``period``, the earliest recorded derivation

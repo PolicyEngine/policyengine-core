@@ -20,7 +20,8 @@ def contains_nan(vector):
 def load_parameter_file(file_path, name=""):
     """Load parameters from a YAML file (or a directory containing YAML files).
 
-    :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or :class:`.Parameter`.
+    :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or
+        :class:`.Parameter`.
     """
     if not os.path.exists(file_path):
         raise ValueError(f"{file_path} does not exist")
@@ -56,7 +57,8 @@ def _load_yaml_file(file_path):
         except Exception:
             stack_trace = traceback.format_exc()
             raise ParameterParsingError(
-                "Invalid parameter file content. Check the traceback above for more details.",
+                "Invalid parameter file content. Check the traceback above "
+                "for more details.",
                 file_path,
                 stack_trace,
             )
@@ -101,7 +103,8 @@ def _validate_uprating_rounding_metadata(parameter, metadata):
         return
 
     raise ParameterParsingError(
-        f"Invalid uprating metadata for '{parameter.name}': `rounding` must be nested inside "
+        f"Invalid uprating metadata for '{parameter.name}': `rounding` "
+        "must be nested inside "
         "`uprating`; placing both keys at the same level causes the rounding "
         "rule to be ignored.",
         parameter.file_path,

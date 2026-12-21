@@ -182,11 +182,11 @@ def test_replace_child_requires_an_existing_child():
 
 def test_bracket_appended_by_template_reform_links_to_its_scale():
     from policyengine_core.country_template import CountryTaxBenefitSystem
-    from policyengine_core.country_template.reforms.modify_social_security_taxation import (
-        modify_social_security_taxation,
+    from policyengine_core.country_template.reforms import (
+        modify_social_security_taxation as reform_module,
     )
 
-    reformed = modify_social_security_taxation(CountryTaxBenefitSystem())
+    reformed = reform_module.modify_social_security_taxation(CountryTaxBenefitSystem())
     scale = reformed.parameters.taxes.social_security_contribution
 
     for bracket in scale.brackets:

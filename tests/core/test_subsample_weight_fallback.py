@@ -5,9 +5,6 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core.country_template import Microsimulation, Simulation
 from policyengine_core.country_template.entities import Household
 from policyengine_core.data import Dataset
@@ -15,6 +12,9 @@ from policyengine_core.parameters import Parameter
 from policyengine_core.periods import MONTH, YEAR
 from policyengine_core.variables import Variable
 from tests.fixtures.subsample_inputs import DATASET_YEAR, build, dataframe, stored
+
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
 
 
 class household_weight(Variable):

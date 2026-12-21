@@ -33,16 +33,17 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template.entities import Household
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.model_api import MONTH, Variable
 from policyengine_core.simulations import SimulationBuilder
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 SITUATION = {
     "persons": {

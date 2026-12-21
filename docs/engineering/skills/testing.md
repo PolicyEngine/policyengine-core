@@ -20,6 +20,11 @@ make documentation
 Run the narrowest test that proves the change while working. Before handing off a
 broader behavioral change, run the relevant focused tests and formatting check.
 
+pr.yaml's `Test` job runs `make install` and `make test` on Python 3.11, 3.12,
+3.13 and 3.14, on Ubuntu and Windows. It sets `UV_PYTHON` to each run's version,
+because uv otherwise uses the one in `.python-version` (rule
+`core.ci.test-job-runs-each-python`).
+
 ## Placement
 
 - Put core package tests under `tests/core/`.

@@ -26,6 +26,7 @@ from typing import (
     Type,
     TypeVar,
     Union,
+    cast,
     overload,
 )
 
@@ -839,22 +840,23 @@ def _read_track_attr(
     return getattr(simulation, name, default)
 
 
-def _track_for(simulation: Any, *, known_parent: Any = _MISSING) -> _SimulationTrack:
-    sim_dict = _own_instance_dict(simulation)
+def _track_for(
+    simulation: object, *, known_parent: object = _MISSING
+) -> _SimulationTrack:
+    sim_obj = cast("Simulation", simulation)
+    sim_dict = _own_instance_dict(sim_obj)
     if sim_dict is None:
-        return _track_for_dictless(simulation)
+        return _track_for_dictless(sim_obj)
     track = sim_dict.get("_track")
-    if isinstance(track, _SimulationTrack) and track.matches(simulation):
+    if isinstance(track, _SimulationTrack) and track.matches(sim_obj):
         return track
     # Read live metadata without invoking custom getters so lock-guarded
     # subclass properties can never reenter or deadlock during branch creation.
-    epoch_val = _read_track_attr(simulation, "_input_epoch", default=0)
-    inputs_val = _read_track_attr(simulation, "_inputs_set", default=0)
-    branch_name = _read_track_attr(simulation, "branch_name", default="default")
-    fixed_point = bool(
-        _read_track_attr(simulation, "_fixed_point_branch", default=False)
-    )
-    candidate = _SimulationTrack(simulation)
+    epoch_val = _read_track_attr(sim_obj, "_input_epoch", default=0)
+    inputs_val = _read_track_attr(sim_obj, "_inputs_set", default=0)
+    branch_name = _read_track_attr(sim_obj, "branch_name", default="default")
+    fixed_point = bool(_read_track_attr(sim_obj, "_fixed_point_branch", default=False))
+    candidate = _SimulationTrack(sim_obj)
     candidate.epoch = _as_int_counter(epoch_val, 0)
     candidate.inputs_set = _as_int_counter(inputs_val, 0)
     candidate.branch_name = branch_name if isinstance(branch_name, str) else "default"
@@ -867,7 +869,7 @@ def _track_for(simulation: Any, *, known_parent: Any = _MISSING) -> _SimulationT
     parent = (
         known_parent
         if known_parent is not _MISSING
-        else _read_track_attr(simulation, "parent_branch")
+        else _read_track_attr(sim_obj, "parent_branch")
     )
     candidate.parent_track = (
         None if parent is None or parent is simulation else _track_for(parent)

@@ -10,12 +10,13 @@ from policyengine_core._step_timings import (
     _system_tree,
     _timed_step,
 )
-from policyengine_core.parameters import Parameter, ParameterNode
+from policyengine_core.parameters import Parameter, ParameterAtInstant, ParameterNode
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
 from policyengine_core.periods import (
+    Instant,
     Period,
 )
 from policyengine_core.periods import (
@@ -79,7 +80,7 @@ def _period_key_update_kwargs(period_key, value) -> dict:
     return _from_instant_update_kwargs(period_key, value)
 
 
-def _update_start_instant(update_kwargs: dict):
+def _update_start_instant(update_kwargs: dict) -> Instant:
     """Instant an update begins at, used to order application so a
     later-starting key can't clobber an earlier one via ``stop=None``.
     Value-only (``ETERNITY``) updates sort first, as the all-time base.
@@ -88,7 +89,7 @@ def _update_start_instant(update_kwargs: dict):
         return update_kwargs["start"]
     if "period" in update_kwargs:
         return update_kwargs["period"].start
-    return instant_("0001-01-01")
+    return Instant((1, 1, 1))
 
 
 class Reform(TaxBenefitSystem):
@@ -259,10 +260,8 @@ class Reform(TaxBenefitSystem):
         start instant are applied in their given order (the last wins for any
         overlap). Non-string keys are coerced to ``str``.
 
-        Invalid input raises during construction **before any parameter is
-        modified**: a malformed period key or bad value yields no partial
-        reform, and errors from ``Parameter.update`` propagate rather than
-        being silently swallowed.
+        The reform checks every path, period and value before applying any update.
+        An error inside a custom parameter's update method can leave partial changes.
 
         Returns:
             A reform.
@@ -270,27 +269,43 @@ class Reform(TaxBenefitSystem):
         """
 
         class reform(Reform):
-            def apply(self):
-                for path, period_values in parameter_values.items():
-                    parameter = self.parameters.get_child(path)
+            def apply(self) -> None:
+                pending: list[tuple[Parameter, dict]] = []
+                # Reading the parameters can make a country package copy them.
+                root = self.parameters if parameter_values else None
+                for path, change in parameter_values.items():
+                    parameter = root.get_child(path) if root is not None else None
+                    if not isinstance(parameter, Parameter):
+                        message = f"'{path}' is not a parameter."
+                        raise TypeError(message)
+                    period_values = change
                     if not isinstance(period_values, dict):
-                        # Scalar shorthand: apply across the default window.
-                        parameter.update(
-                            period=_SCALAR_REFORM_PERIOD, value=period_values
-                        )
-                        continue
-                    # Translate every entry to update kwargs FIRST, so a
-                    # malformed key raises before any parameter is mutated (no
-                    # partial reform). Then apply in ascending start-instant
-                    # order; the stable sort keeps same-start entries in their
-                    # given order (last wins on overlap).
+                        period_values = {_SCALAR_REFORM_PERIOD: change}
                     updates = [
                         _period_key_update_kwargs(period_key, value)
                         for period_key, value in period_values.items()
                     ]
                     updates.sort(key=_update_start_instant)
-                    for update_kwargs in updates:
-                        parameter.update(**update_kwargs)
+                    for update in updates:
+                        # Instants check calendar dates only when formatted.
+                        start = _update_start_instant(update)
+                        period = update.get("period")
+                        if period is not None and period.size <= 0:
+                            message = f"Period size for '{path}' must be positive."
+                            raise ValueError(message)
+                        stop = period.stop if period else update.get("stop")
+                        dates = f"{start}.{stop}" if stop else str(start)
+                        name = f"{path}[{dates}]"
+                        if stop is not None and stop < start:
+                            message = f"Range {name} ends before it starts."
+                            raise ValueError(message)
+                        ParameterAtInstant.validate_value(name, update["value"])
+                        pending.append((parameter, update))
+
+                for parameter, update in pending:
+                    parameter.update(**update)
+                if pending and self._parameters_at_instant_cache is not None:
+                    self._parameters_at_instant_cache.clear()
 
         reform.country_id = country_id
         reform.parameter_values = parameter_values

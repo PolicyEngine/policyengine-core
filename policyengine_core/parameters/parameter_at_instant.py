@@ -52,10 +52,15 @@ class ParameterAtInstant:
                 f"Missing 'value' property for {self.name}",
                 self.file_path,
             )
+        self.validate_value(self.name, value, self.file_path)
+
+    @staticmethod
+    def validate_value(name: str, value: object, file_path: str | None = None) -> None:
+        """Check a history or reform value before writing it."""
         if not isinstance(value, ALLOWED_PARAM_TYPES):
             raise ParameterParsingError(
-                f"Value in {self.name} has type {type(value)}, which is not one of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
-                self.file_path,
+                f"Value in {name} has type {type(value)}, which is not one of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
+                file_path,
             )
 
     def __eq__(self, other) -> bool:

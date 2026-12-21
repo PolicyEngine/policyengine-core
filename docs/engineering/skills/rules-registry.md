@@ -17,30 +17,40 @@ registry, the checkers and the rendered views disagree.
 uv run --no-project python -m scripts.rules validate     # schema and file checks only
 uv run --no-project python -m scripts.rules render       # rewrite rules.md and the AGENTS.md block
 uv run --no-project python -m scripts.rules guard --base-ref origin/master   # everything CI checks
-GITHUB_BASE_REF=master uv run --no-project python scripts/run_quality_guards.py   # every quality guard, as CI runs them
-uv run --no-project python -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
-uv run --no-project python -m scripts.ruff_baselines           # the Ruff baselines alone; needs the pinned Ruff on PATH
-uv run --no-project python -m scripts.ruff_baselines --write   # rewrite them after fixing findings
+GITHUB_BASE_REF=master uv run --frozen --all-extras python -S scripts/run_quality_guards.py   # every quality guard, as make quality-check runs them
+uv run --frozen --all-extras python -S -m unittest discover -s scripts/rules/tests -t .   # the tool's own tests
+uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .   # the Ruff baseline check's tests
+uv run --frozen --all-extras python -S -m scripts.ruff_baselines           # the Ruff baselines alone
+uv run --frozen --all-extras python -S -m scripts.ruff_baselines --write   # rewrite them after fixing findings
 ```
 
-All commands use only the standard library (Python 3.11 or later), so they run
-without installing the project; any `python3` works in place of
-`uv run --no-project python`. Without `GITHUB_BASE_REF` or `--base-ref`, the
-registry check skips the comparison with the base branch, which refuses a
-weakened rule. When a rule has a `[rule.downgrade]` section,
+The tool uses only the standard library (Python 3.11 or later), so `validate`,
+`render` and `guard` run without installing the project; any `python3` works
+in place of `uv run --no-project python` there. The quality guards and the
+tests run other programs too: the Ruff baseline check runs Ruff, the
+`ci-scripts` check and its tests run shellcheck, and the `declared-dependencies`
+check and its tests run deptry ([Declared dependencies](#declared-dependencies)).
+CI runs them as the commands above do, in the locked environment, so the Ruff,
+shellcheck and deptry releases `uv.lock` records are the ones used, and with
+`python -S`, which leaves site-packages off the import path, so the checks and
+their tests still import only the standard library. Without `GITHUB_BASE_REF` or
+`--base-ref`, the registry check skips the comparison with the base branch,
+which refuses a weakened rule. When a rule has a `[rule.downgrade]` section,
 `guard` also runs `gh api` to look up its tracking issue; see
-[Baselines](#baselines). CI runs the tool's tests and
-`scripts/run_quality_guards.py` in the "Rules registry" job (`rules`) of
-`.github/workflows/pr.yaml`.
+[Baselines](#baselines). CI runs the two sets of tests, and the quality guards
+and `uv lock --check` through `make quality-check`, in the Quality checks job
+(`quality`) of `.github/workflows/pr.yaml`; see [make quality](#make-quality).
 
 `scripts/run_quality_guards.py` runs each guard in its `GUARDS` list. Today
 those are `rules-registry`, the registry check itself; `ruff-baselines`
 ([Ruff baselines](#ruff-baselines)); `noqa-comments` and `suppressions`
 ([Inline suppressions](#inline-suppressions)); `pyright-coverage`, which
-requires a Pyright rule for every package; and `file-length`
-([File length](#file-length)). The tool also holds the checks for locked
-installs, the uv version and workflow scripts; each is added to `GUARDS`
-together with the rule that registers it.
+requires a Pyright rule for every package; `file-length`
+([File length](#file-length)); `locked-installs` and `uv-version`
+([Dependencies](#dependencies)); `ci-scripts`
+([Workflow scripts](#workflow-scripts)); `declared-dependencies`
+([Declared dependencies](#declared-dependencies)); and `asserting-tests`
+([Every test checks something](testing.md#every-test-checks-something)).
 
 ## Adding or changing a rule
 
@@ -224,7 +234,7 @@ families core doesn't meet yet are in its `[tool.ruff.lint] ignore` list, so
 `rules/baselines/ruff/<prefix>.txt` lists the family's findings, one
 `<path>: <code>` entry per finding. The `ruff-baselines` guard
 (`python -m scripts.ruff_baselines`, run by `scripts/run_quality_guards.py` in
-the `rules` job) runs Ruff with every rule selected, keeps those families'
+`make quality-check`) runs Ruff with every rule selected, keeps those families'
 findings and fails on:
 
 - a finding the family's file doesn't list: fix it;
@@ -267,6 +277,39 @@ as RUF100 (a `noqa` naming a rule that isn't enabled), and so does a bare
 count may never grow. A pull request that raises the pin in `pyproject.toml`,
 `uv.lock` and the workflows fixes the findings the new release adds, then runs
 `--write`.
+
+## Suppression comments are a last resort
+
+`core.process.agents-suppress-as-last-resort`: an inline suppression
+(`# noqa: <CODE>  # reason`, or `# type: ignore[<rule>]  # reason` or
+`# pyright: ignore[<rule>]  # reason` for Pyright) is the last resort for a
+Ruff or Pyright finding, not the usual way to clear one. Before adding one,
+try:
+
+1. **A code change** that removes the finding: narrow an `except` to the
+   errors the code expects, pass the missing argument, or route repeated code
+   through one helper so a boundary is handled once instead of at every call
+   site.
+2. **A checker setting**, when several findings share a cause: for example,
+   list a lazily loaded package in Ruff's `banned-module-level-imports`
+   instead of suppressing each deferred import of it.
+3. **A file-level exception**, only where
+   [File-level exceptions](#file-level-exceptions) allows one.
+
+Keep a suppression only when each of these would change behaviour that
+callers rely on, or when the rule doesn't fit the code. Give the reason after
+the codes, as every suppression does.
+
+For a deliberate best-effort call whose failure must be ignored, use
+`with contextlib.suppress(Exception):` with the reason in a comment above it,
+the form Ruff's `SIM105` recommends, instead of `try`/`except Exception: pass`
+with suppressions. It still ignores every exception, so it needs the same
+justification as a suppression.
+
+A pull request that adds inline suppressions lists each one in its
+description, with the reason a code change or setting wasn't used. The next
+section's two checks make each addition a swap for a removed suppression, with
+its codes and a reason.
 
 ## Inline suppressions
 
@@ -387,6 +430,222 @@ last of them deletes the list, makes the rule `enforced`, removes its
 `[rule.baseline]` and `[rule.downgrade]` sections, takes the list out of its
 statement, and closes the issue.
 
+## Dependencies
+
+Core's own installs and tests use the versions `uv.lock` records, so CI and
+every contributor run the same dependency versions, and only a reviewed pull
+request changes them. The six rules listed here cover this. A seventh,
+[Declared dependencies](#declared-dependencies), keeps the requirements in
+`pyproject.toml` to what the package imports.
+
+- `core.dependencies.lock-committed`: `uv.lock` is committed and matches
+  `pyproject.toml`. `make quality-check`, which the pre-commit hook and the
+  Quality checks job run, runs `uv lock --check`, which fails when a pull
+  request changes a requirement without running `uv lock`.
+- `core.dependencies.install-from-lock` and
+  `core.dependencies.test-from-lock`: every install runs `uv sync --frozen`
+  or `uv run --frozen`, and every test command (`pytest`, `coverage run`,
+  `python -m unittest`) runs through `uv run --frozen`. The `locked-installs`
+  check (`scripts/rules/locked_installs.py`) reads the workflows, the
+  composite action, the shell scripts under `.github`, the Makefile and the
+  commands the Python scripts under `.github` run, and fails on any other
+  install or test command. A `[[rule.exception]]` allows the sites in the
+  file `path` names whose command holds `match`; each needs a `reason` and a
+  `removal`, the condition for removing it, written to follow "remove when".
+  An exception that matches no site fails the check, so a stale one goes.
+  Four are registered: the smoke job's install and its two
+  `python -m pytest` commands (one exception), which test this core with
+  released country packages that pin older cores, the policyengine-us
+  jobs' install of this core over policyengine-us's own lock, and the install
+  check in `.github/check_distributions.py`, which installs the built wheel as
+  a user would, without the lock. The Makefile
+  runs every Python command as `uv run --frozen --all-extras`, written out on
+  each recipe line, because the check reads the recipe text and doesn't
+  expand Make variables. `--frozen` makes `uv run` and `uv sync` use
+  `uv.lock` as it is, without checking it against `pyproject.toml`;
+  `uv lock --check` does that check, in `make quality-check`.
+- `core.dependencies.uv-version-pinned`: one uv release, the line
+  `uv==X.Y.Z` in `.github/uv-version.txt`, is what every
+  `astral-sh/setup-uv` step installs (`version-file`), and `[tool.uv]
+  required-version` in `pyproject.toml` is a lower bound (`>=0.13`) that the
+  release meets, so an older uv refuses the project. The `uv-version` check
+  (`scripts/rules/uv_version.py`) fails on a step without `version-file` or
+  with a `version:` of its own. The composite action reads the file through
+  `working-directory: core`, since its jobs check core out into `core/`. To
+  raise uv, change the file and relock with the new release.
+- `core.dependencies.dependabot-relock`: Dependabot (`.github/dependabot.yml`)
+  proposes newer locked versions once a week, as one pull request that
+  changes only `uv.lock`. Its pull requests skip the policyengine-us jobs,
+  which install this core into policyengine-us's environment and don't read
+  core's lock. The lower bound above lets Dependabot's own uv release relock
+  while it is 0.13 or newer.
+- `core.distributions.lock-only-merges-release-nothing`: such a pull request
+  needs no changelog fragment (`.github/check_changelog.py` passes a
+  Dependabot pull request that changes only `uv.lock`), and its merge
+  releases nothing: `.github/update-version.sh`, which push.yaml's versioning
+  job and `make changelog` run, changes no file when `changelog.d` holds no
+  fragment, so no version commit is made and no release job starts. With
+  fragments, it bumps the version, builds `CHANGELOG.md` and runs `uv lock`,
+  so the version commit records core's new version in `uv.lock` and the next
+  pull request's `uv lock --check` passes.
+
+The tests of the last two rules are in `tests/core/test_dependabot.py`, one of
+the files `[discovery] guard_test_globs` lists, so each of its tests must be
+named by a rule.
+
+### Declared dependencies
+
+`core.dependencies.declared-and-used`: `pyproject.toml` declares the
+distributions `policyengine_core` imports, and nothing it doesn't use. The
+`declared-dependencies` quality guard (`scripts/rules/declared_dependencies.py`,
+copied from API v1) runs [deptry](https://deptry.com/) on `policyengine_core`
+in the uv.lock environment (`uv run --frozen --all-extras`) and fails on:
+
+- **DEP001**: an import whose top-level module no declared distribution
+  provides. Declare the distribution in `[project] dependencies` and run
+  `uv lock`. deptry checks only the top-level name: `google.cloud.storage`
+  and `google.auth` both count as `google`, which google-cloud-storage and
+  google-auth both provide;
+- **DEP002**: a declared runtime dependency that the package never imports.
+  Remove it and run `uv lock`, or move it to the `dev` extra if only tests,
+  documentation or tools use it;
+- **DEP003**: an import of a module installed only because another package
+  depends on it, as PyYAML was through huggingface_hub. Declare it, so that a
+  change to the other package can't remove it from under core;
+- **DEP004**: an import of a package declared only in the `dev` extra. Move it
+  to `[project] dependencies`, or stop importing it from the package;
+- **DEP005**: a standard-library module declared as a dependency. Remove it.
+
+deptry counts every extra except `dev` as runtime dependencies. That is right
+for the `gcs` extra, which holds google-cloud-storage and google-auth:
+`policyengine_core/tools/google_cloud.py` imports both when it reads a
+`gs://` URL, and users who read one install `policyengine-core[gcs]`. A new
+extra fails the guard: packages that depend on core get only
+`[project] dependencies` unless they name an extra, so a runtime dependency
+goes there, and a group of development tools goes in the `dev` extra.
+
+Each message says how to fix the finding. Run the guard with
+`scripts/run_quality_guards.py`. uv syncs `.venv` to `uv.lock` with every extra
+before deptry runs, on the Python `UV_PYTHON` names, or `.python-version`'s
+when it is unset, as it is in the Quality checks job.
+
+The rule is enforced with no list of tolerated findings. A declared package
+that core loads by name rather than by import would be a `[[rule.exception]]`
+with `category = "not-imported-package"` (see the module's docstring); core
+has none. The guard also fails on anything else that would hide a finding
+from deptry:
+
+- `[tool.deptry]` in `pyproject.toml` holding anything but
+  `known_first_party = ["policyengine_core"]` and
+  `optional_dependencies_dev_groups = ["dev"]`;
+- a `[project] dependencies` or `gcs` extra entry with an environment marker,
+  which deptry ignores;
+- an inline `# deptry: ignore` comment in `policyengine_core`;
+- a tracked file in `policyengine_core` that deptry didn't scan, because a
+  `.gitignore`, `.git/info/exclude`, the global git excludes file or an
+  `.ignore` file lists it, or one it couldn't parse.
+
+deptry treats every module and directory directly in `policyengine_core/`
+(`parameters`, `tools`, `data`, ...) as core's own, so a new top-level module
+named after a third-party package would hide that package's imports. Don't
+name one so.
+
+## Workflow scripts
+
+A workflow step runs one command, and anything longer is a shell or Python
+script that a test runs. Five enforced rules say so:
+
+- `core.ci.multiline-run-is-script`: every `run:` step of a workflow under
+  `.github/workflows` is one line of code, with no commands chained by `&&`,
+  `||` or `;` (one pipeline is one command). Move longer logic into a script
+  directly under `.github`, and call it from the step:
+  `bash .github/<script>.sh` in a job that checks core out at the workspace
+  root, `bash core/.github/<script>.sh` in one that checks it out into
+  `core/`, or `bash ../core/.github/<script>.sh` from the policyengine-us
+  checkout. The step keeps its `env:` block, and the script reads those
+  variables.
+- `core.ci.workflow-scripts-tested`: every shell script directly under
+  `.github` that a workflow calls is named by a test file under `tests/` or
+  `scripts/rules/tests/`. `tests/core/test_github_scripts.py` runs the
+  policyengine-us jobs' scripts and `get-changelog-diff.sh` with stand-in
+  `gh`, `uv`, `python`, `sudo` and `git` commands, so no test reaches the
+  network; `tests/core/test_dependabot.py` runs `update-version.sh`, and
+  `tests/core/test_release_tagging.py` runs `publish-git-tag.sh`.
+- `core.ci.shell-scripts-pass-shellcheck`: every shell script directly under
+  `.github` passes shellcheck 0.11.0 with no finding. Start each with
+  `#!/usr/bin/env bash` and `set -euo pipefail`.
+- `core.ci.composite-action-run-is-one-command`: every `run:` step of a
+  composite action under `.github/actions` is one command too. The test
+  reads each step's script as YAML gives it, so a command continued on
+  another text line of a plain or quoted value fails as well, and counts its
+  lines of code and chained commands as the `ci-scripts` check does, each
+  text line of a folded (`>`) script included.
+- `core.ci.python-workflow-scripts-tested`: every Python script directly
+  under `.github` is named by a test file under `tests/` or
+  `scripts/rules/tests/`.
+
+The `ci-scripts` quality guard (`scripts/rules/ci_scripts.py`) checks the
+first three. It reads the workflows `[ci_scripts].workflows` lists, the test
+files `[ci_scripts].test_globs` lists, and the `.sh` files directly in each
+`[repository].script_directories` entry, not in folders below it. It doesn't
+read composite actions or Python scripts, so tests in
+`tests/core/test_workflow_scripts.py` check the last two:
+`test_composite_action_run_steps_are_one_command` reads every composite
+action, and `test_every_python_script_under_github_is_named_by_a_test`
+searches the test files `[ci_scripts].test_globs` lists. The three lists
+`[ci_scripts]` names under `rules/baselines/ci/` stay empty, since the rules
+are enforced.
+
+To run the checks locally, in the locked environment, which holds shellcheck:
+
+```bash
+uv run --frozen --all-extras python -S scripts/run_quality_guards.py   # every quality guard, ci-scripts included
+uv run --frozen --all-extras python -m pytest tests/core/test_workflow_scripts.py tests/core/test_github_scripts.py
+```
+
+Without shellcheck the guard skips the shellcheck check and says so, except
+on GitHub Actions, where it fails.
+
+## One way to read current law
+
+`core.formulas.current-law`: a formula that compares a reform with current law
+reads current law through one call for each thing it can need. It holds for
+core's template formulas and for every country package's. Nothing checks it
+yet, so follow it yourself when you write or review a formula.
+
+In a formula, with `simulation = person.simulation`:
+
+| What you need | Use | Example |
+| --- | --- | --- |
+| A variable's value | `<entity>.current_law(variable, period)` | `person.current_law("income_tax", period)` |
+| A parameter's value | `parameters.current_law(period)`, once core has it; until then, `simulation.current_law_system.parameters(period)`, as a temporary exception | `simulation.current_law_system.parameters(period).taxes.income_tax_rate` |
+| Whether there is a reform to compare with | `simulation.compares_with_current_law` | `if not simulation.compares_with_current_law:` |
+
+- The variable must declare `current_law_read = True`; otherwise the call
+  raises `UndeclaredCurrentLawReadError`.
+- List each parameter read through `simulation.current_law_system` as a
+  temporary exception in the package's rules registry, once it has one. Core's
+  template formulas have none.
+- Without a reform to compare with, the first two return the simulation's own
+  values.
+- A test reads current law with the same calls, for example
+  `simulation.persons.current_law("income_tax", "2017-01")`.
+
+A formula uses none of these:
+
+| Refused | Example | Use instead |
+| --- | --- | --- |
+| `simulation.baseline` | `simulation.baseline.calculate("income_tax", period)` | `person.current_law("income_tax", period)` |
+| `parameters.baseline` | `parameters(period).baseline.taxes.income_tax_rate` | the parameter call above |
+| a system's `.baseline` | `simulation.tax_benefit_system.baseline.parameters(period)` | the parameter call above |
+| an import of the package's own system | `from policyengine_us.system import system` | the variable or parameter call above |
+| `simulation.current_law_simulation()`, or `simulation.current_law_system` for anything but the temporary exception above | `simulation.current_law_simulation().calculate("income_tax", period)` | the variable call above, or a shared helper |
+
+Only a shared helper function may use the last row's two calls, and only to
+recalculate current law with some inputs held fixed or to compare the two
+systems' variable definitions. The package's rules registry names each such
+helper.
+
 ## File-level exceptions
 
 A Ruff `per-file-ignores` entry switches rules off for whole files. It is
@@ -396,7 +655,8 @@ allowed only where that's the norm rather than an exception to it:
   (here `tests`, `.github` and `scripts`);
 - modules that run as a program through `if __name__ == "__main__":`.
 
-Everywhere else, keep a finding only with an inline suppression and its reason.
+Everywhere else, fix the finding: an inline suppression is the last resort
+(see [Suppression comments are a last resort](#suppression-comments-are-a-last-resort)).
 
 Each entry needs a `per-file-ignore` rule. The guard expands the entry's
 pattern like Ruff does and fails when the pattern:
@@ -418,10 +678,131 @@ describe:
 - a `[tool.mypy].files` entry in `pyproject.toml`;
 - a test matching `[discovery].guard_test_globs` or listed in
   `extra_guard_tests`;
-- a job in a `[discovery].workflows` file (here `.github/workflows/pr.yaml`).
+- a job in a `[discovery].workflows` file (here `.github/workflows/pr.yaml`
+  and `.github/workflows/pr-description.yaml`).
 
 Register it, or list it under `discovery.ignore_jobs` / `discovery.ignore_tests`
 with a reason.
+
+## make quality
+
+`core.quality.make-quality`: one command runs the quality checks, the same in
+the pre-commit hook and in CI.
+
+```bash
+make install        # once per clone, and in each new worktree for its .venv
+make quality        # Ruff's fixes, then make quality-check: what the hook runs
+make quality-check  # every check, changing no tracked file: what CI runs
+```
+
+`make quality-check` runs `uv lock --check`, `ruff check .`,
+`ruff format --check .`, Pyright (`python -m scripts.rules pyright --sync`;
+see `type-checking.md`) and every guard in `scripts/run_quality_guards.py`,
+the last four through `uv run --frozen --all-extras`. Pyright's `--sync`
+first makes `.venv` match `uv.lock` exactly: it removes any package the lock
+doesn't list, such as a country package installed by hand, whose imports
+would change which listed errors occur. `make pyright` leaves it in place.
+Install such a package again after committing. `make quality` first applies
+`ruff check --fix .` and `ruff format .`. The Quality checks job (`quality`) of
+`.github/workflows/pr.yaml` runs `make quality-check`, and no other job runs
+these checks.
+
+A commit the hook passed can still fail the Quality checks job:
+
+- locally there is no `GITHUB_BASE_REF`, so the registry check skips the
+  comparison with the base branch, which refuses a weakened rule or a
+  baseline count that grew. Run `GITHUB_BASE_REF=master make quality-check`
+  to include it;
+- without `GITHUB_ACTIONS`, a missing shellcheck is a note, not a failure,
+  and `make quality-check` runs the guards with `GH_TOKEN` and
+  `GITHUB_TOKEN` empty, so the registry guard only notes each downgraded
+  rule's tracking issue, which the job looks up on GitHub, one call per
+  rule. To look them up locally, run
+  `GH_TOKEN="$(gh auth token)" uv run --frozen --all-extras python -S scripts/run_quality_guards.py`;
+- the job also runs the rules tool's tests and the Ruff baseline check's
+  tests, which `make quality-check` doesn't. Run them ([Commands](#commands))
+  after changing either tool, a workflow or a make target: some of them read
+  this repository's workflows and Makefile.
+
+### The pre-commit hook
+
+`core.quality.pre-commit-hook`: `make install` turns on the git hooks in
+`.githooks`, through `git config core.hooksPath .githooks`, which run the
+checks before each `git commit` and each merge commit. Agents run them before
+committing their own changes.
+
+`.githooks/pre-commit` runs `make quality` from the root of the working tree,
+and `.githooks/pre-merge-commit` runs it for a merge that commits without
+conflicts. `make quality` checks the working tree, not the commit, so the hook
+first requires the two to match. It stops the commit, naming the files and
+saying what to do:
+
+- when tracked files have unstaged changes: stage exactly what the commit
+  needs and run `git commit` without paths, or set the rest aside with
+  `git stash push --keep-index`. This covers fixes `make quality` made in an
+  earlier run, `git commit <paths>` while other files are changed, and a
+  rename that changes only a name's case;
+- when there are untracked files outside the ignore files: add them, remove
+  them, or list them in `.git/info/exclude`;
+- when Python files, or Ruff's or Pyright's settings (`pyproject.toml`,
+  `ruff.toml`, `.ruff.toml`, `pyrightconfig.json`), are hidden only by
+  `.git/info/exclude` or a global excludes file: Pyright reads the Python
+  files it checks, and both tools read their settings, wherever git ignores
+  them, so add them or remove them. A virtual environment (a directory with
+  `pyvenv.cfg`) doesn't count;
+- when those excludes match tracked Python files or notebooks, which Ruff
+  then skips but CI checks: remove the pattern;
+- when tracked files are marked skip-worktree or assume-unchanged, which
+  `git diff` doesn't compare: clear the marks with
+  `git update-index --no-skip-worktree --no-assume-unchanged`;
+- when a check fails;
+- when Ruff's fixes changed a file: review the fixes, stage them and commit
+  again;
+- when `make`, `uv` or the worktree's dev environment `.venv` is missing,
+  or `UV_PROJECT_ENVIRONMENT` names another environment: the Pyright check
+  reads `.venv/bin/python` only.
+
+`core.hooksPath` is a setting of the clone, so every worktree runs the hooks,
+each from its own checkout; a worktree on a branch from before the hooks runs
+none. `make install` leaves `core.hooksPath` alone, and says why, when it
+would change an enclosing repository, replace another `core.hooksPath`, or
+stop the clone's own hooks in `.git/hooks`, and when git can't write the
+setting; it never stops `make install`, which goes on to install where no
+`sh` is on PATH. It leaves the hooks off on Windows (Git for Windows' `sh`,
+MSYS2 and Cygwin), where uv puts the interpreter at
+`.venv\Scripts\python.exe` and the Pyright check, which reads
+`.venv/bin/python`, can't run; there the Quality checks job runs the
+checks. `.gitattributes` keeps the hooks' LF line endings in Windows
+checkouts, which the Windows Test jobs and WSL read with `sh`.
+git's cherry-pick, revert, rebase and am can make commits without hooks.
+Don't skip them with `git commit --no-verify`: the Quality checks job runs the
+same checks.
+
+## Agents never bypass branch rules
+
+`core.process.agents-never-bypass`: agents never bypass branch rules, even
+when their credentials have admin rights: don't merge with
+`gh pr merge --admin`, and don't use GitHub's option to bypass rules. If a
+required check or review blocks a merge, report it to a person instead.
+
+Two checks sum up what `master`'s branch rules are to require; until a
+ruleset requires them, a failing check doesn't by itself stop a merge:
+
+- **Required checks** (`core.ci.required-checks`), the `required` job of
+  `.github/workflows/pr.yaml`, needs every other job of that workflow except
+  the six policyengine-us jobs, whose rule is advisory, and passes only when
+  each of them succeeded. It runs even when one failed (`if: always()`),
+  since GitHub counts a skipped required check as passed, and a skipped job
+  fails it, as a failed or cancelled one does. When you add a job to
+  `pr.yaml`, add it to the `required` job's `needs`:
+  `tests/core/test_required_checks.py` fails otherwise.
+- **PR description** (`core.process.pr-tracking-issue`), in
+  `.github/workflows/pr-description.yaml`, checks that the description's first
+  line is `Fixes #ISSUE_NUMBER`, naming an open issue in this repository. It
+  doesn't refuse an issue that a `[rule.downgrade]` names, so github-prs.md
+  says never to name one: merging would close the issue, and the registry check
+  would then fail every pull request. It is a workflow of its own because it
+  runs when a description is edited, which `pr.yaml` doesn't listen for.
 
 ## The tool in other repositories
 

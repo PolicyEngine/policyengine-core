@@ -256,7 +256,7 @@ def test_replace_child_accepts_previous_child_without_parent_attribute(
     else:
         previous_child = ParameterScale(
             "node.x",
-            {"brackets": [{"threshold": {"values": {"2020-01-01": 0}}}]},
+            {"brackets": [{"threshold": {"2020-01-01": 0}, "rate": {"2020-01-01": 0}}]},
             None,
         )
     node.children["x"] = previous_child

@@ -17,19 +17,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  Lint:
+  quality:
+    name: Quality checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    # The guard looks up the tracking issue of each [rule.downgrade] with the
+    # job's token.
+    permissions:
+      contents: read
+      issues: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The guard reads the base branch's registry to refuse a weaker rule.
+          fetch-depth: 0
+          persist-credentials: false
       - name: Install uv
+        # No python-version: uv then uses .python-version, as make quality
+        # does locally, and Pyright's list of tolerated errors was written on
+        # that version.
         uses: astral-sh/setup-uv@v8.1.0
-      # Ruff 0.16.10, the release pyproject.toml pins: the Ruff baselines in
-      # rules/baselines/ruff were counted with it.
-      - name: Check formatting
-        run: uvx ruff@0.16.10 format --check .
-      - name: Check lint
-        run: uvx ruff@0.16.10 check .
+        with:
+          version-file: .github/uv-version.txt
+      # Each step runs in the locked environment, so the locked Ruff and
+      # shellcheck come first on PATH, and python -S leaves site-packages out,
+      # so the tools' tests import only the standard library. make
+      # quality-check doesn't run these two, so the pre-commit hook doesn't.
+      - name: Test the rules tool
+        run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/rules/tests -t .
+      - name: Test the Ruff baseline check
+        run: uv run --frozen --all-extras python -S -m unittest discover -s scripts/ruff_baselines/tests -t .
+      # uv lock --check, Ruff, Pyright and every quality guard, as the
+      # pre-commit hook runs them (rule core.quality.make-quality).
+      - name: Run the quality checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make quality-check
   lint-workflows:
     name: Lint workflows
     runs-on: ubuntu-latest
@@ -53,76 +76,15 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
-      - name: Check for changelog fragment
-        run: |
-          SUBDIRECTORIES=$(find changelog.d -mindepth 1 -type d | wc -l)
-          if [ "$SUBDIRECTORIES" -ne 0 ]; then
-            echo "::error::Changelog fragments must be files directly in changelog.d/, not in subdirectories"
-            find changelog.d -mindepth 1 -type d
-            exit 1
-          fi
-          FRAGMENTS=$(find changelog.d -maxdepth 1 -type f ! -name '.gitkeep' | wc -l)
-          if [ "$FRAGMENTS" -eq 0 ]; then
-            echo "::error::No changelog fragment found in changelog.d/"
-            echo "Add one with: echo 'Description.' > changelog.d/<short-slug>.<type>.md"
-            echo "Types: added, changed, fixed, removed, breaking"
-            exit 1
-          fi
-  pyright:
-    name: Pyright
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v6
         with:
-          persist-credentials: false
-      - name: Install uv
-        # No python-version: uv sync then uses .python-version, as it does
-        # locally.
-        uses: astral-sh/setup-uv@v8.1.0
-      - name: Run Pyright in the locked environment
-        # Runs `uv sync --frozen --all-extras`, then the Pyright version pinned
-        # in scripts/rules/pyright.py on the paths in [tool.pyright] include.
-        # rules/baselines/pyright-policyengine-core.txt lists the errors it
-        # tolerates (rule core.quality.pyright).
-        run: uv run --no-project python -m scripts.rules pyright --sync
-  rules:
-    name: Rules registry
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # The guard looks up the tracking issue of each [rule.downgrade] with the
-    # job's token.
-    permissions:
-      contents: read
-      issues: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          # The guard reads the base branch's registry to refuse a weaker rule.
+          # The script compares the pull request with the base branch's
+          # history to find a Dependabot pull request that changes only uv.lock.
           fetch-depth: 0
-          persist-credentials: false
-      - name: Install uv
-        uses: astral-sh/setup-uv@v8.1.0
-        with:
-          python-version: "3.13"
-      # The rules tool's workflow-script tests run shellcheck; the tool itself
-      # needs only the standard library.
-      - name: Install shellcheck
-        run: uv tool install shellcheck-py==0.11.0.1
-      - name: Test the rules tool
-        run: uv run --no-project python -m unittest discover -s scripts/rules/tests -t .
-      # The Ruff baseline check and its tests run the Ruff release
-      # pyproject.toml pins.
-      - name: Install Ruff
-        run: uv tool install ruff==0.16.10
-      - name: Test the Ruff baseline check
-        run: uv run --no-project python -m unittest discover -s scripts/ruff_baselines/tests -t .
-      - name: Check the rules registry
+      - name: Check for changelog fragment
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: uv run --no-project python scripts/run_quality_guards.py
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 .github/check_changelog.py
   Test:
     strategy:
       matrix:
@@ -133,6 +95,10 @@ jobs:
     # Slowest observed 2026-10-06..08: 16 minutes (Windows). Fail a hung job
     # instead of holding a shared runner for the 6-hour default.
     timeout-minutes: 45
+    # make install, make test and make documentation create and use .venv
+    # with the matrix's Python instead of .python-version's.
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
@@ -148,19 +114,46 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
       - name: Install package
         run: make install
       - name: Run tests
         run: make test
       - uses: codecov/codecov-action@v6
-      - name: Build package
-        run: make build
       - name: Test documentation builds
         run: make documentation
+  # The source archive and the wheel are built and checked once, here, rather
+  # than in each of the 8 Test runs. push.yaml's Publish job runs the same
+  # make build before uploading them to PyPI.
+  build-packages:
+    name: Build and check distributions
+    runs-on: ubuntu-latest
+    # The install check resolves core's dependencies from PyPI into a new
+    # environment, on top of the build. Fail a hang instead of holding a
+    # shared runner for the 6-hour default.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install uv
+        # No python-version: uv run then uses .python-version, as it does
+        # locally.
+        uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
+      - name: Build and check the source archive and the wheel
+        # Builds the source archive, then the wheel from it, into dist/, then
+        # runs twine check --strict and .github/check_distributions.py on them
+        # (rule core.distributions.package-builds).
+        run: make build
   SmokeTestForMultipleVersions:
     name: Test Core and country packages (${{ matrix.os }}, py${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    needs: Lint
+    needs: quality
     # Slowest observed 2026-10-06..08: 4.5 minutes.
     timeout-minutes: 20
     strategy:
@@ -177,6 +170,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install uv
         uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version-file: .github/uv-version.txt
       - name: Install Core and the legacy country smoke bundle
         # Resolve the checkout and all country dependencies together so a later
         # install cannot replace Core or pair the US model with an SPM
@@ -191,6 +186,25 @@ jobs:
         env:
           RUN_SMOKE_TESTS: "0"
           POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # The one check of this workflow for master's ruleset to require by name.
+  # It needs every other job but the policyengine-us jobs, whose rule is
+  # advisory, and passes only when each of them succeeded: a skipped job counts
+  # as a failure, as a failed or cancelled one does (rule
+  # core.ci.required-checks). always() runs it even when a job it needs
+  # failed, since GitHub counts a skipped required check as passed. A job
+  # added to this workflow is added to its needs.
+  required:
+    name: Required checks
+    if: always()
+    needs: [quality, lint-workflows, check-changelog, Test, build-packages, SmokeTestForMultipleVersions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job it needs to succeed
+        env:
+          RESULTS: ${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') && 'passed' || '' }}
+        run: test -n "$RESULTS"
   # policyengine-us main's Python tests with this Core, on PRs marked ready.
   # From 2026-10-01 to 12-03, Core releases broke policyengine-us main's
   # Python tests four times (3.32.15-16, 3.33.13, 3.39.0, 3.41.0) and none of
@@ -202,9 +216,11 @@ jobs:
   # (.github/country_main_tests.py).
   PolicyEngineUSPlan:
     name: "policyengine-us main: plan"
-    if: ${{ !github.event.pull_request.draft }}
+    # Dependabot's pull requests change only uv.lock, which none of these jobs
+    # reads, so they skip them, as drafts do.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
-    needs: Lint
+    needs: quality
     timeout-minutes: 15
     permissions:
       actions: read
@@ -228,36 +244,7 @@ jobs:
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo=PolicyEngine/policyengine-us
-          runs=$(gh run list --repo "$repo" --workflow push.yaml --branch main \
-            --status success --limit 40 --json databaseId,displayTitle,attempt,headSha \
-            --jq '[.[] | select(.displayTitle == "Update PolicyEngine US" and .attempt == 1)][:3][] | "\(.databaseId) \(.headSha)"')
-          while read -r run sha; do
-            [ -n "$run" ] || continue
-            rm -rf released
-            if gh run download "$run" --repo "$repo" --dir released \
-                --pattern 'rest-python-test-timings-*' \
-                --pattern simulation-test-timings \
-                --pattern spm-test-timings &&
-              compgen -G 'released/rest-python-test-timings-*/rest-python-*.xml' > /dev/null &&
-              [ -f released/simulation-test-timings/simulation-microsimulation.xml ] &&
-              [ -f released/spm-test-timings/simulation-spm.xml ]; then
-              job=$(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name == "Full Suite - SPM") | .id') || job=""
-              gh api "repos/$repo/actions/jobs/$job/logs" > spm.log || true
-              core=$(grep -m 1 -oE 'policyengine-core==[0-9][0-9a-z.]*' spm.log | cut -d= -f3) || core=""
-              {
-                echo "run=$run"
-                echo "sha=$sha"
-                echo "baseline=policyengine-us release run [$run](https://github.com/$repo/actions/runs/$run) at \`${sha:0:7}\`${core:+, with Core $core}"
-              } >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "::warning::Release run $run lacks a Python test report; trying an earlier one."
-          done <<< "$runs"
-          echo "::error::No recent successful policyengine-us release run has every Python test report."
-          exit 1
+        run: bash core/.github/download-policyengine-us-reports.sh
       - name: Set up policyengine-us with this Core
         uses: ./core/.github/actions/policyengine-us-main
         with:
@@ -268,7 +255,7 @@ jobs:
         working-directory: policyengine-us
         env:
           RUN: ${{ steps.release.outputs.run }}
-        run: uv run --no-sync python policyengine_us/tests/rest_python_shards.py plan --timings ../released --source "release run $RUN" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
+        run: uv run --frozen --no-sync python policyengine_us/tests/rest_python_shards.py plan --timings ../released --source "release run $RUN" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"
       - name: Keep the release run's reports for the comparison
         uses: actions/upload-artifact@v4
         with:
@@ -313,9 +300,7 @@ jobs:
         env:
           PYTEST_ADDOPTS: "--continue-on-collection-errors -p no:unraisableexception -p no:threadexception"
           REST_PYTHON_PROCESSES: ${{ matrix.processes }}
-        run: |
-          mkdir -p ../candidate
-          uv run --no-sync python policyengine_us/tests/rest_python_shards.py run --report-dir ../candidate
+        run: bash ../core/.github/run-policyengine-us-rest-shard.sh
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -345,17 +330,13 @@ jobs:
       # Microsimulation job fetches first.
       - name: Fetch the commits policyengine-us's Python tests read
         working-directory: policyengine-us
-        run: |
-          shas=$(grep -oE 'git fetch --no-tags --depth=1 origin [0-9a-f]{40}' .github/workflows/python-tests.yaml | awk '{print $NF}' | sort -u) || shas=""
-          for sha in $shas; do
-            git fetch --no-tags --depth=1 origin "$sha"
-          done
+        run: bash ../core/.github/fetch-policyengine-us-test-commits.sh
       - name: Run the microsimulation tests
         continue-on-error: true
         working-directory: policyengine-us
         env:
           PYTEST_ADDOPTS: "--junitxml=simulation-microsimulation.xml --continue-on-collection-errors -p no:unraisableexception -p no:threadexception"
-        run: uv run --no-sync make test-microsimulation
+        run: uv run --frozen --no-sync make test-microsimulation
       - name: Keep the reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -386,7 +367,7 @@ jobs:
         working-directory: policyengine-us
         env:
           PYTEST_ADDOPTS: "--junitxml=simulation-spm.xml --continue-on-collection-errors -p no:unraisableexception -p no:threadexception"
-        run: uv run --no-sync make test-other-python-spm
+        run: uv run --frozen --no-sync make test-other-python-spm
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
@@ -420,9 +401,7 @@ jobs:
         working-directory: policyengine-us
         env:
           PYTEST_ADDOPTS: "-p no:unraisableexception -p no:threadexception"
-        run: |
-          find policyengine_us/tests/policy/contrib -name 'test*.py' -print | sort > ../contrib.txt
-          python ../core/.github/country_main_tests.py run ../contrib.txt ../candidate/contrib-python.xml
+        run: bash ../core/.github/run-policyengine-us-contrib-tests.sh
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
@@ -479,15 +458,7 @@ jobs:
           MICROSIMULATION: ${{ needs.PolicyEngineUSMicrosimulation.result }}
           SPM: ${{ needs.PolicyEngineUSSPM.result }}
           CONTRIB: ${{ needs.PolicyEngineUSContrib.result }}
-        run: |
-          status=0
-          for job in "Rest Python:$REST" "Microsimulation:$MICROSIMULATION" "SPM:$SPM" "Contrib Python:$CONTRIB"; do
-            if [ "${job##*:}" != success ]; then
-              echo "::error::The ${job%:*} job did not finish: ${job##*:}."
-              status=1
-            fi
-          done
-          exit "$status"
+        run: bash core/.github/check-policyengine-us-jobs-finished.sh
       - name: Report the result on the PR
         env:
           GITHUB_TOKEN: ${{ github.token }}

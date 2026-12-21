@@ -40,7 +40,6 @@ policyengine_core/enums/enum.py: UP035
 policyengine_core/enums/enum_array.py: UP035
 policyengine_core/enums/enum_array.py: UP035
 policyengine_core/experimental/memory_config.py: UP035
-policyengine_core/holders/helpers.py: UP035
 policyengine_core/holders/holder.py: UP035
 policyengine_core/holders/holder.py: UP035
 policyengine_core/parameters/operations/homogenize_parameters.py: UP035

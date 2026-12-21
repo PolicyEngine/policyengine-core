@@ -749,7 +749,8 @@ def _maybe_rescue_converted_branch(
     matched_frames = [frame for frame in active if track in frame.reads]
     if not matched_frames:
         return False
-    if name not in raw_branches.data:
+    raw_data = getattr(raw_branches, "data", None)
+    if isinstance(raw_data, dict) and name not in raw_data:
         raw_branches[name] = simulation
     for frame in matched_frames:
         frame.retained_branches[id(simulation)] = simulation
@@ -1704,14 +1705,15 @@ def _hand_to_waiting_ancestors(
     ancestor = getattr(simulation, "parent_branch", None)
     sim_track: _SimulationTrack | None = None
     read_others: list[Simulation] = []
-    resolved_start = start
+    resolved_start: int = 0 if start is None else start
     while ancestor is not None:
-        open_frames = tuple(getattr(ancestor, "_open_frames", None) or ())
+        raw_open = getattr(ancestor, "_open_frames", None)
+        open_frames: tuple[_Frame, ...] = tuple(raw_open) if raw_open else ()
         if open_frames:
             if sim_track is None:
                 sim_track = _track_for(simulation)
-                if resolved_start is None:
-                    resolved_start = getattr(simulation, "_input_epoch", 0)
+                if start is None:
+                    resolved_start = int(getattr(simulation, "_input_epoch", 0))
                 read_others = [
                     other
                     for other_track, _ in reads

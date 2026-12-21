@@ -68,13 +68,16 @@ def test_import_creates_no_folder(tmp_path):
     result = run_in_new_python(
         """
         import json
+        import os
         import pathlib
 
         import policyengine_core
 
-        def refuse_to_create(self, *args, **kwargs):
-            raise PermissionError(f"The test refuses to create {self}")
+        def refuse_to_create(folder, *args, **kwargs):
+            raise PermissionError(f"The test refuses to create {folder}")
 
+        # Path.mkdir and os.makedirs both call os.mkdir.
+        os.mkdir = refuse_to_create
         pathlib.Path.mkdir = refuse_to_create
 
         import policyengine_core.country_template
@@ -111,8 +114,10 @@ def test_the_names_share_one_system(tmp_path):
             template.not_a_template_name
         except AttributeError as error:
             unknown_name_error = str(error)
+            unknown_name = error.name
+            unknown_name_module = error.obj is template
         else:
-            unknown_name_error = None
+            unknown_name_error = unknown_name = unknown_name_module = None
         print(
             json.dumps(
                 {
@@ -130,7 +135,10 @@ def test_the_names_share_one_system(tmp_path):
                         Microsimulation.default_tax_benefit_system_instance
                         is system
                     ),
+                    "listed_by_dir": {name: name in dir(template) for name in names},
                     "unknown_name_error": unknown_name_error,
+                    "unknown_name": unknown_name,
+                    "unknown_name_module": unknown_name_module,
                 }
             )
         )
@@ -148,8 +156,17 @@ def test_the_names_share_one_system(tmp_path):
         "system_is_the_template_system": True,
         "simulation_uses_system": True,
         "microsimulation_uses_system": True,
+        "listed_by_dir": {
+            "DATASETS": True,
+            "Microsimulation": True,
+            "Simulation": True,
+            "system": True,
+        },
         "unknown_name_error": (
             "module 'policyengine_core.country_template' has no attribute"
             " 'not_a_template_name'"
         ),
+        # Python's "Did you mean" hint reads these two.
+        "unknown_name": "not_a_template_name",
+        "unknown_name_module": True,
     }

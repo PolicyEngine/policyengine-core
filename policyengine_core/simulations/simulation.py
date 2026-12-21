@@ -1255,9 +1255,10 @@ class _ProxyWalkState:
 def _expand_proxy_frontier_node(
     state: _ProxyWalkState,
     node: object,
-    track_frozen: bool,
     next_nodes: list[object],
     next_track_flags: list[bool],
+    *,
+    track_frozen: bool,
 ) -> tuple[bool, bool]:
     state.internal_ids.add(id(_GET_FRAME(0)))
     node_type = type(node)
@@ -1339,9 +1340,9 @@ def _weakref_reaches_proxy(
                 reached, node_frozen = _expand_proxy_frontier_node(
                     state,
                     frontier_nodes[idx],
-                    frontier_track[idx],
                     next_nodes,
                     next_track_flags,
+                    track_frozen=frontier_track[idx],
                 )
                 if reached:
                     return True

@@ -1,11 +1,12 @@
-"""Fail a pull request that adds no changelog fragment.
+"""Fail a pull request that adds no changelog fragment, or anything else there.
 
 A merge to master releases core from the fragments in changelog.d, so every
-pull request adds one, directly in changelog.d: the release reads no
-subdirectory, so the check fails when changelog.d holds one. A Dependabot pull
-request that changes only uv.lock needs no fragment: it changes no requirement
-a release declares, and a merge without fragments releases nothing
-(.github/update-version.sh).
+pull request adds one. A Dependabot pull request that changes only uv.lock
+needs none: it changes no requirement a release declares, and a merge without
+fragments releases nothing (.github/update-version.sh). The check reads
+changelog.d through .github/changelog_fragments.py, as the release does, so it
+also fails on any file there that the release can't read as a fragment, for
+every pull request.
 
 Environment:
     PR_AUTHOR: the login of the pull request's author.
@@ -14,9 +15,14 @@ Environment:
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG_DIRECTORY = ROOT / "changelog.d"
@@ -45,31 +51,40 @@ def is_lock_only_dependabot_update(author: str, files: list[str]) -> bool:
     return author == DEPENDABOT and files == [LOCK_FILE]
 
 
-def subdirectories(changelog_dir: Path) -> list[Path]:
-    """Return every directory below ``changelog_dir``, sorted."""
-    return sorted(path for path in changelog_dir.rglob("*") if path.is_dir())
+def load_changelog_fragments() -> ModuleType:
+    """Load .github/changelog_fragments.py from this script's folder, by its path.
+
+    This works when CI runs the script and when a test loads it by path; a
+    plain import would find the module only in the first case.
+    """
+    location = Path(__file__).with_name("changelog_fragments.py")
+    spec = importlib.util.spec_from_file_location("changelog_fragments", location)
+    if spec is None or spec.loader is None:
+        message = f"Could not load {location}"
+        raise ImportError(message)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def has_fragment(changelog_dir: Path) -> bool:
-    """Say whether ``changelog_dir`` directly holds a file other than ``.gitkeep``."""
-    return any(
-        path.is_file() and path.name != ".gitkeep" for path in changelog_dir.iterdir()
-    )
+changelog_fragments = load_changelog_fragments()
 
 
 def main() -> int:
-    """Return 0 when the pull request has a fragment or needs none, else 1."""
-    nested = subdirectories(CHANGELOG_DIRECTORY)
-    if nested:
-        print(
-            "::error::Changelog fragments must be files directly in changelog.d/, "
-            "not in subdirectories"
-        )
-        for directory in nested:
-            print(directory.relative_to(ROOT).as_posix())
-        return 1
+    """Return 0 when changelog.d holds fragments only, and has one if it must.
+
+    Every pull request fails on a file in changelog.d that isn't a fragment,
+    Dependabot's included, since the release stops on it whichever pull
+    request merges; print an error for each. Then a Dependabot pull request
+    that changes only uv.lock passes, and any other needs a fragment.
+    """
+    problems = changelog_fragments.fragment_problems(CHANGELOG_DIRECTORY)
+    for problem in problems:
+        print(f"::error::{problem}")
     author = os.environ.get("PR_AUTHOR", "")
     if author == DEPENDABOT:
+        if problems:
+            return 1
         base_ref = os.environ.get("BASE_REF", "")
         if not base_ref:
             print(
@@ -82,12 +97,14 @@ def main() -> int:
                 "nothing; it needs no fragment."
             )
             return 0
-    if has_fragment(CHANGELOG_DIRECTORY):
-        return 0
-    print("::error::No changelog fragment found in changelog.d/")
-    print("Add one with: echo 'Description.' > changelog.d/<short-slug>.<type>.md")
-    print("Types: added, changed, fixed, removed, breaking")
-    return 1
+    if not changelog_fragments.fragment_files(CHANGELOG_DIRECTORY):
+        print("::error::No changelog fragment found in changelog.d/")
+        print(
+            "Add one with: echo 'Description.' > changelog.d/<slug>.<type>.md, "
+            f"where {changelog_fragments.TERMS}."
+        )
+        return 1
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

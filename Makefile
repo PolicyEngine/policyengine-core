@@ -70,8 +70,14 @@ compare-template-values:
 benchmark-country-packages:
 	uv run --frozen --all-extras python scripts/benchmark_country_packages.py run $(ARGS)
 
+# Build the source archive, then the wheel from it, into an empty dist/, and
+# check what the upload would send: twine check --strict, then
+# .github/check_distributions.py (rule core.distributions.package-builds).
 build:
-	uv run --frozen --all-extras python -m build
+	rm -rf dist
+	uv run --frozen --all-extras python -m build --outdir dist
+	uv run --frozen --all-extras twine check --strict dist/*
+	uv run --frozen --all-extras python .github/check_distributions.py dist
 
 # What the release job runs after a merge: with fragments in changelog.d, it
 # bumps the version, builds CHANGELOG.md and relocks; without, it changes

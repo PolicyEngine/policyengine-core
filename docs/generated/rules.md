@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 35 | 48 | 1 | 2 | 86 |
+| mechanical | 42 | 48 | 1 | 2 | 93 |
 | metric | 0 | 1 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 84 of 88 rules.
+**Blocking:** 91 of 95 rules.
 
 ## Gaps
 
@@ -31,8 +31,15 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.ci.composite-action-run-is-one-command`
 - `core.ci.python-workflow-scripts-tested`
 - `core.ci.required-checks`
+- `core.ci.test-failures-fail-the-test-job`
+- `core.ci.test-job-runs-each-python`
 - `core.dependencies.dependabot-relock`
+- `core.distributions.archive-holds-only-the-package`
+- `core.distributions.install-check-outside-the-checkout`
 - `core.distributions.lock-only-merges-release-nothing`
+- `core.distributions.release-credentials`
+- `core.distributions.release-order`
+- `core.distributions.version-from-fragments`
 - `core.process.rules-registry`
 - `core.quality.make-quality`
 - `core.quality.ruff-baseline-eradicate`
@@ -125,10 +132,10 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-perflint`: 10 remaining in `rules/baselines/ruff/PERF.txt`
 - `core.quality.ruff-baseline-pycodestyle-errors`: 624 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pycodestyle-warnings`: 1 remaining in `rules/baselines/ruff/W.txt`
-- `core.quality.ruff-baseline-pydocstyle`: 1475 remaining in `rules/baselines/ruff/D.txt`
+- `core.quality.ruff-baseline-pydocstyle`: 1474 remaining in `rules/baselines/ruff/D.txt`
 - `core.quality.ruff-baseline-pyflakes`: 553 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pygrep-hooks`: 3 remaining in `rules/baselines/ruff/PGH.txt`
-- `core.quality.ruff-baseline-pylint`: 340 remaining in `rules/baselines/ruff/PL.txt`
+- `core.quality.ruff-baseline-pylint`: 339 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 109 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 186 remaining in `rules/baselines/ruff/RUF.txt`
 - `core.quality.ruff-baseline-tryceratops`: 311 remaining in `rules/baselines/ruff/TRY.txt`
@@ -136,6 +143,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Exceptions and review dates
 
+- `core.dependencies.install-from-lock`: exception for `.github/check_distributions.py` (`uv pip install --python`); remove when make build stops checking the install a user gets (The install check installs the built wheel as a user would, resolving its dependencies without the lock.)
 - `core.dependencies.install-from-lock`: exception for `.github/install-core-into-policyengine-us.sh` (`--reinstall-package policyengine-core ../core`); remove when the policyengine-us jobs stop testing this core in policyengine-us's environment (The policyengine-us jobs install policyengine-us from its own uv.lock, then install this core's checkout over the core that lock names, so policyengine-us's tests run with this core; core's uv.lock doesn't apply there.)
 - `core.dependencies.install-from-lock`: exception for `.github/workflows/pr.yaml` (`uv pip install --system . -r .github/requirements/legacy-country-smoke.txt`); remove when the smoke job installs released country packages from a lock of their own (The smoke job installs this core with the released country packages that .github/requirements/legacy-country-smoke.txt pins, resolved together, to test that they still build their tax-benefit systems with it; those releases pin older cores and are no part of core's uv.lock.)
 - `core.dependencies.test-from-lock`: exception for `.github/workflows/pr.yaml` (`python -m pytest`); remove when the smoke job installs released country packages from a lock of their own (The smoke job runs pytest in the system Python it installed this core and the pinned country releases into, which core's uv.lock doesn't describe.)
@@ -413,6 +421,8 @@ flowchart LR
 | `core.ci.python-workflow-scripts-tested` | Every Python script directly under .github is named by a test file under tests/ or scripts/rules/tests/, as the shell scripts a workflow calls are. | mechanical | enforced | yes | pytest `tests/core/test_workflow_scripts.py` | `pr.yaml:Test` | **unproven** |
 | `core.ci.required-checks` | pr.yaml's Required checks job, the one pr.yaml check for master's ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs, whose rule is advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it. | mechanical | enforced | yes | pytest `tests/core/test_required_checks.py` | `pr.yaml:Test`, `pr.yaml:required` | **unproven** |
 | `core.ci.shell-scripts-pass-shellcheck` | Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:quality` | yes |
+| `core.ci.test-failures-fail-the-test-job` | push.yaml's Test job, which the Publish job waits for, fails when a test fails: neither the job nor its steps continue on error, the step running the tests runs exactly make test, with no condition, shell, PYTEST_ADDOPTS or MAKEFLAGS of its own, and make test and the targets it depends on each have one single-colon rule line, with no recipe line or Makefile setting that ignores or masks a failing command. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
+| `core.ci.test-job-runs-each-python` | pr.yaml's Test job runs make install and make test with each Python version of its matrix (3.11, 3.12, 3.13 and 3.14): the job sets UV_PYTHON to the matrix's version, since uv would otherwise use .python-version's in every run. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
 | `core.ci.workflow-scripts-tested` | Every shell script directly under .github that a workflow under .github/workflows calls is named by a test file under tests/ or scripts/rules/tests/. | mechanical | enforced | yes | quality guard `ci-scripts` | `pr.yaml:quality` | yes |
 | `core.ci.workflows-pass-actionlint` | Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step. | mechanical | enforced | yes | CI job `lint-workflows` | `pr.yaml:lint-workflows` | — |
 
@@ -429,6 +439,9 @@ flowchart LR
   e_pytest_tests_core_test_required_checks_py["pytest tests/core/test_required_checks.py"]
   j_CI_pr_yaml_required["CI pr.yaml:required"]
   r_core_ci_shell_scripts_pass_shellcheck("core.ci.shell-scripts-pass-shellcheck (enforced)")
+  r_core_ci_test_failures_fail_the_test_job("core.ci.test-failures-fail-the-test-job (enforced)")
+  e_pytest_tests_core_test_release_tagging_py["pytest tests/core/test_release_tagging.py"]
+  r_core_ci_test_job_runs_each_python("core.ci.test-job-runs-each-python (enforced)")
   r_core_ci_workflow_scripts_tested("core.ci.workflow-scripts-tested (enforced)")
   r_core_ci_workflows_pass_actionlint("core.ci.workflows-pass-actionlint (enforced)")
   e_CI_job_lint_workflows["CI job lint-workflows"]
@@ -442,6 +455,9 @@ flowchart LR
   e_pytest_tests_core_test_required_checks_py --> j_CI_pr_yaml_Test
   e_pytest_tests_core_test_required_checks_py --> j_CI_pr_yaml_required
   r_core_ci_shell_scripts_pass_shellcheck --> e_quality_guard_ci_scripts
+  r_core_ci_test_failures_fail_the_test_job --> e_pytest_tests_core_test_release_tagging_py
+  e_pytest_tests_core_test_release_tagging_py --> j_CI_pr_yaml_Test
+  r_core_ci_test_job_runs_each_python --> e_pytest_tests_core_test_release_tagging_py
   r_core_ci_workflow_scripts_tested --> e_quality_guard_ci_scripts
   r_core_ci_workflows_pass_actionlint --> e_CI_job_lint_workflows
   e_CI_job_lint_workflows --> j_CI_pr_yaml_lint_workflows
@@ -454,7 +470,7 @@ flowchart LR
 | `core.agents.adapters-point-to-agents-md` | CLAUDE.md only points to AGENTS.md: it names no other document, holds no generated rules block and has at most 20 non-empty lines. Guidance goes in AGENTS.md and the skills it points to, and rules in rules/registry.toml. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yaml:quality` | yes |
 | `core.process.agents-never-bypass` | Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a person. | mechanical | doc-only | no | nothing | — | — |
 | `core.process.agents-suppress-as-last-resort` | Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink. | judgment | doc-only | no | nothing | — | — |
-| `core.process.changelog-fragment` | Every pull request adds a changelog fragment directly in changelog.d/, not in a subdirectory, named with a short slug and its type, such as fix-enum-utf8-bytes.fixed.md, with a type of breaking, added, changed, fixed or removed; the release reads only files directly in changelog.d/, and the check-changelog job (.github/check_changelog.py) fails a pull request whose changelog.d/ holds a subdirectory, or holds no file directly in it other than .gitkeep. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing). | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
+| `core.process.changelog-fragment` | Every pull request adds a changelog fragment: a file directly in changelog.d/, not in a subdirectory, named <slug>.<type>.md, where the slug is lowercase letters, digits and hyphens starting with a letter or digit and the type is breaking, added, changed, fixed or removed, such as fix-enum-utf8-bytes.fixed.md, holding a sentence. .github/changelog_fragments.py is the one definition of a fragment: the check-changelog job (.github/check_changelog.py) and the release both read changelog.d/ through it, so the check fails a pull request whose changelog.d/ holds no fragment, or any file that isn't one, and the release stops on such a file. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing). | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
 | `core.process.pr-tracking-issue` | The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml's PR description job checks it whenever a pull request is opened, edited, reopened or pushed to. | mechanical | enforced | yes | CI job `pr-description` | `pr-description.yaml:pr-description` | yes |
 | `core.process.rules-registry` | Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yaml:quality` | **unproven** |
 
@@ -525,20 +541,42 @@ flowchart LR
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `core.distributions.lock-only-merges-release-nothing` | A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml's versioning job makes no version commit and nothing is tagged or published. .github/check_changelog.py finds such a pull request from its author and from the files it changes since it left the base branch (BASE_REF, which it requires), and counts as fragments only files directly in changelog.d/, failing every pull request whose changelog.d/ holds a subdirectory, since the release would skip it; with fragments, update-version.sh bumps the version, builds CHANGELOG.md and runs uv lock, so the version commit carries a current uv.lock. | mechanical | enforced | yes | pytest `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
-| `core.distributions.package-builds` | The wheel and the source archive build with python -m build (make build) in every run of pr.yaml's Test job. | mechanical | enforced | yes | CI job `Test` | `pr.yaml:Test` | — |
+| `core.distributions.archive-holds-only-the-package` | The source archive holds only policyengine_core/, pyproject.toml, README.md, LICENSE and CHANGELOG.md, the only-include list in pyproject.toml's [tool.hatch.build.targets.sdist], plus the .gitignore and PKG-INFO hatchling adds, and dist/ holds only it and the wheel, both at pyproject.toml's version; .github/check_distributions.py refuses anything else, and fails before it installs the wheel. | mechanical | enforced | yes | pytest `tests/core/test_check_distributions.py` | `pr.yaml:Test` | **unproven** |
+| `core.distributions.install-check-outside-the-checkout` | make build installs the built wheel with uv pip install into a new virtual environment in a temporary folder outside the checkout, and runs import policyengine_core and policyengine-core --help there, calling that environment's python and policyengine-core by their full paths from the temporary folder; the commands get only the PATH, HOME and UV_* variables of the caller, so a CI job's credentials don't reach them. | mechanical | enforced | yes | pytest `tests/core/test_check_distributions.py` | `pr.yaml:Test` | **unproven** |
+| `core.distributions.lock-only-merges-release-nothing` | A Dependabot pull request that changes only uv.lock needs no changelog fragment, since it changes no requirement a release of core declares, and a merge without fragments releases nothing: .github/update-version.sh changes no file, so push.yaml's versioning job makes no version commit and nothing is tagged or published. .github/check_changelog.py finds such a pull request from its author and from the files it changes since it left the base branch (BASE_REF, which it requires), and fails every pull request, Dependabot's included, whose changelog.d/ holds anything that isn't a fragment, such as a file in a subdirectory, since the release stops on it (core.distributions.version-from-fragments); with fragments, update-version.sh bumps the version, builds CHANGELOG.md and runs uv lock, so the version commit carries a current uv.lock. | mechanical | enforced | yes | pytest `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
+| `core.distributions.package-builds` | Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI. | mechanical | enforced | yes | CI job `build-packages` | `pr.yaml:build-packages` | — |
+| `core.distributions.release-credentials` | Only push.yaml's Publish job uploads to PyPI, and only it declares the pypi environment or an id-token: write grant, which PyPI trusted publishing needs: no other workflow job, composite action or Makefile recipe runs an upload command, and no job calls a reusable workflow from another repository. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
+| `core.distributions.release-order` | push.yaml's Publish job runs only after the Test job passes, on the same commits, and pushes the release's git tag only after the upload to PyPI succeeds: the tag step follows the upload, neither has a condition or continues on error, the job has contents: write and a full-history checkout, and .github/publish-git-tag.sh tags exactly pyproject.toml's version, does nothing when that tag already names the commit, and fails when it names another commit or the push fails. | mechanical | enforced | yes | pytest `tests/core/test_release_tagging.py` | `pr.yaml:Test` | **unproven** |
+| `core.distributions.version-from-fragments` | The release raises the version from the changelog fragments' types, read through .github/changelog_fragments.py as the pull-request check reads them: major for any breaking fragment, minor for any added or removed one, else patch, and nothing without a fragment; it stops, naming each file, when changelog.d/ holds anything that isn't a fragment, and the check fails on such a file for every pull request, Dependabot's included, so the check and the release accept the same files. | mechanical | enforced | yes | pytest `tests/core/test_changelog_fragments.py`, `tests/core/test_dependabot.py` | `pr.yaml:Test` | **unproven** |
 
 ```mermaid
 flowchart LR
+  r_core_distributions_archive_holds_only_the_package("core.distributions.archive-holds-only-the-package (enforced)")
+  e_pytest_tests_core_test_check_distributions_py["pytest tests/core/test_check_distributions.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
+  r_core_distributions_install_check_outside_the_checkout("core.distributions.install-check-outside-the-checkout (enforced)")
   r_core_distributions_lock_only_merges_release_nothing("core.distributions.lock-only-merges-release-nothing (enforced)")
   e_pytest_tests_core_test_dependabot_py["pytest tests/core/test_dependabot.py"]
-  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
   r_core_distributions_package_builds("core.distributions.package-builds (enforced)")
-  e_CI_job_Test["CI job Test"]
+  e_CI_job_build_packages["CI job build-packages"]
+  j_CI_pr_yaml_build_packages["CI pr.yaml:build-packages"]
+  r_core_distributions_release_credentials("core.distributions.release-credentials (enforced)")
+  e_pytest_tests_core_test_release_tagging_py["pytest tests/core/test_release_tagging.py"]
+  r_core_distributions_release_order("core.distributions.release-order (enforced)")
+  r_core_distributions_version_from_fragments("core.distributions.version-from-fragments (enforced)")
+  e_pytest_tests_core_test_changelog_fragments_py__tests_core_test_dependabot_py["pytest tests/core/test_changelog_fragments.py, tests/core/test_dependabot.py"]
+  r_core_distributions_archive_holds_only_the_package --> e_pytest_tests_core_test_check_distributions_py
+  e_pytest_tests_core_test_check_distributions_py --> j_CI_pr_yaml_Test
+  r_core_distributions_install_check_outside_the_checkout --> e_pytest_tests_core_test_check_distributions_py
   r_core_distributions_lock_only_merges_release_nothing --> e_pytest_tests_core_test_dependabot_py
   e_pytest_tests_core_test_dependabot_py --> j_CI_pr_yaml_Test
-  r_core_distributions_package_builds --> e_CI_job_Test
-  e_CI_job_Test --> j_CI_pr_yaml_Test
+  r_core_distributions_package_builds --> e_CI_job_build_packages
+  e_CI_job_build_packages --> j_CI_pr_yaml_build_packages
+  r_core_distributions_release_credentials --> e_pytest_tests_core_test_release_tagging_py
+  e_pytest_tests_core_test_release_tagging_py --> j_CI_pr_yaml_Test
+  r_core_distributions_release_order --> e_pytest_tests_core_test_release_tagging_py
+  r_core_distributions_version_from_fragments --> e_pytest_tests_core_test_changelog_fragments_py__tests_core_test_dependabot_py
+  e_pytest_tests_core_test_changelog_fragments_py__tests_core_test_dependabot_py --> j_CI_pr_yaml_Test
 ```
 
 ## Documentation

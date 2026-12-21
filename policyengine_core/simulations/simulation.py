@@ -8,7 +8,7 @@ import sys
 import types
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, suppress, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
@@ -556,12 +556,10 @@ def _register_non_dict_owner(
     if registry is None or type(registry) is dict:
         return
     owner_id = id(owner)
-    try:
+    with suppress(TypeError):
         _NON_DICT_BRANCH_OWNERS[owner_id] = weakref.ref(
             owner, lambda _r, key=owner_id: _NON_DICT_BRANCH_OWNERS.pop(key, None)
         )
-    except TypeError:
-        pass
     if isinstance(registry, weakref.WeakValueDictionary):
         reg_id = id(registry)
         _SIM_WEAK_REGISTRIES[reg_id] = weakref.ref(
@@ -648,7 +646,7 @@ def _is_in_sim_weak_registry(obj: object) -> bool:
         return False
     if not wrs:
         return False
-    return (_SIM_WEAK_REGISTRIES and _in_weak_value_registry(wrs)) or (
+    return (bool(_SIM_WEAK_REGISTRIES) and _in_weak_value_registry(wrs)) or (
         bool(_NON_DICT_BRANCH_OWNERS) and _in_custom_weak_registry(wrs)
     )
 
@@ -2334,7 +2332,7 @@ class Simulation:
             )
             track.inputs_set = _as_int_counter(raw_in, track.inputs_set)
 
-    def __setstate__(self, state: object) -> None:
+    def __setstate__(self, state: dict) -> None:
         """Restore copied/unpickled state and track non-dict branch registries."""
         if isinstance(state, tuple) and len(state) == _PAIR_STATE_LEN:
             dict_state, slot_state = state

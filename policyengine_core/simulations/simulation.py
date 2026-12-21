@@ -705,12 +705,11 @@ _LEAF_SKIP_TYPES = (
 )
 _ALL_LIVE_SIMS_LOCK = RLock()
 _ALL_LIVE_SIMS: dict[int, _InternalBranchRef] = {}
-_EXOTIC_REGISTRY_EPOCH: int = 0
+_EXOTIC_REGISTRY_EPOCH: list[int] = [0]
 
 
 def _bump_exotic_registry_epoch() -> None:
-    global _EXOTIC_REGISTRY_EPOCH
-    _EXOTIC_REGISTRY_EPOCH += 1
+    _EXOTIC_REGISTRY_EPOCH[0] += 1
 
 
 def _register_live_sim(sim: object) -> None:
@@ -1168,6 +1167,9 @@ def _seed_callback_targets(
 
 
 _PY313_OR_NEWER = sys.version_info >= (3, 13)
+_GET_FRAME: Callable[[int], types.FrameType] = cast(
+    "Callable[[int], types.FrameType]", sys.__dict__["_getframe"]
+)
 
 
 def _is_stack_local_only_weakref(wr: object, other_wrs: list[object]) -> bool:
@@ -1179,7 +1181,7 @@ def _is_stack_local_only_weakref(wr: object, other_wrs: list[object]) -> bool:
     for item in other_wrs:
         if item is wr:
             accounted += 1
-    frame: types.FrameType | None = sys._getframe(1)
+    frame: types.FrameType | None = _GET_FRAME(1)
     try:
         depth = 0
         while frame is not None and depth < _PROXY_WALK_MAX_DEPTH:
@@ -1216,13 +1218,91 @@ def _is_frozen_registry_node(node_type: type) -> bool:
     )
 
 
+def _should_skip_proxy_referrer(
+    node_type: type, node: object, rtype: type, ref: object
+) -> bool:
+    if (
+        _is_subclass_fast(node_type, weakref.ReferenceType)
+        or _type_in(node_type, weakref.ProxyTypes)
+    ) and (rtype is types.CellType or rtype is types.FunctionType):
+        return True
+    if node_type is types.CellType and rtype is not tuple:
+        return True
+    if node_type is types.FunctionType and not _is_descriptor_obj(ref):
+        return True
+    if (
+        node_type is dict
+        and dict.__contains__(cast("dict[object, object]", node), "__builtins__")
+        and rtype is not types.FunctionType
+    ):
+        return True
+    return (
+        rtype is _Frame
+        or (_is_subclass_fast(rtype, type) and _skip_proxy_walk_type(cast("type", ref)))
+        or _type_in(rtype, _PROXY_WALK_SKIP_TYPES)
+        or _is_subclass_fast(rtype, Simulation)
+    )
+
+
+@dataclass(slots=True)
+class _ProxyWalkState:
+    obj: object
+    live_proxies: set[int]
+    seen: set[int]
+    internal_ids: set[int]
+
+
+def _expand_proxy_frontier_node(
+    state: _ProxyWalkState,
+    node: object,
+    track_frozen: bool,
+    next_nodes: list[object],
+    next_track_flags: list[bool],
+) -> tuple[bool, bool]:
+    state.internal_ids.add(id(_GET_FRAME(0)))
+    node_type = type(node)
+    referrers = gc.get_referrers(node)
+    rr_id = id(referrers)
+    state.seen.add(rr_id)
+    state.internal_ids.add(rr_id)
+    has_external_ref = False
+    try:
+        for ref in referrers:
+            rid = id(ref)
+            if rid in state.internal_ids or _is_ephemeral_singleton_referrer(ref, node):
+                continue
+            if ref is not state.obj:
+                has_external_ref = True
+            if rid in state.seen:
+                continue
+            rtype = type(ref)
+            if _should_skip_proxy_referrer(node_type, node, rtype, ref):
+                continue
+            with suppress(TypeError):
+                if any(id(wr) in state.live_proxies for wr in weakref.getweakrefs(ref)):
+                    return True, False
+            state.seen.add(rid)
+            next_nodes.append(ref)
+            next_track_flags.append(
+                track_frozen
+                and not _type_in(rtype, _FROZEN_BOUNDARY_STOP_TYPES)
+                and not _is_subclass_fast(rtype, type)
+            )
+    finally:
+        referrers.clear()
+    hit_frozen = (
+        track_frozen and not has_external_ref and _is_frozen_registry_node(node_type)
+    )
+    return False, hit_frozen
+
+
 def _weakref_reaches_proxy(
     obj: object,
     other_wrs: list[object],
     live_proxies: set[int],
     extra_internal_ids: tuple[int, ...] = (),
 ) -> bool:
-    own_frame_id = id(sys._getframe(0))
+    own_frame_id = id(_GET_FRAME(0))
     check_frozen = gc.get_freeze_count() > _BASELINE_FREEZE_COUNT
     seen: set[int] = {
         id(obj),
@@ -1244,6 +1324,7 @@ def _weakref_reaches_proxy(
         other_wrs, live_proxies, seen, frontier_nodes, frontier_track
     ):
         return True
+    state = _ProxyWalkState(obj, live_proxies, seen, internal_ids)
     hit_frozen_boundary = False
     depth = 0
     try:
@@ -1255,79 +1336,21 @@ def _weakref_reaches_proxy(
             seen.add(nn_id)
             internal_ids.add(nn_id)
             for idx in range(len(frontier_nodes)):
-                node = frontier_nodes[idx]
-                track_frozen = frontier_track[idx]
-                node_type = type(node)
-                node_is_weakref = _is_subclass_fast(
-                    node_type, weakref.ReferenceType
-                ) or _type_in(node_type, weakref.ProxyTypes)
-                node_is_cell = node_type is types.CellType
-                node_is_func = node_type is types.FunctionType
-                node_is_mod_dict = node_type is dict and dict.__contains__(
-                    cast("dict[object, object]", node), "__builtins__"
+                reached, node_frozen = _expand_proxy_frontier_node(
+                    state,
+                    frontier_nodes[idx],
+                    frontier_track[idx],
+                    next_nodes,
+                    next_track_flags,
                 )
-                referrers = gc.get_referrers(node)
-                rr_id = id(referrers)
-                seen.add(rr_id)
-                internal_ids.add(rr_id)
-                has_external_ref = False
-                for ref in referrers:
-                    rid = id(ref)
-                    if rid in internal_ids or _is_ephemeral_singleton_referrer(
-                        ref, node
-                    ):
-                        continue
-                    if ref is not obj:
-                        has_external_ref = True
-                    if rid in seen:
-                        continue
-                    rtype = type(ref)
-                    if node_is_weakref and (
-                        rtype is types.CellType or rtype is types.FunctionType
-                    ):
-                        continue
-                    if node_is_cell and rtype is not tuple:
-                        continue
-                    if node_is_func and not _is_descriptor_obj(ref):
-                        continue
-                    if node_is_mod_dict and rtype is not types.FunctionType:
-                        continue
-                    if (
-                        rtype is _Frame
-                        or (
-                            _is_subclass_fast(rtype, type)
-                            and _skip_proxy_walk_type(cast("type", ref))
-                        )
-                        or _type_in(rtype, _PROXY_WALK_SKIP_TYPES)
-                        or _is_subclass_fast(rtype, Simulation)
-                    ):
-                        continue
-                    with suppress(TypeError):
-                        if any(
-                            id(wr) in live_proxies for wr in weakref.getweakrefs(ref)
-                        ):
-                            return True
-                    seen.add(rid)
-                    next_nodes.append(ref)
-                    next_track_flags.append(
-                        track_frozen
-                        and not _type_in(rtype, _FROZEN_BOUNDARY_STOP_TYPES)
-                        and not _is_subclass_fast(rtype, type)
-                    )
-                referrers.clear()
-                if (
-                    check_frozen
-                    and track_frozen
-                    and not has_external_ref
-                    and _is_frozen_registry_node(node_type)
-                ):
+                if reached:
+                    return True
+                if check_frozen and node_frozen:
                     hit_frozen_boundary = True
             frontier_nodes.clear()
             frontier_nodes = next_nodes
             frontier_track = next_track_flags
-        if frontier_nodes:
-            return True
-        return hit_frozen_boundary
+        return bool(frontier_nodes) or hit_frozen_boundary
     finally:
         frontier_nodes.clear()
 
@@ -1351,12 +1374,12 @@ def _is_in_sim_weak_registry(
         ):
             return True
     if live_proxies:
-        unresolved_wrs: list[object] = []
-        for wr in other_wrs:
-            if not _is_finalize_weakref(wr) and not _is_stack_local_only_weakref(
-                wr, other_wrs
-            ):
-                unresolved_wrs.append(wr)
+        unresolved_wrs = [
+            wr
+            for wr in other_wrs
+            if not _is_finalize_weakref(wr)
+            and not _is_stack_local_only_weakref(wr, other_wrs)
+        ]
         if unresolved_wrs and _weakref_reaches_proxy(
             obj, unresolved_wrs, live_proxies, extra_internal_ids=(id(other_wrs),)
         ):
@@ -1378,12 +1401,13 @@ def _fast_plain_sim_ok_for_weak_registry(
         return True
     wr_sig = tuple((id(wr), sys.getrefcount(wr)) for wr in other_wrs)
     cache_key = id(sim)
-    if frame.plain_weak_ok.get(cache_key) == (wr_sig, _EXOTIC_REGISTRY_EPOCH):
+    epoch = _EXOTIC_REGISTRY_EPOCH[0]
+    if frame.plain_weak_ok.get(cache_key) == (wr_sig, epoch):
         return True
     if _is_in_sim_weak_registry(sim, other_wrs):
         return False
     wr_sig_after = tuple((id(wr), sys.getrefcount(wr)) for wr in other_wrs)
-    frame.plain_weak_ok[cache_key] = (wr_sig_after, _EXOTIC_REGISTRY_EPOCH)
+    frame.plain_weak_ok[cache_key] = (wr_sig_after, _EXOTIC_REGISTRY_EPOCH[0])
     return True
 
 
@@ -1408,6 +1432,43 @@ def _fast_plain_sim_is_shallow_clone(
     return pop_sim is not sim and pop_sim is not parent
 
 
+def _resolve_plain_parent_link(
+    cur: object,
+    cur_dict: dict[str, object],
+    cur_track: _SimulationTrack,
+    parent: object,
+) -> (
+    tuple[
+        dict[str, object],
+        _SimulationTrack,
+        tuple[Callable[[], object | None], str, Callable[[], object | None]],
+    ]
+    | None
+):
+    parent_dict = _plain_sim_dict(parent)
+    if parent_dict is None:
+        return None
+    parent_branches = dict.get(parent_dict, "branches")
+    branch_name = dict.get(cur_dict, "branch_name")
+    if (
+        type(parent_branches) is not dict
+        or type(branch_name) is not str
+        or dict.get(parent_branches, branch_name) is not cur
+    ):
+        return None
+    raw_pt = dict.get(parent_dict, "_track")
+    parent_track = (
+        raw_pt
+        if type(raw_pt) is _SimulationTrack and raw_pt.sim_ref() is parent
+        else _track_for(parent)
+    )
+    return (
+        parent_dict,
+        parent_track,
+        (parent_track.sim_ref, branch_name, cur_track.sim_ref),
+    )
+
+
 def _fast_record_plain_cached_read(
     frame: "_Frame",
     sim: object,
@@ -1427,43 +1488,30 @@ def _fast_record_plain_cached_read(
     reached_frame = False
     while cur is not None:
         cid = id(cur)
-        if cid in seen_ids or cur_dict is None or gc.is_finalized(cur):
-            return False
-        seen_ids.add(cid)
-        if type(dict.get(cur_dict, "branches")) is not dict:
-            return False
-        parent = dict.get(cur_dict, "parent_branch")
-        if cur is not frame.simulation and _fast_plain_sim_is_shallow_clone(
-            cur, cur_dict, parent
+        if (
+            cid in seen_ids
+            or cur_dict is None
+            or gc.is_finalized(cur)
+            or type(dict.get(cur_dict, "branches")) is not dict
         ):
             return False
-        if not _fast_plain_sim_ok_for_weak_registry(frame, cur, cur_track):
+        seen_ids.add(cid)
+        parent = dict.get(cur_dict, "parent_branch")
+        if (
+            cur is not frame.simulation
+            and _fast_plain_sim_is_shallow_clone(cur, cur_dict, parent)
+        ) or not _fast_plain_sim_ok_for_weak_registry(frame, cur, cur_track):
             return False
         if parent is None:
             break
         if parent is frame.simulation:
             reached_frame = True
-        parent_dict = _plain_sim_dict(parent)
-        if parent_dict is None:
+        link = _resolve_plain_parent_link(cur, cur_dict, cur_track, parent)
+        if link is None:
             return False
-        parent_branches = dict.get(parent_dict, "branches")
-        branch_name = dict.get(cur_dict, "branch_name")
-        if (
-            type(parent_branches) is not dict
-            or type(branch_name) is not str
-            or dict.get(parent_branches, branch_name) is not cur
-        ):
-            return False
-        raw_pt = dict.get(parent_dict, "_track")
-        parent_track = (
-            raw_pt
-            if type(raw_pt) is _SimulationTrack and raw_pt.sim_ref() is parent
-            else _track_for(parent)
-        )
-        regs.append((parent_track.sim_ref, branch_name, cur_track.sim_ref))
+        cur_dict, cur_track, reg = link
+        regs.append(reg)
         cur = parent
-        cur_dict = parent_dict
-        cur_track = parent_track
     if not reached_frame:
         return False
     frame.registrations.update(regs)

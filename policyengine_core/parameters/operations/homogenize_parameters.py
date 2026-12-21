@@ -71,12 +71,9 @@ def homogenize_parameter_node(
     elif first_breakdown in variables:
         dtype = variables[first_breakdown].value_type
         if dtype == Enum:
-            possible_values = list(
-                map(
-                    lambda enum: enum.name,
-                    variables[first_breakdown].possible_values,
-                )
-            )
+            possible_values = [
+                enum.name for enum in variables[first_breakdown].possible_values
+            ]
         elif dtype is bool:
             possible_values = [True, False]
         else:

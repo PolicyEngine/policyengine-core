@@ -103,9 +103,9 @@ def uprate_parameters(root: ParameterNode) -> ParameterNode:
 
 def normalize_uprating_metadata(meta: dict | str) -> dict:
     if meta == "self":
-        return dict(parameter="self")
+        return {"parameter": "self"}
     if isinstance(meta, str):
-        return dict(parameter=meta)
+        return {"parameter": meta}
     return meta
 
 

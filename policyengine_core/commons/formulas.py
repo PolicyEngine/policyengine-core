@@ -192,13 +192,19 @@ def for_each_variable(
     if not variables:
         return _no_variables(entity, agg_func)
     result = None
-    agg_func = dict(
-        add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
-    )[agg_func]
+    agg_func = {
+        "add": lambda x, y: x + y,
+        "multiply": lambda x, y: x * y,
+        "max": max_,
+        "min": min_,
+    }[agg_func]
     if not entity.entity.is_person:
-        group_agg_func = dict(
-            add=entity.sum, all=entity.all, max=entity.max, min=entity.min
-        )[group_agg_func]
+        group_agg_func = {
+            "add": entity.sum,
+            "all": entity.all,
+            "max": entity.max,
+            "min": entity.min,
+        }[group_agg_func]
     for variable in variables:
         variable_entity = entity.entity.get_variable(variable).entity
         if variable_entity.key == entity.entity.key:

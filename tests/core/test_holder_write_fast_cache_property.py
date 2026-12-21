@@ -257,14 +257,14 @@ def _stored(tree):
     return stored
 
 
-_SETTINGS = dict(
-    deadline=None,
-    suppress_health_check=[
+_SETTINGS = {
+    "deadline": None,
+    "suppress_health_check": [
         hypothesis.HealthCheck.too_slow,
         hypothesis.HealthCheck.data_too_large,
         hypothesis.HealthCheck.function_scoped_fixture,
     ],
-)
+}
 
 
 @hypothesis.settings(max_examples=500, **_SETTINGS)

@@ -67,15 +67,15 @@ CALCULABLE = [
 MONTHS = ["2013-01", "2013-07", "2014-12", "2015-03"]
 # How the root simulation (and so every branch) stores values.
 MODES = {
-    "memory": dict(),
-    "disk": dict(memory_config=lambda: MemoryConfig(max_memory_occupation=0)),
-    "not_kept": dict(
-        memory_config=lambda: MemoryConfig(
+    "memory": {},
+    "disk": {"memory_config": lambda: MemoryConfig(max_memory_occupation=0)},
+    "not_kept": {
+        "memory_config": lambda: MemoryConfig(
             max_memory_occupation=1, variables_to_drop=["p_sum", "p_inner_only"]
         )
-    ),
+    },
     # The synthetic system blacklists p_sum and p_inner_only.
-    "blacklist": dict(opt_out_cache=True),
+    "blacklist": {"opt_out_cache": True},
 }
 
 # Indices pick a simulation modulo how many exist (-1: the newest); small ones

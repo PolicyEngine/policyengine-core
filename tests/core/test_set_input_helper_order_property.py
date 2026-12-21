@@ -92,13 +92,13 @@ request = st.sampled_from(NAMES).flatmap(
     )
 )
 
-SETTINGS = dict(
-    deadline=None,
-    suppress_health_check=[
+SETTINGS = {
+    "deadline": None,
+    "suppress_health_check": [
         hypothesis.HealthCheck.too_slow,
         hypothesis.HealthCheck.data_too_large,
     ],
-)
+}
 
 
 def _run(first_inputs, requests_by_level, later_inputs, on_disk, depth):

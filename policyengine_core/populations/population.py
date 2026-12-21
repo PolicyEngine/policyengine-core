@@ -309,12 +309,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 for variable_name, usage in by_variable.items()
                 if variable_name in variables
             }
-        return dict(
-            total_nb_bytes=sum(
+        return {
+            "total_nb_bytes": sum(
                 usage["total_nb_bytes"] for usage in by_variable.values()
             ),
-            by_variable=by_variable,
-        )
+            "by_variable": by_variable,
+        }
 
     def _memory_usage(self, counter: _ByteCounter) -> dict:
         """Each holder's stored values' memory usage, by variable, counted

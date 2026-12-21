@@ -10,7 +10,7 @@ from policyengine_core.parameters.helpers import _validate_parameter
 class ParameterAtInstant:
     """A value of a parameter at a given instant."""
 
-    _allowed_keys: typing.ClassVar[set[str]] = set(["value", "metadata"])
+    _allowed_keys: typing.ClassVar[set[str]] = {"value", "metadata"}
 
     def __init__(
         self,

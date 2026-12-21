@@ -755,13 +755,13 @@ class TestTokenRoutingInvariants:
     filename = "test_filename"
 
     REPO_STATES: ClassVar[dict[str, dict | None]] = {
-        "ungated": dict(private=False, gated=False),
-        "gated-none": dict(private=False, gated=None),
-        "fields-missing": dict(),
-        "gated-auto": dict(private=False, gated="auto"),
-        "gated-manual": dict(private=False, gated="manual"),
-        "private": dict(private=True, gated=False),
-        "private-gated": dict(private=True, gated="manual"),
+        "ungated": {"private": False, "gated": False},
+        "gated-none": {"private": False, "gated": None},
+        "fields-missing": {},
+        "gated-auto": {"private": False, "gated": "auto"},
+        "gated-manual": {"private": False, "gated": "manual"},
+        "private": {"private": True, "gated": False},
+        "private-gated": {"private": True, "gated": "manual"},
         "not-found": None,
     }
     # Environment, mocked Hub token, HF_HUB_DISABLE_IMPLICIT_TOKEN.

@@ -40,14 +40,18 @@ class Flag(Enum):
 
 
 NON_NUMERIC = {
-    "Enum": dict(value_type=Enum, possible_values=State, default_value=State.absent),
-    "str": dict(value_type=str),
-    "date": dict(value_type=datetime.date),
+    "Enum": {
+        "value_type": Enum,
+        "possible_values": State,
+        "default_value": State.absent,
+    },
+    "str": {"value_type": str},
+    "date": {"value_type": datetime.date},
 }
 NUMERIC = {
-    "bool": dict(value_type=bool),
-    "int": dict(value_type=int),
-    "float": dict(value_type=float),
+    "bool": {"value_type": bool},
+    "int": {"value_type": int},
+    "float": {"value_type": float},
 }
 
 
@@ -347,12 +351,12 @@ def test_a_group_variable_defined_for_changed_after_registration_fails_too(
         type(
             "household_amount",
             (Variable,),
-            dict(
-                value_type=float,
-                entity=template_entities.Household,
-                definition_period=YEAR,
-                label="household_amount",
-            ),
+            {
+                "value_type": float,
+                "entity": template_entities.Household,
+                "definition_period": YEAR,
+                "label": "household_amount",
+            },
         ),
     )
     system.variables["household_amount"].defined_for = "condition"
@@ -384,13 +388,13 @@ def test_a_group_variable_defined_for_a_person_enum_is_rejected():
     household_amount = type(
         "household_amount",
         (Variable,),
-        dict(
-            value_type=float,
-            entity=template_entities.Household,
-            definition_period=YEAR,
-            label="household_amount",
-            defined_for="state",
-        ),
+        {
+            "value_type": float,
+            "entity": template_entities.Household,
+            "definition_period": YEAR,
+            "label": "household_amount",
+            "defined_for": "state",
+        },
     )
 
     with pytest.raises(ValueError, match='"household_amount" is defined_for "state"'):

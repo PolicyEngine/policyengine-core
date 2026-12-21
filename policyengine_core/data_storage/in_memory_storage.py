@@ -429,19 +429,12 @@ class InMemoryStorage:
     def get_known_periods(self) -> list:
         # Split on the first colon only: an anchored period's string form
         # itself contains colons (e.g. "default:year:2027-11").
-        return list(
-            map(
-                lambda x: periods.period(x.split(":", 1)[1]),
-                self._arrays.keys(),
-            )
-        )
+        return [periods.period(key.split(":", 1)[1]) for key in self._arrays]
 
     def get_known_branch_periods(self) -> list:
         return [
             (branch_name, periods.period(period))
-            for branch_name, period in map(
-                lambda x: x.split(":", 1), self._arrays.keys()
-            )
+            for branch_name, period in (key.split(":", 1) for key in self._arrays)
         ]
 
     def get_memory_usage(self) -> dict:
@@ -466,20 +459,20 @@ class InMemoryStorage:
         copies one shared by ``clone``.
         """
         if not self._arrays:
-            return dict(
-                nb_arrays=0,
-                total_nb_bytes=0,
-                shared_nb_bytes=0,
-                cell_size=np.nan,
-            )
+            return {
+                "nb_arrays": 0,
+                "total_nb_bytes": 0,
+                "shared_nb_bytes": 0,
+                "cell_size": np.nan,
+            }
 
         figures = _Figures()
         for array in self._arrays.values():
             counter.count(array, figures)
         array = next(iter(self._arrays.values()))
-        return dict(
-            nb_arrays=len(self._arrays),
-            total_nb_bytes=figures.nb_bytes,
-            shared_nb_bytes=figures.shared_nb_bytes,
-            cell_size=array.itemsize,
-        )
+        return {
+            "nb_arrays": len(self._arrays),
+            "total_nb_bytes": figures.nb_bytes,
+            "shared_nb_bytes": figures.shared_nb_bytes,
+            "cell_size": array.itemsize,
+        }

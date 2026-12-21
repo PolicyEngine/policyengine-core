@@ -10,6 +10,7 @@ from threading import Lock
 from typing import Any
 
 import numpy as np
+
 from policyengine_core.simulations import Simulation
 from tests.core.test_temporary_branch import (
     SITUATION,

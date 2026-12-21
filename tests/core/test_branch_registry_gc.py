@@ -199,14 +199,19 @@ def test_userdict_branches_preserves_registered_child():
     np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
 
 
+@pytest.mark.parametrize("sim_kind", ["plain", "slotted_parent"])
 @pytest.mark.parametrize("mode", ["shallow_copy", "obsolete_dict"])
 def test_shallow_copy_and_obsolete_registry_do_not_detach_registered_children(
     mode: str,
+    sim_kind: str,
 ):
     """Shallow copies and obsolete registries cannot falsely detach children."""
     import copy
     import gc
     from typing import Any
+
+    class SlottedParentSim(Simulation):
+        __slots__ = ("parent_branch",)
 
     period = _test_period()
     system = CountryTaxBenefitSystem()
@@ -241,7 +246,8 @@ def test_shallow_copy_and_obsolete_registry_do_not_detach_registered_children(
     system.add_variable(
         _make_month_variable(f"guard_{mode}", f"Guard {mode}", guarded_formula)
     )
-    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    sim_cls = SlottedParentSim if sim_kind == "slotted_parent" else Simulation
+    sim = sim_cls(tax_benefit_system=system, situation=SITUATION)
     a0 = sim.get_branch("a")
     a0.set_input("salary", period, [5000, 2500])
     del a0

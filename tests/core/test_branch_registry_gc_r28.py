@@ -469,6 +469,7 @@ def test_r30_locked_hash_gc():
     a1 = s1.get_branch("a")
     a1.set_input("salary", p, [5000, 2500])
     a1.branches[LockedHashStr("alias")] = a1.get_branch("placeholder")
+    del a1
     with hlock:
         np.testing.assert_array_equal(s1.calculate("f_locked_hash", p), exp4)
     expected_calls = 3
@@ -571,3 +572,326 @@ def test_r30_copied_property_epoch_and_separate_clone_temp_branch():
     s4 = Simulation(tax_benefit_system=t4, situation=SITUATION)
     s4.calculate("f_clone_temp", p)
     assert sum(ref() is not None for ref in refs4) == 0
+
+
+def test_r33_raw_swap_resurrection_and_temp():
+    """Verify raw-swap rescue refreshes track refs and skips temp deletions."""
+    p = _test_period()
+    exp4 = np.array([4000.0, 2500.0], np.float32)
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    t1 = CountryTaxBenefitSystem()
+    st1 = {"n": 0}
+
+    def f_resurrect(person: Any, period: Any, _p: Any):
+        st1["n"] += 1
+        r: Any = person.simulation
+        b = r.get_branch("b")
+        val = b.calculate("salary", period).copy()
+        if st1["n"] == 1:
+            object.__setattr__(r, "branches", weakref.WeakValueDictionary(r.branches))
+            del b
+            gc.collect()
+            r.get_branch("b").set_input("salary", period, [5200, 2500])
+        return val
+
+    t1.add_variable(_make_month_variable("f_resurrect", "FRES", f_resurrect))
+    s1 = Simulation(tax_benefit_system=t1, situation=SITUATION)
+    s1.get_branch("b").set_input("salary", p, [5000, 2500])
+    np.testing.assert_array_equal(s1.calculate("f_resurrect", p), exp52)
+    np.testing.assert_array_equal(s1.calculate("f_resurrect", p), exp52)
+
+    t2 = CountryTaxBenefitSystem()
+
+    def f_tmp_swap(person: Any, period: Any, _p: Any):
+        r: Any = person.simulation
+        with r.temporary_branch("tmp") as b:
+            b.set_input("salary", period, [5000, 2500])
+            b.calculate("salary", period)
+            object.__setattr__(r, "branches", weakref.WeakValueDictionary(r.branches))
+        del b
+        gc.collect()
+        return r.get_branch("tmp").calculate("salary", period).copy()
+
+    t2.add_variable(_make_month_variable("f_tmp_swap", "FTS", f_tmp_swap))
+    s2 = Simulation(tax_benefit_system=t2, situation=SITUATION)
+    np.testing.assert_array_equal(s2.calculate("f_tmp_swap", p), exp4)
+
+
+def test_r33_raw_swap_observed_mutations_and_child():
+    """Verify raw-swap rescue preserves mutations, child reads, and drops."""
+    p = _test_period()
+    exp5 = np.array([5000.0, 2500.0], np.float32)
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+    for mode in ("mutate", "child_read", "drop"):
+        t3 = CountryTaxBenefitSystem()
+
+        def f_obs(person: Any, period: Any, _p: Any, m: str = mode):
+            r: Any = person.simulation
+            b = r.get_branch("b")
+            if m == "mutate":
+                b.set_input("salary", period, [5200, 2500])
+            elif m == "child_read":
+                c = b.get_branch("c")
+                c.calculate("salary", period)
+                del c
+            else:
+                b.drop_computed_arrays()
+            object.__setattr__(r, "branches", weakref.WeakValueDictionary(r.branches))
+            del b
+            gc.collect()
+            return r.get_branch("b").calculate("salary", period).copy()
+
+        t3.add_variable(_make_month_variable("f_obs", "FOBS", f_obs))
+        s3 = Simulation(tax_benefit_system=t3, situation=SITUATION)
+        s3.get_branch("b").set_input("salary", p, [5000, 2500])
+        np.testing.assert_array_equal(
+            s3.calculate("f_obs", p), exp52 if mode == "mutate" else exp5
+        )
+
+
+def test_r33_foreign_weak_aliases_and_branch_clone_gc():
+    """Verify post-read/deepcopy/custom weak aliases stay alive and branch clones GC."""
+    from tests.core.test_branch_registry_gc_edges import (
+        _DictWeakMap,
+        _SlottedWeakMap,
+    )
+
+    p = _test_period()
+    exp5 = np.array([5000.0, 2500.0], np.float32)
+
+    for kind in (
+        "wvd_after",
+        "wvd_deepcopy",
+        "slotted_before",
+        "slotted_after",
+        "slotted_deepcopy",
+        "dictweak_before",
+        "dictweak_after",
+        "dictweak_deepcopy",
+    ):
+        t4 = CountryTaxBenefitSystem()
+        other: Any = Simulation(tax_benefit_system=t4, situation=SITUATION)
+        if kind.startswith("wvd"):
+            other.branches = weakref.WeakValueDictionary()
+        elif kind.startswith("slotted"):
+            other.branches = _SlottedWeakMap()
+        else:
+            other.branches = _DictWeakMap()
+        if kind.endswith("deepcopy"):
+            other = copy.deepcopy(other)
+
+        def f_alias(person: Any, period: Any, _p: Any, o: Any = other, k: str = kind):
+            r: Any = person.simulation
+            with r.temporary_branch("tmp") as b:
+                b.set_input("salary", period, [5000, 2500])
+                if not k.endswith("after"):
+                    o.branches["alias"] = b
+                b.calculate("salary", period)
+                if k.endswith("after"):
+                    o.branches["alias"] = b
+            del b
+            gc.collect()
+            return o.branches["alias"].calculate("salary", period).copy()
+
+        t4.add_variable(_make_month_variable("f_alias", "FALI", f_alias))
+        s4 = Simulation(tax_benefit_system=t4, situation=SITUATION)
+        np.testing.assert_array_equal(s4.calculate("f_alias", p), exp5)
+
+    t5 = CountryTaxBenefitSystem()
+    refs5: list[weakref.ref] = []
+
+    def f_br_clone(person: Any, period: Any, _p: Any):
+        owner = person.simulation.get_branch("existing").clone()
+        for i in range(3):
+            with owner.temporary_branch(f"tmp{i}") as tb:
+                tb.set_input("salary", period, [5000 + i, 2500])
+                ch = tb.get_branch("ch")
+                ch.calculate("salary", period)
+                refs5.append(weakref.ref(tb))
+                refs5.append(weakref.ref(ch))
+                del ch
+            del tb
+            gc.collect()
+        return person("salary", period)
+
+    t5.add_variable(_make_month_variable("f_br_clone", "FBC", f_br_clone))
+    s5 = Simulation(tax_benefit_system=t5, situation=SITUATION)
+    s5.get_branch("existing")
+    s5.calculate("f_br_clone", p)
+    assert sum(ref() is not None for ref in refs5) == 0
+
+
+def test_r33_copied_prop_epoch_and_locked_hash_swap():
+    """Verify copied property-epoch caching and LockedHashStr raw-swap GC."""
+    p = _test_period()
+    exp5 = np.array([5000.0, 2500.0], np.float32)
+
+    prop_cls: Any = type(
+        "PropCopyEpochR33",
+        (Simulation,),
+        {
+            "_input_epoch": property(
+                lambda self: self.__dict__.get("_ep", 0),
+                lambda self, val: self.__dict__.__setitem__("_ep", val),
+            )
+        },
+    )
+    for copier in (copy.copy, copy.deepcopy):
+        t6 = CountryTaxBenefitSystem()
+        calls6 = {"n": 0}
+
+        def f_copy_ep(person: Any, period: Any, _p: Any, c: dict[str, int] = calls6):
+            c["n"] += 1
+            r: Any = person.simulation
+            if "b" in r.branches:
+                b = r.get_branch("b")
+                val = b.calculate("income_tax", period).copy()
+                del r.branches["b"]
+                del b
+                gc.collect()
+                return val
+            return r.calculate("income_tax", period).copy()
+
+        t6.add_variable(_make_month_variable("f_copy_ep", "FCEP", f_copy_ep))
+        src6: Any = prop_cls(tax_benefit_system=t6, situation=SITUATION)
+        b6 = src6.get_branch("b")
+        b6.set_input("salary", p, [5000, 2500])
+        b6.drop_computed_arrays()
+        want6 = b6.calculate("income_tax", p).copy()
+        del b6
+        if copier is copy.deepcopy:
+            dup6 = copy.deepcopy(src6)
+        else:
+            dup6 = copy.copy(src6)
+            dup6.branches = {k: copy.copy(v) for k, v in src6.branches.items()}
+        np.testing.assert_array_equal(dup6.calculate("f_copy_ep", p), want6)
+        assert calls6["n"] == 1
+
+    hlock = Lock()
+
+    class LockedHashStr(str):
+        __slots__ = ()
+
+        def __hash__(self) -> int:
+            if not hlock.acquire(blocking=False):
+                raise RuntimeError
+            try:
+                return str.__hash__(self)
+            finally:
+                hlock.release()
+
+    t7 = CountryTaxBenefitSystem()
+
+    def f_hash_swap(person: Any, period: Any, _p: Any):
+        r: Any = person.simulation
+        b = r.get_branch("b")
+        b.calculate("salary", period)
+        object.__setattr__(r, "branches", weakref.WeakValueDictionary(r.branches))
+        b.branch_name = LockedHashStr("b")
+        del b
+        with hlock:
+            gc.collect()
+        return r.get_branch("b").calculate("salary", period).copy()
+
+    t7.add_variable(_make_month_variable("f_hash_swap", "FHS", f_hash_swap))
+    s7 = Simulation(tax_benefit_system=t7, situation=SITUATION)
+    s7.get_branch("b").set_input("salary", p, [5000, 2500])
+    np.testing.assert_array_equal(s7.calculate("f_hash_swap", p), exp5)
+
+
+def test_r33_locked_eq_alias():
+    """Verify LockedEqStr unrelated alias skips __eq__ in _gc_registered_as."""
+    p = _test_period()
+    exp4 = np.array([4000.0, 2500.0], np.float32)
+    eqlock = Lock()
+
+    class LockedEqStr(str):
+        __slots__ = ()
+
+        def __eq__(self, other: object) -> bool:
+            if not eqlock.acquire(blocking=False):
+                raise RuntimeError
+            try:
+                return str.__eq__(self, other)
+            finally:
+                eqlock.release()
+
+        __hash__ = str.__hash__
+
+    t8 = CountryTaxBenefitSystem()
+    st8 = {"calls": 0}
+    rekey_call = 2
+
+    def f_eq_alias(person: Any, period: Any, _p: Any):
+        st8["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if st8["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif st8["calls"] == rekey_call:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            del a.branches["b"]
+            a.branches[LockedEqStr("alias")] = b
+            del person.simulation.branches["a"]
+            del a, b
+            gc.collect()
+        return sal
+
+    t8.add_variable(_make_month_variable("f_eq_alias", "FEA", f_eq_alias))
+    s8 = Simulation(tax_benefit_system=t8, situation=SITUATION)
+    a8 = s8.get_branch("a")
+    a8.set_input("salary", p, [5000, 2500])
+    del a8
+    with eqlock:
+        np.testing.assert_array_equal(s8.calculate("f_eq_alias", p), exp4)
+    expected_calls = 3
+    assert st8["calls"] == expected_calls
+
+
+def test_r33_dictless_parent_warm_under_lock():
+    """Verify dictless parent avoids guarded counters during initial warm."""
+    p = _test_period()
+    for attr in ("_input_epoch", "_inputs_set"):
+        lk = Lock()
+
+        def _make_err(lock: Lock):
+            def _get(_self: Any) -> int:
+                if not lock.acquire(blocking=False):
+                    raise RuntimeError
+                try:
+                    return 0
+                finally:
+                    lock.release()
+
+            return _get
+
+        standin_cls: Any = type(
+            f"DictlessWarm_{attr}",
+            (),
+            {
+                "__slots__": (
+                    "parent_branch",
+                    "branches",
+                    "_open_frames",
+                    "_calculations_in_flight",
+                ),
+                attr: property(_make_err(lk)),
+            },
+        )
+        parent = standin_cls()
+        parent.parent_branch = None
+        parent.branches = {}
+        parent._open_frames = set()
+        parent._calculations_in_flight = 0
+        ch: Any = Simulation(
+            tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+        )
+        ch.parent_branch = parent
+        with lk:
+            warmed = ch.calculate("income_tax", p).copy()
+            np.testing.assert_array_equal(ch.calculate("income_tax", p), warmed)

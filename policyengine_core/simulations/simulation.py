@@ -545,20 +545,32 @@ def _is_plain_dict_registered(parent: object, name: object, branch: object) -> b
 
 
 _SIM_WEAK_REGISTRIES: dict[int, weakref.ref] = {}
+_NON_DICT_BRANCH_OWNERS: dict[int, weakref.ref] = {}
 _SETATTR_WEAK_REGISTRIES: dict[int, weakref.ref] = {}
+_PAIR_STATE_LEN = 2
 
 
-def _register_weak_registry(registry: object, *, from_setattr: bool = False) -> None:
-    if not isinstance(registry, weakref.WeakValueDictionary):
+def _register_non_dict_owner(
+    owner: object, registry: object, *, from_setattr: bool = False
+) -> None:
+    if registry is None or type(registry) is dict:
         return
-    reg_id = id(registry)
-    _SIM_WEAK_REGISTRIES[reg_id] = weakref.ref(
-        registry, lambda _r, key=reg_id: _SIM_WEAK_REGISTRIES.pop(key, None)
-    )
-    if from_setattr:
-        _SETATTR_WEAK_REGISTRIES[reg_id] = weakref.ref(
-            registry, lambda _r, key=reg_id: _SETATTR_WEAK_REGISTRIES.pop(key, None)
+    owner_id = id(owner)
+    try:
+        _NON_DICT_BRANCH_OWNERS[owner_id] = weakref.ref(
+            owner, lambda _r, key=owner_id: _NON_DICT_BRANCH_OWNERS.pop(key, None)
         )
+    except TypeError:
+        pass
+    if isinstance(registry, weakref.WeakValueDictionary):
+        reg_id = id(registry)
+        _SIM_WEAK_REGISTRIES[reg_id] = weakref.ref(
+            registry, lambda _r, key=reg_id: _SIM_WEAK_REGISTRIES.pop(key, None)
+        )
+        if from_setattr:
+            _SETATTR_WEAK_REGISTRIES[reg_id] = weakref.ref(
+                registry, lambda _r, key=reg_id: _SETATTR_WEAK_REGISTRIES.pop(key, None)
+            )
 
 
 def _is_in_weak_registry_map(obj: object, table: dict[int, weakref.ref]) -> bool:
@@ -566,19 +578,70 @@ def _is_in_weak_registry_map(obj: object, table: dict[int, weakref.ref]) -> bool
     return ref is not None and ref() is obj
 
 
+def _dict_contains_ref_id(mapping: dict, target_refs: set[int]) -> bool:
+    return any(id(val) in target_refs for val in dict.values(mapping))
+
+
+def _custom_weak_map_holds(reg: object, target_refs: set[int]) -> bool:
+    if isinstance(reg, dict):
+        return _dict_contains_ref_id(reg, target_refs)
+    reg_dict = _own_instance_dict(reg)
+    if reg_dict is not None:
+        for val in dict.values(reg_dict):
+            if id(val) in target_refs or (
+                type(val) is dict and _dict_contains_ref_id(val, target_refs)
+            ):
+                return True
+    for cls in type(reg).__mro__:
+        for desc in cls.__dict__.values():
+            if not isinstance(desc, types.MemberDescriptorType):
+                continue
+            try:
+                val = desc.__get__(reg, type(reg))
+            except (AttributeError, TypeError):
+                continue
+            if id(val) in target_refs or (
+                type(val) is dict and _dict_contains_ref_id(val, target_refs)
+            ):
+                return True
+    return False
+
+
 def _is_in_sim_weak_registry(obj: object) -> bool:
-    if not _SIM_WEAK_REGISTRIES:
+    if not _SIM_WEAK_REGISTRIES and not _NON_DICT_BRANCH_OWNERS:
         return False
-    for wr in weakref.getweakrefs(obj):
-        if type(wr) is weakref.KeyedRef:
-            cb = getattr(wr, "__callback__", None)
-            defs = getattr(cb, "__defaults__", None)
-            if defs and type(defs[0]) is weakref.ref:
-                owner = defs[0]()
-                if owner is not None and _is_in_weak_registry_map(
-                    owner, _SIM_WEAK_REGISTRIES
-                ):
-                    return True
+    try:
+        wrs = weakref.getweakrefs(obj)
+    except TypeError:
+        return False
+    if not wrs:
+        return False
+    if _SIM_WEAK_REGISTRIES:
+        for wr in wrs:
+            if type(wr) is weakref.KeyedRef:
+                cb = getattr(wr, "__callback__", None)
+                defs = getattr(cb, "__defaults__", None)
+                if defs and type(defs[0]) is weakref.ref:
+                    owner_reg = defs[0]()
+                    if owner_reg is not None and _is_in_weak_registry_map(
+                        owner_reg, _SIM_WEAK_REGISTRIES
+                    ):
+                        return True
+    if not _NON_DICT_BRANCH_OWNERS:
+        return False
+    target_refs = {id(wr) for wr in wrs}
+    for owner_ref in tuple(_NON_DICT_BRANCH_OWNERS.values()):
+        owner = owner_ref()
+        if owner is None:
+            continue
+        reg = _safe_raw_attr(owner, "branches")
+        if (
+            reg is not None
+            and type(reg) is not dict
+            and not isinstance(reg, weakref.WeakValueDictionary)
+            and _custom_weak_map_holds(reg, target_refs)
+        ):
+            return True
     return False
 
 
@@ -653,7 +716,9 @@ def _is_exotic_root(cur: object, branch: object, frame_sim: object) -> bool:
             cur_dict is not None
             and cur_dict.get("_initializing", False)
             and not (
-                _has_exotic_registry_in_tree(frame_sim) or bool(_SIM_WEAK_REGISTRIES)
+                _has_exotic_registry_in_tree(frame_sim)
+                or bool(_NON_DICT_BRANCH_OWNERS)
+                or _is_in_sim_weak_registry(cur)
             )
         )
     return (
@@ -695,6 +760,10 @@ def _is_exotic_branch(branch: object, *, frame_sim: object = None) -> bool:
         parent = _safe_parent_of(cur)
         if parent is None or parent is cur:
             return _is_exotic_root(cur, branch, frame_sim)
+        if cur is not branch and not (
+            cur_dict is not None and cur_dict.get("_fixed_point_branch", False)
+        ):
+            return _is_exotic_root(cur, branch, frame_sim)
         if (
             not (cur_dict is not None and cur_dict.get("_fixed_point_branch", False))
             or _should_retain_branch_in_frame(parent, cur)
@@ -722,10 +791,46 @@ def _is_exotic_parent(parent: object, frame_sim: object) -> bool:
     )
 
 
+def _track_is_ancestor_or_same(descendant: object, target: _SimulationTrack) -> bool:
+    cur = descendant
+    seen: set[int] = set()
+    while isinstance(cur, _SimulationTrack) and id(cur) not in seen:
+        if cur is target:
+            return True
+        seen.add(id(cur))
+        cur = cur.parent_track
+    return False
+
+
+def _frame_observes_track(frame: "_Frame", target: _SimulationTrack) -> bool:
+    return any(
+        _track_is_ancestor_or_same(tracked, target)
+        for tracked in _iter_frame_tracks(frame)
+    )
+
+
+def _retain_weak_aliased_branch(branch: "Simulation") -> None:
+    """Retain a temporary branch aliased into a weak registry before removal."""
+    with _ALL_OPEN_FRAMES_LOCK:
+        open_frames = tuple(_ALL_OPEN_FRAMES)
+    if not open_frames:
+        return
+    sim_dict = _own_instance_dict(branch)
+    track = sim_dict.get("_track") if sim_dict is not None else None
+    if not isinstance(track, _SimulationTrack) or not track.matches(branch):
+        track = _track_for(branch)
+    for frame in open_frames:
+        if _frame_observes_track(frame, track):
+            _retain_branch(frame, branch, export=True)
+
+
 def _maybe_rescue_converted_branch(
     simulation: "Simulation", track: _SimulationTrack
 ) -> bool:
     """Rescue an observed branch after a raw WeakValueDictionary registry swap."""
+    sim_dict = _own_instance_dict(simulation)
+    if sim_dict is not None and sim_dict.get("_removed_by_temporary_branch", False):
+        return False
     parent = _safe_raw_attr(simulation, "parent_branch")
     if (
         parent is None
@@ -742,20 +847,33 @@ def _maybe_rescue_converted_branch(
     name = _safe_raw_attr(simulation, "branch_name", "default")
     if not isinstance(name, str):
         return False
-    active = list(_calculation_frames.get())
-    open_frames = getattr(parent, "_open_frames", None)
-    if open_frames:
-        active.extend(open_frames)
-    matched_frames = [frame for frame in active if track in frame.reads]
+    with _ALL_OPEN_FRAMES_LOCK:
+        active = list(_ALL_OPEN_FRAMES)
+    matched_frames = [frame for frame in active if _frame_observes_track(frame, track)]
     if not matched_frames:
         return False
+    # Reattach a live weakref to the resurrected simulation so stale-read
+    # invalidation observes subsequent epoch changes on this branch.
+    resurrected_ref = _safe_weakref(simulation, _on_tracked_sim_collected(track))
+    track.sim_ref = resurrected_ref
+    track.epoch = _as_int_counter(
+        _safe_raw_attr(simulation, "_input_epoch", track.epoch), track.epoch
+    )
+    track.inputs_set = _as_int_counter(
+        _safe_raw_attr(simulation, "_inputs_set", track.inputs_set), track.inputs_set
+    )
+    # Use a plain builtin str key so custom str subclasses (e.g. LockedHashStr)
+    # never invoke custom __hash__ during GC finalization.
+    plain_key = name if type(name) is str else str.__str__(name)
     raw_data = getattr(raw_branches, "data", None)
-    if isinstance(raw_data, dict) and name not in raw_data:
-        raw_branches[name] = simulation
+    if isinstance(raw_data, dict) and not any(
+        type(k) is str and k == plain_key for k in dict.keys(raw_data)
+    ):
+        raw_branches[plain_key] = simulation
     for frame in matched_frames:
         frame.retained_branches[id(simulation)] = simulation
         frame.export_retained[id(simulation)] = simulation
-    _register_weak_registry(raw_branches)
+    _register_non_dict_owner(parent, raw_branches)
     return True
 
 
@@ -773,8 +891,10 @@ def _release_temporary_branch(parent: object, branch: object) -> None:
         return
     parent_dict = _own_instance_dict(parent)
     raw_branches = parent_dict.get("branches") if parent_dict is not None else None
-    if type(raw_branches) is not dict or any(
-        val is branch for val in dict.values(raw_branches)
+    if (
+        type(raw_branches) is not dict
+        or any(val is branch for val in dict.values(raw_branches))
+        or _is_in_sim_weak_registry(branch)
     ):
         return
     branch_id = id(branch)
@@ -1032,14 +1152,18 @@ def _track_for_dictless(simulation: "Simulation") -> _SimulationTrack:
         if isinstance(existing, _SimulationTrack) and existing.matches(simulation):
             return existing
     candidate = _SimulationTrack(simulation)
-    candidate.epoch = _as_int_counter(getattr(simulation, "_input_epoch", 0), 0)
-    candidate.inputs_set = _as_int_counter(getattr(simulation, "_inputs_set", 0), 0)
-    branch_name = getattr(simulation, "branch_name", "default")
+    candidate.epoch = _as_int_counter(
+        _read_track_attr(simulation, "_input_epoch", default=0), 0
+    )
+    candidate.inputs_set = _as_int_counter(
+        _read_track_attr(simulation, "_inputs_set", default=0), 0
+    )
+    branch_name = _read_track_attr(simulation, "branch_name", default="default")
     candidate.branch_name = branch_name if isinstance(branch_name, str) else "default"
     candidate.fixed_point_branch = bool(
-        getattr(simulation, "_fixed_point_branch", False)
+        _read_track_attr(simulation, "_fixed_point_branch", default=False)
     )
-    parent = getattr(simulation, "parent_branch", None)
+    parent = _read_track_attr(simulation, "parent_branch")
     candidate.parent_track = (
         None if parent is None or parent is simulation else _track_for(parent)
     )
@@ -1713,7 +1837,9 @@ def _hand_to_waiting_ancestors(
                     if start is None
                     else start
                 )
-                sim_info = (simulation, _track_for(simulation), resolved_start)
+                sim_track = _track_for(simulation)
+                sim_track.epoch = _as_int_counter(resolved_start, sim_track.epoch)
+                sim_info = (simulation, sim_track, resolved_start)
                 read_others = [
                     other
                     for other_track, _ in reads
@@ -1765,7 +1891,24 @@ def _gc_registered_as(branch_track: _SimulationTrack, name: str) -> bool:
     keys = branch_track.gc_matched_keys
     if not keys:
         return False
-    return any(key is name or key == name for key in keys)
+    for key in keys:
+        if key is name:
+            return True
+        if type(key) is str and type(name) is str:
+            if key == name:
+                return True
+            continue
+        if (
+            isinstance(key, str)
+            and isinstance(name, str)
+            and _static_class_attr(type(key), "__hash__") is str.__hash__
+            and _static_class_attr(type(name), "__hash__") is str.__hash__
+            and str.__hash__(key) != str.__hash__(name)
+        ):
+            continue
+        if key == name:
+            return True
+    return False
 
 
 def _registered_creations(branches: dict) -> dict:
@@ -2183,11 +2326,26 @@ class Simulation:
             )
             track.inputs_set = _as_int_counter(raw_in, track.inputs_set)
 
+    def __setstate__(self, state: object) -> None:
+        """Restore copied/unpickled state and track non-dict branch registries."""
+        if isinstance(state, tuple) and len(state) == _PAIR_STATE_LEN:
+            dict_state, slot_state = state
+            if isinstance(dict_state, dict):
+                self.__dict__.update(dict_state)
+            if isinstance(slot_state, dict):
+                for key, val in slot_state.items():
+                    object.__setattr__(self, key, val)
+        elif isinstance(state, dict):
+            self.__dict__.update(state)
+        branches = self.__dict__.get("branches")
+        if branches is not None and type(branches) is not dict:
+            _register_non_dict_owner(self, branches)
+
     def __setattr__(self, name: str, value: object) -> None:
         """Mirror branch metadata and counter updates to any attached track."""
         if name == "branches" and type(value) is not dict:
             _retain_non_dict_registry_branches(self)
-            _register_weak_registry(value, from_setattr=True)
+            _register_non_dict_owner(self, value, from_setattr=True)
         super().__setattr__(name, value)
         if name in _TRACKED_SIM_ATTRS:
             Simulation._mirror_tracked_attr(self, name, value)
@@ -3682,7 +3840,10 @@ class Simulation:
                     if not frames:
                         _hand_to_waiting_ancestors(self, None, ())
                     elif frames[-1].simulation is not self:
-                        frames[-1].reads.setdefault(_track_for(self), self._input_epoch)
+                        live_epoch = self._input_epoch
+                        sim_track = _track_for(self)
+                        sim_track.epoch = _as_int_counter(live_epoch, sim_track.epoch)
+                        frames[-1].reads.setdefault(sim_track, live_epoch)
                         regs = _branch_registrations(self)
                         frames[-1].registrations.update(regs)
                         _retain_frame_registrations(frames[-1], regs)
@@ -5975,7 +6136,12 @@ class Simulation:
             finally:
                 # Remove only the branch this block was given: the block may have
                 # replaced it, and a read-only simulation never kept it.
+                if _is_in_sim_weak_registry(branch):
+                    _retain_weak_aliased_branch(branch)
                 if self.branches.get(name) is branch:
+                    branch_dict = _own_instance_dict(branch)
+                    if branch_dict is not None:
+                        branch_dict["_removed_by_temporary_branch"] = True
                     del self.branches[name]
                     _release_temporary_branch(self, branch)
 

@@ -265,11 +265,14 @@ class Downgrade:
     """A ``[rule.downgrade]``: why a person weakened the rule, and its tracking issue.
 
     ``issue`` is the number of the open issue, in ``Registry.issue_repository``,
-    that tracks restoring the rule.
+    that tracks restoring the rule. ``max_count``, when a person records it,
+    is the highest count a pull request may raise the rule's baseline count
+    to; the rules guard reads it from the base branch's registry.
     """
 
     reason: str
     issue: int
+    max_count: int | None = None
 
 
 @dataclass(frozen=True)

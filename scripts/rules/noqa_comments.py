@@ -40,8 +40,10 @@ directive within its file changes nothing.
 The guard compares the counts per entry. It fails on a directive the baseline
 does not list, and on a listed entry with fewer directives left than it lists,
 so the baseline has to change with the directives. The baseline's total may
-not grow against the base branch, which the rules guard checks as for every
-ratcheted rule: a pull request may add a suppression only by removing another.
+not grow against the base branch, except up to the ``max_count`` a person
+recorded in the rule's ``[rule.downgrade]`` on the base branch, which the rules
+guard checks as for every ratcheted rule; otherwise a pull request may add a
+suppression only by removing another.
 That comparison counts directives only, so swapping one for another at the
 same total, renaming a file or adding a code to an existing comment passes,
 once the baseline lists the result.

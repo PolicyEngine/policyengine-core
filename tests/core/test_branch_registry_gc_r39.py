@@ -1068,7 +1068,7 @@ def test_r45_deep_proxy_chainmap_sequences_class_ud_and_getattr_prop():
 
 
 def test_r47_unrelated_proxied_wvd_bounded_and_active_frame_fast_cache():
-    """Verify unrelated proxied WVD stays bounded and active-frame cache hits avoid attr scans."""
+    """Verify unrelated proxied WVD stays bounded and cache hits skip attr scans."""
     from policyengine_core.simulations import simulation as sim_mod
 
     p = _test_period()
@@ -1138,7 +1138,7 @@ def test_r47_unrelated_proxied_wvd_bounded_and_active_frame_fast_cache():
 
 
 def test_r47_locked_hash_zero_calls():
-    """Verify same-text np.str_ locked-hash aliases invoke zero locked __hash__ calls."""
+    """Verify same-text np.str_ locked-hash aliases invoke zero locked hashes."""
     p = _test_period()
     exp5 = np.array([5000.0, 2500.0], np.float32)
     rekey_call = 2
@@ -1224,7 +1224,7 @@ def test_r47_foreign_locking_dict_cache_hit():
 
 
 def test_r47_ud_getters_dict_proxy_guarded_descriptors_and_dict_get_prop():
-    """Verify UserDict getters, dict-wrapped proxies, guarded descriptors, and __dict__.get."""
+    """Verify UserDict getters, dict proxies, descriptors, and __dict__.get."""
     p = _test_period()
     exp52 = np.array([5200.0, 2500.0], np.float32)
 
@@ -1320,15 +1320,17 @@ def test_r47_guarded_cm_class_descriptor():
     unraisables: list[Any] = []
     glock = Lock()
 
-    class GuardedCMR47(collections.ChainMap):
-        @property
-        def __class__(self) -> type:
-            if not glock.acquire(blocking=False):
-                raise RuntimeError
-            try:
-                return GuardedCMR47
-            finally:
-                glock.release()
+    def _guarded_cls(self: Any) -> type:
+        if not glock.acquire(blocking=False):
+            raise RuntimeError
+        try:
+            return type(self)
+        finally:
+            glock.release()
+
+    guarded_cm_cls: Any = type(
+        "GuardedCMR47", (collections.ChainMap,), {"__class__": property(_guarded_cls)}
+    )
 
     t1 = CountryTaxBenefitSystem()
 
@@ -1337,7 +1339,7 @@ def test_r47_guarded_cm_class_descriptor():
         b = r.get_branch("b")
         b.calculate("salary", period)
         wvd = weakref.WeakValueDictionary({"b": b})
-        gcm = GuardedCMR47(wvd)
+        gcm = guarded_cm_cls(wvd)
         ud_cls: Any = type(
             "GcmUDR47",
             (collections.UserDict,),
@@ -1365,36 +1367,39 @@ def test_r47_guarded_cm_class_descriptor():
 
 
 def test_r47_guarded_meta_descriptors():
-    """Verify guarded metaclass __mro__/__dict__ properties avoid reentry during GC."""
+    """Verify guarded metaclass __mro__/__dict__ properties avoid GC reentry."""
     p = _test_period()
     exp5 = np.array([5000.0, 2500.0], np.float32)
     orig_hook = sys.unraisablehook
     unraisables: list[Any] = []
     mlock = Lock()
 
-    class GuardedDescMeta(abc.ABCMeta):
-        __hash__ = type.__hash__
+    def _guarded_mro(cls: Any) -> tuple[type, ...]:
+        if not mlock.acquire(blocking=False):
+            raise RuntimeError
+        try:
+            return type.__dict__["__mro__"].__get__(cls, type)
+        finally:
+            mlock.release()
 
-        @property
-        def __mro__(cls) -> tuple[type, ...]:
-            if not mlock.acquire(blocking=False):
-                raise RuntimeError
-            try:
-                return type.__dict__["__mro__"].__get__(cls, type)
-            finally:
-                mlock.release()
+    def _guarded_dict(cls: Any) -> Any:
+        if not mlock.acquire(blocking=False):
+            raise RuntimeError
+        try:
+            return type.__dict__["__dict__"].__get__(cls, type)
+        finally:
+            mlock.release()
 
-        @property
-        def __dict__(cls) -> Any:
-            if not mlock.acquire(blocking=False):
-                raise RuntimeError
-            try:
-                return type.__dict__["__dict__"].__get__(cls, type)
-            finally:
-                mlock.release()
-
-    class GuardedDescCM(collections.ChainMap, metaclass=GuardedDescMeta):
-        pass
+    guarded_meta: Any = type(
+        "GuardedDescMeta",
+        (abc.ABCMeta,),
+        {
+            "__hash__": type.__hash__,
+            "__mro__": property(_guarded_mro),
+            "__dict__": property(_guarded_dict),
+        },
+    )
+    guarded_desc_cm: Any = guarded_meta("GuardedDescCM", (collections.ChainMap,), {})
 
     t2 = CountryTaxBenefitSystem()
 
@@ -1403,7 +1408,7 @@ def test_r47_guarded_meta_descriptors():
         b = r.get_branch("b")
         b.calculate("salary", period)
         wvd = weakref.WeakValueDictionary(r.branches)
-        object.__setattr__(r, "branches", GuardedDescCM(wvd))
+        object.__setattr__(r, "branches", guarded_desc_cm(wvd))
         del b
         with mlock:
             gc.collect()

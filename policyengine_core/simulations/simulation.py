@@ -715,9 +715,8 @@ def _closure_values(fget: types.FunctionType) -> list[object]:
         with suppress(ValueError):
             if cell.cell_contents is not None:
                 values.append(cell.cell_contents)
-    for default in fget.__defaults__ or ():
-        if default is not None:
-            values.append(default)
+    if fget.__defaults__:
+        values.extend(d for d in fget.__defaults__ if d is not None)
     if fget.__kwdefaults__:
         values.extend(v for v in dict.values(fget.__kwdefaults__) if v is not None)
     return values

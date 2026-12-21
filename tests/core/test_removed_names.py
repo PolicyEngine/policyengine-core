@@ -158,7 +158,7 @@ def test_a_class_member_matches_its_entry_through_the_public_class_path():
     found = check(
         record_text(("policyengine_core.Simulation.derivative", "3.49.0")),
         ["Simulation.derivative"],
-        RELEASED_ON,
+        RELEASED_ON + timedelta(days=400),
         breaking=True,
     )
     assert found == []

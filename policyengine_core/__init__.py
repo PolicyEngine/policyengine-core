@@ -1,3 +1,6 @@
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning as CoreDeprecationWarning,
+)
 from policyengine_core._step_timings import (
     StepTiming,
     StepTimings,

@@ -41,8 +41,6 @@ policyengine_core/simulations/simulation.py: B904
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: B904
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: B904
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: B904
-policyengine_core/taxscales/abstract_rate_tax_scale.py: B028
-policyengine_core/taxscales/abstract_tax_scale.py: B028
 policyengine_core/taxscales/amount_tax_scale_like.py: B905
 policyengine_core/taxscales/linear_average_rate_tax_scale.py: B905
 policyengine_core/taxscales/marginal_rate_tax_scale.py: B905

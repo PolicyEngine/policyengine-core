@@ -4,6 +4,12 @@ The fragments are read through .github/changelog_fragments.py, as the
 pull-request check reads them: the script stops, naming each file, when
 changelog.d holds anything that isn't a fragment. With no fragment there is
 nothing to release: the script says so and changes no file.
+
+A release also writes its version into each entry of the record of deprecated
+names whose first_release is "next" (fill_first_release): a deprecation's pull
+request can't know the release that first warns, and the removal rule counts
+90 days from it (rule core.compatibility.removed-names-waited). The version
+commit adds every file the release changes.
 """
 
 import importlib.util
@@ -30,6 +36,13 @@ def load_changelog_fragments() -> ModuleType:
 
 
 changelog_fragments = load_changelog_fragments()
+
+# The record of deprecated names, from the repository root.
+RECORD = Path("policyengine_core") / "_public_names" / "deprecated_names.toml"
+# A first_release the release hasn't written in yet, with its key's spacing.
+UNRELEASED_FIRST_RELEASE = re.compile(
+    r'^(?P<key>[ \t]*first_release[ \t]*=[ \t]*)"next"', re.MULTILINE
+)
 
 
 def get_current_version(pyproject_path: Path) -> str:
@@ -74,11 +87,14 @@ def update_file(path: Path, old_version: str, new_version: str):
 
 
 def fill_first_release(record: Path, version: str) -> None:
-    """Write ``version`` into each entry of ``record`` whose first_release is next.
-
-    The interface only: the next commit writes it.
-    """
-    del record, version
+    """Write ``version`` into each entry of ``record`` whose first_release is "next"."""
+    text = record.read_text(encoding="utf-8")
+    filled = UNRELEASED_FIRST_RELEASE.sub(
+        lambda found: f'{found["key"]}"{version}"', text
+    )
+    if filled != text:
+        record.write_text(filled, encoding="utf-8")
+        print(f"  Updated {record}")
 
 
 def main(root: Path | None = None):
@@ -96,6 +112,7 @@ def main(root: Path | None = None):
     print(f"Version: {current} -> {new} ({bump})")
 
     update_file(pyproject, current, new)
+    fill_first_release(root / RECORD, new)
 
 
 if __name__ == "__main__":

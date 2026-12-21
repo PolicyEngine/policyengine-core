@@ -9,6 +9,8 @@ core.distributions.package-builds). It fails unless:
   pyproject.toml's version, and nothing else that the upload would send;
 - the source archive holds only ARCHIVE_CONTENTS, the package and the files
   it is built with (rule core.distributions.archive-holds-only-the-package);
+- the wheel holds WHEEL_FILES, the files core reads once installed (rule
+  core.compatibility.deprecated-names-recorded);
 - the wheel installs into a new virtual environment in a temporary folder
   outside the checkout, where ``import policyengine_core`` and
   ``policyengine-core --help`` run (rule
@@ -30,6 +32,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+import zipfile
 from pathlib import Path, PurePosixPath
 
 PYPROJECT = Path(__file__).resolve().parent.parent / "pyproject.toml"
@@ -48,6 +51,9 @@ ARCHIVE_CONTENTS = (
     ".gitignore",
     "PKG-INFO",
 )
+# Files core reads once installed, which the wheel must hold: the record of
+# deprecated names, from which warn_deprecated takes each warning's message.
+WHEEL_FILES = ("policyengine_core/_public_names/deprecated_names.toml",)
 # The only variables the install check's commands get from the caller.
 PASSED_VARIABLES = ("PATH", "HOME")
 PASSED_PREFIX = "UV_"
@@ -130,6 +136,20 @@ def unexpected_archive_entries(archive_path: Path) -> list[str]:
     return sorted(unexpected)
 
 
+def missing_wheel_files(wheel_path: Path) -> list[str]:
+    """Return the WHEEL_FILES the wheel doesn't hold.
+
+    Raise DistributionError when the wheel isn't a zip file.
+    """
+    try:
+        with zipfile.ZipFile(wheel_path) as wheel:
+            held = set(wheel.namelist())
+    except zipfile.BadZipFile as error:
+        message = f"{wheel_path} is not a zip file: {error}"
+        raise DistributionError(message) from error
+    return [name for name in WHEEL_FILES if name not in held]
+
+
 def install_check_environment() -> dict[str, str]:
     """Return the variables the install check's commands get: PATH, HOME and UV_*."""
     return {
@@ -202,6 +222,18 @@ def main(dist_dir: Path) -> int:
         )
         for name in unexpected:
             print(f"  {name}")
+        return 1
+    try:
+        missing = missing_wheel_files(wheel)
+    except DistributionError as error:
+        print(f"::error::{error}")
+        return 1
+    for name in missing:
+        print(
+            f"::error::{wheel.name} doesn't hold {name}, which core reads once "
+            "installed."
+        )
+    if missing:
         return 1
     try:
         check_clean_install(wheel)

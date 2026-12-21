@@ -15,3 +15,17 @@
 #
 # Warnings take their message from here, and the removal rule reads
 # first_release (rule core.compatibility.removed-names-waited).
+
+# Retired in OpenFisca-Core 34.7.0, and warning since core's first release
+# that held them.
+[[deprecated_name]]
+name = "policyengine_core.taxscales.AbstractRateTaxScale"
+kind = "class"
+first_release = "1.0.1"
+replacement = "policyengine_core.taxscales.RateTaxScaleLike"
+
+[[deprecated_name]]
+name = "policyengine_core.taxscales.AbstractTaxScale"
+kind = "class"
+first_release = "1.0.1"
+replacement = "policyengine_core.taxscales.TaxScaleLike"

@@ -1071,7 +1071,9 @@ def test_r61_global_proxy_and_super_resolve():
         def registry(self) -> Any:
             return self._entries
 
-    class _SuperResolve(_Provider, collections.UserDict):
+    _ud_base: Any = collections.UserDict
+
+    class _SuperResolve(_Provider, _ud_base):
         def __init__(self) -> None:
             self._entries = weakref.WeakValueDictionary()
 
@@ -1152,8 +1154,10 @@ def test_r61_dynamic_callables_and_lru_cache():
     """Verify getattr() callables, Resolver.__call__, and lru_cache helper."""
     exp52 = np.array([5200.0, 2500.0], dtype=np.float32)
 
+    _ud_base: Any = collections.UserDict
+
     # P1 #4: getattr(self, "resolve")() in property
-    class _DynProp(collections.UserDict):
+    class _DynProp(_ud_base):
         def __init__(self) -> None:
             reg: Any = weakref.WeakValueDictionary()
             self.resolve = lambda: reg
@@ -1164,7 +1168,7 @@ def test_r61_dynamic_callables_and_lru_cache():
             return getattr(self, attr_name)()
 
     # P1 #5: Callable object Resolver.__call__ and @lru_cache helper
-    class _CallObjProp(collections.UserDict):
+    class _CallObjProp(_ud_base):
         def __init__(self) -> None:
             reg: Any = weakref.WeakValueDictionary()
 
@@ -1184,7 +1188,7 @@ def test_r61_dynamic_callables_and_lru_cache():
     def _raw_backing(_self: object) -> Any:
         return mod_lru.entries
 
-    class _LruMap(collections.UserDict):
+    class _LruMap(_ud_base):
         def __hash__(self) -> int:
             return id(self)
 
@@ -1252,7 +1256,9 @@ def test_r61_no_custom_eq_and_logging_defaults():
             msg = "resolver compared"
             raise RuntimeError(msg)
 
-    class _PartialBoomMap(collections.UserDict):
+    _ud_base: Any = collections.UserDict
+
+    class _PartialBoomMap(_ud_base):
         def __init__(self) -> None:
             self.resolve = functools.partial(_EqBoomResolver())
 
@@ -1280,7 +1286,7 @@ def test_r61_no_custom_eq_and_logging_defaults():
     # P1 #10: Default-argument list logging and deque.appendleft do not retain branches
     def _run_default_and_deque_audit() -> bool:
         audit: list[Any] = []
-        dq: collections.deque[Any] = collections.deque()
+        dq: Any = collections.deque()
 
         class _DefaultLogMap(collections.UserDict):
             def __getitem__(self, k: Any, log: Any = audit) -> Any:
@@ -1371,4 +1377,4 @@ def test_r61_slots_mixin_del_and_track_method():
     s_tr = _Tracked(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
     s_tr.clone()
     assert s_tr._track() == "custom"
-    assert s_tr.calculate("salary", p).shape == (2,)
+    assert np.asarray(s_tr.calculate("salary", p)).shape == (2,)

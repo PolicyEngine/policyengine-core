@@ -40,9 +40,8 @@ def test_fast_cache_invalidated_after_set_input(tax_benefit_system):
     sim = _make_simulation(tax_benefit_system)
 
     # Populate the cache with a computed variable
-    result1 = sim.calculate("income_tax", "2017-01")
+    sim.calculate("income_tax", "2017-01")
     assert len(sim._fast_cache) > 0
-    old_val = result1[0]
 
     # Overwrite income_tax with a direct value
     sim.set_input("income_tax", "2017-01", np.array([9999.0]))

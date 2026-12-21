@@ -1091,7 +1091,6 @@ policyengine_core/variables/variable.py: D102
 policyengine_core/variables/variable.py: D102
 policyengine_core/variables/variable.py: D102
 policyengine_core/variables/variable.py: D102
-policyengine_core/variables/variable.py: D102
 policyengine_core/variables/variable.py: D107
 policyengine_core/variables/variable.py: D401
 policyengine_core/variables/variable.py: D401

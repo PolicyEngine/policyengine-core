@@ -11,7 +11,7 @@ from numpy import logical_not as not_
 from numpy import maximum as max_
 from numpy import minimum as min_
 from numpy import round as round_
-from numpy import select, where
+from numpy import where
 
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period

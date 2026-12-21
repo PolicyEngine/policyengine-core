@@ -7,8 +7,6 @@
 .github/country_main_tests.py: E501
 docs/add_plotly_to_book.py: E501
 docs/add_plotly_to_book.py: E501
-docs/usage/country.ipynb: E501
-docs/usage/country.ipynb: E501
 docs/usage/datasets.ipynb: E402
 docs/usage/reforms.ipynb: E501
 policyengine_core/_calculation_counts.py: E501

@@ -49,7 +49,6 @@ class VariableGraph:
         output_vars: list[str] = [],
     ) -> VisualizeNode:
         depth = 1
-        is_root = True
 
         node_by_tree = [
             self._get_node(node, depth, aggregate, max_depth, output_vars)

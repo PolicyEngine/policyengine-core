@@ -6,6 +6,7 @@
 # the total may not grow against the base branch. Remove an entry when its
 # directive goes, and lower the rule's baseline count.
 policyengine_core/_step_timings.py: return-value (type: ignore)
+policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
 policyengine_core/parameters/config.py: (all) (type: ignore)
 policyengine_core/tools/test_runner.py: (all)
 scripts/benchmark_country_packages.py: import-untyped (type: ignore)

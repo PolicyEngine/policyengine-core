@@ -42,7 +42,7 @@ WEIGHT_YEARS = (YEAR_INPUT, "2023")
 def weight_simulation(data):
     """Load only leaf inputs into a small three-entity system."""
     system = TaxBenefitSystem(list(ENTITIES.values()))
-    for name, entity, period in (
+    for name, entity, definition_period in (
         ("person_id", Person, ETERNITY),
         ("household_id", Household, ETERNITY),
         ("person_household_id", Person, ETERNITY),
@@ -57,9 +57,9 @@ def weight_simulation(data):
                 name,
                 (Variable,),
                 {
-                    "value_type": float if period == YEAR else int,
+                    "value_type": float if definition_period == YEAR else int,
                     "entity": entity,
-                    "definition_period": period,
+                    "definition_period": definition_period,
                     "label": name.replace("_", " "),
                 },
             )

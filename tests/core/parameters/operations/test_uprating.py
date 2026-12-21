@@ -1249,7 +1249,7 @@ def test_parameter_uprating_cadence_custom_effective_malformed():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(SyntaxError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_cadence_date_malformed():
@@ -1294,7 +1294,7 @@ def test_parameter_uprating_cadence_date_malformed():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(SyntaxError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_cadence_interval_malformed():
@@ -1340,7 +1340,7 @@ def test_parameter_uprating_cadence_interval_malformed():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(SyntaxError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_missing_data():
@@ -1385,7 +1385,7 @@ def test_parameter_uprating_missing_data():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(ValueError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_with_cadence_malformed_syntax():
@@ -1427,7 +1427,7 @@ def test_parameter_uprating_with_cadence_malformed_syntax():
     from policyengine_core.parameters import uprate_parameters
 
     with pytest.raises(SyntaxError):
-        uprated = uprate_parameters(root)
+        uprate_parameters(root)
 
 
 def test_parameter_uprating_cadence_minimal_data():

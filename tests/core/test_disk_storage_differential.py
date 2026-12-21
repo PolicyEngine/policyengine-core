@@ -10,6 +10,7 @@ from __future__ import annotations
 import gc
 import os
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import pytest
@@ -207,9 +208,9 @@ def test_disk_storage_gives_the_results_memory_storage_gives(operations):
             for variable in CALCULATED:
                 for period in MONTHS:
                     assert _outcome(
-                        lambda: member_on_disk.simulation.calculate(variable, period)
+                        partial(member_on_disk.simulation.calculate, variable, period)
                     ) == _outcome(
-                        lambda: member_in_memory.simulation.calculate(variable, period)
+                        partial(member_in_memory.simulation.calculate, variable, period)
                     ), (variable, period)
 
         directories = {

@@ -9,6 +9,7 @@ import h5py
 import numpy as np
 import pandas as pd
 import requests
+from huggingface_hub import HfApi
 
 from policyengine_core.tools.google_cloud import (
     download_gcs_file,
@@ -16,6 +17,11 @@ from policyengine_core.tools.google_cloud import (
     upload_gcs_file,
 )
 from policyengine_core.tools.hugging_face import *
+from policyengine_core.tools.hugging_face import (
+    download_huggingface_dataset,
+    get_or_prompt_hf_token,
+    parse_hf_url,
+)
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
 
 
@@ -388,7 +394,7 @@ class Dataset:
                 f"Downloading from GCS gs://{bucket}/{file_path}",
                 file=sys.stderr,
             )
-            downloaded_path = download_gcs_file(
+            download_gcs_file(
                 bucket=bucket,
                 file_path=file_path,
                 version=gs_version or version,

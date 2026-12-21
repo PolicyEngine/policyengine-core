@@ -425,6 +425,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         "memory_usage": None,
         "unavailable": {},
     }
+    built = None
     try:
         if stage not in STAGE_RUNNERS:
             raise PlanError(f"no stage named {stage!r}")
@@ -447,7 +448,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         record["error"] = _describe_error(error)
     # Read while what the stage built is still held, so the growth counts it.
     record["rss_after_bytes"] = _resident_bytes()
-    built = None
+    del built
     record["peak_rss_bytes"] = _peak_resident_bytes()
     if record["rss_before_bytes"] is not None and record["rss_after_bytes"] is not None:
         record["rss_growth_bytes"] = (

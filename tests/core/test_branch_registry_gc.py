@@ -718,8 +718,9 @@ def test_locking_class_descriptor_and_parent_branch_do_not_reenter():
     reentered = {"flag": False}
 
     class LockingDescriptor:
-        def __init__(self, slot: str) -> None:
+        def __init__(self, slot: str, default: Any = None) -> None:
             self._slot = slot
+            self._default = default
 
         def __get__(self, instance: Any, owner: Any = None) -> Any:
             if not lock.acquire(blocking=False):
@@ -729,7 +730,7 @@ def test_locking_class_descriptor_and_parent_branch_do_not_reenter():
             try:
                 if instance is None:
                     return self
-                return instance.__dict__.get(self._slot)
+                return instance.__dict__.get(self._slot, self._default)
             finally:
                 lock.release()
 
@@ -742,6 +743,7 @@ def test_locking_class_descriptor_and_parent_branch_do_not_reenter():
         {
             "branches": LockingDescriptor("_locked_branches"),
             "parent_branch": LockingDescriptor("_locked_parent"),
+            "branch_name": LockingDescriptor("_locked_name", "default"),
         },
     )
     sim = desc_sim_cls(
@@ -848,11 +850,181 @@ def test_dictless_standin_forwarding_dunder_dict_preserves_backing_track():
         def __getattr__(self, name: str):
             return getattr(a0, name)
 
-    parent_any: Any = ForwardingStandIn()
-    sim_branches: Any = sim.branches
-    sim_branches["a"] = parent_any
-    out = sim.calculate("dictless_fwd", period)
-    assert state["calls"] == 2
+    class PropertyDictStandIn:
+        __slots__ = ()
+        get_branch = Simulation.get_branch
+
+        @property
+        def __dict__(self):
+            return a0.__dict__
+
+        def __getattr__(self, name: str):
+            return getattr(a0, name)
+
+    for standin_cls in (ForwardingStandIn, PropertyDictStandIn):
+        state["calls"] = 0
+        sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+        a0 = sim.get_branch("a")
+        a0.set_input("salary", period, [5000, 2500])
+        parent_any: Any = standin_cls()
+        sim_branches: Any = sim.branches
+        sim_branches["a"] = parent_any
+        out = sim.calculate("dictless_fwd", period)
+        assert state["calls"] == 2
+        np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_nested_branch_calculations_deduplicate_retained_references():
+    """Nested calculations do not duplicate retained weak-registry refs."""
+    import weakref
+    from typing import Any
+
+    from policyengine_core.simulations.simulation import _calculation_frames
+
+    period = _test_period()
+    depth = 16
+    sys_nested = CountryTaxBenefitSystem()
+    observed_counts: list[int] = []
+
+    def _make_chain_fn(level: int):
+        def fn(person: Any, period: Any, parameters: Any):
+            if level == depth - 1:
+                leaf = person.simulation.get_branch("leaf")
+                out = leaf.calculate("salary", period).copy()
+                frames = _calculation_frames.get()
+                if frames:
+                    observed_counts.append(len(frames[0].retained_branches))
+                return out
+            nxt = person.simulation.get_branch(f"n{level}")
+            return nxt.calculate(f"chain_{level + 1}", period)
+
+        return fn
+
+    for lv in range(depth):
+        sys_nested.add_variable(
+            _make_month_variable(f"chain_{lv}", f"Chain {lv}", _make_chain_fn(lv))
+        )
+    sim_n = Simulation(tax_benefit_system=sys_nested, situation=SITUATION)
+    cur_b: Any = sim_n
+    for lv in range(depth - 1):
+        cur_b = cur_b.get_branch(f"n{lv}")
+    cur_b.branches = weakref.WeakValueDictionary()
+    _ = sim_n.calculate("chain_0", period)
+    assert observed_counts
+    assert max(observed_counts) <= depth + 2
+
+
+@pytest.mark.parametrize("mode", ["direct", "context", "thread"])
+def test_weakly_registered_ancestor_survives_preexisting_grandchild(mode: str):
+    """Preexisting grandchild under weakly registered ancestor stays alive."""
+    import contextvars
+    import gc
+    import weakref
+    from concurrent.futures import ThreadPoolExecutor
+    from typing import Any
+
+    period = _test_period()
+    sys_gc = CountryTaxBenefitSystem()
+    st: dict[str, Any] = {"calls": 0}
+
+    def fn(person: Any, period: Any, parameters: Any):
+        st["calls"] += 1
+
+        def worker():
+            b = st.pop("seed", None) or person.simulation.get_branch("a").get_branch(
+                "b"
+            )
+            out = b.calculate("salary", period).copy()
+            if st["calls"] == 1:
+                b.set_input("salary", period, [5000, 2500])
+            del b
+            gc.collect()
+            return out
+
+        if mode == "context":
+            return contextvars.Context().run(worker)
+        if mode == "thread":
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(worker).result()
+        return worker()
+
+    vname = f"weak_anc_{mode}"
+    sys_gc.add_variable(_make_month_variable(vname, "Weak anc", fn))
+    sim_g = Simulation(tax_benefit_system=sys_gc, situation=SITUATION)
+    sim_g_any: Any = sim_g
+    sim_g_any.branches = weakref.WeakValueDictionary()
+    st["seed"] = sim_g.get_branch("a").get_branch("b")
+    out = sim_g.calculate(vname, period)
+    assert st["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+@pytest.mark.parametrize("mode", ["context", "thread"])
+def test_converting_registry_to_weak_inside_worker_retains_branch(mode: str):
+    """Converting a registry to WeakValueDictionary inside a worker retains branch."""
+    import contextvars
+    import gc
+    import weakref
+    from concurrent.futures import ThreadPoolExecutor
+    from typing import Any
+
+    period = _test_period()
+    sys_wc = CountryTaxBenefitSystem()
+    st_w: dict[str, Any] = {"calls": 0}
+
+    def fn(person: Any, period: Any, parameters: Any):
+        st_w["calls"] += 1
+        root: Any = person.simulation
+
+        def worker():
+            b = root.get_branch("b")
+            out = b.calculate("salary", period).copy()
+            if st_w["calls"] == 1:
+                b.set_input("salary", period, [5000, 2500])
+                root.branches = weakref.WeakValueDictionary(root.branches)
+            del b
+            gc.collect()
+            return out
+
+        if mode == "context":
+            return contextvars.Context().run(worker)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(worker).result()
+
+    vname = f"weak_conv_{mode}"
+    sys_wc.add_variable(_make_month_variable(vname, "Weak conv", fn))
+    sim_w = Simulation(tax_benefit_system=sys_wc, situation=SITUATION)
+    out = sim_w.calculate(vname, period)
+    assert st_w["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_drop_computed_arrays_retains_preexisting_weak_branch():
+    """``drop_computed_arrays()`` retains preexisting weakly registered branch."""
+    import gc
+    import weakref
+    from typing import Any
+
+    period = _test_period()
+    sys_dc = CountryTaxBenefitSystem()
+    st_dc: dict[str, Any] = {}
+
+    def drop_fn(person: Any, period: Any, parameters: Any):
+        b = st_dc.pop("seed")
+        b.drop_computed_arrays()
+        del b
+        gc.collect()
+        return person.simulation.get_branch("b").calculate("salary", period).copy()
+
+    sys_dc.add_variable(_make_month_variable("weak_drop", "Weak drop", drop_fn))
+    sim_dc = Simulation(tax_benefit_system=sys_dc, situation=SITUATION)
+    sim_dc_any: Any = sim_dc
+    sim_dc_any.branches = weakref.WeakValueDictionary()
+    seed_b = sim_dc.get_branch("b")
+    seed_b.set_input("salary", period, [5000, 2500])
+    st_dc["seed"] = seed_b
+    del seed_b
+    out = sim_dc.calculate("weak_drop", period)
     np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
 
 

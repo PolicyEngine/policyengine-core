@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import abc
 import collections
+import enum
 import gc
+import operator
 import sys
 import weakref
 from threading import Lock
@@ -13,6 +16,7 @@ import numpy as np
 
 import policyengine_core.simulations.simulation as sim_mod
 from policyengine_core.simulations import Simulation
+from tests.core.test_branch_registry_gc_edges import _DictWeakMap
 from tests.core.test_temporary_branch import (
     SITUATION,
     CountryTaxBenefitSystem,
@@ -424,3 +428,441 @@ def test_r49_non_weakrefable_slotted_standin_deduplicates_registrations():
             Simulation.calculate(standin, "salary", p)
         assert len(frame.registrations) == 1
         assert len(frame.reads) == 1
+
+
+def test_r51_frozen_proxied_weak_registries_and_finalize_release():
+    """Verify frozen proxied weak registries retain aliases while finalize releases."""
+    p = _test_period()
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    for kind in (
+        "dict_weak_manual",
+        "dict_weak_temp",
+        "ud_proxy_manual",
+        "ud_proxy_temp",
+    ):
+        t = CountryTaxBenefitSystem()
+        other: Any = Simulation(tax_benefit_system=t, situation=SITUATION)
+        backing: Any = (
+            _DictWeakMap() if kind.startswith("dict_weak") else collections.UserDict()
+        )
+        other.branches = weakref.proxy(backing)
+        gc.collect()
+        gc.freeze()
+        try:
+
+            def fn(
+                person: Any,
+                period: Any,
+                _p: Any,
+                k: str = kind,
+                bk: Any = backing,
+                oth: Any = other,
+            ):
+                r: Any = person.simulation
+                if k.endswith("manual"):
+                    b = r.get_branch("b")
+                    b.set_input("salary", period, [5200, 2500])
+                    b.calculate("salary", period)
+                    bk["alias"] = b if k.startswith("dict_weak") else weakref.proxy(b)
+                    del r.branches["b"], b
+                    gc.collect()
+                    return oth.get_branch("alias").calculate("salary", period).copy()
+                with r.temporary_branch("b") as b:
+                    b.set_input("salary", period, [5200, 2500])
+                    b.calculate("salary", period)
+                    bk["alias"] = b if k.startswith("dict_weak") else weakref.proxy(b)
+                del b
+                gc.collect()
+                return oth.get_branch("alias").calculate("salary", period).copy()
+
+            t.add_variable(_make_month_variable("f_frz_r51", "FFRZR51", fn))
+            res = Simulation(tax_benefit_system=t, situation=SITUATION).calculate(
+                "f_frz_r51", p
+            )
+            np.testing.assert_array_equal(res, exp52)
+        finally:
+            gc.unfreeze()
+
+    t_fin = CountryTaxBenefitSystem()
+    unrel_wvd: Any = weakref.WeakValueDictionary()
+    other_frz: Any = Simulation(tax_benefit_system=t_fin, situation=SITUATION)
+    other_frz.branches = weakref.proxy(unrel_wvd)
+    gc.collect()
+    gc.freeze()
+    try:
+        tracked: list[weakref.ref[Any]] = []
+        finalized: list[int] = []
+
+        def fn_fin(person: Any, period: Any, _p: Any):
+            r: Any = person.simulation
+            for i in range(3):
+                with r.temporary_branch(f"t{i}") as tb:
+                    arr = tb.calculate("salary", period)
+                    weakref.finalize(tb, finalized.append, i)
+                    tracked.extend([weakref.ref(tb), weakref.ref(arr)])
+                del tb, arr
+                gc.collect()
+            return person("salary", period)
+
+        t_fin.add_variable(_make_month_variable("f_fin_r51", "FFINR51", fn_fin))
+        Simulation(tax_benefit_system=t_fin, situation=SITUATION).calculate(
+            "f_fin_r51", p
+        )
+        assert sum(1 for ref in tracked if ref() is not None) == 0
+        assert finalized == [0, 1, 2]
+    finally:
+        gc.unfreeze()
+
+
+def test_r51_deep_chainmap_ud_getters_and_proxied_ud_variants():
+    """Verify deep ChainMaps, attrgetter/type(self) getters, and proxied UD getters."""
+    p = _test_period()
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    for variant in (
+        "cm6_vars",
+        "type_getattr",
+        "attrgetter",
+        "proxied_default",
+        "proxied_closure",
+        "proxied_global",
+    ):
+        for mode in ("manual", "temp"):
+            t = CountryTaxBenefitSystem()
+            try:
+
+                def fn(
+                    person: Any,
+                    period: Any,
+                    _p: Any,
+                    v: str = variant,
+                    m: str = mode,
+                    tbs: Any = t,
+                ):
+                    r: Any = person.simulation
+                    other: Any = Simulation(tax_benefit_system=tbs, situation=SITUATION)
+
+                    def _attach(wvd: Any) -> Any:
+                        if v == "cm6_vars":
+                            cm: Any = wvd
+                            for _ in range(6):
+                                cm = collections.ChainMap(cm)
+                                _ = vars(cm)
+                            other.branches = weakref.proxy(cm)
+                            return cm
+                        if v == "type_getattr":
+                            ud_cls: Any = type(
+                                "TypeGetAttrUDR51",
+                                (collections.UserDict,),
+                                {
+                                    "_data": wvd,
+                                    "__init__": lambda self: None,
+                                    "data": property(
+                                        lambda self: getattr(type(self), "_data")
+                                    ),
+                                },
+                            )
+                            other.branches = ud_cls()
+                            return None
+                        if v == "attrgetter":
+                            ud_cls = type(
+                                "AttrGetterUDR51",
+                                (collections.UserDict,),
+                                {
+                                    "_data": wvd,
+                                    "__init__": lambda self: None,
+                                    "data": property(operator.attrgetter("_data")),
+                                },
+                            )
+                            other.branches = ud_cls()
+                            return None
+                        if v == "proxied_default":
+                            prop = property(lambda self, data=wvd: data)
+                        elif v == "proxied_closure":
+                            prop = property(lambda self: wvd)
+                        else:
+                            globals()["_MOD_WEAK_REG"] = wvd
+                            prop = property(lambda self: _MOD_WEAK_REG)
+                        ud_cls = type(
+                            "ProxiedUDR51",
+                            (collections.UserDict,),
+                            {"__init__": lambda self: None, "data": prop},
+                        )
+                        ud = ud_cls()
+                        other.branches = weakref.proxy(ud)
+                        return ud
+
+                    if m == "manual":
+                        b = r.get_branch("b")
+                        b.set_input("salary", period, [5200, 2500])
+                        b.calculate("salary", period)
+                        wvd: Any = weakref.WeakValueDictionary({"b": b})
+                        kept = _attach(wvd)
+                        del r.branches["b"], b
+                        gc.collect()
+                        _ = kept
+                        return other.get_branch("b").calculate("salary", period).copy()
+                    with r.temporary_branch("b") as b:
+                        b.set_input("salary", period, [5200, 2500])
+                        b.calculate("salary", period)
+                        wvd = weakref.WeakValueDictionary({"b": b})
+                        kept = _attach(wvd)
+                    del b
+                    gc.collect()
+                    _ = kept
+                    return other.get_branch("b").calculate("salary", period).copy()
+
+                t.add_variable(_make_month_variable("f_var_r51", "FVARR51", fn))
+                res = Simulation(tax_benefit_system=t, situation=SITUATION).calculate(
+                    "f_var_r51", p
+                )
+                np.testing.assert_array_equal(res, exp52)
+            finally:
+                globals()["_MOD_WEAK_REG"] = None
+
+
+def test_r51_unhashable_meta_guarded_weakref_str_key_and_guarded_dict():
+    """Verify unhashable meta, guarded weakref/str keys, and exact-Sim GuardedDict."""
+    p = _test_period()
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+    exp_it = np.array([600.0, 375.0], np.float32)
+
+    unhashable_meta: Any = type("UnhashableMeta", (abc.ABCMeta,), {"__hash__": None})
+
+    for mode in ("manual", "temp"):
+        t = CountryTaxBenefitSystem()
+
+        def fn_uh(person: Any, period: Any, _p: Any, m: str = mode, tbs: Any = t):
+            r: Any = person.simulation
+            other: Any = Simulation(tax_benefit_system=tbs, situation=SITUATION)
+            if m == "manual":
+                b = r.get_branch("b")
+                b.set_input("salary", period, [5200, 2500])
+                b.calculate("salary", period)
+                wvd: Any = weakref.WeakValueDictionary({"b": b})
+                ud_cls = unhashable_meta(
+                    "UHUDR51",
+                    (collections.UserDict,),
+                    {
+                        "_data": wvd,
+                        "__init__": lambda self: None,
+                        "data": property(lambda self: self.__class__._data),
+                    },
+                )
+                ud = ud_cls()
+                other.branches = weakref.proxy(ud)
+                del r.branches["b"], b
+                gc.collect()
+                _ = ud
+                return other.get_branch("b").calculate("salary", period).copy()
+            with r.temporary_branch("b") as b:
+                b.set_input("salary", period, [5200, 2500])
+                b.calculate("salary", period)
+                wvd = weakref.WeakValueDictionary({"b": b})
+                ud_cls = unhashable_meta(
+                    "UHUDR51",
+                    (collections.UserDict,),
+                    {
+                        "_data": wvd,
+                        "__init__": lambda self: None,
+                        "data": property(lambda self: self.__class__._data),
+                    },
+                )
+                ud = ud_cls()
+                other.branches = weakref.proxy(ud)
+            del b
+            gc.collect()
+            _ = ud
+            assert "b" not in r.branches
+            return other.get_branch("b").calculate("salary", period).copy()
+
+        t.add_variable(_make_month_variable("f_uh_r51", "FUHR51", fn_uh))
+        np.testing.assert_array_equal(
+            Simulation(tax_benefit_system=t, situation=SITUATION).calculate(
+                "f_uh_r51", p
+            ),
+            exp52,
+        )
+
+    glock = Lock()
+
+    class GuardedCBRef(weakref.ref):
+        @property
+        def __callback__(self) -> Any:
+            if not glock.acquire(blocking=False):
+                msg = "guarded __callback__ invoked"
+                raise RuntimeError(msg)
+            glock.release()
+            return None
+
+    class GuardedCallRef(weakref.ref):
+        def __call__(self) -> Any:
+            if not glock.acquire(blocking=False):
+                msg = "guarded __call__ invoked"
+                raise RuntimeError(msg)
+            glock.release()
+            return super().__call__()
+
+    class GuardedStr(str):
+        def __hash__(self) -> int:
+            if not glock.acquire(blocking=False):
+                msg = "guarded str __hash__ invoked"
+                raise RuntimeError(msg)
+            glock.release()
+            return super().__hash__()
+
+    class FwdDict(dict):
+        def __getitem__(self, key: Any) -> Any:
+            return super().__getitem__(key)
+
+    class GuardedDict(dict):
+        def get(self, *args: Any, **kwargs: Any) -> Any:
+            if not glock.acquire(blocking=False):
+                msg = "GuardedDict.get invoked"
+                raise RuntimeError(msg)
+            glock.release()
+            return super().get(*args, **kwargs)
+
+    t_g = CountryTaxBenefitSystem()
+    unrel_wvd: Any = weakref.WeakValueDictionary()
+    other_p: Any = Simulation(tax_benefit_system=t_g, situation=SITUATION)
+    other_p.branches = weakref.proxy(unrel_wvd)
+    fd_map = FwdDict()
+    fd_map.__dict__[GuardedStr("x")] = 123
+    other_d: Any = Simulation(tax_benefit_system=t_g, situation=SITUATION)
+    other_d.branches = fd_map
+
+    def fn_guarded(person: Any, period: Any, _p: Any):
+        r: Any = person.simulation
+        gcall = GuardedCallRef(other_p)
+
+        def _cb(_wr: Any, _ref: Any = gcall) -> None:
+            return None
+
+        with glock:
+            with r.temporary_branch("b") as b:
+                b.calculate("salary", period)
+                obs1 = GuardedCBRef(b)
+                obs2 = weakref.ref(b, _cb)
+                _ = (obs1, obs2)
+            assert "b" not in r.branches
+        return person("salary", period)
+
+    t_g.add_variable(_make_month_variable("f_gd_r51", "FGDR51", fn_guarded))
+    Simulation(tax_benefit_system=t_g, situation=SITUATION).calculate("f_gd_r51", p)
+
+    root_gd = Simulation(tax_benefit_system=t_g, situation=SITUATION)
+    b_gd = root_gd.get_branch("b")
+    b_gd.calculate("income_tax", p)
+    b_gd.__dict__ = GuardedDict(b_gd.__dict__)
+    with glock, sim_mod._Frame(root_gd):
+        np.testing.assert_array_equal(b_gd.calculate("income_tax", p), exp_it)
+
+
+def test_r51_nested_and_observed_cache_hits_and_str_subclasses_and_vars():
+    """Verify nested/observed fast cache hits, str subclasses, and vars() getter."""
+    p = _test_period()
+    t = CountryTaxBenefitSystem()
+
+    class Name(str):
+        pass
+
+    class ChildEnum(enum.StrEnum):
+        CHILD = "child"
+
+    for key_obj in (Name("child"), ChildEnum.CHILD):
+        tracked: list[weakref.ref[Any]] = []
+        t_sub = CountryTaxBenefitSystem()
+
+        def fn_sub(person: Any, period: Any, _p: Any, ko: Any = key_obj):
+            r: Any = person.simulation
+            for i in range(6):
+                with r.temporary_branch(f"p{i}") as pb:
+                    cb = pb.get_branch(ko)
+                    arr = cb.calculate("salary", period)
+                    tracked.extend([weakref.ref(pb), weakref.ref(cb), weakref.ref(arr)])
+                del pb, cb, arr
+                gc.collect()
+            return person("salary", period)
+
+        t_sub.add_variable(_make_month_variable("f_sub_r51", "FSUBR51", fn_sub))
+        Simulation(tax_benefit_system=t_sub, situation=SITUATION).calculate(
+            "f_sub_r51", p
+        )
+        assert sum(1 for ref in tracked if ref() is not None) == 0
+
+    def _check_vars_cls() -> None:
+        vars_cls: Any = type(
+            "VarsSimR51",
+            (Simulation,),
+            {
+                "branches": property(
+                    lambda self: vars(self)["_branches"],
+                    lambda self, val: self.__dict__.__setitem__("_branches", val),
+                )
+            },
+        )
+        t_v = CountryTaxBenefitSystem()
+        other_v: Any = vars_cls(tax_benefit_system=t_v, situation=SITUATION)
+        tracked_v: list[weakref.ref[Any]] = []
+
+        def fn_vars(person: Any, period: Any, _p: Any):
+            r: Any = person.simulation
+            other_v.history = []
+            for i in range(3):
+                with r.temporary_branch(f"v{i}") as tb:
+                    arr = tb.calculate("salary", period)
+                    tracked_v.extend([weakref.ref(tb), weakref.ref(arr)])
+                    other_v.history.append(weakref.ref(tb))
+                del tb, arr
+                gc.collect()
+            return person("salary", period)
+
+        t_v.add_variable(_make_month_variable("f_v_r51", "FVR51", fn_vars))
+        Simulation(tax_benefit_system=t_v, situation=SITUATION).calculate("f_v_r51", p)
+        assert sum(1 for ref in tracked_v if ref() is not None) == 0
+
+    _check_vars_cls()
+    gc.collect()
+
+    root = Simulation(tax_benefit_system=t, situation=SITUATION)
+    c = root.get_branch("c")
+    d = c.get_branch("child")
+    c.calculate("income_tax", p)
+    d.calculate("income_tax", p)
+
+    def _assert_fast(frame_sim: Any, target_sim: Any) -> None:
+        counts = {"exotic": 0, "attr": 0}
+        orig_ex = sim_mod._is_exotic_branch
+        orig_at = sim_mod._static_class_attr
+
+        def _cex(*args: Any, **kwargs: Any) -> bool:
+            counts["exotic"] += 1
+            return orig_ex(*args, **kwargs)
+
+        def _cat(*args: Any, **kwargs: Any) -> Any:
+            counts["attr"] += 1
+            return orig_at(*args, **kwargs)
+
+        with sim_mod._Frame(frame_sim):
+            sim_mod._is_exotic_branch = _cex
+            sim_mod._static_class_attr = _cat
+            try:
+                for _ in range(50):
+                    target_sim.calculate("income_tax", p)
+            finally:
+                sim_mod._is_exotic_branch = orig_ex
+                sim_mod._static_class_attr = orig_at
+        assert counts["exotic"] == 0
+        assert counts["attr"] == 0
+
+    _assert_fast(c, d)
+    _assert_fast(root, d)
+    obs = weakref.ref(c)
+    _assert_fast(root, c)
+    unrel: Any = weakref.WeakValueDictionary()
+    other_u: Any = Simulation(tax_benefit_system=t, situation=SITUATION)
+    other_u.branches = weakref.proxy(unrel)
+    _assert_fast(root, c)
+    _ = (obs, unrel, other_u)

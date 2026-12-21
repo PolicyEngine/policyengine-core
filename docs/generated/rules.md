@@ -130,7 +130,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pandas-vet`: 11 remaining in `rules/baselines/ruff/PD.txt`
 - `core.quality.ruff-baseline-pep8-naming`: 604 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-perflint`: 10 remaining in `rules/baselines/ruff/PERF.txt`
-- `core.quality.ruff-baseline-pycodestyle-errors`: 618 remaining in `rules/baselines/ruff/E.txt`
+- `core.quality.ruff-baseline-pycodestyle-errors`: 617 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pycodestyle-warnings`: 1 remaining in `rules/baselines/ruff/W.txt`
 - `core.quality.ruff-baseline-pydocstyle`: 1461 remaining in `rules/baselines/ruff/D.txt`
 - `core.quality.ruff-baseline-pyflakes`: 516 remaining in `rules/baselines/ruff/F.txt`

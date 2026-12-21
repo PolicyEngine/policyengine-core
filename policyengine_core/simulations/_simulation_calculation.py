@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
 
 class _Calculation(_CachedCalculation):
-    """Calculate variables, add, divide, map or tabulate them, and keep them read-only."""
+    """Calculate, add, divide, map or tabulate variables; make simulations read-only."""
 
     def make_read_only(self) -> None:
         """Make this simulation refuse every change to its inputs, stored

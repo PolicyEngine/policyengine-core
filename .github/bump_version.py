@@ -19,14 +19,14 @@ from pathlib import Path
 from types import ModuleType
 
 
-def load_changelog_fragments() -> ModuleType:
-    """Load .github/changelog_fragments.py from this script's folder, by its path.
+def load_by_path(name: str, location: Path) -> ModuleType:
+    """Load the module at ``location`` by its path.
 
     This works when the release runs the script and when a test loads it by
-    path; a plain import would find the module only in the first case.
+    path; a plain import would find changelog_fragments.py only in the first
+    case, and the release doesn't install core.
     """
-    location = Path(__file__).with_name("changelog_fragments.py")
-    spec = importlib.util.spec_from_file_location("changelog_fragments", location)
+    spec = importlib.util.spec_from_file_location(name, location)
     if spec is None or spec.loader is None:
         message = f"Could not load {location}"
         raise ImportError(message)
@@ -35,13 +35,15 @@ def load_changelog_fragments() -> ModuleType:
     return module
 
 
-changelog_fragments = load_changelog_fragments()
-
-# The record of deprecated names, from the repository root.
-RECORD = Path("policyengine_core") / "_public_names" / "deprecated_names.toml"
-# A first_release the release hasn't written in yet, with its key's spacing.
-UNRELEASED_FIRST_RELEASE = re.compile(
-    r'^(?P<key>[ \t]*first_release[ \t]*=[ \t]*)"next"', re.MULTILINE
+changelog_fragments = load_by_path(
+    "changelog_fragments", Path(__file__).with_name("changelog_fragments.py")
+)
+# The record of deprecated names and its reader, from the repository root.
+PUBLIC_NAMES = Path("policyengine_core") / "_public_names"
+RECORD = PUBLIC_NAMES / "deprecated_names.toml"
+deprecated_names = load_by_path(
+    "deprecated_names",
+    Path(__file__).resolve().parent.parent / PUBLIC_NAMES / "deprecated_names.py",
 )
 
 
@@ -87,11 +89,13 @@ def update_file(path: Path, old_version: str, new_version: str):
 
 
 def fill_first_release(record: Path, version: str) -> None:
-    """Write ``version`` into each entry of ``record`` whose first_release is "next"."""
+    """Write ``version`` into each entry of ``record`` whose first_release is "next".
+
+    The record's reader rewrites the text (deprecated_names.with_first_release),
+    and raises ValueError, stopping the release, if an entry still says next.
+    """
     text = record.read_text(encoding="utf-8")
-    filled = UNRELEASED_FIRST_RELEASE.sub(
-        lambda found: f'{found["key"]}"{version}"', text
-    )
+    filled = deprecated_names.with_first_release(text, version)
     if filled != text:
         record.write_text(filled, encoding="utf-8")
         print(f"  Updated {record}")

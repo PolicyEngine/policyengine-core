@@ -106,16 +106,26 @@ def current_line() -> int:
     return frame.f_back.f_lineno
 
 
+def expression_name(expression: ast.expr) -> str | None:
+    """Return the last name of ``expression``, or None.
+
+    ``AbstractTaxScale``, ``taxscales.AbstractTaxScale`` and
+    ``AbstractTaxScale[int]`` each give AbstractTaxScale.
+    """
+    if isinstance(expression, ast.Name):
+        return expression.id
+    if isinstance(expression, ast.Attribute):
+        return expression.attr
+    if isinstance(expression, ast.Subscript):
+        return expression_name(expression.value)
+    return None
+
+
 def decorator_name(decorator: ast.expr) -> str | None:
     """Return the name a decorator calls, as in @deprecated(...), or None."""
     if not isinstance(decorator, ast.Call):
         return None
-    called = decorator.func
-    if isinstance(called, ast.Name):
-        return called.id
-    if isinstance(called, ast.Attribute):
-        return called.attr
-    return None
+    return expression_name(decorator.func)
 
 
 def find_deprecated_definitions(
@@ -160,19 +170,54 @@ def deprecated_definitions() -> dict[str, ast.Call]:
 def subclasses_of(class_names: set[str], sources: dict[str, str]) -> list[str]:
     """Return each class in ``sources`` that lists one of ``class_names`` as a base.
 
-    Interface stub: the next commit writes it.
+    A base matches by its last name, so taxscales.AbstractTaxScale matches
+    AbstractTaxScale. ``sources`` maps a module's name to its source.
     """
-    del class_names, sources
-    return []
+    found = []
+    for module, source in sources.items():
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.ClassDef):
+                found.extend(
+                    f"{module}.{node.name} subclasses {base_name}"
+                    for base in node.bases
+                    if (base_name := expression_name(base)) in class_names
+                )
+    return sorted(found)
+
+
+def passed_name(call: ast.Call) -> ast.expr | None:
+    """Return what ``call`` passes as warn_deprecated's name, or None."""
+    if call.args:
+        return call.args[0]
+    return next(
+        (keyword.value for keyword in call.keywords if keyword.arg == "name"), None
+    )
 
 
 def warn_deprecated_calls(sources: dict[str, str]) -> tuple[set[str], list[str]]:
     """Return the names ``sources`` pass to warn_deprecated, and calls it can't read.
 
-    Interface stub: the next commit writes it.
+    Each call should pass the name as a literal string, so a test can match it
+    with the record.
     """
-    del sources
-    return set(), []
+    names: set[str] = set()
+    problems = []
+    for module, source in sources.items():
+        for node in ast.walk(ast.parse(source)):
+            if not (
+                isinstance(node, ast.Call)
+                and expression_name(node.func) == "warn_deprecated"
+            ):
+                continue
+            name = passed_name(node)
+            if isinstance(name, ast.Constant) and isinstance(name.value, str):
+                names.add(name.value)
+            else:
+                problems.append(
+                    f"{module}, text line {node.lineno}, passes warn_deprecated a "
+                    "name that isn't a literal string"
+                )
+    return names, sorted(problems)
 
 
 def keyword_value_name(call: ast.Call, keyword_name: str) -> str | None:

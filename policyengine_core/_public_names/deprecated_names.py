@@ -2,14 +2,16 @@
 
 Every deprecated name of policyengine-core has an entry there (rule
 core.compatibility.deprecated-names-recorded). This module is the one
-definition of the record, which three readers share:
+definition of the record, which four readers share:
 
 - deprecation.py, whose warnings take their messages from it;
+- .github/bump_version.py, the release's version script, which writes the
+  release's version into each first_release that says next
+  (with_first_release);
 - .github/check_removed_names.py, which refuses a public name's removal until
-  90 days after the release that first warned (rule
-  core.compatibility.removed-names-waited). It loads this file by its path,
-  since the check-changelog job doesn't install core, so this module uses
-  only the standard library;
+  90 days after the release that first warned, and an entry that a pull
+  request adds with a release in first_release (rule
+  core.compatibility.removed-names-waited);
 - the snapshot of public names, whose ``deprecated`` key lists the recorded
   names that are still public.
 
@@ -17,6 +19,10 @@ A record name of a public name is its path in a public module:
 ``policyengine_core.model_api.where`` for a module's name, or
 ``policyengine_core.Simulation.derivative`` for a member of a public class,
 which the snapshot writes as ``Simulation.derivative``.
+
+The two scripts load this file by its path, since neither the check-changelog
+job nor the release installs core, so this module uses only the standard
+library.
 """
 
 from __future__ import annotations
@@ -46,6 +52,12 @@ KINDS = (
 # The first_release of an entry whose first warning isn't released yet. The
 # release's version script writes its version in.
 UNRELEASED = "next"
+# A first_release that says next, in either kind of TOML quotes, after its key
+# and the key's spacing, on a text line of its own.
+UNRELEASED_FIRST_RELEASE = re.compile(
+    r"""^(?P<key>[ \t]*first_release[ \t]*=[ \t]*)(?P<quote>["'])next(?P=quote)""",
+    re.MULTILINE,
+)
 RELEASE = re.compile(r"\d+\.\d+\.\d+")
 REQUIRED_KEYS = ("name", "kind", "replacement")
 OPTIONAL_KEYS = ("first_release", "covered_by")
@@ -61,7 +73,7 @@ class DeprecatedName(NamedTuple):
     # while nothing warns.
     first_release: str | None
     # The entry whose warning reaches this name's users, if this name has no
-    # warning of its own.
+    # warning of its own. That entry has no covered_by.
     covered_by: str | None
 
 
@@ -100,12 +112,38 @@ def _table_problems(number: int, table: Mapping[str, object]) -> list[str]:
     return problems
 
 
+def _covered_by_problems(entries: Mapping[str, DeprecatedName]) -> list[str]:
+    """Return each covered_by that names no other entry, or one with a covered_by.
+
+    The entry that covered_by names must warn itself: a covered_by of its own
+    would let entries name each other, and none of them warn.
+    """
+    problems = []
+    for entry in entries.values():
+        if entry.covered_by is None:
+            continue
+        covering = entries.get(entry.covered_by)
+        if covering is None or covering is entry:
+            problems.append(
+                f"{entry.name} has the covered_by {entry.covered_by}, which is no "
+                "other entry"
+            )
+        elif covering.covered_by is not None:
+            problems.append(
+                f"{entry.name} has the covered_by {entry.covered_by}, which has a "
+                "covered_by of its own: name the entry whose own warning reaches "
+                "the users"
+            )
+    return problems
+
+
 def read_record(text: str) -> dict[str, DeprecatedName]:
     """Return the record's entries by name, in the order it lists them.
 
-    Raise ValueError naming every problem: a table that isn't an entry, an
-    entry without a name, kind or replacement, an unknown key, kind or
-    first_release, a name listed twice, or a covered_by that names no entry.
+    Raise ValueError naming every problem: a key other than an array of
+    [[deprecated_name]] tables, an entry without a name, kind or replacement,
+    an unknown key, kind or first_release, a name listed twice, or a
+    covered_by that names no other entry or one with a covered_by of its own.
     """
     document = tomllib.loads(text)
     problems = [
@@ -113,6 +151,11 @@ def read_record(text: str) -> dict[str, DeprecatedName]:
         for key in sorted(set(document) - {TABLE})
     ]
     tables = document.get(TABLE, [])
+    if not (
+        isinstance(tables, list) and all(isinstance(table, dict) for table in tables)
+    ):
+        problems.append(f"{TABLE} isn't an array of tables, one [[{TABLE}]] per name")
+        tables = []
     entries: dict[str, DeprecatedName] = {}
     for number, table in enumerate(tables, start=1):
         found = _table_problems(number, table)
@@ -130,12 +173,7 @@ def read_record(text: str) -> dict[str, DeprecatedName]:
             first_release=table.get("first_release"),
             covered_by=table.get("covered_by"),
         )
-    problems.extend(
-        f"{entry.name} has the covered_by {entry.covered_by}, which is no other entry"
-        for entry in entries.values()
-        if entry.covered_by is not None
-        and (entry.covered_by not in entries or entry.covered_by == entry.name)
-    )
+    problems.extend(_covered_by_problems(entries))
     if problems:
         raise ValueError("\n".join(problems))
     return entries
@@ -144,10 +182,28 @@ def read_record(text: str) -> dict[str, DeprecatedName]:
 def with_first_release(text: str, version: str) -> str:
     """Return the record's text with ``version`` for each first_release "next".
 
-    Interface stub: the next commit writes it.
+    The release's version script writes the result. Raise ValueError naming
+    each entry that still says next afterwards, because its first_release is
+    written in a form this doesn't rewrite, such as an inline table or
+    triple quotes; the record's tests call this, so such an entry fails its
+    pull request rather than the release.
     """
-    del version
-    return text
+    filled = UNRELEASED_FIRST_RELEASE.sub(
+        lambda found: f'{found["key"]}"{version}"', text
+    )
+    left = [
+        entry.name
+        for entry in read_record(filled).values()
+        if entry.first_release == UNRELEASED
+    ]
+    if left:
+        message = (
+            f'{", ".join(left)} still say first_release "{UNRELEASED}" after '
+            f"the release wrote {version}. Write each as "
+            f'first_release = "{UNRELEASED}" on a text line of its own.'
+        )
+        raise ValueError(message)
+    return filled
 
 
 def public_form(name: str, snapshot: Mapping) -> str | None:

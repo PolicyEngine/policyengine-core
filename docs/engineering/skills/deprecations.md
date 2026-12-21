@@ -10,28 +10,29 @@ warns, and its removal is a breaking change. Two rules check this:
   one record, and warns with `CoreDeprecationWarning`.
 - `core.compatibility.removed-names-waited`: a pull request that removes a
   public name fails unless 90 days have passed and it adds a `breaking`
-  changelog fragment.
+  changelog fragment, and only the release writes a version into the record.
 
 ## The record
 
 `policyengine_core/_public_names/deprecated_names.toml` lists every deprecated
-name, one `[[deprecated_name]]` table each:
+name, one `[[deprecated_name]]` table each. A new entry looks like this (the
+names are examples):
 
 ```toml
 [[deprecated_name]]
-name = "policyengine_core.taxscales.AbstractTaxScale"
-kind = "class"
-first_release = "1.0.1"
-replacement = "policyengine_core.taxscales.TaxScaleLike"
+name = "policyengine_core.Simulation.old_method"
+kind = "method"
+first_release = "next"
+replacement = "policyengine_core.Simulation.new_method"
 ```
 
 | Key | Meaning |
 | --- | --- |
 | `name` | The name's full path. For a name of a public module, its path in that module (`policyengine_core.model_api.where`); for a member of a public class, the class's path in a public module and the member (`policyengine_core.Simulation.derivative`). The removal check matches these paths with the snapshot of public names as text, and `test_recorded_public_names_use_their_public_path` fails on an entry that names a public object by another path. |
 | `kind` | `function`, `class`, `method`, `property`, `attribute`, `constant`, `module`, `call` (a way of calling a method, such as an argument) or `parameter key` (a key in a parameter file). |
-| `first_release` | The first release that warns. Write `"next"`: the release's version script (`.github/bump_version.py`) writes its version in. Leave the key out while nothing warns. |
+| `first_release` | The first release that warns. Write `first_release = "next"` on a text line of its own: the release's version script (`.github/bump_version.py`) writes its version in, and `test_the_release_can_fill_every_unreleased_entry_of_the_record` fails on a `"next"` written in a form it can't rewrite. Leave the key out while nothing warns. A pull request that adds an entry, or changes an entry's `first_release`, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. |
 | `replacement` | What to use instead, as it reads after "use": a full path, or a short phrase. |
-| `covered_by` | Optional: the name of the entry whose warning reaches this name's users, for a name of a kind a decorator marks that has no decorator of its own. |
+| `covered_by` | Optional: for a function, class, method or property without a decorator of its own, the name of the entry whose warning reaches its users, such as its deprecated class. That entry can't have a `covered_by` itself: the record refuses entries that name each other or form a chain. |
 
 The wheel ships the record (`.github/check_distributions.py` refuses a wheel
 without it): `warn_deprecated` reads each message from it. Each warning says:
@@ -85,6 +86,12 @@ disagree: a decorator without an entry, an entry of these kinds without a
 decorator or `covered_by`, a message other than the record's, a message that
 isn't a literal, or another category.
 
+For a class derived from `abc.ABC`, as both retired tax-scale classes are, the
+warning about a subclass is attributed to the `abc` module, which the error
+filter in `pytest.ini` doesn't match. So core may not subclass a deprecated
+class: `test_core_declares_no_subclass_of_a_deprecated_class` reads core's
+source for one.
+
 ### Anything else
 
 A decorator can't mark a constant, a module attribute, a class attribute, a way
@@ -106,7 +113,17 @@ def calculate(self, variable_name, period=None, old_argument=None):
 
 It warns with the record's message, attributed to the caller of the function
 that calls it; pass `stacklevel` to point further out. It raises `KeyError` for
-a name the record doesn't have.
+a name the record doesn't have. Pass the name as a literal string:
+`test_record_and_warn_deprecated_calls_agree` reads each call in core, and
+fails on a name the record doesn't have, on a name that isn't a literal, and on
+an entry of these kinds, without `covered_by`, that no call names.
+
+Don't deprecate a key in a parameter file before deciding how its warning is
+attributed and tested. Core's parameter loader would call `warn_deprecated`, so
+the warning would be attributed to a module of core, whatever `stacklevel` it
+passes, and `pytest.ini` would turn it into an error wherever a country
+package's parameters still use the key, including core's tests of pinned
+country package releases.
 
 ### Tests
 
@@ -126,7 +143,8 @@ job, only when:
    that has been released (not `"next"`, not left out);
 2. that release's date in `CHANGELOG.md` is at least 90 days before the day
    the check runs; the check names the date from which the name may go; and
-3. the pull request adds a `breaking` changelog fragment.
+3. the pull request adds a `breaking` changelog fragment; one that the base
+   branch already holds, waiting for its release, doesn't count.
 
 The check compares the snapshot at the merge base with the pull request's. A
 class that leaves the snapshot counts as one removed name, the class's own;

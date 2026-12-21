@@ -12,7 +12,11 @@ an addition. Each name the pull request removes needs:
   has been released. An entry still saying next, or without first_release,
   refuses the removal, since nothing has warned yet;
 - that release's date in CHANGELOG.md at least 90 days before today;
-- a breaking changelog fragment in the pull request.
+- a breaking changelog fragment that the pull request adds.
+
+Only the release writes a version into first_release. Once the merge base has
+a record, a pull request that adds an entry, or changes an entry's
+first_release, fails too unless the new first_release is next or left out.
 
 The check-changelog job runs it with the runner's python3, without installing
 core, so it loads policyengine_core/_public_names/deprecated_names.py, the one
@@ -117,7 +121,7 @@ def release_dates(changelog: str) -> dict[str, date]:
 
 
 def removal_problem(
-    name: str, entry: object | None, dates: Mapping[str, date], today: date
+    name: str, entry: DeprecatedName | None, dates: Mapping[str, date], today: date
 ) -> str | None:
     """Return why ``name`` may not be removed on ``today``, or None if it may."""
     if entry is None:
@@ -126,12 +130,12 @@ def removal_problem(
             "at the merge base has no entry for it. Deprecate it first, and remove "
             f"it 90 days after the release that first warns ({GUIDE})."
         )
-    release = getattr(entry, "first_release", None)
+    release = entry.first_release
     if release is None or release == deprecated_names.UNRELEASED:
         shown = "left out" if release is None else f'"{release}"'
         return (
             f"{name} was removed, but the first_release of its entry "
-            f"{getattr(entry, 'name', name)} is {shown}: nothing has warned yet. "
+            f"{entry.name} is {shown}: nothing has warned yet. "
             "Remove it 90 days after the release that first warns."
         )
     released_on = dates.get(release)
@@ -153,7 +157,7 @@ def removal_problem(
 
 def problems(
     removed: list[str],
-    entries: Mapping,
+    entries: Mapping[str, DeprecatedName],
     dates: Mapping[str, date],
     today: date,
     *,
@@ -178,27 +182,49 @@ def problems(
     return found
 
 
-def first_release_problems(
-    base: Mapping[str, DeprecatedName], head: Mapping[str, DeprecatedName]
-) -> list[str]:
-    """Return why the pull request's new or changed entries are refused.
+def added_fragments(root: Path, base: str) -> list[str]:
+    """Return the names of the changelog fragments the pull request adds.
 
-    Interface stub: the next commit writes it.
+    A fragment that the base branch already holds, waiting for its release,
+    isn't the pull request's. A renamed fragment counts as added.
     """
-    del base, head
-    return []
+    listed = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--diff-filter=A",
+            base,
+            "HEAD",
+            "--",
+            CHANGELOG_DIRECTORY,
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return [Path(line).name for line in listed.splitlines()]
 
 
-def adds_breaking_fragment(directory: Path) -> bool:
-    """Say whether ``directory`` holds a breaking changelog fragment."""
+def adds_breaking_fragment(root: Path, base: str) -> bool:
+    """Say whether the pull request adds a breaking changelog fragment."""
     return any(
-        changelog_fragments.FRAGMENT_NAME.fullmatch(path.name)["type"] == "breaking"
-        for path in changelog_fragments.fragment_files(directory)
+        found is not None and found["type"] == "breaking"
+        for found in map(
+            changelog_fragments.FRAGMENT_NAME.fullmatch, added_fragments(root, base)
+        )
     )
 
 
 def merge_base(root: Path, base_ref: str) -> str:
-    """Return the commit where the pull request left origin/<base_ref>."""
+    """Return the merge base of origin/<base_ref> and HEAD.
+
+    On GitHub's checkout of a pull request, HEAD merges the pull request into
+    the base branch's tip, so this is that tip. On the pull request's own
+    branch, it is the commit where the branch left the base branch.
+    """
     return subprocess.run(
         ["git", "merge-base", f"origin/{base_ref}", "HEAD"],
         cwd=root,
@@ -219,49 +245,101 @@ def read_at(root: Path, revision: str, path: str) -> str | None:
     return shown.stdout.decode("utf-8") if shown.returncode == 0 else None
 
 
-def main(root: Path = ROOT, today: date | None = None) -> int:
-    """Return 0 unless the pull request removes a public name too soon."""
-    base_ref = os.environ.get("BASE_REF", "")
-    if not base_ref:
-        print("::error::BASE_REF, the branch the pull request merges into, is unset")
-        return 1
-    base = merge_base(root, base_ref)
+def first_release_problems(
+    base: Mapping[str, DeprecatedName], head: Mapping[str, DeprecatedName]
+) -> list[str]:
+    """Return why the pull request's new or changed record entries are refused.
+
+    Only the release writes a version into first_release. An entry that the
+    pull request adds, or whose first_release it changes, says "next", or
+    leaves first_release out while nothing warns: a release written there
+    would let the next pull request remove the name without 90 days of
+    warnings.
+    """
+    found = []
+    for name, entry in head.items():
+        release = entry.first_release
+        if release is None or release == deprecated_names.UNRELEASED:
+            continue
+        before = base.get(name)
+        if before is not None and before.first_release == release:
+            continue
+        found.append(
+            f'{name}: the pull request sets its first_release to "{release}". A '
+            f'new or changed entry says "{deprecated_names.UNRELEASED}", and the '
+            f"release writes its version in ({GUIDE})."
+        )
+    return found
+
+
+def record_problems(root: Path, base: str) -> list[str]:
+    """Return why the pull request's changes to the record are refused.
+
+    While the merge base has no record, the pull request adds it, with the
+    releases of warnings that shipped before it, so nothing is compared.
+    """
+    base_text = read_at(root, base, RECORD)
+    head_file = root / RECORD
+    if base_text is None or not head_file.is_file():
+        return []
+    try:
+        head = deprecated_names.read_record(head_file.read_text(encoding="utf-8"))
+    except ValueError as error:
+        return [f"{RECORD} can't be read: {error}"]
+    return first_release_problems(deprecated_names.read_record(base_text), head)
+
+
+def removal_problems(root: Path, base: str, today: date) -> list[str]:
+    """Return why the pull request may not yet remove the public names it removes."""
     base_text = read_at(root, base, SNAPSHOT)
     if base_text is None:
         print(f"The merge base has no {SNAPSHOT}: no public names to compare.")
-        return 0
+        return []
     head_file = root / SNAPSHOT
     if not head_file.is_file():
-        print(
-            f"::error::The pull request deletes {SNAPSHOT}, the snapshot of "
-            "core's public names. Write it again with make public-names."
+        deleted = (
+            f"The pull request deletes {SNAPSHOT}, the snapshot of core's public "
+            "names. Write it again with make public-names."
         )
-        return 1
+        return [deleted]
     base_snapshot = json.loads(base_text)
     removed = removed_names(
         base_snapshot, json.loads(head_file.read_text(encoding="utf-8"))
     )
     if not removed:
         print("The pull request removes no public name.")
-        return 0
+        return []
     print(f"The pull request removes these public names: {', '.join(removed)}")
     record = deprecated_names.read_record(read_at(root, base, RECORD) or "")
     found = problems(
         removed,
         deprecated_names.public_entries(record, base_snapshot),
         release_dates((root / CHANGELOG).read_text(encoding="utf-8")),
-        today or datetime.now(tz=UTC).date(),
-        breaking=adds_breaking_fragment(root / CHANGELOG_DIRECTORY),
+        today,
+        breaking=adds_breaking_fragment(root, base),
     )
+    if not found:
+        print(
+            "Each was deprecated at least 90 days ago, and the pull request adds "
+            "a breaking changelog fragment."
+        )
+    return found
+
+
+def main(root: Path = ROOT, today: date | None = None) -> int:
+    """Return 0 unless the pull request breaks the removal rule."""
+    base_ref = os.environ.get("BASE_REF", "")
+    if not base_ref:
+        print("::error::BASE_REF, the branch the pull request merges into, is unset")
+        return 1
+    base = merge_base(root, base_ref)
+    found = [
+        *record_problems(root, base),
+        *removal_problems(root, base, today or datetime.now(tz=UTC).date()),
+    ]
     for problem in found:
         print(f"::error::{problem}")
-    if found:
-        return 1
-    print(
-        "Each was deprecated at least 90 days ago, and the pull request adds a "
-        "breaking changelog fragment."
-    )
-    return 0
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

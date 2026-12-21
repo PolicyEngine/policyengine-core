@@ -7,11 +7,13 @@
 #   writes it.
 # - kind: function, class, method, property, attribute, constant, module, call
 #   or parameter key.
-# - first_release: the first release that warns. Write "next": the release
-#   writes its version in. Leave it out while nothing warns.
+# - first_release: the first release that warns. Write "next" on a text line
+#   of its own: the release writes its version in, and a pull request that
+#   writes a release here fails. Leave it out while nothing warns.
 # - replacement: what to use instead, as it reads after "use".
-# - covered_by: for a name a decorator can't mark on its own, the entry whose
-#   warning reaches the same users.
+# - covered_by: for a function, class, method or property without a decorator
+#   of its own, the entry whose warning reaches its users, such as its
+#   deprecated class. That entry has no covered_by itself.
 #
 # Warnings take their message from here, and the removal rule reads
 # first_release (rule core.compatibility.removed-names-waited).

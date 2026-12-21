@@ -863,6 +863,23 @@ def _lookup_property_names(
     return values
 
 
+def _function_global_values(fn: types.FunctionType) -> list[object]:
+    fn_globals = fn.__globals__ if type(fn.__globals__) is dict else None
+    if fn_globals is None:
+        return []
+    found: list[object] = []
+    for gname in fn.__code__.co_names:
+        if dict.__contains__(fn_globals, gname):
+            gval = dict.__getitem__(fn_globals, gname)
+            if (
+                gval is not None
+                and not _type_in(type(gval), _LEAF_SKIP_TYPES)
+                and not _is_descriptor_obj(gval)
+            ):
+                found.append(gval)
+    return found
+
+
 def _fallback_class_and_instance_values(
     obj: object,
     skip_attrs: frozenset[str] = frozenset(),
@@ -878,8 +895,13 @@ def _fallback_class_and_instance_values(
                 type(key) is str and key.startswith("__") and key.endswith("__")
             ):
                 continue
-            if type(val) is types.FunctionType:
-                values.extend(_closure_values(cast("types.FunctionType", val)))
+            fn_obj: object = val
+            if type(val) is classmethod or type(val) is staticmethod:
+                fn_obj = getattr(val, "__func__", None)
+            if type(fn_obj) is types.FunctionType:
+                val_fn = cast("types.FunctionType", fn_obj)
+                values.extend(_closure_values(val_fn))
+                values.extend(_function_global_values(val_fn))
             elif (
                 val is not None
                 and not _is_descriptor_obj(val)
@@ -989,14 +1011,26 @@ def _expand_mapping_node(node: object, node_type: type) -> list[object] | None:
         items = list(dict.values(cast("dict[object, object]", node)))
         getitem = _static_class_attr(node_type, "__getitem__")
         if getitem is not dict.__getitem__ and getitem is not OrderedDict.__getitem__:
-            items.extend(_fallback_instance_values(node))
+            items.extend(_fallback_class_and_instance_values(node))
         return items
-    if _is_subclass_fast(node_type, weakref.WeakValueDictionary) or _is_subclass_fast(
-        node_type, UserDict
-    ):
-        return _attr_backing_values(node, "data")
+    if _is_subclass_fast(node_type, weakref.WeakValueDictionary):
+        items = _attr_backing_values(node, "data")
+        if (
+            _static_class_attr(node_type, "__getitem__")
+            is not weakref.WeakValueDictionary.__getitem__
+        ):
+            items.extend(_fallback_class_and_instance_values(node))
+        return items
+    if _is_subclass_fast(node_type, UserDict):
+        items = _attr_backing_values(node, "data")
+        if _static_class_attr(node_type, "__getitem__") is not UserDict.__getitem__:
+            items.extend(_fallback_class_and_instance_values(node))
+        return items
     if _is_subclass_fast(node_type, ChainMap):
-        return _attr_backing_values(node, "maps")
+        items = _attr_backing_values(node, "maps")
+        if _static_class_attr(node_type, "__getitem__") is not ChainMap.__getitem__:
+            items.extend(_fallback_class_and_instance_values(node))
+        return items
     return None
 
 
@@ -1238,6 +1272,8 @@ def _count_stack_local_refs(node: object, skip_frame_ids: set[int]) -> int:
                     else 0
                 )
                 loc = frame.f_locals
+                if type(loc) is dict and loc is node:
+                    count += 1
                 for var_name in code.co_varnames[start:]:
                     if var_name not in cell_or_free and loc.get(var_name) is node:
                         count += 1
@@ -1285,16 +1321,31 @@ def _is_stack_local_only_weakref(
         for item in other_wrs:
             if item is wr:
                 internal_refs += 1
+        if (_NODE_RC_OVERHEAD + internal_refs) >= rc:
+            return True
         stack_refs = _count_stack_local_refs(wr, {id(my_frame), caller_frame_id})
         return (_NODE_RC_OVERHEAD + internal_refs + stack_refs) >= rc
     finally:
         del my_frame
 
 
+def _proxy_target_children(item: object, itype: type) -> list[object]:
+    if itype is types.MappingProxyType:
+        return list(gc.get_referents(item))
+    children = _expand_mapping_node(item, itype)
+    if children is not None:
+        return children
+    children = _expand_sequence_node(item, itype)
+    if children is not None:
+        return children
+    return _fallback_class_and_instance_values(item)
+
+
 def _proxy_target_contains_weakref(
     target: object,
     target_type: type,
     target_wr_ids: set[int],
+    obj_id: int,
 ) -> bool:
     """Verify whether a proxied mapping's registry entries reach ``target_wr_ids``."""
     initial = _expand_mapping_node(target, target_type)
@@ -1307,7 +1358,7 @@ def _proxy_target_contains_weakref(
         if item is None:
             continue
         iid = id(item)
-        if iid in target_wr_ids:
+        if iid in target_wr_ids or iid == obj_id:
             return True
         if iid in seen:
             continue
@@ -1319,11 +1370,7 @@ def _proxy_target_contains_weakref(
         ):
             continue
         seen.add(iid)
-        children = _expand_mapping_node(item, itype)
-        if children is None:
-            children = _expand_sequence_node(item, itype)
-        if children is not None:
-            stack.extend(children)
+        stack.extend(_proxy_target_children(item, itype))
     return False
 
 
@@ -1401,6 +1448,8 @@ def _node_has_hidden_frozen_ref(
             for item in extra_list:
                 if item is node:
                     internal_refs += 1
+    if rc <= _NODE_RC_OVERHEAD + internal_refs + vis_refs:
+        return False
     stack_refs = _count_stack_local_refs(node, state.internal_frame_ids)
     return rc > (_NODE_RC_OVERHEAD + internal_refs + vis_refs + stack_refs)
 
@@ -1439,7 +1488,9 @@ def _expand_proxy_frontier_node(
                 continue
             with suppress(TypeError):
                 if any(id(wr) in state.live_proxies for wr in weakref.getweakrefs(ref)):
-                    if _proxy_target_contains_weakref(ref, rtype, state.target_wr_ids):
+                    if _proxy_target_contains_weakref(
+                        ref, rtype, state.target_wr_ids, id(state.obj)
+                    ):
                         return True, False
                     state.seen.add(rid)
                     continue

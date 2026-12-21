@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import abc
 import collections
+import collections.abc
 import enum
 import gc
 import operator
@@ -1155,3 +1156,111 @@ def test_r55_parent_and_sibling_cached_reads_use_fast_path():
     other_u.branches = weakref.proxy(unrel)
     _assert_zero_slow(s1, s2)
     _ = (obs, unrel, other_u)
+
+
+_R56_GLOBAL_WVD: dict[str, Any] = {}
+
+
+class _R56CustomMapping(collections.abc.Mapping[Any, Any]):
+    def __init__(self, m: Any) -> None:
+        self._m = m
+
+    def __getitem__(self, k: Any) -> Any:
+        return self._m[k]
+
+    def __iter__(self) -> Any:
+        return iter(self._m)
+
+    def __len__(self) -> int:
+        return len(self._m)
+
+
+class _R56SubChainMap(collections.ChainMap[Any, Any]):
+    def __init__(self, alt: Any) -> None:
+        super().__init__()
+        self._alt = alt
+
+    def __getitem__(self, k: Any) -> Any:
+        return self._alt[k]
+
+    def __contains__(self, k: object) -> bool:
+        return k in self._alt
+
+    def get(self, k: Any, d: Any = None) -> Any:
+        return self._alt.get(k, d)
+
+
+class _R56GlobalHelperUD(collections.UserDict[Any, Any]):
+    def __init__(self) -> None:
+        pass
+
+    def getmap(self) -> Any:
+        return _R56_GLOBAL_WVD["cur"]
+
+    @property
+    def data(self) -> Any:
+        return self.getmap()
+
+
+def _build_r56_registry(variant: str, wvd: Any) -> tuple[Any, Any]:
+    import types
+
+    if variant == "mappingproxy":
+        cm: Any = collections.ChainMap({}, types.MappingProxyType(wvd))
+        return cm, weakref.proxy(cm)
+    if variant == "custom_mapping":
+        cm = collections.ChainMap({}, _R56CustomMapping(wvd))
+        return cm, weakref.proxy(cm)
+    if variant == "userlist_maps":
+        cm = collections.ChainMap(wvd)
+        cm.maps = collections.UserList([{}, wvd])
+        return cm, weakref.proxy(cm)
+    if variant == "sub_cm_getitem":
+        cm = _R56SubChainMap(wvd)
+        return cm, weakref.proxy(cm)
+    _R56_GLOBAL_WVD["cur"] = wvd
+    cm = _R56GlobalHelperUD()
+    return cm, cm
+
+
+def test_r56_proxied_chainmap_and_global_helper_userdict():
+    """Verify proxied ChainMap variants and module-global UserDict helpers retain branches."""
+    p = _test_period()
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    for variant in (
+        "mappingproxy",
+        "custom_mapping",
+        "userlist_maps",
+        "sub_cm_getitem",
+        "global_helper_ud",
+    ):
+        t = CountryTaxBenefitSystem()
+        other: Any = Simulation(tax_benefit_system=t, situation=SITUATION)
+        holder: list[Any] = []
+
+        def fn(
+            person: Any,
+            period: Any,
+            _p: Any,
+            v: str = variant,
+            h: list[Any] = holder,
+            oth: Any = other,
+        ):
+            r: Any = person.simulation
+            b = r.get_branch("b")
+            wvd: Any = weakref.WeakValueDictionary({"b": b})
+            cm, reg = _build_r56_registry(v, wvd)
+            oth.branches = reg
+            h.append(cm)
+            del r.branches["b"], b
+            gc.collect()
+            return oth.get_branch("b").calculate("salary", period).copy()
+
+        t.add_variable(
+            _make_month_variable(f"fn_r56_{variant}", f"FNR56_{variant}", fn)
+        )
+        s = Simulation(tax_benefit_system=t, situation=SITUATION)
+        s.get_branch("b").set_input("salary", p, [5200, 2500])
+        np.testing.assert_array_equal(s.calculate(f"fn_r56_{variant}", p), exp52)
+    _R56_GLOBAL_WVD.clear()

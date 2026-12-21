@@ -38,6 +38,9 @@ SIMULATION_BUILDER = "policyengine_core.simulations.simulation_builder"
 BUILDER_ENTITIES = "policyengine_core.simulations._builder_entities"
 TAX_BENEFIT_SYSTEM = "policyengine_core.taxbenefitsystems.tax_benefit_system"
 
+TOOLS = "policyengine_core.tools"
+TEXT_HELPERS = "policyengine_core._text_helpers"
+
 #: (old module, name, module that defines the name now).
 NAMES_KEPT = [
     # Every name without an underscore that uprate_parameters.py defined
@@ -122,6 +125,10 @@ NAMES_KEPT = [
     ("policyengine_core.holders", "Holder", HOLDER),
     ("policyengine_core.simulations", "SimulationBuilder", SIMULATION_BUILDER),
     ("policyengine_core.taxbenefitsystems", "TaxBenefitSystem", TAX_BENEFIT_SYSTEM),
+    # policyengine-us imports eval_expression from policyengine_core.tools;
+    # core's own modules read both from the private module.
+    (TOOLS, "eval_expression", TEXT_HELPERS),
+    (TOOLS, "indent", TEXT_HELPERS),
 ]
 
 #: The classes split into private base classes, as ``module.ClassName``.

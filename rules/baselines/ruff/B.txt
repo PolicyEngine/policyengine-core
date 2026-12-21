@@ -64,8 +64,8 @@ policyengine_core/tools/test_runner.py: B904
 policyengine_core/tracers/variable_graph.py: B006
 policyengine_core/tracers/variable_graph.py: B006
 policyengine_core/tracers/variable_graph.py: B006
+policyengine_core/variables/_variable_attributes.py: B904
 policyengine_core/variables/formula_randomness.py: B905
-policyengine_core/variables/variable.py: B904
 policyengine_core/variables/variable.py: B904
 policyengine_core/variables/variable.py: B904
 policyengine_core/variables/variable.py: B904

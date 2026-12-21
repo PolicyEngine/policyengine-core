@@ -32,11 +32,11 @@ policyengine_core/tools/test_runner.py: RET503
 policyengine_core/tracers/flat_trace.py: RET504
 policyengine_core/tracers/variable_graph.py: RET504
 policyengine_core/tracers/variable_graph.py: RET504
-policyengine_core/variables/variable.py: RET503
-policyengine_core/variables/variable.py: RET503
-policyengine_core/variables/variable.py: RET503
-policyengine_core/variables/variable.py: RET503
-policyengine_core/variables/variable.py: RET503
+policyengine_core/variables/_variable_attributes.py: RET503
+policyengine_core/variables/_variable_attributes.py: RET503
+policyengine_core/variables/_variable_attributes.py: RET503
+policyengine_core/variables/_variable_attributes.py: RET503
+policyengine_core/variables/_variable_attributes.py: RET503
 tests/core/test_branch_input_fixed_point.py: RET503
 tests/core/test_branch_input_fixed_point.py: RET503
 tests/core/test_dependency_recorder_reads.py: RET504

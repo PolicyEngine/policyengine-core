@@ -69,7 +69,7 @@ policyengine_core/reforms/reform.py: N801
 policyengine_core/reforms/reform.py: N801
 policyengine_core/simulations/simulation.py: N811
 policyengine_core/tools/test_runner.py: N801
-policyengine_core/variables/variable.py: N806
+policyengine_core/variables/_variable_attributes.py: N806
 policyengine_core/variables/variable.py: N806
 tests/core/parameters/operations/test_nesting.py: N801
 tests/core/parameters/operations/test_nesting.py: N801

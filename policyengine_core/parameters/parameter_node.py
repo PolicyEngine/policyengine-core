@@ -456,6 +456,9 @@ class ParameterNode(AtInstantLike):
     def get_child(self, path: str) -> "ParameterNode":
         node = self
         for name in path.split("."):
+            if "[" in name and not name.endswith("]"):
+                message = f"Missing closing bracket in parameter path '{path}'."
+                raise ValueError(message)
             try:
                 if "[" not in name:
                     node = node.children[name]

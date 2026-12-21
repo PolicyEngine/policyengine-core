@@ -16,23 +16,30 @@ with another household's value. A formula's read with an option therefore
 returns a NumPy array, as in a Simulation, and one the formula can write to.
 """
 
-import dataclasses
 import warnings
+from typing import Any, cast
 
 import numpy as np
 import pytest
 from microdf import MicroSeries
+from numpy.typing import ArrayLike
 
+from policyengine_core.country_template import Simulation
+from policyengine_core.data import Dataset
 from policyengine_core.enums import EnumArray
 from policyengine_core.model_api import ADD, DIVIDE, MONTH
+from policyengine_core.periods import Period
+from policyengine_core.periods import period as make_period
 from tests.fixtures.microsimulation_option_reads import (
     DATASET_YEAR,
     READERS,
     Inputs,
     Tenure,
+    dataframe,
     expected,
     run,
     simulations,
+    tax_benefit_system,
 )
 
 EXAMPLE = Inputs(
@@ -46,6 +53,7 @@ EXAMPLE = Inputs(
     yearly_grant=(120.0, 240.0, 600.0),
     household_monthly_fee=((5.0,) * 12, (0.0,) * 12),
     household_yearly_grant=(12.0, 36.0),
+    yearly_tenure=("OWNER", "RENTER", "OWNER"),
 )
 
 EXPECTED = {
@@ -82,6 +90,49 @@ def test_formula_reading_with_an_option_computes_in_a_microsimulation(reader):
 
     np.testing.assert_array_equal(result, EXPECTED[name])
     np.testing.assert_array_equal(result, simulation.calculate(name, period))
+
+
+class UKStyleMicrosimulation(Simulation):
+    default_tax_benefit_system_instance = tax_benefit_system()
+    default_dataset = Dataset.from_dataframe(dataframe(EXAMPLE), DATASET_YEAR)
+
+    def calculate(
+        self, *args: Any, unweighted: bool = False, **kwargs: Any
+    ) -> ArrayLike:
+        values = super().calculate(*args, **kwargs)
+        self.last_unweighted = unweighted
+        if unweighted or isinstance(values, EnumArray):
+            return values
+        weights = np.take(EXAMPLE.household_weight, EXAMPLE.household_of_person)
+        return cast("ArrayLike", MicroSeries(values, weights=weights))
+
+
+@pytest.mark.parametrize(
+    ("option", "variable", "period", "formula"),
+    [
+        (ADD, "monthly_pay", make_period(DATASET_YEAR), "pay_added"),
+        (DIVIDE, "yearly_grant", make_period("2022-06"), "grant_divided"),
+    ],
+)
+@pytest.mark.parametrize("through_formula", [False, True], ids=["direct", "formula"])
+def test_uk_style_microsimulation_option_read(
+    option: str, variable: str, period: Period, formula: str, *, through_formula: bool
+) -> None:
+    simulation = UKStyleMicrosimulation()
+    person = simulation.populations["person"]
+    if through_formula:
+        result = simulation.calculate(formula, period)
+        assert isinstance(result, MicroSeries)
+        np.testing.assert_array_equal(result.weights, [10.0, 10.0, 20.0])
+    else:
+        result = person(variable, period, options=[option])
+        assert type(result) is np.ndarray
+    np.testing.assert_array_equal(result, EXPECTED[formula])
+
+    plain = person(formula, period)
+    assert simulation.last_unweighted is True
+    assert type(plain) is np.ndarray
+    np.testing.assert_array_equal(plain, EXPECTED[formula])
 
 
 def test_projected_read_pairs_each_member_with_its_own_household():
@@ -207,13 +258,10 @@ def test_enum_read_with_divide_over_a_year_gives_codes_in_a_microsimulation():
     # the formula got member names, and comparing them with a member gave
     # False for everyone (core issue #658). The read is made inside the
     # calculate_divide call, so it now keeps the codes, as a Simulation does.
-    inputs = dataclasses.replace(EXAMPLE, yearly_tenure=("OWNER", "RENTER", "OWNER"))
-    simulation_read, microsimulation_read = (
-        each.populations["person"]("yearly_tenure", DATASET_YEAR, options=[DIVIDE])
-        for each in simulations(inputs)
-    )
-
-    for read in (simulation_read, microsimulation_read):
+    year = make_period(DATASET_YEAR)
+    assert year is not None
+    for each in (*simulations(EXAMPLE), UKStyleMicrosimulation()):
+        read = each.populations["person"]("yearly_tenure", year, options=[DIVIDE])
         assert isinstance(read, EnumArray)
         assert read.decode_to_str().tolist() == ["OWNER", "RENTER", "OWNER"]
-        assert (read == Tenure.OWNER).tolist() == [True, False, True]
+        np.testing.assert_array_equal(read == Tenure.OWNER, [True, False, True])

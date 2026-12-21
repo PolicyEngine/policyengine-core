@@ -68,9 +68,8 @@ def _values(name):
     elif name in ("count_m", "count_y"):
         element = st.integers(-50, 50)
     else:
-        # Whole numbers, so that every stored float32 is the same on any
-        # platform; the shares of a divided input are not whole.
-        element = st.integers(-1200, 1200).map(float)
+        # Cents exercise storage rounding both before and after division.
+        element = st.integers(-120000, 120000).map(lambda cents: cents / 100)
     return st.lists(element, min_size=COUNT, max_size=COUNT)
 
 
@@ -210,6 +209,10 @@ def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name
     hypothesis.assume(set(sub_periods(name, period)) - with_input)
     assert apply_input(simulation, name, period, values) is None
 
+    # A retry must accept the rounded shares without rewriting them.
+    writes = simulation.get_holder(name)._memory_storage._sequence_numbers.copy()
+    assert apply_input(simulation, name, period, values) is None
+    assert simulation.get_holder(name)._memory_storage._sequence_numbers == writes
     given = np.array(values, dtype=np.float32)
     total = sum(
         read(simulation, name, sub_period).astype(np.float64)

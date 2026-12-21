@@ -4,9 +4,12 @@ import os
 import sys
 import textwrap
 import traceback
+from collections import OrderedDict
+from collections.abc import ItemsView
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Dict, List, cast
 
+import numpy as np
 import pytest
 
 from policyengine_core.entities import Entity
@@ -73,6 +76,8 @@ yaml, Loader = import_yaml()
 import weakref
 
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
+_REFORM_CACHE_SIZE = 3
+_REFORM_FREE_KEY = ((), None, frozenset())
 
 
 def _inline_parameter_modifiers(
@@ -186,6 +191,19 @@ class YamlFile(pytest.File):
         )
 
 
+def _output_items(value: object, context: str) -> ItemsView:
+    if not isinstance(value, dict) or not value:
+        message = f"{context} must be a non-empty mapping"
+        raise ValueError(message)
+    return value.items()
+
+
+def _assert_nonempty_result(value: np.ndarray, message: str) -> None:
+    if not value.size:
+        detail = f"{message}no actual values to compare"
+        raise AssertionError(detail)
+
+
 class _VariableOwnershipError(ValueError):
     """An entity-scoped YAML assertion uses a variable owned by another entity."""
 
@@ -293,6 +311,14 @@ class YamlItem(pytest.Item):
             if visualize:
                 self.generate_variable_graph(tracer)
 
+    def teardown(self) -> None:
+        """Release the case even while pytest retains the collected item."""
+        if self.tax_benefit_system is not None:
+            # The builder registers the simulation even if input validation fails.
+            self.tax_benefit_system.simulation = None
+        self.simulation = None
+        self.tax_benefit_system = None
+
     def print_computation_log(self, tracer):
         print("Computation log:")  # noqa T001
         tracer.print_computation_log()
@@ -324,11 +350,11 @@ class YamlItem(pytest.Item):
 
         if output is None:
             return
-        for key, expected_value in output.items():
+        for key, expected_value in _output_items(output, "output"):
             if self.tax_benefit_system.get_variable(key):  # If key is a variable
                 self.check_variable(key, expected_value, self.test.get("period"))
             elif (population := self.simulation.populations.get(key)) is not None:
-                for variable_name, value in expected_value.items():
+                for variable_name, value in _output_items(expected_value, key):
                     self.check_variable(
                         variable_name,
                         value,
@@ -338,8 +364,12 @@ class YamlItem(pytest.Item):
             else:
                 population = self.simulation.get_population(plural=key)
                 if population is not None:  # If key is an entity plural
-                    for instance_id, instance_values in expected_value.items():
-                        for variable_name, value in instance_values.items():
+                    for instance_id, instance_values in _output_items(
+                        expected_value, key
+                    ):
+                        for variable_name, value in _output_items(
+                            instance_values, instance_id
+                        ):
                             entity_index = population.get_index(instance_id)
                             assertion_path = f"output.{key}.{instance_id}"
                             self.check_variable(
@@ -374,7 +404,7 @@ class YamlItem(pytest.Item):
             for (
                 requested_period,
                 expected_value_at_period,
-            ) in expected_value.items():
+            ) in _output_items(expected_value, variable_name):
                 self.check_variable(
                     variable_name,
                     expected_value_at_period,
@@ -383,7 +413,24 @@ class YamlItem(pytest.Item):
                 )
             return None
 
-        actual_value = self.simulation.calculate(variable_name, period)
+        message = f"{variable_name}@{period}: "
+        simulation = self.simulation
+        if simulation is None:
+            detail = f"{message}cannot check a result before building the simulation"
+            raise RuntimeError(detail)
+        actual_value = np.atleast_1d(simulation.calculate(variable_name, period))
+        _assert_nonempty_result(actual_value, message)
+        population = simulation.get_variable_population(variable_name)
+        variable = population.get_holder(variable_name).variable
+        # A per-member dimension can itself depend on the population size.
+        member_shape = variable.default_array(population.count).shape[1:]
+        expected_shape = (population.count, *member_shape)
+        if actual_value.shape != expected_shape:
+            detail = (
+                f"{message}expected result shape {expected_shape} for the "
+                f"{population.entity.key} population, got {actual_value.shape}"
+            )
+            raise AssertionError(detail)
 
         if entity_index is not None:
             actual_value = actual_value[entity_index]
@@ -391,7 +438,7 @@ class YamlItem(pytest.Item):
             actual_value,
             expected_value,
             absolute_error_margin=self.test.get("absolute_error_margin"),
-            message=f"{variable_name}@{period}: ",
+            message=message,
             relative_error_margin=self.test.get("relative_error_margin"),
         )
 
@@ -508,23 +555,24 @@ def _get_tax_benefit_system(
     if not isinstance(extensions, list):
         extensions = [extensions]
 
-    # Inner key is (reforms in order, reform_key, extensions as a frozenset).
-    # The outer cache is keyed on the baseline *object* so its entries are
-    # tied to the baseline's lifetime (see bug H9 above).
+    # Each case creates a fresh inline reform class. Its parameter values in
+    # reform_key identify it, and its slot distinguishes it from no reform.
     inner_key = (
-        ":".join([reform if isinstance(reform, str) else "" for reform in reforms]),
-        reform_key,
+        tuple(reform if isinstance(reform, str) else "" for reform in reforms),
+        reform_key or None,
         frozenset(extensions),
     )
-    baseline_entry = _tax_benefit_system_cache.get(baseline)
-    if baseline_entry is not None:
-        cached = baseline_entry.get(inner_key)
-        if cached is not None:
-            return cached
+    baseline_entry = _tax_benefit_system_cache.setdefault(baseline, OrderedDict())
+    if inner_key in baseline_entry:
+        baseline_entry.move_to_end(inner_key)
+        return baseline_entry[inner_key]
 
-    # Only a cache miss builds a system, so only a miss touches collection.
-    # The count covers every baseline's entries.
+    # Count before eviction so a full cache doesn't force a collection on every miss.
     cached_systems = sum(len(entry) for entry in _tax_benefit_system_cache.values())
+    reform_keys = [key for key in baseline_entry if key != _REFORM_FREE_KEY]
+    if inner_key != _REFORM_FREE_KEY and len(reform_keys) >= _REFORM_CACHE_SIZE:
+        del baseline_entry[reform_keys[0]]
+
     with _automatic_gc_paused(collect=cached_systems < _FULL_COLLECTION_CACHE_LIMIT):
         current_tax_benefit_system = baseline.clone()
 
@@ -541,9 +589,6 @@ def _get_tax_benefit_system(
             current_tax_benefit_system = current_tax_benefit_system.clone()
             current_tax_benefit_system.load_extension(extension)
 
-    if baseline_entry is None:
-        baseline_entry = {}
-        _tax_benefit_system_cache[baseline] = baseline_entry
     baseline_entry[inner_key] = current_tax_benefit_system
 
     return current_tax_benefit_system
@@ -565,12 +610,16 @@ def assert_near(
     Limit : This function cannot be used to assert near periods.
 
     """
-    import numpy as np
-
     if absolute_error_margin is None and relative_error_margin is None:
         absolute_error_margin = 1e-3
     if not isinstance(value, np.ndarray):
         value = np.array(value)
+    _assert_nonempty_result(value, message)
+    target_shape = np.shape(target_value)
+    actual_shape = np.atleast_1d(value).shape
+    if target_shape and target_shape != actual_shape:
+        detail = f"{message}expected shape {target_shape}, got {actual_shape}"
+        raise AssertionError(detail)
     if isinstance(value, EnumArray):
         return assert_enum_equals(value, target_value, message)
     if np.issubdtype(value.dtype, np.datetime64):

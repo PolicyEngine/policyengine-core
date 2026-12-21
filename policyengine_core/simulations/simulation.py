@@ -979,10 +979,11 @@ class Simulation:
     _dependency_recorder: Optional["DependencyRecorder"] = None
 
     default_tax_benefit_system_instance: "TaxBenefitSystem" = None
-    """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is initialised when importing a country package. This will slow down the import, but may speed up individual simulations."""
+    """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is built before the class is defined: a country package builds it when imported, which slows down the import but may speed up individual simulations, and the country template builds it when the class is first read."""
 
     default_dataset: str | type[Dataset] | Dataset | None = None
-    """The default dataset class to use if none is provided."""
+    """The default dataset to use if none is provided: a dataset class, a
+    dataset, or the text address of one."""
 
     default_role: str = "member"
     """The default role to assign people to groups if none is provided."""

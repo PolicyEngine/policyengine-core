@@ -3,12 +3,14 @@
 ``system``, ``Simulation``, ``Microsimulation`` and ``DATASETS`` are built in
 ``_first_use.py`` when one of them is first read, not when this package is
 imported: building them builds a tax-benefit system and a dataset, and the
-dataset creates its storage folder in the installed package.
+dataset creates its storage folder in the installed package. Read them by
+name: ``from policyengine_core.country_template import *`` doesn't give them.
 """
 
 import importlib
 import logging
 import os
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, Type
 
@@ -52,14 +54,23 @@ class CountryTaxBenefitSystem(TaxBenefitSystem):
         return StructuralReformReport()
 
 
-def __getattr__(name: str) -> object:
-    """Build the template's system, simulation classes and datasets on first use.
+def __dir__() -> list[str]:
+    """List the package's names, with the four built on first use."""
+    return sorted({*globals(), *_BUILT_ON_FIRST_USE})
 
-    Python calls this for a name the package doesn't hold. For one of
-    ``_BUILT_ON_FIRST_USE`` it imports ``_first_use.py``, once, and returns
-    its attribute.
-    """
-    if name in _BUILT_ON_FIRST_USE:
-        return getattr(importlib.import_module(f"{__name__}._first_use"), name)
-    message = f"module {__name__!r} has no attribute {name!r}"
-    raise AttributeError(message)
+
+# Pyright reads the four names from the TYPE_CHECKING imports above. Hiding
+# __getattr__ from it keeps any other name an error there, as before.
+if not TYPE_CHECKING:
+
+    def __getattr__(name: str) -> object:
+        """Build the template's system, simulation classes and datasets on first use.
+
+        Python calls this for a name the package doesn't hold. For one of
+        ``_BUILT_ON_FIRST_USE`` it imports ``_first_use.py``, once, and returns
+        its attribute.
+        """
+        if name in _BUILT_ON_FIRST_USE:
+            return getattr(importlib.import_module(f"{__name__}._first_use"), name)
+        message = f"module {__name__!r} has no attribute {name!r}"
+        raise AttributeError(message, name=name, obj=sys.modules[__name__])

@@ -1423,7 +1423,7 @@ def test_r19_mid_calc_reparent_proxy_and_locking_getattribute():
 
     class LockingGetAttrSim(Simulation):
         def __getattribute__(self, name: str) -> Any:
-            if name == "branch_name":
+            if name in ("branch_name", "parent_branch"):
                 if not glock.acquire(blocking=False):
                     greentered["flag"] = True
                     raise RuntimeError
@@ -1438,6 +1438,9 @@ def test_r19_mid_calc_reparent_proxy_and_locking_getattribute():
     )
     ch6 = s6.get_branch("child")
     ch6.get_branch("grandchild")
+    with glock:
+        ch6.branch_name = "alt"
+        del ch6.parent_branch
     del ch6
     with glock:
         object.__getattribute__(s6, "__dict__")["branches"].clear()

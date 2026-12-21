@@ -701,7 +701,6 @@ def _closure_values(fget: types.FunctionType) -> list[object]:
 def _lookup_property_names(
     obj: object,
     names: Iterable[str],
-    skip_attrs: frozenset[str],
 ) -> list[object] | None:
     obj_dict = _own_instance_dict(obj)
     obj_type = type(obj)
@@ -743,13 +742,13 @@ def _property_backing_values(
         extra = [n for n in names if n != "getattr"]
         if not const_names or extra:
             return _fallback_instance_values(obj, skip_attrs)
-        found = _lookup_property_names(obj, const_names, skip_attrs)
+        found = _lookup_property_names(obj, const_names)
         return (
             _fallback_instance_values(obj, skip_attrs)
             if found is None
             else values + found
         )
-    found = _lookup_property_names(obj, names, skip_attrs)
+    found = _lookup_property_names(obj, [n for n in names if n not in skip_attrs])
     return (
         _fallback_instance_values(obj, skip_attrs) if found is None else values + found
     )

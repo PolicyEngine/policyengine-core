@@ -97,8 +97,8 @@ def test_switch_when_values_are_empty():
 
 
 def test_concat_tuple_inputs():
-    with pytest.raises(TypeError, match="First argument must not be a tuple."):
+    with pytest.raises(TypeError, match=r"First argument must not be a tuple."):
         commons.concat(("a", "b"), np.array(["c", "d"]))
 
-    with pytest.raises(TypeError, match="Second argument must not be a tuple."):
+    with pytest.raises(TypeError, match=r"Second argument must not be a tuple."):
         commons.concat(np.array(["a", "b"]), ("c", "d"))

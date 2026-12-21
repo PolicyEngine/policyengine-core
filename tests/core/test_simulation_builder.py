@@ -127,7 +127,7 @@ def test_build_default_simulation_refuses_a_count_that_is_not_an_integer(
     # floats, and the simulation then failed in ``sum`` or ``calculate``.
     with pytest.raises(TypeError):
         range(count)
-    with pytest.raises(TypeError, match="cannot be interpreted as an integer|index"):
+    with pytest.raises(TypeError, match=r"cannot be interpreted as an integer|index"):
         SimulationBuilder().build_default_simulation(tax_benefit_system, count)
 
 

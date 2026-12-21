@@ -126,10 +126,10 @@ class Reform(TaxBenefitSystem):
 
     """
 
-    name: str = None
+    name: str | None = None
     """The name of the reform. This is used to identify the reform in the UI."""
 
-    country_id: str = None
+    country_id: str | None = None
     """The country id of the reform, if one was given."""
 
     parameter_values: dict = None
@@ -238,8 +238,8 @@ class Reform(TaxBenefitSystem):
     @staticmethod
     def from_dict(
         parameter_values: dict,
-        country_id: str = None,
-        name: str = None,
+        country_id: str | None = None,
+        name: str | None = None,
     ) -> Reform:
         """Create a reform from a dictionary of parameters.
 
@@ -326,9 +326,9 @@ class Reform(TaxBenefitSystem):
 def set_parameter(
     path: Parameter | str,
     value: float,
-    period: str = None,
-    start: str = None,
-    stop: str = None,
+    period: str | None = None,
+    start: str | None = None,
+    stop: str | None = None,
     return_modifier=False,
 ) -> Reform:
     if stop is not None:

@@ -289,7 +289,7 @@ def sort_parameters_by_uprating_dependencies(
                 for index, visiting_parameter in enumerate(visiting)
                 if id(visiting_parameter) == parameter_id
             )
-            cycle = visiting[cycle_start:] + [parameter]
+            cycle = [*visiting[cycle_start:], parameter]
             raise ValueError(
                 "Cyclic uprating dependency detected: "
                 + " -> ".join(parameter.name for parameter in cycle)

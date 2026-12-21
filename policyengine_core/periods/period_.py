@@ -205,7 +205,7 @@ class Period(tuple):
                 self.first_day.offset(i, config.DAY) for i in range(self.size_in_days)
             ]
 
-    def offset(self, offset: int, unit: str = None) -> Period:
+    def offset(self, offset: int, unit: str | None = None) -> Period:
         """Increment (or decrement) the given period with offset units.
 
         >>> period('day', 2014).offset(1)
@@ -387,7 +387,7 @@ class Period(tuple):
         >>> period('year', '2012', 1).size_in_days
         366
         """
-        unit, instant, length = self
+        unit, _instant, length = self
 
         if unit == config.DAY:
             return length

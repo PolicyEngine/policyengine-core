@@ -211,8 +211,17 @@ def test_copy_of_a_node_at_instant_reads_the_same_values():
 @pytest.mark.parametrize(
     "child_name",
     # Not ``add_child``: ParameterNode itself cannot hold a child of that name.
-    ["_name", "_instant_str", "_vectorial_node", "_node", "_resolved"]
-    + ["_resolve", "_resolve_all", "_store", "_materialise"],
+    [
+        "_name",
+        "_instant_str",
+        "_vectorial_node",
+        "_node",
+        "_resolved",
+        "_resolve",
+        "_resolve_all",
+        "_store",
+        "_materialise",
+    ],
 )
 def test_children_named_like_the_nodes_own_attributes(child_name):
     """Such a child reads as its value whatever the read order, as when every
@@ -260,7 +269,7 @@ class BlockingChild:
         lambda node: node.slow,
         lambda node: node["slow"],
         lambda node: node._children["slow"],
-        lambda node: [node[name] for name in node][0],
+        lambda node: next(node[name] for name in node),
     ],
 )
 def test_concurrent_first_reads_resolve_a_child_once(second_read):

@@ -114,7 +114,7 @@ class Population:
     def check_period_validity(self, variable_name: str, period: Period) -> None:
         if period is None:
             stack = traceback.extract_stack()
-            filename, line_number, function_name, line_of_code = stack[-3]
+            filename, line_number, _function_name, line_of_code = stack[-3]
             raise ValueError(
                 f"""
 You requested computation of variable "{variable_name}", but you did not specify \
@@ -283,7 +283,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return variable
         return holder.variable
 
-    def get_memory_usage(self, variables: list[str] = None):
+    def get_memory_usage(self, variables: list[str] | None = None):
         """The memory the population's holders keep in use, by variable.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of

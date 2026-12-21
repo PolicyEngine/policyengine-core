@@ -183,9 +183,9 @@ class ParameterNode(AtInstantLike):
     def __init__(
         self,
         name: str = "",
-        directory_path: str = None,
-        data: dict = None,
-        file_path: str = None,
+        directory_path: str | None = None,
+        data: dict | None = None,
+        file_path: str | None = None,
     ):
         """Instantiate a ParameterNode either from a dict or from a directory.
 
@@ -230,7 +230,7 @@ class ParameterNode(AtInstantLike):
         ] = {}
         self.description: str = None
         self.documentation: str = None
-        self.file_path: str = None
+        self.file_path: str | None = None
         self.metadata: dict = {}
         self.trace: bool = False
         self.tracer = None
@@ -265,11 +265,11 @@ class ParameterNode(AtInstantLike):
                         continue
 
                     if child_name == "index":
-                        data = _load_yaml_file(child_path) or {}
-                        _validate_parameter(self, data, allowed_keys=COMMON_KEYS)
-                        self.description = data.get("description")
-                        self.documentation = data.get("documentation")
-                        self.metadata.update(data.get("metadata", {}))
+                        index_data = _load_yaml_file(child_path) or {}
+                        _validate_parameter(self, index_data, allowed_keys=COMMON_KEYS)
+                        self.description = index_data.get("description")
+                        self.documentation = index_data.get("documentation")
+                        self.metadata.update(index_data.get("metadata", {}))
                     elif child_name not in EXCLUDED_PARAMETER_CHILD_NAMES:
                         child_name_expanded = _compose_name(name, child_name)
                         child = load_parameter_file(child_path, child_name_expanded)

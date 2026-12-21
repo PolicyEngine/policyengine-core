@@ -161,9 +161,7 @@ HELPER_PERIODS = {
 #: each side of the two years inputs are set in.
 OWN_READS = {
     name: (
-        ["2012-12"] + MONTHS + ["2015-01"]
-        if name in MONTHLY
-        else ["2012"] + YEARS + ["2015"]
+        ["2012-12", *MONTHS, "2015-01"] if name in MONTHLY else ["2012", *YEARS, "2015"]
     )
     for name in NAMES
 }

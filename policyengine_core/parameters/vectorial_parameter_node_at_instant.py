@@ -362,11 +362,11 @@ class VectorialParameterNodeAtInstant:
                         default = np.zeros(1, dtype=unified_dtype)
                         for field in unified_dtype.names:
                             default[field] = np.nan
-                        stacked = np.concatenate(values_cast + [default])
+                        stacked = np.concatenate([*values_cast, default])
                         result = stacked[idx]
                     else:
                         default = np.full(1, np.nan, dtype=values[0].dtype)
-                        stacked = np.concatenate(values + [default])
+                        stacked = np.concatenate([*values, default])
                         result = stacked[idx]
                 else:
                     # N-element structured arrays: check if fields are

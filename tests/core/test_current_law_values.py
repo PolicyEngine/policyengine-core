@@ -224,7 +224,8 @@ def _system_class(band_class):
     class ValuesSystem(CountryTaxBenefitSystem):
         def __init__(self, reform=None):
             super().__init__(reform=reform)
-            for variable in REGISTERED_VARIABLES + (
+            for variable in (
+                *REGISTERED_VARIABLES,
                 _tax_band_variable(band_class),
                 reads_a_supplied_value,
             ):

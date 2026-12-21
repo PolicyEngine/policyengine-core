@@ -103,7 +103,7 @@ def _record_value_read(
     """
     if isinstance(value, TaxScaleLike):
         value = describe_tax_scale(value)
-    elif not isinstance(value, (np.ndarray,) + parameters.ALLOWED_PARAM_TYPES):
+    elif not isinstance(value, (np.ndarray, *parameters.ALLOWED_PARAM_TYPES)):
         return
     tracer.record_parameter_access(name, instant_str, branch_name, value)
 

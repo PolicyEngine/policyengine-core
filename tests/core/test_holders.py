@@ -427,14 +427,14 @@ def test_set_input_float_to_int(single):
 def test__given_nan_float_array__then_set_input_raises_value_error(single):
     simulation = single
 
-    with pytest.raises(ValueError, match='variable "salary".*NaN'):
+    with pytest.raises(ValueError, match=r'variable "salary".*NaN'):
         simulation.set_input("salary", period, np.asarray([np.nan]))
 
 
 def test__given_nan_int_array__then_set_input_raises_value_error(single):
     simulation = single
 
-    with pytest.raises(ValueError, match='variable "age".*NaN'):
+    with pytest.raises(ValueError, match=r'variable "age".*NaN'):
         simulation.set_input("age", period, np.asarray([np.nan]))
 
 
@@ -444,7 +444,7 @@ def test__given_object_array_containing_nan__then_set_input_raises_value_error(
     simulation = single
     age = np.asarray([np.nan], dtype=object)
 
-    with pytest.raises(ValueError, match='variable "age".*NaN'):
+    with pytest.raises(ValueError, match=r'variable "age".*NaN'):
         simulation.set_input("age", period, age)
 
 
@@ -454,7 +454,7 @@ def test__given_nan_yearly_input__then_set_input_divide_by_period_raises_value_e
     simulation = single
     salary_holder = simulation.person.get_holder("salary")
 
-    with pytest.raises(ValueError, match='variable "salary".*NaN'):
+    with pytest.raises(ValueError, match=r'variable "salary".*NaN'):
         holders.set_input_divide_by_period(
             salary_holder,
             periods.period(2017),
@@ -468,7 +468,7 @@ def test__given_nan_period_dispatch_input__then_helper_raises_value_error(
     simulation = single
     age_holder = simulation.person.get_holder("age")
 
-    with pytest.raises(ValueError, match='variable "age".*NaN'):
+    with pytest.raises(ValueError, match=r'variable "age".*NaN'):
         holders.set_input_dispatch_by_period(
             age_holder,
             periods.period(2017),

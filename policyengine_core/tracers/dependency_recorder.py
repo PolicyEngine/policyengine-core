@@ -159,7 +159,7 @@ def _storing_path(simulation: Simulation, branch_name: str) -> BranchPath:
     # name a country package stores a value's sources under): a sibling of
     # the simulation, so its values are kept apart from the simulation's own
     # and no prefix of the simulation's path reaches them.
-    return _branch_path(simulation)[:-1] + (branch_name,)
+    return (*_branch_path(simulation)[:-1], branch_name)
 
 
 def _same_array(first: Any, second: Any) -> bool:
@@ -330,7 +330,11 @@ class RecordingTracer(SimpleTracer):
         return self._requests.get(variable, 0)
 
     def record_parameter_access(
-        self, parameter: str, period: Any = None, branch_name: str = None, value=None
+        self,
+        parameter: str,
+        period: Any = None,
+        branch_name: str | None = None,
+        value=None,
     ) -> None:
         self.recorder.record_parameter_access(parameter, period, branch_name, value)
 
@@ -395,7 +399,11 @@ class DependencyRecorder:
     # ----- What recorded simulations' tracers pass on ----- #
 
     def record_parameter_access(
-        self, parameter: str, period: Any = None, branch_name: str = None, value=None
+        self,
+        parameter: str,
+        period: Any = None,
+        branch_name: str | None = None,
+        value=None,
     ) -> None:
         if self._frames:
             self._frames[-1].data.parameter_paths[parameter] = None

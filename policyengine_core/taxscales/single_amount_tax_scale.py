@@ -28,7 +28,7 @@ class SingleAmountTaxScale(AmountTaxScaleLike):
         whereas ``~`` on a bool array is the intended element-wise logical
         negation.
         """
-        guarded_thresholds = np.array([-np.inf] + self.thresholds + [np.inf])
+        guarded_thresholds = np.array([-np.inf, *self.thresholds, np.inf])
 
         bracket_indices = np.digitize(
             tax_base,

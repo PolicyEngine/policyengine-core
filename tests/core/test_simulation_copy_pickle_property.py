@@ -9,6 +9,7 @@ does, and writing to the copy leaves the original unchanged.
 from __future__ import annotations
 
 import copy
+import itertools
 import pickle
 
 import numpy as np
@@ -50,7 +51,7 @@ def situations(draw):
     order = draw(st.permutations(range(count)))
     cuts = sorted(draw(st.sets(st.integers(1, count - 1)))) if count > 1 else []
     bounds = [0, *cuts, count]
-    households = [list(order[a:b]) for a, b in zip(bounds, bounds[1:])]
+    households = [list(order[a:b]) for a, b in itertools.pairwise(bounds)]
     occupancy = draw(
         st.lists(
             st.sampled_from([None, "owner", "tenant", "free_lodger", "homeless"]),

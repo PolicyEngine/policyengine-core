@@ -196,7 +196,7 @@ def test_default_roles_preserve_literal_matching_and_capacity(case, default_role
             ):
                 violations.append(entity)
     if violations:
-        with pytest.raises(ValueError, match="default role.*at most") as error:
+        with pytest.raises(ValueError, match=r"default role.*at most") as error:
             simulate(SYSTEM, dataset, default_role=default_role)
         assert f"person_{violations[0].key}_role" in str(error.value)
         return

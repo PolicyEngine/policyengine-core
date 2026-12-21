@@ -79,8 +79,8 @@ def git_repository(directory):
                 "user.email=test@example.com",
                 "-c",
                 "commit.gpgsign=false",
-            ]
-            + list(arguments),
+                *list(arguments),
+            ],
             cwd=directory,
             check=True,
             capture_output=True,

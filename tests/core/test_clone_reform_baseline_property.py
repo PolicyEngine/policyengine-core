@@ -305,7 +305,7 @@ def test_every_clone_has_a_baseline_of_its_own(reform, salary, steps_):
             fresh = Simulation(situation=situation)
         else:
             fresh = Simulation(situation=situation, reform=REFORMS[reform])
-        for variable in OUTPUTS + ["doubled_salary"]:
+        for variable in [*OUTPUTS, "doubled_salary"]:
             if variable not in fresh.tax_benefit_system.variables:
                 assert variable not in simulation.tax_benefit_system.variables
                 continue

@@ -295,7 +295,7 @@ def _stored_keys(simulation):
     }
 
 
-_months_or_all = st.sampled_from(MONTHS + ["2025", "year:2025-03", None])
+_months_or_all = st.sampled_from([*MONTHS, "2025", "year:2025-03", None])
 _index = st.integers(min_value=0, max_value=MAX_SIMULATIONS - 1)
 _operation = st.one_of(
     st.tuples(

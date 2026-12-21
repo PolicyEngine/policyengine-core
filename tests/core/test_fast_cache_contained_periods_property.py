@@ -50,7 +50,7 @@ READS = [
     ("eternal_input", ANY_PERIOD),
     ("eternal_formula", ANY_PERIOD),
 ]
-DELETE_PERIODS = [None, periods.ETERNITY] + ANY_PERIOD
+DELETE_PERIODS = [None, periods.ETERNITY, *ANY_PERIOD]
 
 _value = st.sampled_from([0.0, 1.5, 100.0, 1200.0])
 

@@ -44,8 +44,8 @@ def parse_gs_url(url: str) -> tuple[str, str, str | None]:
 def download_gcs_file(
     bucket: str,
     file_path: str,
-    version: str = None,
-    local_path: str = None,
+    version: str | None = None,
+    local_path: str | None = None,
 ):
     """Download a file from Google Cloud Storage.
 
@@ -92,7 +92,7 @@ def upload_gcs_file(
     bucket: str,
     file_path: str,
     local_path: str,
-    version_metadata: str = None,
+    version_metadata: str | None = None,
 ):
     """Upload a file to Google Cloud Storage.
 

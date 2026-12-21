@@ -166,7 +166,7 @@ def for_each_variable(
     variables: list[str],
     agg_func: str = "add",
     group_agg_func: str = "add",
-    options: list[str] = None,
+    options: list[str] | None = None,
 ) -> ArrayLike:
     """Applies operations to lists of variables.
 
@@ -228,7 +228,7 @@ def add(
     entity: Population,
     period: Period,
     variables: list[str],
-    options: list[str] = None,
+    options: list[str] | None = None,
 ):
     """Sums a list of variables.
 
@@ -253,7 +253,7 @@ def and_(
     entity: Population,
     period: Period,
     variables: list[str],
-    options: list[str] = None,
+    options: list[str] | None = None,
 ):
     """Performs a logical and operation on a list of variables.
 
@@ -370,7 +370,7 @@ def between(
     return pd.Series(values).between(lower, upper, inclusive=inclusive)
 
 
-def uprated(by: str = None, start_year: int = 2015) -> Callable:
+def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
     """Attaches a formula applying an uprating factor to input variables.
 
     It goes back as far as 2015.

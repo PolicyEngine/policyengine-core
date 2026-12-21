@@ -10,15 +10,15 @@ from policyengine_core.parameters.helpers import _validate_parameter
 class ParameterAtInstant:
     """A value of a parameter at a given instant."""
 
-    _allowed_keys = set(["value", "metadata"])
+    _allowed_keys: typing.ClassVar[set[str]] = set(["value", "metadata"])
 
     def __init__(
         self,
         name: str,
         instant_str: str,
-        data: dict = None,
-        file_path: str = None,
-        metadata: dict = None,
+        data: dict | None = None,
+        file_path: str | None = None,
+        metadata: dict | None = None,
     ):
         """:param str name: name of the parameter, e.g. "taxes.some_tax.some_param"
         :param str instant_str: Date of the value in the format `YYYY-MM-DD`.
@@ -26,7 +26,7 @@ class ParameterAtInstant:
         """
         self.name: str = name
         self.instant_str: str = instant_str
-        self.file_path: str = file_path
+        self.file_path: str | None = file_path
         self.metadata: dict = {}
 
         # Accept { 2015-01-01: 4000 }

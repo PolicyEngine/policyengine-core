@@ -96,7 +96,7 @@ def test_unique_default_requires_explicit_roles_when_capacity_exceeded(
     tax_benefit_system, default_role
 ):
     with pytest.raises(
-        ValueError, match="default role.*at most 1.*person_household_role"
+        ValueError, match=r"default role.*at most 1.*person_household_role"
     ):
         simulate(
             tax_benefit_system,
@@ -534,7 +534,7 @@ def test_bounded_default_rejects_previously_queryable_assignment(role_column):
     if role_column is None:
         # Uniform assignment would produce 3 holders, exceeding max=2.
         with pytest.raises(
-            ValueError, match="default role.*at most 2.*person_unit_role"
+            ValueError, match=r"default role.*at most 2.*person_unit_role"
         ):
             simulate(system, dataset)
         return

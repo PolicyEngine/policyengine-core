@@ -58,10 +58,10 @@ VARIABLES = {
     "doubled_amount": (YEARS, YEARS),
     "masked_amount": (YEARS, YEARS),
     "eligible": (YEARS, YEARS),
-    "monthly_amount": (MONTHS, MONTHS + ["2013"]),
-    "monthly_doubled": (MONTHS, MONTHS + ["2013"]),
-    "eternal_code": (YEARS, YEARS + ["ETERNITY"]),
-    "eternal_code_plus_one": (YEARS, YEARS + ["ETERNITY"]),
+    "monthly_amount": (MONTHS, [*MONTHS, "2013"]),
+    "monthly_doubled": (MONTHS, [*MONTHS, "2013"]),
+    "eternal_code": (YEARS, [*YEARS, "ETERNITY"]),
+    "eternal_code_plus_one": (YEARS, [*YEARS, "ETERNITY"]),
 }
 NAMES = sorted(VARIABLES)
 BRANCH_NAMES = ["a", "b"]

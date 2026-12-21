@@ -72,7 +72,7 @@ INPUT_PERIODS = {
     "masked_amount": YEARS,
     "eligible": YEARS,
     # Annual inputs go through the helper that splits them into months.
-    "monthly_amount": MONTHS + ["2013"],
+    "monthly_amount": [*MONTHS, "2013"],
     "eternal_code": ["2013", "ETERNITY"],
 }
 REQUESTS = [

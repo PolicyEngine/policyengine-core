@@ -241,7 +241,7 @@ def key_period_size(period):
     '1_1'
 
     """
-    unit, start, size = period
+    unit, _start, size = period
 
     return f"{unit_weight(unit)}_{size}"
 

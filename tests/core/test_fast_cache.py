@@ -129,7 +129,7 @@ def test_fast_cache_uses_period_not_str_as_key(tax_benefit_system):
 
     # All keys should have Period as second element, not str
     for key in sim._fast_cache:
-        variable_name, period_key = key
+        _variable_name, period_key = key
         assert not isinstance(period_key, str), (
             f"Expected Period as cache key, got str: {period_key!r}"
         )

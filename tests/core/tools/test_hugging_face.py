@@ -1,6 +1,7 @@
 import itertools
 import os
 import warnings
+from typing import ClassVar
 from unittest.mock import MagicMock, call, patch
 
 import pytest
@@ -519,17 +520,17 @@ class TestParseHfUrl:
         assert version is None
 
     def test_url_with_version(self):
-        owner, repo, file_path, version = parse_hf_url("hf://owner/repo/file.h5@v1.0")
+        _owner, _repo, file_path, version = parse_hf_url("hf://owner/repo/file.h5@v1.0")
         assert (file_path, version) == ("file.h5", "v1.0")
 
     def test_subdirectory_with_version(self):
-        owner, repo, file_path, version = parse_hf_url(
+        _owner, _repo, file_path, version = parse_hf_url(
             "hf://owner/repo/path/to/file.h5@v2.0"
         )
         assert (file_path, version) == ("path/to/file.h5", "v2.0")
 
     def test_deep_subdirectory(self):
-        owner, repo, file_path, version = parse_hf_url(
+        _owner, _repo, file_path, _version = parse_hf_url(
             "hf://owner/repo/a/b/c/d/e/file.h5"
         )
         assert file_path == "a/b/c/d/e/file.h5"
@@ -753,7 +754,7 @@ class TestTokenRoutingInvariants:
     repo = "test_owner/test_repo"
     filename = "test_filename"
 
-    REPO_STATES = {
+    REPO_STATES: ClassVar[dict[str, dict | None]] = {
         "ungated": dict(private=False, gated=False),
         "gated-none": dict(private=False, gated=None),
         "fields-missing": dict(),
@@ -764,7 +765,7 @@ class TestTokenRoutingInvariants:
         "not-found": None,
     }
     # Environment, mocked Hub token, HF_HUB_DISABLE_IMPLICIT_TOKEN.
-    ENVIRONS = {
+    ENVIRONS: ClassVar[dict[str, tuple[dict[str, str], str | None, bool]]] = {
         "token-unset": ({}, None, False),
         "token-empty": ({"HUGGING_FACE_TOKEN": ""}, None, False),
         "hf-token-only": ({"HF_TOKEN": "hf_cached_token"}, "hf_cached_token", False),
@@ -776,7 +777,7 @@ class TestTokenRoutingInvariants:
     }
     # itertools.product, not nested fors: only a comprehension's first
     # iterable can see class attributes.
-    CASES = [
+    CASES: ClassVar[list] = [
         pytest.param(state, environ, isatty, entry, id=f"{state}-{environ}-{tty}-{e}")
         for state, environ, (isatty, tty), (entry, e) in itertools.product(
             REPO_STATES,

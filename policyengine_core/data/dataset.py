@@ -140,7 +140,7 @@ class Dataset:
                 self.generate()
 
     def load(
-        self, key: str = None, mode: str = "r"
+        self, key: str | None = None, mode: str = "r"
     ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
         """Loads the dataset for a given year, returning a H5 file reader. You can then
         access the dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
@@ -211,7 +211,7 @@ class Dataset:
                 f"Invalid data format {self.data_format} for dataset {self.label}."
             )
 
-    def save_dataset(self, data, file_path: str = None) -> None:
+    def save_dataset(self, data, file_path: str | None = None) -> None:
         """Writes a complete dataset to disk.
 
         Args:
@@ -367,7 +367,7 @@ class Dataset:
             raise FileNotFoundError(f"File {file_path} does not exist.")
         shutil.move(file_path, self.file_path)
 
-    def download(self, url: str = None, version: str = None) -> None:
+    def download(self, url: str | None = None, version: str | None = None) -> None:
         """Downloads a file to the dataset's file path.
 
         Args:
@@ -453,7 +453,7 @@ class Dataset:
 
         atomic_write(self.file_path, response.content)
 
-    def upload(self, url: str = None):
+    def upload(self, url: str | None = None):
         """Uploads the dataset to a URL.
 
         Args:
@@ -484,7 +484,7 @@ class Dataset:
             self.file_path.unlink()
 
     @staticmethod
-    def from_file(file_path: str, time_period: str = None):
+    def from_file(file_path: str, time_period: str | None = None):
         """Creates a dataset from a file.
 
         Args:
@@ -500,7 +500,7 @@ class Dataset:
 
         if file_path.suffix == ".h5":
             with h5py.File(file_path, "r") as f:
-                first_key = list(f.keys())[0]
+                first_key = next(iter(f.keys()))
                 first_value = f[first_key]
                 if isinstance(first_value, h5py.Dataset):
                     data_format = Dataset.ARRAYS
@@ -526,7 +526,7 @@ class Dataset:
         return dataset
 
     @staticmethod
-    def from_dataframe(dataframe: pd.DataFrame, time_period: str = None):
+    def from_dataframe(dataframe: pd.DataFrame, time_period: str | None = None):
         """Creates a dataset from a DataFrame.
 
         Returns:
@@ -577,7 +577,7 @@ class Dataset:
         owner_name: str,
         model_name: str,
         file_name: str,
-        version: str = None,
+        version: str | None = None,
     ):
         """Downloads the dataset from HuggingFace.
 

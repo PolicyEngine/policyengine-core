@@ -66,7 +66,7 @@ def _brackets(
             unique=True,
         )
     )
-    thresholds = [first] + sorted(upper_thresholds)
+    thresholds = [first, *sorted(upper_thresholds)]
     rates = draw(st.lists(rate, min_size=len(thresholds), max_size=len(thresholds)))
     return thresholds, rates
 

@@ -66,7 +66,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         #   numpy.finfo(float_).eps
         thresholds1 = np.outer(
             factor + np.finfo(np.float64).eps,
-            np.array(self.thresholds + [np.inf]),
+            np.array([*self.thresholds, np.inf]),
         )
 
         if round_base_decimals is not None:

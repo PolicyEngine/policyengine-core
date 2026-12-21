@@ -292,7 +292,8 @@ def test_nested_blocks_each_record_the_steps_run_inside_them():
         ("TaxBenefitSystem.clone", None),
         ("ParameterNode.clone", "TaxBenefitSystem.clone"),
     ]
-    assert step_names(outer_timings) == SYSTEM_BUILD_STEPS + [
+    assert step_names(outer_timings) == [
+        *SYSTEM_BUILD_STEPS,
         "TaxBenefitSystem.clone",
         "ParameterNode.clone",
     ]

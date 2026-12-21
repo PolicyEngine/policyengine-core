@@ -301,7 +301,7 @@ def test_subsample_fraction_rounding_to_zero_rejects_nonzero_weight(
     # Native household weights are [1, 1], total 1 + 1 = 2, not the
     # repeated person-row total 3. int(2 * 0.1) = 0 selects no households;
     # retained weight 0 cannot preserve 2, so reject before rebuilding.
-    with pytest.raises(ValueError, match="household_weight__2024 total.*zero weight"):
+    with pytest.raises(ValueError, match=r"household_weight__2024 total.*zero weight"):
         simulation.subsample(
             frac=0.1,
             seed="empty-flat-file",

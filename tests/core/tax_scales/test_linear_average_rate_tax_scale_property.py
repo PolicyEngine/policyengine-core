@@ -49,7 +49,7 @@ def _brackets(
             unique=True,
         )
     )
-    thresholds = [first] + sorted(upper_thresholds)
+    thresholds = [first, *sorted(upper_thresholds)]
     rates = draw(st.lists(RATES, min_size=len(thresholds), max_size=len(thresholds)))
     return thresholds, rates
 
@@ -135,7 +135,7 @@ def test_infinite_last_threshold_changes_nothing(brackets, top_rate, extra_bases
         tax_base = tax_base[tax_base >= thresholds[0]]
 
     open_scale = _scale(thresholds, rates)
-    closed_scale = _scale(thresholds + [np.inf], rates + [top_rate])
+    closed_scale = _scale([*thresholds, np.inf], [*rates, top_rate])
 
     np.testing.assert_array_equal(
         closed_scale.calc(tax_base), open_scale.calc(tax_base)
@@ -168,7 +168,9 @@ def test_calc_agrees_with_to_marginal_at_thresholds_and_above(brackets):
     thresholds, rates = brackets
     tax_scale = _scale(thresholds, rates)
     last = thresholds[-1]
-    tax_base = np.array(thresholds + [last + 1, last + abs(last) + 1, 1e9], dtype=float)
+    tax_base = np.array(
+        [*thresholds, last + 1, last + abs(last) + 1, 1000000000.0], dtype=float
+    )
 
     marginal_scale = tax_scale.to_marginal()
     lower = np.array(marginal_scale.thresholds, dtype=float)

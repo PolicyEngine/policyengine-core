@@ -56,18 +56,18 @@ class RecordingSystem:
     def apply_reform(self, reform_path):
         self._step("reform")
         return RecordingSystem(
-            self.log, self.fail_at, self.reforms + (reform_path,), self.extensions
+            self.log, self.fail_at, (*self.reforms, reform_path), self.extensions
         )
 
     def load_extension(self, extension):
         self._step("extension")
-        self.extensions = self.extensions + (extension,)
+        self.extensions = (*self.extensions, extension)
 
 
 def callable_reform(system):
     system._step("reform")
     return RecordingSystem(
-        system.log, system.fail_at, system.reforms + ("callable",), system.extensions
+        system.log, system.fail_at, (*system.reforms, "callable"), system.extensions
     )
 
 

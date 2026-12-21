@@ -105,7 +105,7 @@ def test_available_requested_input_takes_precedence_over_dataset_weights():
 def test_absent_weight_source_has_clear_error():
     simulation = make_simulation(Simulation, False, False)
     simulation.delete_arrays("household_weight")
-    with pytest.raises(ValueError, match="household_weight.*2023.*2022"):
+    with pytest.raises(ValueError, match=r"household_weight.*2023.*2022"):
         simulation.subsample(n=1, seed="missing", time_period="2023")
 
 

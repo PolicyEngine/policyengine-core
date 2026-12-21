@@ -89,7 +89,7 @@ class pension(Variable):
     entity = Person
     definition_period = MONTH
     label = "Pension for the elderly. Pension attribuée aux personnes âgées. تقاعد."
-    reference = [
+    reference = [  # noqa: RUF012  # Variable declares it as an instance attribute
         "https://fr.wikipedia.org/wiki/Retraite_(économie)",
         "https://ar.wikipedia.org/wiki/تقاعد",
     ]

@@ -1,3 +1,10 @@
+## [3.49.36] - 2026-12-21
+
+### Changed
+
+- Split three long files (two package modules and the benchmark script) and two long test files into private parts, keeping every name other code reads importable from its old module.
+
+
 ## [3.49.35] - 2026-12-21
 
 ### Changed

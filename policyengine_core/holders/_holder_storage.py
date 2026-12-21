@@ -19,6 +19,7 @@ class _HolderState:
     _memory_storage: InMemoryStorage
     _disk_storage: OnDiskStorage | None
     _user_input_storage: dict[tuple[str, str], tuple[Period, frozenset[str]]]
+    _conversion_inputs: frozenset[tuple[str, str, str]]
 
 
 class _HolderStorage(_HolderState):

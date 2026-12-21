@@ -7,7 +7,6 @@
 .github/bump_version.py: D103
 .github/bump_version.py: D103
 .github/bump_version.py: D103
-.github/bump_version.py: D103
 .github/country_main_tests.py: D103
 .github/country_main_tests.py: D103
 .github/country_main_tests.py: D103
@@ -265,8 +264,6 @@ policyengine_core/errors/parameter_parsing_error.py: D100
 policyengine_core/errors/parameter_parsing_error.py: D205
 policyengine_core/errors/period_mismatch_error.py: D100
 policyengine_core/errors/period_mismatch_error.py: D107
-policyengine_core/errors/period_mismatch_error.py: D400
-policyengine_core/errors/period_mismatch_error.py: D415
 policyengine_core/errors/read_only_simulation_error.py: D100
 policyengine_core/errors/situation_parsing_error.py: D100
 policyengine_core/errors/situation_parsing_error.py: D105
@@ -487,7 +484,6 @@ policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D102
-policyengine_core/populations/population.py: D102
 policyengine_core/populations/population.py: D105
 policyengine_core/populations/population.py: D107
 policyengine_core/populations/population.py: D205
@@ -688,7 +684,6 @@ policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D401
-policyengine_core/simulations/simulation.py: D401
 policyengine_core/simulations/simulation.py: D404
 policyengine_core/simulations/simulation.py: D404
 policyengine_core/simulations/simulation.py: D415
@@ -705,7 +700,6 @@ policyengine_core/simulations/simulation.py: D417
 policyengine_core/simulations/simulation.py: D417
 policyengine_core/simulations/simulation_builder.py: D100
 policyengine_core/simulations/simulation_builder.py: D101
-policyengine_core/simulations/simulation_builder.py: D102
 policyengine_core/simulations/simulation_builder.py: D102
 policyengine_core/simulations/simulation_builder.py: D102
 policyengine_core/simulations/simulation_builder.py: D102

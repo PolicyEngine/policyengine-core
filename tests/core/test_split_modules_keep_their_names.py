@@ -37,6 +37,9 @@ NAMES_KEPT = [
     (HOLDER, "Holder", HOLDER),
     (HOLDER, "_check_input_length", HOLDER),
     (HOLDER, "_input_period", HOLDER),
+    (HOLDER, "_selected_input_period", HOLDER),
+    (HOLDER, "boolean_from_text", HOLDER),
+    (HOLDER, "parse_boolean_input", HOLDER),
     (TAX_BENEFIT_SYSTEM, "TaxBenefitSystem", TAX_BENEFIT_SYSTEM),
     # The packages most outside code imports the three classes from.
     ("policyengine_core.holders", "Holder", HOLDER),

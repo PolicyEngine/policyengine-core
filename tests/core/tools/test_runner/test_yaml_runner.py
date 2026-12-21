@@ -1,23 +1,31 @@
 import csv
+import gc
 import os
 import subprocess
 import sys
-from contextlib import nullcontext
+import weakref
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
+from policyengine_core.country_template.entities import Person
 from policyengine_core.entities import Entity
-from policyengine_core.errors import VariableNotFoundError
-from policyengine_core.periods import ETERNITY
+from policyengine_core.enums import Enum
+from policyengine_core.errors import SituationParsingError, VariableNotFoundError
+from policyengine_core.periods import ETERNITY, MONTH
 from policyengine_core.populations import Population
 from policyengine_core.tools.test_runner import (
     YamlFile,
     YamlItem,
     _get_tax_benefit_system,
+    assert_near,
 )
 from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from policyengine_core.country_template import CountryTaxBenefitSystem
 
 
 class TaxBenefitSystem:
@@ -92,6 +100,7 @@ def make_yaml_item(pytest_session, test):
 
 
 class TestVariable(Variable):
+    default_value = 0
     definition_period = ETERNITY
     value_type = float
 
@@ -128,76 +137,76 @@ def write_entity_output_test(yaml_path, output):
 
 
 @pytest.mark.parametrize(
-    ("output", "expected"),
+    ("output", "expected_error"),
     [
         pytest.param(
             "households: {H: {salary: 123}}",
-            pytest.raises(ValueError, match="defined for 'persons'"),
+            (ValueError, "defined for 'persons'"),
             id="named-household",
         ),
         pytest.param(
             "household: {salary: [123, 234]}",
-            pytest.raises(
+            (
                 ValueError,
-                match=r"(?s)output\.household\.salary: .*defined for 'persons'",
+                r"(?s)output\.household\.salary: .*defined for 'persons'",
             ),
             id="singular-household",
         ),
         pytest.param(
             "households: {H: {salary: 123}, J: {salary: 234}}",
-            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            (ValueError, r"output\.households\.H\.salary:"),
             id="named-first-h",
         ),
         pytest.param(
             "households: {J: {salary: 234}, H: {salary: 123}}",
-            pytest.raises(ValueError, match=r"output\.households\.J\.salary:"),
+            (ValueError, r"output\.households\.J\.salary:"),
             id="named-first-j",
         ),
         pytest.param(
             "households: {H: {salary: [123, 123]}}",
-            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            (ValueError, r"output\.households\.H\.salary:"),
             id="ownership-before-shape",
         ),
         pytest.param(
             "households: {H: {salary: {not-a-period: 123}}}",
-            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            (ValueError, r"output\.households\.H\.salary:"),
             id="ownership-before-period",
         ),
         pytest.param(
             "persons: {A: &salary_assertion {salary: 123}}, "
             "households: {H: *salary_assertion}",
-            pytest.raises(ValueError, match=r"output\.households\.H\.salary:"),
+            (ValueError, r"output\.households\.H\.salary:"),
             id="aliased-assertion",
         ),
         pytest.param(
             "households: {H: {nonexistent_variable: 0}}",
-            pytest.raises(VariableNotFoundError, match="nonexistent_variable"),
+            (VariableNotFoundError, "nonexistent_variable"),
             id="unknown-variable",
         ),
         pytest.param(
             "households: {nonexistent_id: {salary: 0}}",
             # Population.get_index delegates to list.index. Python 3.14
             # reports the failed lookup without including the missing ID.
-            pytest.raises(
+            (
                 ValueError,
-                match=r"^(?:'nonexistent_id' is|list\.index\(x\): x) not in list$",
+                r"^(?:'nonexistent_id' is|list\.index\(x\): x) not in list$",
             ),
             id="unknown-id",
         ),
-        pytest.param("persons: {A: {salary: 123}}", nullcontext(), id="named-person"),
+        pytest.param("persons: {A: {salary: 123}}", None, id="named-person"),
         pytest.param(
             "salary: [123, 234], "
             "households: {H: {household_income: 234}, J: {household_income: 123}}, "
             "household: {household_income: [234, 123]}, "
             "persons: {A: {salary: {2017-02: 321}, person_weight: {2017: 20}}}, "
             "person: {person_weight: {2017: [20, 10]}}",
-            nullcontext(),
+            None,
             id="periods-and-projections",
         ),
     ],
 )
 def test_entity_scoped_output_checks_variable_ownership(
-    request, tmp_path, tax_benefit_system, output, expected
+    request, tmp_path, tax_benefit_system, output, expected_error
 ):
     yaml_path = tmp_path / "entity_output.yaml"
     write_entity_output_test(yaml_path, output)
@@ -209,8 +218,14 @@ def test_entity_scoped_output_checks_variable_ownership(
     )
     (test_item,) = yaml_file.collect()
 
-    with expected:
+    if expected_error is None:
+        # Each variable belongs to its entity, so the item's own comparisons
+        # of the output's values decide the result, and they match.
         test_item.runtest()
+    else:
+        error_type, message_pattern = expected_error
+        with pytest.raises(error_type, match=message_pattern):
+            test_item.runtest()
 
 
 @pytest.mark.parametrize(
@@ -236,6 +251,11 @@ def test_variable_filters_skip_ownership_check(
     )
     (test_item,) = yaml_file.collect()
     test_item.runtest()
+
+    # The filter skips salary, whose output is malformed, and still checks
+    # household_income.
+    assert test_item.should_ignore_variable("salary")
+    assert not test_item.should_ignore_variable("household_income")
 
 
 @pytest.mark.parametrize(
@@ -296,6 +316,54 @@ def test_entity_scoped_output_with_performance_tables(
             ("salary", "default")
         ]
         assert aggregate_rows[0]["calculation_count"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("inputs", "expected", "error"),
+    [
+        pytest.param({"salary": 123}, 123, None, id="pass"),
+        pytest.param(
+            {"salary": 123, "taxes.income_tax_rate": 0.2},
+            456,
+            AssertionError,
+            id="failed-assertion",
+        ),
+        pytest.param({"persons": {}}, 123, SituationParsingError, id="failed-build"),
+    ],
+)
+def test_teardown_releases_simulation(
+    request: pytest.FixtureRequest,
+    tax_benefit_system: "CountryTaxBenefitSystem",
+    inputs: dict[str, object],
+    expected: int,
+    error: type[Exception] | None,
+) -> None:
+    item = YamlItem.from_parent(
+        make_yaml_file(request.session, Path(__file__)),
+        name="",
+        baseline_tax_benefit_system=tax_benefit_system,
+        test={
+            "period": "2017-01",
+            "input": inputs,
+            "output": {"salary": expected},
+        },
+        options={},
+    )
+    if error is None:
+        item.runtest()
+    else:
+        with pytest.raises(error):
+            item.runtest()
+
+    # Even a failed build can register a simulation before returning to the item.
+    system = item.tax_benefit_system
+    assert system is not None
+    simulation = weakref.ref(system.simulation)
+    item.teardown()
+    gc.collect()
+    assert simulation() is None
+    assert item.simulation is None
+    assert item.tax_benefit_system is None
 
 
 def test_tax_benefit_systems_with_reform_cache():
@@ -514,6 +582,261 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
     assert len(collected) == 2
 
 
+@pytest.mark.parametrize(
+    ("case", "expected_error"),
+    [
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: []}",
+            (AssertionError, r"expected shape \(0,\), got \(1,\)"),
+            id="empty-list",
+        ),
+        pytest.param(
+            "input: {salary: []}\noutput: {salary: []}",
+            (AssertionError, "salary@2017-01: no actual values"),
+            id="empty-result",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {}",
+            (ValueError, "Missing key 'output'"),
+            id="empty-root",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: [123, 123]}",
+            (AssertionError, "expected shape"),
+            id="list-too-long",
+        ),
+        pytest.param(
+            "input: {salary: [123, 123]}\noutput: {salary: [123]}",
+            (AssertionError, "expected shape"),
+            id="list-too-short",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: {}}",
+            (ValueError, "non-empty mapping"),
+            id="empty-period-mapping",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {person: {}}",
+            (ValueError, "non-empty mapping"),
+            id="empty-singular-entity",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {persons: {}}",
+            (ValueError, "non-empty mapping"),
+            id="empty-plural-entity",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {persons: {nobody: {}}}",
+            (ValueError, "non-empty mapping"),
+            id="empty-named-entity",
+        ),
+        pytest.param(
+            "input: {salary: [123, 123]}\noutput: {salary: [123, 123]}",
+            None,
+            id="matching-list",
+        ),
+        pytest.param(
+            "input: {salary: [123, 123]}\noutput: {salary: 123}",
+            None,
+            id="scalar-broadcast",
+        ),
+        pytest.param(
+            "input: {persons: {A: {salary: 123}}}\n"
+            "output: {persons: {A: {salary: [123]}}}",
+            None,
+            id="named-entity-singleton-list",
+        ),
+        pytest.param(
+            "input:\n"
+            "  persons: {unused_z: {salary: 123}, unused_a: {salary: 456}}\n"
+            "  households: {unused_h: {parents: [unused_z, unused_a], rent: 300}}\n"
+            "output:\n"
+            "  person: {salary: [123, 456]}\n"
+            "  household: {rent: [300]}\n"
+            "  households: {unused_h: {rent: [300]}}\n"
+            "  persons: {unused_a: {salary: {2017-01: [456], 2017-02: 0}}}",
+            None,
+            id="two-ordered-people-one-household",
+        ),
+        pytest.param(
+            "input:\n"
+            "  persons: {unused_z: {salary: 123}, unused_a: {salary: 456}}\n"
+            "  households: {unused_h: {parents: [unused_z, unused_a], rent: 300}}\n"
+            "output: {household: {rent: [300, 300]}}",
+            (AssertionError, r"expected shape \(2,\), got \(1,\)"),
+            id="household-expectation-uses-person-count",
+        ),
+    ],
+)
+def test_yaml_output_assertion_shapes(
+    tmp_path, request, tax_benefit_system, case, expected_error
+):
+    path = tmp_path / "assertions.yaml"
+    path.write_text(f"period: 2017-01\n{case}\n", encoding="utf-8")
+    yaml_file = YamlFile.from_parent(
+        request.session, path=path, tax_benefit_system=tax_benefit_system, options={}
+    )
+
+    test_item = next(yaml_file.collect())
+    if expected_error is None:
+        # The item's own comparisons of the output's values decide the result,
+        # and they match.
+        test_item.runtest()
+    else:
+        error_type, message_pattern = expected_error
+        with pytest.raises(error_type, match=message_pattern):
+            test_item.runtest()
+
+
+@pytest.mark.parametrize(
+    ("case", "options", "exit_code", "diagnostic"),
+    [
+        pytest.param(
+            "input: {salary: [[123, 456]]}\noutput: {salary: [[123, 456]]}",
+            [],
+            1,
+            "salary@2017-01: expected result shape (1,) for the person population, "
+            "got (1, 2)",
+            id="matching-nested-salaries",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: {}}",
+            [],
+            1,
+            "salary must be a non-empty mapping",
+            id="unfiltered-empty-period-map",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: {}}",
+            ["--ignore-variables", "salary"],
+            0,
+            "1 passed",
+            id="ignored-empty-period-map",
+        ),
+        pytest.param(
+            "input: {salary: 123}\noutput: {salary: {}}",
+            ["--only-variables", "unused_variable"],
+            0,
+            "1 passed",
+            id="unselected-empty-period-map",
+        ),
+    ],
+)
+def test_yaml_output_cli(tmp_path, case, options, exit_code, diagnostic):
+    path = tmp_path / "assertions.yaml"
+    path.write_text(f"period: 2017-01\n{case}\n", encoding="utf-8")
+    result = subprocess.run(
+        [
+            "policyengine-core",
+            "test",
+            str(path),
+            "-c",
+            "policyengine_core.country_template",
+            *options,
+        ],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert result.returncode == exit_code, result.stdout + result.stderr
+    assert diagnostic in result.stdout
+
+
+def array_output_formula(person, period, _parameters):
+    salary = person("salary", period)
+    return np.stack((salary, salary + np.float32(1)), axis=1)
+
+
+def array_output_default(count):
+    return np.zeros((count, 2), dtype=np.float32)
+
+
+def population_sized_default(count):
+    return np.zeros((count, count), dtype=np.float32)
+
+
+class UnusedArrayOutput(Variable):
+    """Synthetic variable with a two-value result per person."""
+
+    definition_period = MONTH
+    entity = Person
+    label = "Synthetic pair per person"
+    value_type = float
+    formula = array_output_formula
+
+
+@pytest.mark.parametrize(
+    ("default_array", "expected_error"),
+    [
+        pytest.param(
+            None,
+            (
+                AssertionError,
+                (
+                    r"UnusedArrayOutput@2017-01: expected result shape \(2,\) "
+                    r"for the person population, got \(2, 2\)"
+                ),
+            ),
+            id="reject-scalar-result-before-named-selection",
+        ),
+        pytest.param(array_output_default, None, id="preserve-one-array-per-person"),
+        pytest.param(population_sized_default, None, id="population-dependent-width"),
+    ],
+)
+def test_yaml_named_array_output(
+    tmp_path, request, isolated_tax_benefit_system, default_array, expected_error
+):
+    variable = isolated_tax_benefit_system.add_variable(UnusedArrayOutput)
+    if default_array is not None:
+        variable.default_array = default_array
+
+    path = tmp_path / "named-array.yaml"
+    path.write_text(
+        "period: 2017-01\n"
+        "input: {persons: {unused_z: {salary: 123}, unused_a: {salary: 456}}}\n"
+        "output:\n"
+        "  persons: {unused_a: {UnusedArrayOutput: {2017-01: [456, 457]}}}\n"
+        "  UnusedArrayOutput: [[123, 124], [456, 457]]\n",
+        encoding="utf-8",
+    )
+    yaml_file = YamlFile.from_parent(
+        request.session,
+        path=path,
+        tax_benefit_system=isolated_tax_benefit_system,
+        options={},
+    )
+
+    test_item = next(yaml_file.collect())
+    if expected_error is None:
+        # The item's own comparisons of the output's values decide the result,
+        # and they match.
+        test_item.runtest()
+    else:
+        error_type, message_pattern = expected_error
+        with pytest.raises(error_type, match=message_pattern):
+            test_item.runtest()
+
+
+def test_assert_near_checks_enum_shape_before_comparing_names():
+    class Status(Enum):
+        ACTIVE = "Active"
+
+    values = Status.encode(np.array(["ACTIVE", "ACTIVE"]))
+    assert_near(values, "ACTIVE")
+    assert_near(values, ["ACTIVE", "ACTIVE"])
+    with pytest.raises(AssertionError, match=r"expected shape \(1,\), got \(2,\)"):
+        assert_near(values, ["ACTIVE"])
+
+
+def test_assert_near_reports_empty_actual_values():
+    with pytest.raises(AssertionError, match="no actual values to compare"):
+        assert_near(np.empty((1, 0)), [[]])
+
+
+def test_assert_near_accepts_matching_multidimensional_arrays():
+    assert_near(np.array([[123, 456]]), [[123, 456]])
+
+
 def test_inline_parameter_override_applies_at_all_output_periods(
     tmp_path, request, isolated_tax_benefit_system
 ):
@@ -541,6 +864,11 @@ output:
     )
     (item,) = yaml_file.collect()
     item.runtest()
+
+    assert item.tax_benefit_system is not None
+    age_of_retirement = item.tax_benefit_system.parameters.general.age_of_retirement
+    output_instants = ("1999-12-01", "2000-01-01", "2039-12-01", "2040-01-01")
+    assert [age_of_retirement(instant) for instant in output_instants] == [1] * 4
 
 
 def clean_performance_files(paths: list[str]):

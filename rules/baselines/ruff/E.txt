@@ -125,7 +125,6 @@ policyengine_core/entities/role.py: E501
 policyengine_core/enums/enum.py: E501
 policyengine_core/errors/parameter_not_found_error.py: E501
 policyengine_core/errors/parameter_not_found_error.py: E501
-policyengine_core/errors/period_mismatch_error.py: E501
 policyengine_core/errors/situation_parsing_error.py: E501
 policyengine_core/errors/variable_name_conflict_error.py: E501
 policyengine_core/errors/variable_not_found_error.py: E501
@@ -139,12 +138,6 @@ policyengine_core/extension_template/local_benefit.py: E501
 policyengine_core/holders/_holder_inputs.py: E501
 policyengine_core/holders/_holder_inputs.py: E501
 policyengine_core/holders/_holder_storage.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
-policyengine_core/holders/helpers.py: E501
 policyengine_core/holders/holder.py: E501
 policyengine_core/holders/holder.py: E501
 policyengine_core/holders/holder.py: E501
@@ -251,11 +244,6 @@ policyengine_core/populations/population.py: E501
 policyengine_core/populations/population.py: E501
 policyengine_core/populations/population.py: E501
 policyengine_core/populations/population.py: E501
-policyengine_core/populations/population.py: E501
-policyengine_core/populations/population.py: E501
-policyengine_core/populations/population.py: E501
-policyengine_core/populations/population.py: E501
-policyengine_core/populations/population.py: E501
 policyengine_core/projectors/helpers.py: E501
 policyengine_core/projectors/helpers.py: E501
 policyengine_core/reforms/reform.py: E501
@@ -282,8 +270,6 @@ policyengine_core/scripts/policyengine_command.py: E501
 policyengine_core/scripts/policyengine_command.py: E501
 policyengine_core/scripts/simulation_generator.py: E501
 policyengine_core/scripts/simulation_generator.py: E501
-policyengine_core/simulations/_builder_axes.py: E501
-policyengine_core/simulations/_builder_entities.py: E501
 policyengine_core/simulations/_builder_entities.py: E501
 policyengine_core/simulations/_builder_entities.py: E501
 policyengine_core/simulations/_builder_entities.py: E501
@@ -370,7 +356,6 @@ policyengine_core/simulations/simulation.py: E501
 policyengine_core/simulations/simulation.py: E501
 policyengine_core/simulations/simulation.py: E501
 policyengine_core/simulations/simulation.py: E501
-policyengine_core/simulations/simulation.py: E501
 policyengine_core/simulations/simulation.py: E721
 policyengine_core/simulations/simulation.py: E722
 policyengine_core/simulations/simulation.py: E722
@@ -378,9 +363,6 @@ policyengine_core/simulations/simulation.py: E722
 policyengine_core/simulations/simulation.py: E722
 policyengine_core/simulations/simulation.py: E722
 policyengine_core/simulations/simulation_builder.py: E402
-policyengine_core/simulations/simulation_builder.py: E501
-policyengine_core/simulations/simulation_builder.py: E501
-policyengine_core/simulations/simulation_builder.py: E501
 policyengine_core/simulations/simulation_builder.py: E501
 policyengine_core/simulations/simulation_builder.py: E501
 policyengine_core/simulations/simulation_builder.py: E501
@@ -590,7 +572,7 @@ tests/core/test_set_input_helper_order_property.py: E501
 tests/core/test_simulation_builder.py: E501
 tests/core/test_simulation_builder.py: E501
 tests/core/test_simulation_builder.py: E501
-tests/core/test_simulation_builder.py: E501
+tests/core/test_simulation_builder_groups.py: E501
 tests/core/test_simulation_copy_pickle_property.py: E402
 tests/core/test_simulation_copy_pickle_property.py: E402
 tests/core/test_simulation_copy_pickle_property.py: E402

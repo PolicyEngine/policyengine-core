@@ -1,13 +1,23 @@
 import io
+from collections.abc import Callable
+from functools import partial
 
 import numpy
 import pandas as pd
 import pytest
 
 from policyengine_core import holders, periods, tools
-from policyengine_core.country_template import situation_examples
-from policyengine_core.country_template.reforms.add_new_tax import has_car, new_tax
+from policyengine_core.country_template import (
+    CountryTaxBenefitSystem,
+    situation_examples,
+)
+from policyengine_core.country_template.reforms.add_new_tax import (
+    add_new_tax,
+    has_car,
+    new_tax,
+)
 from policyengine_core.country_template.variables import housing
+from policyengine_core.errors import PeriodMismatchError, SituationParsingError
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders import Holder
 from policyengine_core.simulations import Simulation, SimulationBuilder
@@ -29,6 +39,92 @@ def couple(tax_benefit_system):
 
 
 period = periods.period("2017-12")
+
+
+def _boolean_setter(
+    simulation: Simulation, target: str
+) -> Callable[[periods.Period, numpy.typing.ArrayLike], None]:
+    holder = simulation.get_holder("has_car")
+    return {
+        "simulation": partial(simulation.set_input, "has_car"),
+        "holder": holder.set_input,
+        "dispatch": partial(holders.set_input_dispatch_by_period, holder),
+        "divide": partial(holders.set_input_divide_by_period, holder),
+    }[target]
+
+
+@pytest.mark.parametrize(
+    ("target", "values"),
+    [
+        ("simulation", ["false", "true"]),
+        ("holder", ("false", "true")),
+        ("dispatch", numpy.array(["false", "true"])),
+        ("divide", numpy.array([b"false", b"true"])),
+        ("simulation", numpy.array([b" 0 ", " TrUe "], dtype=object)),
+        ("holder", numpy.array(["FALSE", "1"], dtype=numpy.dtypes.StringDType())),
+    ],
+)
+def test_boolean_text_sets_values(
+    tax_benefit_system: CountryTaxBenefitSystem,
+    target: str,
+    values: numpy.typing.ArrayLike,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(
+        add_new_tax(tax_benefit_system), 2
+    )
+    january = periods.period("2024-01")
+    assert january is not None
+    original = numpy.array(values, dtype=object, copy=True)
+    _boolean_setter(simulation, target)(january, values)
+    numpy.testing.assert_array_equal(
+        simulation.get_array("has_car", january), [False, True]
+    )
+    numpy.testing.assert_array_equal(numpy.asarray(values, dtype=object), original)
+
+
+@pytest.mark.parametrize(
+    ("target", "value"),
+    [
+        ("simulation", "maybe"),
+        ("simulation", [b"maybe"]),
+        ("simulation", numpy.array(["maybe"], dtype=object)),
+        ("holder", b"maybe"),
+        ("holder", ("maybe",)),
+        ("holder", numpy.array(["maybe"])),
+        ("holder", numpy.array(["maybe"], dtype=numpy.dtypes.StringDType())),
+        ("dispatch", ["maybe"]),
+        ("divide", [b"maybe"]),
+    ],
+)
+def test_boolean_text_leaves_inputs_and_cache_intact(
+    tax_benefit_system: CountryTaxBenefitSystem,
+    target: str,
+    value: numpy.typing.ArrayLike,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    parent = SimulationBuilder().build_default_simulation(system)
+    simulation = parent.get_branch()
+    january = periods.period("2024-01")
+    february = periods.period("2024-02")
+    assert january is not None
+    assert february is not None
+    simulation.set_input("has_car", february, [0])
+    cached = simulation.calculate("new_tax", january)
+    original = simulation.get_array("has_car", january)
+    inputs = simulation._user_input_keys.copy()
+    simulation.macro_cache_read = True
+    set_input = _boolean_setter(simulation, target)
+
+    with pytest.raises(ValueError, match=r"has_car.*2024-01.*maybe.*true or false"):
+        set_input(january, value)
+
+    assert simulation.start_instant == february.start
+    assert simulation._user_input_keys == inputs
+    assert simulation.get_array("has_car", january) is original
+    numpy.testing.assert_array_equal(simulation.get_array("has_car", february), [False])
+    assert simulation.get_array("new_tax", january) is cached
+    assert simulation._fast_cache["new_tax", january] is cached
+    assert simulation.macro_cache_read
 
 
 def test_set_input_enum_string(couple):
@@ -104,6 +200,111 @@ def test_delete_arrays(single):
     salary_holder.set_input(periods.period(2018), numpy.asarray([15000]))
     assert simulation.person("salary", "2017-01") == 2500
     assert simulation.person("salary", "2018-01") == 1250
+
+
+def test_annual_salary_accepts_its_own_float32_total(single: Simulation) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    months = year.get_subperiods(periods.MONTH)
+    for month in months:
+        single.set_input(
+            "salary", month, [6_000.16 if month == year.first_month else 6_000]
+        )
+    stored = [single.get_array("salary", month) for month in months]
+    total = single.calculate("salary", year)
+    assert isinstance(total, numpy.ndarray)
+    numpy.testing.assert_array_equal(
+        total, numpy.array([72_000.15625], dtype=numpy.float32), strict=True
+    )
+
+    single.set_input("salary", year, total)
+    for month, original in zip(months, stored, strict=True):
+        assert single.get_array("salary", month) is original
+    with pytest.raises(PeriodMismatchError, match="Inconsistent input"):
+        single.set_input("salary", year, total.astype(numpy.float64))
+
+
+def test_entity_salary_accepts_its_own_float32_total(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    months = year.get_subperiods(periods.MONTH)
+    amounts = {
+        str(month): 6_000.16 if month == year.first_month else 6_000 for month in months
+    }
+    total = numpy.float32(72_000.15625)
+    salary: dict[str, float | numpy.floating] = {**amounts, "2024": total}
+    situation = {"persons": {"Ann": {"salary": salary}}}
+    simulation = SimulationBuilder().build_from_entities(tax_benefit_system, situation)
+    for month in months:
+        numpy.testing.assert_array_equal(
+            simulation.get_array("salary", month), [numpy.float32(amounts[str(month)])]
+        )
+    salary["2024"] = numpy.float64(total)
+    with pytest.raises(SituationParsingError, match="Inconsistent input"):
+        SimulationBuilder().build_from_entities(tax_benefit_system, situation)
+
+
+@pytest.mark.parametrize(
+    ("monthly", "inconsistent"),
+    [(15_000, 180_000.01), (16_384, 196_607.99), (-16_384, -196_607.99)],
+)
+def test_stored_salaries_reject_an_extra_cent(
+    couple: Simulation, monthly: int, inconsistent: float
+) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    for month in year.get_subperiods(periods.MONTH):
+        couple.set_input("salary", month, [monthly, 6_000.10])
+
+    couple.set_input("salary", year, [12 * monthly, 72_001.20])
+    with pytest.raises(PeriodMismatchError, match="Inconsistent input"):
+        couple.set_input("salary", year, [inconsistent, 72_001.20])
+
+
+@pytest.mark.parametrize("name", ["salary", "age"])
+def test_add_consumes_each_month_as_it_arrives(
+    single: Simulation, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    buffer = numpy.zeros(1, dtype=numpy.float32 if name == "salary" else numpy.int32)
+
+    def load_month(variable_name: str, month: periods.Period) -> numpy.ndarray:
+        buffer.fill(month.start.month)
+        return buffer
+
+    monkeypatch.setattr(single, "calculate", load_month)
+    result = single.calculate_add(name, year)
+    numpy.testing.assert_array_equal(
+        result, numpy.array([78], dtype=buffer.dtype), strict=True
+    )
+
+
+@pytest.mark.parametrize("explicit_add", [True, False], ids=["add", "flow"])
+@pytest.mark.parametrize("masked", [False, True])
+def test_annual_salary_rounds_once(
+    couple: Simulation, *, explicit_add: bool, masked: bool
+) -> None:
+    year = periods.period(2024)
+    assert year is not None
+    for month in year.get_subperiods(periods.MONTH):
+        amounts = numpy.array([6_000.10, 5_500.90])
+        if masked and month.start.month == 12:
+            amounts = numpy.ma.array(amounts, mask=[False, True])
+        couple.set_input("salary", month, amounts)
+
+    calculate = couple.calculate_add if explicit_add else couple.calculate
+    total = calculate("salary", year)
+    expected = numpy.array([72_001.20, 66_010.80], dtype=numpy.float32)
+    if masked:
+        expected = numpy.ma.array(expected, mask=[False, True])
+    cached = couple.get_array("salary", year)
+    for result in (total, cached):
+        assert isinstance(result, numpy.ndarray)
+        numpy.testing.assert_array_equal(result, expected, strict=True)
+        numpy.testing.assert_array_equal(numpy.ma.getmaskarray(result), [False, masked])
 
 
 def test_get_memory_usage(single):
@@ -565,6 +766,9 @@ def test_boolean_divide_helper_keeps_mixed_inputs(car_simulation: Simulation) ->
     holder = car_simulation.get_holder("has_car")
     with pytest.raises(ValueError, match=MISSING_CAR):
         holders.set_input_divide_by_period(holder, year, ["False", numpy.nan])
+    # A yearly true can be divided exactly when only December is missing.
+    for month in year.get_subperiods(periods.MONTH)[:-1]:
+        car_simulation.set_input("has_car", month, [False, False])
     holders.set_input_divide_by_period(holder, year, ["False", 2])
     numpy.testing.assert_array_equal(holder.get_array(period), [False, True])
 

@@ -10,12 +10,15 @@ from numpy.typing import ArrayLike
 from policyengine_core import periods
 from policyengine_core.entities import Entity, Role
 from policyengine_core.errors import SituationParsingError, VariableNotFoundError
+from policyengine_core.holders import set_input_divide_by_period as divide
+from policyengine_core.holders.holder import parse_boolean_input
 from policyengine_core.periods import Period
 from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
     check_type,
     transform_to_strict_syntax,
 )
+from policyengine_core.variables import Variable
 
 if TYPE_CHECKING:
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
@@ -34,6 +37,23 @@ def _id_array(ids: typing.Iterable[object]) -> np.ndarray:
     ):
         return np.array(values.tolist())
     return values
+
+
+def _buffer_period(value: str | int | Period) -> Period:
+    period = periods.period(value)
+    if period is None:
+        message = f"Invalid input period {value}."
+        raise ValueError(message)
+    return period
+
+
+def _input_key(value: str | int | Period) -> str:
+    """Reject partial starts before string conversion drops the day."""
+    period = _buffer_period(value)
+    if period.unit in (periods.MONTH, periods.YEAR) and period.start.day != 1:
+        message = f"A {period.unit} cannot start on {period.start}."
+        raise ValueError(message)
+    return str(period)
 
 
 def group_positions(
@@ -156,6 +176,29 @@ class _BuilderState:
         if variable not in self.input_buffer:
             self.input_buffer[variable] = {}
         return self.input_buffer[variable].get(period_str)
+
+    def _input_array(
+        self,
+        variable: Variable,
+        period_str: str | int | Period,
+        size: int,
+        value: object = None,
+    ) -> tuple[str, np.ndarray]:
+        key = _input_key(period_str)
+        array = self.get_input(variable.name, key)
+        if array is None:
+            array = variable.default_array(size)
+        # Keep a replayed float32 sum identifiable. A wider total in any
+        # row still needs a wide buffer, regardless of the declaration order.
+        if (
+            variable.set_input is divide
+            and variable.value_type in (int, float)
+            and array.dtype != np.float64
+            and not (variable.value_type is float and type(value) is np.float32)
+            and _buffer_period(key).unit != variable.definition_period
+        ):
+            array = array.astype(np.float64)
+        return key, array
 
     # Returns the total number of instances of this entity, including when there is replication along axes
     def get_count(self, entity_name):
@@ -301,14 +344,40 @@ class _EntityDeclaration(_BuilderState):
             check_type(instance_object, dict, [entity.plural, instance_id])
             self.init_variable_values(entity, instance_object, str(instance_id))
 
-        return self.get_ids(entity.plural)
+        # Allocate roles for one cell even if a previous expansion is retained.
+        return self.entity_ids[entity.plural]
 
     def add_default_group_entity(self, persons_ids: ArrayLike, entity: Entity) -> None:
         persons_count = len(persons_ids)
         self.entity_ids[entity.plural] = [entity.key]
         self.entity_counts[entity.plural] = 1
         self.memberships[entity.plural] = np.zeros(persons_count, dtype=np.int32)
-        self.roles[entity.plural] = np.repeat(entity.flattened_roles[0], persons_count)
+        self.roles[entity.plural] = self._default_roles(entity, persons_count)
+
+    def _default_roles(self, entity: Entity, count: int) -> list:
+        """Fill each role in turn, respecting the same limits as explicit roles."""
+        roles = [
+            role
+            for role in entity.flattened_roles
+            for _ in range(count if role.max is None else role.max)
+        ]
+        if len(roles) < count:
+            # The first role would otherwise receive every extra person.
+            first = entity.flattened_roles[0]
+            excess = count - len(roles)
+            instance_id = str(self.get_ids(entity.plural)[0])
+            self._check_role_capacity(first, first.max + excess, instance_id)
+        return roles[:count]
+
+    @staticmethod
+    def _check_role_capacity(role: Role, count: int, instance_id: str) -> None:
+        if role.max is not None and count > role.max:
+            plural = role.plural or role.key
+            raise SituationParsingError(
+                [role.entity.plural, instance_id, plural],
+                f"There can be at most {role.max} {plural} in a {role.entity.key}. "
+                f"{count} were declared in '{instance_id}'.",
+            )
 
     def add_group_entity(
         self,
@@ -332,7 +401,6 @@ class _EntityDeclaration(_BuilderState):
         self.entity_ids[entity.plural] = entity_ids
         self.entity_counts[entity.plural] = len(entity_ids)
 
-        flags_by_id: dict[str, dict] = {}
         for instance_id, instance_object in instances_json.items():
             check_type(instance_object, dict, [entity.plural, instance_id])
 
@@ -372,11 +440,7 @@ class _EntityDeclaration(_BuilderState):
             for role_plural, persons_with_role in roles_json.items():
                 role = role_by_plural[role_plural]
 
-                if role.max is not None and len(persons_with_role) > role.max:
-                    raise SituationParsingError(
-                        [entity.plural, instance_id, role_plural],
-                        f"There can be at most {role.max} {role_plural} in a {entity.key}. {len(persons_with_role)} were declared in '{instance_id}'.",
-                    )
+                self._check_role_capacity(role, len(persons_with_role), instance_id)
 
                 for index_within_role, person_id in enumerate(persons_with_role):
                     person_index = persons_ids.index(person_id)
@@ -386,28 +450,12 @@ class _EntityDeclaration(_BuilderState):
                     )
                     self.roles[entity.plural][person_index] = person_role
 
-            # Wait for the implicit group IDs before sizing flag arrays.
-            flags_by_id[instance_id] = {
-                name: variables_json.pop(name)
-                for name in list(variables_json)
-                if getattr(entity.get_variable(name), "value_type", None) is bool
-            }
             self.init_variable_values(entity, variables_json, instance_id)
 
         if persons_to_allocate:
-            entity_ids = entity_ids + list(persons_to_allocate)
-            for person_id in persons_to_allocate:
-                person_index = persons_ids.index(person_id)
-                self.memberships[entity.plural][person_index] = entity_ids.index(
-                    person_id
-                )
-                self.roles[entity.plural][person_index] = entity.flattened_roles[0]
-            # Adjust previously computed ids and counts
-            self.entity_ids[entity.plural] = entity_ids
-            self.entity_counts[entity.plural] = len(entity_ids)
-
-        for instance_id, flags in flags_by_id.items():
-            self.init_variable_values(entity, flags, instance_id)
+            self.place_people_in_no_group(
+                persons_ids, persons_to_allocate, entity, entity_ids
+            )
 
         # Convert back to Python array
         self.roles[entity.plural] = self.roles[entity.plural].tolist()
@@ -458,7 +506,7 @@ class _EntityDeclaration(_BuilderState):
 
             for period_str, value in variable_values.items():
                 try:
-                    periods.period(period_str)
+                    _buffer_period(period_str)
                 except ValueError as e:
                     raise SituationParsingError(path_in_json, e.args[0])
                 variable = entity.get_variable(variable_name)
@@ -479,17 +527,57 @@ class _EntityDeclaration(_BuilderState):
         if value is None:
             return
 
-        array = self.get_input(variable.name, str(period_str))
-
-        if array is None:
-            array_size = self.get_count(entity.plural)
-            array = variable.default_array(array_size)
-
         try:
-            value = variable.check_set_value(value)
+            value = parse_boolean_input(variable, period_str, value, path_in_json)
+            key, array = self._input_array(
+                variable, period_str, self.get_count(entity.plural), value
+            )
+            check = variable.check_set_value
+            if array.dtype == np.float64:
+                # Only the built-in check takes a dtype. Let a country
+                # override read the original input before checking its result.
+                if getattr(check, "__func__", None) is not Variable.check_set_value:
+                    value = check(value)
+                value = Variable.check_set_value(variable, value, dtype=array.dtype)
+            else:
+                value = check(value)
         except ValueError as error:
             raise SituationParsingError(path_in_json, *error.args)
 
         array[instance_index] = value
 
-        self.input_buffer[variable.name][str(periods.period(period_str))] = array
+        self.input_buffer[variable.name][key] = array
+
+    def place_people_in_no_group(
+        self,
+        persons_ids: ArrayLike,
+        left_out: set[str],
+        entity: Entity,
+        entity_ids: list[str],
+    ) -> None:
+        """Give each person in ``left_out`` a group of their own, in the order listed.
+
+        If the only group given lists nobody, everyone is in it instead, as when no
+        group is given.
+        """
+        # The object dtype keeps ids as they are when some are numbers.
+        people = np.asarray(persons_ids, dtype=object).tolist()
+        everyone_in_one = len(entity_ids) == 1 and len(left_out) == len(people)
+        group_ids = list(entity_ids)
+        roles = self._default_roles(entity, len(people) if everyone_in_one else 1)
+        for person_id in people:
+            if person_id not in left_out:
+                continue
+            if not everyone_in_one:
+                group_id = person_id
+                while group_id in group_ids:
+                    group_id = f"{group_id}_"
+                group_ids.append(group_id)
+            person_index = persons_ids.index(person_id)
+            self.memberships[entity.plural][person_index] = len(group_ids) - 1
+            self.roles[entity.plural][person_index] = roles[
+                person_index if everyone_in_one else 0
+            ]
+        # Adjust previously computed ids and counts
+        self.entity_ids[entity.plural] = group_ids
+        self.entity_counts[entity.plural] = len(group_ids)

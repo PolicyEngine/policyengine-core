@@ -84,8 +84,8 @@ def test_unknown_key_on_scale_warns():
 
 def test_bracket_metadata_does_not_warn():
     # Bracket-level metadata is a legitimate carrier (see issue #390).
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", ParameterKeyWarning)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ParameterKeyWarning)
         ParameterNode(
             data={
                 "scale": {
@@ -99,6 +99,12 @@ def test_bracket_metadata_does_not_warn():
                 },
             }
         )
+
+    assert [
+        warning
+        for warning in caught
+        if issubclass(warning.category, ParameterKeyWarning)
+    ] == []
 
 
 def test_unknown_key_on_bracket_component_leaf_warns():
@@ -140,8 +146,8 @@ def test_unknown_key_on_bracket_warns():
 
 
 def test_valid_parameter_does_not_warn():
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", ParameterKeyWarning)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ParameterKeyWarning)
         ParameterNode(
             data={
                 "my_param": {
@@ -152,3 +158,9 @@ def test_valid_parameter_does_not_warn():
                 },
             }
         )
+
+    assert [
+        warning
+        for warning in caught
+        if issubclass(warning.category, ParameterKeyWarning)
+    ] == []

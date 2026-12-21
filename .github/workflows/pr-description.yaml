@@ -1,0 +1,47 @@
+name: PR description
+
+# Rule core.process.pr-tracking-issue: the first line of every pull request's
+# description is "Fixes #ISSUE_NUMBER", naming an open issue in this
+# repository; a pull request Dependabot opens needs none.
+#
+# A workflow of its own because it runs when a description is edited, which
+# pr.yaml doesn't listen for: an edit reruns only this check, not all of CI.
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-description:
+    # master's ruleset can require the check by this name.
+    name: PR description
+    # GitHub also sends "edited" for closed pull requests. Merging closed the
+    # issue a merged pull request names, so checking one would fail.
+    if: ${{ github.event.pull_request.state == 'open' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The check reads the description from the event payload and looks the
+    # issue up with the job's token, so it needs only read access.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          # The check needs only the rules tool, which uses the standard
+          # library, and the registry, which names the rule. In cone mode
+          # rules/registry.toml would be read as a directory.
+          sparse-checkout: |
+            scripts/rules
+            rules/registry.toml
+          sparse-checkout-cone-mode: false
+      - name: Check the first line and the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.rules.pr_description

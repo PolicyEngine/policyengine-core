@@ -1,27 +1,40 @@
 import copy
 import operator
+import typing
 from collections.abc import Callable
 from functools import wraps
-from typing import TYPE_CHECKING, Concatenate, List, ParamSpec
+from typing import TYPE_CHECKING, Any, Concatenate, List, ParamSpec
 
 import numpy as np
 
 from policyengine_core import periods
-from policyengine_core.errors import PeriodMismatchError, SituationParsingError
+from policyengine_core.entities import Entity
+from policyengine_core.errors import (
+    PeriodMismatchError,
+    SituationParsingError,
+)
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import _check_input_length, _input_period
-from policyengine_core.periods import Period
+from policyengine_core.holders.holder import (
+    _check_input_length,
+    _input_period,
+    boolean_from_text,
+)
 from policyengine_core.populations import Population
 from policyengine_core.simulations._builder_axes import _AxisExpansion
 from policyengine_core.simulations._builder_entities import (
+    _buffer_period,
     _EntityDeclaration,
+    _input_key,
     group_positions,
 )
-from policyengine_core.simulations.helpers import _get_person_count, check_type
+from policyengine_core.simulations.helpers import (
+    _get_person_count,
+    check_type,
+)
 from policyengine_core.simulations.simulation import Simulation, _prepare_inputs
 
 if TYPE_CHECKING:
-    from policyengine_core.entities import Entity
+    from policyengine_core.periods import Period
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
@@ -70,25 +83,37 @@ def _check_entity_counts(
 
 
 def _check_entity_inputs(
-    builder: "SimulationBuilder", system: "TaxBenefitSystem"
+    builder: "SimulationBuilder", populations: list[Population]
 ) -> None:
-    """Check every entity and axis before installing the first population."""
-    for name, buffer in builder.input_buffer.items():
-        variable = system.get_variable(name)
-        for date, values in buffer.items():
-            _input_period(variable, date)
-            if variable.value_type is bool:
-                plural = variable.entity.plural
-                count = builder.get_count(plural)
-                # Finalization repeats a complete set of flags per axis cell.
-                # An axis targeting this flag has already expanded it.
-                if (
-                    builder.has_axes
-                    and len(values) == builder.entity_counts[plural]
-                    and count % len(values) == 0
+    """Refuse wrong periods and uneven lengths before installing a population.
+
+    Inputs are checked in the order finalization stores them. A variable's own
+    ``set_input`` handler still decides there which lengths it can spread.
+    """
+    for population in populations:
+        entity = population.entity
+        for name, buffer in builder.input_buffer.items():
+            variable = entity.get_variable(name, check_existence=True)
+            if variable.entity.key != entity.key:
+                continue
+            # Finalization stores through the population's holder, which may
+            # keep its own definition.
+            variable = population.stored_definition(variable)
+            count = builder.get_count(entity.plural)
+            for date in sorted(
+                buffer, key=lambda date: periods.key_period_size(periods.period(date))
+            ):
+                when = _input_period(variable, date)
+                # Finalization ignores inputs to these variables.
+                if variable.is_neutralized or (
+                    variable.end is not None and when.start.date > variable.end
                 ):
                     continue
-                _check_input_length(variable, values, count)
+                # Finalization reads each period's canonical entry.
+                values = buffer[str(periods.period(date))]
+                if count % len(values):
+                    repeated = np.tile(values, count // len(values))
+                    _check_input_length(variable, repeated, count, when)
 
 
 from datetime import datetime
@@ -144,6 +169,45 @@ def _rollback_on_failure(
     return wrapped
 
 
+def _read_boolean_text(
+    tax_benefit_system: "TaxBenefitSystem", situation: dict[str, Any]
+) -> None:
+    """Replace "true" and "false" in place, before a country's hook reads them.
+
+    Anything else stays as it is, for the builder to report with its place.
+    """
+    roles = {
+        (entity.plural, role.plural or role.key)
+        for entity in tax_benefit_system.group_entities
+        for role in getattr(entity, "roles", [])
+    }
+    rows = (
+        (plural, inputs)
+        for plural, group in situation.items()
+        if isinstance(group, dict)
+        for inputs in group.values()
+    )
+    for plural, inputs in rows:
+        if not isinstance(inputs, dict):
+            continue
+        for name, value in inputs.items():
+            if (plural, name) in roles:
+                continue
+            variable = tax_benefit_system.variables.get(name)
+            if variable is None or variable.value_type is not bool:
+                continue
+            target, keys = (
+                (value, list(value)) if isinstance(value, dict) else (inputs, [name])
+            )
+            for key in keys:
+                text = target[key]
+                flag = (
+                    boolean_from_text(text) if isinstance(text, (str, bytes)) else None
+                )
+                if flag is not None:
+                    target[key] = flag
+
+
 class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
     def __init__(self):
         self.default_period: Period = (
@@ -154,7 +218,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         )
 
         # JSON input - Memory of known input values. Indexed by variable or axis name.
-        self.input_buffer: dict[Variable.name, dict[str(periods.period), np.array]] = {}
+        self.input_buffer: dict[str, dict[str, np.ndarray]] = {}
         self.populations: dict[Entity.key, Population] = {}
         # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
         self.entity_counts: dict[Entity.plural, int] = {}
@@ -252,6 +316,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             )
 
         check_type(input_dict, dict, ["error"])
+        _read_boolean_text(tax_benefit_system, input_dict)
         input_dict = tax_benefit_system.preprocess_situation(
             input_dict, self.default_period
         )
@@ -310,11 +375,14 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
 
         _check_entity_counts(self, protected_counts)
 
+        populations = [simulation.persons] + [
+            simulation.populations[entity_class.key]
+            for entity_class in tax_benefit_system.group_entities
+        ]
         try:
-            _check_entity_inputs(self, tax_benefit_system)
-            self.finalize_variables_init(simulation.persons)
-            for entity_class in tax_benefit_system.group_entities:
-                self.finalize_variables_init(simulation.populations[entity_class.key])
+            _check_entity_inputs(self, populations)
+            for population in populations:
+                self.finalize_variables_init(population)
         except PeriodMismatchError as error:
             entity = self.get_variable_entity(error.variable_name)
             self.raise_period_mismatch(entity, input_dict.get(entity.plural, {}), error)
@@ -417,7 +485,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
 
     def set_default_period(self, period_str: str) -> None:
         if period_str:
-            self.default_period = str(periods.period(period_str))
+            self.default_period = _input_key(period_str)
         else:
             # If at absolute worst, no period is specified anywhere,
             # use current year
@@ -445,13 +513,8 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             except ValueError:  # Wrong entity, we can just ignore that
                 continue
             buffer = self.input_buffer[variable_name]
-            unsorted_periods = [
-                periods.period(period_str)
-                for period_str in self.input_buffer[variable_name].keys()
-            ]
-            # We need to handle small periods first for set_input to work
-            sorted_periods = sorted(unsorted_periods, key=periods.key_period_size)
-            for period_value in sorted_periods:
+            input_periods = [_buffer_period(key) for key in buffer]
+            for period_value in sorted(input_periods, key=periods.key_period_size):
                 values = buffer[str(period_value)]
                 # Hack to replicate the values in the persons entity
                 # when we have an axis along a group entity but not persons
@@ -462,28 +525,26 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                 if (variable.end is None) or (period_value.start.date <= variable.end):
                     holder.set_input(period_value, array)
 
-    def raise_period_mismatch(self, entity, json, e):
-        # This error happens when we try to set a variable value for a period that doesn't match its definition period
-        # It is only raised when we consume the buffer. We thus don't know which exact key caused the error,
-        # so we look for the first instance with a value for that variable and period.
-        # A key that names one of the group's roles holds its members, not a value.
+    def raise_period_mismatch(
+        self, entity: Entity, json: dict, e: PeriodMismatchError
+    ) -> typing.NoReturn:
+        """Find the original spelling in the row that failed validation."""
+        index = e.input_index
+        if index is not None:
+            index %= self.entity_counts[entity.plural]  # Axes repeat the same rows.
+        # A role with the same name holds members, not an input.
         role_names = {role.plural or role.key for role in getattr(entity, "roles", [])}
-        for instance_id, instance in (json or {}).items():
-            values = instance.get(e.variable_name)
-            if values is None or e.variable_name in role_names:
+        for row, (instance_id, inputs) in enumerate((json or {}).items()):
+            if e.variable_name in role_names or (index is not None and row != index):
                 continue
+            values = inputs.get(e.variable_name, {})
             if not isinstance(values, dict):
-                # A value given without a period uses the default one.
                 values = {self.default_period: values}
-            for period_str, value in values.items():
-                if value is not None and periods.period(period_str) == e.period:
-                    raise SituationParsingError(
-                        [entity.plural, instance_id, e.variable_name, period_str],
-                        e.message,
-                    )
-
-        # Fallback: if we can't find the culprit, just set the error at the entities level
-        raise SituationParsingError([entity.plural], e.message)
+            for key, value in reversed(values.items()):
+                if value is not None and _input_key(key) == str(e.period):
+                    path = [entity.plural, instance_id, e.variable_name, key]
+                    raise SituationParsingError(path, e.message) from e
+        raise SituationParsingError([entity.plural], e.message) from e
 
     def register_variable(self, variable_name, entity):
         self.variable_entities[variable_name] = entity

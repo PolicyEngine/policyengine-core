@@ -27,7 +27,6 @@ policyengine_core/reforms/reform.py: B904
 policyengine_core/reforms/reform.py: B904
 policyengine_core/scripts/__init__.py: B904
 policyengine_core/simulations/_builder_axes.py: B905
-policyengine_core/simulations/_builder_axes.py: B905
 policyengine_core/simulations/_builder_entities.py: B904
 policyengine_core/simulations/_builder_entities.py: B904
 policyengine_core/simulations/_builder_entities.py: B904

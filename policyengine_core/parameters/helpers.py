@@ -1,10 +1,11 @@
 import os
+import re
 import traceback
 import warnings
 
 import numpy
 
-from policyengine_core import parameters, periods
+from policyengine_core import parameters
 from policyengine_core.errors import ParameterParsingError
 from policyengine_core.parameters import config
 from policyengine_core.warnings import ParameterKeyWarning
@@ -68,8 +69,9 @@ def _parse_child(child_name, child, child_path):
         return parameters.Parameter(child_name, child, child_path)
     if "brackets" in child:
         return parameters.ParameterScale(child_name, child, child_path)
+    # Route date-shaped keys to Parameter even when the date is malformed.
     if isinstance(child, dict) and all(
-        [periods.INSTANT_PATTERN.match(str(key)) for key in child.keys()]
+        [re.fullmatch(r"\d{4}(?:-\d{1,2})*\n?", str(key)) for key in child.keys()]
     ):
         return parameters.Parameter(child_name, child, child_path)
     return parameters.ParameterNode(child_name, data=child, file_path=child_path)

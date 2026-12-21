@@ -10,8 +10,8 @@ different machines differ by more than most changes do, so compare two
 versions in one run rather than with figures from an earlier one.
 
 The script is in the repository, not in the published package. Run it from
-the repository root, in an environment with this working tree's core
-installed (`make install`):
+the repository root, after `make install`, which creates `.venv` with this
+working tree's core:
 
 ```bash
 make benchmark-country-packages ARGS="--country-package policyengine_us \
@@ -19,8 +19,8 @@ make benchmark-country-packages ARGS="--country-package policyengine_us \
   --candidate-python ../policyengine-us/.venv/bin/python"
 ```
 
-or `python scripts/benchmark_country_packages.py run` with the same
-arguments. Give each side either an existing environment
+or `uv run --frozen --all-extras python scripts/benchmark_country_packages.py run`
+with the same arguments. Give each side either an existing environment
 (`--baseline-python`, `--candidate-python`: the Python interpreter inside it)
 or the requirement specifiers to install into a new one with
 [uv](https://docs.astral.sh/uv/) (`--baseline-install`, `--candidate-install`;

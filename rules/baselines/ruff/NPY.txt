@@ -8,13 +8,3 @@ policyengine_core/simulations/simulation.py: NPY002
 policyengine_core/simulations/simulation.py: NPY002
 policyengine_core/simulations/simulation.py: NPY002
 policyengine_core/simulations/simulation.py: NPY002
-tests/core/simulations/test_formula_randomness_concurrency.py: NPY002
-tests/core/test_formulas.py: NPY002
-tests/core/variables/test_formula_randomness.py: NPY002
-tests/core/variables/test_formula_randomness.py: NPY002
-tests/core/variables/test_formula_randomness.py: NPY002
-tests/core/variables/test_formula_randomness.py: NPY002
-tests/core/variables/test_variable_formula_determinism.py: NPY002
-tests/core/variables/test_variable_formula_determinism.py: NPY002
-tests/core/variables/test_variable_formula_determinism.py: NPY002
-tests/core/variables/test_variable_formula_determinism.py: NPY002

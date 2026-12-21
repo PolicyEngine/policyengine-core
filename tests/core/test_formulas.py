@@ -73,7 +73,8 @@ def simulation(tax_benefit_system, month):
     simulation_builder = SimulationBuilder()
     simulation_builder.default_period = month
     simulation = simulation_builder.build_from_variables(
-        tax_benefit_system, {"choice": np.random.randint(2, size=1000) + 1}
+        tax_benefit_system,
+        {"choice": np.random.randint(2, size=1000) + 1},  # noqa: NPY002  # random choices; the test needs no fixed draw
     )
     simulation.debug = True
     return simulation

@@ -17,8 +17,10 @@ scripts/run_quality_guards.py: E402
 tests/core/parameters/operations/test_base_uprating_property.py: BLE001
 tests/core/parameters/test_parameter_node_at_instant_lazy.py: BLE001
 tests/core/simulations/test_formula_randomness_concurrency.py: BLE001
+tests/core/simulations/test_formula_randomness_concurrency.py: NPY002
 tests/core/test_carry_over_order_property.py: E402
 tests/core/test_carry_over_order_property.py: E402
+tests/core/test_formulas.py: NPY002
 tests/core/test_storage_shared_index.py: BLE001
 tests/core/test_uprating_order_property.py: E402
 tests/core/test_uprating_order_property.py: E402
@@ -30,4 +32,12 @@ tests/core/test_uprating_order_property.py: E402
 tests/core/test_uprating_order_property.py: E402
 tests/core/test_uprating_order_property.py: E402
 tests/core/test_uprating_order_property.py: E402
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_formula_randomness.py: NPY002
+tests/core/variables/test_variable_formula_determinism.py: NPY002
+tests/core/variables/test_variable_formula_determinism.py: NPY002
+tests/core/variables/test_variable_formula_determinism.py: NPY002
+tests/core/variables/test_variable_formula_determinism.py: NPY002
 tests/fixtures/chained_uprating_reference.py: (all) (ruff: noqa)

@@ -30,7 +30,7 @@ MODULE_RNG = np.random.default_rng(0)
 
 
 def _np_random_seed(person, period, parameters):
-    np.random.seed(0)
+    np.random.seed(0)  # noqa: NPY002  # core must detect this formula's randomness
     return person("salary", period)
 
 
@@ -40,7 +40,7 @@ numpy = np
 
 
 def _np_random_draw(person, period, parameters):
-    return np.random.random(len(person("salary", period)))
+    return np.random.random(len(person("salary", period)))  # noqa: NPY002  # core must detect this formula's randomness
 
 
 def _numpy_random_fullname(person, period, parameters):
@@ -52,7 +52,7 @@ def _stdlib_random(person, period, parameters):
 
 
 def _aliased_numpy_random_module(person, period, parameters):
-    npr.seed(0)
+    npr.seed(0)  # noqa: NPY002  # core must detect this formula's randomness
     return person("salary", period)
 
 
@@ -61,7 +61,7 @@ def _imported_default_rng(person, period, parameters):
 
 
 def _bare_imported_drawing_function(person, period, parameters):
-    return bare_np_random(3)
+    return bare_np_random(3)  # noqa: NPY002  # core must detect this formula's randomness
 
 
 def _prebuilt_module_generator(person, period, parameters):

@@ -264,9 +264,11 @@ def test_r58_locals_cells_logging_and_class_getter():
     s_loc = Simulation(
         tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
     )
-    x = 1234
+    expected_x = 1234
+    expected_custom = 9876
+    x = expected_x
     snapshot = locals()
-    snapshot["custom"] = 9876
+    snapshot["custom"] = expected_custom
     with s_loc.temporary_branch("b") as b:
         arr = b.calculate("salary", p)
 
@@ -276,9 +278,9 @@ def test_r58_locals_cells_logging_and_class_getter():
         br, ar = weakref.ref(b), weakref.ref(arr)
     del b, arr, _use
     gc.collect()
-    assert x == 1234
-    assert snapshot["x"] == 1234
-    assert snapshot["custom"] == 9876
+    assert x == expected_x
+    assert snapshot["x"] == expected_x
+    assert snapshot["custom"] == expected_custom
     assert br() is None
     assert ar() is None
 
@@ -290,14 +292,17 @@ def test_r58_locals_cells_logging_and_class_getter():
 
     class_log: list[str] = []
 
-    class UserDict(_R58AnyUD):
-        @property
-        def __class__(self) -> Any:
-            class_log.append("called")
-            msg = "guarded"
-            raise RuntimeError(msg)
+    def _guarded_cls(_self: Any) -> Any:
+        class_log.append("called")
+        msg = "guarded"
+        raise RuntimeError(msg)
 
-    m_ud = UserDict()
+    shadow_cls: Any = type(
+        "UserDict",
+        (collections.UserDict,),
+        {"__class__": property(_guarded_cls)},
+    )
+    m_ud = shadow_cls()
     oud: Any = Simulation(
         tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
     )

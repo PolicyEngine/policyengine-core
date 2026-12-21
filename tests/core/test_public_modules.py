@@ -293,6 +293,22 @@ def test_star_import_of_model_api_is_unchanged(tmp_path):
     assert_module_exports(model_api, MODEL_API_STAR_NAMES, tmp_path)
 
 
+def test_model_api_binds_the_objects_commons_formulas_binds():
+    # model_api used to end with a star import of commons.formulas, so each
+    # name formulas binds was formulas' object in model_api.
+    model_api = importlib.import_module("policyengine_core.model_api")
+    formulas = importlib.import_module("policyengine_core.commons.formulas")
+    names_formulas_binds = {name for name in vars(formulas) if not name.startswith("_")}
+    different_objects = sorted(
+        name
+        for name in names_formulas_binds
+        if getattr(model_api, name, None) is not getattr(formulas, name)
+    )
+
+    assert names_formulas_binds <= set(MODEL_API_STAR_NAMES)
+    assert different_objects == []
+
+
 def test_top_level_import_loads_no_further_module():
     modules_before_all = loaded_modules(
         "--without-package-init", *TOP_LEVEL_IMPORTS_BEFORE_ALL

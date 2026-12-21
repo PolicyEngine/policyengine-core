@@ -889,9 +889,268 @@ def test_r54_ephemeral_singleton_referrer_threshold_respects_external_tuple():
     holder = [(wr,)]
     referrers = gc.get_referrers(wr)
     try:
-        tuples = [ref for ref in referrers if type(ref) is tuple]
-        assert len(tuples) == 1
-        assert sim_mod._is_ephemeral_singleton_referrer(tuples[0], wr) is False
+        matched = 0
+        for ref in referrers:
+            if type(ref) is tuple:
+                matched += 1
+                assert sim_mod._is_ephemeral_singleton_referrer(ref, wr) is False
+        assert matched == 1
     finally:
         referrers.clear()
     _ = holder
+
+
+def test_r55_frozen_observer_and_dynamic_ud_getters():
+    """Verify frozen observer aliases and dynamic UserDict getters retain aliases."""
+    p = _test_period()
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    for mode in ("manual", "temp"):
+        t1 = CountryTaxBenefitSystem()
+        other1: Any = Simulation(tax_benefit_system=t1, situation=SITUATION)
+        bk1: Any = _DictWeakMap()
+        other1.branches = weakref.proxy(bk1)
+        gc.collect()
+        gc.freeze()
+        try:
+
+            def fn1(
+                person: Any,
+                period: Any,
+                _p: Any,
+                m: str = mode,
+                bk: Any = bk1,
+                oth: Any = other1,
+            ):
+                r: Any = person.simulation
+                obs: list[Any] = []
+                if m == "manual":
+                    b = r.get_branch("b")
+                    b.set_input("salary", period, [5200, 2500])
+                    b.calculate("salary", period)
+                    bk["alias"] = b
+                    obs.append(weakref.ref(b))
+                    del r.branches["b"], b
+                    gc.collect()
+                    return oth.get_branch("alias").calculate("salary", period).copy()
+                with r.temporary_branch("b") as b:
+                    b.set_input("salary", period, [5200, 2500])
+                    b.calculate("salary", period)
+                    bk["alias"] = b
+                    obs.append(weakref.ref(b))
+                del b
+                gc.collect()
+                return oth.get_branch("alias").calculate("salary", period).copy()
+
+            t1.add_variable(_make_month_variable("f_r55_obs", "FR55OBS", fn1))
+            res1 = Simulation(tax_benefit_system=t1, situation=SITUATION).calculate(
+                "f_r55_obs", p
+            )
+            np.testing.assert_array_equal(res1, exp52)
+        finally:
+            gc.unfreeze()
+
+
+def test_r55_dynamic_ud_getters():
+    """Verify dynamic UserDict getters retain weak branch aliases."""
+    p = _test_period()
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    for variant in ("dyn_key", "getmap"):
+        for mode in ("manual", "temp"):
+            t3 = CountryTaxBenefitSystem()
+            wvd3: Any = weakref.WeakValueDictionary()
+            other3: Any = Simulation(tax_benefit_system=t3, situation=SITUATION)
+            if variant == "dyn_key":
+                cls3: Any = type(
+                    "DynKeyUDR55",
+                    (collections.UserDict,),
+                    {
+                        "_key": "_data",
+                        "_data": wvd3,
+                        "__init__": lambda _self: None,
+                        "data": property(lambda self: getattr(type(self), self._key)),
+                    },
+                )
+            else:
+                cls3 = type(
+                    "GetMapUDR55",
+                    (collections.UserDict,),
+                    {
+                        "_data": wvd3,
+                        "__init__": lambda _self: None,
+                        "getmap": lambda self: self._data,
+                        "data": property(lambda self: self.getmap()),
+                    },
+                )
+            other3.branches = cls3()
+
+            def fn3(
+                person: Any,
+                period: Any,
+                _p: Any,
+                m: str = mode,
+                w: Any = wvd3,
+                oth: Any = other3,
+            ):
+                r: Any = person.simulation
+                if m == "manual":
+                    b = r.get_branch("b")
+                    b.set_input("salary", period, [5200, 2500])
+                    b.calculate("salary", period)
+                    w["alias"] = b
+                    del r.branches["b"], b
+                    gc.collect()
+                    return oth.get_branch("alias").calculate("salary", period).copy()
+                with r.temporary_branch("b") as b:
+                    b.set_input("salary", period, [5200, 2500])
+                    b.calculate("salary", period)
+                    w["alias"] = b
+                del b
+                gc.collect()
+                return oth.get_branch("alias").calculate("salary", period).copy()
+
+            t3.add_variable(_make_month_variable("f_r55_ud", "FR55UD", fn3))
+            res3 = Simulation(tax_benefit_system=t3, situation=SITUATION).calculate(
+                "f_r55_ud", p
+            )
+            np.testing.assert_array_equal(res3, exp52)
+
+
+def test_r55_frozen_local_proxied_history_and_guarded_exit():
+    """Verify frozen local observers, proxied UD history, and guarded dict cleanup."""
+    p = _test_period()
+
+    t4 = CountryTaxBenefitSystem()
+    unrel4: Any = weakref.WeakValueDictionary()
+    other4: Any = Simulation(tax_benefit_system=t4, situation=SITUATION)
+    other4.branches = weakref.proxy(unrel4)
+    gc.collect()
+    gc.freeze()
+    try:
+        arr_refs4: list[weakref.ref[Any]] = []
+
+        def fn4(person: Any, period: Any, _p: Any):
+            r: Any = person.simulation
+            for i in range(3):
+                with r.temporary_branch(f"t{i}") as tb:
+                    arr = tb.calculate("salary", period)
+                    local = weakref.ref(tb)
+                    arr_refs4.append(weakref.ref(arr))
+                del tb, arr, local
+                gc.collect()
+            return person("salary", period)
+
+        t4.add_variable(_make_month_variable("f_r55_loc", "FR55LOC", fn4))
+        Simulation(tax_benefit_system=t4, situation=SITUATION).calculate("f_r55_loc", p)
+        assert sum(1 for ref in arr_refs4 if ref() is not None) == 0
+    finally:
+        gc.unfreeze()
+
+    t5 = CountryTaxBenefitSystem()
+    ud5: Any = collections.UserDict()
+    ud5.history = []
+    other5: Any = Simulation(tax_benefit_system=t5, situation=SITUATION)
+    other5.branches = weakref.proxy(ud5)
+    tracked5: list[weakref.ref[Any]] = []
+
+    def fn5(person: Any, period: Any, _p: Any):
+        r: Any = person.simulation
+        for i in range(3):
+            with r.temporary_branch(f"t{i}") as tb:
+                arr = tb.calculate("salary", period)
+                ud5.history.append(weakref.ref(tb))
+                tracked5.extend([weakref.ref(tb), weakref.ref(arr)])
+            del tb, arr
+            gc.collect()
+        return person("salary", period)
+
+    t5.add_variable(_make_month_variable("f_r55_hist", "FR55HIST", fn5))
+    Simulation(tax_benefit_system=t5, situation=SITUATION).calculate("f_r55_hist", p)
+    assert sum(1 for ref in tracked5 if ref() is not None) == 0
+
+
+def test_r55_guarded_exit_and_transient_alias_release():
+    """Verify guarded instance dicts and removed transient aliases release cleanly."""
+    p = _test_period()
+    lock6 = Lock()
+
+    class _GuardedDictR55(dict):
+        def get(self, key: Any, default: Any = None) -> Any:
+            if lock6.locked():
+                msg = "locked get"
+                raise RuntimeError(msg)
+            return dict.get(self, key, default)
+
+    t6 = CountryTaxBenefitSystem()
+    root6 = Simulation(tax_benefit_system=t6, situation=SITUATION)
+    with sim_mod._Frame(root6), lock6, root6.temporary_branch("g") as bg:
+        bg.calculate("salary", p)
+        bg.__dict__ = _GuardedDictR55(bg.__dict__)
+        bg.branches = weakref.WeakValueDictionary()
+
+    t_tr = CountryTaxBenefitSystem()
+    other_tr: Any = Simulation(tax_benefit_system=t_tr, situation=SITUATION)
+    tracked_tr: list[weakref.ref[Any]] = []
+
+    def fn_tr(person: Any, period: Any, _p: Any):
+        r: Any = person.simulation
+        for i in range(3):
+            with r.temporary_branch(f"tr{i}") as tb:
+                other_tr.branches["aux"] = weakref.proxy(tb)
+                arr = tb.calculate("salary", period)
+                del other_tr.branches["aux"]
+                tracked_tr.extend([weakref.ref(tb), weakref.ref(arr)])
+            del tb, arr
+            gc.collect()
+        return person("salary", period)
+
+    t_tr.add_variable(_make_month_variable("f_r55_tr", "FR55TR", fn_tr))
+    Simulation(tax_benefit_system=t_tr, situation=SITUATION).calculate("f_r55_tr", p)
+    assert sum(1 for ref in tracked_tr if ref() is not None) == 0
+
+
+def test_r55_parent_and_sibling_cached_reads_use_fast_path():
+    """Verify parent and sibling cached reads hit the zero-scan fast path."""
+    p = _test_period()
+    t = CountryTaxBenefitSystem()
+    root = Simulation(tax_benefit_system=t, situation=SITUATION)
+    s1 = root.get_branch("s1")
+    s2 = root.get_branch("s2")
+    root.calculate("income_tax", p)
+    s1.calculate("income_tax", p)
+    s2.calculate("income_tax", p)
+
+    def _assert_zero_slow(frame_sim: Any, target_sim: Any) -> None:
+        counts = {"exotic": 0, "referrers": 0}
+        orig_ex = sim_mod._is_exotic_branch
+        orig_rr = gc.get_referrers
+
+        def _cex(*args: Any, **kwargs: Any) -> bool:
+            counts["exotic"] += 1
+            return orig_ex(*args, **kwargs)
+
+        def _crr(*args: Any, **kwargs: Any) -> Any:
+            counts["referrers"] += 1
+            return orig_rr(*args, **kwargs)
+
+        with sim_mod._Frame(frame_sim):
+            sim_mod._is_exotic_branch = _cex
+            gc.get_referrers = _crr
+            try:
+                for _ in range(50):
+                    target_sim.calculate("income_tax", p)
+            finally:
+                sim_mod._is_exotic_branch = orig_ex
+                gc.get_referrers = orig_rr
+        assert counts["exotic"] == 0
+        assert counts["referrers"] == 0
+
+    _assert_zero_slow(s1, root)
+    _assert_zero_slow(s1, s2)
+    obs = weakref.ref(s2)
+    unrel: Any = weakref.WeakValueDictionary()
+    other_u: Any = Simulation(tax_benefit_system=t, situation=SITUATION)
+    other_u.branches = weakref.proxy(unrel)
+    _assert_zero_slow(s1, s2)
+    _ = (obs, unrel, other_u)

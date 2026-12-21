@@ -8,9 +8,6 @@ policyengine_core/charts/bar.py: RUF013
 policyengine_core/charts/bar.py: RUF013
 policyengine_core/charts/bar.py: RUF013
 policyengine_core/commons/formulas.py: RUF013
-policyengine_core/commons/formulas.py: RUF013
-policyengine_core/commons/formulas.py: RUF013
-policyengine_core/commons/formulas.py: RUF013
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/data/dataset.py: RUF013
 policyengine_core/data/dataset.py: RUF013
@@ -22,7 +19,6 @@ policyengine_core/data/dataset.py: RUF013
 policyengine_core/data/dataset.py: RUF013
 policyengine_core/data/dataset.py: RUF015
 policyengine_core/entities/group_entity.py: RUF017
-policyengine_core/entities/helpers.py: RUF013
 policyengine_core/experimental/memory_config.py: RUF013
 policyengine_core/experimental/memory_config.py: RUF013
 policyengine_core/holders/holder.py: RUF013
@@ -38,9 +34,7 @@ policyengine_core/parameters/parameter_node.py: RUF013
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: RUF005
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: RUF005
 policyengine_core/periods/helpers.py: RUF059
-policyengine_core/periods/period_.py: RUF013
 policyengine_core/periods/period_.py: RUF059
-policyengine_core/populations/population.py: RUF013
 policyengine_core/populations/population.py: RUF059
 policyengine_core/reforms/reform.py: RUF013
 policyengine_core/reforms/reform.py: RUF013

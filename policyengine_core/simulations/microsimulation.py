@@ -4,6 +4,7 @@ from typing import Dict, Optional, Tuple, Type
 import numpy as np
 import pandas as pd
 from microdf import MicroDataFrame, MicroSeries
+from numpy.typing import NDArray
 
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.enums import EnumArray
@@ -69,7 +70,7 @@ def _end_call(started: tuple[_RunningCall, Token]) -> None:
     _running_call.reset(token)
 
 
-def _decode(values: ArrayLike) -> ArrayLike:
+def _decode(values: ArrayLike) -> ArrayLike | NDArray[np.str_]:
     """Decode enum codes to member names.
 
     The twelfth of a code that ``calculate_divide`` returns over a month names

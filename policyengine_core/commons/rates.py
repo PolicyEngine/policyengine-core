@@ -1,15 +1,15 @@
-from typing import Optional
+from collections.abc import Sequence
+from typing import Any, Optional
 
 import numpy
-
-from policyengine_core.types import ArrayLike, ArrayType
+from numpy.typing import ArrayLike, NDArray
 
 
 def average_rate(
-    target: ArrayType[float],
-    varying: ArrayLike[float],
-    trim: ArrayLike[float] | None = None,
-) -> ArrayType[float]:
+    target: NDArray[Any],
+    varying: ArrayLike,
+    trim: Sequence[float] | None = None,
+) -> NDArray[Any]:
     """Computes the average rate of a target net income.
 
     Given a ``target`` net income, and according to the ``varying`` gross
@@ -40,7 +40,7 @@ def average_rate(
         array([ nan,  0. , -0.5])
 
     """
-    average_rate: ArrayType[float]
+    average_rate: NDArray[Any]
 
     average_rate = 1 - target / varying
 
@@ -61,10 +61,10 @@ def average_rate(
 
 
 def marginal_rate(
-    target: ArrayType[float],
-    varying: ArrayType[float],
-    trim: ArrayLike[float] | None = None,
-) -> ArrayType[float]:
+    target: NDArray[Any],
+    varying: NDArray[Any],
+    trim: Sequence[float] | None = None,
+) -> NDArray[Any]:
     """Computes the marginal rate of a target net income.
 
     Given a ``target`` net income, and according to the ``varying`` gross
@@ -95,7 +95,7 @@ def marginal_rate(
         array([nan, 0.5])
 
     """
-    marginal_rate: ArrayType[float]
+    marginal_rate: NDArray[Any]
     marginal_rate = +1 - (target[:-1] - target[1:]) / (varying[:-1] - varying[1:])
 
     if trim is not None:

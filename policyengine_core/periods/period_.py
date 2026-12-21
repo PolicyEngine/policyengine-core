@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import calendar
-from datetime import date, datetime, timedelta
-from typing import List
+from datetime import date, timedelta
+from typing import TYPE_CHECKING, List, Literal
 
 from policyengine_core import periods
 from policyengine_core.periods import config, helpers
 from policyengine_core.periods.instant_ import Instant
+
+if TYPE_CHECKING:
+    # Inside ``Period``, ``date`` is the property that returns one.
+    from datetime import date as calendar_date
 
 
 class Period(tuple):
@@ -83,7 +87,7 @@ class Period(tuple):
         return f"{unit}:{year}-{month:02d}:{size}"
 
     @property
-    def date(self) -> datetime.date:
+    def date(self) -> calendar_date:
         assert self.size == 1, f'"date" is undefined for a period of size > 1: {self}'
         return self.start.date
 
@@ -204,7 +208,15 @@ class Period(tuple):
                 self.first_day.offset(i, config.DAY) for i in range(self.size_in_days)
             ]
 
-    def offset(self, offset: int, unit: str = None) -> Period:
+        # The check of unit weights above refuses every other unit.
+        message = f"Cannot subdivide {self.unit} into {unit}"
+        raise ValueError(message)
+
+    def offset(
+        self,
+        offset: int | Literal["first-of", "last-of"],
+        unit: str | None = None,
+    ) -> Period:
         """Increment (or decrement) the given period with offset units.
 
         >>> period('day', 2014).offset(1)

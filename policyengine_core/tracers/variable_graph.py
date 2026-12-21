@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import typing
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 import numpy
 from pyvis.network import Network
@@ -14,7 +14,7 @@ from policyengine_core.enums import EnumArray
 from .. import tracers
 
 if typing.TYPE_CHECKING:
-    from numpy.typing import ArrayLike
+    from numpy.typing import ArrayLike, NDArray
 
     Array = Union[EnumArray, ArrayLike]
 
@@ -191,7 +191,10 @@ class VisualizeNode:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return numpy.array2string(value, max_line_width=float("inf"))
+        # A traced value is the array a calculation gave.
+        return numpy.array2string(
+            typing.cast("NDArray[Any]", value), max_line_width=float("inf")
+        )
 
     def _value(self, aggregate: bool) -> str:
         value = self.node.value

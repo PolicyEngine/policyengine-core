@@ -1,8 +1,11 @@
 import os
 import textwrap
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from policyengine_core.entities.role import Role
+
+if TYPE_CHECKING:
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 
 class Entity:
@@ -14,7 +17,9 @@ class Entity:
         self.plural = plural
         self.doc = textwrap.dedent(doc)
         self.is_person = True
-        self._tax_benefit_system = None
+        # The tax-benefit system sets itself here when it takes the entity,
+        # before any variable is looked up.
+        self._tax_benefit_system: TaxBenefitSystem = cast("TaxBenefitSystem", None)
 
     def set_tax_benefit_system(self, tax_benefit_system) -> None:
         self._tax_benefit_system = tax_benefit_system

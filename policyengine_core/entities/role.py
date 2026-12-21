@@ -11,7 +11,7 @@ class Role:
         self.plural = description.get("plural")
         self.doc = textwrap.dedent(description.get("doc", ""))
         self.max = description.get("max")
-        self.subroles = None
+        self.subroles: list[Role] | None = None
 
     def __repr__(self) -> str:
         return f"Role({self.key})"

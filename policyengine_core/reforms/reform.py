@@ -322,11 +322,8 @@ def set_parameter(
     stop: str = None,
     return_modifier=False,
 ) -> Reform:
-    if stop is not None:
-        stop = instant_(stop)
-
-    if start is not None:
-        start = instant_(start)
+    stop_instant = None if stop is None else instant_(stop)
+    start_instant = None if start is None else instant_(start)
 
     if isinstance(path, Parameter):
         path = path.name
@@ -350,7 +347,7 @@ def set_parameter(
                 raise ValueError(
                     f"Could not find the parameter {path} (failed at {name})."
                 )
-        node.update(period=period, value=value, start=start, stop=stop)
+        node.update(period=period, value=value, start=start_instant, stop=stop_instant)
         return parameters
 
     if return_modifier:

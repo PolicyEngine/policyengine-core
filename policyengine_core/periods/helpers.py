@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import datetime
 import os
 from functools import lru_cache
+from typing import NoReturn, overload
 
 from policyengine_core import periods
 from policyengine_core.periods import config
@@ -10,7 +13,7 @@ _instant_cache: dict = {}
 
 
 @lru_cache(maxsize=10000)
-def _instant_from_string(instant_str: str) -> "periods.Instant":
+def _instant_from_string(instant_str: str) -> periods.Instant:
     """Cached parsing of instant strings."""
     if not config.INSTANT_PATTERN.match(instant_str):
         raise ValueError(
@@ -22,6 +25,22 @@ def _instant_from_string(instant_str: str) -> "periods.Instant":
     if len(parts) == 2:
         return periods.Instant((int(parts[0]), int(parts[1]), 1))
     return periods.Instant((int(parts[0]), int(parts[1]), int(parts[2])))
+
+
+@overload
+def instant(instant: None) -> None: ...
+
+
+@overload
+def instant(
+    instant: str
+    | int
+    | datetime.date
+    | tuple[int, ...]
+    | list[int]
+    | periods.Period
+    | periods.Instant,
+) -> periods.Instant: ...
 
 
 def instant(instant):
@@ -128,7 +147,7 @@ def _parse_simple_period(value: str):
         )
 
 
-def _raise_period_error(value):
+def _raise_period_error(value) -> NoReturn:
     message = os.linesep.join(
         [
             f"Expected a period (eg. '2017', '2017-01', '2017-01-01', ...); got: '{value}'.",
@@ -140,7 +159,7 @@ def _raise_period_error(value):
 
 
 @lru_cache(maxsize=1024)
-def _period_from_string(value: str) -> "periods.Period":
+def _period_from_string(value: str) -> periods.Period:
     """Cached parsing of period strings."""
     # try to parse as a simple period
     result = _parse_simple_period(value)

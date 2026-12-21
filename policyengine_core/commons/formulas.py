@@ -12,6 +12,7 @@ from numpy import maximum as max_
 from numpy import minimum as min_
 from numpy import round as round_
 from numpy import select, where
+from numpy.typing import NDArray
 
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
@@ -144,7 +145,7 @@ def switch(
     return numpy.select(condlist, value_by_condition.values())
 
 
-def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
+def _no_variables(entity: Population, agg_func: str) -> NDArray[Any]:
     """Aggregate an empty list of variables: zeros to add, ones to multiply."""
     if agg_func == "add":
         identity = entity.empty_array()
@@ -156,8 +157,7 @@ def _no_variables(entity: Population, agg_func: str) -> ArrayLike:
     if isinstance(entity, Projector):
         # One value per person for ``person.household``, as for its variables.
         return entity.transform_and_bubble_up(identity)
-    # ArrayLike is Sequence[T], which NumPy arrays do not satisfy.
-    return cast("ArrayLike", identity)
+    return identity
 
 
 def for_each_variable(
@@ -166,8 +166,8 @@ def for_each_variable(
     variables: list[str],
     agg_func: str = "add",
     group_agg_func: str = "add",
-    options: list[str] = None,
-) -> ArrayLike:
+    options: list[str] | None = None,
+) -> NDArray[Any]:
     """Applies operations to lists of variables.
 
     Args:
@@ -189,11 +189,12 @@ def for_each_variable(
     if not variables:
         return _no_variables(entity, agg_func)
     result = None
-    agg_func = dict(
+    combine = dict(
         add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
     )[agg_func]
+    aggregate_members = None
     if not entity.entity.is_person:
-        group_agg_func = dict(
+        aggregate_members = dict(
             add=entity.sum, all=entity.all, max=entity.max, min=entity.min
         )[group_agg_func]
     for variable in variables:
@@ -201,7 +202,10 @@ def for_each_variable(
         if variable_entity.key == entity.entity.key:
             values = entity(variable, period, options=options)
         elif variable_entity.is_person:
-            values = group_agg_func(entity.members(variable, period, options=options))
+            # A person's variable reaches here only for a group entity, which
+            # chose how to aggregate its members' values above.
+            aggregate = cast("Callable[..., NDArray[Any]]", aggregate_members)
+            values = aggregate(entity.members(variable, period, options=options))
         elif entity.entity.is_person:
             raise ValueError(
                 f"You requested to aggregate {variable} (defined for {variable_entity.plural}) to {entity.entity.plural}, but this is not yet implemented."
@@ -215,15 +219,16 @@ def for_each_variable(
         if result is None:
             result = values
         else:
-            result = agg_func(result, values)
-    return result
+            result = combine(result, values)
+    # ``variables`` isn't empty, so the loop has set the result.
+    return cast("NDArray[Any]", result)
 
 
 def add(
     entity: Population,
     period: Period,
     variables: list[str],
-    options: list[str] = None,
+    options: list[str] | None = None,
 ):
     """Sums a list of variables.
 
@@ -247,7 +252,7 @@ def and_(
     entity: Population,
     period: Period,
     variables: list[str],
-    options: list[str] = None,
+    options: list[str] | None = None,
 ):
     """Performs a logical and operation on a list of variables.
 
@@ -329,7 +334,7 @@ def random(population):
     )
 
 
-def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
+def is_in(values: numpy.typing.ArrayLike, *targets: object) -> NDArray[numpy.bool_]:
     """Returns true if the value is in the list of targets.
 
     Args:
@@ -339,9 +344,10 @@ def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
         ArrayLike: True if the value is in the list of targets.
 
     """
+    candidates: Sequence[object] = targets
     if (len(targets) == 1) and isinstance(targets[0], list):
-        targets = targets[0]
-    return np.any([values == target for target in targets], axis=0)
+        candidates = targets[0]
+    return np.any([values == candidate for candidate in candidates], axis=0)
 
 
 def between(

@@ -1,6 +1,6 @@
 import traceback
-from collections.abc import Container
-from typing import TYPE_CHECKING, Any, List, Optional, cast
+from collections.abc import Callable, Container
+from typing import TYPE_CHECKING, Any, List, Optional, TypeVar, cast
 
 import numpy
 import pandas as pd
@@ -23,15 +23,32 @@ if TYPE_CHECKING:
     from policyengine_core.simulations import Simulation
     from policyengine_core.variables import Variable
 
+_Clone = TypeVar("_Clone")
+
+
+def _subclasses_add_parameters(
+    method: Callable[..., _Clone],
+) -> Callable[..., _Clone]:
+    """Declare that a subclass's override of ``method`` may take more parameters.
+
+    ``GroupPopulation.clone`` also takes the group's members. A type checker
+    compares an override with this declaration, which accepts any parameters.
+    ``method`` itself is returned, so calls and signatures don't change.
+    """
+    return method
+
 
 class Population:
     def __init__(self, entity: Entity):
-        self.simulation: Simulation = None
+        # ``Simulation`` sets itself here when it takes the population, before
+        # any calculation reads it.
+        self.simulation: Simulation = cast("Simulation", None)
         self.entity = entity
         self._holders = {}
         self.count = 0
         self.ids = []
 
+    @_subclasses_add_parameters
     def clone(
         self, simulation: "Simulation", share_arrays: bool = False
     ) -> "Population":
@@ -127,7 +144,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> NDArray[Any]:
         """Calculate the variable ``variable_name`` for the entity and the period ``period``, using the variable formula if it exists.
 
         Example:
@@ -161,6 +178,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             calculate_kwargs["unweighted"] = True
         calculate_kwargs["decode_enums"] = False
 
+        # Without weights or decoding, a simulation gives the array it stores,
+        # or in a Microsimulation a MicroSeries, which is converted below.
         if config.ADD in options:
             result = self.simulation.calculate_add(
                 variable_name, period, **calculate_kwargs
@@ -170,7 +189,10 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 variable_name, period, **calculate_kwargs
             )
         else:
-            return self.simulation.calculate(variable_name, period, **calculate_kwargs)
+            return cast(
+                "NDArray[Any]",
+                self.simulation.calculate(variable_name, period, **calculate_kwargs),
+            )
         # In a Microsimulation these reads return a MicroSeries. pandas pairs
         # two Series' values by index label, and ``GroupPopulation.project``
         # labels each member's value with its group's position, so combining a
@@ -182,7 +204,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         # on each of those calls that the result carries no weights.
         if isinstance(result, pd.Series):
             return numpy.array(result)
-        return result
+        return cast("NDArray[Any]", result)
 
     # Helpers
 
@@ -192,7 +214,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> NDArray[Any]:
         """Calculate ``variable_name`` under current law, for this entity.
 
         In a simulation that compares with current law (one built with a
@@ -240,7 +262,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             # A supplied value, without building the copy.
             supplied = simulation._supplied_current_law_array(variable, period)
             if supplied is not None:
-                return supplied
+                # Supplied values are stored arrays, one value per member.
+                return cast("NDArray[Any]", supplied)
         current_law_simulation = source.get(make_read_only=True)
         return current_law_simulation.populations[self.entity.key](
             variable_name, period, options
@@ -272,7 +295,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return variable
         return holder.variable
 
-    def get_memory_usage(self, variables: list[str] = None):
+    def get_memory_usage(self, variables: list[str] | None = None):
         """The memory the population's holders keep in use, by variable.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of
@@ -315,7 +338,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         }
 
     @projectors.projectable
-    def has_role(self, role: Role) -> ArrayLike:
+    def has_role(self, role: Role) -> NDArray[numpy.bool_]:
         """Check if a person has a given role within its `GroupEntity`
 
         Example:

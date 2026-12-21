@@ -8,7 +8,7 @@ from policyengine_core.projectors.projector import Projector
 class FirstPersonToEntityProjector(Projector):
     """For instance famille.first_person."""
 
-    def __init__(self, entity: "GroupPopulation", parent: Projector = None):
+    def __init__(self, entity: "GroupPopulation", parent: Projector | None = None):
         self.target_entity = entity
         self.reference_entity = entity.members
         self.parent = parent

@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from policyengine_core.projectors import helpers
 
@@ -9,8 +9,9 @@ from numpy.typing import ArrayLike
 
 
 class Projector:
-    reference_entity: "Population" = None
-    parent: "Projector" = None
+    # Each subclass sets the population it reads from when it is made.
+    reference_entity: "Population" = cast("Population", None)
+    parent: "Projector | None" = None
 
     def __getattr__(self, attribute):
         projector = helpers.get_projector_from_shortcut(

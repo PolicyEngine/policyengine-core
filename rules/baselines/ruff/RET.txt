@@ -15,8 +15,6 @@ policyengine_core/parameters/parameter_node.py: RET504
 policyengine_core/parameters/parameter_node_at_instant.py: RET504
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: RET503
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: RET503
-policyengine_core/periods/helpers.py: RET503
-policyengine_core/periods/period_.py: RET503
 policyengine_core/projectors/helpers.py: RET503
 policyengine_core/reforms/reform.py: RET503
 policyengine_core/scripts/policyengine_command.py: RET503

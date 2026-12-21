@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import typing
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 
 import numpy
 
@@ -10,7 +10,7 @@ from policyengine_core.enums import EnumArray
 from .. import tracers
 
 if typing.TYPE_CHECKING:
-    from numpy.typing import ArrayLike
+    from numpy.typing import ArrayLike, NDArray
 
     Array = Union[EnumArray, ArrayLike]
 
@@ -28,7 +28,10 @@ class ComputationLog:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return numpy.array2string(value, max_line_width=float("inf"))
+        # A traced value is the array a calculation gave.
+        return numpy.array2string(
+            typing.cast("NDArray[Any]", value), max_line_width=float("inf")
+        )
 
     def lines(
         self,

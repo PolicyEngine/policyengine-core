@@ -27,7 +27,7 @@ import sys
 from collections.abc import Collection, Iterable
 from typing import Any, Dict, List, Optional, Set
 
-import numpy
+import numpy as np
 
 
 class _Figures:
@@ -68,12 +68,12 @@ class _ByteCounter:
 
     def count(self, value: Any, figures: _Figures) -> None:
         """Add the memory ``value`` keeps in use to ``figures``."""
-        if isinstance(value, numpy.ma.MaskedArray):
-            self._count_array(numpy.ma.getdata(value), figures)
-            mask = numpy.ma.getmask(value)
-            if isinstance(mask, numpy.ndarray):
+        if isinstance(value, np.ma.MaskedArray):
+            self._count_array(np.ma.getdata(value), figures)
+            mask = np.ma.getmask(value)
+            if isinstance(mask, np.ndarray):
                 self._count_array(mask, figures)
-        elif isinstance(value, numpy.ndarray):
+        elif isinstance(value, np.ndarray):
             self._count_array(value, figures)
         else:
             self._count_block(value, sys.getsizeof(value), figures)
@@ -87,9 +87,9 @@ class _ByteCounter:
             self.count(value, figures)
         return figures.nb_bytes
 
-    def _count_array(self, array: numpy.ndarray, figures: _Figures) -> None:
+    def _count_array(self, array: np.ndarray, figures: _Figures) -> None:
         owner = array
-        while isinstance(owner.base, numpy.ndarray):
+        while isinstance(owner.base, np.ndarray):
             owner = owner.base
         block: Any = owner
         nb_bytes = owner.nbytes

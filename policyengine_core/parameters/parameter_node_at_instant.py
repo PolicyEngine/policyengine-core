@@ -4,7 +4,7 @@ import threading
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Union
 
-import numpy
+import numpy as np
 
 from policyengine_core import parameters, periods, tools
 from policyengine_core.errors import ParameterNotFoundError
@@ -255,9 +255,9 @@ class ParameterNodeAtInstant:
         # If fancy indexing is used, cast to a vectorial node
         # Convert pandas arrays (e.g., StringArray from pandas 3) to numpy
         # before checking, since StringArray has __array__ but is not hashable
-        if hasattr(key, "__array__") and not isinstance(key, numpy.ndarray):
-            key = numpy.asarray(key)
-        if isinstance(key, numpy.ndarray):
+        if hasattr(key, "__array__") and not isinstance(key, np.ndarray):
+            key = np.asarray(key)
+        if isinstance(key, np.ndarray):
             # Cache the vectorial node to avoid rebuilding the recarray on
             # every call -- build_from_node is expensive (walks the full
             # parameter subtree each time).

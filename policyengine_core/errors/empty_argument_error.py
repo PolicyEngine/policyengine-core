@@ -2,7 +2,7 @@ import os
 import traceback
 import typing
 
-import numpy
+import numpy as np
 
 
 class EmptyArgumentError(IndexError):
@@ -15,7 +15,7 @@ class EmptyArgumentError(IndexError):
         class_name: str,
         method_name: str,
         arg_name: str,
-        arg_value: list | numpy.ndarray,
+        arg_value: list | np.ndarray,
     ) -> None:
         message = [
             f"'{class_name}.{method_name}' can't be run with an empty '{arg_name}':\n",

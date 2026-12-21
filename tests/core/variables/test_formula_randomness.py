@@ -8,7 +8,6 @@ its contract independently of that wiring.
 
 import random  # stdlib, imported at module scope on purpose (collision bait)
 
-import numpy
 import numpy as np
 import numpy.random as npr
 import pytest
@@ -33,6 +32,11 @@ MODULE_RNG = np.random.default_rng(0)
 def _np_random_seed(person, period, parameters):
     np.random.seed(0)
     return person("salary", period)
+
+
+# Country packages also read numpy under its full name, which model_api's star
+# import gives them, so one formula below does too.
+numpy = np
 
 
 def _np_random_draw(person, period, parameters):

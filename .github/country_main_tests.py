@@ -43,7 +43,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
-from xml.etree import ElementTree
+from xml.etree import ElementTree as ET
 
 # `check-install`'s command, run from the policyengine-us checkout.
 PIP_CHECK = ["uv", "pip", "check", "--python", ".venv/bin/python"]
@@ -141,7 +141,7 @@ def reports(path):
 def cases(paths):
     """Every testcase entry in one JUnit report or a list of them."""
     for report in [paths] if isinstance(paths, (str, Path)) else paths:
-        yield from ElementTree.parse(report).getroot().iter("testcase")
+        yield from ET.parse(report).getroot().iter("testcase")
 
 
 def outcomes(paths):

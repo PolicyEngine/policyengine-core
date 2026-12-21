@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Union
 
-import numpy
+import numpy as np
 
 from policyengine_core.parameters.parameter_node_at_instant import (
     ParameterNodeAtInstant,
@@ -16,4 +16,4 @@ People = Union[Population, GroupPopulation]
 Params = Callable[[Instant], ParameterNodeAtInstant]
 
 #: A callable defining a calculation, or a rule, on a system.
-Formula = Callable[[People, Period, Params], numpy.ndarray]
+Formula = Callable[[People, Period, Params], np.ndarray]

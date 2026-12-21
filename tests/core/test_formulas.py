@@ -1,4 +1,4 @@
-import numpy
+import numpy as np
 from pytest import approx, fixture, raises
 
 from policyengine_core import commons, periods
@@ -75,7 +75,7 @@ def simulation(tax_benefit_system, month):
     simulation_builder = SimulationBuilder()
     simulation_builder.default_period = month
     simulation = simulation_builder.build_from_variables(
-        tax_benefit_system, {"choice": numpy.random.randint(2, size=1000) + 1}
+        tax_benefit_system, {"choice": np.random.randint(2, size=1000) + 1}
     )
     simulation.debug = True
     return simulation
@@ -83,30 +83,30 @@ def simulation(tax_benefit_system, month):
 
 def test_switch(simulation, month):
     uses_switch = simulation.calculate("uses_switch", period=month)
-    assert isinstance(uses_switch, numpy.ndarray)
+    assert isinstance(uses_switch, np.ndarray)
 
 
 def test_multiplication(simulation, month):
     uses_multiplication = simulation.calculate("uses_multiplication", period=month)
-    assert isinstance(uses_multiplication, numpy.ndarray)
+    assert isinstance(uses_multiplication, np.ndarray)
 
 
 def test_broadcast_scalar(simulation, month):
     array_value = simulation.calculate("returns_scalar", period=month)
-    assert isinstance(array_value, numpy.ndarray)
-    assert array_value == approx(numpy.repeat(666, 1000))
+    assert isinstance(array_value, np.ndarray)
+    assert array_value == approx(np.repeat(666, 1000))
 
 
 def test_compare_multiplication_and_switch(simulation, month):
     uses_multiplication = simulation.calculate("uses_multiplication", period=month)
     uses_switch = simulation.calculate("uses_switch", period=month)
-    assert numpy.all(uses_switch == uses_multiplication)
+    assert np.all(uses_switch == uses_multiplication)
 
 
 def test_for_each_variable_with_no_variables(simulation, month):
     person = simulation.populations["person"]
-    assert numpy.array_equal(add(person, month, []), numpy.zeros(person.count))
-    assert numpy.array_equal(and_(person, month, []), numpy.ones(person.count))
+    assert np.array_equal(add(person, month, []), np.zeros(person.count))
+    assert np.array_equal(and_(person, month, []), np.ones(person.count))
     with raises(ValueError, match="empty list"):
         for_each_variable(person, month, [], agg_func="max")
 
@@ -124,8 +124,8 @@ def test_no_variables_through_a_projector(tax_benefit_system, month):
         },
     )
     household = simulation.populations["person"].household
-    assert numpy.array_equal(add(household, month, []), [0, 0, 0])
-    assert numpy.array_equal(and_(household, month, []), [1, 1, 1])
+    assert np.array_equal(add(household, month, []), [0, 0, 0])
+    assert np.array_equal(and_(household, month, []), [1, 1, 1])
 
 
 def test_group_encapsulation():

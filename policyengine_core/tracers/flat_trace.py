@@ -3,7 +3,7 @@ from __future__ import annotations
 import typing
 from typing import Dict, Optional, Union
 
-import numpy
+import numpy as np
 
 from policyengine_core import tracers
 from policyengine_core.enums import EnumArray
@@ -62,12 +62,12 @@ class FlatTrace:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        if isinstance(value, numpy.ndarray) and numpy.issubdtype(
-            value.dtype, numpy.dtype(bytes)
+        if isinstance(value, np.ndarray) and np.issubdtype(
+            value.dtype, np.dtype(bytes)
         ):
-            value = value.astype(numpy.dtype(str))
+            value = value.astype(np.dtype(str))
 
-        if isinstance(value, numpy.ndarray):
+        if isinstance(value, np.ndarray):
             value = value.tolist()
 
         return value

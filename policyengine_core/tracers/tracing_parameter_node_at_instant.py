@@ -4,7 +4,7 @@ import typing
 from collections.abc import Iterator, Mapping
 from typing import Optional, Union
 
-import numpy
+import numpy as np
 
 from policyengine_core import parameters, periods
 from policyengine_core.taxscales import TaxScaleLike
@@ -86,7 +86,7 @@ def describe_tax_scale(scale: TaxScaleLike) -> dict[str, object]:
 
 
 def _plain_number(value: object) -> object:
-    return value.item() if isinstance(value, numpy.generic) else value
+    return value.item() if isinstance(value, np.generic) else value
 
 
 def _record_value_read(
@@ -103,7 +103,7 @@ def _record_value_read(
     """
     if isinstance(value, TaxScaleLike):
         value = describe_tax_scale(value)
-    elif not isinstance(value, (numpy.ndarray,) + parameters.ALLOWED_PARAM_TYPES):
+    elif not isinstance(value, (np.ndarray,) + parameters.ALLOWED_PARAM_TYPES):
         return
     tracer.record_parameter_access(name, instant_str, branch_name, value)
 

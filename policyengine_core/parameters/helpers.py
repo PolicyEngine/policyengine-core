@@ -3,7 +3,7 @@ import re
 import traceback
 import warnings
 
-import numpy
+import numpy as np
 
 from policyengine_core import parameters
 from policyengine_core.errors import ParameterParsingError
@@ -12,11 +12,9 @@ from policyengine_core.warnings import ParameterKeyWarning
 
 
 def contains_nan(vector):
-    if numpy.issubdtype(vector.dtype, numpy.record) or numpy.issubdtype(
-        vector.dtype, numpy.void
-    ):
+    if np.issubdtype(vector.dtype, np.record) or np.issubdtype(vector.dtype, np.void):
         return any([contains_nan(vector[name]) for name in vector.dtype.names])
-    return numpy.isnan(vector).any()
+    return np.isnan(vector).any()
 
 
 def load_parameter_file(file_path, name=""):

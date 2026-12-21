@@ -2,7 +2,7 @@ import traceback
 from collections.abc import Container
 from typing import TYPE_CHECKING, Any, List, Optional, cast
 
-import numpy
+import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 
@@ -55,17 +55,17 @@ class Population:
             holder.get_known_branch_periods() for holder in self._holders.values()
         )
 
-    def empty_array(self) -> numpy.ndarray:
-        return numpy.zeros(self.count)
+    def empty_array(self) -> np.ndarray:
+        return np.zeros(self.count)
 
-    def filled_array(self, value: Any, dtype: Any = None) -> numpy.ndarray:
+    def filled_array(self, value: Any, dtype: Any = None) -> np.ndarray:
         import pandas as pd
 
         # Handle pandas extension dtypes (e.g., StringDtype in pandas 3)
         # numpy.full() cannot handle these, so convert to object dtype
         if isinstance(dtype, pd.api.extensions.ExtensionDtype):
             dtype = object
-        return numpy.full(self.count, value, dtype)
+        return np.full(self.count, value, dtype)
 
     def __getattr__(self, attribute: str) -> Any:
         # The shortcut lookup reads ``self.entity`` and ``self.simulation``.
@@ -102,7 +102,7 @@ class Population:
 
     # Calculations
 
-    def check_array_compatible_with_entity(self, array: numpy.ndarray) -> None:
+    def check_array_compatible_with_entity(self, array: np.ndarray) -> None:
         if not self.count == array.size:
             raise ValueError(
                 f"Input {array} is not a valid value for the entity {self.entity.key} (size = {array.size} != {self.count} = count)"
@@ -181,7 +181,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         # ``MicroSeries.to_numpy`` or ``MicroSeries.values``, and microdf warns
         # on each of those calls that the result carries no weights.
         if isinstance(result, pd.Series):
-            return numpy.array(result)
+            return np.array(result)
         return result
 
     # Helpers
@@ -326,7 +326,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self.entity.check_role_validity(role)
         group_population = self.simulation.get_population(role.entity.plural)
         if role.subroles:
-            return numpy.logical_or.reduce(
+            return np.logical_or.reduce(
                 [group_population.members_role == subrole for subrole in role.subroles]
             )
         return group_population.members_role == role
@@ -334,7 +334,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
     @projectors.projectable
     def value_from_partner(
         self,
-        array: numpy.ndarray,
+        array: np.ndarray,
         entity: "populations.GroupPopulation | populations.EntityToPersonProjector",
         role: Role,
     ) -> ArrayLike:
@@ -369,7 +369,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         value_subrole_1 = project(group.value_from_person(array, subrole_1))
         value_subrole_2 = project(group.value_from_person(array, subrole_2))
 
-        return numpy.select(
+        return np.select(
             [self.has_role(subrole_1), self.has_role(subrole_2)],
             [value_subrole_2, value_subrole_1],
         )
@@ -380,7 +380,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         entity: "GroupPopulation | Projector",
         criteria: ArrayLike,
         condition: ArrayLike = True,
-    ) -> NDArray[numpy.intp]:
+    ) -> NDArray[np.intp]:
         """Get the rank of a person within an entity according to a criteria.
         The person with rank 0 has the minimum value of criteria.
         If condition is specified, then the persons who don't respect it are not taken into account and their rank is -1.
@@ -405,12 +405,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             else entity
         )
 
-        positions = numpy.asarray(group.members_position)
-        biggest_entity_size = numpy.max(positions) + 1 if len(positions) else 0
-        ids = numpy.asarray(group.members_entity_id)
+        positions = np.asarray(group.members_position)
+        biggest_entity_size = np.max(positions) + 1 if len(positions) else 0
+        ids = np.asarray(group.members_entity_id)
 
-        criteria, included = numpy.broadcast_arrays(
-            criteria, numpy.asarray(condition, dtype=bool)
+        criteria, included = np.broadcast_arrays(
+            criteria, np.asarray(condition, dtype=bool)
         )
         if criteria.ndim > 1:
             msg = (
@@ -421,16 +421,16 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         if criteria.ndim == 1:
             group.members.check_array_compatible_with_entity(criteria)
 
-        criteria_by_group = numpy.zeros(
+        criteria_by_group = np.zeros(
             (group.count, biggest_entity_size), dtype=criteria.dtype
         )
-        excluded = numpy.ones(criteria_by_group.shape, dtype=bool)
-        criteria_by_group[ids, positions] = numpy.where(
-            included, criteria, numpy.zeros((), dtype=criteria.dtype)
+        excluded = np.ones(criteria_by_group.shape, dtype=bool)
+        criteria_by_group[ids, positions] = np.where(
+            included, criteria, np.zeros((), dtype=criteria.dtype)
         )
         excluded[ids, positions] = ~included
 
         # Sort excluded members and empty slots last, preserving member order on ties.
-        order = numpy.lexsort((criteria_by_group, excluded), axis=1)
-        ranks = numpy.argsort(order, axis=1)
-        return numpy.where(included, ranks[ids, positions], -1)
+        order = np.lexsort((criteria_by_group, excluded), axis=1)
+        ranks = np.argsort(order, axis=1)
+        return np.where(included, ranks[ids, positions], -1)

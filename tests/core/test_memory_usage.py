@@ -13,7 +13,7 @@ simulation's fast cache holds.
 
 import sys
 
-import numpy
+import numpy as np
 
 from policyengine_core import periods
 from policyengine_core.country_template import Simulation, situation_examples
@@ -42,14 +42,14 @@ def _sum_of_holders(usage: dict) -> int:
 
 def test_storage_adds_the_size_of_each_array():
     storage = InMemoryStorage(is_eternal=False)
-    storage.put(numpy.zeros(1, dtype=numpy.float32), "2017-01")
-    storage.put(numpy.zeros(10, dtype=numpy.float32), "2017-02")
+    storage.put(np.zeros(1, dtype=np.float32), "2017-01")
+    storage.put(np.zeros(10, dtype=np.float32), "2017-02")
 
     assert storage.get_memory_usage()["total_nb_bytes"] == 4 + 40
 
 
 def test_storage_counts_the_whole_array_a_view_keeps_in_memory():
-    whole = numpy.zeros(100, dtype=numpy.float32)
+    whole = np.zeros(100, dtype=np.float32)
     storage = InMemoryStorage(is_eternal=False)
     storage.put(whole[:10], "2017-01")
 
@@ -59,8 +59,8 @@ def test_storage_counts_the_whole_array_a_view_keeps_in_memory():
 def test_object_array_counts_its_pointers_and_each_distinct_object_once():
     # Built at run time, so that no other code refers to the same string.
     long_text = "".join(["postal code ", "75001"])
-    first = numpy.array([long_text, long_text, "short"], dtype=object)
-    second = numpy.array([long_text], dtype=object)
+    first = np.array([long_text, long_text, "short"], dtype=object)
+    second = np.array([long_text], dtype=object)
     storage = InMemoryStorage(is_eternal=False)
     storage.put(first, "2017-01")
     storage.put(second, "2017-02")
@@ -74,7 +74,7 @@ def test_a_holder_reports_memory_an_earlier_holder_counted_as_shared(
     tax_benefit_system,
 ):
     simulation = _couple(tax_benefit_system)
-    area = numpy.asarray([100.0], dtype=numpy.float32)
+    area = np.asarray([100.0], dtype=np.float32)
     simulation.set_input("accommodation_size", MONTH, area)
     simulation.set_input("rent", MONTH, area)
 
@@ -97,7 +97,7 @@ def test_the_variables_filter_leaves_each_holders_figures_unchanged(
     tax_benefit_system,
 ):
     simulation = _couple(tax_benefit_system)
-    area = numpy.asarray([100.0], dtype=numpy.float32)
+    area = np.asarray([100.0], dtype=np.float32)
     simulation.set_input("accommodation_size", MONTH, area)
     simulation.set_input("rent", MONTH, area)
 
@@ -163,7 +163,7 @@ def test_an_array_only_the_fast_cache_holds_is_counted_for_its_variable(
     simulation.calculate("disposable_income", MONTH)
     # A spiral's default value is kept in the fast cache without being stored
     # (see ``Simulation._calculate``); this sets one up directly.
-    default = numpy.zeros(2, dtype=numpy.float32)
+    default = np.zeros(2, dtype=np.float32)
     simulation._fast_cache[("income_tax", periods.period("2017-02"))] = default
 
     holder_usage = simulation.person.get_holder("income_tax").get_memory_usage()
@@ -186,8 +186,8 @@ def test_an_array_only_the_fast_cache_holds_is_counted_for_its_variable(
 
 
 def test_a_masked_array_counts_its_data_and_its_mask():
-    data = numpy.zeros(10, dtype=numpy.float32)
-    values = numpy.ma.array(data, mask=numpy.zeros(10, dtype=bool))
+    data = np.zeros(10, dtype=np.float32)
+    values = np.ma.array(data, mask=np.zeros(10, dtype=bool))
     storage = InMemoryStorage(is_eternal=False)
     storage.put(values, "2017-01")
 
@@ -197,7 +197,7 @@ def test_a_masked_array_counts_its_data_and_its_mask():
 def test_an_array_over_a_bytes_buffer_counts_the_whole_buffer():
     buffer = bytes(40)
     storage = InMemoryStorage(is_eternal=False)
-    storage.put(numpy.frombuffer(buffer, dtype=numpy.float32)[:2], "2017-01")
+    storage.put(np.frombuffer(buffer, dtype=np.float32)[:2], "2017-01")
 
     assert storage.get_memory_usage()["total_nb_bytes"] == len(buffer)
 
@@ -208,7 +208,7 @@ def test_the_fast_cache_adds_nothing_for_a_stored_object_array(tax_benefit_syste
     # The role is built at run time, so that no other code refers to it.
     role = "".join(["first ", "parent"])
     simulation.set_input(
-        "person_household_role", "ETERNITY", numpy.array([role, role], dtype=object)
+        "person_household_role", "ETERNITY", np.array([role, role], dtype=object)
     )
     holder = simulation.person.get_holder("person_household_role")
     stored = holder.get_array("ETERNITY")

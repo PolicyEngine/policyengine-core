@@ -107,7 +107,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-executable`: 1 remaining in `rules/baselines/ruff/EXE.txt`
 - `core.quality.ruff-baseline-flake8-fixme`: 10 remaining in `rules/baselines/ruff/FIX.txt`
 - `core.quality.ruff-baseline-flake8-implicit-str-concat`: 8 remaining in `rules/baselines/ruff/ISC.txt`
-- `core.quality.ruff-baseline-flake8-import-conventions`: 50 remaining in `rules/baselines/ruff/ICN.txt`
+- `core.quality.ruff-baseline-flake8-import-conventions`: 8 remaining in `rules/baselines/ruff/ICN.txt`
 - `core.quality.ruff-baseline-flake8-logging`: 5 remaining in `rules/baselines/ruff/LOG.txt`
 - `core.quality.ruff-baseline-flake8-logging-format`: 10 remaining in `rules/baselines/ruff/G.txt`
 - `core.quality.ruff-baseline-flake8-no-pep420`: 1 remaining in `rules/baselines/ruff/INP.txt`
@@ -126,7 +126,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-use-pathlib`: 216 remaining in `rules/baselines/ruff/PTH.txt`
 - `core.quality.ruff-baseline-flynt`: 14 remaining in `rules/baselines/ruff/FLY.txt`
 - `core.quality.ruff-baseline-mccabe`: 66 remaining in `rules/baselines/ruff/C90.txt`
-- `core.quality.ruff-baseline-numpy-specific-rules`: 16 remaining in `rules/baselines/ruff/NPY.txt`
+- `core.quality.ruff-baseline-numpy-specific-rules`: 15 remaining in `rules/baselines/ruff/NPY.txt`
 - `core.quality.ruff-baseline-pandas-vet`: 12 remaining in `rules/baselines/ruff/PD.txt`
 - `core.quality.ruff-baseline-pep8-naming`: 604 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-perflint`: 10 remaining in `rules/baselines/ruff/PERF.txt`

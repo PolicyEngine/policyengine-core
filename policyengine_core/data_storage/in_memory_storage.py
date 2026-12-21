@@ -1,6 +1,6 @@
 from typing import Dict, FrozenSet, List, Optional, Set, Tuple, Union
 
-import numpy
+import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
@@ -22,12 +22,10 @@ def _can_share(array: ArrayLike) -> bool:
     writeable, and anything that is not a numpy array has no views, so both
     are copied straight away instead.
     """
-    return isinstance(array, numpy.ndarray) and not isinstance(
-        array, numpy.ma.MaskedArray
-    )
+    return isinstance(array, np.ndarray) and not isinstance(array, np.ma.MaskedArray)
 
 
-def _read_only_view(array: numpy.ndarray) -> numpy.ndarray:
+def _read_only_view(array: np.ndarray) -> np.ndarray:
     """Return a new view of ``array`` whose data cannot be written through.
 
     Used for arrays a storage shares with the one it was cloned from, until
@@ -472,7 +470,7 @@ class InMemoryStorage:
                 nb_arrays=0,
                 total_nb_bytes=0,
                 shared_nb_bytes=0,
-                cell_size=numpy.nan,
+                cell_size=np.nan,
             )
 
         figures = _Figures()

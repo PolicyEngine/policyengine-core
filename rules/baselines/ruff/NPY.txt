@@ -14,7 +14,6 @@ tests/core/variables/test_formula_randomness.py: NPY002
 tests/core/variables/test_formula_randomness.py: NPY002
 tests/core/variables/test_formula_randomness.py: NPY002
 tests/core/variables/test_formula_randomness.py: NPY002
-tests/core/variables/test_formula_randomness.py: NPY002
 tests/core/variables/test_variable_formula_determinism.py: NPY002
 tests/core/variables/test_variable_formula_determinism.py: NPY002
 tests/core/variables/test_variable_formula_determinism.py: NPY002

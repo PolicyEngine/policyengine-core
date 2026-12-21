@@ -5,7 +5,7 @@ import textwrap
 from collections.abc import Callable
 from typing import List, Type
 
-import numpy
+import numpy as np
 import sortedcontainers
 from numpy.typing import ArrayLike, NDArray
 
@@ -89,7 +89,7 @@ class Variable:
     baseline_variable: str
     """If the variable has been introduced in a `reform <https://openfisca.org/doc/key-concepts/reforms.html>`_ to replace another variable, baseline_variable is the replaced variable."""
 
-    dtype: numpy.dtype
+    dtype: np.dtype
     """Numpy `dtype <https://docs.scipy.org/doc/numpy-1.13.0/reference/generated/numpy.dtype.html>`_ used under the hood for the variable."""
 
     end: datetime.date
@@ -746,11 +746,11 @@ class Variable:
             clone.metadata = dict(self.metadata)
         return clone
 
-    def parse_boolean_input(self, value: ArrayLike) -> NDArray[numpy.bool_]:
+    def parse_boolean_input(self, value: ArrayLike) -> NDArray[np.bool_]:
         """Read boolean inputs without treating missing values or text as truthy."""
         return read_boolean_input(self.name, value)
 
-    def check_set_value(self, value, *, dtype: numpy.dtype | None = None):
+    def check_set_value(self, value, *, dtype: np.dtype | None = None):
         if self.value_type is bool:
             return self.parse_boolean_input([value])[0]
         if self.value_type == Enum and isinstance(value, str):
@@ -772,7 +772,7 @@ class Variable:
                 )
 
         try:
-            value = numpy.array([value], dtype=dtype or self.dtype)[0]
+            value = np.array([value], dtype=dtype or self.dtype)[0]
         except (TypeError, ValueError):
             if self.value_type == datetime.date:
                 error_message = f"Can't deal with date: '{value}'."
@@ -786,7 +786,7 @@ class Variable:
         return value
 
     def default_array(self, array_size):
-        array = numpy.empty(array_size, dtype=self.dtype)
+        array = np.empty(array_size, dtype=self.dtype)
         if self.value_type == Enum:
             array.fill(self.default_value.index)
             return EnumArray(array, self.possible_values)

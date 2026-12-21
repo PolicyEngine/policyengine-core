@@ -4,13 +4,13 @@ import bisect
 import itertools
 import typing
 
-import numpy
+import numpy as np
 
 from policyengine_core import taxscales
 from policyengine_core.taxscales.rate_tax_scale_like import RateTaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[numpy.int_, numpy.float64]
+    NumericalArray = typing.Union[np.int_, np.float64]
 
 
 class MarginalRateTaxScale(RateTaxScaleLike):
@@ -35,7 +35,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         tax_base: NumericalArray,
         factor: float = 1.0,
         round_base_decimals: int | None = None,
-    ) -> numpy.float64:
+    ) -> np.float64:
         """Compute the tax amount for the given tax bases by applying a taxscale.
 
         :param ndarray tax_base: Array of the tax bases.
@@ -54,8 +54,8 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         >>> tax_scale.calc(tax_base)
         [0.0, 5.0]
         """
-        base1 = numpy.tile(tax_base, (len(self.thresholds), 1)).T
-        factor = numpy.ones(len(tax_base)) * factor
+        base1 = np.tile(tax_base, (len(self.thresholds), 1)).T
+        factor = np.ones(len(tax_base)) * factor
 
         # To avoid the creation of:
         #
@@ -64,24 +64,22 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         # We use:
         #
         #   numpy.finfo(float_).eps
-        thresholds1 = numpy.outer(
-            factor + numpy.finfo(numpy.float64).eps,
-            numpy.array(self.thresholds + [numpy.inf]),
+        thresholds1 = np.outer(
+            factor + np.finfo(np.float64).eps,
+            np.array(self.thresholds + [np.inf]),
         )
 
         if round_base_decimals is not None:
-            thresholds1 = numpy.round(thresholds1, round_base_decimals)
+            thresholds1 = np.round(thresholds1, round_base_decimals)
 
-        a = numpy.maximum(
-            numpy.minimum(base1, thresholds1[:, 1:]) - thresholds1[:, :-1], 0
-        )
+        a = np.maximum(np.minimum(base1, thresholds1[:, 1:]) - thresholds1[:, :-1], 0)
 
         if round_base_decimals is None:
-            return numpy.dot(self.rates, a.T)
+            return np.dot(self.rates, a.T)
 
-        r = numpy.tile(self.rates, (len(tax_base), 1))
-        b = numpy.round(a, round_base_decimals)
-        return numpy.round(r * b, round_base_decimals).sum(axis=1)
+        r = np.tile(self.rates, (len(tax_base), 1))
+        b = np.round(a, round_base_decimals)
+        return np.round(r * b, round_base_decimals).sum(axis=1)
 
     def combine_bracket(
         self,
@@ -116,7 +114,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         tax_base: NumericalArray,
         factor: float = 1.0,
         round_base_decimals: int | None = None,
-    ) -> numpy.float64:
+    ) -> np.float64:
         """Compute the marginal tax rates relevant for the given tax bases.
 
         :param ndarray tax_base: Array of the tax bases.
@@ -142,12 +140,12 @@ class MarginalRateTaxScale(RateTaxScaleLike):
             round_base_decimals,
         )
 
-        return numpy.array(self.rates)[bracket_indices]
+        return np.array(self.rates)[bracket_indices]
 
     def rate_from_bracket_indice(
         self,
-        bracket_indice: numpy.int_,
-    ) -> numpy.float64:
+        bracket_indice: np.int_,
+    ) -> np.float64:
         """Compute the relevant tax rates for the given bracket indices.
 
         :param: ndarray bracket_indice: Array of the bracket indices.
@@ -175,12 +173,12 @@ class MarginalRateTaxScale(RateTaxScaleLike):
                 f"{self}"
             )
 
-        return numpy.array(self.rates)[bracket_indice]
+        return np.array(self.rates)[bracket_indice]
 
     def rate_from_tax_base(
         self,
         tax_base: NumericalArray,
-    ) -> numpy.float64:
+    ) -> np.float64:
         """Compute the relevant tax rates for the given tax bases.
 
         :param: ndarray tax_base: Array of the tax bases.

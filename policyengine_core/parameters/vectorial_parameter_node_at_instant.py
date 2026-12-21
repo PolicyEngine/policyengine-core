@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, Any
 
-import numpy
+import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import parameters
@@ -16,7 +16,7 @@ def _build_enum_lut(enum, name_to_child_idx, sentinel, stringify_names=False):
     """Build a lookup table mapping enum int codes to child indices."""
     enum_items = list(enum)
     max_code = max(item.index for item in enum_items) + 1
-    lut = numpy.full(max_code, sentinel, dtype=numpy.intp)
+    lut = np.full(max_code, sentinel, dtype=np.intp)
     for item in enum_items:
         name = str(item.name) if stringify_names else item.name
         child_idx = name_to_child_idx.get(name)
@@ -39,11 +39,11 @@ def _unify_structured_dtypes(values):
                 all_fields.append(field)
                 seen.add(field)
 
-    unified_dtype = numpy.dtype([(f, "<f8") for f in all_fields])
+    unified_dtype = np.dtype([(f, "<f8") for f in all_fields])
 
     casted_values = []
     for val in values:
-        casted = numpy.zeros(len(val), dtype=unified_dtype)
+        casted = np.zeros(len(val), dtype=unified_dtype)
         for field in val.dtype.names:
             casted[field] = val[field]
         casted_values.append(casted)
@@ -118,19 +118,19 @@ class VectorialParameterNodeAtInstant:
         )
         # A vectorial node is a wrapper around a numpy recarray
         # We first build the recarray
-        recarray = numpy.array(
+        recarray = np.array(
             [vectorial_subnodes],
             dtype=[
                 (
                     subnode_name,
-                    (subnode.dtype if isinstance(subnode, numpy.recarray) else "float"),
+                    (subnode.dtype if isinstance(subnode, np.recarray) else "float"),
                 )
                 for (subnode_name, subnode) in zip(subnodes_name, vectorial_subnodes)
             ],
         )
 
         return VectorialParameterNodeAtInstant(
-            node._name, recarray.view(numpy.recarray), node._instant_str
+            node._name, recarray.view(np.recarray), node._instant_str
         )
 
     @staticmethod
@@ -248,7 +248,7 @@ class VectorialParameterNodeAtInstant:
 
     def __getattr__(self, attribute: str) -> Any:
         result = getattr(_wrapped(self, "vector", attribute), attribute)
-        if isinstance(result, numpy.recarray):
+        if isinstance(result, np.recarray):
             # A child that is itself a node, such as ``node.owner`` when
             # ``owner`` has children. Like ``__getitem__``, keep this node's
             # name and instant.
@@ -271,9 +271,9 @@ class VectorialParameterNodeAtInstant:
         # If the key is a vector, e.g. ['zone_1', 'zone_2', 'zone_1']
         # Convert pandas arrays (e.g., StringArray from pandas 3) to numpy
         # before checking, since StringArray has __array__ but is not hashable
-        if hasattr(key, "__array__") and not isinstance(key, numpy.ndarray):
-            key = numpy.asarray(key)
-        if isinstance(key, numpy.ndarray):
+        if hasattr(key, "__array__") and not isinstance(key, np.ndarray):
+            key = np.asarray(key)
+        if isinstance(key, np.ndarray):
             names = self.dtype.names
             # Build name->child-index mapping (cached on instance)
             if not hasattr(self, "_name_to_child_idx"):
@@ -296,7 +296,7 @@ class VectorialParameterNodeAtInstant:
                 if lut is None:
                     lut = _build_enum_lut(enum, name_to_child_idx, SENTINEL)
                     self._enum_lut_cache[cache_key] = lut
-                idx = lut[numpy.asarray(key)]
+                idx = lut[np.asarray(key)]
             elif (
                 key.dtype == object and len(key) > 0 and issubclass(type(key[0]), Enum)
             ):
@@ -311,17 +311,17 @@ class VectorialParameterNodeAtInstant:
                         enum, name_to_child_idx, SENTINEL, stringify_names=True
                     )
                     self._enum_lut_cache[cache_key] = lut
-                codes = numpy.array([v.index for v in key], dtype=numpy.intp)
+                codes = np.array([v.index for v in key], dtype=np.intp)
                 idx = lut[codes]
             else:
                 # String keys: map via dict lookup
-                if not numpy.issubdtype(key.dtype, numpy.str_):
+                if not np.issubdtype(key.dtype, np.str_):
                     key = key.astype("str")
                 # Vectorised dict lookup using numpy unique + scatter
-                uniq, inverse = numpy.unique(key, return_inverse=True)
-                uniq_idx = numpy.array(
+                uniq, inverse = np.unique(key, return_inverse=True)
+                uniq_idx = np.array(
                     [name_to_child_idx.get(u, SENTINEL) for u in uniq],
-                    dtype=numpy.intp,
+                    dtype=np.intp,
                 )
                 idx = uniq_idx[inverse]
 
@@ -342,27 +342,25 @@ class VectorialParameterNodeAtInstant:
                     # An earlier selection left no rows. Broadcast the key
                     # over them as the leaf path does: no rows, or an error
                     # for a key of two or more.
-                    numpy.broadcast_shapes(numpy.shape(idx), (0,))
+                    np.broadcast_shapes(np.shape(idx), (0,))
                     if dtypes_match:
                         result = values[0][:0]
                     else:
-                        result = numpy.zeros(
-                            0, dtype=_unify_structured_dtypes(values)[0]
-                        )
+                        result = np.zeros(0, dtype=_unify_structured_dtypes(values)[0])
                 elif v0_len == 1:
                     # 1-element structured arrays: simple concat + index
                     if not dtypes_match:
                         unified_dtype, all_fields, values_cast = (
                             _unify_structured_dtypes(values)
                         )
-                        default = numpy.zeros(1, dtype=unified_dtype)
+                        default = np.zeros(1, dtype=unified_dtype)
                         for field in unified_dtype.names:
-                            default[field] = numpy.nan
-                        stacked = numpy.concatenate(values_cast + [default])
+                            default[field] = np.nan
+                        stacked = np.concatenate(values_cast + [default])
                         result = stacked[idx]
                     else:
-                        default = numpy.full(1, numpy.nan, dtype=values[0].dtype)
-                        stacked = numpy.concatenate(values + [default])
+                        default = np.full(1, np.nan, dtype=values[0].dtype)
+                        stacked = np.concatenate(values + [default])
                         result = stacked[idx]
                 else:
                     # N-element structured arrays: check if fields are
@@ -381,13 +379,13 @@ class VectorialParameterNodeAtInstant:
                             unified_dtype, all_fields, values_cast = (
                                 _unify_structured_dtypes(values)
                             )
-                            default = numpy.zeros(v0_len, dtype=unified_dtype)
+                            default = np.zeros(v0_len, dtype=unified_dtype)
                             for field in unified_dtype.names:
-                                default[field] = numpy.nan
-                            result = numpy.select(conditions, values_cast, default)
+                                default[field] = np.nan
+                            result = np.select(conditions, values_cast, default)
                         else:
-                            default = numpy.full_like(values[0], numpy.nan)
-                            result = numpy.select(conditions, values, default)
+                            default = np.full_like(values[0], np.nan)
+                            result = np.select(conditions, values, default)
                     else:
                         # Flat structured: fast per-field indexing
                         if not dtypes_match:
@@ -401,47 +399,47 @@ class VectorialParameterNodeAtInstant:
                             field_names = values[0].dtype.names
                             result_dtype = values[0].dtype
 
-                        result = numpy.empty(n, dtype=result_dtype)
-                        arange_n = numpy.arange(v0_len)
+                        result = np.empty(n, dtype=result_dtype)
+                        arange_n = np.arange(v0_len)
                         for field in field_names:
-                            field_stack = numpy.empty(
+                            field_stack = np.empty(
                                 (len(values_unified) + 1, v0_len),
-                                dtype=numpy.float64,
+                                dtype=np.float64,
                             )
                             for i, v in enumerate(values_unified):
                                 field_stack[i] = v[field]
-                            field_stack[-1] = numpy.nan
+                            field_stack[-1] = np.nan
                             result[field] = field_stack[idx, arange_n]
             # Non-structured: values are either scalars (1-elem arrays)
             # or N-element vectors (after prior vectorial indexing).
             elif values:
-                v0 = numpy.asarray(values[0])
+                v0 = np.asarray(values[0])
                 if v0.ndim == 0 or v0.shape[0] == 1:
                     # Scalar per child: 1D lookup
-                    scalar_vals = numpy.empty(len(values) + 1, dtype=numpy.float64)
+                    scalar_vals = np.empty(len(values) + 1, dtype=np.float64)
                     for i, v in enumerate(values):
-                        scalar_vals[i] = float(numpy.asarray(v).flat[0])
-                    scalar_vals[-1] = numpy.nan
+                        scalar_vals[i] = float(np.asarray(v).flat[0])
+                    scalar_vals[-1] = np.nan
                     result = scalar_vals[idx]
                 else:
                     # N-element vectors (N may be 0 after an empty
                     # selection): stack into (K+1, N) matrix
                     m = v0.shape[0]
-                    stacked = numpy.empty((len(values) + 1, m), dtype=numpy.float64)
+                    stacked = np.empty((len(values) + 1, m), dtype=np.float64)
                     for i, v in enumerate(values):
                         stacked[i] = v
-                    stacked[-1] = numpy.nan
-                    result = stacked[idx, numpy.arange(m)]
+                    stacked[-1] = np.nan
+                    result = stacked[idx, np.arange(m)]
             else:
-                result = numpy.full(n, numpy.nan)
+                result = np.full(n, np.nan)
 
             # Check for unexpected keys. A key that names no child points at
             # the NaN sentinel, but the result can hide it: a one-element key
             # broadcast over zero rows selects nothing.
             if helpers.contains_nan(result) or (idx == SENTINEL).any():
                 unexpected_keys = set(
-                    numpy.asarray(key, dtype=str)
-                    if not numpy.issubdtype(numpy.asarray(key).dtype, numpy.str_)
+                    np.asarray(key, dtype=str)
+                    if not np.issubdtype(np.asarray(key).dtype, np.str_)
                     else key
                 ).difference(self.vector.dtype.names)
                 if unexpected_keys:
@@ -452,11 +450,11 @@ class VectorialParameterNodeAtInstant:
                     )
 
             # If the result is not a leaf, wrap the result in a vectorial node.
-            if numpy.issubdtype(result.dtype, numpy.record) or numpy.issubdtype(
-                result.dtype, numpy.void
+            if np.issubdtype(result.dtype, np.record) or np.issubdtype(
+                result.dtype, np.void
             ):
                 return VectorialParameterNodeAtInstant(
-                    self._name, result.view(numpy.recarray), self._instant_str
+                    self._name, result.view(np.recarray), self._instant_str
                 )
 
             return result

@@ -5,7 +5,7 @@ import sys
 import typing
 from typing import Optional, Union
 
-import numpy
+import numpy as np
 from pyvis.network import Network
 from pyvis.node import Node
 
@@ -190,7 +190,7 @@ class VisualizeNode:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return numpy.array2string(value, max_line_width=float("inf"))
+        return np.array2string(value, max_line_width=float("inf"))
 
     def _value(self, aggregate: bool) -> str:
         value = self.node.value
@@ -202,9 +202,9 @@ class VisualizeNode:
             try:
                 formatted_value = str(
                     {
-                        "avg": numpy.mean(value),
-                        "max": numpy.max(value),
-                        "min": numpy.min(value),
+                        "avg": np.mean(value),
+                        "max": np.max(value),
+                        "min": np.min(value),
                     }
                 )
 

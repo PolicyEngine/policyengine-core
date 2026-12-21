@@ -533,12 +533,14 @@ def _is_plain_dict_registered(parent: object, name: object, branch: object) -> b
     if any(key is name for key in matched):
         return True
     if type(name) is str and all(type(key) is str for key in matched):
-        return any(str.__eq__(key, name) is True for key in matched)
+        return any(
+            isinstance(key, str) and str.__eq__(key, name) is True for key in matched
+        )
     parent_dict = _own_instance_dict(parent)
     branches = parent_dict.get("branches") if parent_dict is not None else None
     try:
         return type(branches) is dict and dict.get(branches, name) is branch
-    except Exception:
+    except (RuntimeError, TypeError, ValueError):
         return False
 
 
@@ -921,7 +923,8 @@ def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> No
         track.gc_matched_keys = ()
     elif type(track.branch_name) is str and all(type(key) is str for key in matched):
         track.registered_in_parent = any(
-            str.__eq__(key, track.branch_name) is True for key in matched
+            isinstance(key, str) and str.__eq__(key, track.branch_name) is True
+            for key in matched
         )
         track.gc_matched_keys = ()
     else:

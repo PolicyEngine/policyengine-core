@@ -11,6 +11,7 @@ from threading import Lock
 from typing import Any
 
 import numpy as np
+
 from policyengine_core.periods import MONTH
 from policyengine_core.simulations import Simulation
 from policyengine_core.variables import Variable
@@ -1253,8 +1254,9 @@ def test_r25_raw_setattr_conversion_and_custom_str_eq_fixed_point():
     exp5 = np.array([5000.0, 2500.0], np.float32)
     exp4 = np.array([4000.0, 2500.0], np.float32)
 
-    class RawSetattrSim(Simulation):
-        __setattr__ = object.__setattr__
+    raw_setattr_cls: Any = type(
+        "RawSetattrSim", (Simulation,), {"__setattr__": object.__setattr__}
+    )
 
     t1 = CountryTaxBenefitSystem()
     hold1: dict[str, Any] = {}
@@ -1270,7 +1272,7 @@ def test_r25_raw_setattr_conversion_and_custom_str_eq_fixed_point():
         return r.get_branch("b").calculate("salary", period).copy()
 
     t1.add_variable(_make_month_variable("o_raw", "OR", o_raw))
-    s1 = RawSetattrSim(tax_benefit_system=t1, situation=SITUATION)
+    s1 = raw_setattr_cls(tax_benefit_system=t1, situation=SITUATION)
     b1 = s1.get_branch("b")
     b1.set_input("salary", p, [5000, 2500])
     hold1["b"] = b1
@@ -1375,7 +1377,7 @@ def test_r25_guarded_counters_handoff_child_and_external_drop():
                 return o.calculate("salary", period).copy()
 
         def f_child(person: Any, period: Any, _p: Any, lock: Lock = lk, tbs: Any = t):
-            ch = Simulation(tax_benefit_system=tbs, situation=SITUATION)
+            ch: Any = Simulation(tax_benefit_system=tbs, situation=SITUATION)
             ch.parent_branch = person.simulation
             with lock:
                 return ch.calculate("salary", period).copy()

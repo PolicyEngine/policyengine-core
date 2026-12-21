@@ -508,17 +508,21 @@ def _safe_parent_of(obj: object) -> object:
 
 def _is_plain_dict_registered(parent: object, name: str, branch: object) -> bool:
     """Check registration in a plain ``dict`` using exact dict key semantics."""
-    if parent is None or parent is branch or not isinstance(name, str):
-        return False
-    if _has_custom_getattribute(parent) or _has_custom_attr_getter(parent, "branches"):
+    if (
+        parent is None
+        or parent is branch
+        or not isinstance(name, str)
+        or _has_custom_getattribute(parent)
+        or _has_custom_attr_getter(parent, "branches")
+    ):
         return False
     parent_dict = _own_instance_dict(parent)
-    if parent_dict is None:
-        return False
-    branches = parent_dict.get("branches")
-    if type(branches) is not dict or not branches:
-        return False
-    matched = [key for key, val in dict.items(branches) if val is branch]
+    branches = parent_dict.get("branches") if parent_dict is not None else None
+    matched = (
+        [key for key, val in dict.items(branches) if val is branch]
+        if type(branches) is dict and branches
+        else []
+    )
     if not matched:
         return False
     if any(key is name for key in matched):

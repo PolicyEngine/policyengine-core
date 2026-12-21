@@ -449,7 +449,10 @@ def test_live_non_weakrefable_parent_preserves_registration():
     np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
 
 
-@pytest.mark.parametrize("mode", ["retained", "detached"])
+@pytest.mark.parametrize(
+    "mode",
+    ["retained", "retained_aliased", "detached", "replaced_clone", "deleted_recreated"],
+)
 def test_weak_value_branches_preserves_registration_across_gc(mode: str):
     """``WeakValueDictionary`` branch registries match master across GC."""
     import gc
@@ -474,8 +477,15 @@ def test_weak_value_branches_preserves_registration_across_gc(mode: str):
             b.set_input("age", period, [31, 41])
             a_any: Any = a
             a_any.branches = weakref.WeakValueDictionary(a.branches)
-            if mode == "detached":
+            if mode == "retained_aliased":
+                state["alias"] = a.branches
+            elif mode == "detached":
                 del a.branches["b"]
+            elif mode == "replaced_clone":
+                a.branches["b"] = b.clone()
+            elif mode == "deleted_recreated":
+                del a.branches["b"]
+                a.get_branch("b")
             del person.simulation.branches["a"]
             del a_any, a, b
             gc.collect()
@@ -490,12 +500,133 @@ def test_weak_value_branches_preserves_registration_across_gc(mode: str):
     a0.set_input("salary", period, [5000, 2500])
     del a0
     out = sim.calculate(var_name, period)
-    if mode == "detached":
+    if mode in ("detached", "replaced_clone", "deleted_recreated"):
         assert state["calls"] == 3
         np.testing.assert_array_equal(out, np.array([4000.0, 2500.0], dtype=np.float32))
     else:
         assert state["calls"] == 2
         np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_weak_value_branches_retains_inputs_between_attempts():
+    """Weak-value branch registries retain inputs across retry attempts."""
+    import gc
+    import weakref
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def weak_input_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        b = person.simulation.get_branch("b")
+        out = b.calculate("salary", period).copy()
+        b.set_input("salary", period, [5000, 2500])
+        del b
+        gc.collect()
+        return out
+
+    system.add_variable(
+        _make_month_variable("weak_input_retry", "Weak input retry", weak_input_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    sim_any: Any = sim
+    sim_any.branches = weakref.WeakValueDictionary()
+    out = sim.calculate("weak_input_retry", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+    cached = sim.calculate("weak_input_retry", period)
+    np.testing.assert_array_equal(cached, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_custom_del_clearing_branches_matches_master():
+    """A Simulation subclass whose ``__del__`` clears ``branches`` matches master."""
+    import gc
+    from typing import Any
+
+    class ClearingDelSim(Simulation):
+        def __del__(self) -> None:
+            self.branches.clear()
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0}
+
+    def nested_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            del person.simulation.branches["a"]
+            del a, b
+            gc.collect()
+        return sal
+
+    system.add_variable(
+        _make_month_variable("custom_del_clear", "Custom del clear", nested_formula)
+    )
+    sim = ClearingDelSim(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+    del a0
+    out = sim.calculate("custom_del_clear", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_dictless_non_weakrefable_standin_parent():
+    """A slotted, non-weakrefable stand-in without ``__dict__`` works cleanly."""
+    from typing import Any
+
+    period = _test_period()
+    system = CountryTaxBenefitSystem()
+    state: dict[str, Any] = {"calls": 0, "kept": []}
+
+    def standin_formula(person: Any, period: Any, parameters: Any):
+        state["calls"] += 1
+        a = person.simulation.get_branch("a")
+        b = a.get_branch("b")
+        sal = b.calculate("salary", period).copy()
+        _ = b.calculate("age", period)
+        if state["calls"] == 1:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+        elif state["calls"] == 2:
+            b.set_input("age", period, [32, 42])
+            b.set_input("age", period, [31, 41])
+            state["kept"].extend([a, b])
+        return sal
+
+    system.add_variable(
+        _make_month_variable("dictless_nw_parent", "Dictless NW", standin_formula)
+    )
+    sim = Simulation(tax_benefit_system=system, situation=SITUATION)
+    a0 = sim.get_branch("a")
+    a0.set_input("salary", period, [5000, 2500])
+
+    class DictlessStandIn:
+        __slots__ = ()
+        get_branch = Simulation.get_branch
+
+        def __getattr__(self, name: str):
+            if name.startswith("__") and name.endswith("__"):
+                raise AttributeError(name)
+            return getattr(a0, name)
+
+    parent_any: Any = DictlessStandIn()
+    sim_branches: Any = sim.branches
+    sim_branches["a"] = parent_any
+    out = sim.calculate("dictless_nw_parent", period)
+    assert state["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
 
 
 def test_locked_branches_property_does_not_deadlock_on_child_gc():
@@ -529,10 +660,46 @@ def test_locked_branches_property_does_not_deadlock_on_child_gc():
         tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
     )
     child = sim.get_branch("child")
+    child.get_branch("grandchild")
     del child
     with lock:
         sim.__dict__["_locked_branches"].clear()
         gc.collect()
+    assert reentered["flag"] is False
+
+
+def test_locked_dict_branches_does_not_deadlock_on_clear():
+    """A ``dict`` subclass locking in ``.get()``/``.clear()`` never deadlocks."""
+    import gc
+    import threading
+    from typing import Any
+
+    lock = threading.Lock()
+    reentered = {"flag": False}
+
+    class LockedBranchesDict(dict[str, Simulation]):
+        def get(self, key: Any, default: Any = None) -> Any:
+            if not lock.acquire(blocking=False):
+                reentered["flag"] = True
+                msg = "deadlocked on non-reentrant dict lock"
+                raise RuntimeError(msg)
+            try:
+                return super().get(key, default)
+            finally:
+                lock.release()
+
+        def clear(self) -> None:
+            with lock:
+                super().clear()
+                gc.collect()
+
+    sim = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    sim_any: Any = sim
+    sim_any.branches = LockedBranchesDict()
+    child = sim.get_branch("child")
+    child.get_branch("grandchild")
+    del child
+    sim.branches.clear()
     assert reentered["flag"] is False
 
 

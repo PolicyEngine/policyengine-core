@@ -427,26 +427,69 @@ def _is_registered_in_parent(
     parent: object,
     name: str,
     branch: object,
-    *,
-    finalizing: bool = False,
-    was_registered: bool = False,
 ) -> bool:
     if parent is None or parent is branch:
         return False
-    branches = getattr(parent, "branches", None)
-    if finalizing and isinstance(branches, weakref.WeakValueDictionary):
-        raw_data = getattr(branches, "data", None)
-        entry = raw_data.get(name) if isinstance(raw_data, dict) else None
-        if entry is None:
-            return False
-        target = entry()
-        return target is branch or (target is None and was_registered)
-    return _registry_holds(branches, name, branch)
+    return _registry_holds(getattr(parent, "branches", None), name, branch)
+
+
+def _should_retain_branch_in_frame(parent: object, branch: object) -> bool:
+    """Whether active frames must keep ``branch`` alive until frame exit.
+
+    Standard ``Simulation`` branches held in a plain ``dict`` are released
+    immediately when removed from ``branches``. Exotic registries (such as
+    ``WeakValueDictionary``, custom locking ``dict`` subclasses, or custom
+    ``branches`` properties), subclasses overriding ``__del__``, and
+    non-``Simulation`` stand-ins retain ``branch`` for the active frame so
+    finalizers and weak-value callbacks cannot race mid-calculation.
+    """
+    if not isinstance(parent, Simulation) or not isinstance(branch, Simulation):
+        return True
+    if (
+        getattr(type(parent), "__del__", None) is not Simulation.__del__
+        or getattr(type(branch), "__del__", None) is not Simulation.__del__
+    ):
+        return True
+    if _has_custom_branches_getter(parent):
+        return True
+    parent_dict = getattr(parent, "__dict__", None)
+    raw_branches = (
+        parent_dict.get("branches") if isinstance(parent_dict, dict) else None
+    )
+    return type(raw_branches) is not dict
+
+
+def _retain_non_dict_registry_branches(
+    owner: object, old: object, value: object
+) -> None:
+    """Retain branches from a replaced non-dict registry for active frames."""
+    frames = _calculation_frames.get()
+    if not frames:
+        return
+    retained: list[object] = []
+    if isinstance(old, dict):
+        retained.extend(dict.values(old))
+    if isinstance(value, dict):
+        retained.extend(dict.values(value))
+    elif isinstance(value, weakref.WeakValueDictionary):
+        retained.extend(value.values())
+    for frame in frames:
+        for branch_track, (parent_track, _name) in (
+            *frame.created_branches.items(),
+            *frame.carried_branches.items(),
+        ):
+            if parent_track.sim_ref() is owner:
+                branch = branch_track.sim_ref()
+                if branch is not None:
+                    retained.append(branch)
+    if retained:
+        for frame in frames:
+            frame.retained_branches.extend(retained)
 
 
 def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> None:
     """Snapshot live metadata and parent registration before GC clears refs."""
-    if _SimulationTrack is None or _is_registered_in_parent is None:
+    if _SimulationTrack is None or _has_custom_branches_getter is None:
         return
     if not track.matches_finalizing(simulation):
         return
@@ -476,44 +519,50 @@ def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> No
         else None
     )
     track.parent_track = valid_parent_track
-    # When the parent is still live and exposes ``branches`` through a custom
-    # property, skip invoking that getter from ``__del__`` so GC triggered
-    # inside a locked registry cannot re-enter a non-reentrant lock.
-    if (
-        valid_parent_track is not None
-        and valid_parent_track.sim_ref() is parent
-        and _has_custom_branches_getter(parent)
-    ):
+    # Never invoke custom ``branches`` descriptors or non-dict ``.get()``
+    # methods from ``__del__``: GC triggered inside a locked registry would
+    # re-enter a non-reentrant lock.
+    if _has_custom_branches_getter(parent) or not isinstance(parent_dict, dict):
         track.registered_in_parent = False
         return
-    track.registered_in_parent = _is_registered_in_parent(
-        parent,
-        track.branch_name,
-        simulation,
-        finalizing=True,
-        was_registered=track.registered_in_parent,
+    branches = parent_dict.get("branches")
+    track.registered_in_parent = (
+        type(branches) is dict and dict.get(branches, track.branch_name) is simulation
     )
 
 
-class _FinalizerGuard:
-    """Fallback finalizer for Simulation subclasses overriding ``__del__``."""
-
-    __slots__ = ("_sim", "_track")
-
-    def __init__(self, simulation: "Simulation", track: _SimulationTrack) -> None:
-        self._sim = simulation
-        self._track = track
-
-    def __reduce__(self) -> tuple[Callable[[], None], tuple[()]]:
-        return (_dead_ref, ())
-
-    def __del__(self) -> None:
-        if _snapshot_before_gc is not None:
-            _snapshot_before_gc(self._sim, self._track)
+def _track_for_dictless(simulation: "Simulation") -> _SimulationTrack:
+    """Return a frame-scoped track for slotted stand-ins without ``__dict__``."""
+    frames = _calculation_frames.get()
+    sim_id = id(simulation)
+    for frame in reversed(frames):
+        existing = frame.standin_tracks.get(sim_id)
+        if isinstance(existing, _SimulationTrack) and existing.matches(simulation):
+            return existing
+    candidate = _SimulationTrack(simulation)
+    candidate.epoch = _as_int_counter(getattr(simulation, "_input_epoch", 0), 0)
+    candidate.inputs_set = _as_int_counter(getattr(simulation, "_inputs_set", 0), 0)
+    branch_name = getattr(simulation, "branch_name", "default")
+    candidate.branch_name = branch_name if isinstance(branch_name, str) else "default"
+    candidate.fixed_point_branch = bool(
+        getattr(simulation, "_fixed_point_branch", False)
+    )
+    parent = getattr(simulation, "parent_branch", None)
+    candidate.parent_track = (
+        None if parent is None or parent is simulation else _track_for(parent)
+    )
+    candidate.registered_in_parent = _is_registered_in_parent(
+        parent, candidate.branch_name, simulation
+    )
+    for frame in frames:
+        frame.standin_tracks[sim_id] = candidate
+    return candidate
 
 
 def _track_for(simulation: "Simulation") -> _SimulationTrack:
-    sim_dict = simulation.__dict__
+    sim_dict = getattr(simulation, "__dict__", None)
+    if not isinstance(sim_dict, dict):
+        return _track_for_dictless(simulation)
     track = sim_dict.get("_track")
     if isinstance(track, _SimulationTrack) and track.matches(simulation):
         return track
@@ -533,11 +582,6 @@ def _track_for(simulation: "Simulation") -> _SimulationTrack:
         if isinstance(existing, _SimulationTrack) and existing.matches(simulation):
             return existing
         sim_dict["_track"] = candidate
-        if (
-            isinstance(simulation, Simulation)
-            and getattr(type(simulation), "__del__", None) is not Simulation.__del__
-        ):
-            sim_dict["_track_guard"] = _FinalizerGuard(simulation, candidate)
     parent = getattr(simulation, "parent_branch", None)
     candidate.parent_track = (
         None if parent is None or parent is simulation else _track_for(parent)
@@ -754,8 +798,10 @@ class _Frame:
         "reads",
         "registrations",
         "registry",
+        "retained_branches",
         "simulation",
         "stale_parent",
+        "standin_tracks",
         "start",
         "token",
         "uncached_fallbacks",
@@ -767,6 +813,8 @@ class _Frame:
         self.simulation = simulation
         self.created_branches = {}
         self.carried_branches = {}
+        self.retained_branches: list[object] = []
+        self.standin_tracks: dict[int, _SimulationTrack] = {}
         self.stale_parent = stale_parent
 
     def restart(self) -> None:
@@ -964,6 +1012,8 @@ class _Frame:
         self.registry.discard(self)
         _calculation_frames.reset(self.token)
         _hand_to_caller(self.outer, self)
+        self.retained_branches.clear()
+        self.standin_tracks.clear()
         return False
 
 
@@ -1479,7 +1529,10 @@ class Simulation:
 
     def __setattr__(self, name: str, value: object) -> None:
         """Mirror branch metadata and counter updates to any attached track."""
+        old_branches = self.__dict__.get("branches") if name == "branches" else None
         super().__setattr__(name, value)
+        if name == "branches" and type(value) is not dict:
+            _retain_non_dict_registry_branches(self, old_branches, value)
         if name in _TRACKED_SIM_ATTRS:
             self._mirror_tracked_attr(name)
 
@@ -4694,7 +4747,6 @@ class Simulation:
                 "_dependency_recorder",
                 # Each simulation has its own identity/counter track.
                 "_track",
-                "_track_guard",
             ):
                 new_dict[key] = value
         # Aliases of this simulation's methods (``calc`` and ``df``, and any a
@@ -4909,6 +4961,9 @@ class Simulation:
                 frames[-1].registrations.add(
                     (_safe_weakref(self), name, _safe_weakref(branch))
                 )
+                if _should_retain_branch_in_frame(self, branch):
+                    for frame in frames:
+                        frame.retained_branches.append(branch)
             return branch
         check_branch_name(name)
         request = _BranchClone(self)
@@ -4931,9 +4986,12 @@ class Simulation:
         frames = _calculation_frames.get()
         if not frames:
             _note_unobserved_activity()
+        retain = bool(frames) and _should_retain_branch_in_frame(self, branch)
         for frame in frames:
             frame.attempt_cache.clear()
             frame.created_branches[branch_track] = (_track_for(self), name)
+            if retain:
+                frame.retained_branches.append(branch)
         recorder = getattr(self, "_dependency_recorder", None)
         if recorder is not None:
             # Before ``trace``, whose setter then keeps the recorder.
@@ -4942,7 +5000,10 @@ class Simulation:
             branch.trace = True
             branch.tracer = self.tracer
         if recorder is not None:
-            current_law = self.__dict__.get("_current_law")
+            self_dict = getattr(self, "__dict__", None)
+            current_law = (
+                self_dict.get("_current_law") if isinstance(self_dict, dict) else None
+            )
             recorder._branch_created(
                 self,
                 branch,

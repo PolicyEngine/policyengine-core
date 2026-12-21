@@ -1,3 +1,5 @@
+import pytest
+
 from policyengine_core.entities import Entity
 from policyengine_core.model_api import *
 from policyengine_core.simulations import SimulationBuilder
@@ -27,8 +29,5 @@ def test_bad_adds_raises_error():
         },
     )
 
-    try:
+    with pytest.raises(ValueError, match="income_not_defined"):
         simulation.calculate("some_income")
-        raise Exception("Should have raised an error.")
-    except ValueError:
-        pass

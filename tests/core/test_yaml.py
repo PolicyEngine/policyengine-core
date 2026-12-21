@@ -97,8 +97,9 @@ def test_shell_script():
         "-c",
         "policyengine_core.country_template",
     ]
-    with open(os.devnull, "wb") as devnull:
-        subprocess.check_call(command, stdout=devnull, stderr=devnull)
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+
+    assert result.returncode == EXIT_OK, result.stdout + result.stderr
 
 
 def test_failing_shell_script():
@@ -126,8 +127,9 @@ def test_shell_script_with_extension():
         "-e",
         "policyengine_core.extension_template",
     ]
-    with open(os.devnull, "wb") as devnull:
-        subprocess.check_call(command, stdout=devnull, stderr=devnull)
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+
+    assert result.returncode == EXIT_OK, result.stdout + result.stderr
 
 
 @pytest.mark.parametrize(

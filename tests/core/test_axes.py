@@ -1,6 +1,11 @@
+import numpy as np
 import pytest
 
+from policyengine_core import periods
+from policyengine_core.country_template import CountryTaxBenefitSystem
+from policyengine_core.country_template.reforms.add_new_tax import add_new_tax
 from policyengine_core.entities import Entity
+from policyengine_core.errors import SituationParsingError
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.tools import test_runner
 
@@ -34,6 +39,112 @@ def test_parallel_axis_with_none_period_uses_default(persons: Entity) -> None:
 
 
 # With variables
+
+
+def test_boolean_axis_parses_both_bounds(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    builder.add_person_entity(system.person_entity, {"Alicia": {}})
+    builder.register_variable("has_car", system.person_entity)
+    axis = {"name": "has_car", "count": 2, "min": "false", "max": "true"}
+    builder.add_parallel_axis(axis)
+    builder.expand_axes()
+    assert builder.get_input("has_car", "2024-01").tolist() == [False, True]
+    assert axis == {"name": "has_car", "count": 2, "min": "false", "max": "true"}
+
+
+def test_invalid_boolean_axis_can_be_corrected_before_expansion(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    system = add_new_tax(tax_benefit_system)
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    builder.add_person_entity(system.person_entity, {"Alicia": {}})
+    builder.register_variable("has_car", system.person_entity)
+    axis = {"name": "has_car", "count": 2, "min": "false", "max": "maybe"}
+    builder.add_parallel_axis(axis)
+    with pytest.raises(SituationParsingError) as error:
+        builder.expand_axes()
+    assert "maybe" in error.value.error["axes"]["has_car"]
+    after_error = builder.get_count("persons"), builder.get_ids("persons")
+
+    axis["max"] = "true"
+    builder.expand_axes()
+    assert builder.get_count("persons") == 2
+    assert builder.get_ids("persons") == ["Alicia0", "Alicia1"]
+    assert after_error == (1, ["Alicia"])
+    np.testing.assert_array_equal(
+        builder.get_input("has_car", "2024-01"), [False, True]
+    )
+
+
+@pytest.mark.parametrize("grid", [False, True])
+def test_single_point_boolean_axis_parses_minimum(
+    tax_benefit_system: CountryTaxBenefitSystem, *, grid: bool
+) -> None:
+    january = periods.period("2024-01")
+    assert january is not None
+    axis = {"name": "has_car", "count": 1, "min": b" 0 ", "max": "TRUE"}
+    salary = {"name": "salary", "count": 2, "min": 0, "max": 100}
+    axes = [[axis], [salary]] if grid else [[axis]]
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    simulation = builder.build_from_dict(
+        add_new_tax(tax_benefit_system), {"persons": {"p": {}}, "axes": axes}
+    )
+    assert simulation.get_array("has_car", january) == pytest.approx(
+        [False, False] if grid else [False]
+    )
+
+
+@pytest.mark.parametrize("bound", ["min", "max"])
+@pytest.mark.parametrize(("count", "grid"), [(1, False), (2, False), (1, True)])
+def test_boolean_axis_reports_invalid_bound(
+    tax_benefit_system: CountryTaxBenefitSystem, bound: str, count: int, *, grid: bool
+) -> None:
+    axis = {"name": "has_car", "count": count, "min": 0, "max": 1}
+    axis[bound] = "maybe"
+    salary = {"name": "salary", "count": 2, "min": 0, "max": 100}
+    if grid:
+        axis["period"] = "2024-02"
+    axes = [[salary], [axis]] if grid else [[axis]]
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(
+            add_new_tax(tax_benefit_system), {"persons": {"p": {}}, "axes": axes}
+        )
+
+    message = error.value.error["axes"]["has_car"]
+    assert bound in message
+    assert "has_car" in message
+    assert ("2024-02" if grid else "2024-01") in message
+    assert "maybe" in message
+    assert "true or false" in message
+
+
+def test_boolean_grid_rejects_masked_bound(
+    tax_benefit_system: CountryTaxBenefitSystem,
+) -> None:
+    salary = {"name": "salary", "count": 2, "min": 0, "max": 100}
+    car = {
+        "name": "has_car",
+        "count": 1,
+        "min": np.ma.array([1], mask=[True]),
+        "max": 0,
+    }
+    builder = SimulationBuilder()
+    builder.set_default_period("2024-01")
+    with pytest.raises(SituationParsingError) as error:
+        builder.build_from_dict(
+            add_new_tax(tax_benefit_system),
+            {"persons": {"p": {}}, "axes": [[salary], [car]]},
+        )
+    assert "NaN" in error.value.error["axes"]["has_car"]
 
 
 def test_add_axis_on_a_non_existing_variable(persons):
@@ -463,3 +574,56 @@ def test_axes_on_the_same_input_in_different_periods(persons):
     assert simulation_builder.get_input("salary", "2018-12") == pytest.approx(
         [0, 300, 600]
     )
+
+
+RENT_AXIS = {"count": 2, "name": "rent", "min": 100, "max": 200, "period": "2018-11"}
+SALARY_AXIS = {"count": 2, "name": "salary", "min": 10, "max": 20, "period": "2018-11"}
+SIZE_AXIS = {
+    "count": 2,
+    "name": "accommodation_size",
+    "min": 50,
+    "max": 60,
+    "period": "2018-11",
+}
+
+
+@pytest.mark.parametrize(
+    "parallel_axes",
+    [[RENT_AXIS, SALARY_AXIS], [SALARY_AXIS, RENT_AXIS]],
+    ids=["household axis first", "person axis first"],
+)
+@pytest.mark.parametrize("other_axes", [[], [[SIZE_AXIS]]], ids=["one group", "grid"])
+def test_parallel_axes_each_use_their_own_entity(
+    tax_benefit_system, parallel_axes, other_axes
+):
+    data = {
+        "persons": {
+            "Alicia": {"salary": {"2018-11": 5000}},
+            "Javier": {"salary": {"2018-11": 6000}},
+        },
+        "households": {"house": {"parents": ["Alicia", "Javier"]}},
+        "axes": [parallel_axes, *other_axes],
+    }
+    simulation_builder = SimulationBuilder()
+    simulation_builder.build_from_dict(tax_benefit_system, data)
+    repeats = 2 ** len(other_axes)
+    assert simulation_builder.get_input("rent", "2018-11") == pytest.approx(
+        [100, 200] * repeats
+    )
+    assert simulation_builder.get_input("salary", "2018-11") == pytest.approx(
+        [10, 6000, 20, 6000] * repeats
+    )
+
+
+def test_axes_keep_each_persons_role(tax_benefit_system):
+    data = {
+        "persons": {"Alicia": {}, "Tom": {}},
+        "households": {"house": {"parents": ["Alicia"], "children": ["Tom"]}},
+        "axes": [[SALARY_AXIS]],
+    }
+    simulation_builder = SimulationBuilder()
+    simulation_builder.build_from_dict(tax_benefit_system, data)
+    first_parent, child = simulation_builder.roles["households"]
+    assert first_parent != child
+    assert simulation_builder.get_memberships("households") == [0, 0, 1, 1]
+    assert simulation_builder.get_roles("households") == [first_parent, child] * 2

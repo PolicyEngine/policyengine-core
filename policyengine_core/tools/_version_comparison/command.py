@@ -400,7 +400,7 @@ def _write_plan(output: Path, stage: str, base: dict, jobs: list) -> Path:
 
 
 def _say(message: str) -> None:
-    print(message, flush=True)
+    print(message, flush=True)  # noqa: T201  # compare-versions' output, which users read
 
 
 def _run_stage(
@@ -571,7 +571,7 @@ def run_comparison(arguments, run_side=None) -> int:
             arguments
         )
     except UsageError as error:
-        print(f"compare-versions: {error}", file=sys.stderr)
+        print(f"compare-versions: {error}", file=sys.stderr)  # noqa: T201  # compare-versions' output, which users read
         return 2
     base = _plan_base(arguments, household_contents, reform_definitions)
     timings: dict = {}
@@ -642,11 +642,11 @@ def run_comparison(arguments, run_side=None) -> int:
         )
         write_report(comparison, context, output)
     except environments.SideError as error:
-        print(f"compare-versions: {error}", file=sys.stderr)
+        print(f"compare-versions: {error}", file=sys.stderr)  # noqa: T201  # compare-versions' output, which users read
         return 3
     except Exception:
         traceback.print_exc()
-        print(
+        print(  # noqa: T201  # compare-versions' output, which users read
             "compare-versions: stopped on the error above, a fault in "
             "compare-versions itself rather than a difference between the "
             "versions",

@@ -508,7 +508,7 @@ def main(parser: argparse.ArgumentParser) -> int:
         parser.error(f"--tests-root does not exist: {args.tests_root}")
 
     def progress(message: str) -> None:
-        print(message, file=sys.stderr, flush=True)
+        print(message, file=sys.stderr, flush=True)  # noqa: T201  # the command's progress on standard error, which users read
 
     from policyengine_core.scripts import detect_country_package
 

@@ -378,7 +378,7 @@ class Dataset:
             return
         elif url.startswith("gs://"):
             bucket, file_path, gs_version = parse_gs_url(url)
-            print(
+            print(  # noqa: T201  # transfer progress on standard error, which users read
                 f"Downloading from GCS gs://{bucket}/{file_path}",
                 file=sys.stderr,
             )
@@ -424,7 +424,7 @@ class Dataset:
             self.upload_to_huggingface(owner_name, model_name, file_name)
         elif url.startswith("gs://"):
             bucket, file_path, _ = parse_gs_url(url)
-            print(
+            print(  # noqa: T201  # transfer progress on standard error, which users read
                 f"Uploading to GCS gs://{bucket}/{file_path}",
                 file=sys.stderr,
             )
@@ -512,7 +512,7 @@ class Dataset:
             model_name (str): The model name.
 
         """
-        print(
+        print(  # noqa: T201  # transfer progress on standard error, which users read
             f"Uploading to HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,
         )
@@ -542,7 +542,7 @@ class Dataset:
             model_name (str): The model name.
 
         """
-        print(
+        print(  # noqa: T201  # transfer progress on standard error, which users read
             f"Downloading from HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,
         )

@@ -282,12 +282,12 @@
 </li>
         <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.add_variable_value">add_variable_value() (policyengine_core.simulations.simulation_builder.SimulationBuilder method)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python_api/taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables">add_variables() (policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem method)</a>
 </li>
         <li><a href="python_api/taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables_from_directory">add_variables_from_directory() (policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem method)</a>
 </li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python_api/taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables_from_file">add_variables_from_file() (policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem method)</a>
 </li>
         <li><a href="python_api/tracers.html#policyengine_core.tracers.performance_log.PerformanceLog.aggregate_calculation_times">aggregate_calculation_times() (policyengine_core.tracers.performance_log.PerformanceLog method)</a>
@@ -317,6 +317,16 @@
         <li><a href="python_api/parameters.html#policyengine_core.parameters.parameter_node.ParameterNode.attach_to_parent">attach_to_parent() (policyengine_core.parameters.parameter_node.ParameterNode method)</a>
 </li>
         <li><a href="python_api/country_template.html#policyengine_core.country_template.CountryTaxBenefitSystem.auto_carry_over_input_variables">auto_carry_over_input_variables (policyengine_core.country_template.CountryTaxBenefitSystem attribute)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes">axes (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_entity_counts">axes_entity_counts (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_entity_ids">axes_entity_ids (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_memberships">axes_memberships (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_roles">axes_roles (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
 </li>
     </ul></td>
   </tr></table>
@@ -604,6 +614,8 @@
           <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation.Simulation.default_input_period">(policyengine_core.simulations.simulation.Simulation attribute)</a>
 </li>
         </ul></li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.default_period">default_period (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
+</li>
         <li><a href="python_api/simulations.html#policyengine_core.simulations.microsimulation.Microsimulation.default_role">default_role (policyengine_core.simulations.microsimulation.Microsimulation attribute)</a>
 
         <ul>
@@ -688,12 +700,16 @@
 </li>
         <li><a href="python_api/entities.html#policyengine_core.entities.entity.Entity">Entity (class in policyengine_core.entities.entity)</a>
 </li>
-        <li><a href="python_api/projectors.html#policyengine_core.projectors.EntityToPersonProjector">EntityToPersonProjector (class in policyengine_core.projectors)</a>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.entity_counts">entity_counts (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
 </li>
-        <li><a href="python_api/enums.html#policyengine_core.enums.enum.Enum">Enum (class in policyengine_core.enums.enum)</a>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.entity_ids">entity_ids (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
+</li>
+        <li><a href="python_api/projectors.html#policyengine_core.projectors.EntityToPersonProjector">EntityToPersonProjector (class in policyengine_core.projectors)</a>
 </li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python_api/enums.html#policyengine_core.enums.enum.Enum">Enum (class in policyengine_core.enums.enum)</a>
+</li>
         <li><a href="python_api/enums.html#policyengine_core.enums.enum_array.EnumArray">EnumArray (class in policyengine_core.enums.enum_array)</a>
 </li>
         <li><a href="python_api/data.html#policyengine_core.data.Dataset.exists">exists (policyengine_core.data.Dataset property)</a>
@@ -920,10 +936,12 @@
         </ul></li>
         <li><a href="python_api/populations.html#policyengine_core.populations.population.Population.has_any_input">has_any_input() (policyengine_core.populations.population.Population method)</a>
 </li>
-        <li><a href="python_api/populations.html#policyengine_core.populations.population.Population.has_role">has_role() (policyengine_core.populations.population.Population method)</a>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.has_axes">has_axes (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
 </li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python_api/populations.html#policyengine_core.populations.population.Population.has_role">has_role() (policyengine_core.populations.population.Population method)</a>
+</li>
         <li><a href="python_api/populations.html#policyengine_core.populations.population.Population.has_stored_values">has_stored_values() (policyengine_core.populations.population.Population method)</a>
 </li>
         <li><a href="python_api/data_storage.html#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.has_unnumbered_values">has_unnumbered_values() (policyengine_core.data_storage.in_memory_storage.InMemoryStorage method)</a>
@@ -947,6 +965,8 @@
         <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.init_variable_values">init_variable_values() (policyengine_core.simulations.simulation_builder.SimulationBuilder method)</a>
 </li>
         <li><a href="python_api/data_storage.html#policyengine_core.data_storage.in_memory_storage.InMemoryStorage">InMemoryStorage (class in policyengine_core.data_storage.in_memory_storage)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.input_buffer">input_buffer (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
 </li>
         <li><a href="python_api/data_storage.html#policyengine_core.data_storage.in_memory_storage.InMemoryStorage.inputs_since">inputs_since() (policyengine_core.data_storage.in_memory_storage.InMemoryStorage method)</a>
 
@@ -1116,13 +1136,15 @@
         </ul></li>
         <li><a href="python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.max">max() (policyengine_core.populations.group_population.GroupPopulation method)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.members_entity_id">members_entity_id (policyengine_core.populations.group_population.GroupPopulation property)</a>
 </li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.members_position">members_position (policyengine_core.populations.group_population.GroupPopulation property)</a>
 </li>
         <li><a href="python_api/populations.html#policyengine_core.populations.group_population.GroupPopulation.members_role">members_role (policyengine_core.populations.group_population.GroupPopulation property)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.memberships">memberships (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
 </li>
         <li><a href="python_api/experimental.html#policyengine_core.experimental.memory_config.MemoryConfig">MemoryConfig (class in policyengine_core.experimental.memory_config)</a>
 </li>
@@ -1271,6 +1293,8 @@
         </ul></li>
         <li><a href="python_api/errors.html#policyengine_core.errors.period_mismatch_error.PeriodMismatchError">PeriodMismatchError (class in policyengine_core.errors.period_mismatch_error)</a>
 </li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.persons_plural">persons_plural (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
+</li>
         <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.place_people_in_no_group">place_people_in_no_group() (policyengine_core.simulations.simulation_builder.SimulationBuilder method)</a>
 </li>
     </ul></td>
@@ -1318,6 +1342,8 @@
 </li>
         </ul></li>
         <li><a href="python_api/populations.html#policyengine_core.populations.population.Population">Population (class in policyengine_core.populations.population)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.populations">populations (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
 </li>
         <li><a href="python_api/reforms.html#policyengine_core.reforms.Reform.preprocess_situation">preprocess_situation() (policyengine_core.reforms.Reform method)</a>
 
@@ -1423,6 +1449,8 @@
 </li>
         <li><a href="python_api/entities.html#policyengine_core.entities.role.Role">Role (class in policyengine_core.entities.role)</a>
 </li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.roles">roles (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
+</li>
         <li><a href="python_api/tools.html#policyengine_core.tools.test_runner.run_tests">run_tests() (in module policyengine_core.tools.test_runner)</a>
 </li>
     </ul></td>
@@ -1467,6 +1495,8 @@
 </li>
         <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation.Simulation">Simulation (class in policyengine_core.simulations.simulation)</a>
 </li>
+        <li><a href="python_api/holders.html#policyengine_core.holders.holder.Holder.simulation">simulation (policyengine_core.holders.holder.Holder attribute)</a>
+</li>
         <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder">SimulationBuilder (class in policyengine_core.simulations.simulation_builder)</a>
 </li>
         <li><a href="python_api/taxscales.html#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale">SingleAmountTaxScale (class in policyengine_core.taxscales.single_amount_tax_scale)</a>
@@ -1479,10 +1509,10 @@
 </li>
         <li><a href="python_api/periods.html#policyengine_core.periods.period_.Period.size_in_months">size_in_months (policyengine_core.periods.period_.Period property)</a>
 </li>
-        <li><a href="python_api/errors.html#policyengine_core.errors.spiral_error.SpiralError">SpiralError (class in policyengine_core.errors.spiral_error)</a>
-</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="python_api/errors.html#policyengine_core.errors.spiral_error.SpiralError">SpiralError (class in policyengine_core.errors.spiral_error)</a>
+</li>
         <li><a href="python_api/periods.html#policyengine_core.periods.period_.Period.start">start (policyengine_core.periods.period_.Period property)</a>
 </li>
         <li><a href="python_api/simulations.html#policyengine_core.simulations.microsimulation.Microsimulation.start_instant">start_instant (policyengine_core.simulations.microsimulation.Microsimulation attribute)</a>
@@ -1683,9 +1713,13 @@
 </li>
         <li><a href="python_api/parameters.html#policyengine_core.parameters.parameter.Parameter.values_list">values_list (policyengine_core.parameters.parameter.Parameter attribute)</a>
 </li>
+        <li><a href="python_api/variables.html#policyengine_core.variables.variable.Variable">Variable (class in policyengine_core.variables.variable)</a>
+</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
-        <li><a href="python_api/variables.html#policyengine_core.variables.variable.Variable">Variable (class in policyengine_core.variables.variable)</a>
+        <li><a href="python_api/holders.html#policyengine_core.holders.holder.Holder.variable">variable (policyengine_core.holders.holder.Holder attribute)</a>
+</li>
+        <li><a href="python_api/simulations.html#policyengine_core.simulations.simulation_builder.SimulationBuilder.variable_entities">variable_entities (policyengine_core.simulations.simulation_builder.SimulationBuilder attribute)</a>
 </li>
         <li><a href="usage/parameters.html#policyengine_core.data_structures.parameter_node_metadata.VariableBreakdown">VariableBreakdown (class in policyengine_core.data_structures.parameter_node_metadata)</a>
 </li>

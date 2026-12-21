@@ -2759,7 +2759,7 @@ the builder’s default period. A year and one of its months have distinct keys.
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.simulation_builder.</span></span><span class="sig-name descname"><span class="pre">SimulationBuilder</span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder" title="Permalink to this definition">#</a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_EntityDeclaration</span></code>, <code class="xref py py-class docutils literal notranslate"><span class="pre">_AxisExpansion</span></code></p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.add_default_group_entity">
 <span class="sig-name descname"><span class="pre">add_default_group_entity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">persons_ids</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ArrayLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">Entity</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.add_default_group_entity" title="Permalink to this definition">#</a></dt>
@@ -2790,6 +2790,31 @@ the builder’s default period. A year and one of its months have distinct keys.
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.add_variable_value">
 <span class="sig-name descname"><span class="pre">add_variable_value</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">variable</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instance_index</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instance_id</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period_str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.add_variable_value" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.axes">
+<span class="sig-name descname"><span class="pre">axes</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_entity_counts">
+<span class="sig-name descname"><span class="pre">axes_entity_counts</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_entity_counts" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_entity_ids">
+<span class="sig-name descname"><span class="pre">axes_entity_ids</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_entity_ids" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_memberships">
+<span class="sig-name descname"><span class="pre">axes_memberships</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_memberships" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_roles">
+<span class="sig-name descname"><span class="pre">axes_roles</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.axes_roles" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -2875,6 +2900,21 @@ number of people and groups of each kind.</p>
 <span class="sig-name descname"><span class="pre">declare_person_entity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">person_singular</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">persons_ids</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Iterable</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.declare_person_entity" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.default_period">
+<span class="sig-name descname"><span class="pre">default_period</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.default_period" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.entity_counts">
+<span class="sig-name descname"><span class="pre">entity_counts</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.entity_counts" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.entity_ids">
+<span class="sig-name descname"><span class="pre">entity_ids</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.entity_ids" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.expand_axes">
 <span class="sig-name descname"><span class="pre">expand_axes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.expand_axes" title="Permalink to this definition">#</a></dt>
@@ -2930,9 +2970,19 @@ number of people and groups of each kind.</p>
 <span class="sig-name descname"><span class="pre">get_variable_entity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.get_variable_entity" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.has_axes">
+<span class="sig-name descname"><span class="pre">has_axes</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.has_axes" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.init_variable_values">
 <span class="sig-name descname"><span class="pre">init_variable_values</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instance_object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">instance_id</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.init_variable_values" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.input_buffer">
+<span class="sig-name descname"><span class="pre">input_buffer</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">numpy.ndarray</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.input_buffer" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -2957,9 +3007,19 @@ role capacity.</p>
 </dl>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.memberships">
+<span class="sig-name descname"><span class="pre">memberships</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.memberships" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.nb_persons">
 <span class="sig-name descname"><span class="pre">nb_persons</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity_singular</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">role</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="entities.html#policyengine_core.entities.role.Role" title="policyengine_core.entities.role.Role"><span class="pre">Role</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.nb_persons" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.persons_plural">
+<span class="sig-name descname"><span class="pre">persons_plural</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.persons_plural" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -2969,6 +3029,11 @@ role capacity.</p>
 <p>If the only group given lists nobody, everyone is in it instead, as when no
 group is given.</p>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.populations">
+<span class="sig-name descname"><span class="pre">populations</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">policyengine_core.populations.population.Population</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.populations" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.raise_period_mismatch">
@@ -2981,9 +3046,19 @@ group is given.</p>
 <span class="sig-name descname"><span class="pre">register_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.register_variable" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.roles">
+<span class="sig-name descname"><span class="pre">roles</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.roles" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.set_default_period">
 <span class="sig-name descname"><span class="pre">set_default_period</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period_str</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.set_default_period" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation_builder.SimulationBuilder.variable_entities">
+<span class="sig-name descname"><span class="pre">variable_entities</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">policyengine_core.entities.entity.Entity</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation_builder.SimulationBuilder.variable_entities" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 </dd></dl>

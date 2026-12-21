@@ -248,7 +248,7 @@
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.holders.holder.</span></span><span class="sig-name descname"><span class="pre">Holder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">population</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.holders.holder.Holder" title="Permalink to this definition">#</a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_HolderInputs</span></code></p>
 <p>A holder keeps tracks of a variable values after they have been calculated, or set as an input.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.clone">
@@ -416,6 +416,16 @@ excluded from input export and reform replay.</p>
 <p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> for a read-only simulation’s
 holder (see <code class="docutils literal notranslate"><span class="pre">Simulation.make_read_only</span></code>).</p>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.simulation">
+<span class="sig-name descname"><span class="pre">simulation</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="simulations.html#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a></em><a class="headerlink" href="#policyengine_core.holders.holder.Holder.simulation" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.variable">
+<span class="sig-name descname"><span class="pre">variable</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></em><a class="headerlink" href="#policyengine_core.holders.holder.Holder.variable" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 </dd></dl>
 

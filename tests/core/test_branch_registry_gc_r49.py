@@ -1228,7 +1228,7 @@ def _build_r56_registry(variant: str, wvd: Any) -> tuple[Any, Any]:
 
 
 def test_r56_proxied_chainmap_and_global_helper_userdict():
-    """Verify proxied ChainMap variants and module-global UserDict helpers retain branches."""
+    """Verify proxied ChainMap variants and global UserDict helpers retain branches."""
     p = _test_period()
     exp52 = np.array([5200.0, 2500.0], np.float32)
 

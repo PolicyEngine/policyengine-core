@@ -446,10 +446,9 @@ def test_r59_mixin_reclass_and_registry_walkers():
         other: Any = Simulation(
             tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
         )
-        other.branches = reg_cls()
-        target_reg = (
-            other.branches.resolve() if reg_cls is _R59DelegatingUD else other.branches
-        )
+        reg_inst: Any = reg_cls()
+        other.branches = reg_inst
+        target_reg = reg_inst.resolve() if reg_cls is _R59DelegatingUD else reg_inst
         np.testing.assert_array_equal(_r58_temp_branch_result(other, target_reg), exp52)
 
     # P1 #12: Module-global logging does not retain temporary branches
@@ -478,19 +477,20 @@ def test_r59_proxies_and_metaclass():
     other_od: Any = Simulation(
         tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
     )
-    other_od.branches = weakref.proxy(w_od)
+    od_proxy: Any = weakref.proxy(w_od)
+    other_od.branches = od_proxy
     s_od = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
     with _Frame(s_od):
         with s_od.temporary_branch("b") as b_od:
             b_od.set_input("salary", p, [5200, 2500])
             w_od["alias"] = weakref.proxy(b_od)
-            assert other_od.branches["alias"].calculate("salary", p).tolist() == [
+            assert od_proxy["alias"].calculate("salary", p).tolist() == [
                 5200.0,
                 2500.0,
             ]
         del b_od
         gc.collect()
-        assert other_od.branches["alias"].calculate("salary", p).tolist() == [
+        assert od_proxy["alias"].calculate("salary", p).tolist() == [
             5200.0,
             2500.0,
         ]

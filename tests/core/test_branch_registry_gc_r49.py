@@ -9,6 +9,7 @@ import enum
 import gc
 import operator
 import sys
+import types
 import weakref
 from threading import Lock
 from typing import Any
@@ -1180,36 +1181,39 @@ class _R56SubChainMap(collections.ChainMap[Any, Any]):
         super().__init__()
         self._alt = alt
 
-    def __getitem__(self, k: Any) -> Any:
-        return self._alt[k]
+    def __getitem__(self, key: Any) -> Any:
+        return self._alt[key]
 
-    def __contains__(self, k: object) -> bool:
-        return k in self._alt
+    def __contains__(self, key: object) -> bool:
+        return key in self._alt
 
-    def get(self, k: Any, d: Any = None) -> Any:
-        return self._alt.get(k, d)
+    def get(self, key: Any, default: Any = None) -> Any:
+        return self._alt.get(key, default)
 
 
-class _R56GlobalHelperUD(collections.UserDict[Any, Any]):
-    def __init__(self) -> None:
-        pass
+def _r56_get_global_wvd(_self: Any) -> Any:
+    return _R56_GLOBAL_WVD["cur"]
 
-    def getmap(self) -> Any:
-        return _R56_GLOBAL_WVD["cur"]
 
-    @property
-    def data(self) -> Any:
-        return self.getmap()
+_R56GlobalHelperUD: Any = type(
+    "_R56GlobalHelperUD",
+    (collections.UserDict,),
+    {
+        "__init__": lambda self: None,
+        "getmap": _r56_get_global_wvd,
+        "data": property(lambda self: self.getmap()),
+    },
+)
 
 
 def _build_r56_registry(variant: str, wvd: Any) -> tuple[Any, Any]:
-    import types
-
     if variant == "mappingproxy":
-        cm: Any = collections.ChainMap({}, types.MappingProxyType(wvd))
+        mp: Any = types.MappingProxyType(wvd)
+        cm: Any = collections.ChainMap({}, mp)
         return cm, weakref.proxy(cm)
     if variant == "custom_mapping":
-        cm = collections.ChainMap({}, _R56CustomMapping(wvd))
+        custom: Any = _R56CustomMapping(wvd)
+        cm = collections.ChainMap({}, custom)
         return cm, weakref.proxy(cm)
     if variant == "userlist_maps":
         cm = collections.ChainMap(wvd)

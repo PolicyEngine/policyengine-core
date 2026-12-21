@@ -819,7 +819,9 @@ def _property_backing_values(
     prop: property,
     skip_attrs: frozenset[str] = frozenset(),
 ) -> list[object]:
-    fget = property.fget.__get__(prop, property)
+    fget = cast("types.GetSetDescriptorType", property.__dict__["fget"]).__get__(
+        prop, property
+    )
     if type(fget) is not types.FunctionType:
         return _fallback_instance_values(obj, skip_attrs)
     fget_fn = cast("types.FunctionType", fget)

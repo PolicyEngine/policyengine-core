@@ -10,9 +10,9 @@ from threading import Lock
 from typing import Any
 
 import numpy as np
+
 import policyengine_core.simulations.simulation as sim_mod
 from policyengine_core.simulations import Simulation
-
 from tests.core.test_temporary_branch import (
     SITUATION,
     CountryTaxBenefitSystem,

@@ -1,1 +1,1 @@
-Build exception and log messages before raising or logging them, keeping their text.
+Build each exception message before raising it, and pass log values to logging as arguments, so that a record's values are formatted only when it is emitted; the text of every message and log record is unchanged. Ruff now reports print calls (its T20 rules).

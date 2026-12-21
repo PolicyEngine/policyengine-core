@@ -3053,7 +3053,7 @@ class Simulation:
                     ]
                 )
                 msg = f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
-                raise Exception(msg)  # noqa: TRY002  # a new class or narrower type changes what except clauses catch
+                raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
 
             # Neither cache keeps a result an input change may have made obsolete
             # (see ``_cache_result``).

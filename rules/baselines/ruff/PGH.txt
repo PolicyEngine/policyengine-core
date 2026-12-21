@@ -4,5 +4,4 @@
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/parameters/config.py: PGH003
-policyengine_core/tools/test_runner.py: PGH004
 tests/fixtures/chained_uprating_reference.py: PGH004

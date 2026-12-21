@@ -858,7 +858,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PGH.txt"
-count = 3
+count = 2
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pygrep-hooks rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -2310,7 +2310,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/suppressions.txt"
-count = 21
+count = 20
 [rule.downgrade]
 reason = "The rule starts ratcheted with the suppressions core had that named no code or gave no reason when the check was added, rather than enforced at zero; the issue tracks explaining or removing them."
 issue = 699

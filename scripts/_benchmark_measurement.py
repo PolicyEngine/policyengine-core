@@ -413,11 +413,14 @@ def _check_stage_name(stage: str) -> None:
         raise PlanError(msg)
 
 
-def _check_sample_given(sample_path: object) -> None:
-    """Raise PlanError when the population stage has no sample to read."""
+def _sample_path_given(
+    sample_path: str | os.PathLike[str] | None,
+) -> str | os.PathLike[str]:
+    """Return the population stage's sample path, or raise PlanError without one."""
     if sample_path is None:
         msg = "the population stage needs its sample"
         raise PlanError(msg)
+    return sample_path
 
 
 def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> dict:
@@ -451,10 +454,10 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
             package = importlib.import_module(plan["country_package"])
         sample = None
         if stage == "population":
-            _check_sample_given(sample_path)
+            given_sample_path = _sample_path_given(sample_path)
             import pandas as pd
 
-            sample = pd.read_pickle(sample_path)
+            sample = pd.read_pickle(given_sample_path)
         gc.collect()
         record["rss_before_bytes"] = _resident_bytes()
         built = STAGE_RUNNERS[stage](plan, package, sample, record, counted)

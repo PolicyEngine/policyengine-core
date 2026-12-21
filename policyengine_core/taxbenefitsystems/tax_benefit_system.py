@@ -162,7 +162,7 @@ class TaxBenefitSystem(_VariableLoading):
         # Tax benefit systems are mutable, so entities (which need to know about our variables) can't be shared among them
         if entities is None or len(entities) == 0:
             msg = "A tax and benefit sytem must have at least an entity."
-            raise Exception(msg)  # noqa: TRY002  # a new class or narrower type changes what except clauses catch
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         self.entities = [copy.copy(entity) for entity in entities]
         self.person_entity = [entity for entity in self.entities if entity.is_person][0]
         self.group_entities = [

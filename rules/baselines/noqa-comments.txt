@@ -30,7 +30,7 @@ policyengine_core/tools/_version_comparison/command.py: T201
 policyengine_core/tools/_version_comparison/command.py: T201
 policyengine_core/tools/dependency_map.py: T201
 policyengine_core/tools/hugging_face.py: TRY002
-policyengine_core/tools/test_runner.py: (all)
+policyengine_core/tools/test_runner.py: T201
 policyengine_core/tools/test_runner.py: TRY004
 policyengine_core/tools/test_runner.py: TRY004
 policyengine_core/tracers/computation_log.py: T201

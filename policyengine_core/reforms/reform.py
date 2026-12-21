@@ -154,7 +154,7 @@ class Reform(TaxBenefitSystem):
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
             msg = f"Reform {self.key} must define an `apply` function"
-            raise Exception(msg)  # noqa: TRY002  # a new class or narrower type changes what except clauses catch
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         _call_step(
             "Reform.apply",
             self.apply,

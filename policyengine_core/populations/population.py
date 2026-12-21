@@ -349,7 +349,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         if not role.subroles or len(role.subroles) != 2:
             msg = "Projection to partner is only implemented for roles having exactly two subroles."
-            raise Exception(msg)  # noqa: TRY002  # a new class or narrower type changes what except clauses catch
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
 
         # A role shortcut on a projector can shadow value_from_person.
         # Always resolve the method on the group itself.

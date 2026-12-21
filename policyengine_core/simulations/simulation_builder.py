@@ -1,14 +1,14 @@
+from __future__ import annotations
+
 import copy
 import operator
 import typing
-from collections.abc import Callable
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Concatenate, List, ParamSpec
 
 import numpy as np
 
 from policyengine_core import periods
-from policyengine_core.entities import Entity
 from policyengine_core.errors import (
     PeriodMismatchError,
     SituationParsingError,
@@ -34,6 +34,9 @@ from policyengine_core.simulations.helpers import (
 from policyengine_core.simulations.simulation import Simulation, _prepare_inputs
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from policyengine_core.entities import Entity
     from policyengine_core.periods import Period
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
@@ -44,7 +47,7 @@ __all__ = ["SimulationBuilder", "group_positions"]
 
 
 def _protected_counts(
-    simulation: Simulation | None, tax_benefit_system: "TaxBenefitSystem"
+    simulation: Simulation | None, tax_benefit_system: TaxBenefitSystem
 ) -> dict[str, int]:
     """Capture the supplied simulation's sizes before parsing any inputs."""
     if simulation is None:
@@ -74,7 +77,7 @@ def _check_count(plural: str, previous: int, count: int) -> None:
 
 
 def _check_entity_counts(
-    builder: "SimulationBuilder", protected_counts: dict[str, int]
+    builder: SimulationBuilder, protected_counts: dict[str, int]
 ) -> None:
     """Check all expanded counts before writing the first person."""
     for plural, previous in protected_counts.items():
@@ -83,7 +86,7 @@ def _check_entity_counts(
 
 
 def _check_entity_inputs(
-    builder: "SimulationBuilder", populations: list[Population]
+    builder: SimulationBuilder, populations: list[Population]
 ) -> None:
     """Refuse wrong periods and uneven lengths before installing a population.
 
@@ -121,7 +124,7 @@ from datetime import datetime
 _BuildArgs = ParamSpec("_BuildArgs")
 
 
-def _snapshot_build_state(builder: "SimulationBuilder") -> dict[str, object]:
+def _snapshot_build_state(builder: SimulationBuilder) -> dict[str, object]:
     """Copy the builder's mutable buffers, keeping model and population identities."""
     # Country tests also bind the build methods to builders with fewer fields.
     state: dict[str, object] = {}
@@ -151,13 +154,13 @@ def _snapshot_build_state(builder: "SimulationBuilder") -> dict[str, object]:
 
 
 def _rollback_on_failure(
-    build: Callable[Concatenate["SimulationBuilder", _BuildArgs], Simulation],
-) -> Callable[Concatenate["SimulationBuilder", _BuildArgs], Simulation]:
+    build: Callable[Concatenate[SimulationBuilder, _BuildArgs], Simulation],
+) -> Callable[Concatenate[SimulationBuilder, _BuildArgs], Simulation]:
     """Keep the builder's prepared state if any part of a build fails."""
 
     @wraps(build)
     def wrapped(
-        self: "SimulationBuilder", *args: _BuildArgs.args, **kwargs: _BuildArgs.kwargs
+        self: SimulationBuilder, *args: _BuildArgs.args, **kwargs: _BuildArgs.kwargs
     ) -> Simulation:
         state = _snapshot_build_state(self)
         try:
@@ -170,7 +173,7 @@ def _rollback_on_failure(
 
 
 def _read_boolean_text(
-    tax_benefit_system: "TaxBenefitSystem", situation: dict[str, Any]
+    tax_benefit_system: TaxBenefitSystem, situation: dict[str, Any]
 ) -> None:
     """Replace "true" and "false" in place, before a country's hook reads them.
 
@@ -241,7 +244,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
     @_rollback_on_failure
     def build_from_dict(
         self,
-        tax_benefit_system: "TaxBenefitSystem",
+        tax_benefit_system: TaxBenefitSystem,
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
@@ -285,7 +288,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
     @_rollback_on_failure
     def build_from_entities(
         self,
-        tax_benefit_system: "TaxBenefitSystem",
+        tax_benefit_system: TaxBenefitSystem,
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
@@ -392,7 +395,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
     @_rollback_on_failure
     def build_from_variables(
         self,
-        tax_benefit_system: "TaxBenefitSystem",
+        tax_benefit_system: TaxBenefitSystem,
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
@@ -435,7 +438,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
 
     def build_default_simulation(
         self,
-        tax_benefit_system: "TaxBenefitSystem",
+        tax_benefit_system: TaxBenefitSystem,
         count: int = 1,
         simulation: Simulation = None,
     ) -> Simulation:
@@ -475,10 +478,10 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                 )  # Each person is its own group entity
         return simulation
 
-    def create_entities(self, tax_benefit_system: "TaxBenefitSystem") -> None:
+    def create_entities(self, tax_benefit_system: TaxBenefitSystem) -> None:
         self.populations = tax_benefit_system.instantiate_entities()
 
-    def build(self, tax_benefit_system: "TaxBenefitSystem") -> Simulation:
+    def build(self, tax_benefit_system: TaxBenefitSystem) -> Simulation:
         return Simulation(
             tax_benefit_system=tax_benefit_system, populations=self.populations
         )

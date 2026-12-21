@@ -203,13 +203,19 @@ def test_a_cache_hit_leaves_collection_alone(gc_calls):
     assert gc.isenabled()
 
 
+def _fail_with_collection_paused():
+    """Fail inside the pause, after checking that it stopped automatic collection."""
+    with _automatic_gc_paused():
+        assert not gc.isenabled()
+        raise BuildFailed("body")
+
+
 def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):
     for enabled_before in (True, False):
         set_gc(enabled_before)
         del gc_calls[:]
-        with pytest.raises(BuildFailed), _automatic_gc_paused():
-            assert not gc.isenabled()
-            raise BuildFailed("body")
+        with pytest.raises(BuildFailed, match="body"):
+            _fail_with_collection_paused()
         assert gc.isenabled() is enabled_before
         assert collections(gc_calls) == []
 

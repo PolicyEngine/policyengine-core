@@ -1,6 +1,6 @@
 import datetime
 
-from pytest import fixture, mark, raises
+import pytest
 
 import policyengine_core.country_template.situation_examples
 from policyengine_core import country_template
@@ -20,7 +20,7 @@ tax_benefit_system = country_template.CountryTaxBenefitSystem()
 # HELPERS
 
 
-@fixture
+@pytest.fixture
 def couple():
     return SimulationBuilder().build_from_entities(
         tax_benefit_system,
@@ -28,7 +28,7 @@ def couple():
     )
 
 
-@fixture
+@pytest.fixture
 def simulation():
     return SimulationBuilder().build_from_entities(
         tax_benefit_system,
@@ -254,7 +254,7 @@ class no_end_attribute__one_formula__eternity(Variable):
 tax_benefit_system.add_variable(no_end_attribute__one_formula__eternity)
 
 
-@mark.xfail
+@pytest.mark.xfail
 def test_call__no_end_attribute__one_formula__eternity(simulation):
     month = "1999-12"
     assert simulation.calculate("no_end_attribute__one_formula__eternity", month) == 0
@@ -546,9 +546,10 @@ def test_unexpected_attr():
         value_type = int
         entity = Person
         definition_period = MONTH
+        label = "Variable with an unexpected attribute."
         unexpected = "???"
 
-    with raises(ValueError):
+    with pytest.raises(ValueError, match="Unexpected attributes"):
         tax_benefit_system.add_variable(variable_with_strange_attr)
 
 
@@ -564,7 +565,7 @@ class variable__one_formula_one_add(Variable):
 
 
 def test_one_formula_one_add():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__one_formula_one_add" mixes computation modes: '
         "formula and adds/subtracts",
@@ -584,7 +585,7 @@ class variable__one_formula_one_subtract(Variable):
 
 
 def test_one_formula_one_subtract():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__one_formula_one_subtract" mixes computation '
         "modes: formula and adds/subtracts",
@@ -604,7 +605,7 @@ class variable__one_formula_one_uprating(Variable):
 
 
 def test_one_formula_one_uprating():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__one_formula_one_uprating" mixes computation '
         "modes: formula and uprating",
@@ -622,7 +623,7 @@ class variable__one_add_one_uprating(Variable):
 
 
 def test_one_add_one_uprating():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__one_add_one_uprating" mixes computation '
         "modes: adds/subtracts and uprating",
@@ -640,7 +641,7 @@ class variable__one_subtract_one_uprating(Variable):
 
 
 def test_one_subtract_one_uprating():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__one_subtract_one_uprating" mixes computation '
         "modes: adds/subtracts and uprating",
@@ -649,7 +650,7 @@ def test_one_subtract_one_uprating():
 
 
 def test_uprated_decorator_rejects_existing_formula():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__uprated_decorator_one_formula" uses @uprated '
         "and has a formula",
@@ -667,7 +668,7 @@ def test_uprated_decorator_rejects_existing_formula():
 
 
 def test_uprated_decorator_rejects_existing_adds():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__uprated_decorator_one_add" uses @uprated and '
         "has adds/subtracts",
@@ -683,7 +684,7 @@ def test_uprated_decorator_rejects_existing_adds():
 
 
 def test_uprated_decorator_rejects_existing_subtracts():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__uprated_decorator_one_subtract" uses @uprated '
         "and has adds/subtracts",
@@ -699,7 +700,7 @@ def test_uprated_decorator_rejects_existing_subtracts():
 
 
 def test_uprated_decorator_rejects_existing_uprating():
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__uprated_decorator_one_uprating" uses @uprated '
         "and has uprating",
@@ -788,7 +789,7 @@ def test_one_add_one_subtract():
 def test_runtime_uprating_assignment_rejects_existing_adds():
     variable = variable__one_add()
 
-    with raises(
+    with pytest.raises(
         ValueError,
         match='Variable "variable__one_add" mixes computation modes: '
         "adds/subtracts and uprating",

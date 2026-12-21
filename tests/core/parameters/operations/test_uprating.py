@@ -763,7 +763,7 @@ def _project_july_rates(index_levels, carry_unrounded, values=None, effective=No
 
 
 @pytest.mark.parametrize(
-    "carry_unrounded, expected_2028", [(None, 4.52), (False, 4.52), (True, 4.53)]
+    ("carry_unrounded", "expected_2028"), [(None, 4.52), (False, 4.52), (True, 4.53)]
 )
 def test_cadence_rounding_school_meal_rates(carry_unrounded, expected_2028):
     rate = _project_july_rates([335.123, 340.3, 348.3], carry_unrounded)
@@ -772,7 +772,7 @@ def test_cadence_rounding_school_meal_rates(carry_unrounded, expected_2028):
     assert rate("2028-07-01") == pytest.approx(expected_2028)
 
 
-@pytest.mark.parametrize("seed, projection", [(4.36, 4.42), (4.3695, 4.43)])
+@pytest.mark.parametrize(("seed", "projection"), [(4.36, 4.42), (4.3695, 4.43)])
 def test_cadence_rounding_seeds_carry_from_explicit_rate(seed, projection):
     rate = _project_july_rates([335.123, 340.3], True, values={"2026-07-01": seed})
 
@@ -802,7 +802,7 @@ def test_cadence_rounding_with_flat_index(carry_unrounded):
 
 
 @pytest.mark.parametrize(
-    "explicit_date, expected_2028, expected_2029, expected_2030",
+    ("explicit_date", "expected_2028", "expected_2029", "expected_2030"),
     [("2028-06-01", 5.11, 5.23, 5.35), ("2028-07-01", 5.00, 5.11, 5.22)],
 )
 def test_cadence_rounding_resets_unrounded_carry(
@@ -1384,7 +1384,7 @@ def test_parameter_uprating_missing_data():
 
     from policyengine_core.parameters import uprate_parameters
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="missing values at date 2016-10-01"):
         uprate_parameters(root)
 
 

@@ -176,7 +176,7 @@ def test_parameter_for_period(tax_benefit_system):
 
 def test_wrong_value(tax_benefit_system):
     income_tax_rate = tax_benefit_system.parameters.taxes.income_tax_rate
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'test' is not a valid instant"):
         income_tax_rate("test")
 
 

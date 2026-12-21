@@ -312,7 +312,7 @@ def test_to_average_of_a_single_zero_rate_bracket_away_from_0(threshold):
 
 
 @pytest.mark.parametrize(
-    "thresholds, average_rates",
+    ("thresholds", "average_rates"),
     [
         # Tax at 100 is 0.1 * (100 - 50) = 5, so its average rate is 0.05.
         ([50, 100], [0, 0.05, 0.2]),

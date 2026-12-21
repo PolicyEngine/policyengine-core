@@ -84,7 +84,7 @@ def _outcomes(junit_xml):
 
 
 @pytest.mark.parametrize(
-    "rerun_module, expected_rerun_outcome",
+    ("rerun_module", "expected_rerun_outcome"),
     [(PASSES_ON_RERUN, "passed"), (FAILS_EVERY_ATTEMPT, "failed")],
     ids=["passes-on-rerun", "fails-every-attempt"],
 )

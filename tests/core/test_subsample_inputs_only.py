@@ -159,7 +159,9 @@ def test_subsample_uses_recorded_disk_input_under_a_memory_cache(variable, deriv
     )
 
 
-@pytest.mark.parametrize("variable,expected", [("base", 0.0), ("overridden", -1.0)])
+@pytest.mark.parametrize(
+    ("variable", "expected"), [("base", 0.0), ("overridden", -1.0)]
+)
 def test_subsample_discards_a_cache_that_replaced_the_only_input(variable, expected):
     simulation = build()
     holder = simulation.get_holder(variable)

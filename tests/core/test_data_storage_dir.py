@@ -254,7 +254,8 @@ def test_a_copied_disk_storage_reads_its_values_after_the_simulation_is_collecte
             np.asarray(copies[variable].get("2015")), expected
         )
     level = copies["disk_level"].get("2015")
-    assert isinstance(level, EnumArray) and level.possible_values is Level
+    assert isinstance(level, EnumArray)
+    assert level.possible_values is Level
     del copies
     gc.collect()
     assert not os.path.exists(folder)

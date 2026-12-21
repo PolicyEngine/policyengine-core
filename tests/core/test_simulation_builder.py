@@ -1414,8 +1414,7 @@ def test_inconsistent_input(tax_benefit_system):
         income_tax:
             2016-10: [100, 200, 300]
     """
-    with pytest.raises(ValueError) as error:
+    with pytest.raises(ValueError, match="its length is 3 while there are 2"):
         SimulationBuilder().build_from_dict(
             tax_benefit_system, test_runner.yaml.safe_load(input_yaml)
         )
-    assert "its length is 3 while there are 2" in error.value.args[0]

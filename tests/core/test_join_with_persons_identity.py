@@ -153,7 +153,7 @@ def test_flat_file_with_household_id_column_counts_its_households(
 
 
 @pytest.mark.parametrize(
-    "group_ids, persons_group_ids, expected",
+    ("group_ids", "persons_group_ids", "expected"),
     [
         # Converting both to float64 rounds 2**53 + 3 up to 2**53 + 4, so the
         # person matched the first household.

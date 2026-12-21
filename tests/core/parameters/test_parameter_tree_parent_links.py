@@ -291,7 +291,7 @@ def test_replace_child_rejects_holder_or_ancestor_and_leaves_tree_unchanged(
     previous_child = node.children["a"]
     replacement = node if replacement_kind == "holder" else root
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="cannot hold itself or one of its ancestors"):
         node._replace_child("a", replacement)
 
     assert node.children["a"] is previous_child

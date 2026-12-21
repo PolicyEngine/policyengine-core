@@ -63,7 +63,7 @@ def check_fallback(simulation_class, uprated, carry_over, year, n, seed):
 
 @pytest.mark.parametrize("simulation_class", [Simulation, Microsimulation])
 @pytest.mark.parametrize(
-    "uprated,carry_over,year",
+    ("uprated", "carry_over", "year"),
     [
         (False, False, "2023"),
         (False, False, "2023-07"),

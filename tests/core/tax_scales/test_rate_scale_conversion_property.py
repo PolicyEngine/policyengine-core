@@ -222,7 +222,7 @@ def test_average_to_marginal_levies_the_average_rate(brackets):
 
 
 @pytest.mark.parametrize(
-    "scale_type, conversion",
+    ("scale_type", "conversion"),
     [
         (taxscales.MarginalRateTaxScale, "to_average"),
         (taxscales.LinearAverageRateTaxScale, "to_marginal"),

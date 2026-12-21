@@ -160,7 +160,6 @@ tests/core/test_join_with_persons_identity_property.py: B905
 tests/core/test_parameters.py: B018
 tests/core/test_parameters.py: B018
 tests/core/test_projectors.py: B018
-tests/core/test_reforms.py: B017
 tests/core/test_registered_input_deletion.py: B905
 tests/core/test_restore_input_registry_property.py: B023
 tests/core/test_restore_input_registry_property.py: B023
@@ -193,7 +192,6 @@ tests/core/test_subsample_membership_ids.py: B905
 tests/core/test_subsample_structural_ids.py: B905
 tests/core/test_subsample_structural_ids.py: B905
 tests/core/test_temporary_branch.py: B905
-tests/core/test_tracers.py: B017
 tests/core/test_tracing_parameter_isolation.py: B018
 tests/core/test_user_input_keys_property.py: B905
 tests/core/tools/test_runner/test_gc_pause.py: B008

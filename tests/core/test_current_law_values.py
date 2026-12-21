@@ -383,7 +383,7 @@ def test_a_period_that_was_not_supplied_is_calculated_by_the_copy():
 
 @pytest.mark.parametrize("supplied_through", ["constructor", "method"])
 @pytest.mark.parametrize(
-    "situation, entity",
+    ("situation", "entity"),
     [
         pytest.param(
             _situation(households={"h1": ["a"], "h2": ["b"]}),
@@ -402,11 +402,13 @@ def test_an_id_array_that_differs_is_refused_naming_the_entity(
     # The values come from a run with one household of two people, a then b.
     exported = _exported()
 
-    with pytest.raises(errors.CurrentLawValuesMismatchError) as raised:
-        if supplied_through == "constructor":
+    if supplied_through == "constructor":
+        with pytest.raises(errors.CurrentLawValuesMismatchError) as raised:
             _simulation(situation=situation, current_law_values=exported)
-        else:
-            _simulation(situation=situation).supply_current_law_values(exported)
+    else:
+        simulation = _simulation(situation=situation)
+        with pytest.raises(errors.CurrentLawValuesMismatchError) as raised:
+            simulation.supply_current_law_values(exported)
 
     assert raised.value.entity == entity
     assert entity in str(raised.value)
@@ -501,7 +503,7 @@ def test_a_supplied_read_returns_a_read_only_array():
     values = simulation.persons.current_law("stored_monthly_tax", MONTH_PERIOD)
 
     assert not values.flags.writeable
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="read-only"):
         values[0] = 0.0
 
 

@@ -242,7 +242,8 @@ def test_a_process_forked_during_a_resolution_can_resolve_children():
         slow.release.set()
         reader.join(10)
 
-    assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+    assert os.WIFEXITED(status), status
+    assert os.WEXITSTATUS(status) == 0, status
 
 
 class SlottedNodeAtInstant(ParameterNodeAtInstant):
@@ -365,7 +366,8 @@ def test_add_child_on_a_copy_of_a_listed_node_is_listed(duplicate):
 
     assert list(copied) == ["x", "y", "z"]
     assert "z" in copied
-    assert copied["z"] == 30 and copied.z == 30
+    assert copied["z"] == 30
+    assert copied.z == 30
     assert list(copied._children) == ["x", "y", "z"]
 
 
@@ -385,11 +387,13 @@ def test_add_child_on_a_copy_of_a_fully_read_node_changes_only_shared_items(
     duplicate.add_child("extra", 77)
 
     # Items are one mapping shared by copies; attributes belong to each copy.
-    assert held["x"] == 99 and held.x == 10
+    assert held["x"] == 99
+    assert held.x == 10
     assert held["extra"] == 77
     with pytest.raises(ParameterNotFoundError):
         held.extra
-    assert duplicate.x == 99 and duplicate.extra == 77
+    assert duplicate.x == 99
+    assert duplicate.extra == 77
     assert list(held._children) == ["x", "y", "extra"]
 
 
@@ -486,12 +490,14 @@ def test_children_written_directly_are_items_and_not_attributes():
     children["x"] = 99
     del children["y"]
 
-    assert held["written"] == 2 and held["x"] == 99
+    assert held["written"] == 2
+    assert held["x"] == 99
     with pytest.raises(KeyError):
         held["y"]
     with pytest.raises(ParameterNotFoundError):
         held.written
-    assert held.x == 10 and held.y == 20
+    assert held.x == 10
+    assert held.y == 20
 
 
 @pytest.mark.parametrize("protocol", PROTOCOLS)

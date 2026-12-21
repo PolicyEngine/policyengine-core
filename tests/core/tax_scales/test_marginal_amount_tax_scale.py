@@ -1,10 +1,10 @@
+import pytest
 from numpy import array
-from pytest import fixture
 
 from policyengine_core import parameters, periods, taxscales, tools
 
 
-@fixture
+@pytest.fixture
 def data():
     return {
         "description": "Social security contribution tax scale",

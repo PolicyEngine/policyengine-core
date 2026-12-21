@@ -279,7 +279,7 @@ def test_pickled_enum_array_without_possible_values_stays_without():
 
 
 @pytest.mark.parametrize(
-    "module_name, qualified_name",
+    ("module_name", "qualified_name"),
     [
         ("module_only_another_process_loaded", "HousingOccupancyStatus"),
         ("policyengine_core.enums", "NoSuchEnum"),

@@ -216,7 +216,7 @@ def test_a_stated_base_value_matching_the_parameter_is_accepted():
 
 
 @pytest.mark.parametrize(
-    "rounding, expected",
+    ("rounding", "expected"),
     [
         ({"type": "downwards", "interval": 10}, 1_160),
         ({"type": "upwards", "interval": 10}, 1_170),
@@ -243,7 +243,7 @@ def test_rounding_applies_to_the_increase(rounding, expected):
 
 
 @pytest.mark.parametrize(
-    "base, index, expected",
+    ("base", "index", "expected"),
     [
         # 500 * 5% = $25, 2.5 intervals of $10: a tie, which goes up (Python's
         # round would take it to the even 2).
@@ -365,7 +365,7 @@ def test_a_scale_level_base_reads_each_brackets_value_at_the_base_period():
 
 
 @pytest.mark.parametrize(
-    "floor, index_2026, expected",
+    ("floor", "index_2026", "expected"),
     [
         # 11,925 * 0.026 = 310.05 rounds to 300.
         (False, 102.6, 12_225),
@@ -655,7 +655,7 @@ def error_case(meta: dict, values=None, index_values=None) -> dict:
 
 
 @pytest.mark.parametrize(
-    "data, message",
+    ("data", "message"),
     [
         (error_case({"parameter": "index", "base": 2020}), "must be a mapping"),
         (error_case({"parameter": "index", "base": None}), "must be a mapping"),

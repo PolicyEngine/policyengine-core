@@ -369,7 +369,7 @@ def test_each_value_is_the_exact_rounded_increase(case, floor):
 
 
 @pytest.mark.parametrize(
-    "case, expected",
+    ("case", "expected"),
     [
         (FLOAT_NOISE_CASE, 1_960.0),
         (FLOAT_NOISE_UP_CASE, 110.0),
@@ -401,7 +401,7 @@ def one_step_case(base, index_at_base, index_at_t, rounding_type, interval):
 
 
 @pytest.mark.parametrize(
-    "case, expected",
+    ("case", "expected"),
     [
         # Exact increases a few billionths of an interval from a multiple
         # must remain on the recorded side of that multiple.
@@ -457,7 +457,7 @@ def test_a_large_base_does_not_erase_a_decimal_shortfall():
 
 
 @pytest.mark.parametrize(
-    "base, index_at_base, index_at_t, rounding_type, interval, expected",
+    ("base", "index_at_base", "index_at_t", "rounding_type", "interval", "expected"),
     [
         # Computed inputs use their recorded decimal, on either side of a
         # boundary or tie. Their intended precision cannot be inferred.
@@ -491,7 +491,7 @@ def test_exact_rounding_does_not_depend_on_the_decimal_context():
 
 
 @pytest.mark.parametrize(
-    "rounding_type, high, expected",
+    ("rounding_type", "high", "expected"),
     [
         ("downwards", 100.699999999999, 50_300.0),
         ("nearest", 100.749999999999, 50_350.0),
@@ -803,7 +803,7 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
 
 
 @pytest.mark.parametrize(
-    "case, expected",
+    ("case", "expected"),
     [
         (CHAINED_JUST_BELOW_A_MULTIPLE, 1_950.0),
         (CHAINED_JUST_ABOVE_A_MULTIPLE, 120.0),

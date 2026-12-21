@@ -78,12 +78,17 @@ def test_a_temporary_branch_calculates_from_its_own_inputs(simulation):
     np.testing.assert_array_equal(simulation.calculate("salary", PERIOD), SALARY)
 
 
+def _raise_inside_a_temporary_branch(simulation):
+    """Set the raised salary in a temporary branch, then fail inside its block."""
+    with simulation.temporary_branch("temporary") as branch:
+        branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
+        raise FailureInsideTheBlock
+
+
 def test_a_temporary_branch_is_removed_when_its_block_raises(simulation):
     registered_before = dict(simulation.branches)
     with pytest.raises(FailureInsideTheBlock):
-        with simulation.temporary_branch("temporary") as branch:
-            branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
-            raise FailureInsideTheBlock
+        _raise_inside_a_temporary_branch(simulation)
     assert simulation.branches == registered_before
     # A later block with the same name starts from the simulation again,
     # not from the raised salary the failed block set.
@@ -284,9 +289,7 @@ def test_a_read_only_simulation_keeps_nothing_when_a_block_raises(simulation):
     simulation.make_read_only()
     registered_before = dict(simulation.branches)
     with pytest.raises(FailureInsideTheBlock):
-        with simulation.temporary_branch("temporary") as branch:
-            branch.set_input("salary", PERIOD, np.array(RAISED_SALARY))
-            raise FailureInsideTheBlock
+        _raise_inside_a_temporary_branch(simulation)
     assert simulation.branches == registered_before
     with simulation.temporary_branch("temporary") as branch:
         np.testing.assert_array_equal(branch.calculate("salary", PERIOD), SALARY)

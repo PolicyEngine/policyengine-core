@@ -1,5 +1,5 @@
 import numpy as np
-from pytest import fixture
+import pytest
 
 from policyengine_core import periods
 from policyengine_core.country_template.entities import Person
@@ -7,7 +7,7 @@ from policyengine_core.model_api import MONTH, Variable
 from policyengine_core.variables import get_annualized_variable
 
 
-@fixture
+@pytest.fixture
 def monthly_variable():
     calculation_count = 0
 

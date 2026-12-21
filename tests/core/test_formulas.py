@@ -1,5 +1,5 @@
 import numpy as np
-from pytest import approx, fixture, raises
+import pytest
 
 from policyengine_core import commons, periods
 from policyengine_core.commons.formulas import add, and_, for_each_variable
@@ -58,19 +58,19 @@ class uses_switch(Variable):
         return result
 
 
-@fixture(scope="module", autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def add_variables_to_tax_benefit_system(tax_benefit_system):
     tax_benefit_system.add_variables(
         choice, uses_multiplication, uses_switch, returns_scalar
     )
 
 
-@fixture
+@pytest.fixture
 def month():
     return "2013-01"
 
 
-@fixture
+@pytest.fixture
 def simulation(tax_benefit_system, month):
     simulation_builder = SimulationBuilder()
     simulation_builder.default_period = month
@@ -94,7 +94,7 @@ def test_multiplication(simulation, month):
 def test_broadcast_scalar(simulation, month):
     array_value = simulation.calculate("returns_scalar", period=month)
     assert isinstance(array_value, np.ndarray)
-    assert array_value == approx(np.repeat(666, 1000))
+    assert array_value == pytest.approx(np.repeat(666, 1000))
 
 
 def test_compare_multiplication_and_switch(simulation, month):
@@ -107,7 +107,7 @@ def test_for_each_variable_with_no_variables(simulation, month):
     person = simulation.populations["person"]
     assert np.array_equal(add(person, month, []), np.zeros(person.count))
     assert np.array_equal(and_(person, month, []), np.ones(person.count))
-    with raises(ValueError, match="empty list"):
+    with pytest.raises(ValueError, match="empty list"):
         for_each_variable(person, month, [], agg_func="max")
 
 

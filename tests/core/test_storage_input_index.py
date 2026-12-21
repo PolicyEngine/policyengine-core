@@ -123,7 +123,8 @@ def test_clones_share_the_inputs_until_one_of_them_changes_its_own(share_arrays)
     inputs = source._inputs
     assert isinstance(inputs, frozenset)
     assert inputs == {"default:2017-01", "default:2017-02"}
-    assert first._inputs is inputs and second._inputs is inputs
+    assert first._inputs is inputs
+    assert second._inputs is inputs
     assert grandchild._inputs is inputs
 
     # Storing an input over an input changes nothing.
@@ -132,21 +133,25 @@ def test_clones_share_the_inputs_until_one_of_them_changes_its_own(share_arrays)
 
     # The first storage to change its inputs gets a set of its own.
     first.put(np.array([2.0]), "2017-01", derived=True)
-    assert first.is_derived("2017-01") and not first.is_derived("2017-02")
+    assert first.is_derived("2017-01")
+    assert not first.is_derived("2017-02")
     assert isinstance(first._inputs, set)
     for other in (source, second, grandchild):
-        assert other._inputs is inputs and not other.is_derived("2017-01")
+        assert other._inputs is inputs
+        assert not other.is_derived("2017-01")
 
     source.put(np.array([3.0]), "2017-03")
     assert source._inputs == inputs | {"default:2017-03"}
     second.put(np.array([3.0]), "2017-03", derived=True)
-    assert second.is_derived("2017-03") and not source.is_derived("2017-03")
+    assert second.is_derived("2017-03")
+    assert not source.is_derived("2017-03")
     second.delete("2017-02")
     assert second._inputs == {"default:2017-01"}
     assert grandchild._inputs is inputs
     grandchild.delete()
     assert grandchild._inputs is _NO_INPUTS
-    assert not source.is_derived("2017-01") and not source.is_derived("2017-02")
+    assert not source.is_derived("2017-01")
+    assert not source.is_derived("2017-02")
 
 
 def test_clone_of_an_emptied_storage_gets_only_the_inputs_it_holds():
@@ -185,7 +190,8 @@ def test_copied_or_unpickled_storage_keeps_the_marks(duplicate):
         assert twin.is_derived("2017-01")
         assert not inputs.is_derived("2017-01")
         inputs.put(np.array([2.0]), "2017-02")
-        assert not twin.has("2017-02") and not twin.is_derived("2017-02")
+        assert not twin.has("2017-02")
+        assert not twin.is_derived("2017-02")
 
 
 def _older_state(storage, **extra):
@@ -252,7 +258,8 @@ def test_only_storages_holding_an_input_have_a_set(tax_benefit_system):
         )
     }
     # The situation's inputs, and the values calculated from them.
-    assert with_inputs and with_derived
+    assert with_inputs
+    assert with_derived
     assert with_inputs | with_derived < set(storages)
     for name, storage in storages.items():
         assert ("_inputs" in vars(storage)) == (name in with_inputs), name

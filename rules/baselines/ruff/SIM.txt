@@ -47,8 +47,6 @@ tests/core/test_tax_benefit_system_cache_identity.py: SIM118
 tests/core/test_temporary_branch.py: SIM117
 tests/core/test_temporary_branch.py: SIM117
 tests/core/test_temporary_branch.py: SIM117
-tests/core/test_temporary_branch.py: SIM117
-tests/core/test_temporary_branch.py: SIM117
 tests/core/test_yaml.py: SIM117
 tests/core/tools/test_hugging_face.py: SIM117
 tests/core/tools/test_hugging_face.py: SIM117

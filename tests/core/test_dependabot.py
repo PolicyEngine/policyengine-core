@@ -29,11 +29,19 @@ PUSH_WORKFLOW = GITHUB_DIRECTORY / "workflows" / "push.yaml"
 DEPENDABOT = "dependabot[bot]"
 BASE_BRANCH = "master"
 VERSION = "1.2.3"
-# The three lines the changelog job prints when a fragment is missing.
+# The types of pyproject.toml's [[tool.towncrier.type]] tables, in their order.
+FRAGMENT_TYPES = ["breaking", "added", "changed", "fixed", "removed"]
+# How the changelog job says what a fragment's name is.
+FRAGMENT_NAME = (
+    "changelog.d/<slug>.<type>.md, where <slug> is lowercase letters, digits and "
+    "hyphens, starting with a letter or digit, and <type> is breaking, added, "
+    "changed, fixed or removed "
+    "(see docs/engineering/skills/github-prs.md#changelog-fragment)."
+)
+# The two lines the changelog job prints when a fragment is missing.
 MISSING_FRAGMENT = [
     "::error::No changelog fragment found in changelog.d/",
-    "Add one with: echo 'Description.' > changelog.d/<short-slug>.<type>.md",
-    "Types: added, changed, fixed, removed, breaking",
+    f"Add one with: echo 'Description.' > {FRAGMENT_NAME}",
 ]
 # Records each call, one per text line, and runs `uv run <options> python ...`
 # with the test's Python, so bump_version.py really runs.
@@ -70,18 +78,24 @@ def commit_all(repository: Path, message: str) -> None:
 def repository(tmp_path: Path) -> Path:
     """Make a repository like core's, committed on master and fetched as origin/master.
 
-    It holds a pyproject.toml at version 1.2.3, a uv.lock, an empty
-    changelog.d and a copy of core's .github scripts.
+    It holds a pyproject.toml at version 1.2.3 with core's changelog fragment
+    types, a uv.lock, an empty changelog.d and copies of core's .github scripts
+    and .gitignore, which leaves out the __pycache__ that running them creates.
     """
     path = tmp_path / "repository"
     (path / ".github").mkdir(parents=True)
     for script in [*GITHUB_DIRECTORY.glob("*.py"), *GITHUB_DIRECTORY.glob("*.sh")]:
         shutil.copy(script, path / ".github" / script.name)
+    shutil.copy(ROOT / ".gitignore", path / ".gitignore")
     (path / "changelog.d").mkdir()
     (path / "changelog.d" / ".gitkeep").touch()
     (path / "pyproject.toml").write_text(
         f'[project]\nname = "example"\nversion = "{VERSION}"\n'
         'dependencies = ["numpy>=2"]\n'
+        + "".join(
+            f'\n[[tool.towncrier.type]]\ndirectory = "{fragment_type}"\n'
+            for fragment_type in FRAGMENT_TYPES
+        )
     )
     (path / "uv.lock").write_text('version = 1\n\n[[package]]\nname = "numpy"\n')
     run_git(tmp_path, "init", "--quiet", "--initial-branch", BASE_BRANCH, str(path))
@@ -189,7 +203,7 @@ def test_the_check_finds_dependabots_changes_after_master_moves(repository):
 def test_a_fragment_in_a_subdirectory_fails_the_check(
     repository, author, changed, fragments
 ):
-    """The release reads only files directly in changelog.d, so refuse others."""
+    """The release stops on a file in a folder in changelog.d, so refuse it."""
     open_pull_request(repository, changed)
     for name in fragments:
         fragment = repository / "changelog.d" / name
@@ -199,13 +213,11 @@ def test_a_fragment_in_a_subdirectory_fails_the_check(
     result = check_changelog(repository, author)
 
     assert result.returncode == 1
-    assert result.stdout.splitlines() == [
-        (
-            "::error::Changelog fragments must be files directly in "
-            "changelog.d/, not in subdirectories"
-        ),
-        "changelog.d/claude",
-    ]
+    assert (
+        "::error::changelog.d/claude/update.fixed.md is in a folder inside "
+        "changelog.d/, and the release reads only files directly in "
+        f"changelog.d/. Move it to {FRAGMENT_NAME}"
+    ) in result.stdout.splitlines()
 
 
 def test_a_dependabot_pull_request_needs_the_base_branch(repository):
@@ -291,6 +303,21 @@ def test_a_merge_without_a_fragment_releases_nothing(repository):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "No changelog fragments: this merge releases nothing." in result.stdout
     # No file changed, so push.yaml's versioning job makes no version commit.
+    assert run_git(repository, "status", "--porcelain") == ""
+    assert uv_calls == [BUMP]
+
+
+def test_a_merge_with_a_file_that_is_not_a_fragment_stops_the_release(repository):
+    """The release fails, naming the file, instead of releasing nothing or a patch."""
+    nested = repository / "changelog.d" / "claude" / "update.fixed.md"
+    nested.parent.mkdir()
+    nested.write_text("A fix.\n")
+    commit_all(repository, "Merge a fix with its fragment in a folder")
+
+    result, uv_calls = update_version(repository)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "changelog.d/claude/update.fixed.md is in a folder" in result.stderr
     assert run_git(repository, "status", "--porcelain") == ""
     assert uv_calls == [BUMP]
 

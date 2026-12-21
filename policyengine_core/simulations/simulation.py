@@ -916,6 +916,26 @@ _LOOKUP_DUNDER_NAMES: frozenset[str] = frozenset(
 )
 
 
+_MUTATOR_ONLY_METHODS: frozenset[str] = frozenset(
+    {
+        "append",
+        "extend",
+        "add",
+        "insert",
+        "clear",
+        "remove",
+        "discard",
+        "write",
+        "log",
+        "info",
+        "debug",
+        "warning",
+        "error",
+    }
+)
+_MAX_CALLABLE_WALK = 64
+
+
 def _proxy_target_marker(obj: object) -> str:
     text = weakref.ProxyType.__repr__(weakref.proxy(obj))
     start = text.find(" to ")
@@ -923,15 +943,29 @@ def _proxy_target_marker(obj: object) -> str:
     return text[start : end + 4] if start != -1 and end > start else ""
 
 
-_STANDARD_PROXY_REPR_MARKERS: tuple[str, ...] = tuple(
-    marker
-    for marker in (
-        _proxy_target_marker(weakref.WeakValueDictionary()),
-        _proxy_target_marker(UserDict()),
-        _proxy_target_marker(ChainMap()),
-    )
-    if marker
-)
+_ORDERED_DICT_PROXY_MARKER: str = _proxy_target_marker(OrderedDict())
+_WVD_PROXY_MARKER: str = _proxy_target_marker(weakref.WeakValueDictionary())
+_USER_DICT_PROXY_MARKER: str = _proxy_target_marker(UserDict())
+_CHAIN_MAP_PROXY_MARKER: str = _proxy_target_marker(ChainMap())
+
+
+def _has_shadowing_class_name(cls: type) -> bool:
+    """Return True if any other live class shares ``cls.__name__``."""
+    target_name = cls.__name__
+    pending: list[type] = [cls, object]
+    seen: set[int] = set()
+    while pending:
+        cur = pending.pop()
+        cid = id(cur)
+        if cid in seen:
+            continue
+        seen.add(cid)
+        for sub in type.__subclasses__(cur):
+            if sub is not cls and sub.__name__ == target_name:
+                return True
+            if cur is cls:
+                pending.append(sub)
+    return False
 
 
 @lru_cache(maxsize=512)
@@ -948,7 +982,9 @@ def _code_referenced_names(
         if cid in seen_codes:
             continue
         seen_codes.add(cid)
-        for instr in dis.get_instructions(cur):
+        instrs = list(dis.get_instructions(cur))
+        n_instrs = len(instrs)
+        for idx, instr in enumerate(instrs):
             op = instr.opname
             val = instr.argval
             if type(val) is not str:
@@ -956,30 +992,18 @@ def _code_referenced_names(
             if op == "LOAD_GLOBAL":
                 global_names.add(val)
             elif op in {"LOAD_ATTR", "LOAD_METHOD"}:
+                if (
+                    idx + 1 < n_instrs
+                    and instrs[idx + 1].opname in {"LOAD_ATTR", "LOAD_METHOD"}
+                    and instrs[idx + 1].argval in _MUTATOR_ONLY_METHODS
+                ):
+                    continue
                 attr_names.add(val)
         pending.extend(
             const for const in cur.co_consts if type(const) is types.CodeType
         )
     has_dynamic = bool((global_names | attr_names) & _DYNAMIC_CODE_ATTR_NAMES)
     return frozenset(global_names), frozenset(attr_names), has_dynamic
-
-
-def _function_global_values(fn: types.FunctionType) -> list[object]:
-    fn_globals = fn.__globals__ if type(fn.__globals__) is dict else None
-    if fn_globals is None:
-        return []
-    global_names, _attr_names, _has_dynamic = _code_referenced_names(fn.__code__)
-    found: list[object] = []
-    for gname in global_names:
-        if dict.__contains__(fn_globals, gname):
-            gval = dict.__getitem__(fn_globals, gname)
-            if (
-                gval is not None
-                and not _type_in(type(gval), _LEAF_SKIP_TYPES)
-                and not _is_descriptor_obj(gval)
-            ):
-                found.append(gval)
-    return found
 
 
 def _unwrap_callable_method(val: object) -> types.FunctionType | None:
@@ -997,14 +1021,81 @@ def _unwrap_callable_method(val: object) -> types.FunctionType | None:
     )
 
 
+def _collect_fn_globals(
+    fn: types.FunctionType,
+    gnames: frozenset[str],
+    seen_funcs: set[int],
+    pending: list[types.FunctionType],
+    values: list[object],
+) -> None:
+    fn_globals = fn.__globals__ if type(fn.__globals__) is dict else None
+    if fn_globals is None:
+        return
+    for gname in gnames:
+        if not dict.__contains__(fn_globals, gname):
+            continue
+        gval = dict.__getitem__(fn_globals, gname)
+        if gval is None:
+            continue
+        g_fn = _unwrap_callable_method(gval)
+        if g_fn is not None:
+            if id(g_fn) not in seen_funcs and g_fn.__module__ != __name__:
+                pending.append(g_fn)
+        elif not _type_in(type(gval), _LEAF_SKIP_TYPES) and not _is_descriptor_obj(
+            gval
+        ):
+            values.append(gval)
+
+
+def _expand_callable_dependencies(
+    seed_funcs: Iterable[types.FunctionType],
+) -> tuple[list[object], set[str], bool]:
+    """Walk lookup methods, wrappers, and helpers to collect values and attrs."""
+    values: list[object] = []
+    attr_names: set[str] = set()
+    has_dynamic = False
+    pending: list[types.FunctionType] = list(seed_funcs)
+    seen_funcs: set[int] = set()
+    while pending and len(seen_funcs) < _MAX_CALLABLE_WALK:
+        fn = pending.pop()
+        fid = id(fn)
+        if fid in seen_funcs:
+            continue
+        seen_funcs.add(fid)
+        gnames, anames, dyn = _code_referenced_names(fn.__code__)
+        attr_names.update(anames)
+        has_dynamic = has_dynamic or dyn
+        fn_dict = _own_instance_dict(fn)
+        w_fn = (
+            _unwrap_callable_method(dict.get(fn_dict, "__wrapped__"))
+            if fn_dict is not None
+            else None
+        )
+        if w_fn is not None and id(w_fn) not in seen_funcs:
+            pending.append(w_fn)
+        for cval in _closure_values(fn):
+            c_fn = _unwrap_callable_method(cval)
+            if c_fn is None:
+                values.append(cval)
+            elif id(c_fn) not in seen_funcs:
+                pending.append(c_fn)
+        _collect_fn_globals(fn, gnames, seen_funcs, pending, values)
+    return values, attr_names, has_dynamic
+
+
+def _function_global_values(fn: types.FunctionType) -> list[object]:
+    values, _attr_names, _has_dynamic = _expand_callable_dependencies((fn,))
+    return values
+
+
 def _collect_lookup_method_functions(
     obj_type: type,
     method_names: tuple[str, ...],
-) -> tuple[list[types.FunctionType], set[str], bool]:
-    funcs: list[types.FunctionType] = []
-    seen_funcs: set[int] = set()
+) -> tuple[list[object], set[str], bool]:
+    values: list[object] = []
     attr_names: set[str] = set()
     has_dynamic = False
+    seen_funcs: set[int] = set()
     pending_names: list[str] = list(method_names)
     checked_names: set[str] = set()
     while pending_names:
@@ -1020,15 +1111,15 @@ def _collect_lookup_method_functions(
             if fn is None or id(fn) in seen_funcs:
                 continue
             seen_funcs.add(id(fn))
-            funcs.append(fn)
-            _gnames, anames, dyn = _code_referenced_names(fn.__code__)
-            attr_names.update(anames)
+            fn_vals, fn_attrs, dyn = _expand_callable_dependencies((fn,))
+            values.extend(fn_vals)
+            attr_names.update(fn_attrs)
             if dyn:
                 has_dynamic = True
             pending_names.extend(
-                next_name for next_name in anames if next_name not in checked_names
+                next_name for next_name in fn_attrs if next_name not in checked_names
             )
-    return funcs, attr_names, has_dynamic
+    return values, attr_names, has_dynamic
 
 
 def _lookup_override_values(
@@ -1036,15 +1127,11 @@ def _lookup_override_values(
     obj_type: type,
     method_names: tuple[str, ...],
 ) -> list[object]:
-    funcs, attr_names, has_dynamic = _collect_lookup_method_functions(
+    values, attr_names, has_dynamic = _collect_lookup_method_functions(
         obj_type, method_names
     )
-    values: list[object] = []
-    for fn in funcs:
-        values.extend(_closure_values(fn))
-        values.extend(_function_global_values(fn))
     if has_dynamic:
-        values.extend(_fallback_instance_values(obj))
+        values.extend(_fallback_class_and_instance_values(obj))
         return values
     obj_dict = _own_instance_dict(obj)
     for name in attr_names:
@@ -1115,9 +1202,9 @@ def _property_backing_values(
         return _fallback_class_and_instance_values(obj, skip_attrs)
     fget_fn = cast("types.FunctionType", fget)
     names = fget_fn.__code__.co_names
-    values = _closure_values(fget_fn)
     fget_globals = fget_fn.__globals__ if type(fget_fn.__globals__) is dict else None
     if names and all(name in _DYNAMIC_LOOKUP_NAMES for name in names):
+        values = _closure_values(fget_fn)
         const_names = [
             c
             for c in (*fget_fn.__code__.co_consts, *values)
@@ -1130,14 +1217,15 @@ def _property_backing_values(
                 if found is None
                 else values + found
             )
-    if any(name in _OPAQUE_CODE_NAMES for name in names) or "getattr" in names:
+    values, attr_names, has_dynamic = _expand_callable_dependencies((fget_fn,))
+    if has_dynamic or any(name in _OPAQUE_CODE_NAMES for name in names):
         return _fallback_class_and_instance_values(obj, skip_attrs, values)
-    filtered = [
+    filtered_attrs = [
         n
-        for n in names
+        for n in attr_names
         if n not in _PROPERTY_HELPER_METHOD_NAMES and n not in skip_attrs
     ]
-    found = _lookup_property_names(obj, filtered, fget_globals)
+    found = _lookup_property_names(obj, filtered_attrs, None)
     return (
         _fallback_class_and_instance_values(obj, skip_attrs, values)
         if found is None
@@ -1166,7 +1254,8 @@ def _attr_backing_values(
 
 
 def _is_live_proxy(proxy: object) -> bool:
-    return not repr(proxy).endswith("; dead>")
+    raw = _proxy_raw_repr(proxy)
+    return bool(raw) and not raw.endswith("; dead>") and " to NoneType at " not in raw
 
 
 def _resolve_proxy_in_sim(proxy: object, sim: object) -> object:
@@ -1249,7 +1338,14 @@ def _expand_mapping_node(node: object, node_type: type) -> list[object] | None:
         return items
     if _is_subclass_fast(node_type, ChainMap):
         items = _attr_backing_values(node, "maps")
-        items.extend(_mapping_override_values(node, node_type, (ChainMap.__getitem__,)))
+        items.extend(
+            _mapping_override_values(
+                node,
+                node_type,
+                (ChainMap.__getitem__,),
+                ("__missing__",),
+            )
+        )
         return items
     return None
 
@@ -1273,16 +1369,26 @@ def _proxy_raw_repr(node: object) -> str:
     return ""
 
 
+_STANDARD_PROXY_SPECS: tuple[tuple[str, type, str], ...] = (
+    (_WVD_PROXY_MARKER, weakref.WeakValueDictionary, "data"),
+    (_USER_DICT_PROXY_MARKER, UserDict, "data"),
+    (_CHAIN_MAP_PROXY_MARKER, ChainMap, "maps"),
+)
+
+
 def _expand_standard_proxy(node: object) -> list[object] | None:
     raw_repr = _proxy_raw_repr(node)
-    if not any(marker in raw_repr for marker in _STANDARD_PROXY_REPR_MARKERS):
+    if _ORDERED_DICT_PROXY_MARKER and _ORDERED_DICT_PROXY_MARKER in raw_repr:
+        with suppress(ReferenceError, Exception):
+            return list(cast("Any", node).values())
         return None
-    with suppress(ReferenceError, Exception):
-        cls = getattr(node, "__class__", None)
-        if cls is weakref.WeakValueDictionary or cls is UserDict:
-            return [cast("Any", node).data]
-        if cls is ChainMap:
-            return [cast("Any", node).maps]
+    for marker, cls, attr_name in _STANDARD_PROXY_SPECS:
+        if marker and marker in raw_repr:
+            if _PRE_PEP667_FRAMES and _has_shadowing_class_name(cls):
+                return None
+            with suppress(ReferenceError, Exception):
+                return [getattr(node, attr_name)]
+            return None
     return None
 
 
@@ -1327,12 +1433,17 @@ def _expand_registry_node(
         return _expand_proxy_node(node, sim, live_proxies, sim_refs, sim_wr_cache)
     if node_type is types.MappingProxyType:
         return list(gc.get_referents(node))
-    mapped = _expand_mapping_node(node, node_type)
-    if mapped is not None:
-        return mapped
-    seq = _expand_sequence_node(node, node_type)
-    if seq is not None:
-        return seq
+    expanded = _expand_mapping_node(node, node_type)
+    if expanded is None:
+        expanded = _expand_sequence_node(node, node_type)
+    if expanded is not None:
+        return expanded
+    if _static_class_attr(node_type, "__getitem__") is not None:
+        override_vals = _lookup_override_values(
+            node, node_type, ("__getitem__", "__missing__")
+        )
+        if override_vals:
+            return override_vals
     return _fallback_instance_values(node)
 
 
@@ -1502,7 +1613,78 @@ _GET_FRAME: Callable[[int], types.FrameType] = cast(
 )
 
 
-def _count_stack_local_refs(node: object, skip_frame_ids: set[int]) -> int:
+_LOCALS_UNALIASED_REFCOUNT = 3
+
+
+def _array_in_sim_holders(arr: object, sim: object) -> bool:
+    sim_dict = _own_instance_dict(sim)
+    if sim_dict is None:
+        return False
+    pops = dict.get(sim_dict, "populations")
+    if type(pops) is not dict:
+        return False
+    for pop in dict.values(pops):
+        pop_dict = _own_instance_dict(pop)
+        holders = dict.get(pop_dict, "_holders") if pop_dict is not None else None
+        if type(holders) is not dict:
+            continue
+        for holder in dict.values(holders):
+            h_dict = _own_instance_dict(holder)
+            ms = dict.get(h_dict, "_memory_storage") if h_dict is not None else None
+            ms_dict = _own_instance_dict(ms) if ms is not None else None
+            arrs = dict.get(ms_dict, "_arrays") if ms_dict is not None else None
+            if type(arrs) is dict and any(v is arr for v in dict.values(arrs)):
+                return True
+    return False
+
+
+def _should_pop_aliased_local(val: object, node: object, target_obj: object) -> bool:
+    if val is node or (target_obj is not None and val is target_obj):
+        return True
+    if target_obj is None:
+        return False
+    if type(val) is np.ndarray:
+        return _array_in_sim_holders(val, target_obj)
+    if type(val) is types.FunctionType:
+        return any(
+            cv is target_obj
+            or (type(cv) is np.ndarray and _array_in_sim_holders(cv, target_obj))
+            for cv in _closure_values(cast("types.FunctionType", val))
+        )
+    return False
+
+
+def _cleanup_pre_pep667_frame_locals(
+    frame: types.FrameType,
+    code: types.CodeType,
+    loc: object,
+    node: object,
+    target_obj: object,
+) -> None:
+    if (
+        not _PRE_PEP667_FRAMES
+        or type(loc) is not dict
+        or loc is frame.f_globals
+        or not (code.co_flags & _CO_NEWLOCALS)
+    ):
+        return
+    all_names = (*code.co_varnames, *code.co_cellvars, *code.co_freevars)
+    if sys.getrefcount(loc) <= _LOCALS_UNALIASED_REFCOUNT:
+        for var_name in all_names:
+            loc.pop(var_name, None)
+        return
+    for var_name in all_names:
+        if dict.__contains__(loc, var_name) and _should_pop_aliased_local(
+            dict.__getitem__(loc, var_name), node, target_obj
+        ):
+            loc.pop(var_name, None)
+
+
+def _count_stack_local_refs(
+    node: object,
+    skip_frame_ids: set[int],
+    target_obj: object = None,
+) -> int:
     """Count pure stack-local strong references to ``node`` across active frames."""
     count = 0
     frame: types.FrameType | None = _GET_FRAME(2)
@@ -1524,14 +1706,7 @@ def _count_stack_local_refs(node: object, skip_frame_ids: set[int]) -> int:
                 for var_name in code.co_varnames[start:]:
                     if var_name not in cell_or_free and loc.get(var_name) is node:
                         count += 1
-                if (
-                    _PRE_PEP667_FRAMES
-                    and type(loc) is dict
-                    and loc is not frame.f_globals
-                    and bool(code.co_flags & _CO_NEWLOCALS)
-                ):
-                    for var_name in code.co_varnames:
-                        loc.pop(var_name, None)
+                _cleanup_pre_pep667_frame_locals(frame, code, loc, node, target_obj)
             frame = frame.f_back
         return count
     finally:
@@ -1565,7 +1740,10 @@ def _count_container_refs(ref: object, node: object) -> int:
 
 
 def _is_stack_local_only_weakref(
-    other_wrs: list[object], idx: int, caller_frame_id: int
+    other_wrs: list[object],
+    idx: int,
+    caller_frame_id: int,
+    target_obj: object = None,
 ) -> bool:
     """Return True if every strong reference to ``other_wrs[idx]`` is a stack local."""
     wr = other_wrs[idx]
@@ -1578,7 +1756,9 @@ def _is_stack_local_only_weakref(
                 internal_refs += 1
         if (_NODE_RC_OVERHEAD + internal_refs) >= rc:
             return True
-        stack_refs = _count_stack_local_refs(wr, {id(my_frame), caller_frame_id})
+        stack_refs = _count_stack_local_refs(
+            wr, {id(my_frame), caller_frame_id}, target_obj
+        )
         return (_NODE_RC_OVERHEAD + internal_refs + stack_refs) >= rc
     finally:
         del my_frame
@@ -1713,7 +1893,7 @@ def _node_has_hidden_frozen_ref(
                     internal_refs += 1
     if rc <= _NODE_RC_OVERHEAD + internal_refs + vis_refs:
         return False
-    stack_refs = _count_stack_local_refs(node, state.internal_frame_ids)
+    stack_refs = _count_stack_local_refs(node, state.internal_frame_ids, state.obj)
     return rc > (_NODE_RC_OVERHEAD + internal_refs + vis_refs + stack_refs)
 
 
@@ -1875,7 +2055,7 @@ def _is_in_sim_weak_registry(
             other_wrs[idx]
             for idx in range(len(other_wrs))
             if not _is_finalize_weakref(other_wrs[idx])
-            and not _is_stack_local_only_weakref(other_wrs, idx, my_frame_id)
+            and not _is_stack_local_only_weakref(other_wrs, idx, my_frame_id, obj)
         ]
         if unresolved_wrs and _weakref_reaches_proxy(
             obj,
@@ -2000,8 +2180,11 @@ def _fast_cached_read_still_valid(
         if p_sim is not None:
             p_dict = object.__getattribute__(p_sim, "__dict__")
             p_branches = dict_get(p_dict, "branches") if type(p_dict) is dict else None
+            cur_bname = dict_get(n_dict, "branch_name")
             if (
-                dict_get(n_dict, "branch_name") != bname
+                type(cur_bname) is not str
+                or type(bname) is not str
+                or cur_bname != bname
                 or type(p_branches) is not dict
                 or dict_get(p_branches, bname) is not n_sim
             ):
@@ -2091,7 +2274,9 @@ def _fast_record_plain_cached_read(
         ):
             return False
         seen_ids.add(cid)
-        reached_same_tree = reached_same_tree or cur in (frame.simulation, frame_root)
+        reached_same_tree = (
+            reached_same_tree or cur is frame.simulation or cur is frame_root
+        )
         wrc = weakref.getweakrefcount(cur)
         all_internal_only = all_internal_only and (
             wrc == _PAIR_STATE_LEN or not _non_track_weakrefs(cur)

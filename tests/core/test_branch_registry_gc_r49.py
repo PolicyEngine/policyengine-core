@@ -876,3 +876,22 @@ def test_r51_nested_and_observed_cache_hits():
     other_u.branches = weakref.proxy(unrel)
     _assert_fast(root, c)
     _ = (obs, unrel, other_u)
+
+
+def test_r54_ephemeral_singleton_referrer_threshold_respects_external_tuple():
+    """Verify an externally held 1-tuple referrer is never skipped as ephemeral."""
+
+    class _Target:
+        pass
+
+    target = _Target()
+    wr = weakref.ref(target)
+    holder = [(wr,)]
+    referrers = gc.get_referrers(wr)
+    try:
+        tuples = [ref for ref in referrers if type(ref) is tuple]
+        assert len(tuples) == 1
+        assert sim_mod._is_ephemeral_singleton_referrer(tuples[0], wr) is False
+    finally:
+        referrers.clear()
+    _ = holder

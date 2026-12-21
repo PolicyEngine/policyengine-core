@@ -1069,9 +1069,22 @@ def _registry_contains_weakref(
     return False
 
 
-_EPHEMERAL_REFERRER_MAX_REFS = (
-    4  # referrers list + caller ref + helper param + getrefcount arg
-)
+def _ephemeral_singleton_refcount(ref: object) -> int:
+    return sys.getrefcount(ref)
+
+
+def _measure_ephemeral_referrer_max_refs() -> int:
+    """Measure ``sys.getrefcount`` for an ephemeral singleton referrer tuple."""
+    sentinel = object()
+    referrers: list[object] = [(sentinel,)]
+    rc = 0
+    for ref in referrers:
+        rc = _ephemeral_singleton_refcount(ref)
+    referrers.clear()
+    return rc
+
+
+_EPHEMERAL_REFERRER_MAX_REFS: int = _measure_ephemeral_referrer_max_refs()
 _BASELINE_FREEZE_COUNT: int = (
     0 if sys.version_info >= (3, 13) else gc.get_freeze_count()
 )
@@ -1166,7 +1179,7 @@ def _seed_callback_targets(
     return False
 
 
-_PY313_OR_NEWER = sys.version_info >= (3, 13)
+_PY313_ONLY = sys.version_info[:2] == (3, 13)
 _GET_FRAME: Callable[[int], types.FrameType] = cast(
     "Callable[[int], types.FrameType]", sys.__dict__["_getframe"]
 )
@@ -1174,7 +1187,7 @@ _GET_FRAME: Callable[[int], types.FrameType] = cast(
 
 def _is_stack_local_only_weakref(wr: object, other_wrs: list[object]) -> bool:
     """Return True if every strong reference to ``wr`` is a pure stack local."""
-    if not _PY313_OR_NEWER:
+    if not _PY313_ONLY:
         return False
     rc = sys.getrefcount(wr)
     accounted = _PAIR_STATE_LEN

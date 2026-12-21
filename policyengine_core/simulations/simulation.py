@@ -780,22 +780,34 @@ def _expand_mapping_node(node: object, node_type: type) -> list[object] | None:
     return None
 
 
+def _expand_proxy_node(
+    node: object,
+    sim: object,
+    live_proxies: set[int],
+) -> list[object]:
+    if not _is_live_proxy(node):
+        return []
+    resolved = _resolve_proxy_in_sim(node, sim)
+    if resolved is not None:
+        return [resolved]
+    live_proxies.add(id(node))
+    return []
+
+
 def _expand_registry_node(
     node: object,
     sim: object,
     live_proxies: set[int],
 ) -> list[object]:
     node_type = type(node)
-    if node_type in _LEAF_SKIP_TYPES or _is_subclass_fast(node_type, Simulation):
+    if (
+        node_type in _LEAF_SKIP_TYPES
+        or node_type in (set, frozenset, weakref.ReferenceType)
+        or _is_subclass_fast(node_type, Simulation)
+    ):
         return []
     if node_type in weakref.ProxyTypes:
-        if not _is_live_proxy(node):
-            return []
-        resolved = _resolve_proxy_in_sim(node, sim)
-        if resolved is not None:
-            return [resolved]
-        live_proxies.add(id(node))
-        return []
+        return _expand_proxy_node(node, sim, live_proxies)
     if node_type is types.MappingProxyType:
         return list(gc.get_referents(node))
     mapped = _expand_mapping_node(node, node_type)
@@ -803,8 +815,6 @@ def _expand_registry_node(
         return mapped
     if node_type in (list, tuple):
         return list(cast("list[object]", node))
-    if node_type in (set, frozenset, weakref.ReferenceType):
-        return []
     return _fallback_instance_values(node)
 
 
@@ -2606,7 +2616,8 @@ class Simulation:
             )
             track.inputs_set = _as_int_counter(raw_in, track.inputs_set)
 
-    def __new__(cls, *args: object, **kwargs: object) -> Self:
+    def __new__(cls, *_args: object, **_kwargs: object) -> Self:
+        """Register each new simulation instance in the live weak-sim set."""
         instance = super().__new__(cls)
         _register_live_sim(instance)
         return instance

@@ -327,6 +327,37 @@ class _Projection(ParameterAtInstant):
     """A generated index-date value, never a new anchor, even after cloning."""
 
 
+def _cadence_options_checked(
+    cadence_meta: dict, parameter: Parameter, uprating_parameter: Parameter
+) -> dict:
+    """Check a parameter's cadence settings and return its cadence options."""
+    cadence_options_test = [
+        cadence_meta.get("start"),
+        cadence_meta.get("end"),
+        cadence_meta.get("enactment"),
+    ]
+
+    # Ensure that all options are properly defined
+    if not all(cadence_options_test):
+        raise SyntaxError(
+            f"Failed to uprate {parameter.name} using cadence; start, end, and enactment must all be provided"
+        )
+
+    # Construct cadence options object
+    cadence_options = construct_cadence_options(cadence_meta, parameter)
+
+    # Ensure that end comes after start and enactment comes after end
+    if cadence_options["end"] <= cadence_options["start"]:
+        raise ValueError(
+            f"Failed to uprate {parameter.name} using {uprating_parameter.name}: end must come after start"
+        )
+    if cadence_options["enactment"] <= cadence_options["end"]:
+        raise ValueError(
+            f"Failed to uprate {parameter.name} using {uprating_parameter.name}: enactment must come after end"
+        )
+    return cadence_options
+
+
 def uprate_parameter(
     parameter: Parameter,
     root: ParameterNode,
@@ -381,30 +412,9 @@ def uprate_parameter(
     # required values are present
     cadence_meta = meta.get("at_defined_interval")
     if cadence_meta:
-        cadence_options_test = [
-            cadence_meta.get("start"),
-            cadence_meta.get("end"),
-            cadence_meta.get("enactment"),
-        ]
-
-        # Ensure that all options are properly defined
-        if not all(cadence_options_test):
-            raise SyntaxError(
-                f"Failed to uprate {parameter.name} using cadence; start, end, and enactment must all be provided"
-            )
-
-        # Construct cadence options object
-        cadence_options = construct_cadence_options(cadence_meta, parameter)
-
-        # Ensure that end comes after start and enactment comes after end
-        if cadence_options["end"] <= cadence_options["start"]:
-            raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: end must come after start"
-            )
-        if cadence_options["enactment"] <= cadence_options["end"]:
-            raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: enactment must come after end"
-            )
+        cadence_options = _cadence_options_checked(
+            cadence_meta, parameter, uprating_parameter
+        )
 
         # Determine the first date from which to start uprating -
         # this should be the first application date (month, day)

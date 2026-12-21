@@ -34,6 +34,8 @@ dependencies = [
     "pyyaml>=5.1",
     "requests>=2,<3",
     "sortedcontainers<3",
+    # 4.5 is the first release whose deprecated decorator takes category.
+    "typing-extensions>=4.5",
 ]
 
 [project.optional-dependencies]

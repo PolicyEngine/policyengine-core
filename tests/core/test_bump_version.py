@@ -72,3 +72,62 @@ def test_update_file_replaces_the_old_version_and_keeps_other_values(tmp_path):
         "[tool.example]\n"
         'version = "1.0.0"\n'
     )
+
+
+RECORD = (
+    "# The record of deprecated names.\n"
+    "\n"
+    "[[deprecated_name]]\n"
+    'name = "policyengine_core.example.released"\n'
+    'kind = "function"\n'
+    'first_release = "3.49.0"\n'
+    'replacement = "policyengine_core.example.new"\n'
+    "\n"
+    "[[deprecated_name]]\n"
+    'name = "policyengine_core.example.unreleased"\n'
+    'kind = "function"\n'
+    'first_release   =  "next"\n'
+    'replacement = "policyengine_core.example.new"\n'
+    "\n"
+    "[[deprecated_name]]\n"
+    'name = "policyengine_core.example.Old.attribute"\n'
+    'kind = "attribute"\n'
+    'first_release = "next"\n'
+    'replacement = "policyengine_core.example.new"\n'
+)
+
+
+def test_fill_first_release_leaves_no_next(tmp_path):
+    """The release writes its version into every entry that still says next."""
+    record = tmp_path / "deprecated_names.toml"
+    record.write_text(RECORD, encoding="utf-8")
+
+    version_script.fill_first_release(record, "3.50.0")
+
+    filled = record.read_text(encoding="utf-8")
+    assert '"next"' not in filled
+    assert filled == (
+        RECORD.replace(
+            'first_release   =  "next"', 'first_release   =  "3.50.0"'
+        ).replace('first_release = "next"', 'first_release = "3.50.0"')
+    )
+
+
+def test_main_bumps_the_version_and_fills_the_record(tmp_path):
+    """One release run raises the version and fills in the record's next."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "example"\nversion = "3.49.12"\n', encoding="utf-8"
+    )
+    changelog = tmp_path / "changelog.d"
+    changelog.mkdir()
+    (changelog / "new-helper.added.md").write_text("Added.\n", encoding="utf-8")
+    record = tmp_path / "policyengine_core" / "_public_names" / "deprecated_names.toml"
+    record.parent.mkdir(parents=True)
+    record.write_text(RECORD, encoding="utf-8")
+
+    version_script.main(tmp_path)
+
+    assert 'version = "3.50.0"' in (tmp_path / "pyproject.toml").read_text()
+    filled = record.read_text(encoding="utf-8")
+    assert '"next"' not in filled
+    assert filled.count('"3.50.0"') == 2

@@ -3,8 +3,9 @@
 make build builds the source archive and the wheel into dist/, runs twine check
 --strict on them, then this script, which refuses a dist/ folder that doesn't
 hold exactly one archive and one wheel at pyproject.toml's version, an archive
-holding anything but the package and its build files, and a wheel that doesn't
-install and run outside the checkout.
+holding anything but the package and its build files, a wheel without the
+files core reads once installed, such as the record of deprecated names, and a
+wheel that doesn't install and run outside the checkout.
 """
 
 import importlib.util
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tarfile
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -35,6 +37,10 @@ PACKAGE_ONLY = [
     f"{FOLDER}/policyengine_core/scripts/policyengine_command.py",
     f"{FOLDER}/pyproject.toml",
 ]
+DEPRECATED_NAMES_FILE = "policyengine_core/_public_names/deprecated_names.toml"
+# What the wheel holds in these tests: a module, and the files core reads once
+# installed.
+WHEEL_ENTRIES = ["policyengine_core/__init__.py", DEPRECATED_NAMES_FILE]
 
 
 def load_script():
@@ -55,6 +61,14 @@ def write_archive(path: Path, names: list[str]) -> Path:
             member = tarfile.TarInfo(name)
             member.size = len(content)
             archive.addfile(member, io.BytesIO(content))
+    return path
+
+
+def write_wheel(path: Path, names: list[str]) -> Path:
+    """Write a wheel, a zip file, at ``path`` holding a small file at each name."""
+    with zipfile.ZipFile(path, "w") as wheel:
+        for name in names:
+            wheel.writestr(name, f"{name}\n")
     return path
 
 
@@ -230,7 +244,7 @@ def test_the_check_installs_only_a_package_only_archive_and_fails_on_errors(
     dist = tmp_path / "dist"
     dist.mkdir()
     write_archive(dist / ARCHIVE_NAME, [*PACKAGE_ONLY, *outside_entries])
-    (dist / WHEEL_NAME).write_bytes(b"wheel")
+    write_wheel(dist / WHEEL_NAME, WHEEL_ENTRIES)
     installs = []
 
     def record_install(wheel_path):
@@ -251,3 +265,31 @@ def test_the_check_installs_only_a_package_only_archive_and_fails_on_errors(
         if text_line.startswith("::error::")
     ]
     assert len(errors) == exit_status
+
+
+def test_a_wheel_without_the_record_of_deprecated_names_is_refused(
+    tmp_path, monkeypatch, capsys
+):
+    """The wheel holds the record of deprecated names, which core reads once installed.
+
+    warn_deprecated takes each warning's message from it. The check refuses
+    a wheel without it, before the install.
+    """
+    distributions = load_script()
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    write_archive(dist / ARCHIVE_NAME, PACKAGE_ONLY)
+    write_wheel(dist / WHEEL_NAME, ["policyengine_core/__init__.py"])
+    installs = []
+    monkeypatch.setattr(distributions, "project_version", lambda: VERSION)
+    monkeypatch.setattr(distributions, "check_clean_install", installs.append)
+
+    exit_status = distributions.main(dist)
+
+    assert exit_status == 1
+    assert installs == []
+    assert DEPRECATED_NAMES_FILE in capsys.readouterr().out
+
+    write_wheel(dist / WHEEL_NAME, WHEEL_ENTRIES)
+    assert distributions.main(dist) == 0
+    assert installs == [dist / WHEEL_NAME]

@@ -1,0 +1,17 @@
+# Every deprecated name of policyengine-core: one [[deprecated_name]] table
+# each, written by hand. docs/engineering/skills/deprecations.md says how to
+# add one (rule core.compatibility.deprecated-names-recorded).
+#
+# - name: the name's full path. For a public name, its path in a public module
+#   (policyengine_core.Simulation.derivative), as the snapshot of public names
+#   writes it.
+# - kind: function, class, method, property, attribute, constant, module, call
+#   or parameter key.
+# - first_release: the first release that warns. Write "next": the release
+#   writes its version in. Leave it out while nothing warns.
+# - replacement: what to use instead, as it reads after "use".
+# - covered_by: for a name a decorator can't mark on its own, the entry whose
+#   warning reaches the same users.
+#
+# Warnings take their message from here, and the removal rule reads
+# first_release (rule core.compatibility.removed-names-waited).

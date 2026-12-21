@@ -73,8 +73,16 @@ def update_file(path: Path, old_version: str, new_version: str):
         print(f"  Updated {path}")
 
 
-def main():
-    root = Path(__file__).resolve().parent.parent
+def fill_first_release(record: Path, version: str) -> None:
+    """Write ``version`` into each entry of ``record`` whose first_release is next.
+
+    The interface only: the next commit writes it.
+    """
+    del record, version
+
+
+def main(root: Path | None = None):
+    root = root or Path(__file__).resolve().parent.parent
     pyproject = root / "pyproject.toml"
     changelog_dir = root / "changelog.d"
 

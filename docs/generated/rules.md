@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 42 | 48 | 1 | 2 | 93 |
+| mechanical | 44 | 48 | 1 | 2 | 95 |
 | metric | 0 | 1 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 91 of 95 rules.
+**Blocking:** 93 of 97 rules.
 
 ## Gaps
 
@@ -33,6 +33,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.ci.required-checks`
 - `core.ci.test-failures-fail-the-test-job`
 - `core.ci.test-job-runs-each-python`
+- `core.compatibility.deprecated-names-recorded`
 - `core.dependencies.dependabot-relock`
 - `core.distributions.archive-holds-only-the-package`
 - `core.distributions.install-check-outside-the-checkout`
@@ -612,13 +613,18 @@ flowchart LR
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `core.compatibility.country-smoke-tests` | Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped. | mechanical | enforced | yes | CI job `SmokeTestForMultipleVersions` | `pr.yaml:SmokeTestForMultipleVersions` | — |
+| `core.compatibility.deprecated-names-recorded` | Every deprecated name of policyengine-core has an entry in policyengine_core/_public_names/deprecated_names.toml, which the wheel holds, giving its path (a public name's path in a public module), its kind, its replacement and first_release, the first release that warns (next until the release writes it in), and warns with CoreDeprecationWarning and the message deprecation_message builds from that entry: a function, method, property or class through typing_extensions.deprecated, imported from policyengine_core._public_names.deprecation, with that message as a literal string and category=CoreDeprecationWarning, unless its entry names in covered_by the entry whose warning reaches its users; anything else through warn_deprecated. pytest.ini turns a CoreDeprecationWarning that core's own code causes into an error, so core uses no deprecated name when its tests run. | mechanical | enforced | yes | pytest `tests/core/test_check_distributions.py`, `tests/core/test_deprecation.py` | `pr.yaml:Test` | **unproven** |
 | `core.compatibility.policyengine-us-main-python-tests` | On every pull request that is not a draft, policyengine-us's Python tests, at the commit of its latest successful release run, run with this core, and the comparison with that run's results reports each test this core breaks as a neutral check and a pull-request comment, or only in the job summary on a pull request from a fork. | mechanical | advisory | no | CI job `PolicyEngineUSPlan`, `PolicyEngineUSRest`, `PolicyEngineUSMicrosimulation`, `PolicyEngineUSSPM`, `PolicyEngineUSContrib`, `PolicyEngineUSCompare` | `pr.yaml:PolicyEngineUSPlan`, `pr.yaml:PolicyEngineUSRest`, `pr.yaml:PolicyEngineUSMicrosimulation`, `pr.yaml:PolicyEngineUSSPM`, `pr.yaml:PolicyEngineUSContrib`, `pr.yaml:PolicyEngineUSCompare` | — |
+| `core.compatibility.removed-names-waited` | A pull request that removes a public name, one that policyengine_core/_public_names/public_names.json lists at the merge base and not in the pull request (a rename counts as a removal and an addition), fails the check-changelog job unless the record of deprecated names at the merge base has the name's entry with a released first_release whose date in CHANGELOG.md is at least 90 days before the check runs, and the pull request adds a breaking changelog fragment; the failure names the date from which the name may go. An entry whose first_release is next or left out refuses the removal, since nothing has warned yet. The release's version script writes its version into each first_release that says next. | mechanical | enforced | yes | CI job `check-changelog` | `pr.yaml:check-changelog` | — |
 
 ```mermaid
 flowchart LR
   r_core_compatibility_country_smoke_tests("core.compatibility.country-smoke-tests (enforced)")
   e_CI_job_SmokeTestForMultipleVersions["CI job SmokeTestForMultipleVersions"]
   j_CI_pr_yaml_SmokeTestForMultipleVersions["CI pr.yaml:SmokeTestForMultipleVersions"]
+  r_core_compatibility_deprecated_names_recorded("core.compatibility.deprecated-names-recorded (enforced)")
+  e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py["pytest tests/core/test_check_distributions.py, tests/core/test_deprecation.py"]
+  j_CI_pr_yaml_Test["CI pr.yaml:Test"]
   r_core_compatibility_policyengine_us_main_python_tests("core.compatibility.policyengine-us-main-python-tests (advisory)")
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare["CI job PolicyEngineUSPlan, PolicyEngineUSRest, PolicyEngineUSMicrosimulation, PolicyEngineUSSPM, PolicyEngineUSContrib, PolicyEngineUSCompare"]
   j_CI_pr_yaml_PolicyEngineUSPlan["CI pr.yaml:PolicyEngineUSPlan"]
@@ -627,8 +633,13 @@ flowchart LR
   j_CI_pr_yaml_PolicyEngineUSSPM["CI pr.yaml:PolicyEngineUSSPM"]
   j_CI_pr_yaml_PolicyEngineUSContrib["CI pr.yaml:PolicyEngineUSContrib"]
   j_CI_pr_yaml_PolicyEngineUSCompare["CI pr.yaml:PolicyEngineUSCompare"]
+  r_core_compatibility_removed_names_waited("core.compatibility.removed-names-waited (enforced)")
+  e_CI_job_check_changelog["CI job check-changelog"]
+  j_CI_pr_yaml_check_changelog["CI pr.yaml:check-changelog"]
   r_core_compatibility_country_smoke_tests --> e_CI_job_SmokeTestForMultipleVersions
   e_CI_job_SmokeTestForMultipleVersions --> j_CI_pr_yaml_SmokeTestForMultipleVersions
+  r_core_compatibility_deprecated_names_recorded --> e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py
+  e_pytest_tests_core_test_check_distributions_py__tests_core_test_deprecation_py --> j_CI_pr_yaml_Test
   r_core_compatibility_policyengine_us_main_python_tests --> e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSPlan
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSRest
@@ -636,4 +647,6 @@ flowchart LR
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSSPM
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSContrib
   e_CI_job_PolicyEngineUSPlan__PolicyEngineUSRest__PolicyEngineUSMicrosimulation__PolicyEngineUSSPM__PolicyEngineUSContrib__PolicyEngineUSCompare --> j_CI_pr_yaml_PolicyEngineUSCompare
+  r_core_compatibility_removed_names_waited --> e_CI_job_check_changelog
+  e_CI_job_check_changelog --> j_CI_pr_yaml_check_changelog
 ```

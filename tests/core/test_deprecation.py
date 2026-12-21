@@ -1,0 +1,485 @@
+"""Core's deprecation helper and its record of deprecated names.
+
+policyengine_core/_public_names/deprecation.py holds CoreDeprecationWarning,
+the deprecated decorator (typing_extensions.deprecated) and warn_deprecated.
+policyengine_core/_public_names/deprecated_names.toml records every deprecated
+name, its replacement and the first release that warns, and each warning's
+message comes from it (rule core.compatibility.deprecated-names-recorded).
+"""
+
+import ast
+import importlib
+import inspect
+import json
+import types
+import warnings
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from policyengine_core._public_names import deprecation
+from policyengine_core._public_names.deprecated_names import (
+    DeprecatedName,
+    public_form,
+    read_record,
+    still_public,
+)
+from policyengine_core._public_names.deprecation import (
+    CoreDeprecationWarning,
+    deprecated,
+    deprecation_message,
+    warn_deprecated,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = ROOT / "policyengine_core"
+SNAPSHOT = PACKAGE / "_public_names" / "public_names.json"
+EXAMPLE_MESSAGE = "example_name is deprecated: use other_name instead."
+# The kinds of name a decorator marks. The record gives each such entry a
+# decorator, or names in covered_by the entry whose warning reaches its users.
+DECORATED_KINDS = {"function", "class", "method", "property"}
+RETIRED_TAX_SCALES = [
+    "policyengine_core.taxscales.AbstractRateTaxScale",
+    "policyengine_core.taxscales.AbstractTaxScale",
+]
+
+
+@deprecated(EXAMPLE_MESSAGE, category=CoreDeprecationWarning)
+def old_function() -> int:
+    """Stand in for a deprecated function of core."""
+    return 1
+
+
+def call_old_function() -> int:
+    """Call the deprecated function, as code in some module would."""
+    return old_function()
+
+
+def resolve(name: str) -> Any:
+    """Return the object at the dotted path ``name``.
+
+    The longest importable prefix is the module; the rest are attributes. The
+    last attribute of a class is read without calling descriptors, so a
+    property or a classmethod comes back as itself.
+    """
+    parts = name.split(".")
+    for split in range(len(parts), 0, -1):
+        try:
+            found: Any = importlib.import_module(".".join(parts[:split]))
+        except ModuleNotFoundError:
+            continue
+        for attribute in parts[split:]:
+            found = (
+                inspect.getattr_static(found, attribute)
+                if isinstance(found, type)
+                else getattr(found, attribute)
+            )
+        return found
+    message = f"No module of {name} can be imported"
+    raise ModuleNotFoundError(message)
+
+
+def definition_of(marked: Any) -> Any:
+    """Return the function or class a property, classmethod or staticmethod wraps."""
+    if isinstance(marked, property):
+        return marked.fget
+    if isinstance(marked, (classmethod, staticmethod)):
+        return marked.__func__
+    return marked
+
+
+def defining_path(marked: Any) -> str:
+    """Return the module and qualified name where a function or class is defined."""
+    definition = definition_of(marked)
+    return f"{definition.__module__}.{definition.__qualname__}"
+
+
+def current_line() -> int:
+    """Return the number of the text line in the source that calls this function."""
+    frame = inspect.currentframe()
+    assert frame is not None
+    assert frame.f_back is not None
+    return frame.f_back.f_lineno
+
+
+def decorator_name(decorator: ast.expr) -> str | None:
+    """Return the name a decorator calls, as in @deprecated(...), or None."""
+    if not isinstance(decorator, ast.Call):
+        return None
+    called = decorator.func
+    if isinstance(called, ast.Name):
+        return called.id
+    if isinstance(called, ast.Attribute):
+        return called.attr
+    return None
+
+
+def find_deprecated_definitions(
+    statements: list[ast.stmt], prefix: str, found: dict[str, ast.Call]
+) -> None:
+    """Add to ``found`` each definition under ``prefix`` that @deprecated marks."""
+    for statement in statements:
+        if not isinstance(
+            statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+        ):
+            continue
+        qualified_name = f"{prefix}.{statement.name}"
+        for decorator in statement.decorator_list:
+            if decorator_name(decorator) == "deprecated":
+                assert isinstance(decorator, ast.Call)
+                found[qualified_name] = decorator
+        if isinstance(statement, ast.ClassDef):
+            find_deprecated_definitions(statement.body, qualified_name, found)
+
+
+def deprecated_definitions() -> dict[str, ast.Call]:
+    """Return each definition in policyengine_core that @deprecated marks.
+
+    Keys are the module and qualified name where it is defined, such as
+    policyengine_core.taxscales.abstract_tax_scale.AbstractTaxScale.
+    """
+    found: dict[str, ast.Call] = {}
+    for source in sorted(PACKAGE.rglob("*.py")):
+        module = ".".join(source.relative_to(ROOT).with_suffix("").parts)
+        module = module.removesuffix(".__init__")
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        find_deprecated_definitions(tree.body, module, found)
+    return found
+
+
+def keyword_value_name(call: ast.Call, keyword_name: str) -> str | None:
+    """Return the name passed as ``keyword_name`` in ``call``, or None."""
+    for keyword in call.keywords:
+        if keyword.arg == keyword_name:
+            value = keyword.value
+            if isinstance(value, ast.Name):
+                return value.id
+            if isinstance(value, ast.Attribute):
+                return value.attr
+    return None
+
+
+def test_decorated_names_warn_and_carry_the_marker():
+    """A function, method, property and class each warn once, and carry the marker.
+
+    Type checkers read ``__deprecated__``: Pyright and mypy report each use
+    of a name that carries it.
+    """
+
+    class Holder:
+        @deprecated(EXAMPLE_MESSAGE, category=CoreDeprecationWarning)
+        def old_method(self) -> int:
+            return 2
+
+        @property
+        @deprecated(EXAMPLE_MESSAGE, category=CoreDeprecationWarning)
+        def old_property(self) -> int:
+            return 3
+
+    @deprecated(EXAMPLE_MESSAGE, category=CoreDeprecationWarning)
+    class OldClass:
+        pass
+
+    holder = Holder()
+    uses = {
+        "function": old_function,
+        "method": holder.old_method,
+        "property": lambda: holder.old_property,
+        "class": OldClass,
+    }
+    for kind, use in uses.items():
+        with pytest.warns(CoreDeprecationWarning) as caught:
+            use()
+        assert [str(warning.message) for warning in caught] == [EXAMPLE_MESSAGE], kind
+        assert caught[0].filename == __file__, kind
+    markers = [
+        getattr(marked, "__deprecated__", None)
+        for marked in (
+            old_function,
+            Holder.old_method,
+            Holder.__dict__["old_property"].fget,
+            OldClass,
+        )
+    ]
+    assert markers == [EXAMPLE_MESSAGE] * 4
+    assert issubclass(CoreDeprecationWarning, DeprecationWarning)
+
+
+@pytest.mark.parametrize("name", RETIRED_TAX_SCALES)
+def test_retired_tax_scales_warn_through_the_helper(name):
+    """The two retired tax-scale classes warn with the record's message."""
+    tax_scale_class = resolve(name)
+    assert isinstance(tax_scale_class, type)
+    assert getattr(tax_scale_class, "__deprecated__", None) == deprecation_message(name)
+    with pytest.warns(CoreDeprecationWarning) as caught:
+        instance = tax_scale_class()
+    assert [str(warning.message) for warning in caught] == [deprecation_message(name)]
+    assert type(instance) is tax_scale_class
+
+
+def test_record_and_decorators_agree():
+    """Every @deprecated in core has a record entry; every entry it can mark has one.
+
+    Each decorator passes the message the record gives, as a literal string
+    that type checkers read, with category=CoreDeprecationWarning. A record
+    entry of a kind a decorator marks either resolves to a marked definition
+    or names in covered_by the entry whose warning reaches its users.
+    """
+    record = deprecation.deprecated_names()
+    decorators = deprecated_definitions()
+    problems = []
+    recorded_paths = {}
+    for name, entry in record.items():
+        if entry.kind not in DECORATED_KINDS or entry.covered_by is not None:
+            continue
+        definition = definition_of(resolve(name))
+        path = defining_path(definition)
+        recorded_paths[path] = name
+        if path not in decorators:
+            problems.append(f"{name} is recorded, but {path} has no @deprecated")
+            continue
+        marker = getattr(definition, "__deprecated__", None)
+        if marker != deprecation_message(name):
+            problems.append(
+                f"{path}'s message is {marker!r}, not the record's "
+                f"{deprecation_message(name)!r}"
+            )
+    for path, decorator in decorators.items():
+        if path not in recorded_paths:
+            problems.append(
+                f"{path} is marked @deprecated, but no entry in "
+                "deprecated_names.toml resolves to it"
+            )
+        if not (
+            decorator.args
+            and isinstance(decorator.args[0], ast.Constant)
+            and isinstance(decorator.args[0].value, str)
+        ):
+            problems.append(f"{path}'s @deprecated message is not a literal string")
+        if keyword_value_name(decorator, "category") != "CoreDeprecationWarning":
+            problems.append(
+                f"{path}'s @deprecated doesn't pass category=CoreDeprecationWarning"
+            )
+    assert problems == []
+    assert set(RETIRED_TAX_SCALES) <= set(recorded_paths.values())
+
+
+def test_warn_deprecated_takes_the_message_from_the_record(monkeypatch):
+    """warn_deprecated warns with the record's message, at its caller's caller."""
+    entry = DeprecatedName(
+        name="policyengine_core.example.OLD_CONSTANT",
+        kind="constant",
+        replacement="policyengine_core.example.NEW_CONSTANT",
+        first_release="next",
+        covered_by=None,
+    )
+    record = {**deprecation.deprecated_names(), entry.name: entry}
+    monkeypatch.setattr(deprecation, "deprecated_names", lambda: record)
+
+    def read_old_constant() -> int:
+        warn_deprecated(entry.name)
+        return 1
+
+    call_line = current_line() + 2
+    with pytest.warns(CoreDeprecationWarning) as caught:
+        read_old_constant()
+    assert [str(warning.message) for warning in caught] == [
+        deprecation_message(entry.name)
+    ]
+    assert (caught[0].filename, caught[0].lineno) == (__file__, call_line)
+    assert deprecation_message(entry.name) == (
+        "policyengine_core.example.OLD_CONSTANT is deprecated and will be removed "
+        "in a later release: use policyengine_core.example.NEW_CONSTANT instead."
+    )
+
+
+def test_warn_deprecated_refuses_a_name_the_record_lacks():
+    with pytest.raises(KeyError, match=r"policyengine_core\.not_recorded"):
+        warn_deprecated("policyengine_core.not_recorded")
+
+
+def test_core_code_that_uses_a_deprecated_name_fails_the_tests():
+    """pytest.ini makes a CoreDeprecationWarning that core's own code causes an error.
+
+    A warning is attributed to the module whose global names the calling
+    function reads. Called as if from a module of policyengine_core, the
+    deprecated function raises; called from a test module, it only warns.
+    """
+    from_core = types.FunctionType(
+        call_old_function.__code__,
+        {**call_old_function.__globals__, "__name__": "policyengine_core.example"},
+    )
+    from_tests = types.FunctionType(
+        call_old_function.__code__,
+        {**call_old_function.__globals__, "__name__": "tests.example"},
+    )
+    with pytest.raises(CoreDeprecationWarning, match="example_name is deprecated"):
+        from_core()
+    with warnings.catch_warnings(record=True) as caught:
+        assert from_tests() == 1
+    assert [warning.category for warning in caught] == [CoreDeprecationWarning]
+
+
+RECORD_ENTRY = (
+    "[[deprecated_name]]\n"
+    'name = "policyengine_core.example.old"\n'
+    'kind = "function"\n'
+    'first_release = "3.50.0"\n'
+    'replacement = "policyengine_core.example.new"\n'
+)
+SECOND_ENTRY = RECORD_ENTRY.replace(".old", ".older")
+
+
+@pytest.mark.parametrize(
+    ("second_entry", "problem"),
+    [
+        pytest.param(RECORD_ENTRY, "more than once", id="duplicate"),
+        pytest.param(
+            SECOND_ENTRY.replace('"function"', '"variable"'), "kind", id="unknown-kind"
+        ),
+        pytest.param(
+            SECOND_ENTRY.replace('"3.50.0"', '"soon"'),
+            "first_release",
+            id="unknown-release",
+        ),
+        pytest.param(
+            SECOND_ENTRY + 'covered_by = "policyengine_core.example.missing"\n',
+            "covered_by",
+            id="covered-by-a-missing-entry",
+        ),
+        pytest.param(
+            SECOND_ENTRY.replace("replacement", "instead"),
+            "replacement",
+            id="no-replacement",
+        ),
+        pytest.param(
+            SECOND_ENTRY + 'removed_in = "4.0.0"\n', "removed_in", id="unknown-key"
+        ),
+    ],
+)
+def test_the_record_refuses_a_malformed_entry(second_entry, problem):
+    with pytest.raises(ValueError, match=problem):
+        read_record(f"{RECORD_ENTRY}\n{second_entry}")
+
+
+def test_the_record_reads_released_unreleased_and_covered_entries():
+    text = (
+        f"{RECORD_ENTRY}\n"
+        "[[deprecated_name]]\n"
+        'name = "policyengine_core.example.Old.attribute"\n'
+        'kind = "attribute"\n'
+        'first_release = "next"\n'
+        'replacement = "policyengine_core.example.Old.new_attribute"\n'
+        'covered_by = "policyengine_core.example.old"\n'
+        "\n"
+        "[[deprecated_name]]\n"
+        'name = "policyengine_core.example.private_path"\n'
+        'kind = "module"\n'
+        'replacement = "policyengine_core.example"\n'
+    )
+    record = read_record(text)
+    assert [
+        (entry.name, entry.first_release, entry.covered_by) for entry in record.values()
+    ] == [
+        ("policyengine_core.example.old", "3.50.0", None),
+        (
+            "policyengine_core.example.Old.attribute",
+            "next",
+            "policyengine_core.example.old",
+        ),
+        ("policyengine_core.example.private_path", None, None),
+    ]
+
+
+def test_a_record_name_matches_the_snapshot_by_its_public_path():
+    """A module's name matches as itself, and a class member as Class.member."""
+    snapshot = {
+        "modules": {
+            "policyengine_core": ["Simulation", "old_function"],
+            "policyengine_core.model_api": ["where"],
+        },
+        "classes": {"Simulation": ["calculate", "derivative"]},
+    }
+    names = {
+        "policyengine_core.old_function": "policyengine_core.old_function",
+        "policyengine_core.Simulation.derivative": "Simulation.derivative",
+        "policyengine_core.model_api.where": "policyengine_core.model_api.where",
+        # Not public: another path to the class, a name no public module has,
+        # and a member the class doesn't have.
+        "policyengine_core.simulations.Simulation.derivative": None,
+        "policyengine_core.taxscales.AbstractTaxScale": None,
+        "policyengine_core.Simulation.calculate_add": None,
+    }
+    assert {name: public_form(name, snapshot) for name in names} == names
+    assert still_public(names, snapshot) == [
+        "policyengine_core.Simulation.derivative",
+        "policyengine_core.model_api.where",
+        "policyengine_core.old_function",
+    ]
+
+
+def test_core_deprecation_warning_is_importable_from_the_top_level():
+    top_level = importlib.import_module("policyengine_core")
+    assert top_level.CoreDeprecationWarning is CoreDeprecationWarning
+
+
+def test_both_public_modules_export_core_deprecation_warning():
+    """Waits for 2.1 · 3, which adds policyengine_core.country_api and __all__."""
+    for module_name in ("policyengine_core", "policyengine_core.country_api"):
+        module = importlib.import_module(module_name)
+        assert "CoreDeprecationWarning" in module.__all__, module_name
+        assert module.CoreDeprecationWarning is CoreDeprecationWarning, module_name
+
+
+def read_snapshot() -> dict:
+    """Return the snapshot of public names that 2.1 · 2 adds."""
+    return json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+
+
+def test_snapshot_lists_the_recorded_names_that_are_still_public():
+    """Waits for 2.1 · 2, which adds the snapshot of public names."""
+    snapshot = read_snapshot()
+    record = deprecation.deprecated_names()
+    assert snapshot["deprecated"] == still_public(record, snapshot)
+
+
+def public_objects(snapshot: dict) -> dict[int, str]:
+    """Return the identity of each public module name's object, and that name.
+
+    Classes' members are included as <module>.<Class>.<member>, read without
+    calling descriptors.
+    """
+    found = {}
+    for module_name, names in snapshot["modules"].items():
+        module = importlib.import_module(module_name)
+        for name in names:
+            value = getattr(module, name)
+            found.setdefault(id(value), f"{module_name}.{name}")
+            if isinstance(value, type):
+                for member in snapshot["classes"].get(name, []):
+                    found.setdefault(
+                        id(inspect.getattr_static(value, member)),
+                        f"{module_name}.{name}.{member}",
+                    )
+    return found
+
+
+def test_recorded_public_names_use_their_public_path():
+    """A recorded name that a public module reaches is named by its public path.
+
+    The removal check matches names as text, so an entry under another path
+    would leave the name's removal without an entry. Waits for 2.1 · 2.
+    """
+    snapshot = read_snapshot()
+    public = public_objects(snapshot)
+    problems = []
+    for name, entry in deprecation.deprecated_names().items():
+        # A constant's value may be shared by unrelated names, so only
+        # functions, classes and their members are matched by identity.
+        if entry.kind not in DECORATED_KINDS:
+            continue
+        reached_as = public.get(id(resolve(name)))
+        if reached_as is not None and public_form(name, snapshot) is None:
+            problems.append(f"{name} is public as {reached_as}: name it so")
+    assert problems == []

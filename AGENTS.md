@@ -23,6 +23,9 @@ configuration, or a CI job that enforces one, read
 When the Pyright check fails, or before changing the Pyright settings, its
 baseline or its pinned version, read `docs/engineering/skills/type-checking.md`.
 
+Before deprecating or removing a name that code outside core may use, read
+`docs/engineering/skills/deprecations.md`.
+
 ## GitHub PRs
 
 Read `docs/engineering/skills/github-prs.md` before opening, replacing, or
@@ -99,6 +102,6 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### Country package compatibility
 
-- Checked: `core.compatibility.country-smoke-tests`, `core.compatibility.policyengine-us-main-python-tests`
+- Checked: `core.compatibility.country-smoke-tests`, `core.compatibility.deprecated-names-recorded`, `core.compatibility.policyengine-us-main-python-tests`, `core.compatibility.removed-names-waited`
 
 <!-- END GENERATED: rules -->

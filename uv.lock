@@ -1925,6 +1925,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "requests" },
     { name = "sortedcontainers" },
+    { name = "typing-extensions" },
 ]
 
 [package.optional-dependencies]
@@ -1988,6 +1989,7 @@ requires-dist = [
     { name = "standard-imghdr", marker = "extra == 'dev'" },
     { name = "towncrier", marker = "extra == 'dev'", specifier = ">=24.8.0" },
     { name = "twine", marker = "extra == 'dev'", specifier = ">=7,<8" },
+    { name = "typing-extensions", specifier = ">=4.5" },
 ]
 provides-extras = ["dev", "gcs"]
 

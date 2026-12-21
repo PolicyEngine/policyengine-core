@@ -2241,6 +2241,51 @@ workflow = ".github/workflows/pr.yaml"
 job = "SmokeTestForMultipleVersions"
 invocation = "pytest -m smoke"
 
+[[rule]]
+id = "core.compatibility.deprecated-names-recorded"
+category = "compatibility"
+statement = "Every deprecated name of policyengine-core has an entry in policyengine_core/_public_names/deprecated_names.toml, which the wheel holds, giving its path (a public name's path in a public module), its kind, its replacement and first_release, the first release that warns (next until the release writes it in), and warns with CoreDeprecationWarning and the message deprecation_message builds from that entry: a function, method, property or class through typing_extensions.deprecated, imported from policyengine_core._public_names.deprecation, with that message as a literal string and category=CoreDeprecationWarning, unless its entry names in covered_by the entry whose warning reaches its users; anything else through warn_deprecated. pytest.ini turns a CoreDeprecationWarning that core's own code causes into an error, so core uses no deprecated name when its tests run."
+rationale = "docs/engineering/skills/deprecations.md#the-record"
+scope = [
+  "policyengine_core/_public_names/deprecation.py",
+  "policyengine_core/_public_names/deprecated_names.py",
+  "policyengine_core/_public_names/deprecated_names.toml",
+  "pytest.ini",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_deprecation.py::test_decorated_names_warn_and_carry_the_marker",
+  "tests/core/test_deprecation.py::test_record_and_decorators_agree",
+  "tests/core/test_deprecation.py::test_core_code_that_uses_a_deprecated_name_fails_the_tests",
+  "tests/core/test_deprecation.py::test_recorded_public_names_use_their_public_path",
+  "tests/core/test_check_distributions.py::test_a_wheel_without_the_record_of_deprecated_names_is_refused",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
+[[rule]]
+id = "core.compatibility.removed-names-waited"
+category = "compatibility"
+statement = "A pull request that removes a public name, one that policyengine_core/_public_names/public_names.json lists at the merge base and not in the pull request (a rename counts as a removal and an addition), fails the check-changelog job unless the record of deprecated names at the merge base has the name's entry with a released first_release whose date in CHANGELOG.md is at least 90 days before the check runs, and the pull request adds a breaking changelog fragment; the failure names the date from which the name may go. An entry whose first_release is next or left out refuses the removal, since nothing has warned yet. The release's version script writes its version into each first_release that says next."
+rationale = "docs/engineering/skills/deprecations.md#removing-a-name"
+scope = [".github/check_removed_names.py", ".github/bump_version.py"]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "workflow-job"
+step = "Check removed public names"
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "check-changelog"
+invocation = ".github/check_removed_names.py"
+
 # Advisory: a test this core breaks is reported, not failed, since the break may
 # be intended. The jobs fail only when the comparison can't be trusted.
 [[rule]]

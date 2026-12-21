@@ -34,6 +34,7 @@ from typing import (
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
+
 from policyengine_core import commons, periods
 from policyengine_core._calculation_counts import (
     COMPUTED_VALUES,

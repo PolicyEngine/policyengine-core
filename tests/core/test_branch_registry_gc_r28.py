@@ -12,8 +12,8 @@ from threading import Lock
 from typing import Any
 
 import numpy as np
-from policyengine_core.simulations import Simulation
 
+from policyengine_core.simulations import Simulation
 from tests.core.test_temporary_branch import (
     SITUATION,
     CountryTaxBenefitSystem,
@@ -1240,7 +1240,7 @@ def test_r37_dictless_parent_getattr_no_reentrancy():
         lk = Lock()
 
         def _make_ga(target: str, lock: Lock):
-            def __getattr__(_self: Any, name: str) -> int:
+            def _getattr(_self: Any, name: str) -> int:
                 if name == target:
                     if not lock.acquire(blocking=False):
                         raise RuntimeError
@@ -1250,7 +1250,7 @@ def test_r37_dictless_parent_getattr_no_reentrancy():
                         lock.release()
                 raise AttributeError(name)
 
-            return __getattr__
+            return _getattr
 
         cls10: Any = type(
             f"DictlessGA_{attr}",

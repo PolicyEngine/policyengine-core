@@ -164,7 +164,7 @@ class YamlFile(pytest.File):
                     f"'{self.path}' is not a valid YAML test file. "
                     "Expected a mapping or a list of mappings."
                 )
-                raise ValueError(msg)
+                raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
             if not self.should_ignore(test):
                 yield YamlItem.from_parent(
                     self,
@@ -184,7 +184,7 @@ class YamlFile(pytest.File):
                 f"'{self.path}' is not a valid YAML test file. "
                 "'keywords' must be a list."
             )
-            raise ValueError(msg)
+            raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return (
             name_filter is not None
             and name_filter not in os.path.splitext(self.fspath.basename)[0]

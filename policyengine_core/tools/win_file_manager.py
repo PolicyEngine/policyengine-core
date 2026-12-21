@@ -33,9 +33,9 @@ class WindowsAtomicFileManager:
 
             try:
                 os.replace(temp_file_path, self.target_path)
-            except Exception as e:
+            except Exception:
                 temp_file_path.unlink(missing_ok=True)
-                raise e
+                raise
 
     def read(self) -> str:
         with self.lock:

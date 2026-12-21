@@ -91,7 +91,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Ratcheted (existing violations still tolerated)
 
-- `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
+- `core.quality.inline-suppressions-only-shrink`: 38 remaining in `rules/baselines/noqa-comments.txt`
 - `core.quality.pyright`: 8389 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.python-file-length`: 1 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
@@ -138,7 +138,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pylint`: 339 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 109 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 186 remaining in `rules/baselines/ruff/RUF.txt`
-- `core.quality.ruff-baseline-tryceratops`: 36 remaining in `rules/baselines/ruff/TRY.txt`
+- `core.quality.ruff-baseline-tryceratops`: 13 remaining in `rules/baselines/ruff/TRY.txt`
 - `core.quality.suppressions-explained`: 21 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates

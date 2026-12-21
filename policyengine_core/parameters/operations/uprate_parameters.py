@@ -120,7 +120,7 @@ def get_uprating_dependency_name(parameter: Parameter) -> str | None:
             f"Failed to uprate {parameter.name}: its uprating metadata "
             f"{meta!r} has no `parameter` that names an index."
         )
-        raise ValueError(msg)
+        raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
     if dependency_name == "self":
         return None
     return dependency_name

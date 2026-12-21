@@ -36,10 +36,7 @@ class ParameterAtInstant:
 
         if metadata is not None:
             self.metadata.update(metadata)  # Inherit metadata from Parameter
-        try:
-            self.metadata.update(data.get("metadata", {}))
-        except Exception as e:
-            raise e
+        self.metadata.update(data.get("metadata", {}))
         self.validate(data)
         self.value: float = data["value"]
 

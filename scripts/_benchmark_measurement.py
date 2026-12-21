@@ -406,6 +406,20 @@ def _describe_error(error: BaseException) -> dict:
     }
 
 
+def _check_stage_name(stage: str) -> None:
+    """Raise PlanError unless a runner measures the named stage."""
+    if stage not in STAGE_RUNNERS:
+        msg = f"no stage named {stage!r}"
+        raise PlanError(msg)
+
+
+def _check_sample_given(sample_path: object) -> None:
+    """Raise PlanError when the population stage has no sample to read."""
+    if sample_path is None:
+        msg = "the population stage needs its sample"
+        raise PlanError(msg)
+
+
 def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> dict:
     """Measure one stage in this process and return its record. An error is
     recorded, not raised; a record with an error has no times.
@@ -429,9 +443,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         "unavailable": {},
     }
     try:
-        if stage not in STAGE_RUNNERS:
-            msg = f"no stage named {stage!r}"
-            raise PlanError(msg)
+        _check_stage_name(stage)
         # Everything a stage needs before its timed part, so that only the
         # stage itself is timed.
         package = None
@@ -439,9 +451,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
             package = importlib.import_module(plan["country_package"])
         sample = None
         if stage == "population":
-            if sample_path is None:
-                msg = "the population stage needs its sample"
-                raise PlanError(msg)
+            _check_sample_given(sample_path)
             import pandas as pd
 
             sample = pd.read_pickle(sample_path)

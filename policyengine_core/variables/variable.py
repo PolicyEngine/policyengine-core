@@ -532,13 +532,13 @@ class Variable:
     def set_entity(self, entity):
         if not isinstance(entity, Entity):
             msg = f"Invalid value '{entity}' for attribute 'entity' in variable '{self.name}'. Must be an instance of Entity."
-            raise ValueError(msg)
+            raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return entity
 
     def set_possible_values(self, possible_values):
         if not issubclass(possible_values, Enum):
             msg = f"Invalid value '{possible_values}' for attribute 'possible_values' in variable '{self.name}'. Must be a subclass of {Enum}."
-            raise ValueError(msg)
+            raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return possible_values
 
     def set_label(self, label):

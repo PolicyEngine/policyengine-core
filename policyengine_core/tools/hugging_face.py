@@ -100,7 +100,7 @@ def download_huggingface_dataset(
                 f"Unable to download dataset {repo_filename} from Hugging Face. This may be because the repo "
                 f"is private, the URL is malformed, or the dataset does not exist. The full error is {traceback.format_exc()}"
             )
-            raise Exception(msg)
+            raise Exception(msg)  # noqa: TRY002  # a new class or narrower type changes what except clauses catch
         requires_authentication = True
 
     authentication_token: str | None = None

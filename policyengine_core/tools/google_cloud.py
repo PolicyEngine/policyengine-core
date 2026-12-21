@@ -150,9 +150,10 @@ def _get_gcs_credentials():
     # First try default credentials (e.g., from gcloud auth, service account, etc.)
     try:
         credentials, project_id = google.auth.default()
-        return credentials, project_id
     except auth_exceptions.DefaultCredentialsError:
         pass
+    else:
+        return credentials, project_id
 
     # If no default credentials, check for service account key in environment
     key_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")

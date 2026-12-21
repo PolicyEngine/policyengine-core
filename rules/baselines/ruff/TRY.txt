@@ -4,31 +4,8 @@
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/experimental/memory_config.py: TRY003
-policyengine_core/parameters/operations/uprate_parameters.py: TRY004
-policyengine_core/parameters/parameter_at_instant.py: TRY201
-policyengine_core/parameters/parameter_at_instant.py: TRY203
-policyengine_core/populations/population.py: TRY002
-policyengine_core/reforms/reform.py: TRY002
 policyengine_core/simulations/individual_sim.py: TRY003
-policyengine_core/simulations/simulation.py: TRY002
-policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
-policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
-policyengine_core/taxbenefitsystems/_variable_loading.py: TRY401
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY002
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY004
-policyengine_core/tools/_version_comparison/_recorder_systems.py: TRY301
-policyengine_core/tools/_version_comparison/_recorder_test_cases.py: TRY301
-policyengine_core/tools/_version_comparison/_recorder_test_cases.py: TRY301
-policyengine_core/tools/google_cloud.py: TRY300
-policyengine_core/tools/hugging_face.py: TRY002
 policyengine_core/tools/simulation_dumper.py: TRY003
-policyengine_core/tools/test_runner.py: TRY004
-policyengine_core/tools/test_runner.py: TRY004
-policyengine_core/tools/win_file_manager.py: TRY201
-policyengine_core/variables/variable.py: TRY004
-policyengine_core/variables/variable.py: TRY004
-scripts/_benchmark_measurement.py: TRY301
-scripts/_benchmark_measurement.py: TRY301
 scripts/template_values.py: TRY003
 scripts/template_values.py: TRY003
 scripts/template_values.py: TRY003

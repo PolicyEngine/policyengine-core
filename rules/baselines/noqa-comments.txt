@@ -7,7 +7,21 @@
 # directive goes, and lower the rule's baseline count.
 policyengine_core/_step_timings.py: return-value (type: ignore)
 policyengine_core/parameters/config.py: (all) (type: ignore)
+policyengine_core/parameters/operations/uprate_parameters.py: TRY004
+policyengine_core/populations/population.py: TRY002
+policyengine_core/reforms/reform.py: TRY002
+policyengine_core/simulations/simulation.py: TRY002
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY401
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY002
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY004
+policyengine_core/tools/hugging_face.py: TRY002
 policyengine_core/tools/test_runner.py: (all)
+policyengine_core/tools/test_runner.py: TRY004
+policyengine_core/tools/test_runner.py: TRY004
+policyengine_core/variables/variable.py: TRY004
+policyengine_core/variables/variable.py: TRY004
 scripts/benchmark_country_packages.py: import-untyped (type: ignore)
 scripts/rules/model.py: ANN401
 scripts/run_quality_guards.py: E402

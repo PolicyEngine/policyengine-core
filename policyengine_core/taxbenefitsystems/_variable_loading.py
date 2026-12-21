@@ -205,7 +205,7 @@ class _VariableLoading(_SystemState):
             except NameError as e:
                 logging.exception(
                     "%s: if this code used to work, this error might be due to a major change in OpenFisca-Core. Checkout the changelog to learn more: <https://github.com/openfisca/openfisca-core/blob/master/CHANGELOG.md>",
-                    e,
+                    e,  # noqa: TRY401  # dropping the error from the message changes the logged text
                 )
                 raise
             potential_variables = [
@@ -233,7 +233,7 @@ class _VariableLoading(_SystemState):
                     i += 1
                     self.add_variable(pot_variable)
         except Exception:
-            log.error('Unable to load OpenFisca variables from file "%s"', file_path)
+            log.error('Unable to load OpenFisca variables from file "%s"', file_path)  # noqa: TRY400  # logging.exception would add a traceback to this log record
             raise
 
     def add_variable_metadata_from_folder(self, file_path: str) -> None:
@@ -259,5 +259,5 @@ class _VariableLoading(_SystemState):
 
             self.variable_module_metadata[relative_file_path] = metadata
         except Exception:
-            log.error('Unable to load OpenFisca metadata from file "%s"', file_path)
+            log.error('Unable to load OpenFisca metadata from file "%s"', file_path)  # noqa: TRY400  # logging.exception would add a traceback to this log record
             raise

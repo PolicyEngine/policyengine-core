@@ -165,7 +165,7 @@ class _BuilderState:
     entity_counts: dict[Any, int]
     entity_ids: dict[Any, list[int]]
     has_axes: bool
-    input_buffer: dict[Any, dict[Any, Any]]
+    input_buffer: dict[str, dict[str, np.ndarray]]
     memberships: dict[Any, list[int]]
     persons_plural: str
     populations: dict[Any, Population]

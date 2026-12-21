@@ -1663,13 +1663,11 @@ def _hand_to_caller(outer: tuple, frame: _Frame) -> None:
 def _record_waiting_ancestor_frame(
     open_frame: _Frame,
     ancestor_track: _SimulationTrack,
-    simulation: "Simulation",
-    sim_track: _SimulationTrack,
-    start: int,
-    reads: tuple,
-    read_others: list["Simulation"],
-    retained: tuple,
+    sim_info: tuple["Simulation", _SimulationTrack, int],
+    read_info: tuple[tuple, list["Simulation"], tuple],
 ) -> None:
+    simulation, sim_track, start = sim_info
+    reads, read_others, retained = read_info
     open_frame.untracked_changes = True
     open_reads = open_frame.reads
     for other_track, epoch in reads:
@@ -1703,33 +1701,29 @@ def _hand_to_waiting_ancestors(
     """
     _note_unobserved_activity()
     ancestor = getattr(simulation, "parent_branch", None)
-    sim_track: _SimulationTrack | None = None
-    read_others: list[Simulation] = []
-    resolved_start: int = 0 if start is None else start
+    sim_info: tuple[Simulation, _SimulationTrack, int] | None = None
+    read_info: tuple[tuple, list[Simulation], tuple] | None = None
     while ancestor is not None:
         raw_open = getattr(ancestor, "_open_frames", None)
         open_frames: tuple[_Frame, ...] = tuple(raw_open) if raw_open else ()
         if open_frames:
-            if sim_track is None:
-                sim_track = _track_for(simulation)
-                if start is None:
-                    resolved_start = int(getattr(simulation, "_input_epoch", 0))
+            if sim_info is None or read_info is None:
+                resolved_start = (
+                    int(getattr(simulation, "_input_epoch", 0))
+                    if start is None
+                    else start
+                )
+                sim_info = (simulation, _track_for(simulation), resolved_start)
                 read_others = [
                     other
                     for other_track, _ in reads
                     if (other := other_track.sim_ref()) is not None
                 ]
+                read_info = (reads, read_others, retained)
             ancestor_track = _track_for(ancestor)
             for open_frame in open_frames:
                 _record_waiting_ancestor_frame(
-                    open_frame,
-                    ancestor_track,
-                    simulation,
-                    sim_track,
-                    resolved_start,
-                    reads,
-                    read_others,
-                    retained,
+                    open_frame, ancestor_track, sim_info, read_info
                 )
         ancestor = getattr(ancestor, "parent_branch", None)
 

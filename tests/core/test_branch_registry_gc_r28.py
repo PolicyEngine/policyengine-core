@@ -374,7 +374,7 @@ def test_r30_direct_temp_weak_alias_and_raw_object_setattr_swap():
     p = _test_period()
     exp5 = np.array([5000.0, 2500.0], np.float32)
 
-    for direct_tb in (False, True):
+    for mode in ("alias", "tb"):
         t3 = CountryTaxBenefitSystem()
         other3: Any = Simulation(tax_benefit_system=t3, situation=SITUATION)
         other3.branches = weakref.WeakValueDictionary()
@@ -383,13 +383,13 @@ def test_r30_direct_temp_weak_alias_and_raw_object_setattr_swap():
             person: Any,
             period: Any,
             _p: Any,
-            use_tb: bool = direct_tb,
+            read_mode: str = mode,
             o: Any = other3,
         ):
             with person.simulation.temporary_branch("tmp") as tb:
                 tb.set_input("salary", period, [5000, 2500])
                 o.branches["alias"] = tb
-                if use_tb:
+                if read_mode == "tb":
                     tb.calculate("salary", period)
                 else:
                     o.branches["alias"].calculate("salary", period)

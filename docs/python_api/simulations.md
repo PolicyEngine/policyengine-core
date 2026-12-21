@@ -57,6 +57,10 @@ tracer):
 - `simulation.current_law_simulation()` is the simulation that calculates
   current-law values: the simulation itself without a reform.
 
+Which of these a formula may use, and for what, is the rule
+`core.formulas.current-law`, explained in
+`docs/engineering/skills/rules-registry.md` ("One way to read current law").
+
 Construction no longer branches a copy under current law. The copy is built the
 first time something needs it, by the overridable
 `_build_current_law_simulation()`: a branch named `baseline`, under

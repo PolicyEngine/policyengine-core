@@ -40,8 +40,8 @@ guard also fails when anything else would hide a finding from deptry:
 The rule: docs/engineering/skills/rules-registry.md#declared-dependencies.
 Standard library only; it runs deptry through ``uv run --frozen --all-extras``,
 so uv first syncs .venv to uv.lock with every extra, on the Python uv picks:
-``UV_PYTHON`` when it is set (setup-uv's ``python-version`` sets it to 3.13 in
-the Rules registry job), otherwise .python-version.
+``UV_PYTHON`` when it is set, otherwise .python-version, as in the Quality
+checks job.
 
 Copied from PolicyEngine/policyengine-api's scripts/rules/declared_dependencies.py
 at 0a2e518, with these changes:

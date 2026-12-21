@@ -28,9 +28,9 @@ policyengine_core/tracers/dependency_recorder.py: ARG002
 policyengine_core/tracers/dependency_recorder.py: ARG002
 policyengine_core/tracers/dependency_recorder.py: ARG002
 policyengine_core/variables/variable.py: ARG005
-scripts/benchmark_country_packages.py: ARG001
-scripts/benchmark_country_packages.py: ARG001
-scripts/benchmark_country_packages.py: ARG001
-scripts/benchmark_country_packages.py: ARG001
-scripts/benchmark_country_packages.py: ARG001
-scripts/benchmark_country_packages.py: ARG001
+scripts/_benchmark_measurement.py: ARG001
+scripts/_benchmark_measurement.py: ARG001
+scripts/_benchmark_measurement.py: ARG001
+scripts/_benchmark_measurement.py: ARG001
+scripts/_benchmark_measurement.py: ARG001
+scripts/_benchmark_measurement.py: ARG001

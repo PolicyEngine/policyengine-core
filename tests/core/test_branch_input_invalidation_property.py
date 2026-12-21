@@ -8,8 +8,9 @@ values held in memory, on disk, not kept, or blacklisted. Every calculation
 in a branch must equal the same calculation in a new simulation given the
 branch's inputs, its own and those it inherited when it was created, before
 calculating anything. The inputs a branch should hold are modelled here, not
-read back from the branch. ``test_branch_input_invalidation.py`` pins the
-same behaviour with examples.
+read back from the branch. ``test_branch_input_invalidation.py``,
+``test_branch_input_reruns.py`` and ``test_branch_input_other_paths.py`` pin
+the same behaviour with examples.
 """
 
 from __future__ import annotations

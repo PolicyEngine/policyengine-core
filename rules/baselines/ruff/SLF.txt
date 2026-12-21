@@ -89,8 +89,8 @@ policyengine_core/holders/holder.py: SLF001
 policyengine_core/holders/holder.py: SLF001
 policyengine_core/holders/holder.py: SLF001
 policyengine_core/holders/holder.py: SLF001
+policyengine_core/parameters/operations/_cadence_uprating.py: SLF001
 policyengine_core/parameters/operations/homogenize_parameters.py: SLF001
-policyengine_core/parameters/operations/uprate_parameters.py: SLF001
 policyengine_core/parameters/parameter_node.py: SLF001
 policyengine_core/parameters/parameter_node_at_instant.py: SLF001
 policyengine_core/parameters/parameter_node_at_instant.py: SLF001
@@ -258,9 +258,9 @@ policyengine_core/simulations/simulation.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: SLF001
-policyengine_core/tools/_version_comparison/recorder.py: SLF001
-policyengine_core/tools/_version_comparison/recorder.py: SLF001
-policyengine_core/tools/_version_comparison/recorder.py: SLF001
+policyengine_core/tools/_version_comparison/_recorder_simulations.py: SLF001
+policyengine_core/tools/_version_comparison/_recorder_test_cases.py: SLF001
+policyengine_core/tools/_version_comparison/_recorder_test_cases.py: SLF001
 policyengine_core/tools/simulation_dumper.py: SLF001
 policyengine_core/tools/simulation_dumper.py: SLF001
 policyengine_core/tools/simulation_dumper.py: SLF001

@@ -1,0 +1,299 @@
+"""The parameters and variables of the country system and its reformed systems."""
+
+from __future__ import annotations
+
+import gc
+import inspect
+
+import numpy as np
+
+from ._recorder_simulations import (
+    _default_system,
+    _parameter_at_path,
+    reform_changes,
+    situation_for_year,
+)
+from ._recorder_values import (
+    _digest,
+    _period_unit,
+    canonical,
+    canonical_text,
+    describe_error,
+)
+
+# Parameters and variable definitions
+
+
+def _parameter_leaves(node, path: str):
+    """``(path, parameter)`` for every parameter with dated values below
+    ``node``, scale brackets included (``a.b[0].c``).
+
+    Parameters are named by their path in the tree, not their ``name``: a
+    country package may keep a copy of a node under another path whose
+    parameters keep the original names. Nodes are told apart by class, since
+    a node may have a child named ``brackets`` or ``values_list``.
+    """
+    from policyengine_core.parameters import Parameter, ParameterNode, ParameterScale
+
+    if isinstance(node, ParameterScale):
+        for index, bracket in enumerate(node.brackets):
+            yield from _parameter_leaves(bracket, f"{path}[{index}]")
+    elif isinstance(node, Parameter):
+        yield path, node
+    elif isinstance(node, ParameterNode):
+        for name, child in list(node.children.items()):
+            yield from _parameter_leaves(child, f"{path}.{name}" if path else name)
+
+
+def _system_parameter_leaves(system):
+    """Every parameter of a system, without the ``baseline`` copy of the
+    unreformed parameters that core adds at the root.
+    """
+    for name, child in list(system.parameters.children.items()):
+        if name != "baseline":
+            yield from _parameter_leaves(child, name)
+
+
+def record_parameters(system) -> dict:
+    """Each parameter's dated values (latest first, as core keeps them), its
+    uprating, and its other metadata.
+    """
+    record = {}
+    for path, parameter in _system_parameter_leaves(system):
+        metadata = dict(getattr(parameter, "metadata", None) or {})
+        try:
+            values = [
+                [value_at_instant.instant_str, canonical(value_at_instant.value)]
+                for value_at_instant in parameter.values_list
+            ]
+        except Exception as error:
+            # A country package may keep a removed parameter that raises when
+            # read. Its values are recorded as missing, and the error with its
+            # metadata, so a reworded message is listed but not counted.
+            values = None
+            metadata["unreadable"] = describe_error(error)
+        record[path] = {
+            "values": values,
+            "uprating": canonical(metadata.get("uprating")),
+            "metadata": canonical(metadata),
+        }
+    return record
+
+
+def _callable_name(value):
+    if value is None or isinstance(value, str):
+        return value
+    return (
+        getattr(value, "__name__", None)
+        or getattr(value, "name", None)
+        or canonical(value)
+    )
+
+
+_formula_sources: dict = {}
+
+
+def _formula_source_digest(formula):
+    key = id(formula)
+    cached = _formula_sources.get(key)
+    if cached is not None and cached[0] is formula:
+        return cached[1]
+    try:
+        digest = _digest(inspect.getsource(formula))
+    except (OSError, TypeError):
+        digest = None
+    _formula_sources[key] = (formula, digest)
+    return digest
+
+
+def record_variables(system) -> dict:
+    """Each variable's definition, split into what decides its values
+    (``definition``) and what only describes it (``description``) or is its
+    code (``formula_source``).
+    """
+    record = {}
+    for name, variable in system.variables.items():
+        possible_values = getattr(variable, "possible_values", None)
+        default_value = getattr(variable, "default_value", None)
+        if possible_values is not None and hasattr(default_value, "name"):
+            default_value = default_value.name
+        end = getattr(variable, "end", None)
+        formulas = getattr(variable, "formulas", None) or {}
+        record[name] = {
+            "definition": {
+                "entity": variable.entity.key,
+                "definition_period": _period_unit(variable),
+                "value_type": getattr(
+                    variable.value_type, "__name__", str(variable.value_type)
+                ),
+                "default_value": canonical(default_value),
+                "possible_values": (
+                    [member.name for member in possible_values]
+                    if possible_values is not None
+                    else None
+                ),
+                "max_length": canonical(getattr(variable, "max_length", None)),
+                "unit": canonical(getattr(variable, "unit", None)),
+                "quantity_type": canonical(getattr(variable, "quantity_type", None)),
+                "adds": canonical(getattr(variable, "adds", None)),
+                "subtracts": canonical(getattr(variable, "subtracts", None)),
+                "defined_for": _callable_name(getattr(variable, "defined_for", None)),
+                "uprating": canonical(getattr(variable, "uprating", None)),
+                "end": None if end is None else str(end),
+                "is_neutralized": bool(getattr(variable, "is_neutralized", False)),
+                "set_input": _callable_name(getattr(variable, "set_input", None)),
+                "calculate_output": _callable_name(
+                    getattr(variable, "calculate_output", None)
+                ),
+                "min_value": canonical(getattr(variable, "min_value", None)),
+                "max_value": canonical(getattr(variable, "max_value", None)),
+                "formula_start_dates": [str(start) for start in formulas.keys()],
+            },
+            "description": {
+                "label": canonical(getattr(variable, "label", None)),
+                "documentation": canonical(getattr(variable, "documentation", None)),
+                "reference": canonical(getattr(variable, "reference", None)),
+                "metadata": canonical(getattr(variable, "metadata", None)),
+            },
+            "formula_source": {
+                str(start): _formula_source_digest(formula)
+                for start, formula in formulas.items()
+            },
+        }
+    return record
+
+
+def _changes_from(baseline: dict, other: dict) -> dict:
+    """What ``other`` changes from ``baseline``: its entries that differ, and
+    the keys it lacks. A reformed system is recorded this way, so a record
+    holds one full tree per side.
+    """
+    return {
+        "changed": {
+            key: value
+            for key, value in other.items()
+            if canonical_text(baseline.get(key)) != canonical_text(value)
+        },
+        "removed": sorted(set(baseline) - set(other)),
+    }
+
+
+def _system_changes(parameters: dict, variables: dict, system) -> dict:
+    return {
+        "error": None,
+        "parameters": _changes_from(parameters, record_parameters(system)),
+        "variables": _changes_from(variables, record_variables(system)),
+    }
+
+
+def _record_built_system(parameters: dict, variables: dict, build) -> dict:
+    """What the system ``build()`` returns changes from the baseline's
+    records, or the error building it raised. The system is dropped before
+    this returns, so a job holds one reformed system at a time.
+    """
+    try:
+        recorded = _system_changes(parameters, variables, build())
+    except Exception as error:
+        recorded = {"error": describe_error(error)}
+    # A country package's system can hold the simulation that built it in a
+    # reference cycle; collect it now rather than letting systems pile up.
+    gc.collect()
+    return recorded
+
+
+def record_systems(baseline_system, reform_systems=None, switch_systems=None) -> dict:
+    """The baseline system's parameters and variables in full, and for each
+    reformed system what it changes from the baseline. A value in
+    ``reform_systems`` or ``switch_systems`` may be the exception raised while
+    building that system.
+    """
+    parameters = record_parameters(baseline_system)
+    variables = record_variables(baseline_system)
+
+    def changes(systems):
+        recorded = {}
+        for name, system in (systems or {}).items():
+            if isinstance(system, BaseException):
+                recorded[name] = {"error": describe_error(system)}
+                continue
+            recorded[name] = _system_changes(parameters, variables, system)
+        return recorded
+
+    return {
+        "kind": "systems",
+        "baseline": {"parameters": parameters, "variables": variables},
+        "reforms": changes(reform_systems),
+        "switches": changes(switch_systems),
+    }
+
+
+# Parameters, definitions and reformed systems
+
+
+def _is_true_or_false(parameter) -> bool:
+    try:
+        values = parameter.values_list
+    except Exception:
+        return False
+    return bool(values) and all(
+        isinstance(value.value, (bool, np.bool_)) for value in values
+    )
+
+
+def _boolean_leaves(system, path: str) -> list:
+    """The paths of the true/false parameters at or under ``path``."""
+    node = _parameter_at_path(system.parameters, path)
+    return [
+        leaf_path
+        for leaf_path, parameter in _parameter_leaves(node, path)
+        if _is_true_or_false(parameter)
+    ]
+
+
+def _system_under(package, plan: dict, changes: dict):
+    """The system a simulation runs on under ``changes``, built the way the
+    country package builds one for a household, so reforms a package derives
+    from switched-on parameters apply too.
+    """
+    households = (plan.get("households") or {}).get("households") or []
+    if not households:
+        raise LookupError(
+            "a reformed system is built from a household, and the households file has none"
+        )
+    system = _default_system(package)
+    situation = situation_for_year(households[0]["situation"], system, plan["years"][0])
+    return package.Simulation(situation=situation, reform=changes).tax_benefit_system
+
+
+def _run_systems(plan: dict, package) -> dict:
+    baseline_system = package.CountryTaxBenefitSystem()
+    record = record_systems(baseline_system)
+    parameters = record["baseline"]["parameters"]
+    variables = record["baseline"]["variables"]
+    for name, reform in (plan.get("reforms") or {}).items():
+        record["reforms"][name] = _record_built_system(
+            parameters,
+            variables,
+            lambda reform=reform: _system_under(
+                package,
+                plan,
+                reform_changes(reform, baseline_system.parameters, plan["years"]),
+            ),
+        )
+    for path in plan.get("switch_on") or []:
+        try:
+            leaves = _boolean_leaves(baseline_system, path)
+            if not leaves:
+                raise LookupError(f"{path} holds no true/false parameter")
+        except Exception as error:
+            record["switches"][path] = {"error": describe_error(error)}
+            continue
+        for leaf_path in leaves:
+            record["switches"][leaf_path] = _record_built_system(
+                parameters,
+                variables,
+                lambda leaf_path=leaf_path: _system_under(
+                    package, plan, {leaf_path: True}
+                ),
+            )
+    return record

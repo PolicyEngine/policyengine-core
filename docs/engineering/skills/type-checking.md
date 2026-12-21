@@ -187,6 +187,14 @@ count and render as above, check that the count is no higher than on `master`
 (`python -m scripts.rules guard --base-ref origin/master`), and read the list's
 diff: each added entry should replace a removed entry for the same error.
 
+On 2026-12-16 Anthony Volk approved that the agents preparing the pull requests
+that split core's long files (#793) and fix its listed Ruff findings (#732) run
+these commands themselves when the list's total doesn't rise and each added
+entry pairs with a removed one for the same Pyright rule and message (for a
+rewritten type, the same rule in the same function). Each such pull request's
+description gives a table of the changed entries, which its reviewer checks
+against the list's diff.
+
 ### When you can't fix Pyright errors
 
 Weakening the Pyright rule is a decision for a person, not an agent. If Pyright

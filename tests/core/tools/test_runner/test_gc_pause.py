@@ -8,7 +8,7 @@ collector, so a run of misses forces at most that many collections. It leaves
 ``gc.isenabled()`` as it found it, whether the build returns or raises and
 whether the caller had collection on or off. A cache hit does not touch
 collection. The pause changes no result: the cache still returns the
-identical system for a key it has seen and builds a new one for any other
+identical system for a key it holds and builds a new one for any other
 key, and YAML cases produce the same outcomes and values with or without it.
 """
 
@@ -27,10 +27,6 @@ from policyengine_core.tools.test_runner import (
     _get_tax_benefit_system,
 )
 from tests.fixtures import yaml_tests
-
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
 
 
 class BuildFailed(Exception):
@@ -223,17 +219,41 @@ def miss(baseline, number):
     return _get_tax_benefit_system(baseline, [], [], reform_key=f"gov.rate:{number}")
 
 
+def test_evicts_the_least_recently_used_reform_before_building(
+    gc_calls: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    baseline = RecordingSystem([])
+    plain = weakref.ref(_get_tax_benefit_system(baseline, [], []))
+    live = weakref.WeakValueDictionary[int, RecordingSystem]()
+
+    def clone() -> RecordingSystem:
+        # The replacement must have room before we start copying the baseline.
+        assert len(live) < 3
+        return RecordingSystem([])
+
+    monkeypatch.setattr(baseline, "clone", clone)
+    for number in range(3):
+        live[number] = miss(baseline, number)
+    assert miss(baseline, 0) is live[0]
+    live[3] = _get_tax_benefit_system(baseline, ["some.reform"], [])
+    assert set(live) == {0, 2, 3}
+    live[4] = _get_tax_benefit_system(baseline, [], ["some.extension"])
+    assert set(live) == {0, 3, 4}
+    assert _get_tax_benefit_system(baseline, [], [], reform_key="") is plain()
+
+
 @pytest.mark.parametrize("limit", [0, 1, 2, LIMIT, LIMIT + 2])
 def test_misses_collect_only_while_the_cache_holds_fewer_systems_than_the_limit(
     gc_calls, monkeypatch, limit
 ):
     monkeypatch.setattr(test_runner, "_FULL_COLLECTION_CACHE_LIMIT", limit)
     set_gc(True)
-    baseline = RecordingSystem([])
+    # Spread misses across baselines so even the largest GC limit is reachable.
+    baselines = [RecordingSystem([]), RecordingSystem([])]
     collected = []
     for number in range(limit + 3):
         del gc_calls[:]
-        miss(baseline, number)
+        miss(baselines[number % 2], number)
         collected.append(collections(gc_calls))
         assert gc.isenabled()
     # The last forced collection is miss number limit - 1, with limit - 1
@@ -284,24 +304,33 @@ def test_the_limit_counts_systems_cached_for_every_baseline(gc_calls, monkeypatc
 
 REFORM_NAMES = ["a.reform", "b.reform", "c.reform"]
 EXTENSION_NAMES = ["x.extension", "y.extension"]
-
-request_strategy = st.tuples(
-    st.lists(st.sampled_from(REFORM_NAMES), max_size=3),
-    st.sampled_from([None, "", "gov.rate:1", "gov.rate:2"]),
-    st.lists(st.sampled_from(EXTENSION_NAMES), max_size=2),
-    st.booleans(),
-)
+CacheRequest = tuple[list[str], str | None, list[str], bool]
 
 
-@hypothesis.settings(
-    max_examples=200,
-    deadline=None,
-    suppress_health_check=[hypothesis.HealthCheck.function_scoped_fixture],
-)
-@hypothesis.given(requests=st.lists(request_strategy, max_size=25))
 def test_the_cache_matches_a_reference_dict_and_keeps_the_callers_state(
-    gc_calls, monkeypatch, requests
-):
+    gc_calls: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Only this test needs Hypothesis, which the country smoke job omits.
+    hypothesis = pytest.importorskip("hypothesis")
+    st = hypothesis.strategies
+    request_strategy = st.tuples(
+        st.lists(st.sampled_from(REFORM_NAMES), max_size=3),
+        st.sampled_from([None, "", "gov.rate:1", "gov.rate:2"]),
+        st.lists(st.sampled_from(EXTENSION_NAMES), max_size=2),
+        st.booleans(),
+    )
+
+    @hypothesis.settings(max_examples=200, deadline=None)
+    @hypothesis.given(requests=st.lists(request_strategy, max_size=25))
+    def check(requests: list[CacheRequest]) -> None:
+        _check_cache_requests(gc_calls, monkeypatch, requests)
+
+    check()
+
+
+def _check_cache_requests(
+    gc_calls: list[str], monkeypatch: pytest.MonkeyPatch, requests: list[CacheRequest]
+) -> None:
     # Each example starts from an empty cache.
     monkeypatch.setattr(
         test_runner, "_tax_benefit_system_cache", weakref.WeakKeyDictionary()
@@ -311,7 +340,7 @@ def test_the_cache_matches_a_reference_dict_and_keeps_the_callers_state(
     reference = {}
     forced = 0
     for reforms, reform_key, extensions, enabled_before in requests:
-        key = (tuple(reforms), reform_key, frozenset(extensions))
+        key = (tuple(reforms), reform_key or None, frozenset(extensions))
         clones_before = sum(name == "clone" for name, _ in log)
         set_gc(enabled_before)
         del gc_calls[:]
@@ -329,7 +358,8 @@ def test_the_cache_matches_a_reference_dict_and_keeps_the_callers_state(
         forced += collects
         assert forced <= LIMIT
         if key in reference:
-            assert system is reference[key]
+            cached = reference.pop(key)
+            assert system is cached
             assert not built
             assert gc_calls == []
         else:
@@ -337,7 +367,10 @@ def test_the_cache_matches_a_reference_dict_and_keeps_the_callers_state(
             assert all(system is not other for other in reference.values())
             assert system.reforms == tuple(reforms)
             assert sorted(system.extensions) == sorted(extensions)
-            reference[key] = system
+        reference[key] = system
+        reform_keys = [k for k in reference if any(k)]
+        if len(reform_keys) > 3:
+            del reference[reform_keys[0]]
 
 
 yaml_tests_dir = os.path.dirname(yaml_tests.__file__)

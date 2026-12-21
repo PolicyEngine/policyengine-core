@@ -8,6 +8,7 @@ import random
 import sys
 import types
 import weakref
+from collections import ChainMap, UserDict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
@@ -545,111 +546,143 @@ def _is_plain_dict_registered(parent: object, name: object, branch: object) -> b
         return False
 
 
-_NON_DICT_BRANCH_OWNERS: dict[int, weakref.ref] = {}
-_PAIR_STATE_LEN = 2
-_MAX_WEAK_DEPTH = 3
+_MAX_WEAK_DEPTH = 10
+_MAX_CONTAINER_LEN = 16
+_MAX_DICT_LEN = 64
+_WEAK_SKIP_TYPES = (
+    types.FrameType,
+    types.ModuleType,
+    types.FunctionType,
+    types.MethodType,
+    types.CellType,
+    types.TracebackType,
+    types.CodeType,
+    type,
+    tuple,
+    set,
+    frozenset,
+    weakref.ReferenceType,
+    _SimulationTrack,
+)
 
 
-def _register_non_dict_owner(owner: object, registry: object) -> None:
-    if registry is None or type(registry) is dict:
-        return
-    owner_id = id(owner)
-    with suppress(TypeError):
-        _NON_DICT_BRANCH_OWNERS[owner_id] = weakref.ref(
-            owner, lambda _r, key=owner_id: _NON_DICT_BRANCH_OWNERS.pop(key, None)
-        )
-
-
-def _dict_contains_ref_id(mapping: dict, target_refs: set[int]) -> bool:
-    return any(id(val) in target_refs for val in dict.values(mapping))
-
-
-def _value_holds_weak_ref(val: object, target_refs: set[int], depth: int) -> bool:
-    if id(val) in target_refs:
-        return True
-    if depth >= _MAX_WEAK_DEPTH or isinstance(
-        val, (int, float, str, bytes, bool, type(None), types.ModuleType, type)
-    ):
+def _sim_owns_weak_registry(sim: object, node: object, child: object) -> bool:
+    sim_dict = _own_instance_dict(sim)
+    is_dict_edge = type(node) is dict and sim_dict is node
+    candidate = child if is_dict_edge else node
+    if candidate is None or type(candidate) is dict:
         return False
-    if type(val) is dict:
-        return _dict_contains_ref_id(val, target_refs)
-    if isinstance(val, (list, tuple)):
-        return any(
-            _weak_registry_holds_ref(item, target_refs, depth + 1) for item in val
-        )
-    return _weak_registry_holds_ref(val, target_refs, depth + 1)
-
-
-def _weak_registry_holds_ref(
-    reg: object, target_refs: set[int], depth: int = 0
-) -> bool:
-    if isinstance(reg, weakref.WeakValueDictionary):
-        raw_data = _safe_raw_attr(reg, "data")
-        return isinstance(raw_data, dict) and _dict_contains_ref_id(
-            raw_data, target_refs
-        )
-    if isinstance(reg, dict):
-        return _dict_contains_ref_id(reg, target_refs)
-    reg_dict = _own_instance_dict(reg)
-    if reg_dict is not None and any(
-        _value_holds_weak_ref(val, target_refs, depth) for val in dict.values(reg_dict)
-    ):
+    if _has_custom_attr_getter(sim, "branches") or _has_custom_getattribute(sim):
         return True
-    for cls in type(reg).__mro__:
-        for desc in cls.__dict__.values():
-            if not isinstance(desc, types.MemberDescriptorType):
-                continue
-            try:
-                val = desc.__get__(reg, type(reg))
-            except (AttributeError, TypeError):
-                continue
-            if _value_holds_weak_ref(val, target_refs, depth):
-                return True
-    return False
+    if is_dict_edge and sim_dict is not None:
+        return dict.get(sim_dict, "branches") is candidate
+    return _safe_raw_attr(sim, "branches") is candidate
 
 
-def _in_ancestor_weak_registry(obj: object, target_refs: set[int]) -> bool:
-    cur = _safe_parent_of(obj)
-    seen = {id(obj)}
-    while cur is not None and id(cur) not in seen:
-        seen.add(id(cur))
-        reg = _safe_raw_attr(cur, "branches")
-        if (
-            reg is not None
-            and type(reg) is not dict
-            and _weak_registry_holds_ref(reg, target_refs)
-        ):
-            return True
-        cur = _safe_parent_of(cur)
-    return False
+def _wrapper_accepts_edge(ref: object, node: object, child: object) -> bool:
+    ref_type = type(ref)
+    if issubclass(ref_type, (UserDict, weakref.WeakValueDictionary)):
+        key = "data"
+    elif issubclass(ref_type, ChainMap):
+        key = "maps"
+    else:
+        return True
+    ref_dict = _own_instance_dict(ref)
+    if type(node) is dict and ref_dict is node:
+        return dict.get(ref_dict, key) is child
+    return _safe_raw_attr(ref, key) is node
 
 
-def _in_tracked_weak_registry(target_refs: set[int]) -> bool:
-    for owner_ref in tuple(_NON_DICT_BRANCH_OWNERS.values()):
-        owner = owner_ref()
-        if owner is None:
-            continue
-        reg = _safe_raw_attr(owner, "branches")
-        if (
-            reg is not None
-            and type(reg) is not dict
-            and _weak_registry_holds_ref(reg, target_refs)
-        ):
-            return True
-    return False
-
-
-def _is_in_sim_weak_registry(obj: object) -> bool:
+def _non_track_weakrefs(obj: object) -> list[object]:
     try:
         wrs = weakref.getweakrefs(obj)
     except TypeError:
-        return False
+        return []
     if not wrs:
-        return False
-    target_refs = {id(wr) for wr in wrs}
-    return _in_ancestor_weak_registry(obj, target_refs) or (
-        bool(_NON_DICT_BRANCH_OWNERS) and _in_tracked_weak_registry(target_refs)
+        return []
+    obj_dict = _own_instance_dict(obj)
+    track = obj_dict.get("_track") if obj_dict is not None else None
+    track_ref = (
+        track.sim_ref
+        if isinstance(track, _SimulationTrack) and track.matches(obj)
+        else None
     )
+    return [wr for wr in wrs if wr is not track_ref]
+
+
+def _collect_proxy_referrers(
+    node: object, seen: set[int], next_frontier: list[tuple[object, object]]
+) -> None:
+    if type(node) in _WEAK_SKIP_TYPES:
+        return
+    with suppress(TypeError):
+        for proxy in weakref.getweakrefs(node):
+            pid = id(proxy)
+            if pid not in seen and type(proxy) in weakref.ProxyTypes:
+                seen.add(pid)
+                next_frontier.append((proxy, node))
+
+
+def _accepts_weak_container(
+    ref: object, node: object, child: object, depth: int
+) -> bool:
+    ref_type = type(ref)
+    if ref_type is list:
+        return depth > 0 and len(ref) <= _MAX_CONTAINER_LEN
+    if ref_type is dict:
+        if depth > 0 and len(ref) > _MAX_DICT_LEN:
+            return False
+        return any(v is node for v in dict.values(ref))
+    return _wrapper_accepts_edge(ref, node, child)
+
+
+def _step_weak_referrers(
+    obj: object,
+    frontier: list[tuple[object, object]],
+    seen: set[int],
+    depth: int,
+) -> tuple[bool, list[tuple[object, object]]]:
+    next_frontier: list[tuple[object, object]] = []
+    skip_ids = {id(obj), id(frontier), id(next_frontier)}
+    for node, child in frontier:
+        referrers = gc.get_referrers(node)
+        skip_ids.add(id(referrers))
+        for ref in referrers:
+            ref_id = id(ref)
+            ref_type = type(ref)
+            if (
+                ref_id in seen
+                or ref_id in skip_ids
+                or ref_type in _WEAK_SKIP_TYPES
+                or ref_type is _Frame
+            ):
+                continue
+            if issubclass(ref_type, Simulation):
+                if _sim_owns_weak_registry(ref, node, child):
+                    return True, []
+                seen.add(ref_id)
+                continue
+            if not _accepts_weak_container(ref, node, child, depth):
+                continue
+            seen.add(ref_id)
+            next_frontier.append((ref, node))
+        _collect_proxy_referrers(node, seen, next_frontier)
+    return False, next_frontier
+
+
+def _is_in_sim_weak_registry(obj: object) -> bool:
+    other_wrs = _non_track_weakrefs(obj)
+    if not other_wrs:
+        return False
+    seen = {id(obj), *(id(wr) for wr in other_wrs)}
+    frontier: list[tuple[object, object]] = [(wr, None) for wr in other_wrs]
+    for depth in range(_MAX_WEAK_DEPTH):
+        if not frontier:
+            return False
+        found, frontier = _step_weak_referrers(obj, frontier, seen, depth)
+        if found:
+            return True
+    return False
 
 
 def _has_exotic_registry(sim: object) -> bool:
@@ -671,6 +704,18 @@ def _has_exotic_registry_in_tree(sim: object) -> bool:
     return False
 
 
+def _is_shallow_branch_copy(obj: object) -> bool:
+    obj_dict = _own_instance_dict(obj)
+    if obj_dict is None:
+        return False
+    pops = obj_dict.get("populations")
+    if type(pops) is not dict or not pops:
+        return False
+    first_pop = next(iter(dict.values(pops)))
+    pop_sim = _safe_raw_attr(first_pop, "simulation")
+    return pop_sim is not obj and pop_sim is not _safe_parent_of(obj)
+
+
 def _is_standard_sim(obj: object) -> bool:
     cls = type(obj)
     return (
@@ -681,6 +726,7 @@ def _is_standard_sim(obj: object) -> bool:
         and not _has_custom_attr_getter(obj, "branches")
         and not _has_custom_attr_getter(obj, "parent_branch")
         and not _has_custom_attr_getter(obj, "branch_name")
+        and not _is_shallow_branch_copy(obj)
     )
 
 
@@ -723,9 +769,7 @@ def _is_exotic_root(cur: object, branch: object, frame_sim: object) -> bool:
             cur_dict is not None
             and cur_dict.get("_initializing", False)
             and not (
-                _has_exotic_registry_in_tree(frame_sim)
-                or bool(_NON_DICT_BRANCH_OWNERS)
-                or _is_in_sim_weak_registry(cur)
+                _has_exotic_registry_in_tree(frame_sim) or _is_in_sim_weak_registry(cur)
             )
         )
     return (
@@ -771,13 +815,15 @@ def _is_exotic_branch(branch: object, *, frame_sim: object = None) -> bool:
             cur_dict is not None and cur_dict.get("_fixed_point_branch", False)
         ):
             return _is_exotic_root(cur, branch, frame_sim)
+        same_tree = frame_root is not None and _root_of(parent) is frame_root
+        is_fp = cur_dict is not None and cur_dict.get("_fixed_point_branch", False)
         if (
-            not (cur_dict is not None and cur_dict.get("_fixed_point_branch", False))
+            (not same_tree and not is_fp)
             or _should_retain_branch_in_frame(parent, cur)
             or (
                 cur is branch
                 and frame_root is not None
-                and _root_of(parent) is not frame_root
+                and not same_tree
                 and not _is_plain_dict_registered(
                     parent, _safe_raw_attr(cur, "branch_name", "default"), cur
                 )
@@ -854,20 +900,21 @@ def _collect_frame_weak_candidates(
 
 
 def _retain_weak_aliased_before_gc(phase: str, _info: object) -> None:
-    """Retain observed branches still held in live weak registries before GC."""
+    """Temporarily pin observed weak-aliased branches during a GC cycle."""
+    if phase == "stop":
+        _PRE_GC_PINNED.clear()
+        return
     if phase != "start" or not _ALL_OPEN_FRAMES:
         return
     with _ALL_OPEN_FRAMES_LOCK:
         open_frames = tuple(_ALL_OPEN_FRAMES)
+    seen: set[int] = set()
     for frame in open_frames:
-        candidates, read_ids = _collect_frame_weak_candidates(frame)
+        candidates, _read_ids = _collect_frame_weak_candidates(frame)
         for bid, sim in candidates.items():
-            if bid not in frame.retained_branches and _is_in_sim_weak_registry(sim):
-                _retain_branch(frame, sim, export=(bid in read_ids))
-
-
-if _retain_weak_aliased_before_gc not in gc.callbacks:
-    gc.callbacks.append(_retain_weak_aliased_before_gc)
+            if bid not in seen and _is_in_sim_weak_registry(sim):
+                seen.add(bid)
+                _PRE_GC_PINNED.append(sim)
 
 
 def _release_temporary_branch(parent: object, branch: object) -> None:
@@ -963,8 +1010,13 @@ def _record_branch_creation(
             _retain_branch(frame, branch, known_parent=parent)
 
 
+_PAIR_STATE_LEN = 2
 _ALL_OPEN_FRAMES_LOCK = RLock()
 _ALL_OPEN_FRAMES: set["_Frame"] = set()
+_PRE_GC_PINNED: list[object] = []
+
+if _retain_weak_aliased_before_gc not in gc.callbacks:
+    gc.callbacks.append(_retain_weak_aliased_before_gc)
 
 
 def _branch_owned_by(branch: object, owner: object) -> bool:
@@ -1118,6 +1170,23 @@ def _snapshot_before_gc(simulation: "Simulation", track: _SimulationTrack) -> No
         else None
     )
     track.parent_track = valid_parent_track
+    parent_branches = (
+        parent_dict.get("branches")
+        if parent_dict is not None
+        and not _has_custom_getattribute(parent)
+        and not _has_custom_attr_getter(parent, "branches")
+        else None
+    )
+    if type(parent_branches) is dict and type(track.branch_name) is str:
+        try:
+            track.registered_in_parent = (
+                dict.get(parent_branches, track.branch_name) is simulation
+            )
+            track.gc_matched_keys = ()
+        except RuntimeError:
+            pass
+        else:
+            return
     matched = _plain_dict_matched_keys(parent, simulation)
     if not matched:
         track.registered_in_parent = False
@@ -2319,15 +2388,11 @@ class Simulation:
                     object.__setattr__(self, key, val)
         elif isinstance(state, dict):
             self.__dict__.update(state)
-        branches = _safe_raw_attr(self, "branches")
-        if branches is not None and type(branches) is not dict:
-            _register_non_dict_owner(self, branches)
 
     def __setattr__(self, name: str, value: object) -> None:
         """Mirror branch metadata and counter updates to any attached track."""
         if name == "branches" and type(value) is not dict:
             _retain_non_dict_registry_branches(self)
-            _register_non_dict_owner(self, value)
         super().__setattr__(name, value)
         if name in _TRACKED_SIM_ATTRS:
             Simulation._mirror_tracked_attr(self, name, value)

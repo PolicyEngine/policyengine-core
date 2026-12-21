@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import typing
-from typing import Optional, Union
+from typing import Optional
 
 import numpy as np
 from pyvis.network import Network
@@ -16,7 +16,7 @@ from .. import tracers
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
-    Array = Union[EnumArray, ArrayLike]
+    Array = EnumArray | ArrayLike
 
 
 class VariableGraph:

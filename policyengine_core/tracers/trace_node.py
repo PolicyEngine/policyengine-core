@@ -9,8 +9,8 @@ if typing.TYPE_CHECKING:
     from policyengine_core.enums import EnumArray
     from policyengine_core.periods import Period
 
-    Array = typing.Union[EnumArray, np.typing.ArrayLike]
-    Time = typing.Union[float, int]
+    Array = EnumArray | np.typing.ArrayLike
+    Time = float | int
 
 
 @dataclasses.dataclass(frozen=True)

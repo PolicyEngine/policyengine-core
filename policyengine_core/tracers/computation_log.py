@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import typing
-from typing import List, Optional, Union
+from typing import List, Optional
 
 import numpy as np
 
@@ -12,7 +12,7 @@ from .. import tracers
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
-    Array = Union[EnumArray, ArrayLike]
+    Array = EnumArray | ArrayLike
 
 
 class ComputationLog:

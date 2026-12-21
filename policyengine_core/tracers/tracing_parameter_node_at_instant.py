@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import typing
 from collections.abc import Iterator, Mapping
-from typing import Optional, Union
+from typing import Optional
 
 import numpy as np
 
@@ -19,9 +19,9 @@ if typing.TYPE_CHECKING:
         VectorialParameterNodeAtInstant,
     )
 
-    ParameterNode = Union[ParameterNodeAtInstant, VectorialParameterNodeAtInstant]
+    ParameterNode = ParameterNodeAtInstant | VectorialParameterNodeAtInstant
 
-    Child = Union[ParameterNode, ArrayLike]
+    Child = ParameterNode | ArrayLike
 
 
 # Copying and pickling look these names up on an instance. Answered by the

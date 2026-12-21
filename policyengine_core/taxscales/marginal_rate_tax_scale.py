@@ -10,7 +10,7 @@ from policyengine_core import taxscales
 from policyengine_core.taxscales.rate_tax_scale_like import RateTaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[np.int_, np.float64]
+    NumericalArray = np.int_ | np.float64
 
 
 class MarginalRateTaxScale(RateTaxScaleLike):

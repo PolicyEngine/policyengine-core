@@ -9,7 +9,7 @@ import numpy as np
 from policyengine_core import commons
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[np.int_, np.float64]
+    NumericalArray = np.int_ | np.float64
 
 
 class TaxScaleLike(abc.ABC):

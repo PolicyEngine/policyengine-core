@@ -7,7 +7,7 @@ import numpy as np
 from policyengine_core.taxscales import AmountTaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[np.int_, np.float64]
+    NumericalArray = np.int_ | np.float64
 
 
 class SingleAmountTaxScale(AmountTaxScaleLike):

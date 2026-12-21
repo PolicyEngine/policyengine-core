@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import typing
-from typing import Dict, Optional, Union
+from typing import Dict, Optional
 
 import numpy as np
 
@@ -11,7 +11,7 @@ from policyengine_core.enums import EnumArray
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
-    Array = Union[EnumArray, ArrayLike]
+    Array = EnumArray | ArrayLike
     Trace = dict[str, dict]
 
 

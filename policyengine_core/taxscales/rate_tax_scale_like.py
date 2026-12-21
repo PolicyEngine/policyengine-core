@@ -12,7 +12,7 @@ from policyengine_core.errors import EmptyArgumentError
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[np.int_, np.float64]
+    NumericalArray = np.int_ | np.float64
 
 
 class RateTaxScaleLike(TaxScaleLike, abc.ABC):

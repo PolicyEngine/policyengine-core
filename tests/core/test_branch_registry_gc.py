@@ -661,6 +661,8 @@ def test_locked_branches_property_does_not_deadlock_on_child_gc():
     )
     child = sim.get_branch("child")
     child.get_branch("grandchild")
+    with lock:
+        child.branch_name = "alt"
     del child
     with lock:
         sim.__dict__["_locked_branches"].clear()
@@ -751,6 +753,8 @@ def test_locking_class_descriptor_and_parent_branch_do_not_reenter():
     )
     child = sim.get_branch("child")
     child.get_branch("grandchild")
+    with lock:
+        child.branch_name = "alt"
     del child
     with lock:
         sim.__dict__["_locked_branches"].clear()
@@ -890,13 +894,14 @@ def test_nested_branch_calculations_deduplicate_retained_references():
         def fn(person: Any, period: Any, parameters: Any):
             if level == depth - 1:
                 leaf = person.simulation.get_branch("leaf")
-                out = leaf.calculate("salary", period).copy()
+                return leaf.calculate("salary", period).copy()
+            nxt = person.simulation.get_branch(f"n{level}")
+            out = nxt.calculate(f"chain_{level + 1}", period)
+            if level == 0:
                 frames = _calculation_frames.get()
                 if frames:
                     observed_counts.append(len(frames[0].retained_branches))
-                return out
-            nxt = person.simulation.get_branch(f"n{level}")
-            return nxt.calculate(f"chain_{level + 1}", period)
+            return out
 
         return fn
 
@@ -910,8 +915,7 @@ def test_nested_branch_calculations_deduplicate_retained_references():
         cur_b = cur_b.get_branch(f"n{lv}")
     cur_b.branches = weakref.WeakValueDictionary()
     _ = sim_n.calculate("chain_0", period)
-    assert observed_counts
-    assert max(observed_counts) <= depth + 2
+    assert observed_counts == [1]
 
 
 @pytest.mark.parametrize("mode", ["direct", "context", "thread"])
@@ -1080,3 +1084,209 @@ def test_duck_typed_branches_registry_preserves_registration():
     out = sim.calculate("duck_reg", period)
     assert state["calls"] == 2
     np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+@pytest.mark.parametrize("mode", ["context", "thread"])
+def test_nested_worker_registry_conversion_retains_outer_observed_branch(mode: str):
+    """Registry conversion inside a nested worker frame retains outer reads."""
+    import contextvars
+    import gc
+    import weakref
+    from concurrent.futures import ThreadPoolExecutor
+    from typing import Any
+
+    period = _test_period()
+    sys_nw = CountryTaxBenefitSystem()
+
+    def worker_var_fn(person: Any, period: Any, parameters: Any):
+        root: Any = person.simulation.parent_branch
+        root.branches = weakref.WeakValueDictionary(root.branches)
+        return person("salary", period)
+
+    def outer_fn(person: Any, period: Any, parameters: Any):
+        root = person.simulation
+        _ = root.get_branch("b").calculate("salary", period)
+        sib = root.get_branch("a")
+
+        def run_worker():
+            return sib.calculate("worker_conv", period)
+
+        if mode == "context":
+            contextvars.Context().run(run_worker)
+        else:
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(run_worker).result()
+        gc.collect()
+        return root.get_branch("b").calculate("salary", period).copy()
+
+    sys_nw.add_variable(_make_month_variable("worker_conv", "Worker", worker_var_fn))
+    sys_nw.add_variable(_make_month_variable("outer_conv", "Outer", outer_fn))
+    sim = Simulation(tax_benefit_system=sys_nw, situation=SITUATION)
+    sim.get_branch("b").set_input("salary", period, [5000, 2500])
+    out = sim.calculate("outer_conv", period)
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+    cached = sim.calculate("outer_conv", period)
+    np.testing.assert_array_equal(cached, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_rebuilding_weak_registry_retains_previously_observed_branch():
+    """Deleting then rebuilding a weak registry retains observed branches."""
+    import gc
+    import weakref
+    from typing import Any
+
+    period = _test_period()
+    sys_rw = CountryTaxBenefitSystem()
+
+    def rebuild_fn(person: Any, period: Any, parameters: Any):
+        root: Any = person.simulation
+        b = root.get_branch("b")
+        b.calculate("salary", period)
+        del root.branches["b"]
+        root.branches = weakref.WeakValueDictionary()
+        root.branches["b"] = b
+        del b
+        gc.collect()
+        return root.get_branch("b").calculate("salary", period).copy()
+
+    sys_rw.add_variable(_make_month_variable("rebuild_weak", "Rebuild", rebuild_fn))
+    sim = Simulation(tax_benefit_system=sys_rw, situation=SITUATION)
+    sim.get_branch("b").set_input("salary", period, [5000, 2500])
+    out = sim.calculate("rebuild_weak", period)
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_reparented_grandchild_still_retains_weak_ancestor():
+    """Reparenting a grandchild does not release its observed weak ancestor."""
+    import gc
+    import weakref
+    from typing import Any
+
+    period = _test_period()
+    sys_rp = CountryTaxBenefitSystem()
+    saved: dict[str, Any] = {}
+
+    def reparent_fn(person: Any, period: Any, parameters: Any):
+        root = person.simulation
+        c = saved["c"]
+        c.calculate("salary", period)
+        del c.parent_branch.branches["c"]
+        c.parent_branch = root
+        gc.collect()
+        return root.get_branch("b").calculate("salary", period).copy()
+
+    sys_rp.add_variable(_make_month_variable("reparent_gc", "Reparent", reparent_fn))
+    sim = Simulation(tax_benefit_system=sys_rp, situation=SITUATION)
+    sim_any: Any = sim
+    sim_any.branches = weakref.WeakValueDictionary()
+    b = sim.get_branch("b")
+    b.set_input("salary", period, [5000, 2500])
+    saved["c"] = b.get_branch("c")
+    del b
+    out = sim.calculate("reparent_gc", period)
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+
+def test_simulation_subclass_with_locking_dict_property():
+    """Locking ``__dict__`` Simulation subclass tracks clones, deps, and GC."""
+    import gc
+    from threading import Lock
+    from typing import Any
+
+    period = _test_period()
+    lock = Lock()
+    reentered = {"flag": False}
+    sim_dict_desc: Any = Simulation.__dict__["__dict__"]
+
+    def _dict_getter(self: Any) -> dict[str, Any]:
+        if not lock.acquire(blocking=False):
+            reentered["flag"] = True
+            raise RuntimeError("Lock reentered via __dict__")
+        try:
+            return sim_dict_desc.__get__(self, Simulation)
+        finally:
+            lock.release()
+
+    dict_sim_cls: Any = type(
+        "LockingDictSim",
+        (Simulation,),
+        {
+            "default_tax_benefit_system": CountryTaxBenefitSystem,
+            "default_tax_benefit_system_instance": CountryTaxBenefitSystem(),
+            "__dict__": property(_dict_getter),
+        },
+    )
+
+    # 1. Stale clone retry
+    sys_cl = CountryTaxBenefitSystem()
+    st_cl: dict[str, Any] = {"calls": 0, "vals": [4000, 2500]}
+
+    def clone_fn(person: Any, period: Any, parameters: Any):
+        st_cl["calls"] += 1
+        c = person.simulation.clone()
+        c.set_input("salary", period, st_cl["vals"])
+        out = c.calculate("salary", period).copy()
+        if st_cl["calls"] == 1:
+            st_cl["vals"] = [5000, 2500]
+            c.set_input("salary", period, st_cl["vals"])
+            c.drop_computed_arrays()
+        del c
+        gc.collect()
+        return out
+
+    sys_cl.add_variable(_make_month_variable("dict_clone", "Dict clone", clone_fn))
+    sim_cl = dict_sim_cls(tax_benefit_system=sys_cl, situation=SITUATION)
+    out = sim_cl.calculate("dict_clone", period)
+    assert st_cl["calls"] == 2
+    np.testing.assert_array_equal(out, np.array([5000.0, 2500.0], dtype=np.float32))
+
+    # 2. Current-law dependency recording
+    def cl_dep_fn(person: Any, period: Any, parameters: Any):
+        return person.simulation.current_law_simulation().calculate("salary", period)
+
+    sim_dp = dict_sim_cls(situation=SITUATION, reform=())
+    sim_dp.tax_benefit_system.add_variable(
+        _make_month_variable("dict_cl_dep", "Dict cl", cl_dep_fn)
+    )
+    with sim_dp.record_dependencies() as deps:
+        sim_dp.calculate("dict_cl_dep", period)
+    assert deps.record().system_changes == {}
+
+    # 3. Finalization under lock does not invoke locking __dict__ property
+    sim_gc = dict_sim_cls(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    ch = sim_gc.get_branch("child")
+    ch.get_branch("grandchild")
+    del ch
+    with lock:
+        sim_dict_desc.__get__(sim_gc, Simulation)["branches"].clear()
+        gc.collect()
+    assert reentered["flag"] is False
+
+
+def test_assigning_locking_weak_registry_outside_calculation_does_not_reenter():
+    """Assigning a locking WeakValueDictionary outside calculations skips values()."""
+    import weakref
+    from threading import Lock
+    from typing import Any
+
+    lock = Lock()
+    reentered = {"flag": False}
+
+    class LockingWeakDict(weakref.WeakValueDictionary):
+        def values(self):
+            if not lock.acquire(blocking=False):
+                reentered["flag"] = True
+                raise RuntimeError("Lock reentered via values()")
+            try:
+                return super().values()
+            finally:
+                lock.release()
+
+    sim: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    with lock:
+        sim.branches = LockingWeakDict()
+    assert reentered["flag"] is False

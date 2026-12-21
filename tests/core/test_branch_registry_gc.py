@@ -1201,7 +1201,7 @@ def test_simulation_subclass_with_locking_dict_property():
     def _dict_getter(self: Any) -> dict[str, Any]:
         if not lock.acquire(blocking=False):
             reentered["flag"] = True
-            raise RuntimeError("Lock reentered via __dict__")
+            raise RuntimeError
         try:
             return sim_dict_desc.__get__(self, Simulation)
         finally:
@@ -1278,7 +1278,7 @@ def test_assigning_locking_weak_registry_outside_calculation_does_not_reenter():
         def values(self):
             if not lock.acquire(blocking=False):
                 reentered["flag"] = True
-                raise RuntimeError("Lock reentered via values()")
+                raise RuntimeError
             try:
                 return super().values()
             finally:

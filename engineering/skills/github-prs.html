@@ -269,14 +269,29 @@ fragment and add one if it is missing before running <code class="docutils liter
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>changelog.d/&lt;short-slug&gt;.&lt;type&gt;.md
 </pre></div>
 </div>
-<p>Allowed <code class="docutils literal notranslate"><span class="pre">&lt;type&gt;</span></code> values are configured in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>:</p>
+<p>A fragment is a file directly in <code class="docutils literal notranslate"><span class="pre">changelog.d/</span></code>, not in a folder there, where:</p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&lt;short-slug&gt;</span></code> is lowercase letters, digits and hyphens, starting with a
+letter or digit. Don’t name it after a branch whose name holds <code class="docutils literal notranslate"><span class="pre">/</span></code>, such as
+<code class="docutils literal notranslate"><span class="pre">claude/fix-enum</span></code>: that puts the fragment in a folder.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&lt;type&gt;</span></code> is one of the <code class="docutils literal notranslate"><span class="pre">[[tool.towncrier.type]]</span></code> directories in
+<code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>:</p>
+<ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">breaking</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">added</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">changed</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">fixed</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">removed</span></code></p></li>
 </ul>
+</li>
+<li><p>the file holds text, not only white space.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">.github/changelog_fragments.py</span></code> holds this definition, and both the PR check
+(<code class="docutils literal notranslate"><span class="pre">.github/check_changelog.py</span></code>) and the release’s version bump
+(<code class="docutils literal notranslate"><span class="pre">.github/bump_version.py</span></code>) read <code class="docutils literal notranslate"><span class="pre">changelog.d/</span></code> through it (rule
+<code class="docutils literal notranslate"><span class="pre">core.distributions.version-from-fragments</span></code>). So the PR check fails on any
+other file in <code class="docutils literal notranslate"><span class="pre">changelog.d/</span></code>, and if one reaches <code class="docutils literal notranslate"><span class="pre">master</span></code>, the release stops on
+it rather than releasing without it.</p>
 <p>Examples:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>changelog.d/fix-enum-utf8-bytes.fixed.md
 changelog.d/add-agent-pr-guidance.changed.md
@@ -293,6 +308,59 @@ fragment over adding duplicate fragments for the same PR.</p>
 <code class="docutils literal notranslate"><span class="pre">.github/check_changelog.py</span></code> passes them, and their merge releases nothing
 (rule <code class="docutils literal notranslate"><span class="pre">core.distributions.lock-only-merges-release-nothing</span></code>). Every other pull
 request needs one, including a person’s change to <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>.</p>
+</section>
+<section id="releases">
+<h2>Releases<a class="headerlink" href="#releases" title="Permalink to this heading">#</a></h2>
+<p>A merge to <code class="docutils literal notranslate"><span class="pre">master</span></code> that adds changelog fragments releases core: push.yaml’s
+<code class="docutils literal notranslate"><span class="pre">versioning</span></code> job raises the version in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code> from the fragments’
+types (a <code class="docutils literal notranslate"><span class="pre">breaking</span></code> fragment makes a major release, <code class="docutils literal notranslate"><span class="pre">added</span></code> or <code class="docutils literal notranslate"><span class="pre">removed</span></code> a
+minor one, anything else a patch) and commits it with <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> and the
+relocked <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> as “Update PolicyEngine Core”, and the jobs that run on that
+commit publish it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">build</span></code> builds and checks what PyPI receives (rule
+<code class="docutils literal notranslate"><span class="pre">core.distributions.package-builds</span></code>). It empties <code class="docutils literal notranslate"><span class="pre">dist/</span></code>, builds the source
+archive and then the wheel from it with <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">build</span></code>, and then runs:</p>
+<ol class="arabic simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">twine</span> <span class="pre">check</span> <span class="pre">--strict</span></code>, which reads both files’ metadata and fails when the
+README text or its content type is missing (twine renders only
+reStructuredText, so it doesn’t check how PyPI shows core’s Markdown
+README);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">.github/check_distributions.py</span></code>, which requires <code class="docutils literal notranslate"><span class="pre">dist/</span></code> to hold exactly the
+source archive and the wheel at <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>’s version, and the source
+archive to hold only <code class="docutils literal notranslate"><span class="pre">policyengine_core/</span></code>, <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>, <code class="docutils literal notranslate"><span class="pre">README.md</span></code>,
+<code class="docutils literal notranslate"><span class="pre">LICENSE</span></code> and <code class="docutils literal notranslate"><span class="pre">CHANGELOG.md</span></code> (the <code class="docutils literal notranslate"><span class="pre">only-include</span></code> list in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>’s
+<code class="docutils literal notranslate"><span class="pre">[tool.hatch.build.targets.sdist]</span></code>), plus the <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> and <code class="docutils literal notranslate"><span class="pre">PKG-INFO</span></code>
+hatchling adds (rule <code class="docutils literal notranslate"><span class="pre">core.distributions.archive-holds-only-the-package</span></code>);</p></li>
+<li><p>an install check in the same script: it installs the wheel with
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">pip</span> <span class="pre">install</span></code>, resolving core’s dependencies from PyPI as a user’s
+install does, into a new virtual environment in a temporary folder outside
+the checkout, and runs <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">policyengine_core</span></code> and
+<code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">--help</span></code> there. Those commands get only the <code class="docutils literal notranslate"><span class="pre">PATH</span></code>,
+<code class="docutils literal notranslate"><span class="pre">HOME</span></code> and <code class="docutils literal notranslate"><span class="pre">UV_*</span></code> variables, so no credential reaches them unless a <code class="docutils literal notranslate"><span class="pre">UV_*</span></code>
+variable holds it, such as uv’s <code class="docutils literal notranslate"><span class="pre">UV_INDEX_&lt;name&gt;_PASSWORD</span></code>, which no
+workflow sets; the OpenID Connect token variables that <code class="docutils literal notranslate"><span class="pre">Publish</span></code>’s steps
+get, for example, don’t (rule
+<code class="docutils literal notranslate"><span class="pre">core.distributions.install-check-outside-the-checkout</span></code>). Proxy and
+certificate settings such as <code class="docutils literal notranslate"><span class="pre">HTTPS_PROXY</span></code> and <code class="docutils literal notranslate"><span class="pre">SSL_CERT_FILE</span></code> don’t reach
+them either, so behind a proxy that uv needs them for, the install check
+fails after the build and <code class="docutils literal notranslate"><span class="pre">twine</span> <span class="pre">check</span></code> have passed.</p></li>
+</ol>
+<p>pr.yaml’s “Build and check distributions” job (<code class="docutils literal notranslate"><span class="pre">build-packages</span></code>) runs
+<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">build</span></code> once for each pull request, and push.yaml’s <code class="docutils literal notranslate"><span class="pre">Publish</span></code> job runs it
+again on the release commit before uploading the two files.</p>
+<p>Publishing follows a fixed order (rule <code class="docutils literal notranslate"><span class="pre">core.distributions.release-order</span></code>):
+<code class="docutils literal notranslate"><span class="pre">Publish</span></code> runs only after the release commit’s <code class="docutils literal notranslate"><span class="pre">Test</span></code> job passes, uploads to
+PyPI, and only then pushes the git tag of the version with
+<code class="docutils literal notranslate"><span class="pre">.github/publish-git-tag.sh</span></code>. PyPI accepts the upload through trusted
+publishing: only <code class="docutils literal notranslate"><span class="pre">Publish</span></code>, in the <code class="docutils literal notranslate"><span class="pre">pypi</span></code> environment with <code class="docutils literal notranslate"><span class="pre">id-token:</span> <span class="pre">write</span></code>,
+can upload, and no other job, composite action or Makefile recipe declares
+those or runs an upload command (rule <code class="docutils literal notranslate"><span class="pre">core.distributions.release-credentials</span></code>).
+There is no stored PyPI token.</p>
+<p>push.yaml’s <code class="docutils literal notranslate"><span class="pre">Test</span></code> job, which <code class="docutils literal notranslate"><span class="pre">Publish</span></code> waits for, fails whenever a test
+fails: it runs exactly <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test</span></code>, with nothing in the workflow or the
+Makefile that ignores or hides a failing command (rule
+<code class="docutils literal notranslate"><span class="pre">core.ci.test-failures-fail-the-test-job</span></code>). <code class="docutils literal notranslate"><span class="pre">tests/core/test_release_tagging.py</span></code>
+holds the tests behind these three rules.</p>
 </section>
 <section id="pr-title">
 <h2>PR title<a class="headerlink" href="#pr-title" title="Permalink to this heading">#</a></h2>
@@ -392,6 +460,7 @@ the comparison. Report the failed job; do not treat it as no effect.</p></li>
 <li><a class="reference internal" href="#">GitHub PRs</a><ul>
 <li><a class="reference internal" href="#repository-and-branch">Repository and branch</a></li>
 <li><a class="reference internal" href="#changelog-fragment">Changelog fragment</a></li>
+<li><a class="reference internal" href="#releases">Releases</a></li>
 <li><a class="reference internal" href="#pr-title">PR title</a></li>
 <li><a class="reference internal" href="#pr-body">PR body</a></li>
 <li><a class="reference internal" href="#policyengine-us-compatibility">policyengine-us compatibility</a></li>

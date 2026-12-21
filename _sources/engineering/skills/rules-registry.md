@@ -419,10 +419,12 @@ request changes them. The six rules listed here cover this. A seventh,
   file `path` names whose command holds `match`; each needs a `reason` and a
   `removal`, the condition for removing it, written to follow "remove when".
   An exception that matches no site fails the check, so a stale one goes.
-  Three are registered: the smoke job's install and its two
+  Four are registered: the smoke job's install and its two
   `python -m pytest` commands (one exception), which test this core with
-  released country packages that pin older cores, and the policyengine-us
-  jobs' install of this core over policyengine-us's own lock. The Makefile
+  released country packages that pin older cores, the policyengine-us
+  jobs' install of this core over policyengine-us's own lock, and the install
+  check in `.github/check_distributions.py`, which installs the built wheel as
+  a user would, without the lock. The Makefile
   runs every Python command as `uv run --frozen --all-extras`, written out on
   each recipe line, because the check reads the recipe text and doesn't
   expand Make variables. `--frozen` makes `uv run` and `uv sync` use

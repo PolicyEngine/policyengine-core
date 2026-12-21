@@ -785,10 +785,12 @@ install or test command. A <code class="docutils literal notranslate"><span clas
 file <code class="docutils literal notranslate"><span class="pre">path</span></code> names whose command holds <code class="docutils literal notranslate"><span class="pre">match</span></code>; each needs a <code class="docutils literal notranslate"><span class="pre">reason</span></code> and a
 <code class="docutils literal notranslate"><span class="pre">removal</span></code>, the condition for removing it, written to follow “remove when”.
 An exception that matches no site fails the check, so a stale one goes.
-Three are registered: the smoke job’s install and its two
+Four are registered: the smoke job’s install and its two
 <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pytest</span></code> commands (one exception), which test this core with
-released country packages that pin older cores, and the policyengine-us
-jobs’ install of this core over policyengine-us’s own lock. The Makefile
+released country packages that pin older cores, the policyengine-us
+jobs’ install of this core over policyengine-us’s own lock, and the install
+check in <code class="docutils literal notranslate"><span class="pre">.github/check_distributions.py</span></code>, which installs the built wheel as
+a user would, without the lock. The Makefile
 runs every Python command as <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code>, written out on
 each recipe line, because the check reads the recipe text and doesn’t
 expand Make variables. <code class="docutils literal notranslate"><span class="pre">--frozen</span></code> makes <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> use

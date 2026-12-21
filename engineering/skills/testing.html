@@ -257,6 +257,10 @@ make<span class="w"> </span>documentation
 </div>
 <p>Run the narrowest test that proves the change while working. Before handing off a
 broader behavioral change, run the relevant focused tests and formatting check.</p>
+<p>pr.yaml’s <code class="docutils literal notranslate"><span class="pre">Test</span></code> job runs <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">install</span></code> and <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test</span></code> on Python 3.11, 3.12,
+3.13 and 3.14, on Ubuntu and Windows. It sets <code class="docutils literal notranslate"><span class="pre">UV_PYTHON</span></code> to each run’s version,
+because uv otherwise uses the one in <code class="docutils literal notranslate"><span class="pre">.python-version</span></code> (rule
+<code class="docutils literal notranslate"><span class="pre">core.ci.test-job-runs-each-python</span></code>).</p>
 </section>
 <section id="placement">
 <h2>Placement<a class="headerlink" href="#placement" title="Permalink to this heading">#</a></h2>

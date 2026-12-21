@@ -612,14 +612,19 @@ class _R60GlobalGet(collections.abc.Mapping):
         return len(_R60_MOD_GET.entries)
 
 
-class _R60DelegatingProp(collections.UserDict):
-    def __init__(self) -> None:
-        reg: Any = weakref.WeakValueDictionary()
-        self.resolve = lambda: reg
+def _r60_init_delegating(self: Any) -> None:
+    reg: Any = weakref.WeakValueDictionary()
+    self.resolve = lambda: reg
 
-    @property
-    def data(self) -> Any:
-        return self.resolve()
+
+_R60DelegatingProp: Any = type(
+    "_R60DelegatingProp",
+    (collections.UserDict,),
+    {
+        "__init__": _r60_init_delegating,
+        "data": property(lambda self: self.resolve()),
+    },
+)
 
 
 class _R60GetattrDict(dict):
@@ -662,10 +667,8 @@ def test_r60_mixin_defaults_and_module_resolvers():
         def branch_name(self, value: str) -> None:
             self._branch_name = value
 
-    class _Aliased(Simulation, _NameMixin):
-        pass
-
-    root: Any = _Aliased(
+    aliased_cls: Any = type("_Aliased", (Simulation, _NameMixin), {})
+    root: Any = aliased_cls(
         tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
     )
     a = root.get_branch("a")

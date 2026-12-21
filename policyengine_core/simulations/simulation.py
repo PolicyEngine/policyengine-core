@@ -679,11 +679,12 @@ def _collect_observed_branches(
     frame: "_Frame", owner: object, old_value_ids: set[int]
 ) -> tuple[list[object], list[object]]:
     track_candidates = _collect_track_candidates(frame)
-    export_matched: dict[int, object] = {}
+    export_matched: dict[int, object] = {
+        bid: branch
+        for bid, branch in track_candidates.items()
+        if bid in old_value_ids or _branch_owned_by(branch, owner)
+    }
     local_matched: dict[int, object] = {}
-    for bid, branch in track_candidates.items():
-        if bid in old_value_ids or _branch_owned_by(branch, owner):
-            export_matched[bid] = branch
     for parent_ref, _name, branch_ref in tuple(frame.registrations):
         parent = parent_ref()
         branch = branch_ref()
@@ -1852,7 +1853,7 @@ class Simulation:
             )
         elif name == "_fixed_point_branch":
             raw_fp = (
-                _safe_raw_attr(self, "_fixed_point_branch", False)
+                _safe_raw_attr(self, "_fixed_point_branch", default=False)
                 if value is _MISSING
                 else value
             )

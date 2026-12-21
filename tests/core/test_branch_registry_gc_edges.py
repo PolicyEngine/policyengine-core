@@ -5,12 +5,11 @@ from __future__ import annotations
 import contextvars
 import copy
 import gc
+import weakref
 from threading import Lock
 from typing import Any
-import weakref
 
 import numpy as np
-
 from policyengine_core.simulations import Simulation
 from tests.core.test_temporary_branch import (
     SITUATION,

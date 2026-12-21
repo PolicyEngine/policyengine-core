@@ -9,6 +9,7 @@ from types import ModuleType
 
 import huggingface_hub
 import pytest
+import requests
 
 from policyengine_core import country_template
 from policyengine_core.country_template.data import CountryTemplateDataset
@@ -114,6 +115,34 @@ def test_upload_to_huggingface_sends_the_file(
             "repo_type": "model",
             "token": "made-up-token",
         }
+    ]
+
+
+def test_download_writes_the_response(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    requested: list[tuple[str, dict[str, object]]] = []
+
+    class Response:
+        status_code = 200
+        content = b"dataset bytes"
+
+    def get(url: str, **arguments: object) -> Response:
+        requested.append((url, arguments))
+        return Response()
+
+    monkeypatch.setattr(requests, "get", get)
+    path = tmp_path / "template.h5"
+    monkeypatch.setattr(CountryTemplateDataset, "file_path", path)
+
+    CountryTemplateDataset().download("https://example.com/data.h5")
+
+    assert path.read_bytes() == b"dataset bytes"
+    assert requested == [
+        (
+            "https://example.com/data.h5",
+            {"headers": {"Accept": "application/octet-stream"}, "timeout": 300},
+        )
     ]
 
 

@@ -66,6 +66,26 @@ def test_import_loads_none_of_them(module_name: str) -> None:
 
 
 @pytest.mark.smoke
+def test_reading_a_csv_dataset_loads_no_h5py(tmp_path: Path) -> None:
+    program = (
+        "import json, sys\n"
+        "import pandas\n"
+        "from policyengine_core.data import Dataset\n"
+        "file_path = sys.argv[1]\n"
+        "pandas.DataFrame({'value': [1, 2]}).to_csv(file_path, index=False)\n"
+        "dataset = Dataset.from_file(file_path)\n"
+        "result = {\n"
+        "    'values': dataset.load()['value'].tolist(),\n"
+        "    'variables': dataset.variables,\n"
+        "    'h5py_loaded': 'h5py' in sys.modules,\n"
+        "}\n"
+        "print(json.dumps(result))\n"
+    )
+    result = json.loads(run_python(program, str(tmp_path / "values.csv")))
+    assert result == {"values": [1, 2], "variables": ["value"], "h5py_loaded": False}
+
+
+@pytest.mark.smoke
 def test_h5py_reads_after_pytables_writes(tmp_path: Path) -> None:
     pytest.importorskip("tables")
     written_values = [1.5, 2.5, 3.5]

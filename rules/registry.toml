@@ -1302,7 +1302,7 @@ invocation = "make quality-check"
 [[rule]]
 id = "core.quality.tests-pass"
 category = "quality"
-statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
+statement = "The country template's tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml's Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; of the smoke tests under tests/smoke, those that need a country package or PyTables skip there, because the job installs neither, and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1."
 rationale = "docs/engineering/skills/testing.md#commands"
 scope = ["tests/**/*.py", "policyengine_core/country_template/tests/**/*.yaml", "policyengine_core/country_template/tests/*.py"]
 tier = "mechanical"
@@ -2228,7 +2228,7 @@ invocation = "make documentation"
 [[rule]]
 id = "core.compatibility.country-smoke-tests"
 category = "compatibility"
-statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
+statement = "Core installed together with the policyengine-us, policyengine-uk and spm-calculator releases that .github/requirements/legacy-country-smoke.txt pins passes the smoke-marked tests under tests/smoke, which build each country's tax-benefit system, check that importing core loads none of the libraries it loads only when used, and check that h5py reads a file PyTables has written, on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the job sets RUN_SMOKE_TESTS to 0, so the policyengine-us microsimulation test is skipped."
 rationale = "tests/smoke/test_country_init.py"
 scope = ["tests/smoke/*.py", ".github/requirements/legacy-country-smoke.txt"]
 tier = "mechanical"

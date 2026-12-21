@@ -787,3 +787,15 @@ def test_browse_trace():
 
     browsed_nodes = [node.name for node in tracer.browse_trace()]
     assert browsed_nodes == ["B", "C", "D", "E", "F"]
+
+
+def test_variable_graph_draws_with_a_pyvis_network():
+    from pyvis.network import Network
+
+    from policyengine_core.tracers.variable_graph import VariableGraph
+
+    network = VariableGraph(FullTracer())._network()
+
+    assert isinstance(network, Network)
+    assert network.directed
+    assert network.height == "100vh"

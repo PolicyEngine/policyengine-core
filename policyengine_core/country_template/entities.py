@@ -10,7 +10,9 @@ from typing import Any
 
 from policyengine_core.entities import build_entity
 
-# TODO: Consider removing use of setattr so that we can use mypy for Entities
+# A group entity sets each of its roles as an attribute with setattr (for
+# example Household.PARENT), which type checkers cannot follow, so these
+# entities are typed Any.
 Household: Any = build_entity(
     key="household",
     plural="households",

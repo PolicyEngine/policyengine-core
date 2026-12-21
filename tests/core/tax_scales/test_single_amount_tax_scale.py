@@ -156,7 +156,7 @@ def test_calc_boolean_dtype_end_to_end_via_parameter_scale():
     assert (~result).tolist() == [False, True]
 
 
-# TODO: move, as we're testing Scale, not SingleAmountTaxScale
+# This tests ParameterScale, not SingleAmountTaxScale.
 def test_assign_thresholds_on_creation(data):
     scale = parameters.ParameterScale("amount_scale", data, "")
     first_jan = periods.Instant((2017, 11, 1))
@@ -167,7 +167,7 @@ def test_assign_thresholds_on_creation(data):
     assert result == [0.23]
 
 
-# TODO: move, as we're testing Scale, not SingleAmountTaxScale
+# This tests ParameterScale, not SingleAmountTaxScale.
 def test_assign_amounts_on_creation(data):
     scale = parameters.ParameterScale("amount_scale", data, "")
     first_jan = periods.Instant((2017, 11, 1))
@@ -178,7 +178,7 @@ def test_assign_amounts_on_creation(data):
     assert result == [6]
 
 
-# TODO: move, as we're testing Scale, not SingleAmountTaxScale
+# This tests ParameterScale, not SingleAmountTaxScale.
 def test_dispatch_scale_type_on_creation(data):
     scale = parameters.ParameterScale("amount_scale", data, "")
     first_jan = periods.Instant((2017, 11, 1))

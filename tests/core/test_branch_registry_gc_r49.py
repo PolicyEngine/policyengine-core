@@ -1298,6 +1298,10 @@ class _R57ByMissingUD(collections.UserDict):
 
 
 class _R57LoggingUD(collections.UserDict):
+    def __init__(self) -> None:
+        super().__init__()
+        self.history: list[Any] = []
+
     def __getitem__(self, key: Any) -> Any:
         return super().__getitem__(key)
 
@@ -1309,7 +1313,9 @@ class _R57ForwardAttrUD(collections.UserDict):
     def getmap(self) -> dict[Any, Any]:
         return self.entries
 
-    data = property(lambda self: self.getmap())
+    @property
+    def data(self) -> Any:
+        return self.getmap()
 
 
 class _R57GuardedSim(Simulation):
@@ -1342,7 +1348,8 @@ def _r57_temp_branch_alive(log: list[Any]) -> bool:
             ar = weakref.ref(arr)
         del b, arr
         gc.collect()
-        return ar() is not None
+        alive = ar() is not None
+    return alive
 
 
 def test_r57_frozen_chainmap_dunder_globals_missing_and_rename():

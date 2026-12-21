@@ -1267,9 +1267,9 @@ def _expand_sequence_node(node: object, node_type: type) -> list[object] | None:
 def _proxy_raw_repr(node: object) -> str:
     ntype = type(node)
     if ntype is weakref.ProxyType:
-        return weakref.ProxyType.__repr__(node)
+        return weakref.ProxyType.__repr__(cast("Any", node))
     if ntype is weakref.CallableProxyType:
-        return weakref.CallableProxyType.__repr__(node)
+        return weakref.CallableProxyType.__repr__(cast("Any", node))
     return ""
 
 

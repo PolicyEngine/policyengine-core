@@ -518,18 +518,18 @@ def _is_plain_dict_registered(parent: object, name: str, branch: object) -> bool
         return False
     parent_dict = _own_instance_dict(parent)
     branches = parent_dict.get("branches") if parent_dict is not None else None
-    matched = (
-        [key for key, val in dict.items(branches) if val is branch]
-        if type(branches) is dict and branches
-        else []
-    )
+    if type(branches) is not dict or not branches:
+        return False
+    matched = [key for key, val in dict.items(branches) if val is branch]
     if not matched:
         return False
     if any(key is name for key in matched):
         return True
-    if type(name) is str and all(type(key) is str for key in matched):
-        return any(str.__eq__(key, name) is True for key in matched)
-    return dict.get(branches, name) is branch
+    return (
+        any(str.__eq__(key, name) is True for key in matched)
+        if type(name) is str and all(type(key) is str for key in matched)
+        else dict.get(branches, name) is branch
+    )
 
 
 def _is_standard_sim(obj: object) -> bool:

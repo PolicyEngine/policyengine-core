@@ -1149,7 +1149,6 @@ policyengine_core/variables/variable.py :: reportOptionalMemberAccess :: "group"
 policyengine_core/variables/variable.py :: reportOptionalMemberAccess :: "replace" is not a known attribute of "None"
 policyengine_core/variables/variable.py :: reportOptionalMemberAccess :: "start" is not a known attribute of "None"
 policyengine_core/variables/variable.py :: reportOptionalOperand :: Operator ">" not supported for "None"
-policyengine_core/variables/variable.py :: reportRedeclaration :: Declaration "possible_values" is obscured by a declaration of the same name
 policyengine_core/variables/variable.py :: reportRedeclaration :: Declaration "uprating" is obscured by a declaration of the same name
 tests/core/commons/test_between_function.py :: reportArgumentType :: Argument of type "Literal[5]" cannot be assigned to parameter "values" of type "ArrayLike[Unknown]" in function "between"
 tests/core/commons/test_between_function.py :: reportArgumentType :: Argument of type "Literal[5]" cannot be assigned to parameter "values" of type "ArrayLike[Unknown]" in function "between"

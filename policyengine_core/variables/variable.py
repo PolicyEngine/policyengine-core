@@ -104,7 +104,7 @@ class Variable:
     max_length: int
     """If the value type of the variable is ``str``, max length of the string allowed. ``None`` if there is no limit."""
 
-    possible_values: EnumArray
+    possible_values: type[Enum]
     """If the value type of the variable is ``Enum``, contains the values the variable can take."""
 
     set_input: Callable

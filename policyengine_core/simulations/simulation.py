@@ -5112,14 +5112,12 @@ class Simulation:
                         live_epoch = self._input_epoch
                         cached_track = _fast_cached_read_still_valid(frame, self)
                         if cached_track is not None:
-                            if type(live_epoch) is int:
-                                if live_epoch > cached_track.epoch:
-                                    cached_track.epoch = live_epoch
-                            else:
-                                cached_track.epoch = max(
-                                    cached_track.epoch,
-                                    _as_int_counter(live_epoch, cached_track.epoch),
-                                )
+                            next_epoch = (
+                                live_epoch
+                                if type(live_epoch) is int
+                                else _as_int_counter(live_epoch, cached_track.epoch)
+                            )
+                            cached_track.epoch = max(cached_track.epoch, next_epoch)
                             return _cached
                         self_dict = _plain_sim_dict(self)
                         raw_track = (

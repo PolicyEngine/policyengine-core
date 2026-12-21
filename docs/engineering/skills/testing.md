@@ -190,7 +190,12 @@ What the fixture doesn't reach:
   function-scope fixture does;
 - credential files, such as the token `hf auth login` writes under the
   Hugging Face home folder. A test can't send one anywhere once connections
-  to other hosts fail.
+  to other hosts fail, but it can still read one: `huggingface_hub.get_token()`
+  reads the file when `HF_TOKEN` is unset, and
+  `policyengine_core.tools.hugging_face` calls it to decide whether to ask for
+  a token. A test whose result depends on that replaces `get_token`, as
+  `tests/core/tools/test_hugging_face.py` does, so it passes the same way on
+  a machine that is signed in to Hugging Face and on one that isn't.
 
 `tests/core/test_no_network.py` tests the fixture and `network_guard()`.
 

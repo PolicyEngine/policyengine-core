@@ -1,3 +1,121 @@
+## [3.49.33] - 2026-12-21
+
+### Changed
+
+- Every test must now check its outcome (rule core.quality.tests-assert, copied from API v1's asserting-tests check). A pytest test under tests/ without the smoke mark now runs with the credential variables removed, and fails if it looks up or connects to a host other than this machine (rule core.quality.tests-stay-off-the-network).
+
+
+## [3.49.32] - 2026-12-20
+
+### Changed
+
+- Added `CITATION.cff` and a README citation note referencing the PolicyEngine JOSS paper (DOI `10.21105/joss.11115`).
+
+
+## [3.49.31] - 2026-12-20
+
+### Fixed
+
+- The simulation macro cache now returns an `EnumArray` with the variable's possible values when it reads an Enum variable.
+
+
+## [3.49.30] - 2026-12-20
+
+### Fixed
+
+- Raise a `ValueError` that names the parameter, variable and value type when a breakdown refers to a variable other than an `Enum` or `bool`.
+
+
+## [3.49.29] - 2026-12-19
+
+### Fixed
+
+- Fix `ADD` and `DIVIDE` population reads in UK-style microsimulations that raised a `TypeError` for the `unweighted` keyword.
+
+
+## [3.49.28] - 2026-12-19
+
+### Fixed
+
+- Core now checks abolition switches for each source period and consistently applies the requested period’s switch to inputs that formulas supply during conversion.
+
+
+## [3.49.27] - 2026-12-19
+
+### Changed
+
+- Core now uses a float64 running total for ADD and annual flow calculations on plain float32 arrays and rounds once to float32 at the end.
+
+### Fixed
+
+- Core now sums masked months incrementally, accepts its own float32 totals, checks both rounding limits, refreshes stale months, keeps role limits for the people it assigns, rejects partial periods before clearing caches and applies enum checks to NumPy equality.
+- Apply each axis in a group to its own entity, and keep every person in their own role when axes repeat a household.
+- Core now reads `true`, `false`, `1` and `0` in Boolean strings and bytes regardless of case or surrounding whitespace and reports the variable, period and value for other text.
+- Comparing an `EnumArray` with an enum member now matches only if the two enums have the same class name and the same member names.
+- `download_huggingface_dataset` now accepts `repo_type="dataset"`, uses existing logins without prompting and offers one interactive retry if the Hub denies access.
+- Core now warns at load time when a scale bracket never has both a threshold and an amount, rate or average rate, except for positive-infinity end markers.
+- Put everyone in the only group a situation gives for an entity when that group lists nobody, as when it gives no group, instead of leaving it empty beside a new group for each person.
+- Core normalizes parameter dates, validates every dictionary reform entry before applying changes, and refreshes cached values after successful updates.
+- Core now subtracts known inputs in float64 before splitting totals across whole periods, rejects integer or Boolean shares that cannot represent the balance, and lets a span of months select a rolling year.
+- Fix `get_rank` to rank only eligible group members, preserve large integer order, and reject multidimensional criteria or conditions.
+- `GroupPopulation.value_from_person` now raises a descriptive `ValueError` when given a nonunique role.
+- Fix partner lookup when `value_from_partner` receives a raw group population.
+- `Simulation.derivative` now raises `TypeError` for Boolean and Enum targets even when aggregation produces a number, so use a numeric count variable to differentiate a yearly count of monthly flags.
+- Reject new simulation branch names containing a colon before cloning or registering the branch.
+- Reject empty YAML assertion mappings and check included variables for empty results and incompatible result or expected-list shapes.
+- Reject bitwise inversion, unary negation, and subtraction on `EnumArray` category codes, including NumPy writes through identifiable aliases, while preserving inversion and mixed integer subtraction on Boolean comparison masks.
+
+
+## [3.49.26] - 2026-12-19
+
+### Fixed
+
+- Core now raises `ValueError` when two brackets in one parameter scale share a finite threshold on the same date.
+- The YAML test runner now releases each case's simulation and caches only the three most recently used reform systems alongside the plain system for each baseline.
+
+
+## [3.49.25] - 2026-12-18
+
+### Changed
+
+- Keep every workflow and composite-action run step to one command by moving longer steps into tested shell scripts under .github, check those scripts with shellcheck, and require a test for every script a workflow calls and every Python script under .github.
+
+
+## [3.49.24] - 2026-12-18
+
+### Changed
+
+- Core now declares PyYAML and python-dateutil, which it imports, and no longer installs wheel, standard-imghdr or dpath, which it doesn't; users who read gs:// dataset URLs install `policyengine-core[gcs]`, which adds google-cloud-storage and google-auth. A new quality check runs deptry to keep core's declared dependencies matching its imports.
+
+
+## [3.49.23] - 2026-12-18
+
+### Changed
+
+- Install and test core from `uv.lock` with one pinned uv release (0.13.6): `make install` creates the project's `.venv` with `uv sync --frozen --all-extras` (it no longer installs into an activated virtual environment, as it did from 3.49.14), the Makefile and CI run their Python commands through `uv run --frozen`, pull requests check the lock with `uv lock --check`, the release job relocks after each version bump, and Dependabot proposes weekly lock updates that need no changelog fragment and release nothing.
+
+
+## [3.49.22] - 2026-12-18
+
+### Fixed
+
+- True/false inputs to a group listed without members again reach the groups Core creates for its people, as numbers do and as they did in 3.49.18.
+
+
+## [3.49.21] - 2026-12-17
+
+### Fixed
+
+- Test a Core release against policyengine-us even when policyengine-us holds Core below that version, in its uv settings or its dependencies.
+
+
+## [3.49.20] - 2026-12-17
+
+### Fixed
+
+- Flat situations and datasets pass each input's period to `set_input` as written again, so a country's `set_input` override can read the caller's text. 3.49.19 passed the parsed period.
+
+
 ## [3.49.19] - 2026-12-17
 
 ### Fixed

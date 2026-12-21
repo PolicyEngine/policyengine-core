@@ -1,6 +1,6 @@
 import pytest
 
-from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, period
+from policyengine_core.periods import DAY, MONTH, YEAR, Instant, Period, instant, period
 
 first_jan = Instant((2014, 1, 1))
 first_march = Instant((2014, 3, 1))
@@ -152,6 +152,12 @@ def test_2_years_size_in_days():
 # Misc
 
 
+@pytest.mark.parametrize("key", ["2020\n", "2020-01\n", "2020-01-01\n"])
+def test_instant_rejects_trailing_newline(key: str) -> None:
+    with pytest.raises(ValueError, match="not a valid instant"):
+        instant(key)
+
+
 def test_wrong_date():
     with pytest.raises(ValueError):
         period("2006-31-03")
@@ -230,4 +236,4 @@ def test_subperiods(test):
         assert subperiods[0] == first
         assert subperiods[-1] == last
 
-        check_subperiods(*test)
+    check_subperiods(*test)

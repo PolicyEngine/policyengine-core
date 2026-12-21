@@ -26,14 +26,17 @@ From the repository root, on Linux or macOS:
 
 ```bash
 make pyright                                 # the same as the next command
-python -m scripts.rules pyright --sync
+uv run --frozen --all-extras python -m scripts.rules pyright
 python -m scripts.rules pyright --list-packages
 ```
 
-`--sync` first runs `uv sync --frozen --all-extras`, which creates or updates
-`.venv` from `uv.lock`, and removes from it any package `uv.lock` doesn't list
-(a country package installed into `.venv` by hand, for example). Leave
-`--sync` out to check `.venv` as it is.
+The pr.yaml `pyright` job runs the second command.
+`uv run --frozen --all-extras` first syncs `.venv` from `uv.lock`, creating
+it if needed and installing or updating every locked package, but leaves in
+place a package `uv.lock` doesn't list (a country package installed into
+`.venv` by hand, for example). To remove those too, pass `--sync`, which runs
+`uv sync --frozen --all-extras` first. Without `uv run`,
+`python -m scripts.rules pyright` checks `.venv` as it is.
 
 The check:
 
@@ -58,7 +61,7 @@ processes it starts). If the check's output isn't in English, every listed
 error reads as new: run it again with `LC_ALL=C.UTF-8` and without
 `VSCODE_NLS_CONFIG`.
 
-Pyright checks for the Python version of `.venv`, which `uv sync` takes from
+Pyright checks for the Python version of `.venv`, which uv takes from
 `.python-version` unless `UV_PYTHON`, or the `python-version` input of
 `astral-sh/setup-uv` in a CI job, names another. Another Python version can
 report different errors, so the `pyright` job names none.

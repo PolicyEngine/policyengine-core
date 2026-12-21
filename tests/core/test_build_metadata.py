@@ -14,7 +14,9 @@ def test_runtime_metadata_has_core_identity():
 
 
 def test_runtime_metadata_is_json_compatible():
-    json.dumps(get_runtime_metadata())
+    metadata = get_runtime_metadata()
+
+    assert json.loads(json.dumps(metadata)) == metadata
 
 
 def test_runtime_metadata_does_not_include_local_source_path():

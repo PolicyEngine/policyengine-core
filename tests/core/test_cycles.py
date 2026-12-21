@@ -303,9 +303,9 @@ def test_macro_cache_writes_only_until_cutoff(tmp_path: Path) -> None:
     tools.assert_near(simulation.calculate("Deposit", january), [1_001])
     tools.assert_near(simulation.calculate("cotisation", november), [1])
     cache = tmp_path / "savings_variable_cache"
+    # Only the annual source of January's stock can enter the macro cache.
     expected = {
         "Deposit_2015_default.h5": 1_001,
-        "Deposit_2015-01_default.h5": 1_001,
         "cotisation_2020-11_default.h5": 1,
     }
     assert {p.name for p in cache.glob("*.h5")} == expected.keys()
@@ -424,11 +424,13 @@ def test_macro_cache_respects_pending_string_period(tmp_path: Path, key: Any) ->
     # The set holds periods, but callers that aren't type-checked can add text,
     # which is why ``key`` is ``Any``.
     simulation.invalidated_caches.add(("Deposit", key))
-    path = tmp_path / "savings_variable_cache" / f"Deposit_{period}_default.h5"
+    cache = tmp_path / "savings_variable_cache"
+    path = cache / f"Deposit_{period}_default.h5"
     tools.assert_near(simulation.calculate("Deposit", period), [1_001])
-    assert not path.exists()
+    # A pending month blocks even the annual source.
+    assert not list(cache.glob("*.h5"))
     tools.assert_near(simulation.calculate("Deposit", period), [1_001])
-    assert path.exists()
+    assert path.exists() == (period.unit == periods.YEAR)
 
 
 def test_pending_invalidation_blocks_only_its_variable(tmp_path: Path) -> None:

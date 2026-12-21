@@ -206,8 +206,6 @@ tests/core/test_yaml.py: PTH118
 tests/core/test_yaml.py: PTH118
 tests/core/test_yaml.py: PTH120
 tests/core/test_yaml.py: PTH123
-tests/core/test_yaml.py: PTH123
-tests/core/test_yaml.py: PTH123
 tests/core/tools/test_runner/test_gc_pause.py: PTH118
 tests/core/tools/test_runner/test_gc_pause.py: PTH118
 tests/core/tools/test_runner/test_gc_pause.py: PTH118

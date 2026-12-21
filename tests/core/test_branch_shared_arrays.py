@@ -537,6 +537,7 @@ def test_branch_runs_with_every_parent_array_frozen(tax_benefit_system):
     simulation.calculate("housing_tax", "2017")
     for array in stored_arrays(simulation).values():
         array.flags.writeable = False
+    snapshot = _snapshot(simulation)
 
     branch = simulation.get_branch("branch")
     child = branch.get_branch("child")
@@ -552,6 +553,8 @@ def test_branch_runs_with_every_parent_array_frozen(tax_benefit_system):
         sim.calculate("income_tax", JANUARY)
         # What the branch read is its own, writeable copy.
         sim.calculate("salary", JANUARY)[0] += 1
+
+    _assert_unchanged(simulation, snapshot)
 
 
 # ----- Snapshot: the parent's later changes stay out of the branch ----- #

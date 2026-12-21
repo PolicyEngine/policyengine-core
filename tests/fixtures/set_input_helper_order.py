@@ -261,27 +261,35 @@ class Reference:
     def set_input(
         self, name: str, period: str, values, branch: str = "default"
     ) -> str | None:
-        """Apply an input; return ``"ValueError"`` if the helper refuses it."""
+        """Apply an input and return the exception name on refusal."""
         array = _stored(name, values)
         if period in OWN_PERIODS[name]:
             self.inputs[(name, branch, period)] = array
             return None
         own = sub_periods(name, period)
         if name in DIVIDED:
-            remaining = array.copy()
+            supplied = []
             free = []
             for sub_period in own:
                 known = self.inputs.get((name, branch, sub_period))
                 if known is not None:
-                    remaining -= known
+                    supplied.append(known)
                 else:
                     free.append(sub_period)
+            total = np.sum(supplied, axis=0, dtype=np.float64)
             if free:
-                share = (remaining / len(free)).astype(array.dtype)
+                share = ((array - total) / len(free)).astype(array.dtype)
                 for sub_period in free:
                     self.inputs[(name, branch, sub_period)] = share
-            elif not (remaining == 0).all():
-                return "ValueError"
+            else:
+                # These fixtures supply float32 totals. Sum each set of
+                # neighbours before taking the midpoints with the stored sum.
+                stored = np.asarray(supplied, dtype=np.float32)
+                below = np.nextafter(stored, -np.inf).sum(axis=0, dtype=np.float64)
+                above = np.nextafter(stored, np.inf).sum(axis=0, dtype=np.float64)
+                within = ((total + below) / 2 <= array) & (array <= (total + above) / 2)
+                if not np.all(within | (array == total.astype(np.float32))):
+                    return "PeriodMismatchError"
             return None
         for sub_period in own:
             known = self.inputs.get((name, branch, sub_period))

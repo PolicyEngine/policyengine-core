@@ -1,3 +1,4 @@
+import dis
 import gc
 import hashlib
 import json
@@ -14,6 +15,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock, RLock
 from typing import (
@@ -310,9 +312,35 @@ def _strong_ref(obj: _T) -> Callable[[], _T | None]:
 
 
 class _InternalBranchRef(weakref.ref):
-    """Internal weakref owned by simulation tracking, never a foreign alias."""
+    """Internal weakref owned by simulation tracking with identity semantics."""
 
-    __slots__ = ()
+    __slots__ = ("target_id",)
+    target_id: int
+
+    def __new__(
+        cls,
+        obj: object,
+        callback: Callable[[object], None] | None = None,
+    ) -> Self:
+        ref = (
+            super().__new__(cls, obj)
+            if callback is None
+            else super().__new__(cls, obj, callback)
+        )
+        ref.target_id = id(obj)
+        return ref
+
+    def __hash__(self) -> int:
+        return hash((_InternalBranchRef, self.target_id))
+
+    def __eq__(self, other: object) -> bool:
+        if type(other) is not _InternalBranchRef:
+            return False
+        left = weakref.ref.__call__(self)
+        right = weakref.ref.__call__(other)
+        if left is None or right is None:
+            return self is other
+        return left is right
 
 
 def _safe_weakref(
@@ -863,12 +891,86 @@ def _lookup_property_names(
     return values
 
 
+_DYNAMIC_CODE_ATTR_NAMES: frozenset[str] = frozenset(
+    {
+        "getattr",
+        "vars",
+        "globals",
+        "locals",
+        "__dict__",
+        "eval",
+        "exec",
+        "__getattribute__",
+    }
+)
+_LOOKUP_DUNDER_NAMES: frozenset[str] = frozenset(
+    {
+        "__getitem__",
+        "__missing__",
+        "__contains__",
+        "__iter__",
+        "__getattr__",
+        "__getattribute__",
+        "__call__",
+    }
+)
+
+
+def _proxy_target_marker(obj: object) -> str:
+    text = weakref.ProxyType.__repr__(weakref.proxy(obj))
+    start = text.find(" to ")
+    end = text.rfind(" at 0x")
+    return text[start : end + 4] if start != -1 and end > start else ""
+
+
+_STANDARD_PROXY_REPR_MARKERS: tuple[str, ...] = tuple(
+    marker
+    for marker in (
+        _proxy_target_marker(weakref.WeakValueDictionary()),
+        _proxy_target_marker(UserDict()),
+        _proxy_target_marker(ChainMap()),
+    )
+    if marker
+)
+
+
+@lru_cache(maxsize=512)
+def _code_referenced_names(
+    code: types.CodeType,
+) -> tuple[frozenset[str], frozenset[str], bool]:
+    global_names: set[str] = set()
+    attr_names: set[str] = set()
+    pending: list[types.CodeType] = [code]
+    seen_codes: set[int] = set()
+    while pending:
+        cur = pending.pop()
+        cid = id(cur)
+        if cid in seen_codes:
+            continue
+        seen_codes.add(cid)
+        for instr in dis.get_instructions(cur):
+            op = instr.opname
+            val = instr.argval
+            if type(val) is not str:
+                continue
+            if op == "LOAD_GLOBAL":
+                global_names.add(val)
+            elif op in {"LOAD_ATTR", "LOAD_METHOD"}:
+                attr_names.add(val)
+        pending.extend(
+            const for const in cur.co_consts if type(const) is types.CodeType
+        )
+    has_dynamic = bool((global_names | attr_names) & _DYNAMIC_CODE_ATTR_NAMES)
+    return frozenset(global_names), frozenset(attr_names), has_dynamic
+
+
 def _function_global_values(fn: types.FunctionType) -> list[object]:
     fn_globals = fn.__globals__ if type(fn.__globals__) is dict else None
     if fn_globals is None:
         return []
+    global_names, _attr_names, _has_dynamic = _code_referenced_names(fn.__code__)
     found: list[object] = []
-    for gname in fn.__code__.co_names:
+    for gname in global_names:
         if dict.__contains__(fn_globals, gname):
             gval = dict.__getitem__(fn_globals, gname)
             if (
@@ -878,6 +980,92 @@ def _function_global_values(fn: types.FunctionType) -> list[object]:
             ):
                 found.append(gval)
     return found
+
+
+def _unwrap_callable_method(val: object) -> types.FunctionType | None:
+    fn_obj: object = val
+    if type(val) is classmethod or type(val) is staticmethod:
+        fn_obj = getattr(val, "__func__", None)
+    elif _is_subclass_fast(type(val), property):
+        fn_obj = cast("types.GetSetDescriptorType", property.__dict__["fget"]).__get__(
+            val, property
+        )
+    return (
+        cast("types.FunctionType", fn_obj)
+        if type(fn_obj) is types.FunctionType
+        else None
+    )
+
+
+def _collect_lookup_method_functions(
+    obj_type: type,
+    method_names: tuple[str, ...],
+) -> tuple[list[types.FunctionType], set[str], bool]:
+    funcs: list[types.FunctionType] = []
+    seen_funcs: set[int] = set()
+    attr_names: set[str] = set()
+    has_dynamic = False
+    pending_names: list[str] = list(method_names)
+    checked_names: set[str] = set()
+    while pending_names:
+        mname = pending_names.pop()
+        if mname in checked_names:
+            continue
+        checked_names.add(mname)
+        for base in _safe_mro(obj_type):
+            if _skip_proxy_walk_type(base):
+                continue
+            raw_attr = _safe_class_dict(base).get(mname)
+            fn = _unwrap_callable_method(raw_attr)
+            if fn is None or id(fn) in seen_funcs:
+                continue
+            seen_funcs.add(id(fn))
+            funcs.append(fn)
+            _gnames, anames, dyn = _code_referenced_names(fn.__code__)
+            attr_names.update(anames)
+            if dyn:
+                has_dynamic = True
+            pending_names.extend(
+                next_name for next_name in anames if next_name not in checked_names
+            )
+    return funcs, attr_names, has_dynamic
+
+
+def _lookup_override_values(
+    obj: object,
+    obj_type: type,
+    method_names: tuple[str, ...],
+) -> list[object]:
+    funcs, attr_names, has_dynamic = _collect_lookup_method_functions(
+        obj_type, method_names
+    )
+    values: list[object] = []
+    for fn in funcs:
+        values.extend(_closure_values(fn))
+        values.extend(_function_global_values(fn))
+    if has_dynamic:
+        values.extend(_fallback_instance_values(obj))
+        return values
+    obj_dict = _own_instance_dict(obj)
+    for name in attr_names:
+        if obj_dict is not None and dict.__contains__(obj_dict, name):
+            val = dict.__getitem__(obj_dict, name)
+            if val is not None:
+                values.append(val)
+            continue
+        desc = _static_class_attr(obj_type, name)
+        if type(desc) is types.MemberDescriptorType:
+            with suppress(AttributeError, TypeError):
+                val = cast("types.MemberDescriptorType", desc).__get__(obj, obj_type)
+                if val is not None:
+                    values.append(val)
+        elif (
+            desc is not None
+            and not _is_descriptor_obj(desc)
+            and not _type_in(type(desc), _LEAF_SKIP_TYPES)
+        ):
+            values.append(desc)
+    return values
 
 
 def _fallback_class_and_instance_values(
@@ -892,16 +1080,16 @@ def _fallback_class_and_instance_values(
             continue
         for key, val in _safe_class_dict(base).items():
             if key in skip_attrs or (
-                type(key) is str and key.startswith("__") and key.endswith("__")
+                type(key) is str
+                and key.startswith("__")
+                and key.endswith("__")
+                and key not in _LOOKUP_DUNDER_NAMES
             ):
                 continue
-            fn_obj: object = val
-            if type(val) is classmethod or type(val) is staticmethod:
-                fn_obj = getattr(val, "__func__", None)
-            if type(fn_obj) is types.FunctionType:
-                val_fn = cast("types.FunctionType", fn_obj)
-                values.extend(_closure_values(val_fn))
-                values.extend(_function_global_values(val_fn))
+            fn_obj = _unwrap_callable_method(val)
+            if fn_obj is not None:
+                values.extend(_closure_values(fn_obj))
+                values.extend(_function_global_values(fn_obj))
             elif (
                 val is not None
                 and not _is_descriptor_obj(val)
@@ -1004,32 +1192,64 @@ def _all_sim_weakref_ids(sim_refs: tuple[weakref.ref[object], ...]) -> set[int]:
     return ids
 
 
+def _mapping_override_values(
+    node: object,
+    node_type: type,
+    base_getitems: tuple[object, ...],
+    extra_methods: tuple[str, ...] = (),
+) -> list[object]:
+    getitem = _static_class_attr(node_type, "__getitem__")
+    override_names: list[str] = []
+    if all(getitem is not base for base in base_getitems):
+        override_names.append("__getitem__")
+    override_names.extend(
+        mname
+        for mname in extra_methods
+        if _static_class_attr(node_type, mname) is not None
+    )
+    if not override_names:
+        return []
+    return _lookup_override_values(node, node_type, tuple(override_names))
+
+
 def _expand_mapping_node(node: object, node_type: type) -> list[object] | None:
     if node_type is dict:
         return list(dict.values(cast("dict[object, object]", node)))
     if _is_subclass_fast(node_type, dict):
         items = list(dict.values(cast("dict[object, object]", node)))
-        getitem = _static_class_attr(node_type, "__getitem__")
-        if getitem is not dict.__getitem__ and getitem is not OrderedDict.__getitem__:
-            items.extend(_fallback_class_and_instance_values(node))
+        items.extend(
+            _mapping_override_values(
+                node,
+                node_type,
+                (dict.__getitem__, OrderedDict.__getitem__),
+                ("__missing__",),
+            )
+        )
         return items
     if _is_subclass_fast(node_type, weakref.WeakValueDictionary):
         items = _attr_backing_values(node, "data")
-        if (
-            _static_class_attr(node_type, "__getitem__")
-            is not weakref.WeakValueDictionary.__getitem__
-        ):
-            items.extend(_fallback_class_and_instance_values(node))
+        items.extend(
+            _mapping_override_values(
+                node,
+                node_type,
+                (weakref.WeakValueDictionary.__getitem__,),
+            )
+        )
         return items
     if _is_subclass_fast(node_type, UserDict):
         items = _attr_backing_values(node, "data")
-        if _static_class_attr(node_type, "__getitem__") is not UserDict.__getitem__:
-            items.extend(_fallback_class_and_instance_values(node))
+        items.extend(
+            _mapping_override_values(
+                node,
+                node_type,
+                (UserDict.__getitem__,),
+                ("__missing__",),
+            )
+        )
         return items
     if _is_subclass_fast(node_type, ChainMap):
         items = _attr_backing_values(node, "maps")
-        if _static_class_attr(node_type, "__getitem__") is not ChainMap.__getitem__:
-            items.extend(_fallback_class_and_instance_values(node))
+        items.extend(_mapping_override_values(node, node_type, (ChainMap.__getitem__,)))
         return items
     return None
 
@@ -1041,6 +1261,28 @@ def _expand_sequence_node(node: object, node_type: type) -> list[object] | None:
         return list(tuple.__iter__(cast("tuple[object, ...]", node)))
     if _is_subclass_fast(node_type, deque):
         return list(deque.__iter__(cast("deque[object]", node)))
+    return None
+
+
+def _proxy_raw_repr(node: object) -> str:
+    ntype = type(node)
+    if ntype is weakref.ProxyType:
+        return weakref.ProxyType.__repr__(node)
+    if ntype is weakref.CallableProxyType:
+        return weakref.CallableProxyType.__repr__(node)
+    return ""
+
+
+def _expand_standard_proxy(node: object) -> list[object] | None:
+    raw_repr = _proxy_raw_repr(node)
+    if not any(marker in raw_repr for marker in _STANDARD_PROXY_REPR_MARKERS):
+        return None
+    with suppress(ReferenceError, Exception):
+        cls = getattr(node, "__class__", None)
+        if cls is weakref.WeakValueDictionary or cls is UserDict:
+            return [cast("Any", node).data]
+        if cls is ChainMap:
+            return [cast("Any", node).maps]
     return None
 
 
@@ -1060,6 +1302,9 @@ def _expand_proxy_node(
     resolved = _resolve_proxy_in_sim(node, sim)
     if resolved is not None:
         return [resolved]
+    std_children = _expand_standard_proxy(node)
+    if std_children is not None:
+        return std_children
     live_proxies.add(id(node))
     return []
 
@@ -1159,6 +1404,8 @@ def _measure_node_rc_overhead() -> int:
 _EPHEMERAL_REFERRER_MAX_REFS: int = _measure_ephemeral_referrer_max_refs()
 _NODE_RC_OVERHEAD: int = _measure_node_rc_overhead()
 _BORROWED_ARG_FRAMES: bool = sys.version_info >= (3, 14)
+_PRE_PEP667_FRAMES: bool = sys.version_info < (3, 13)
+_CO_NEWLOCALS: int = 0x0002
 _WEAKREF_CALLBACK_DESC = cast(
     "types.MemberDescriptorType",
     weakref.ReferenceType.__dict__["__callback__"],
@@ -1277,6 +1524,14 @@ def _count_stack_local_refs(node: object, skip_frame_ids: set[int]) -> int:
                 for var_name in code.co_varnames[start:]:
                     if var_name not in cell_or_free and loc.get(var_name) is node:
                         count += 1
+                if (
+                    _PRE_PEP667_FRAMES
+                    and type(loc) is dict
+                    and loc is not frame.f_globals
+                    and bool(code.co_flags & _CO_NEWLOCALS)
+                ):
+                    for var_name in code.co_varnames:
+                        loc.pop(var_name, None)
             frame = frame.f_back
         return count
     finally:
@@ -1364,9 +1619,16 @@ def _proxy_target_contains_weakref(
             continue
         itype = type(item)
         if _type_in(itype, weakref.ProxyTypes):
+            std_children = _expand_standard_proxy(item)
+            if std_children is not None:
+                seen.add(iid)
+                stack.extend(std_children)
+                continue
             return True
-        if _type_in(itype, _LEAF_SKIP_TYPES) or _type_in(
-            itype, _NON_MAPPING_SKIP_TYPES
+        if (
+            _type_in(itype, _LEAF_SKIP_TYPES)
+            or _type_in(itype, _NON_MAPPING_SKIP_TYPES)
+            or _is_subclass_fast(itype, Simulation)
         ):
             continue
         seen.add(iid)
@@ -1391,6 +1653,7 @@ def _is_frozen_registry_node(node_type: type) -> bool:
         or _is_subclass_fast(node_type, UserDict)
         or _is_subclass_fast(node_type, ChainMap)
         or _is_subclass_fast(node_type, weakref.WeakValueDictionary)
+        or _is_subclass_fast(node_type, list)
     )
 
 
@@ -1737,7 +2000,11 @@ def _fast_cached_read_still_valid(
         if p_sim is not None:
             p_dict = object.__getattribute__(p_sim, "__dict__")
             p_branches = dict_get(p_dict, "branches") if type(p_dict) is dict else None
-            if type(p_branches) is not dict or dict_get(p_branches, bname) is not n_sim:
+            if (
+                dict_get(n_dict, "branch_name") != bname
+                or type(p_branches) is not dict
+                or dict_get(p_branches, bname) is not n_sim
+            ):
                 return None
     return c_track
 

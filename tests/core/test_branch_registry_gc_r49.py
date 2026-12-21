@@ -1268,3 +1268,204 @@ def test_r56_proxied_chainmap_and_global_helper_userdict():
         s.get_branch("b").set_input("salary", p, [5200, 2500])
         np.testing.assert_array_equal(s.calculate(f"fn_r56_{variant}", p), exp52)
     _R56_GLOBAL_WVD.clear()
+
+
+_R57_GLOBAL_REG: Any = weakref.WeakValueDictionary()
+entries: list[Any] = []
+
+
+class _R57GlobalGetitemUD(collections.UserDict):
+    def __getitem__(self, key: Any) -> Any:
+        return _R57_GLOBAL_REG[key]
+
+    def __contains__(self, key: object) -> bool:
+        return key in _R57_GLOBAL_REG
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        _R57_GLOBAL_REG[key] = value
+
+
+class _R57ByMissingUD(collections.UserDict):
+    def __init__(self) -> None:
+        super().__init__()
+        self.alt: Any = weakref.WeakValueDictionary()
+
+    def __missing__(self, key: Any) -> Any:
+        return self.alt[key]
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.alt
+
+
+class _R57LoggingUD(collections.UserDict):
+    def __getitem__(self, key: Any) -> Any:
+        return super().__getitem__(key)
+
+
+class _R57ForwardAttrUD(collections.UserDict):
+    def __init__(self) -> None:
+        self.entries: dict[Any, Any] = {}
+
+    def getmap(self) -> dict[Any, Any]:
+        return self.entries
+
+    data = property(lambda self: self.getmap())
+
+
+class _R57GuardedSim(Simulation):
+    __hash__ = object.__hash__
+
+    def __eq__(self, other: object) -> bool:
+        msg = "unexpected equality"
+        raise RuntimeError(msg)
+
+
+def _r57_temp_branch_result(other: Any, dest: Any) -> Any:
+    p = _test_period()
+    s = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    with sim_mod._Frame(s):
+        with s.temporary_branch("b") as b:
+            b.set_input("salary", p, [5200, 2500])
+            dest["alias"] = b
+        del b
+        gc.collect()
+        return other.get_branch("alias").calculate("salary", p).copy()
+
+
+def _r57_temp_branch_alive(log: list[Any]) -> bool:
+    p = _test_period()
+    s = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    with sim_mod._Frame(s):
+        with s.temporary_branch("b") as b:
+            arr = b.calculate("salary", p)
+            log.append(weakref.ref(b))
+            ar = weakref.ref(arr)
+        del b, arr
+        gc.collect()
+        return ar() is not None
+
+
+def test_r57_frozen_chainmap_dunder_globals_missing_and_rename():
+    """Verify frozen ChainMap, dunder globals, __missing__, and branch rename."""
+    p = _test_period()
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    # P1 #1: frozen proxied ChainMap with newly allocated maps list
+    other_cm: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    cm = collections.ChainMap()
+    other_cm.branches = weakref.proxy(cm)
+    gc.collect()
+    gc.freeze()
+    try:
+        cm.maps = [weakref.WeakValueDictionary()]
+        np.testing.assert_array_equal(_r57_temp_branch_result(other_cm, cm), exp52)
+    finally:
+        gc.unfreeze()
+
+    # P1 #2: overridden __getitem__ reading module global weak registry
+    _R57_GLOBAL_REG.clear()
+    other_g: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_g.branches = _R57GlobalGetitemUD()
+    np.testing.assert_array_equal(
+        _r57_temp_branch_result(other_g, other_g.branches), exp52
+    )
+    _R57_GLOBAL_REG.clear()
+
+    # P1 #3: inherited UserDict.__getitem__ delegating to __missing__
+    other_m: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_m.branches = _R57ByMissingUD()
+    np.testing.assert_array_equal(
+        _r57_temp_branch_result(other_m, other_m.branches.alt), exp52
+    )
+
+    # P1 #4: renaming a cached branch while keeping old alias invalidates cache
+    s = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    a, other = s.get_branch("a"), s.get_branch("other")
+    other.set_input("salary", p, [100.0, 200.0])
+    a.calculate("income_tax", p)
+    with sim_mod._Frame(s), sim_mod._Frame(s, stale_parent=True) as f:
+        a.calculate("income_tax", p)
+        a.branch_name = "b"
+        s.branches["b"] = a
+        f.remember("value", p, s.branches["b"].calculate("income_tax", p))
+        s.branches["b"] = other
+        assert f.recall("value", p) is None
+
+
+def test_r57_no_false_retention_or_custom_eq_on_proxies_and_subclasses():
+    """Verify f_locals release, frozen observer, proxied spare, logging/attr, and eq."""
+    p = _test_period()
+
+    # P1 #5: reading f_locals on 3.11/3.12 does not retain deleted temporary branches
+    other_l: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    w_l: Any = weakref.WeakValueDictionary()
+    other_l.branches = weakref.proxy(w_l)
+    s_l = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    gc.freeze()
+    try:
+        with s_l.temporary_branch("b") as b:
+            arr = b.calculate("salary", p)
+            br, ar = weakref.ref(b), weakref.ref(arr)
+        del b, arr
+        gc.collect()
+        assert br() is None
+        assert ar() is None
+    finally:
+        gc.unfreeze()
+
+    # P1 #6: frozen observer list does not accumulate unrelated temporary branches
+    other_f: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    w_f: Any = weakref.WeakValueDictionary()
+    log_f: list[Any] = []
+    other_f.branches = weakref.proxy(w_f)
+    gc.collect()
+    gc.freeze()
+    try:
+        assert not _r57_temp_branch_alive(log_f)
+    finally:
+        gc.unfreeze()
+
+    # P1 #7: proxied UserDict with spare branch does not retain m.history
+    other_sp: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    m_sp: Any = collections.UserDict()
+    m_sp.history = []
+    other_sp.branches = weakref.proxy(m_sp)
+    other_sp.get_branch("spare")
+    assert not _r57_temp_branch_alive(m_sp.history)
+
+    # P1 #8: super().__getitem__ logging subclass does not retain unrelated history
+    other_lg: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_lg.branches = _R57LoggingUD()
+    other_lg.branches.history = []
+    assert not _r57_temp_branch_alive(other_lg.branches.history)
+
+    # P1 #9: self.entries attribute read does not pull unrelated module global
+    other_fw: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_fw.branches = _R57ForwardAttrUD()
+    assert not _r57_temp_branch_alive(entries)
+    entries.clear()
+
+    # P1 #10: repeated registration never calls custom Simulation.__eq__
+    sg = _R57GuardedSim(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    sg.get_branch("a")
+    with sim_mod._Frame(sg):
+        sg.get_branch("a")
+        sg.get_branch("a")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import collections.abc
+import copy
 import functools
 import gc
 import types
@@ -11,8 +12,10 @@ import weakref
 from typing import Any
 
 import numpy as np
+import pytest
 
 from policyengine_core.simulations import Simulation
+from policyengine_core.simulations import simulation as sim_mod
 from policyengine_core.simulations.simulation import _Frame
 from tests.core.test_temporary_branch import (
     SITUATION,
@@ -589,3 +592,439 @@ def test_r59_locals_and_counter_freeze():
             assert not _r58_temp_branch_alive(log_cnt)
     finally:
         gc.unfreeze()
+
+
+_R60_MOD_GET: Any = types.ModuleType("_r60_mod_get")
+_R60_MOD_GET.entries = weakref.WeakValueDictionary()
+
+
+class _R60GlobalGet(collections.abc.Mapping):
+    def __getitem__(self, key: Any) -> Any:
+        val = _R60_MOD_GET.entries.get(key)
+        if val is None:
+            raise KeyError(key)
+        return val
+
+    def __iter__(self) -> Any:
+        return iter(_R60_MOD_GET.entries)
+
+    def __len__(self) -> int:
+        return len(_R60_MOD_GET.entries)
+
+
+class _R60DelegatingProp(collections.UserDict):
+    def __init__(self) -> None:
+        reg: Any = weakref.WeakValueDictionary()
+        self.resolve = lambda: reg
+
+    @property
+    def data(self) -> Any:
+        return self.resolve()
+
+
+class _R60GetattrDict(dict):
+    def __init__(self) -> None:
+        super().__init__()
+        self._backing: Any = weakref.WeakValueDictionary()
+
+    def __getattr__(self, name: str) -> Any:
+        if name == "data":
+            return self._backing
+        raise AttributeError(name)
+
+    def __getitem__(self, key: Any) -> Any:
+        return self.data[key]
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.data
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        return self.data.get(key, default)
+
+
+def test_r60_mixin_defaults_and_module_resolvers():
+    """Verify Simulation class defaults do not shadow mixins and resolvers work."""
+    p = _test_period()
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    assert not hasattr(Simulation, "branch_name")
+    assert not hasattr(Simulation, "parent_branch")
+
+    class _NameMixin:
+        _branch_name: str = "default"
+        alias: str
+
+        @property
+        def branch_name(self) -> str:
+            return getattr(self, "alias", self._branch_name)
+
+        @branch_name.setter
+        def branch_name(self, value: str) -> None:
+            self._branch_name = value
+
+    class _Aliased(Simulation, _NameMixin):
+        pass
+
+    root: Any = _Aliased(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    a = root.get_branch("a")
+    a.calculate("income_tax", p)
+    with _Frame(root):
+        a.alias = "b"
+        assert a.branch_name == "b"
+        assert a.get_array("income_tax", p) is None
+        a.set_input("salary", p, [100, 200])
+        np.testing.assert_allclose(
+            a.calculate("income_tax", p), np.array([15.0, 30.0], np.float32), atol=1.0
+        )
+
+    # P1 #3: module.entries.get(k) and closure-captured module
+    other_g: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_g.branches = _R60GlobalGet()
+    np.testing.assert_array_equal(
+        _r58_temp_branch_result(other_g, _R60_MOD_GET.entries), exp52
+    )
+
+    def _make_captured_mod_reg() -> tuple[Any, Any]:
+        cmod: Any = types.ModuleType("_r60_captured_mod")
+        cmod.entries = weakref.WeakValueDictionary()
+
+        class _CapturedModMap(collections.abc.Mapping):
+            def __getitem__(self, key: Any) -> Any:
+                val = cmod.entries.get(key)
+                if val is None:
+                    raise KeyError(key)
+                return val
+
+            def __iter__(self) -> Any:
+                return iter(cmod.entries)
+
+            def __len__(self) -> int:
+                return len(cmod.entries)
+
+        return _CapturedModMap(), cmod.entries
+
+    cmap, centries = _make_captured_mod_reg()
+    other_c: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_c.branches = cmap
+    np.testing.assert_array_equal(_r58_temp_branch_result(other_c, centries), exp52)
+
+
+def test_r60_dynamic_helpers_properties_and_proxied_registries():
+    """Verify dynamic helpers, property/getattr storage, and proxied mappings."""
+    exp52 = np.array([5200.0, 2500.0], np.float32)
+
+    class _PartialGetattr(collections.abc.Mapping):
+        def __init__(self, mode: str) -> None:
+            self.entries: Any = weakref.WeakValueDictionary()
+            if mode == "partial_getattr":
+                self.resolve: Any = functools.partial(getattr, self, "entries")
+            elif mode == "lambda_getattr":
+                attr_name = "entries"
+                self.resolve = lambda: getattr(self, attr_name)
+            else:
+                reg = self.entries
+                self.resolve = functools.partial(lambda fn: fn(), lambda: reg)
+
+        def __getitem__(self, key: Any) -> Any:
+            return self.resolve()[key]
+
+        def __iter__(self) -> Any:
+            return iter(self.resolve())
+
+        def __len__(self) -> int:
+            return len(self.resolve())
+
+    for mode in ("partial_getattr", "lambda_getattr", "nested_partial"):
+        other: Any = Simulation(
+            tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+        )
+        reg_m = _PartialGetattr(mode)
+        other.branches = reg_m
+        np.testing.assert_array_equal(
+            _r58_temp_branch_result(other, reg_m.entries), exp52
+        )
+
+    # P1 #5: Delegating(UserDict) property and __getattr__ dict subclass
+    other_dp: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    dp = _R60DelegatingProp()
+    other_dp.branches = dp
+    np.testing.assert_array_equal(_r58_temp_branch_result(other_dp, dp.data), exp52)
+
+    other_ga: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    gd = _R60GetattrDict()
+    other_ga.branches = gd
+    np.testing.assert_array_equal(_r58_temp_branch_result(other_ga, gd._backing), exp52)
+
+    # P1 #6: Weak proxies to Global and Delegating mappings
+    other_pg: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    wg = _R60GlobalGet()
+    other_pg.branches = weakref.proxy(wg)
+    np.testing.assert_array_equal(
+        _r58_temp_branch_result(other_pg, _R60_MOD_GET.entries), exp52
+    )
+
+    other_pd: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    wd = _R60DelegatingProp()
+    other_pd.branches = weakref.proxy(wd)
+    np.testing.assert_array_equal(_r58_temp_branch_result(other_pd, wd.data), exp52)
+
+
+def test_r60_proxy_hashing_and_raising_name_eq():
+    """Verify proxied OrderedDict/Counter avoid key hashing and Name.__eq__ is safe."""
+    p = _test_period()
+
+    class _TrackedKey(str):
+        __slots__ = ()
+        hashes: int = 0
+
+        def __hash__(self) -> int:
+            _TrackedKey.hashes += 1
+            return str.__hash__(self)
+
+    class _BadName(str):
+        __slots__ = ()
+        __hash__ = str.__hash__
+
+        def __eq__(self, _other: object) -> bool:
+            msg = "name compared"
+            raise RuntimeError(msg)
+
+    class _Unrelated:
+        pass
+
+    _Unrelated.__name__ = _BadName("_Unrelated")
+
+    od: Any = collections.OrderedDict([(_TrackedKey("k1"), object())])
+    ct: Any = collections.Counter({_TrackedKey("k2"): 1})
+    other_od: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_ct: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_od.branches = weakref.proxy(od)
+    other_ct.branches = weakref.proxy(ct)
+
+    _TrackedKey.hashes = 0
+    s_err = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+
+    def _raise_in_temp() -> None:
+        with s_err.temporary_branch("b") as b:
+            b.calculate("salary", p)
+            msg = "original"
+            raise ValueError(msg)
+
+    with pytest.raises(ValueError, match="original"):
+        _raise_in_temp()
+    assert "b" not in s_err.branches
+    assert _TrackedKey.hashes == 0
+
+
+def test_r60_locals_closure_audit_and_frozen_counter_subclass():
+    """Verify locals snapshot, closure audit, Counter subclass, and stack scan."""
+    p = _test_period()
+
+    class _Registry(dict):
+        pass
+
+    def _probe_locals() -> tuple[Any, Any, bool, bool, bool]:
+        other: Any = Simulation(
+            tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+        )
+        w = _Registry()
+        other.branches = weakref.proxy(w)
+        s = Simulation(
+            tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+        )
+        x, token = 1, 42
+        snapshot = locals()
+        x = 2
+        del token
+        with s.temporary_branch("b") as b:
+            arr = b.calculate("salary", p)
+            br, ar = weakref.ref(b), weakref.ref(arr)
+            log = [br]
+        assert log is not None
+        del b, arr, log
+        gc.collect()
+        return (
+            snapshot.get("x"),
+            snapshot.get("token"),
+            "b" in snapshot,
+            br() is not None,
+            ar() is not None,
+        )
+
+    assert _probe_locals() == (1, 42, False, False, False)
+
+    # P1 #10: Closure-based logging does not retain discarded temporary branches
+    def _run_closure_audit() -> bool:
+        audit: list[Any] = []
+
+        class _ClosureLogMap(collections.abc.Mapping):
+            def __init__(self) -> None:
+                self._d: dict[str, Any] = {}
+
+            def __getitem__(self, key: Any) -> Any:
+                audit.append(key)
+                return self._d[key]
+
+            def __iter__(self) -> Any:
+                return iter(self._d)
+
+            def __len__(self) -> int:
+                return len(self._d)
+
+        other_a: Any = Simulation(
+            tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+        )
+        other_a.branches = _ClosureLogMap()
+        return any(_r58_temp_branch_alive(audit) for _ in range(3))
+
+    assert not _run_closure_audit()
+
+
+def test_r60_frozen_counter_subclass_and_opaque_stack_scan():
+    """Verify frozen Counter subclass, shadowed Counter, and opaque stack scan."""
+    p = _test_period()
+
+    # P1 #11: Frozen observers with proxied Counter subclass and shadowed Counter
+    class _SubCounter(collections.Counter):
+        pass
+
+    class Counter:
+        pass
+
+    assert Counter is not collections.Counter
+    w_sc: Any = _SubCounter()
+    w_ct: Any = collections.Counter()
+    other_sc: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_ct2: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_sc.branches = weakref.proxy(w_sc)
+    other_ct2.branches = weakref.proxy(w_ct)
+
+    log_f: list[Any] = []
+    gc.collect()
+    gc.freeze()
+    try:
+        for _ in range(3):
+            assert not _r58_temp_branch_alive(log_f)
+    finally:
+        gc.unfreeze()
+
+    # P2 #1: Unresolved proxy actually exercises _count_stack_local_refs
+    class _OpaqueGA(dict):
+        def __getattribute__(self, name: str) -> Any:
+            return object.__getattribute__(self, name)
+
+    w_op: Any = _OpaqueGA()
+    other_op: Any = Simulation(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    other_op.branches = weakref.proxy(w_op)
+    stack_calls = 0
+    orig_stack = sim_mod._count_stack_local_refs
+
+    def _counted_stack(*args: Any, **kwargs: Any) -> int:
+        nonlocal stack_calls
+        stack_calls += 1
+        return orig_stack(*args, **kwargs)
+
+    sim_mod._count_stack_local_refs = _counted_stack
+    gc.collect()
+    gc.freeze()
+    try:
+        s_op = Simulation(
+            tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+        )
+        with s_op.temporary_branch("b") as b_op:
+            arr_op = b_op.calculate("salary", p)
+            br_op, ar_op = weakref.ref(b_op), weakref.ref(arr_op)
+        del b_op, arr_op
+        gc.collect()
+        assert stack_calls > 0
+        assert br_op() is None
+        assert ar_op() is None
+    finally:
+        gc.unfreeze()
+        sim_mod._count_stack_local_refs = orig_stack
+
+
+def test_r60_cooperative_lifecycle_and_custom_mapping_state():
+    """Verify UserDict __getstate__, cooperative __setstate__, __new__, and __del__."""
+
+    # P1 #12: Custom __getstate__ returning UserDict and mixin __setstate__
+    class _CustomState(Simulation):
+        def __getstate__(self) -> Any:
+            return collections.UserDict(self.__dict__)
+
+    s_cs = _CustomState(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    c_cs = copy.copy(s_cs)
+    assert len(vars(c_cs)) == len(vars(s_cs))
+    assert hasattr(c_cs, "branches")
+
+    setstate_calls: list[Any] = []
+
+    class _SetStateMixin:
+        def __setstate__(self, state: Any) -> None:
+            setstate_calls.append(state)
+            if isinstance(state, collections.abc.Mapping):
+                self.__dict__.update(state)
+
+    class _MixinState(Simulation, _SetStateMixin):
+        pass
+
+    s_ms = _MixinState(
+        tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION
+    )
+    c_ms = copy.copy(s_ms)
+    assert len(setstate_calls) == 1
+    assert hasattr(c_ms, "branches")
+
+    # P1 #13: Cooperative __new__ kwargs forwarding and __del__ chaining
+    new_calls: list[tuple[Any, Any]] = []
+    del_calls: list[bool] = []
+
+    class _LifecycleMixin:
+        def __new__(
+            cls,
+            *,
+            tax_benefit_system: Any = None,
+            situation: Any = None,
+        ) -> Any:
+            new_calls.append((tax_benefit_system is not None, situation is SITUATION))
+            return super().__new__(cls)
+
+        def __del__(self) -> None:
+            del_calls.append(True)
+
+    class _CoopSim(Simulation, _LifecycleMixin):
+        pass
+
+    s_lc = _CoopSim(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
+    assert len(new_calls) == 1
+    del s_lc
+    gc.collect()
+    assert del_calls == [True]

@@ -52,8 +52,8 @@ Standard library only.
 Copied from API v1 (PolicyEngine/policyengine-api) at commit 0a2e518, with
 check_index.py, check_modules.py and check_bodies.py, and changed only where
 core differs: ``RULE_ID`` is core's; ``check_modules.UNITTEST_DIRECTORIES``
-also holds ``scripts/ruff_baselines/tests/``, which core's rules job runs with
-``unittest discover``; and the baseline file is read with
+also holds ``scripts/ruff_baselines/tests/``, which core's Quality checks job
+runs with ``unittest discover``; and the baseline file is read with
 ``scripts.rules.baseline.baseline_lines``, as core's other checks read theirs.
 """
 

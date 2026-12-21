@@ -48,8 +48,9 @@ those are `rules-registry`, the registry check itself; `ruff-baselines`
 requires a Pyright rule for every package; `file-length`
 ([File length](#file-length)); `locked-installs` and `uv-version`
 ([Dependencies](#dependencies)); `ci-scripts`
-([Workflow scripts](#workflow-scripts)); and `declared-dependencies`
-([Declared dependencies](#declared-dependencies)).
+([Workflow scripts](#workflow-scripts)); `declared-dependencies`
+([Declared dependencies](#declared-dependencies)); and `asserting-tests`
+([Every test checks something](testing.md#every-test-checks-something)).
 
 ## Adding or changing a rule
 

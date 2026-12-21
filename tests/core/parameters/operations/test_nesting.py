@@ -158,6 +158,7 @@ def test_breakdown_partial_coverage_is_ok():
         ParameterNode,
         homogenize_parameter_structures,
     )
+    from policyengine_core.periods import Instant
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
     Person = Entity("person", "people", "Person", "A person")
@@ -191,10 +192,16 @@ def test_breakdown_partial_coverage_is_ok():
     system.add_variables(color)
     system.parameters = root
 
-    # Should not raise — partial coverage is allowed
-    homogenize_parameter_structures(
+    # Partial coverage is allowed: the missing values get the default.
+    parameters = homogenize_parameter_structures(
         system.parameters, system.variables, default_value=0
     )
+
+    instant = Instant((2021, 1, 1))
+    assert {
+        name: parameters.get_child(f"value_by_color.{name}")(instant)
+        for name in ("RED", "BLUE", "GREEN")
+    } == {"RED": 1, "BLUE": 0, "GREEN": 0}
 
 
 @pytest.mark.parametrize("variable_class", [has_car, housing_occupancy_status])

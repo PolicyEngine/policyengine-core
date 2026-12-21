@@ -1,4 +1,6 @@
-"""The noqa-comments quality guard: the number of inline suppressions may not grow.
+"""The noqa-comments quality guard: inline suppressions may not grow in number.
+
+They may grow only up to a ``max_count`` a person recorded on the base branch.
 
 Every suppression directive Ruff 0.16.10 applies in a tracked Python file
 (``.py`` or ``.pyi``), and every ignore comment Pyright 1.1.414 applies there,
@@ -53,8 +55,10 @@ bde3ff03360d7844b1471b3795f9847500c3b9d8 only in counting the type checker's
 ``type: ignore`` and ``pyright: ignore`` comments (``_IGNORE_ENDING``,
 ``TYPE_CHECKER_IGNORES``, ``_NOT_CODE``, ``_type_checker_entries`` and
 ``comment_entries``), in dropping a byte-order mark at the start of a file
-before reading it (``comment_entries``), and in reading ``.pyi`` files as
-well as ``.py`` files (``find_entries``).
+before reading it (``comment_entries``), in reading ``.pyi`` files as
+well as ``.py`` files (``find_entries``), and in naming the rule's
+``max_count`` in the fix for a new suppression
+(``NEW_SUPPRESSION_WITHIN_MAX_COUNT_FIX`` and ``_new_suppression_fix``).
 """
 
 from __future__ import annotations
@@ -134,6 +138,12 @@ CODE_SEPARATOR = re.compile(r"[\s,]*")
 NEW_SUPPRESSION_FIX = (
     "fix the finding instead of suppressing it, or remove another suppression and "
     "list this one in {file}: the total may not grow"
+)
+NEW_SUPPRESSION_WITHIN_MAX_COUNT_FIX = (
+    "fix the finding instead of suppressing it, or list this one in {file} and "
+    "raise the rule's baseline count, which may grow up to the max_count recorded "
+    "on the base branch ({max_count} in this branch's registry); beyond that, "
+    "remove another suppression"
 )
 REMOVED_SUPPRESSION_FIX = (
     "remove the extra entry from {file} and lower the rule's baseline count"
@@ -341,6 +351,21 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" if count == 1 else f"{count} {word}s"
 
 
+def _new_suppression_fix(rule: Rule | None, baseline_file: str) -> str:
+    """Return the fix for a suppression the baseline doesn't list.
+
+    The rules guard lets the count grow up to the ``max_count`` the rule's
+    ``[rule.downgrade]`` records on the base branch, so the fix names this
+    branch's value when there is one.
+    """
+    downgrade = rule.downgrade if rule is not None else None
+    if downgrade is None or downgrade.max_count is None:
+        return NEW_SUPPRESSION_FIX.format(file=baseline_file)
+    return NEW_SUPPRESSION_WITHIN_MAX_COUNT_FIX.format(
+        file=baseline_file, max_count=downgrade.max_count
+    )
+
+
 def compare(
     found: Counter[str],
     baseline: Counter[str],
@@ -349,6 +374,7 @@ def compare(
 ) -> list[Violation]:
     """Report each directive the baseline doesn't list, and each entry left over."""
     rule_id = rule.id if rule is not None else None
+    new_suppression_fix = _new_suppression_fix(rule, baseline_file)
     violations = []
     for entry in sorted(found):
         violations.extend(
@@ -356,7 +382,7 @@ def compare(
                 rule_id,
                 GUARD_NAME,
                 f"inline suppression not in the baseline: {entry}",
-                NEW_SUPPRESSION_FIX.format(file=baseline_file),
+                new_suppression_fix,
             )
             for _ in range(found[entry] - baseline[entry])
         )

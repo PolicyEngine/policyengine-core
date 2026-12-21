@@ -820,7 +820,7 @@ ruleset requires them, a failing check doesn't by itself stop a merge:
 
 `scripts/rules/` is a copy of the tool in PolicyEngine/microcosm-emitter at
 `bde3ff03360d7844b1471b3795f9847500c3b9d8`; `scripts/rules/__init__.py` names
-that commit and the one place the copy differs. That copy started from the one in
+that commit and the three places the copy differs. That copy started from the one in
 PolicyEngine/policyengine-sim-api, which started from the one in
 PolicyEngine/policyengine-api (API v1). Everything the tool assumes
 about a repository is read from the registry (`repo`, `issue_repository`,

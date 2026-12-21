@@ -233,7 +233,8 @@ class Proof:
 class Baseline:
     """A ratcheted rule's file of tolerated violations and the number it lists.
 
-    The count must match the file and may never grow relative to the base branch.
+    The count must match the file and may not grow relative to the base branch,
+    except up to a ``max_count`` the base branch's ``[rule.downgrade]`` records.
     """
 
     file: str

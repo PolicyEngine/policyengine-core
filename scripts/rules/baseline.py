@@ -1,4 +1,8 @@
-"""Compare ratchets against the base branch: baselines may only shrink."""
+"""Compare ratcheted rules with the base branch: baselines may only shrink.
+
+A baseline count may grow only up to the ``max_count`` that the base branch's
+``[rule.downgrade]`` records for the rule.
+"""
 
 from __future__ import annotations
 

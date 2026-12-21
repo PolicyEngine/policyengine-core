@@ -1291,6 +1291,19 @@ class BaselineTest(unittest.TestCase):
         )
         self.assertEqual(notes, [added])
 
+    def test_a_max_count_raised_with_a_rise_allows_only_the_base_value(self) -> None:
+        base = self.with_max_count(300, 310)
+        current = self.with_max_count(350, 400)
+
+        violations, notes = check_baselines(current, base)
+
+        self.assertEqual(
+            [str(violation) for violation in violations], [self.grew(300, 350)]
+        )
+        self.assertEqual(
+            notes, ["rule ex.layers.ratcheted: max_count changed from 310 to 400"]
+        )
+
     def test_a_rise_after_max_count_is_removed_fails(self) -> None:
         base = self.with_max_count(300, None)
         current = self.with_max_count(301, None)

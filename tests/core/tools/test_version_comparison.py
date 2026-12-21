@@ -551,6 +551,34 @@ def test_test_case_run_records_each_checked_output(tmp_path):
     assert results["tax.yaml#1"]["outputs"]["income_tax|2022-01"]["values"] == [600.0]
 
 
+def test_test_case_run_records_a_missing_file_or_case(tmp_path):
+    tests_root = tmp_path / "tests"
+    tests_root.mkdir()
+    (tests_root / "tax.yaml").write_text(
+        "- name: tax on salary\n"
+        "  period: 2022-01\n"
+        "  input:\n"
+        "    salary: 3000\n"
+        "  output:\n"
+        "    income_tax: 450\n"
+    )
+    results = recorder.run_test_cases(
+        importlib.import_module(TEMPLATE),
+        tests_root,
+        [{"file": "missing.yaml", "index": 0}, {"file": "tax.yaml", "index": 1}],
+    )
+    missing_file = results["missing.yaml#0"]
+    assert missing_file["error"]["type"] == "FileNotFoundError"
+    assert missing_file["error"]["message"] == (
+        f"{tests_root / 'missing.yaml'} does not exist"
+    )
+    assert missing_file["outputs"] == {}
+    missing_case = results["tax.yaml#1"]
+    assert missing_case["error"]["type"] == "LookupError"
+    assert missing_case["error"]["message"] == "tax.yaml has no case 1"
+    assert missing_case["outputs"] == {}
+
+
 @pytest.fixture
 def inline_override_yaml(tmp_path, monkeypatch):
     monkeypatch.setattr(recorder._test_cases, "_test_case_systems", {})

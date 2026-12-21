@@ -27,8 +27,8 @@ policyengine_core/holders/holder.py: C408
 policyengine_core/holders/holder.py: C408
 policyengine_core/parameters/helpers.py: C419
 policyengine_core/parameters/helpers.py: C419
+policyengine_core/parameters/operations/_base_mode_uprating.py: C408
 policyengine_core/parameters/operations/homogenize_parameters.py: C417
-policyengine_core/parameters/operations/uprate_parameters.py: C408
 policyengine_core/parameters/operations/uprate_parameters.py: C408
 policyengine_core/parameters/operations/uprate_parameters.py: C408
 policyengine_core/parameters/parameter_at_instant.py: C405
@@ -37,15 +37,14 @@ policyengine_core/simulations/_simulation_stored_values.py: C408
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: C408
 policyengine_core/tools/simulation_dumper.py: C416
 tests/core/parameters/test_parameter_metadata_clone_property.py: C408
-tests/core/test_branch_input_invalidation.py: C408
-tests/core/test_branch_input_invalidation.py: C408
-tests/core/test_branch_input_invalidation.py: C408
-tests/core/test_branch_input_invalidation.py: C408
-tests/core/test_branch_input_invalidation.py: C408
 tests/core/test_branch_input_invalidation_property.py: C408
 tests/core/test_branch_input_invalidation_property.py: C408
 tests/core/test_branch_input_invalidation_property.py: C408
 tests/core/test_branch_input_invalidation_property.py: C408
+tests/core/test_branch_input_reruns.py: C408
+tests/core/test_branch_input_reruns.py: C408
+tests/core/test_branch_input_reruns.py: C408
+tests/core/test_branch_input_reruns.py: C408
 tests/core/test_holder_write_fast_cache_property.py: C408
 tests/core/test_opt_out_cache.py: C405
 tests/core/test_option_result_cache_property.py: C408
@@ -65,4 +64,5 @@ tests/core/variables/test_non_numeric_uprating_and_defined_for.py: C408
 tests/core/variables/test_non_numeric_uprating_and_defined_for.py: C408
 tests/core/variables/test_non_numeric_uprating_and_defined_for.py: C408
 tests/core/variables/test_non_numeric_uprating_and_defined_for.py: C408
+tests/fixtures/branch_input_invalidation.py: C408
 tests/fixtures/option_caches.py: C408

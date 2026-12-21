@@ -8,8 +8,10 @@ country package and needs no download. None of them depends on how long
 anything takes.
 """
 
+import gc
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -596,7 +598,7 @@ def test_the_peak_memory_on_linux_starts_with_the_process(
     # start with the peak of the process that started it.
     status = tmp_path / "status"
     status.write_text("Name:\tpython\nVmHWM:\t   12345 kB\nVmRSS:\t     100 kB\n")
-    monkeypatch.setattr(benchmark, "PROCESS_STATUS", status, raising=False)
+    monkeypatch.setattr(benchmark._measurement, "PROCESS_STATUS", status, raising=False)
     assert benchmark._peak_resident_bytes() == 12345 * 1024
 
 
@@ -625,7 +627,7 @@ def test_memory_growth_counts_what_the_stage_built(
         return 1_000
 
     monkeypatch.setitem(benchmark.STAGE_RUNNERS, "system_build", build)
-    monkeypatch.setattr(benchmark, "_resident_bytes", resident_bytes)
+    monkeypatch.setattr(benchmark._measurement, "_resident_bytes", resident_bytes)
     record = benchmark.measure_stage(template_plan, "system_build")
     assert record["error"] is None
     assert alive_at_each_reading == [False, True]
@@ -655,6 +657,37 @@ def test_a_side_ignores_pythonpath(benchmark, tmp_path, monkeypatch):
     )
     record = json.loads(record_path.read_text())
     assert (record["error"] or {}).get("type") == "ModuleNotFoundError"
+
+
+def test_script_runs_with_its_parts_from_its_folder(tmp_path):
+    # Each side runs this file with -I, which puts no folder on sys.path, and
+    # the tests load it by its path; so its parts must come from its folder.
+    copied_folder = tmp_path / "scripts"
+    copied_folder.mkdir()
+    shutil.copy(SCRIPT_PATH, copied_folder)
+    parts = sorted(SCRIPT_PATH.parent.glob("_benchmark_*.py"))
+    assert parts, f"{SCRIPT_PATH.parent} holds no _benchmark_*.py part to copy"
+    for part in parts:
+        shutil.copy(part, copied_folder)
+
+    def run_copy():
+        return subprocess.run(
+            [sys.executable, "-I", str(copied_folder / SCRIPT_PATH.name), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+
+    loaded = run_copy()
+    assert loaded.returncode == 0, loaded.stdout + loaded.stderr
+    marker = "the benchmark loaded this part from the copy's folder"
+    (copied_folder / "_benchmark_measurement.py").write_text(
+        f"raise RuntimeError({marker!r})\n"
+    )
+    marked = run_copy()
+    assert marked.returncode != 0
+    assert marker in marked.stderr
 
 
 def test_households_are_chosen_as_compare_versions_chooses_them(benchmark):
@@ -766,7 +799,7 @@ def test_the_counted_step_timings_leave_out_the_scripts_garbage_collection(
     monkeypatch.setattr(
         policyengine_core, "record_step_timings", record_step_timings, raising=False
     )
-    monkeypatch.setattr(benchmark.gc, "collect", collect)
+    monkeypatch.setattr(gc, "collect", collect)
     for stage in ("import", "system_build", "reform"):
         record = benchmark.measure_stage(template_plan, stage, counted=True)
         assert record["error"] is None

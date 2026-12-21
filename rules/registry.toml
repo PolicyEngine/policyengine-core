@@ -1400,6 +1400,33 @@ workflow = ".github/workflows/pr.yaml"
 job = "Test"
 invocation = "make test"
 
+# The snapshot of core's public names. make public-names writes it; the test
+# compares it with the code in a fresh interpreter.
+[[rule]]
+id = "core.quality.public-names-snapshot"
+category = "quality"
+statement = "policyengine_core/_public_names/public_names.json lists the names of core's public modules, policyengine_core and policyengine_core.model_api, and the public members of each core class among those names, as make public-names (scripts/public_names.py) writes them from the code: a pull request that adds, removes or renames a public name runs make public-names and commits the file, and the test that compares the two names each name that differs. The file ships in the wheel: .github/check_distributions.py refuses a wheel without it."
+rationale = "docs/engineering/skills/rules-registry.md#public-names"
+scope = [
+  "policyengine_core/_public_names/**",
+  "scripts/public_names.py",
+  "tests/core/test_public_names.py",
+  ".github/check_distributions.py",
+]
+tier = "mechanical"
+status = "enforced"
+autofix = false
+[rule.enforcer]
+kind = "pytest"
+nodes = [
+  "tests/core/test_public_names.py::test_public_names_file_matches_the_code",
+  "tests/core/test_check_distributions.py::test_a_wheel_without_the_public_names_file_is_refused",
+]
+[[rule.ci]]
+workflow = ".github/workflows/pr.yaml"
+job = "Test"
+invocation = "make test"
+
 # --- Type checking ------------------------------------------------------------
 
 [[rule]]

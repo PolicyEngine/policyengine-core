@@ -1344,7 +1344,7 @@ def _r57_temp_branch_result(other: Any, dest: Any) -> Any:
 def _r57_temp_branch_alive(log: list[Any]) -> bool:
     p = _test_period()
     s = Simulation(tax_benefit_system=CountryTaxBenefitSystem(), situation=SITUATION)
-    alive = False
+    ar: weakref.ref[Any] | None = None
     with sim_mod._Frame(s):
         with s.temporary_branch("b") as b:
             arr = b.calculate("salary", p)
@@ -1352,8 +1352,7 @@ def _r57_temp_branch_alive(log: list[Any]) -> bool:
             ar = weakref.ref(arr)
         del b, arr
         gc.collect()
-        alive = ar() is not None
-    return alive
+    return ar is not None and ar() is not None
 
 
 def test_r57_frozen_chainmap_dunder_globals_missing_and_rename():

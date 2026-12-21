@@ -273,11 +273,168 @@ a local <code class="docutils literal notranslate"><span class="pre">conftest.py
 <ul class="simple">
 <li><p>Keep root <code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> lightweight.</p></li>
 <li><p>Avoid network access, cloud credentials, or country package imports in ordinary
-unit tests unless the test is explicitly a smoke/integration check.</p></li>
+unit tests unless the test is explicitly a smoke/integration check. A pytest
+test under <code class="docutils literal notranslate"><span class="pre">tests/</span></code> without the <code class="docutils literal notranslate"><span class="pre">smoke</span></code> mark fails if it connects to another
+host, and runs without the credential variables: see
+<span class="xref myst">Tests stay off the network</span>.</p></li>
 <li><p>Prefer small synthetic fixtures for regression tests.</p></li>
 <li><p>When fixing a bug, add a regression test that fails without the fix and passes
 with it unless the change is documentation-only.</p></li>
 </ul>
+</section>
+<section id="every-test-checks-something">
+<h2>Every test checks something<a class="headerlink" href="#every-test-checks-something" title="Permalink to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-assert</span></code>: every test function checks its outcome. A test
+that checks nothing passes whatever the code returns, as long as nothing
+raises. The <code class="docutils literal notranslate"><span class="pre">asserting-tests</span></code> quality check
+(<code class="docutils literal notranslate"><span class="pre">scripts/rules/asserting_tests.py</span></code>, copied from API v1) reads every tracked
+<code class="docutils literal notranslate"><span class="pre">test_*.py</span></code> and <code class="docutils literal notranslate"><span class="pre">*_test.py</span></code> file, apart from the rules’ proof fixtures under
+<code class="docutils literal notranslate"><span class="pre">rules/fixtures/</span></code> and <code class="docutils literal notranslate"><span class="pre">scripts/rules/tests/fixtures/</span></code>: the tests under
+<code class="docutils literal notranslate"><span class="pre">tests/</span></code>, the country template’s <code class="docutils literal notranslate"><span class="pre">test_microsimulation.py</span></code>, the rules tool’s
+and the Ruff baseline check’s tests, and any other module named like a test
+file. It finds the tests pytest and unittest collect, and fails on a test
+whose body contains none of:</p>
+<ul class="simple">
+<li><p>an <code class="docutils literal notranslate"><span class="pre">assert</span></code> statement, or <code class="docutils literal notranslate"><span class="pre">raise</span> <span class="pre">AssertionError</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pytest.raises</span></code>, <code class="docutils literal notranslate"><span class="pre">pytest.warns</span></code>, <code class="docutils literal notranslate"><span class="pre">pytest.deprecated_call</span></code> or <code class="docutils literal notranslate"><span class="pre">pytest.fail</span></code>,
+also through <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">pytest</span> <span class="pre">as</span> <span class="pre">pt</span></code> or <code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">pytest</span> <span class="pre">import</span> <span class="pre">raises</span></code>;</p></li>
+<li><p>a call to a function or method whose name starts with <code class="docutils literal notranslate"><span class="pre">assert</span></code> or
+<code class="docutils literal notranslate"><span class="pre">_assert</span></code>, such as <code class="docutils literal notranslate"><span class="pre">self.assertEqual</span></code>, a mock’s <code class="docutils literal notranslate"><span class="pre">assert_called_once_with</span></code>
+or <code class="docutils literal notranslate"><span class="pre">assert_frame_equal</span></code> (also imported under another name), or unittest’s
+<code class="docutils literal notranslate"><span class="pre">self.fail</span></code>;</p></li>
+<li><p>a call to a test helper that does one of these, followed through further
+helpers: a function of the same file called by name, a method of the
+test’s own class called through <code class="docutils literal notranslate"><span class="pre">self</span></code>, <code class="docutils literal notranslate"><span class="pre">cls</span></code> or <code class="docutils literal notranslate"><span class="pre">super()</span></code> (looked up in
+Python’s method resolution order), or a function imported by name
+(<code class="docutils literal notranslate"><span class="pre">from</span> <span class="pre">tests.core.support</span> <span class="pre">import</span> <span class="pre">check_result</span></code>, at the top of the file or
+inside the test, also through a re-export or a star import) from test code:
+a module under a <code class="docutils literal notranslate"><span class="pre">tests</span></code> directory, a test file or a <code class="docutils literal notranslate"><span class="pre">conftest.py</span></code>.</p></li>
+</ul>
+<p>Only the test’s body counts, not its decorators or default arguments. A
+function, class or lambda assigned to a name in the body counts only when the
+body refers to it by name: a stand-in that raises <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code> when the
+code calls it is a check once the test passes it to the code. <code class="docutils literal notranslate"><span class="pre">self</span></code> in a
+stand-in class’s methods is the stand-in, not the test’s class. Production
+code isn’t a helper, even if it raises on bad input. A name resolves from
+the call’s own scope outward, as in Python: a parameter (such as a fixture
+called like a function), a local variable, a lambda or comprehension
+variable, or an import inside the test hides a module-level helper of the
+same name, but a name bound only in a nested function doesn’t.</p>
+<p>The check collects tests as pytest does, for what it can read without
+importing anything:</p>
+<ul class="simple">
+<li><p>module-level <code class="docutils literal notranslate"><span class="pre">test*</span></code> functions, also inside <code class="docutils literal notranslate"><span class="pre">if</span></code>, <code class="docutils literal notranslate"><span class="pre">try</span></code> and <code class="docutils literal notranslate"><span class="pre">with</span></code> blocks,
+except pytest fixtures;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">test*</span></code> methods of <code class="docutils literal notranslate"><span class="pre">Test*</span></code> classes that have no <code class="docutils literal notranslate"><span class="pre">__init__</span></code> or <code class="docutils literal notranslate"><span class="pre">__new__</span></code> and
+aren’t dataclasses, including methods and nested <code class="docutils literal notranslate"><span class="pre">Test*</span></code> classes inherited
+from bases in test code;</p></li>
+<li><p>methods of <code class="docutils literal notranslate"><span class="pre">unittest.TestCase</span></code> subclasses;</p></li>
+<li><p>test functions and classes imported into a test module, by name or with a
+star import, under the name the import binds.</p></li>
+</ul>
+<p>Methods are looked up as Python looks them up, including those in <code class="docutils literal notranslate"><span class="pre">if</span></code>
+blocks of a class body; a later definition replaces an earlier one, and an
+attribute such as <code class="docutils literal notranslate"><span class="pre">test_inherited</span> <span class="pre">=</span> <span class="pre">None</span></code> switches an inherited test off.
+The nearest <code class="docutils literal notranslate"><span class="pre">__test__</span></code> setting on a module or class decides whether it is
+collected, as for pytest: <code class="docutils literal notranslate"><span class="pre">False</span></code> switches a class off, and <code class="docutils literal notranslate"><span class="pre">True</span></code> collects
+a class whatever its name. <code class="docutils literal notranslate"><span class="pre">scripts/rules/tests/</span></code> and
+<code class="docutils literal notranslate"><span class="pre">scripts/ruff_baselines/tests/</span></code> run under <code class="docutils literal notranslate"><span class="pre">unittest</span> <span class="pre">discover</span></code>, which collects
+only <code class="docutils literal notranslate"><span class="pre">TestCase</span></code> subclasses and ignores <code class="docutils literal notranslate"><span class="pre">__test__</span></code>. A base class outside test
+code isn’t read, so an <code class="docutils literal notranslate"><span class="pre">__init__</span></code> there isn’t seen. A test function defined
+in both branches of an <code class="docutils literal notranslate"><span class="pre">if</span></code> is read once, from the branch that comes last.</p>
+<p>A test that only shows that a call doesn’t raise checks nothing: assert what
+the call returns or what it changes instead. A test that shows a call gives
+no warning of a kind records the warnings with
+<code class="docutils literal notranslate"><span class="pre">warnings.catch_warnings(record=True)</span></code> and
+<code class="docutils literal notranslate"><span class="pre">warnings.simplefilter(&quot;always&quot;,</span> <span class="pre">&lt;the</span> <span class="pre">warning</span> <span class="pre">class&gt;)</span></code>, and asserts that none
+of the recorded warnings is of that class. A helper reached any other way
+(<code class="docutils literal notranslate"><span class="pre">support.check(...)</span></code> after <code class="docutils literal notranslate"><span class="pre">import</span> <span class="pre">tests.core.support</span> <span class="pre">as</span> <span class="pre">support</span></code>, or a
+method of another object) isn’t followed, so name it <code class="docutils literal notranslate"><span class="pre">assert_...</span></code> or import
+it by name.</p>
+<p>The rule is enforced and lists no tolerated tests. The check runs in the
+Rules registry job (<code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code>).</p>
+</section>
+<section id="tests-stay-off-the-network">
+<h2>Tests stay off the network<a class="headerlink" href="#tests-stay-off-the-network" title="Permalink to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-stay-off-the-network</span></code>: a pytest test under <code class="docutils literal notranslate"><span class="pre">tests/</span></code>
+without the <code class="docutils literal notranslate"><span class="pre">smoke</span></code> mark opens no connection to another host and sees no
+credential variable. The autouse fixture <code class="docutils literal notranslate"><span class="pre">no_network_or_credentials</span></code> in
+<code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code>, for each such test:</p>
+<ul class="simple">
+<li><p>removes <code class="docutils literal notranslate"><span class="pre">HUGGING_FACE_TOKEN</span></code>, <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code>, <code class="docutils literal notranslate"><span class="pre">HUGGING_FACE_HUB_TOKEN</span></code> (which
+<code class="docutils literal notranslate"><span class="pre">huggingface_hub</span></code> reads when <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> is unset),
+<code class="docutils literal notranslate"><span class="pre">GOOGLE_APPLICATION_CREDENTIALS</span></code>, <code class="docutils literal notranslate"><span class="pre">POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN</span></code>,
+<code class="docutils literal notranslate"><span class="pre">GITHUB_TOKEN</span></code> and <code class="docutils literal notranslate"><span class="pre">GH_TOKEN</span></code> from the environment for the test’s duration;</p></li>
+<li><p>enters <code class="docutils literal notranslate"><span class="pre">network_guard()</span></code> (<code class="docutils literal notranslate"><span class="pre">tests/fixtures/network_guard.py</span></code>), which
+replaces <code class="docutils literal notranslate"><span class="pre">socket.getaddrinfo</span></code>, <code class="docutils literal notranslate"><span class="pre">socket.socket.connect</span></code> and
+<code class="docutils literal notranslate"><span class="pre">socket.socket.connect_ex</span></code> with functions that fail the test, naming the
+host, unless the host is this machine: no host (<code class="docutils literal notranslate"><span class="pre">None</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>),
+<code class="docutils literal notranslate"><span class="pre">localhost</span></code>, an address in 127.0.0.0/8 or <code class="docutils literal notranslate"><span class="pre">::1</span></code>. A Unix socket may connect
+anywhere;</p></li>
+<li><p>holds these changes apart from the test’s own <code class="docutils literal notranslate"><span class="pre">monkeypatch</span></code>, so a test that
+calls <code class="docutils literal notranslate"><span class="pre">monkeypatch.undo()</span></code> keeps them, and puts the original functions back
+after the test’s <code class="docutils literal notranslate"><span class="pre">monkeypatch</span></code> has undone its own changes. If a monkeypatch
+or fixture ever put one of the replacements back after that, the next test
+without the smoke mark puts back what the replacement replaced and fails at
+setup, naming the function. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test</span></code> then reruns that test, which passes,
+so there this shows only as a rerun.</p></li>
+</ul>
+<p>A refusal raises pytest’s <code class="docutils literal notranslate"><span class="pre">Failed</span></code> in the thread that made the call. In a
+thread other than the test’s own, code may swallow it, or pass it to the test
+only through a future (asyncio’s host lookups and <code class="docutils literal notranslate"><span class="pre">concurrent.futures</span></code> do), so
+<code class="docutils literal notranslate"><span class="pre">network_guard()</span></code> also records the host and the thread’s name and fails the
+test when it ends, even if the test caught the exception from the future. The
+message says whether the thread started while the test ran or was already
+running when it began: one left running by an earlier test, or started by a
+fixture with a wider scope or by a library, fails whichever test is running
+when it makes the call. The label comes from the threads running when the
+block began, so a thread pool’s worker created earlier is named as already
+running, and a thread started outside Python’s <code class="docutils literal notranslate"><span class="pre">threading</span></code> module as started
+while the test ran. <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test</span></code> reruns a failed test up to twice, so a
+refusal from a thread left running may show only as a rerun. A test that
+checks a refusal in another thread enters <code class="docutils literal notranslate"><span class="pre">network_guard()</span></code> itself, inside
+the fixture’s, as <code class="docutils literal notranslate"><span class="pre">tests/core/test_no_network.py</span></code> does; if that block raises,
+its record of other threads’ refusals is dropped.</p>
+<p><code class="docutils literal notranslate"><span class="pre">requests</span></code>, <code class="docutils literal notranslate"><span class="pre">urllib</span></code>, <code class="docutils literal notranslate"><span class="pre">httpx</span></code>, <code class="docutils literal notranslate"><span class="pre">huggingface_hub</span></code> and the Google Cloud
+Storage client all look hosts up and connect through these functions, so a
+test that reaches another host through them fails. Mock the call instead, as
+<code class="docutils literal notranslate"><span class="pre">tests/core/tools/test_hugging_face.py</span></code> does. A test that needs the network,
+such as the smoke tests that build released country packages or read data,
+carries the <code class="docutils literal notranslate"><span class="pre">smoke</span></code> mark; the smoke job runs them with <code class="docutils literal notranslate"><span class="pre">pytest</span> <span class="pre">-m</span> <span class="pre">smoke</span></code>.
+A test that needs a credential variable sets it itself, for example with
+<code class="docutils literal notranslate"><span class="pre">monkeypatch.setenv</span></code> or <code class="docutils literal notranslate"><span class="pre">patch.dict(os.environ,</span> <span class="pre">...)</span></code>.</p>
+<p>What the fixture doesn’t reach:</p>
+<ul class="simple">
+<li><p>the country template’s tests, which <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">test-country-template</span></code> runs from
+<code class="docutils literal notranslate"><span class="pre">policyengine_core/country_template/tests</span></code>, outside <code class="docutils literal notranslate"><span class="pre">tests/</span></code>, and the
+unittest tests under <code class="docutils literal notranslate"><span class="pre">scripts/</span></code>, which load no <code class="docutils literal notranslate"><span class="pre">conftest.py</span></code>;</p></li>
+<li><p>child processes a test starts, such as the <code class="docutils literal notranslate"><span class="pre">policyengine-core</span> <span class="pre">test</span></code> runs in
+<code class="docutils literal notranslate"><span class="pre">tests/core/test_yaml.py</span></code>: they inherit the environment without the
+credential variables, but not the replaced socket functions;</p></li>
+<li><p>host lookups through <code class="docutils literal notranslate"><span class="pre">socket.gethostbyname</span></code>, <code class="docutils literal notranslate"><span class="pre">gethostbyname_ex</span></code> and
+<code class="docutils literal notranslate"><span class="pre">gethostbyaddr</span></code>, which the fixture doesn’t replace; a connection to an
+address they return still fails;</p></li>
+<li><p>a UDP datagram sent with <code class="docutils literal notranslate"><span class="pre">sendto</span></code> or <code class="docutils literal notranslate"><span class="pre">sendmsg</span></code> to a literal IP address
+without connecting first; a host name still goes through
+<code class="docutils literal notranslate"><span class="pre">socket.getaddrinfo</span></code>;</p></li>
+<li><p>a connection to a literal IP address through asyncio’s default event loop
+on Windows (<code class="docutils literal notranslate"><span class="pre">ProactorEventLoop</span></code>), which connects without calling
+<code class="docutils literal notranslate"><span class="pre">socket.socket.connect</span></code>; a host name still goes through
+<code class="docutils literal notranslate"><span class="pre">socket.getaddrinfo</span></code>;</p></li>
+<li><p>a thread’s calls between tests, or during a smoke test, when the original
+functions are in place;</p></li>
+<li><p>fixtures with module, class, package or session scope, which run before the
+function-scope fixture does;</p></li>
+<li><p>credential files, such as the token <code class="docutils literal notranslate"><span class="pre">hf</span> <span class="pre">auth</span> <span class="pre">login</span></code> writes under the
+Hugging Face home folder. A test can’t send one anywhere once connections
+to other hosts fail, but it can still read one: <code class="docutils literal notranslate"><span class="pre">huggingface_hub.get_token()</span></code>
+reads the file when <code class="docutils literal notranslate"><span class="pre">HF_TOKEN</span></code> is unset, and
+<code class="docutils literal notranslate"><span class="pre">policyengine_core.tools.hugging_face</span></code> calls it to decide whether to ask for
+a token. A test whose result depends on that replaces <code class="docutils literal notranslate"><span class="pre">get_token</span></code>, as
+<code class="docutils literal notranslate"><span class="pre">tests/core/tools/test_hugging_face.py</span></code> does, so it passes the same way on
+a machine that is signed in to Hugging Face and on one that isn’t.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">tests/core/test_no_network.py</span></code> tests the fixture and <code class="docutils literal notranslate"><span class="pre">network_guard()</span></code>.</p>
 </section>
 <section id="comparing-calculated-values-with-a-base-version">
 <h2>Comparing calculated values with a base version<a class="headerlink" href="#comparing-calculated-values-with-a-base-version" title="Permalink to this heading">#</a></h2>
@@ -374,6 +531,8 @@ values would fail it.</p>
 <li><a class="reference internal" href="#commands">Commands</a></li>
 <li><a class="reference internal" href="#placement">Placement</a></li>
 <li><a class="reference internal" href="#fixture-and-dependency-boundaries">Fixture and dependency boundaries</a></li>
+<li><a class="reference internal" href="#every-test-checks-something">Every test checks something</a></li>
+<li><a class="reference internal" href="#tests-stay-off-the-network">Tests stay off the network</a></li>
 <li><a class="reference internal" href="#comparing-calculated-values-with-a-base-version">Comparing calculated values with a base version</a></li>
 </ul>
 </li>

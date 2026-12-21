@@ -144,58 +144,36 @@ class VectorialParameterNodeAtInstant:
         MESSAGE_PART_4 = "See more at <https://openfisca.org/doc/coding-the-legislation/legislation_parameters#computing-a-parameter-that-depends-on-a-variable-fancy-indexing>."
 
         def raise_key_inhomogeneity_error(node_with_key, node_without_key, missing_key):
-            message = " ".join(
-                [
-                    MESSAGE_PART_1,
-                    "'{}' exists, but '{}' doesn't.",
-                    MESSAGE_PART_3,
-                    MESSAGE_PART_4,
-                ]
-            ).format(
-                node._name,
-                ".".join([node_with_key, missing_key]),
-                ".".join([node_without_key, missing_key]),
+            message = (
+                f"{MESSAGE_PART_1.format(node._name)} "
+                f"'{node_with_key}.{missing_key}' exists, "
+                f"but '{node_without_key}.{missing_key}' doesn't. "
+                f"{MESSAGE_PART_3} {MESSAGE_PART_4}"
             )
 
             raise ValueError(message)
 
         def raise_type_inhomogeneity_error(node_name, non_node_name):
-            message = " ".join(
-                [
-                    MESSAGE_PART_1,
-                    "'{}' is a node, but '{}' is not.",
-                    MESSAGE_PART_3,
-                    MESSAGE_PART_4,
-                ]
-            ).format(
-                node._name,
-                node_name,
-                non_node_name,
+            message = (
+                f"{MESSAGE_PART_1.format(node._name)} "
+                f"'{node_name}' is a node, but '{non_node_name}' is not. "
+                f"{MESSAGE_PART_3} {MESSAGE_PART_4}"
             )
 
             raise ValueError(message)
 
         def raise_not_implemented(node_name, node_type):
-            message = " ".join(
-                [
-                    MESSAGE_PART_1,
-                    (
-                        "'{}' is a '{}', and fancy indexing has not been "
-                        "implemented yet on this kind of parameters."
-                    ),
-                    MESSAGE_PART_4,
-                ]
-            ).format(
-                node._name,
-                node_name,
-                node_type,
+            message = (
+                f"{MESSAGE_PART_1.format(node._name)} "
+                f"'{node_name}' is a '{node_type}', and fancy indexing has not been "
+                "implemented yet on this kind of parameters. "
+                f"{MESSAGE_PART_4}"
             )
             raise NotImplementedError(message)
 
         def extract_named_children(node):
             return {
-                ".".join([node._name, key]): value
-                for key, value in node._children.items()
+                f"{node._name}.{key}": value for key, value in node._children.items()
             }
 
         def check_nodes_homogeneous(named_nodes):
@@ -451,10 +429,8 @@ class VectorialParameterNodeAtInstant:
                 ).difference(self.vector.dtype.names)
                 if unexpected_keys:
                     unexpected_key = unexpected_keys.pop()
-                    raise ParameterNotFoundError(
-                        ".".join([self._name, unexpected_key]),
-                        self._instant_str,
-                    )
+                    unexpected_name = f"{self._name}.{unexpected_key}"
+                    raise ParameterNotFoundError(unexpected_name, self._instant_str)
 
             # If the result is not a leaf, wrap the result in a vectorial node.
             if np.issubdtype(result.dtype, np.record) or np.issubdtype(

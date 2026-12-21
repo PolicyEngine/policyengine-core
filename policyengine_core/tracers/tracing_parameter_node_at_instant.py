@@ -211,7 +211,7 @@ def _child_path(parent_path: str, key: str) -> str:
     keys. Joining uses the key's string value, which ``str()`` of a ``str``
     based enum member is not.
     """
-    return ".".join([parent_path, key]) if parent_path else str.__str__(key)
+    return f"{parent_path}.{str.__str__(key)}" if parent_path else str.__str__(key)
 
 
 class TracingParameterNodeAtInstant:
@@ -354,7 +354,7 @@ class TracingParameterNodeAtInstant:
             name = self.parameter_node_at_instant._name
 
         else:
-            name = ".".join([self.parameter_node_at_instant._name, key])
+            name = f"{self.parameter_node_at_instant._name}.{str.__str__(key)}"
 
         _record_value_read(self.tracer, name, period, self.branch_name, child)
 

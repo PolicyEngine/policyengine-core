@@ -3,17 +3,4 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-policyengine_core/commons/formulas.py: FLY002
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: FLY002
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: FLY002
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: FLY002
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: FLY002
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: FLY002
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: FLY002
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: FLY002
-policyengine_core/reforms/reform.py: FLY002
 policyengine_core/simulations/simulation_builder.py: FLY002
-policyengine_core/tracers/tracing_parameter_node_at_instant.py: FLY002
-policyengine_core/tracers/tracing_parameter_node_at_instant.py: FLY002
-tests/core/test_memory_usage.py: FLY002
-tests/core/test_memory_usage.py: FLY002

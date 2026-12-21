@@ -58,7 +58,8 @@ def test_storage_counts_the_whole_array_a_view_keeps_in_memory():
 
 def test_object_array_counts_its_pointers_and_each_distinct_object_once():
     # Built at run time, so that no other code refers to the same string.
-    long_text = "".join(["postal code ", "75001"])
+    text_parts = ["postal code ", "75001"]
+    long_text = "".join(text_parts)
     first = np.array([long_text, long_text, "short"], dtype=object)
     second = np.array([long_text], dtype=object)
     storage = InMemoryStorage(is_eternal=False)
@@ -206,7 +207,8 @@ def test_the_fast_cache_adds_nothing_for_a_stored_object_array(tax_benefit_syste
     simulation = _couple(tax_benefit_system)
     # A text variable without ``max_length`` is stored as an ``object`` array.
     # The role is built at run time, so that no other code refers to it.
-    role = "".join(["first ", "parent"])
+    role_words = ["first ", "parent"]
+    role = "".join(role_words)
     simulation.set_input(
         "person_household_role", "ETERNITY", np.array([role, role], dtype=object)
     )

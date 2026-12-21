@@ -199,7 +199,7 @@ class Reform(TaxBenefitSystem):
         )
         if self.baseline is not None and hasattr(self.baseline, "key"):
             baseline_full_key = self.baseline.full_key
-            key = ".".join([baseline_full_key, key])
+            key = f"{baseline_full_key}.{key}"
         return key
 
     @_timed_step(counted_tree=_system_tree)

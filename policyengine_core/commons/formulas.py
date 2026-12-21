@@ -63,11 +63,9 @@ def apply_thresholds(
         # must be true to return it.
         condlist += [True]
 
-    assert len(condlist) == len(choices), " ".join(
-        [
-            "'apply_thresholds' must be called with the same number of",
-            "thresholds than choices, or one more choice.",
-        ]
+    assert len(condlist) == len(choices), (
+        "'apply_thresholds' must be called with the same number of "
+        "thresholds than choices, or one more choice."
     )
 
     return numpy.select(condlist, choices)

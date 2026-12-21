@@ -597,7 +597,9 @@ def _branch_owned_by(branch: object, owner: object) -> bool:
 
 
 def _iter_frame_tracks(frame: "_Frame") -> tuple:
-    change_tracks = tuple(entry[1] for entry in tuple(frame.changes) if len(entry) >= 2)
+    change_tracks = tuple(
+        other_track for _op, other_track, *_rest in tuple(frame.changes)
+    )
     return (
         *frame.created_branches,
         *frame.carried_branches,
@@ -1666,7 +1668,11 @@ def _prepare_inputs(
 
 
 def _safe_parent_track(child: object, parent: object) -> _SimulationTrack | None:
-    if not issubclass(type(parent), Simulation) or parent is child:
+    if (
+        not issubclass(type(parent), Simulation)
+        or not isinstance(parent, Simulation)
+        or parent is child
+    ):
         return None
     parent_dict = _own_instance_dict(parent)
     existing = parent_dict.get("_track") if parent_dict is not None else None

@@ -4,7 +4,6 @@ import os
 import subprocess
 import sys
 import weakref
-from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -584,67 +583,67 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
 
 
 @pytest.mark.parametrize(
-    ("case", "expectation"),
+    ("case", "expected_error"),
     [
         pytest.param(
             "input: {salary: 123}\noutput: {salary: []}",
-            pytest.raises(AssertionError, match=r"expected shape \(0,\), got \(1,\)"),
+            (AssertionError, r"expected shape \(0,\), got \(1,\)"),
             id="empty-list",
         ),
         pytest.param(
             "input: {salary: []}\noutput: {salary: []}",
-            pytest.raises(AssertionError, match="salary@2017-01: no actual values"),
+            (AssertionError, "salary@2017-01: no actual values"),
             id="empty-result",
         ),
         pytest.param(
             "input: {salary: 123}\noutput: {}",
-            pytest.raises(ValueError, match="Missing key 'output'"),
+            (ValueError, "Missing key 'output'"),
             id="empty-root",
         ),
         pytest.param(
             "input: {salary: 123}\noutput: {salary: [123, 123]}",
-            pytest.raises(AssertionError, match="expected shape"),
+            (AssertionError, "expected shape"),
             id="list-too-long",
         ),
         pytest.param(
             "input: {salary: [123, 123]}\noutput: {salary: [123]}",
-            pytest.raises(AssertionError, match="expected shape"),
+            (AssertionError, "expected shape"),
             id="list-too-short",
         ),
         pytest.param(
             "input: {salary: 123}\noutput: {salary: {}}",
-            pytest.raises(ValueError, match="non-empty mapping"),
+            (ValueError, "non-empty mapping"),
             id="empty-period-mapping",
         ),
         pytest.param(
             "input: {salary: 123}\noutput: {person: {}}",
-            pytest.raises(ValueError, match="non-empty mapping"),
+            (ValueError, "non-empty mapping"),
             id="empty-singular-entity",
         ),
         pytest.param(
             "input: {salary: 123}\noutput: {persons: {}}",
-            pytest.raises(ValueError, match="non-empty mapping"),
+            (ValueError, "non-empty mapping"),
             id="empty-plural-entity",
         ),
         pytest.param(
             "input: {salary: 123}\noutput: {persons: {nobody: {}}}",
-            pytest.raises(ValueError, match="non-empty mapping"),
+            (ValueError, "non-empty mapping"),
             id="empty-named-entity",
         ),
         pytest.param(
             "input: {salary: [123, 123]}\noutput: {salary: [123, 123]}",
-            nullcontext(),
+            None,
             id="matching-list",
         ),
         pytest.param(
             "input: {salary: [123, 123]}\noutput: {salary: 123}",
-            nullcontext(),
+            None,
             id="scalar-broadcast",
         ),
         pytest.param(
             "input: {persons: {A: {salary: 123}}}\n"
             "output: {persons: {A: {salary: [123]}}}",
-            nullcontext(),
+            None,
             id="named-entity-singleton-list",
         ),
         pytest.param(
@@ -656,7 +655,7 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
             "  household: {rent: [300]}\n"
             "  households: {unused_h: {rent: [300]}}\n"
             "  persons: {unused_a: {salary: {2017-01: [456], 2017-02: 0}}}",
-            nullcontext(),
+            None,
             id="two-ordered-people-one-household",
         ),
         pytest.param(
@@ -664,13 +663,13 @@ def test_yaml_runner_allows_yaml_merge_anchors(tmp_path, request):
             "  persons: {unused_z: {salary: 123}, unused_a: {salary: 456}}\n"
             "  households: {unused_h: {parents: [unused_z, unused_a], rent: 300}}\n"
             "output: {household: {rent: [300, 300]}}",
-            pytest.raises(AssertionError, match=r"expected shape \(2,\), got \(1,\)"),
+            (AssertionError, r"expected shape \(2,\), got \(1,\)"),
             id="household-expectation-uses-person-count",
         ),
     ],
 )
 def test_yaml_output_assertion_shapes(
-    tmp_path, request, tax_benefit_system, case, expectation
+    tmp_path, request, tax_benefit_system, case, expected_error
 ):
     path = tmp_path / "assertions.yaml"
     path.write_text(f"period: 2017-01\n{case}\n", encoding="utf-8")
@@ -678,8 +677,15 @@ def test_yaml_output_assertion_shapes(
         request.session, path=path, tax_benefit_system=tax_benefit_system, options={}
     )
 
-    with expectation:
-        next(yaml_file.collect()).runtest()
+    test_item = next(yaml_file.collect())
+    if expected_error is None:
+        # The item's own comparisons of the output's values decide the result,
+        # and they match.
+        test_item.runtest()
+    else:
+        error_type, message_pattern = expected_error
+        with pytest.raises(error_type, match=message_pattern):
+            test_item.runtest()
 
 
 @pytest.mark.parametrize(
@@ -760,29 +766,25 @@ class UnusedArrayOutput(Variable):
 
 
 @pytest.mark.parametrize(
-    ("default_array", "expectation"),
+    ("default_array", "expected_error"),
     [
         pytest.param(
             None,
-            pytest.raises(
+            (
                 AssertionError,
-                match=(
+                (
                     r"UnusedArrayOutput@2017-01: expected result shape \(2,\) "
                     r"for the person population, got \(2, 2\)"
                 ),
             ),
             id="reject-scalar-result-before-named-selection",
         ),
-        pytest.param(
-            array_output_default, nullcontext(), id="preserve-one-array-per-person"
-        ),
-        pytest.param(
-            population_sized_default, nullcontext(), id="population-dependent-width"
-        ),
+        pytest.param(array_output_default, None, id="preserve-one-array-per-person"),
+        pytest.param(population_sized_default, None, id="population-dependent-width"),
     ],
 )
 def test_yaml_named_array_output(
-    tmp_path, request, isolated_tax_benefit_system, default_array, expectation
+    tmp_path, request, isolated_tax_benefit_system, default_array, expected_error
 ):
     variable = isolated_tax_benefit_system.add_variable(UnusedArrayOutput)
     if default_array is not None:
@@ -804,8 +806,15 @@ def test_yaml_named_array_output(
         options={},
     )
 
-    with expectation:
-        next(yaml_file.collect()).runtest()
+    test_item = next(yaml_file.collect())
+    if expected_error is None:
+        # The item's own comparisons of the output's values decide the result,
+        # and they match.
+        test_item.runtest()
+    else:
+        error_type, message_pattern = expected_error
+        with pytest.raises(error_type, match=message_pattern):
+            test_item.runtest()
 
 
 def test_assert_near_checks_enum_shape_before_comparing_names():

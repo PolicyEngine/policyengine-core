@@ -1,5 +1,5 @@
 import warnings
-from unittest.mock import Mock
+from unittest.mock import Mock, PropertyMock
 
 import pytest
 
@@ -531,9 +531,17 @@ def test_invalid_in_place_reform_preserves_history(
     assert not root.modified
 
 
-def test_empty_in_place_reform_does_not_read_the_parameters() -> None:
-    without_parameters = Mock(spec=[])
-    TaxBenefitSystem.apply_reform_set(without_parameters, {})
+def test_empty_in_place_reform_does_not_read_the_parameters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A stand-in system with no attribute but parameters, whose reads are counted.
+    system = Mock(spec=["parameters"])
+    parameters = PropertyMock()
+    monkeypatch.setattr(type(system), "parameters", parameters, raising=False)
+
+    TaxBenefitSystem.apply_reform_set(system, {})
+
+    parameters.assert_not_called()
 
 
 def test_in_place_reform_ranges_at_last_date() -> None:

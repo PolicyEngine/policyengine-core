@@ -265,7 +265,10 @@ def _system_under(package, plan: dict, changes: dict):
 
 
 def _boolean_leaves_found(system: object, path: str) -> list:
-    """Return the true/false parameters at or under a path, or raise LookupError."""
+    """Return the paths of the true/false parameters at or under a path.
+
+    Raise LookupError when there are none.
+    """
     leaves = _boolean_leaves(system, path)
     if not leaves:
         msg = f"{path} holds no true/false parameter"

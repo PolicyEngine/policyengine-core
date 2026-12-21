@@ -1087,7 +1087,8 @@ def test_r55_guarded_exit_and_transient_alias_release():
     with sim_mod._Frame(root6), lock6, root6.temporary_branch("g") as bg:
         bg.calculate("salary", p)
         bg.__dict__ = _GuardedDictR55(bg.__dict__)
-        bg.branches = weakref.WeakValueDictionary()
+        bg_any: Any = bg
+        bg_any.branches = weakref.WeakValueDictionary()
 
     t_tr = CountryTaxBenefitSystem()
     other_tr: Any = Simulation(tax_benefit_system=t_tr, situation=SITUATION)

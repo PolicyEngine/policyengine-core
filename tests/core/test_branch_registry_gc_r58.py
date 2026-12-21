@@ -1185,7 +1185,8 @@ def test_r61_dynamic_callables_and_lru_cache():
         return mod_lru.entries
 
     class _LruMap(collections.UserDict):
-        __hash__ = object.__hash__  # type: ignore[assignment]
+        def __hash__(self) -> int:
+            return id(self)
 
         def __init__(self) -> None:
             pass
@@ -1242,7 +1243,7 @@ def test_r61_no_custom_eq_and_logging_defaults():
 
     # P1 #7: partial(Resolver()) with raising __eq__ does not mask original error
     class _EqBoomResolver:
-        __hash__ = None  # type: ignore[assignment]
+        __hash__: Any = None
 
         def __call__(self) -> Any:
             return {}

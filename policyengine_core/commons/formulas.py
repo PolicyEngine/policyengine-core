@@ -182,7 +182,7 @@ def for_each_variable(
         ValueError: If any target variable is not at or below the target entity level.
 
     Returns:
-        ArrayLike: The result of the operation.  With an empty list of variables,
+        NDArray: The result of the operation.  With an empty list of variables,
         this is zeros for ``add`` and ones for ``multiply``.
 
     """
@@ -229,7 +229,7 @@ def add(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-):
+) -> NDArray[Any]:
     """Sums a list of variables.
 
     Args:
@@ -242,7 +242,7 @@ def add(
         ValueError: If any target variable is not at or below the target entity level.
 
     Returns:
-        ArrayLike: The result of the operation.
+        NDArray: The result of the operation.
 
     """
     return for_each_variable(entity, period, variables, agg_func="add", options=options)
@@ -253,7 +253,7 @@ def and_(
     period: Period,
     variables: list[str],
     options: list[str] | None = None,
-):
+) -> NDArray[Any]:
     """Performs a logical and operation on a list of variables.
 
     Args:
@@ -266,7 +266,7 @@ def and_(
         ValueError: If any target variable is not at the target entity level.
 
     Returns:
-        ArrayLike: The result of the operation.
+        NDArray: The result of the operation.
 
     """
     return for_each_variable(
@@ -341,7 +341,7 @@ def is_in(values: numpy.typing.ArrayLike, *targets: object) -> NDArray[numpy.boo
         values (ArrayLike): The values to test.
 
     Returns:
-        ArrayLike: True if the value is in the list of targets.
+        NDArray[bool]: True if the value is in the list of targets.
 
     """
     candidates: Sequence[object] = targets

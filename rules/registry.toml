@@ -258,7 +258,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/ANN.txt"
-count = 1071
+count = 1069
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-annotations rules, listed so they can be fixed in later pull requests"
 issue = 732

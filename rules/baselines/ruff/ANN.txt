@@ -94,8 +94,6 @@ policyengine_core/commons/formulas.py: ANN001
 policyengine_core/commons/formulas.py: ANN001
 policyengine_core/commons/formulas.py: ANN001
 policyengine_core/commons/formulas.py: ANN201
-policyengine_core/commons/formulas.py: ANN201
-policyengine_core/commons/formulas.py: ANN201
 policyengine_core/commons/formulas.py: ANN202
 policyengine_core/commons/formulas.py: ANN202
 policyengine_core/country_template/reforms/add_dynamic_variable.py: ANN001

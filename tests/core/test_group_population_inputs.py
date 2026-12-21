@@ -2,12 +2,14 @@
 
 ``GroupPopulation.members_entity_id`` accepts a list, as the property tests
 of group reductions give it. The role filter of ``sum`` indexes it with a
-boolean array, which a list doesn't allow, so the setter keeps an array. A
-group population asked for a variable that doesn't exist names it, as a
-person population does.
+boolean array, which a list doesn't allow, so the setter keeps an array: the
+same array when it is given one, and the values of a pandas Series without
+its index. A group population asked for a variable that doesn't exist names
+it, as a person population does.
 """
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from policyengine_core import periods
@@ -48,6 +50,24 @@ def test_members_given_as_a_list_sum_by_role(tax_benefit_system):
     np.testing.assert_array_equal(
         household.sum(salaries, role=PARENT), [100.0, 3.0], strict=True
     )
+
+
+def test_members_given_as_an_array_are_kept(tax_benefit_system):
+    household = two_households(tax_benefit_system)
+    member_groups = np.array([0, 0, 1])
+
+    household.members_entity_id = member_groups
+
+    assert household.members_entity_id is member_groups
+
+
+def test_members_given_as_a_series_are_stored_as_an_array(tax_benefit_system):
+    household = two_households(tax_benefit_system)
+
+    household.members_entity_id = pd.Series([0, 0, 1], index=[10, 11, 12])
+
+    assert isinstance(household.members_entity_id, np.ndarray)
+    np.testing.assert_array_equal(household.members_entity_id, [0, 0, 1], strict=True)
 
 
 def test_unknown_variable_for_a_group_names_it(tax_benefit_system):

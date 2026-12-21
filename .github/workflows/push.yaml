@@ -144,8 +144,8 @@ jobs:
         uses: astral-sh/setup-uv@v8.1.0
         with:
           version-file: .github/uv-version.txt
-      - name: Install package
-        run: make install
+      # make build syncs its own environment from uv.lock, then builds and
+      # checks the two files the next step uploads.
       - name: Build package
         run: make build
       - name: Publish a Python distribution to PyPI

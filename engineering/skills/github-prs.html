@@ -371,7 +371,16 @@ titles. Use a plain descriptive title.</p>
 <h2>PR body<a class="headerlink" href="#pr-body" title="Permalink to this heading">#</a></h2>
 <p>Keep the description concrete:</p>
 <ul class="simple">
-<li><p>Link the issue the PR fixes.</p></li>
+<li><p>Make the first line <code class="docutils literal notranslate"><span class="pre">Fixes</span> <span class="pre">#ISSUE_NUMBER</span></code>, naming the open issue in this
+repository that the PR fixes, with nothing before it
+(<code class="docutils literal notranslate"><span class="pre">core.process.pr-tracking-issue</span></code>). The PR description job checks it
+whenever the PR is opened, edited, reopened or pushed to; a PR Dependabot
+opens needs none. Never name an issue that a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> in
+<code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> names: merging would close it, and the registry check
+would then fail every PR until someone reopens it. Nothing checks this. Open
+an issue for the PR’s part of that work, name it on the first line, and write
+<code class="docutils literal notranslate"><span class="pre">Part</span> <span class="pre">of</span> <span class="pre">#N</span></code> below. Only the PR that removes the last <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code>
+naming an issue names that issue itself.</p></li>
 <li><p>Summarize the user-visible behavior change.</p></li>
 <li><p>List the tests or checks run.</p></li>
 <li><p>Call out any commands that were not run and why.</p></li>

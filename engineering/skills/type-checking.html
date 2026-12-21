@@ -246,8 +246,10 @@
 pinned Pyright version, and when the Pyright check fails.</p>
 <section id="rules">
 <h2>Rules<a class="headerlink" href="#rules" title="Permalink to this heading">#</a></h2>
-<p>Pyright type-checks core on every pull request, in the <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job of
-<code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>:</p>
+<p>Pyright type-checks core on every pull request, through <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code>
+in the Quality checks job (<code class="docutils literal notranslate"><span class="pre">quality</span></code>) of <code class="docutils literal notranslate"><span class="pre">.github/workflows/pr.yaml</span></code>, and
+before each commit, through the pre-commit hook’s <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality</span></code> (see
+<span class="xref myst">make quality</span>):</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code>: <code class="docutils literal notranslate"><span class="pre">policyengine_core</span></code> and <code class="docutils literal notranslate"><span class="pre">tests</span></code> have no Pyright
 errors other than those <code class="docutils literal notranslate"><span class="pre">rules/baselines/pyright-policyengine-core.txt</span></code>
@@ -258,8 +260,8 @@ says how many are left.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.every-package-type-checked</span></code>: a Pyright rule lists every
 package that <code class="docutils literal notranslate"><span class="pre">[repository].packages</span></code> in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> names. Today
 that is only policyengine-core, at the repository root (<code class="docutils literal notranslate"><span class="pre">.</span></code>). The
-<code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code> check, which <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> runs in the
-<code class="docutils literal notranslate"><span class="pre">rules</span></code> job, checks it.</p></li>
+<code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code> check, which <code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code> runs in
+<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code>, checks it.</p></li>
 </ul>
 </section>
 <section id="running-the-check">
@@ -270,13 +272,12 @@ uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </
 python<span class="w"> </span>-m<span class="w"> </span>scripts.rules<span class="w"> </span>pyright<span class="w"> </span>--list-packages
 </pre></div>
 </div>
-<p>The pr.yaml <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job runs the second command.
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code> first syncs <code class="docutils literal notranslate"><span class="pre">.venv</span></code> from <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>, creating
+<p><code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code> first syncs <code class="docutils literal notranslate"><span class="pre">.venv</span></code> from <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>, creating
 it if needed and installing or updating every locked package, but leaves in
 place a package <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code> doesn’t list (a country package installed into
 <code class="docutils literal notranslate"><span class="pre">.venv</span></code> by hand, for example). To remove those too, pass <code class="docutils literal notranslate"><span class="pre">--sync</span></code>, which runs
-<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code> first. Without <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code>,
-<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">pyright</span></code> checks <code class="docutils literal notranslate"><span class="pre">.venv</span></code> as it is.</p>
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--frozen</span> <span class="pre">--all-extras</span></code> first; <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> passes it. Without
+<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">run</span></code>, <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">pyright</span></code> checks <code class="docutils literal notranslate"><span class="pre">.venv</span></code> as it is.</p>
 <p>The check:</p>
 <ul class="simple">
 <li><p>runs one pinned Pyright version, <code class="docutils literal notranslate"><span class="pre">PYRIGHT_VERSION</span></code> in
@@ -302,7 +303,7 @@ error reads as new: run it again with <code class="docutils literal notranslate"
 <p>Pyright checks for the Python version of <code class="docutils literal notranslate"><span class="pre">.venv</span></code>, which uv takes from
 <code class="docutils literal notranslate"><span class="pre">.python-version</span></code> unless <code class="docutils literal notranslate"><span class="pre">UV_PYTHON</span></code>, or the <code class="docutils literal notranslate"><span class="pre">python-version</span></code> input of
 <code class="docutils literal notranslate"><span class="pre">astral-sh/setup-uv</span></code> in a CI job, names another. Another Python version can
-report different errors, so the <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job names none.</p>
+report different errors, so the Quality checks job names none.</p>
 <p>Other settings can weaken the check without failing anything:</p>
 <ul class="simple">
 <li><p>in <code class="docutils literal notranslate"><span class="pre">[tool.pyright]</span></code>: narrowing <code class="docutils literal notranslate"><span class="pre">include</span></code> (the errors in the paths it drops
@@ -349,10 +350,12 @@ isn’t already listed;</p></li>
 <li><p>set <code class="docutils literal notranslate"><span class="pre">count</span></code> under the rule’s <code class="docutils literal notranslate"><span class="pre">[rule.baseline]</span></code> in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> to
 the number of entries left;</p></li>
 <li><p>run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">scripts.rules</span> <span class="pre">render</span></code>. <code class="docutils literal notranslate"><span class="pre">docs/generated/rules.md</span></code> shows the
-count, and the <code class="docutils literal notranslate"><span class="pre">rules</span></code> job fails when that page is out of date.</p></li>
+count, and <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code> fails when that page is out of date.</p></li>
 </ol>
-<p>What stops the baseline growing is the rules guard (<code class="docutils literal notranslate"><span class="pre">rules</span></code> job), which
-compares the registry with the base branch. It fails when:</p>
+<p>What stops the baseline growing is the rules guard (run by
+<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code>), which compares the registry with the base branch when
+<code class="docutils literal notranslate"><span class="pre">GITHUB_BASE_REF</span></code> names it, as it does in the Quality checks job. It fails
+when:</p>
 <ul class="simple">
 <li><p>the rule’s baseline count doesn’t match its file, or is higher than on the
 base branch (to compare with <code class="docutils literal notranslate"><span class="pre">master</span></code> locally, run
@@ -378,7 +381,7 @@ branch to compare with, so its count may start higher. Review changes to the
 rule in the registry’s diff.</p>
 <p>Neither check looks at which entries changed. A pull request that fixes one
 listed error, adds a new one and swaps the two entries in the list keeps the
-count and passes both the <code class="docutils literal notranslate"><span class="pre">pyright</span></code> job and the rules guard. Only a review of
+count and passes both the Pyright check and the rules guard. Only a review of
 the list’s diff catches it: a pull request should only remove entries, apart
 from the rewrite below.</p>
 </section>

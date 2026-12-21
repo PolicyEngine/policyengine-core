@@ -1429,6 +1429,9 @@ with current law.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> is the simulation that calculates
 current-law values: the simulation itself without a reform.</p></li>
 </ul>
+<p>Which of these a formula may use, and for what, is the rule
+<code class="docutils literal notranslate"><span class="pre">core.formulas.current-law</span></code>, explained in
+<code class="docutils literal notranslate"><span class="pre">docs/engineering/skills/rules-registry.md</span></code> (“One way to read current law”).</p>
 <p>Construction no longer branches a copy under current law. The copy is built the
 first time something needs it, by the overridable
 <code class="docutils literal notranslate"><span class="pre">_build_current_law_simulation()</span></code>: a branch named <code class="docutils literal notranslate"><span class="pre">baseline</span></code>, under

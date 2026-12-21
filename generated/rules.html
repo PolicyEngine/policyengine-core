@@ -259,11 +259,11 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p>mechanical</p></td>
-<td class="text-right"><p>38</p></td>
+<td class="text-right"><p>42</p></td>
 <td class="text-right"><p>48</p></td>
 <td class="text-right"><p>1</p></td>
-<td class="text-right"><p>0</p></td>
-<td class="text-right"><p>87</p></td>
+<td class="text-right"><p>2</p></td>
+<td class="text-right"><p>93</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>0</p></td>
@@ -276,20 +276,22 @@
 <td class="text-right"><p>0</p></td>
 <td class="text-right"><p>0</p></td>
 <td class="text-right"><p>0</p></td>
-<td class="text-right"><p>0</p></td>
-<td class="text-right"><p>0</p></td>
+<td class="text-right"><p>1</p></td>
+<td class="text-right"><p>1</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 87 of 88 rules.</p>
+<p><strong>Blocking:</strong> 91 of 95 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
 <section id="not-enforced-doc-only">
 <h3>Not enforced (doc-only)<a class="headerlink" href="#not-enforced-doc-only" title="Permalink to this heading">#</a></h3>
 <ul class="simple">
-<li><p>None.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.formulas.current-law</span></code>: A formula reads current law in one way. A variable’s value: <code class="docutils literal notranslate"><span class="pre">&lt;entity&gt;.current_law(variable,</span> <span class="pre">period)</span></code>. A parameter’s value: <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, once core has it; until then <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>, listed as a temporary exception. Whether there is a reform to compare with: <code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code>. Only a shared helper function that the package’s rules registry names may use <code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>, to recalculate current law with some inputs held fixed or to compare the two systems’ variable definitions. No formula uses <code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code>, <code class="docutils literal notranslate"><span class="pre">parameters.baseline</span></code>, a system’s <code class="docutils literal notranslate"><span class="pre">.baseline</span></code> or an import of the package’s own system. Tests use the same calls.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-never-bypass</span></code>: Agents never bypass branch rules, even with admin credentials: no gh pr merge –admin and no bypass option; a blocked merge is reported to a person.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-suppress-as-last-resort</span></code>: Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink.</p></li>
 </ul>
 </section>
 <section id="advisory-checked-but-not-blocking">
@@ -303,6 +305,7 @@
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.ci.composite-action-run-is-one-command</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.ci.python-workflow-scripts-tested</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.ci.required-checks</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.ci.test-failures-fail-the-test-job</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.ci.test-job-runs-each-python</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.dependabot-relock</span></code></p></li>
@@ -313,6 +316,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.distributions.release-order</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.distributions.version-from-fragments</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.process.rules-registry</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.make-quality</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code></p></li>
@@ -447,7 +451,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>ruff per-file ignore of N999, S310, S603, S607, T201, TID253 for <code class="docutils literal notranslate"><span class="pre">.github/**</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.command-line-scripts-ruff-exemptions</span></code></p></td>
@@ -456,16 +460,16 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>ruff per-file ignore of DTZ011, S310, S311, S603, S607, T201 for <code class="docutils literal notranslate"><span class="pre">scripts/**</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.every-package-type-checked</span></code></p></td>
-<td><p>Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so the pyright CI job type-checks it.</p></td>
+<td><p>Every package that [repository].packages names (today only policyengine-core, at the repository root) is listed by a Pyright rule, so make quality-check, which pr.yaml’s Quality checks job runs, type-checks it.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">pyright-coverage</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code></p></td>
@@ -474,7 +478,25 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">noqa-comments</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.make-quality</span></code></p></td>
+<td><p>make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check –fix and ruff format, then runs make quality-check, which runs uv lock –check, ruff check, ruff format –check, Pyright (python -m scripts.rules pyright –sync, which first makes .venv match uv.lock exactly) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last four through uv run –frozen –all-extras, and changes no tracked file. pr.yaml’s Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, the quality guards, uv lock –check, make quality or make quality-check, directly or through a make target.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_make_quality.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
+<td><p><strong>unproven</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.pre-commit-hook</span></code></p></td>
+<td><p>make install turns on the git hooks in .githooks through core.hooksPath, a setting of the clone that every worktree shares and resolves against its own checkout, unless that would change an enclosing repository, replace another core.hooksPath, or stop the clone’s own hooks (files or symbolic links), or on Windows, where the Pyright check can’t run, which .githooks/turn-on.sh says, always exiting 0, and make install goes on to install where no sh is on PATH. pre-commit runs make quality from the root of the working tree before git commit, and pre-merge-commit runs it before a merge commits without conflicts, with make’s variables from the environment cleared. Because make quality checks the working tree, the hook stops the commit, naming the files or what to install, when the working tree holds unstaged changes to tracked files (case-only renames included), skip-worktree or assume-unchanged files, untracked files outside the ignore files, Python files or Ruff or Pyright settings that only local or global excludes hide (outside virtual environments), or tracked Python files or notebooks those excludes match; when make quality fails; when Ruff’s fixes changed a file; or when make, uv or the dev environment .venv is missing, or UV_PROJECT_ENVIRONMENT names another environment.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_pre_commit_hook.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.pyright</span></code></p></td>
@@ -483,7 +505,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>pyright in <code class="docutils literal notranslate"><span class="pre">.</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:pyright</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.python-file-length</span></code></p></td>
@@ -492,7 +514,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">file-length</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-eradicate</span></code></p></td>
@@ -501,7 +523,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-annotations</span></code></p></td>
@@ -510,7 +532,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bandit</span></code></p></td>
@@ -519,7 +541,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-blind-except</span></code></p></td>
@@ -528,7 +550,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-boolean-trap</span></code></p></td>
@@ -537,7 +559,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-bugbear</span></code></p></td>
@@ -546,7 +568,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-builtins</span></code></p></td>
@@ -555,7 +577,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-comprehensions</span></code></p></td>
@@ -564,7 +586,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-datetimez</span></code></p></td>
@@ -573,7 +595,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-errmsg</span></code></p></td>
@@ -582,7 +604,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-executable</span></code></p></td>
@@ -591,7 +613,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-fixme</span></code></p></td>
@@ -600,7 +622,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-implicit-str-concat</span></code></p></td>
@@ -609,7 +631,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-import-conventions</span></code></p></td>
@@ -618,7 +640,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-logging</span></code></p></td>
@@ -627,7 +649,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-logging-format</span></code></p></td>
@@ -636,7 +658,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-no-pep420</span></code></p></td>
@@ -645,7 +667,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pie</span></code></p></td>
@@ -654,7 +676,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-print</span></code></p></td>
@@ -663,7 +685,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pyi</span></code></p></td>
@@ -672,7 +694,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-pytest-style</span></code></p></td>
@@ -681,7 +703,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-return</span></code></p></td>
@@ -690,7 +712,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-self</span></code></p></td>
@@ -699,7 +721,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-simplify</span></code></p></td>
@@ -708,7 +730,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-slots</span></code></p></td>
@@ -717,7 +739,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-tidy-imports</span></code></p></td>
@@ -726,7 +748,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-todos</span></code></p></td>
@@ -735,7 +757,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-type-checking</span></code></p></td>
@@ -744,7 +766,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-unused-arguments</span></code></p></td>
@@ -753,7 +775,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-use-pathlib</span></code></p></td>
@@ -762,7 +784,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flynt</span></code></p></td>
@@ -771,7 +793,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-mccabe</span></code></p></td>
@@ -780,7 +802,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-numpy-specific-rules</span></code></p></td>
@@ -789,7 +811,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pandas-vet</span></code></p></td>
@@ -798,7 +820,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pep8-naming</span></code></p></td>
@@ -807,7 +829,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-perflint</span></code></p></td>
@@ -816,7 +838,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code></p></td>
@@ -825,7 +847,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-warnings</span></code></p></td>
@@ -834,7 +856,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pydocstyle</span></code></p></td>
@@ -843,7 +865,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code></p></td>
@@ -852,7 +874,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pygrep-hooks</span></code></p></td>
@@ -861,7 +883,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pylint</span></code></p></td>
@@ -870,7 +892,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyupgrade</span></code></p></td>
@@ -879,7 +901,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-ruff-specific-rules</span></code></p></td>
@@ -888,7 +910,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-tryceratops</span></code></p></td>
@@ -897,16 +919,16 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baselines-tests-pass</span></code></p></td>
-<td><p>The Ruff baseline check’s own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13; they run with python -S in the locked environment, so they still import only the standard library while the pinned Ruff from uv.lock is first on PATH.</p></td>
+<td><p>The Ruff baseline check’s own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml’s Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the pinned Ruff from uv.lock is first on PATH.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
-<td><p>CI job <code class="docutils literal notranslate"><span class="pre">rules</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">quality</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-format</span></code></p></td>
@@ -915,7 +937,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>ruff format</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-lint</span></code></p></td>
@@ -924,16 +946,16 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>ruff check (ALL)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.rules-tool-tests-pass</span></code></p></td>
-<td><p>The rules tool’s own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml’s rules job, on Ubuntu with Python 3.13; they run with python -S in the locked environment, so they still import only the standard library while the locked shellcheck and Ruff are first on PATH.</p></td>
+<td><p>The rules tool’s own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml’s Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
-<td><p>CI job <code class="docutils literal notranslate"><span class="pre">rules</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">quality</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code></p></td>
@@ -942,7 +964,7 @@
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">suppressions</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-assert</span></code></p></td>
@@ -951,7 +973,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">asserting-tests</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-pass</span></code></p></td>
@@ -969,7 +991,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for <code class="docutils literal notranslate"><span class="pre">**/tests/**</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-stay-off-the-network</span></code></p></td>
@@ -987,7 +1009,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>ruff per-file ignore of PT for <code class="docutils literal notranslate"><span class="pre">scripts/*/tests/**</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Lint</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
 </tbody>
@@ -996,17 +1018,20 @@
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
   r_core_quality_ci_cd_scripts_ruff_exemptions(&quot;core.quality.ci-cd-scripts-ruff-exemptions (enforced)&quot;)
   e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___[&quot;ruff per-file ignore of N999, S310, S603, S607, T201, TID253 for .github/**&quot;]
-  j_CI_pr_yaml_Lint[&quot;CI pr.yaml:Lint&quot;]
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
   r_core_quality_command_line_scripts_ruff_exemptions(&quot;core.quality.command-line-scripts-ruff-exemptions (enforced)&quot;)
   e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___[&quot;ruff per-file ignore of DTZ011, S310, S311, S603, S607, T201 for scripts/**&quot;]
   r_core_quality_every_package_type_checked(&quot;core.quality.every-package-type-checked (enforced)&quot;)
   e_quality_guard_pyright_coverage[&quot;quality guard pyright-coverage&quot;]
-  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
   r_core_quality_inline_suppressions_only_shrink(&quot;core.quality.inline-suppressions-only-shrink (ratcheted)&quot;)
   e_quality_guard_noqa_comments[&quot;quality guard noqa-comments&quot;]
+  r_core_quality_make_quality(&quot;core.quality.make-quality (enforced)&quot;)
+  e_pytest_tests_core_test_make_quality_py[&quot;pytest tests/core/test_make_quality.py&quot;]
+  j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
+  r_core_quality_pre_commit_hook(&quot;core.quality.pre-commit-hook (enforced)&quot;)
+  e_pytest_tests_core_test_pre_commit_hook_py[&quot;pytest tests/core/test_pre_commit_hook.py&quot;]
   r_core_quality_pyright(&quot;core.quality.pyright (ratcheted)&quot;)
   e_pyright_in__[&quot;pyright in .&quot;]
-  j_CI_pr_yaml_pyright[&quot;CI pr.yaml:pyright&quot;]
   r_core_quality_python_file_length(&quot;core.quality.python-file-length (ratcheted)&quot;)
   e_quality_guard_file_length[&quot;quality guard file-length&quot;]
   r_core_quality_ruff_baseline_eradicate(&quot;core.quality.ruff-baseline-eradicate (ratcheted)&quot;)
@@ -1017,36 +1042,38 @@
   r_core_quality_ruff_baseline_flake8_boolean_trap(&quot;core.quality.ruff-baseline-flake8-boolean-trap (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_bugbear(&quot;core.quality.ruff-baseline-flake8-bugbear (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_builtins(&quot;core.quality.ruff-baseline-flake8-builtins (ratcheted)&quot;)
-  r_core_quality_ruff_baseline_flake8_comprehensions(&quot;core.quality.ruff-baseline-flake8-comprehensions (ratcheted)&quot;)
-  r_core_quality_ruff_baseline_flake8_datetimez(&quot;core.quality.ruff-baseline-flake8-datetimez (ratcheted)&quot;)
   r_core_quality_ci_cd_scripts_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___
-  e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___ --&gt; j_CI_pr_yaml_Lint
+  e_ruff_per_file_ignore_of_N999__S310__S603__S607__T201__TID253_for__github___ --&gt; j_CI_pr_yaml_quality
   r_core_quality_command_line_scripts_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___
-  e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___ --&gt; j_CI_pr_yaml_Lint
+  e_ruff_per_file_ignore_of_DTZ011__S310__S311__S603__S607__T201_for_scripts___ --&gt; j_CI_pr_yaml_quality
   r_core_quality_every_package_type_checked --&gt; e_quality_guard_pyright_coverage
-  e_quality_guard_pyright_coverage --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_pyright_coverage --&gt; j_CI_pr_yaml_quality
   r_core_quality_inline_suppressions_only_shrink --&gt; e_quality_guard_noqa_comments
-  e_quality_guard_noqa_comments --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_noqa_comments --&gt; j_CI_pr_yaml_quality
+  r_core_quality_make_quality --&gt; e_pytest_tests_core_test_make_quality_py
+  e_pytest_tests_core_test_make_quality_py --&gt; j_CI_pr_yaml_Test
+  r_core_quality_pre_commit_hook --&gt; e_pytest_tests_core_test_pre_commit_hook_py
+  e_pytest_tests_core_test_pre_commit_hook_py --&gt; j_CI_pr_yaml_Test
   r_core_quality_pyright --&gt; e_pyright_in__
-  e_pyright_in__ --&gt; j_CI_pr_yaml_pyright
+  e_pyright_in__ --&gt; j_CI_pr_yaml_quality
   r_core_quality_python_file_length --&gt; e_quality_guard_file_length
-  e_quality_guard_file_length --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_file_length --&gt; j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_eradicate --&gt; e_quality_guard_ruff_baselines
-  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_flake8_annotations --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_bandit --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_blind_except --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_boolean_trap --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_bugbear --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_builtins --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_comprehensions --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_datetimez --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_flake8_errmsg(&quot;core.quality.ruff-baseline-flake8-errmsg (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_comprehensions(&quot;core.quality.ruff-baseline-flake8-comprehensions (ratcheted)&quot;)
   e_quality_guard_ruff_baselines[&quot;quality guard ruff-baselines&quot;]
-  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
+  r_core_quality_ruff_baseline_flake8_datetimez(&quot;core.quality.ruff-baseline-flake8-datetimez (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_errmsg(&quot;core.quality.ruff-baseline-flake8-errmsg (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_executable(&quot;core.quality.ruff-baseline-flake8-executable (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_fixme(&quot;core.quality.ruff-baseline-flake8-fixme (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_implicit_str_concat(&quot;core.quality.ruff-baseline-flake8-implicit-str-concat (ratcheted)&quot;)
@@ -1059,10 +1086,10 @@
   r_core_quality_ruff_baseline_flake8_pyi(&quot;core.quality.ruff-baseline-flake8-pyi (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_pytest_style(&quot;core.quality.ruff-baseline-flake8-pytest-style (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_return(&quot;core.quality.ruff-baseline-flake8-return (ratcheted)&quot;)
-  r_core_quality_ruff_baseline_flake8_self(&quot;core.quality.ruff-baseline-flake8-self (ratcheted)&quot;)
-  r_core_quality_ruff_baseline_flake8_simplify(&quot;core.quality.ruff-baseline-flake8-simplify (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_comprehensions --&gt; e_quality_guard_ruff_baselines
+  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_quality
+  r_core_quality_ruff_baseline_flake8_datetimez --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_errmsg --&gt; e_quality_guard_ruff_baselines
-  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_flake8_executable --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_fixme --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_implicit_str_concat --&gt; e_quality_guard_ruff_baselines
@@ -1075,14 +1102,14 @@
   r_core_quality_ruff_baseline_flake8_pyi --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_pytest_style --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_return --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_self --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_simplify --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_flake8_slots(&quot;core.quality.ruff-baseline-flake8-slots (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_self(&quot;core.quality.ruff-baseline-flake8-self (ratcheted)&quot;)
   e_quality_guard_ruff_baselines[&quot;quality guard ruff-baselines&quot;]
-  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
+  r_core_quality_ruff_baseline_flake8_simplify(&quot;core.quality.ruff-baseline-flake8-simplify (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_slots(&quot;core.quality.ruff-baseline-flake8-slots (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_tidy_imports(&quot;core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_todos(&quot;core.quality.ruff-baseline-flake8-todos (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_type_checking(&quot;core.quality.ruff-baseline-flake8-type-checking (ratcheted)&quot;)
@@ -1095,10 +1122,10 @@
   r_core_quality_ruff_baseline_pep8_naming(&quot;core.quality.ruff-baseline-pep8-naming (ratcheted)&quot;)
   r_core_quality_ruff_baseline_perflint(&quot;core.quality.ruff-baseline-perflint (ratcheted)&quot;)
   r_core_quality_ruff_baseline_pycodestyle_errors(&quot;core.quality.ruff-baseline-pycodestyle-errors (ratcheted)&quot;)
-  r_core_quality_ruff_baseline_pycodestyle_warnings(&quot;core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)&quot;)
-  r_core_quality_ruff_baseline_pydocstyle(&quot;core.quality.ruff-baseline-pydocstyle (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_flake8_self --&gt; e_quality_guard_ruff_baselines
+  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_quality
+  r_core_quality_ruff_baseline_flake8_simplify --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_slots --&gt; e_quality_guard_ruff_baselines
-  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_flake8_tidy_imports --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_todos --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_type_checking --&gt; e_quality_guard_ruff_baselines
@@ -1111,24 +1138,23 @@
   r_core_quality_ruff_baseline_pep8_naming --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_perflint --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pycodestyle_errors --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pycodestyle_warnings --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pydocstyle --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_pyflakes(&quot;core.quality.ruff-baseline-pyflakes (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pycodestyle_warnings(&quot;core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)&quot;)
   e_quality_guard_ruff_baselines[&quot;quality guard ruff-baselines&quot;]
-  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
+  r_core_quality_ruff_baseline_pydocstyle(&quot;core.quality.ruff-baseline-pydocstyle (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pyflakes(&quot;core.quality.ruff-baseline-pyflakes (ratcheted)&quot;)
   r_core_quality_ruff_baseline_pygrep_hooks(&quot;core.quality.ruff-baseline-pygrep-hooks (ratcheted)&quot;)
   r_core_quality_ruff_baseline_pylint(&quot;core.quality.ruff-baseline-pylint (ratcheted)&quot;)
   r_core_quality_ruff_baseline_pyupgrade(&quot;core.quality.ruff-baseline-pyupgrade (ratcheted)&quot;)
   r_core_quality_ruff_baseline_ruff_specific_rules(&quot;core.quality.ruff-baseline-ruff-specific-rules (ratcheted)&quot;)
   r_core_quality_ruff_baseline_tryceratops(&quot;core.quality.ruff-baseline-tryceratops (ratcheted)&quot;)
   r_core_quality_ruff_baselines_tests_pass(&quot;core.quality.ruff-baselines-tests-pass (enforced)&quot;)
-  e_CI_job_rules[&quot;CI job rules&quot;]
+  e_CI_job_quality[&quot;CI job quality&quot;]
   r_core_quality_ruff_format(&quot;core.quality.ruff-format (enforced)&quot;)
   e_ruff_format[&quot;ruff format&quot;]
-  j_CI_pr_yaml_Lint[&quot;CI pr.yaml:Lint&quot;]
   r_core_quality_ruff_lint(&quot;core.quality.ruff-lint (enforced)&quot;)
   e_ruff_check__ALL_[&quot;ruff check (ALL)&quot;]
   r_core_quality_rules_tool_tests_pass(&quot;core.quality.rules-tool-tests-pass (enforced)&quot;)
@@ -1139,42 +1165,45 @@
   r_core_quality_tests_pass(&quot;core.quality.tests-pass (enforced)&quot;)
   e_CI_job_Test[&quot;CI job Test&quot;]
   j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
-  r_core_quality_tests_ruff_exemptions(&quot;core.quality.tests-ruff-exemptions (enforced)&quot;)
-  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___[&quot;ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**&quot;]
-  r_core_quality_tests_stay_off_the_network(&quot;core.quality.tests-stay-off-the-network (enforced)&quot;)
-  e_pytest_tests_core_test_no_network_py[&quot;pytest tests/core/test_no_network.py&quot;]
+  r_core_quality_ruff_baseline_pycodestyle_warnings --&gt; e_quality_guard_ruff_baselines
+  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_quality
+  r_core_quality_ruff_baseline_pydocstyle --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pyflakes --&gt; e_quality_guard_ruff_baselines
-  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_rules
   r_core_quality_ruff_baseline_pygrep_hooks --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pylint --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pyupgrade --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_ruff_specific_rules --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_tryceratops --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baselines_tests_pass --&gt; e_CI_job_rules
-  e_CI_job_rules --&gt; j_CI_pr_yaml_rules
+  r_core_quality_ruff_baselines_tests_pass --&gt; e_CI_job_quality
+  e_CI_job_quality --&gt; j_CI_pr_yaml_quality
   r_core_quality_ruff_format --&gt; e_ruff_format
-  e_ruff_format --&gt; j_CI_pr_yaml_Lint
+  e_ruff_format --&gt; j_CI_pr_yaml_quality
   r_core_quality_ruff_lint --&gt; e_ruff_check__ALL_
-  e_ruff_check__ALL_ --&gt; j_CI_pr_yaml_Lint
-  r_core_quality_rules_tool_tests_pass --&gt; e_CI_job_rules
+  e_ruff_check__ALL_ --&gt; j_CI_pr_yaml_quality
+  r_core_quality_rules_tool_tests_pass --&gt; e_CI_job_quality
   r_core_quality_suppressions_explained --&gt; e_quality_guard_suppressions
-  e_quality_guard_suppressions --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_suppressions --&gt; j_CI_pr_yaml_quality
   r_core_quality_tests_assert --&gt; e_quality_guard_asserting_tests
-  e_quality_guard_asserting_tests --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_asserting_tests --&gt; j_CI_pr_yaml_quality
   r_core_quality_tests_pass --&gt; e_CI_job_Test
   e_CI_job_Test --&gt; j_CI_pr_yaml_Test
-  r_core_quality_tests_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___
-  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___ --&gt; j_CI_pr_yaml_Lint
-  r_core_quality_tests_stay_off_the_network --&gt; e_pytest_tests_core_test_no_network_py
-  e_pytest_tests_core_test_no_network_py --&gt; j_CI_pr_yaml_Test
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_quality_tests_ruff_exemptions(&quot;core.quality.tests-ruff-exemptions (enforced)&quot;)
+  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___[&quot;ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**&quot;]
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
+  r_core_quality_tests_stay_off_the_network(&quot;core.quality.tests-stay-off-the-network (enforced)&quot;)
+  e_pytest_tests_core_test_no_network_py[&quot;pytest tests/core/test_no_network.py&quot;]
+  j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
   r_core_quality_unittest_ruff_exemptions(&quot;core.quality.unittest-ruff-exemptions (enforced)&quot;)
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___[&quot;ruff per-file ignore of PT for scripts/*/tests/**&quot;]
-  j_CI_pr_yaml_Lint[&quot;CI pr.yaml:Lint&quot;]
+  r_core_quality_tests_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___
+  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___ --&gt; j_CI_pr_yaml_quality
+  r_core_quality_tests_stay_off_the_network --&gt; e_pytest_tests_core_test_no_network_py
+  e_pytest_tests_core_test_no_network_py --&gt; j_CI_pr_yaml_Test
   r_core_quality_unittest_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_PT_for_scripts___tests___
-  e_ruff_per_file_ignore_of_PT_for_scripts___tests___ --&gt; j_CI_pr_yaml_Lint
+  e_ruff_per_file_ignore_of_PT_for_scripts___tests___ --&gt; j_CI_pr_yaml_quality
 </pre></div>
 </div>
 </section>
@@ -1209,7 +1238,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.python-workflow-scripts-tested</span></code></p></td>
@@ -1221,16 +1250,25 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.shell-scripts-pass-shellcheck</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.required-checks</span></code></p></td>
+<td><p>pr.yaml’s Required checks job, the one pr.yaml check for master’s ruleset to require, needs every other pr.yaml job except the six policyengine-us jobs, whose rule is advisory; it runs even when a job it needs failed, and passes only when each of them succeeded, so a failed, cancelled or skipped job fails it.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>pytest <code class="docutils literal notranslate"><span class="pre">tests/core/test_required_checks.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:required</span></code></p></td>
+<td><p><strong>unproven</strong></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.shell-scripts-pass-shellcheck</span></code></p></td>
 <td><p>Every shell script directly under .github passes shellcheck 0.11.0 (shellcheck-py 0.11.0.1) with no finding.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.test-failures-fail-the-test-job</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.test-failures-fail-the-test-job</span></code></p></td>
 <td><p>push.yaml’s Test job, which the Publish job waits for, fails when a test fails: neither the job nor its steps continue on error, the step running the tests runs exactly make test, with no condition, shell, PYTEST_ADDOPTS or MAKEFLAGS of its own, and make test and the targets it depends on each have one single-colon rule line, with no recipe line or Makefile setting that ignores or masks a failing command.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1239,7 +1277,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.test-job-runs-each-python</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.test-job-runs-each-python</span></code></p></td>
 <td><p>pr.yaml’s Test job runs make install and make test with each Python version of its matrix (3.11, 3.12, 3.13 and 3.14): the job sets UV_PYTHON to the matrix’s version, since uv would otherwise use .python-version’s in every run.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1248,16 +1286,16 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.workflow-scripts-tested</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.workflow-scripts-tested</span></code></p></td>
 <td><p>Every shell script directly under .github that a workflow under .github/workflows calls is named by a test file under tests/ or scripts/rules/tests/.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ci-scripts</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.workflows-pass-actionlint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.ci.workflows-pass-actionlint</span></code></p></td>
 <td><p>Every workflow passes actionlint 1.7.12, which also runs shellcheck on each run: step.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1275,8 +1313,11 @@
   j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
   r_core_ci_multiline_run_is_script(&quot;core.ci.multiline-run-is-script (enforced)&quot;)
   e_quality_guard_ci_scripts[&quot;quality guard ci-scripts&quot;]
-  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
   r_core_ci_python_workflow_scripts_tested(&quot;core.ci.python-workflow-scripts-tested (enforced)&quot;)
+  r_core_ci_required_checks(&quot;core.ci.required-checks (enforced)&quot;)
+  e_pytest_tests_core_test_required_checks_py[&quot;pytest tests/core/test_required_checks.py&quot;]
+  j_CI_pr_yaml_required[&quot;CI pr.yaml:required&quot;]
   r_core_ci_shell_scripts_pass_shellcheck(&quot;core.ci.shell-scripts-pass-shellcheck (enforced)&quot;)
   r_core_ci_test_failures_fail_the_test_job(&quot;core.ci.test-failures-fail-the-test-job (enforced)&quot;)
   e_pytest_tests_core_test_release_tagging_py[&quot;pytest tests/core/test_release_tagging.py&quot;]
@@ -1288,8 +1329,11 @@
   r_core_ci_composite_action_run_is_one_command --&gt; e_pytest_tests_core_test_workflow_scripts_py
   e_pytest_tests_core_test_workflow_scripts_py --&gt; j_CI_pr_yaml_Test
   r_core_ci_multiline_run_is_script --&gt; e_quality_guard_ci_scripts
-  e_quality_guard_ci_scripts --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_ci_scripts --&gt; j_CI_pr_yaml_quality
   r_core_ci_python_workflow_scripts_tested --&gt; e_pytest_tests_core_test_workflow_scripts_py
+  r_core_ci_required_checks --&gt; e_pytest_tests_core_test_required_checks_py
+  e_pytest_tests_core_test_required_checks_py --&gt; j_CI_pr_yaml_Test
+  e_pytest_tests_core_test_required_checks_py --&gt; j_CI_pr_yaml_required
   r_core_ci_shell_scripts_pass_shellcheck --&gt; e_quality_guard_ci_scripts
   r_core_ci_test_failures_fail_the_test_job --&gt; e_pytest_tests_core_test_release_tagging_py
   e_pytest_tests_core_test_release_tagging_py --&gt; j_CI_pr_yaml_Test
@@ -1322,8 +1366,26 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-never-bypass</span></code></p></td>
+<td><p>Agents never bypass branch rules, even with admin credentials: no gh pr merge –admin and no bypass option; a blocked merge is reported to a person.</p></td>
+<td><p>mechanical</p></td>
+<td><p>doc-only</p></td>
+<td><p>no</p></td>
+<td><p>nothing</p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-suppress-as-last-resort</span></code></p></td>
+<td><p>Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink.</p></td>
+<td><p>judgment</p></td>
+<td><p>doc-only</p></td>
+<td><p>no</p></td>
+<td><p>nothing</p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.changelog-fragment</span></code></p></td>
 <td><p>Every pull request adds a changelog fragment: a file directly in changelog.d/, not in a subdirectory, named <slug>.<type>.md, where the slug is lowercase letters, digits and hyphens starting with a letter or digit and the type is breaking, added, changed, fixed or removed, such as <a class="reference external" href="http://fix-enum-utf8-bytes.fixed.md">fix-enum-utf8-bytes.fixed.md</a>, holding a sentence. .github/changelog_fragments.py is the one definition of a fragment: the check-changelog job (.github/check_changelog.py) and the release both read changelog.d/ through it, so the check fails a pull request whose changelog.d/ holds no fragment, or any file that isn’t one, and the release stops on such a file. A Dependabot pull request that changes only uv.lock needs no fragment (core.distributions.lock-only-merges-release-nothing).</p></td>
@@ -1334,13 +1396,22 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:check-changelog</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.rules-registry</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.pr-tracking-issue</span></code></p></td>
+<td><p>The first line of the description of every open pull request into master is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; a pull request Dependabot opens is the exception. pr-description.yaml’s PR description job checks it whenever a pull request is opened, edited, reopened or pushed to.</p></td>
+<td><p>mechanical</p></td>
+<td><p>enforced</p></td>
+<td><p>yes</p></td>
+<td><p>CI job <code class="docutils literal notranslate"><span class="pre">pr-description</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr-description.yaml:pr-description</span></code></p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.rules-registry</span></code></p></td>
 <td><p>Every rule is registered in rules/registry.toml, is enforced where it claims to be, and its rendered views are current.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">rules-registry</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
 </tbody>
@@ -1349,15 +1420,25 @@
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
   r_core_agents_adapters_point_to_agents_md(&quot;core.agents.adapters-point-to-agents-md (enforced)&quot;)
   e_quality_guard_rules_registry[&quot;quality guard rules-registry&quot;]
-  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
+  r_core_process_agents_never_bypass(&quot;core.process.agents-never-bypass (doc-only)&quot;)
+  gap_unenforced&gt;&quot;not enforced&quot;]
+  r_core_process_agents_suppress_as_last_resort(&quot;core.process.agents-suppress-as-last-resort (doc-only)&quot;)
   r_core_process_changelog_fragment(&quot;core.process.changelog-fragment (enforced)&quot;)
   e_CI_job_check_changelog[&quot;CI job check-changelog&quot;]
   j_CI_pr_yaml_check_changelog[&quot;CI pr.yaml:check-changelog&quot;]
+  r_core_process_pr_tracking_issue(&quot;core.process.pr-tracking-issue (enforced)&quot;)
+  e_CI_job_pr_description[&quot;CI job pr-description&quot;]
+  j_CI_pr_description_yaml_pr_description[&quot;CI pr-description.yaml:pr-description&quot;]
   r_core_process_rules_registry(&quot;core.process.rules-registry (enforced)&quot;)
   r_core_agents_adapters_point_to_agents_md --&gt; e_quality_guard_rules_registry
-  e_quality_guard_rules_registry --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_rules_registry --&gt; j_CI_pr_yaml_quality
+  r_core_process_agents_never_bypass -.-&gt; gap_unenforced
+  r_core_process_agents_suppress_as_last_resort -.-&gt; gap_unenforced
   r_core_process_changelog_fragment --&gt; e_CI_job_check_changelog
   e_CI_job_check_changelog --&gt; j_CI_pr_yaml_check_changelog
+  r_core_process_pr_tracking_issue --&gt; e_CI_job_pr_description
+  e_CI_job_pr_description --&gt; j_CI_pr_description_yaml_pr_description
   r_core_process_rules_registry --&gt; e_quality_guard_rules_registry
 </pre></div>
 </div>
@@ -1384,7 +1465,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">declared-dependencies</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.dependabot-relock</span></code></p></td>
@@ -1402,16 +1483,16 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.lock-committed</span></code></p></td>
-<td><p>The repository root’s pyproject.toml has a committed uv.lock that matches it, and the Rules registry job checks the lock with uv lock –check on every pull request.</p></td>
+<td><p>The repository root’s pyproject.toml has a committed uv.lock that matches it, and the Quality checks job checks the lock with uv lock –check, through make quality-check, on every pull request.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code>, <code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.test-from-lock</span></code></p></td>
@@ -1420,7 +1501,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">locked-installs</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.dependencies.uv-version-pinned</span></code></p></td>
@@ -1429,7 +1510,7 @@
 <td><p>enforced</p></td>
 <td><p>yes</p></td>
 <td><p>quality guard <code class="docutils literal notranslate"><span class="pre">uv-version</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:rules</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
 </tbody>
@@ -1438,7 +1519,7 @@
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
   r_core_dependencies_declared_and_used(&quot;core.dependencies.declared-and-used (enforced)&quot;)
   e_quality_guard_declared_dependencies[&quot;quality guard declared-dependencies&quot;]
-  j_CI_pr_yaml_rules[&quot;CI pr.yaml:rules&quot;]
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
   r_core_dependencies_dependabot_relock(&quot;core.dependencies.dependabot-relock (enforced)&quot;)
   e_pytest_tests_core_test_dependabot_py[&quot;pytest tests/core/test_dependabot.py&quot;]
   j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
@@ -1449,15 +1530,15 @@
   r_core_dependencies_uv_version_pinned(&quot;core.dependencies.uv-version-pinned (enforced)&quot;)
   e_quality_guard_uv_version[&quot;quality guard uv-version&quot;]
   r_core_dependencies_declared_and_used --&gt; e_quality_guard_declared_dependencies
-  e_quality_guard_declared_dependencies --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_declared_dependencies --&gt; j_CI_pr_yaml_quality
   r_core_dependencies_dependabot_relock --&gt; e_pytest_tests_core_test_dependabot_py
   e_pytest_tests_core_test_dependabot_py --&gt; j_CI_pr_yaml_Test
   r_core_dependencies_install_from_lock --&gt; e_quality_guard_locked_installs
-  e_quality_guard_locked_installs --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_locked_installs --&gt; j_CI_pr_yaml_quality
   r_core_dependencies_lock_committed --&gt; e_quality_guard_locked_installs
   r_core_dependencies_test_from_lock --&gt; e_quality_guard_locked_installs
   r_core_dependencies_uv_version_pinned --&gt; e_quality_guard_uv_version
-  e_quality_guard_uv_version --&gt; j_CI_pr_yaml_rules
+  e_quality_guard_uv_version --&gt; j_CI_pr_yaml_quality
 </pre></div>
 </div>
 </section>
@@ -1610,6 +1691,41 @@
 </pre></div>
 </div>
 </section>
+<section id="formulas">
+<h2>Formulas<a class="headerlink" href="#formulas" title="Permalink to this heading">#</a></h2>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Rule</p></th>
+<th class="head"><p>Statement</p></th>
+<th class="head"><p>Tier</p></th>
+<th class="head"><p>Status</p></th>
+<th class="head"><p>Blocking</p></th>
+<th class="head"><p>Enforced by</p></th>
+<th class="head"><p>CI</p></th>
+<th class="head"><p>Proof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.formulas.current-law</span></code></p></td>
+<td><p>A formula reads current law in one way. A variable’s value: <code class="docutils literal notranslate"><span class="pre">&lt;entity&gt;.current_law(variable,</span> <span class="pre">period)</span></code>. A parameter’s value: <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, once core has it; until then <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>, listed as a temporary exception. Whether there is a reform to compare with: <code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code>. Only a shared helper function that the package’s rules registry names may use <code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>, to recalculate current law with some inputs held fixed or to compare the two systems’ variable definitions. No formula uses <code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code>, <code class="docutils literal notranslate"><span class="pre">parameters.baseline</span></code>, a system’s <code class="docutils literal notranslate"><span class="pre">.baseline</span></code> or an import of the package’s own system. Tests use the same calls.</p></td>
+<td><p>mechanical</p></td>
+<td><p>doc-only</p></td>
+<td><p>no</p></td>
+<td><p>nothing</p></td>
+<td><p>—</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
+  r_core_formulas_current_law(&quot;core.formulas.current-law (doc-only)&quot;)
+  gap_unenforced&gt;&quot;not enforced&quot;]
+  r_core_formulas_current_law -.-&gt; gap_unenforced
+</pre></div>
+</div>
+</section>
 <section id="country-package-compatibility">
 <h2>Country package compatibility<a class="headerlink" href="#country-package-compatibility" title="Permalink to this heading">#</a></h2>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -1745,6 +1861,7 @@
 <li><a class="reference internal" href="#dependencies">Dependencies</a></li>
 <li><a class="reference internal" href="#distributions-and-releases">Distributions and releases</a></li>
 <li><a class="reference internal" href="#documentation">Documentation</a></li>
+<li><a class="reference internal" href="#formulas">Formulas</a></li>
 <li><a class="reference internal" href="#country-package-compatibility">Country package compatibility</a></li>
 </ul>
 </li>

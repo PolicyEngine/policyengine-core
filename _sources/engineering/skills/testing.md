@@ -12,7 +12,7 @@ Common checks:
 ```bash
 uv run --frozen --all-extras pytest tests/core/enums/test_enum.py -v
 uv run --frozen --all-extras pytest tests/core/test_file.py::test_name -v
-make format
+make quality
 make test
 make documentation
 ```
@@ -118,7 +118,8 @@ method of another object) isn't followed, so name it `assert_...` or import
 it by name.
 
 The rule is enforced and lists no tolerated tests. The check runs in the
-Rules registry job (`scripts/run_quality_guards.py`).
+Quality checks job, through `make quality-check`, which runs
+`scripts/run_quality_guards.py`.
 
 ## Tests stay off the network
 

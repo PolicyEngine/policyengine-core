@@ -250,7 +250,7 @@ so they run in <code class="docutils literal notranslate"><span class="pre">.ven
 <p>Common checks:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>pytest<span class="w"> </span>tests/core/enums/test_enum.py<span class="w"> </span>-v
 uv<span class="w"> </span>run<span class="w"> </span>--frozen<span class="w"> </span>--all-extras<span class="w"> </span>pytest<span class="w"> </span>tests/core/test_file.py::test_name<span class="w"> </span>-v
-make<span class="w"> </span>format
+make<span class="w"> </span>quality
 make<span class="w"> </span><span class="nb">test</span>
 make<span class="w"> </span>documentation
 </pre></div>
@@ -356,7 +356,8 @@ of the recorded warnings is of that class. A helper reached any other way
 method of another object) isn’t followed, so name it <code class="docutils literal notranslate"><span class="pre">assert_...</span></code> or import
 it by name.</p>
 <p>The rule is enforced and lists no tolerated tests. The check runs in the
-Rules registry job (<code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code>).</p>
+Quality checks job, through <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">quality-check</span></code>, which runs
+<code class="docutils literal notranslate"><span class="pre">scripts/run_quality_guards.py</span></code>.</p>
 </section>
 <section id="tests-stay-off-the-network">
 <h2>Tests stay off the network<a class="headerlink" href="#tests-stay-off-the-network" title="Permalink to this heading">#</a></h2>

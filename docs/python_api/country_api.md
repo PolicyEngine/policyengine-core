@@ -17,7 +17,7 @@ from policyengine_core.country_api import (
 ```
 
 Every name is defined elsewhere in core and only re-exported, so it is the same
-object as at its other import paths, and its own page documents it.
+object as at its other import paths.
 
 | Group | Names |
 |---|---|

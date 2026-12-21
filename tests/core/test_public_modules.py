@@ -252,10 +252,11 @@ def loaded_modules(*arguments):
     """Return the modules a new Python process holds after the imports."""
     completed = subprocess.run(
         [sys.executable, "-c", LOADED_MODULES_SCRIPT, *arguments],
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
     )
+    assert completed.returncode == 0, completed.stderr
     return set(json.loads(completed.stdout.strip().splitlines()[-1]))
 
 

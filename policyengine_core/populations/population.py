@@ -246,6 +246,13 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             variable_name, period, options
         )
 
+    def has_holder(self, variable_name: str) -> bool:
+        """Whether the population has a holder for ``variable_name``.
+
+        Unlike ``get_holder``, asking makes none.
+        """
+        return variable_name in self._holders
+
     def get_holder(self, variable_name: str) -> Holder:
         self.entity.check_variable_defined_for_entity(variable_name)
         variable = self.entity.get_variable(variable_name)

@@ -221,13 +221,26 @@ def set_supplied(
         return
     # What an input for the same period spread before is replaced.
     replaced = set(holder.spread_from(period, branch_name))
-    before = set(holder.get_input_periods(branch_name)) - replaced
+    before = own_inputs(holder, branch_name) - replaced
     store(period, _divided_defaults(holder, period, partial, branch_name))
     unit = holder.variable.definition_period
-    for when in holder.get_input_periods(branch_name):
+    for when in own_inputs(holder, branch_name):
         if when not in before and when.unit == unit and period.contains(when):
             holder.mark_supplied(when, mask, branch_name)
             holder.note_spread(when, period, branch_name)
+
+
+def own_inputs(holder: "Holder", branch_name: str) -> "set[Period]":
+    """Give the periods with an input stored under ``branch_name`` itself.
+
+    A ``set_input`` helper keeps those, and only those: on a branch, it
+    replaces an input the branch reads from its parent.
+    """
+    return {
+        when
+        for when in holder.get_input_periods(branch_name)
+        if holders.helpers.get_stored_input(holder, when, branch_name) is not None
+    }
 
 
 def fill_missing(variable: "Variable", values: object, mask: np.ndarray) -> list:

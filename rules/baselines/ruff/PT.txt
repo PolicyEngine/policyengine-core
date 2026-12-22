@@ -14,4 +14,3 @@ tests/core/test_known_periods_branch_visibility.py: PT006
 tests/core/test_known_periods_branch_visibility.py: PT006
 tests/core/test_tracer_parameter_reads.py: PT006
 tests/core/test_tracer_parameter_reads.py: PT006
-tests/core/test_variable_code_sharing_property.py: PT018

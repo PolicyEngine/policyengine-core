@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import numpy
+import numpy as np
 
 from policyengine_core.simulations import SimulationBuilder
 
@@ -34,7 +34,7 @@ def test_sum_when_last_entity_has_no_members(tax_benefit_system):
     # ``sum`` (no role): the last household (index 2) has no members, so
     # ``numpy.bincount(...)`` without ``minlength`` would return a length-2
     # array and break broadcasting against the 3-element entity array.
-    result = household.sum(numpy.asarray([1.0, 1.0, 1.0]))
+    result = household.sum(np.asarray([1.0, 1.0, 1.0]))
     assert len(result) == household.count == 3
     assert result.tolist() == [2.0, 1.0, 0.0]
 

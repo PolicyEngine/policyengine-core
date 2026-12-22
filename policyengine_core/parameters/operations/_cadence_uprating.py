@@ -35,14 +35,15 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
 
     """
     # Clone parameter's value list
-    # param_values: ParameterNode = parameter.values_list.clone()
-    param_values = []
-    for i in range(len(parameter.values_list)):
-        if parameter.values_list[i].value is not None:
-            param_values.append(parameter.values_list[i].clone())
+    param_values = [
+        value_at_instant.clone()
+        for value_at_instant in parameter.values_list
+        if value_at_instant.value is not None
+    ]
 
     # There's no guarantee of a particular order for the value list's items;
-    # sort the list to ensure newest item is first, akin to defined order elsewhere in repo
+    # sort the list to ensure newest item is first, akin to defined order elsewhere in
+    # repo
     param_values.sort(key=lambda x: x.instant_str, reverse=True)
 
     # If an "effective" date is provided, return that;
@@ -97,13 +98,13 @@ def find_cadence_last(
     "2024-04-01"
     """
     # Clone parameter's value list
-    # param_values: ParameterNode = parameter.values_list.clone()
-    uprater_values = []
-    for i in range(len(uprater.values_list)):
-        uprater_values.append(uprater.values_list[i].clone())
+    uprater_values = [
+        value_at_instant.clone() for value_at_instant in uprater.values_list
+    ]
 
     # There's no guarantee of a particular order for the value list's items;
-    # sort the list to ensure newest item is first, akin to defined order elsewhere in repo
+    # sort the list to ensure newest item is first, akin to defined order elsewhere in
+    # repo
     uprater_values.sort(key=lambda x: x.instant_str, reverse=True)
 
     # Save the "interval", if provided, else set to "year"
@@ -153,8 +154,10 @@ def find_cadence_last(
         last_start = last_end - end_start_diff
         if uprater(instant(last_start.date())) is None:
             raise ValueError(
-                f"Error while uprating using {uprater.name}: no valid start, end pair found; did "
-                "you forget to add earlier values, or is there a long gap between start and end year?"
+                f"Error while uprating using {uprater.name}: no valid "
+                "start, end pair found; did "
+                "you forget to add earlier values, or is there a long gap "
+                "between start and end year?"
             )
 
     # We're seeking the last uprating enactment date, not end date; find gap between
@@ -242,7 +245,9 @@ def uprate_by_cadence(
             continue
         if start_val is None or (start_val == 0 and reference_value != 0):
             raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: uprater missing values at date {start_calc_date.date()}"
+                f"Failed to uprate {parameter.name} using "
+                f"{uprating_parameter.name}: uprater missing values at "
+                f"date {start_calc_date.date()}"
             )
 
         start_val = start_val or 1
@@ -304,7 +309,8 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
             or int(date_test[2]) > 31
         ):
             raise SyntaxError(
-                f"Unable to uprate {parameter.name} using setting '{key}': '{key}' must be in format 'YYYY-MM-DD'"
+                f"Unable to uprate {parameter.name} using setting '{key}': "
+                f"'{key}' must be in format 'YYYY-MM-DD'"
             )
 
         cadence_options[key] = parse(cadence_settings[key])
@@ -318,7 +324,9 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
             if str(value).lower() not in FIXED_OPTIONS[key]:
                 valid_options = ", ".join(str(x) for x in FIXED_OPTIONS[key])
                 raise SyntaxError(
-                    f"Unable to uprate {parameter.name}: {key} in cadence settings contains invalid value; valid options are ({valid_options})"
+                    f"Unable to uprate {parameter.name}: {key} in cadence "
+                    "settings contains invalid value; valid options are "
+                    f"({valid_options})"
                 )
 
         cadence_options[key] = str(cadence_settings[key])

@@ -197,10 +197,11 @@ def test_early_year_input_respects_storage_period_validation(
 
     if year < 1000:
         input_keys = simulation._user_input_keys.copy()
-        with pytest.raises(ValueError, match="string form cannot be parsed"):
-            if entrypoint == "simulation":
+        if entrypoint == "simulation":
+            with pytest.raises(ValueError, match="string form cannot be parsed"):
                 simulation.set_input(variable, period, [120.0])
-            else:
+        else:
+            with pytest.raises(ValueError, match="string form cannot be parsed"):
                 holder.set_input(period, [120.0])
         storage = holder._disk_storage if on_disk else holder._memory_storage
         assert not storage.has(period)

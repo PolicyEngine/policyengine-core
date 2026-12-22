@@ -1,3 +1,3 @@
-import numpy
+import numpy as np
 
-ENUM_ARRAY_DTYPE = numpy.int16
+ENUM_ARRAY_DTYPE = np.int16

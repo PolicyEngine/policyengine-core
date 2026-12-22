@@ -12,13 +12,16 @@ except ImportError:
     message = [
         "libyaml is not installed in your environment.",
         "This can make OpenFisca slower to start.",
-        "Once you have installed libyaml, run 'pip uninstall pyyaml && pip install pyyaml --no-cache-dir'",
+        (
+            "Once you have installed libyaml, run 'pip uninstall pyyaml && pip "
+            "install pyyaml --no-cache-dir'"
+        ),
         "so that it is used in your Python environment." + os.linesep,
     ]
     warnings.warn(" ".join(message), LibYAMLWarning)
     from yaml import (
         SafeLoader as Loader,
-    )  # type: ignore # (see https://github.com/python/mypy/issues/1153#issuecomment-455802270)
+    )
 
 ALLOWED_PARAM_TYPES = (float, int, bool, type(None), list)
 COMMON_KEYS = {"description", "metadata", "documentation"}
@@ -56,12 +59,7 @@ def dict_no_duplicate_constructor(loader, node, deep=False):
 
     loader.flatten_mapping(node)
     pairs = loader.construct_pairs(node, deep=deep)
-    mapping = {}
-
-    for key, value in pairs:
-        mapping[key] = value
-
-    return mapping
+    return dict(pairs)
 
 
 yaml.add_constructor(

@@ -5,7 +5,13 @@ import pytest
 
 from policyengine_core.country_template.entities import Household, Person
 from policyengine_core.errors import ParameterParsingError
-from policyengine_core.model_api import *
+from policyengine_core.model_api import (
+    MONTH,
+    Reform,
+    Variable,
+    calculate_output_add,
+    set_input_divide_by_period,
+)
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.periods import Instant
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
@@ -267,7 +273,7 @@ def test_wrong_reform(tax_benefit_system):
         # A Reform must implement an `apply` method
         pass
 
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match="must define an `apply` function"):
         wrong_reform(tax_benefit_system)
 
 
@@ -380,7 +386,7 @@ def test_from_dict_none_removes_value(tax_benefit_system):
 def test_from_dict_invalid_key_raises(tax_benefit_system):
     # Malformed period keys must raise, not be swallowed/misrouted.
     # Guards footgun #2 (bare except).
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'not-a-period' is not a valid instant"):
         Reform.from_dict({"taxes.income_tax_rate": {"not-a-period": 0.5}})(
             tax_benefit_system
         )
@@ -472,7 +478,7 @@ def test_from_dict_bad_key_is_atomic(tax_benefit_system):
     # Intended: a malformed key raises during construction (all update kwargs
     # are built before any parameter is mutated), so the caller never receives
     # a partially-applied reform.
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'not-a-period' is not a valid instant"):
         Reform.from_dict(
             {"taxes.income_tax_rate": {"2026-01-01": 0.9, "not-a-period": 0.5}}
         )(tax_benefit_system)

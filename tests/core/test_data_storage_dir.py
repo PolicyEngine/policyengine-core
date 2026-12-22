@@ -254,7 +254,8 @@ def test_a_copied_disk_storage_reads_its_values_after_the_simulation_is_collecte
             np.asarray(copies[variable].get("2015")), expected
         )
     level = copies["disk_level"].get("2015")
-    assert isinstance(level, EnumArray) and level.possible_values is Level
+    assert isinstance(level, EnumArray)
+    assert level.possible_values is Level
     del copies
     gc.collect()
     assert not os.path.exists(folder)
@@ -278,7 +279,7 @@ def test_a_copied_disk_storage_collected_first_leaves_the_simulation_values(copi
 
 
 @pytest.mark.parametrize("depth", [1, 2], ids=["subfolder", "nested"])
-def test_a_disk_storage_made_in_the_folder_reads_its_values_after_the_simulation_is_collected(
+def test_disk_storage_in_the_folder_reads_its_values_after_the_simulation_is_collected(
     depth,
 ):
     simulation = disk_simulation()
@@ -565,7 +566,8 @@ _RESTORED_FORK = """
         storage.delete("2015")
     # The source writes, or a clone made after the fork, or one made before
     # ``restore``.
-    writer = {{"source": storage, "cloned_first": early}}.get({writer!r}) or storage.clone()
+    writers = {{"source": storage, "cloned_first": early}}
+    writer = writers.get({writer!r}) or storage.clone()
     writer.put(np.array([8.0, 9.0]), "2015")
     os.write(go_w, b"x")
     child = os.read(report_r, 256).decode()
@@ -687,7 +689,7 @@ def test_a_disk_storage_preserving_its_folder_keeps_it_at_exit(tmp_path):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def test_a_disk_storage_made_to_read_a_folder_another_removes_keeps_it_and_preserves_nothing():
+def test_disk_storage_reading_a_folder_another_removes_keeps_it_and_preserves_nothing():
     """It keeps the storage that removes the folder alive, and the folder
     goes once both are collected.
     """
@@ -721,7 +723,7 @@ def _first_folder(first_stored):
 
 
 @pytest.mark.parametrize("first_stored", [True, False], ids=["stored", "made"])
-def test_a_clone_of_a_simulation_given_another_simulations_folder_reads_its_values_after_that_one_is_collected(
+def test_clone_given_other_simulations_folder_reads_values_after_that_one_is_collected(
     first_stored,
 ):
     first, folder = _first_folder(first_stored)
@@ -751,7 +753,7 @@ def test_a_clone_of_a_simulation_given_another_simulations_folder_reads_its_valu
 @pytest.mark.parametrize(
     "order", [("first", "clone"), ("clone", "first")], ids=["first", "clone"]
 )
-def test_a_disk_storage_preserving_its_folder_in_a_folder_made_in_another_simulations_keeps_it(
+def test_disk_storage_preserving_its_folder_in_other_simulations_folder_keeps_it(
     order,
 ):
     first, folder = _first_folder(True)
@@ -780,7 +782,7 @@ def test_a_disk_storage_preserving_its_folder_in_a_folder_made_in_another_simula
 
 @pytest.mark.parametrize("first_stored", [True, False], ids=["stored", "made"])
 @pytest.mark.parametrize("storing", ["given", "clone"])
-def test_a_simulation_given_another_simulations_folder_stores_in_it_after_that_one_is_collected(
+def test_simulation_stores_in_other_simulations_folder_after_that_one_is_collected(
     first_stored, storing
 ):
     first, folder = _first_folder(first_stored)

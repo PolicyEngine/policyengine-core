@@ -5,8 +5,6 @@
 # suppression its codes and reason (or remove it), then remove its line and
 # lower the rule's baseline count.
 policyengine_core/_step_timings.py :: return timed  # type: ignore[return-value]
-policyengine_core/parameters/config.py :: )  # type: ignore # (see https://github.com/python/mypy/issues/1153#issuecomment-455802270)
-policyengine_core/tools/test_runner.py :: print("Computation log:")  # noqa T001
 scripts/benchmark_country_packages.py :: import yaml  # type: ignore[import-untyped]
 tests/core/parameters/operations/test_base_uprating_property.py :: except Exception as error:  # noqa: BLE001 - the error is the outcome
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: except Exception as error:  # noqa: BLE001 - recorded for the assertion
@@ -24,4 +22,3 @@ tests/core/test_uprating_order_property.py :: from policyengine_core.simulations
 tests/core/test_uprating_order_property.py :: from policyengine_core.simulations.simulation import _end_order  # noqa: E402
 tests/core/test_uprating_order_property.py :: from tests.fixtures.uprating_order import (  # noqa: E402
 tests/core/test_uprating_order_property.py :: import numpy as np  # noqa: E402
-tests/fixtures/chained_uprating_reference.py :: # ruff: noqa

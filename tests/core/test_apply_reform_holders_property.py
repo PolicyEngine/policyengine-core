@@ -5,9 +5,6 @@ import warnings
 import numpy as np
 import pytest
 
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core import periods
 from policyengine_core.reforms import Reform
 from policyengine_core.variables import Variable
@@ -18,6 +15,10 @@ from tests.fixtures.reform_holders import (
     change_default,
     store_on_disk,
 )
+
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 pytestmark = pytest.mark.filterwarnings(
     "ignore:Memory configuration:policyengine_core.warnings.MemoryConfigWarning"

@@ -45,13 +45,13 @@ REQUESTS = st.tuples(st.sampled_from(OPERATIONS), st.sampled_from(PERIODS))
 
 @st.composite
 def scenarios(draw):
-    probe = dict(
-        definition_period=draw(st.sampled_from([MONTH, YEAR])),
-        quantity_type=draw(st.sampled_from([STOCK, FLOW])),
-        value_type=draw(st.sampled_from([float, int, bool])),
-        with_formula=draw(st.booleans()),
-        set_input=draw(st.sampled_from(["default", None])),
-    )
+    probe = {
+        "definition_period": draw(st.sampled_from([MONTH, YEAR])),
+        "quantity_type": draw(st.sampled_from([STOCK, FLOW])),
+        "value_type": draw(st.sampled_from([float, int, bool])),
+        "with_formula": draw(st.booleans()),
+        "set_input": draw(st.sampled_from(["default", None])),
+    }
     inputs = draw(
         st.dictionaries(st.sampled_from(INPUT_PERIODS), st.integers(0, 40), max_size=3)
     )

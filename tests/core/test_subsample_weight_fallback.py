@@ -5,9 +5,6 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core.country_template import Microsimulation, Simulation
 from policyengine_core.country_template.entities import Household
 from policyengine_core.data import Dataset
@@ -15,6 +12,9 @@ from policyengine_core.parameters import Parameter
 from policyengine_core.periods import MONTH, YEAR
 from policyengine_core.variables import Variable
 from tests.fixtures.subsample_inputs import DATASET_YEAR, build, dataframe, stored
+
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
 
 
 class household_weight(Variable):
@@ -63,7 +63,7 @@ def check_fallback(simulation_class, uprated, carry_over, year, n, seed):
 
 @pytest.mark.parametrize("simulation_class", [Simulation, Microsimulation])
 @pytest.mark.parametrize(
-    "uprated,carry_over,year",
+    ("uprated", "carry_over", "year"),
     [
         (False, False, "2023"),
         (False, False, "2023-07"),
@@ -105,7 +105,7 @@ def test_available_requested_input_takes_precedence_over_dataset_weights():
 def test_absent_weight_source_has_clear_error():
     simulation = make_simulation(Simulation, False, False)
     simulation.delete_arrays("household_weight")
-    with pytest.raises(ValueError, match="household_weight.*2023.*2022"):
+    with pytest.raises(ValueError, match=r"household_weight.*2023.*2022"):
         simulation.subsample(n=1, seed="missing", time_period="2023")
 
 

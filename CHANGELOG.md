@@ -1,3 +1,10 @@
+## [3.49.40] - 2026-12-22
+
+### Fixed
+
+- Core now restores computed text values and string population IDs from simulation dumps without using pickle.
+
+
 ## [3.49.39] - 2026-12-22
 
 ### Changed

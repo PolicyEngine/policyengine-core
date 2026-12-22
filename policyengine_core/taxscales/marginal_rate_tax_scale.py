@@ -100,21 +100,21 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         threshold_low: int = 0,
         threshold_high: int | bool | None = False,
     ) -> None:
-        # A limit of 0 is a limit, although 0 == False. None means no limit too.
-        has_limit = threshold_high is not False and threshold_high is not None
+        # A limit of 0 is a limit, although 0 == False.
+        limit = None if threshold_high is False else threshold_high
 
         # Insert threshold_low and threshold_high without modifying rates
         if threshold_low not in self.thresholds:
             index = bisect.bisect_right(self.thresholds, threshold_low) - 1
             self.add_bracket(threshold_low, self.rates[index])
 
-        if has_limit and threshold_high not in self.thresholds:
-            index = bisect.bisect_right(self.thresholds, threshold_high) - 1
-            self.add_bracket(threshold_high, self.rates[index])
+        if limit is not None and limit not in self.thresholds:
+            index = bisect.bisect_right(self.thresholds, limit) - 1
+            self.add_bracket(limit, self.rates[index])
 
         # Add the rate to every bracket from threshold_low up to threshold_high
         i = self.thresholds.index(threshold_low)
-        j = self.thresholds.index(threshold_high) if has_limit else len(self.thresholds)
+        j = len(self.thresholds) if limit is None else self.thresholds.index(limit)
 
         for k in range(i, j):
             self.rates[k] += rate

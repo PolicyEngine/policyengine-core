@@ -111,7 +111,10 @@ def encode_array(value: ArrayLike, context: str) -> numpy.ndarray:
             items.append(item)
         elif isinstance(item, numpy.generic) and item.dtype.char == "g":
             items.append({"longdouble": str(item)})
-        elif isinstance(item, numpy.generic) and item.dtype.kind in "biufU":
+        elif isinstance(item, numpy.str_):
+            # NumPy's own conversions drop trailing NUL characters.
+            items.append(str.__str__(item))
+        elif isinstance(item, numpy.generic) and item.dtype.kind in "biuf":
             items.append(item.item())
         else:
             message = f"Cannot store {context} with unsupported {type(item).__name__}"
@@ -129,6 +132,11 @@ def load_array(path: str) -> numpy.ndarray:
         array.tobytes(), object_hook=lambda x: numpy.longdouble(x["longdouble"])
     )
     return numpy.array(items, dtype=object).reshape(shape)
+
+
+def _can_hold_enum_codes(array: numpy.ndarray) -> bool:
+    """Whether ``array`` holds integers. An enum's codes are always integers."""
+    return array.dtype.kind in "iu"
 
 
 class OnDiskStorage:
@@ -347,10 +355,14 @@ class OnDiskStorage:
         self.read_only = True
 
     def _decode_file(self, file: str) -> ArrayLike:
+        array = load_array(file)
         enum = self._enums.get(file)
-        if enum is not None:
-            return EnumArray(numpy.load(file), enum)
-        return load_array(file)
+        # Another storage may have written something else over the enum.
+        if enum is None or not _can_hold_enum_codes(array):
+            return array
+        codes = array.view(EnumArray)
+        codes.possible_values = enum
+        return codes
 
     def get(self, period: Period, branch_name: str = "default") -> ArrayLike:
         if self.is_eternal:
@@ -411,7 +423,8 @@ class OnDiskStorage:
 
         filename = f"{branch_name}_{period}"
         path = self._path_to_write(filename)
-        if isinstance(value, EnumArray):
+        # An enum's ``astype(str)`` is still an ``EnumArray``, but holds text.
+        if isinstance(value, EnumArray) and _can_hold_enum_codes(array):
             self._enums[path] = value.possible_values
         else:
             self._enums.pop(path, None)

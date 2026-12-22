@@ -24,7 +24,7 @@ class ParameterScaleBracket(ParameterNode):
     _value_keys = ("amount", "rate", "average_rate", "base")
 
     @staticmethod
-    def allowed_unit_keys():
+    def allowed_unit_keys() -> list[str]:
         return [key + "_unit" for key in ParameterScaleBracket._component_keys]
 
     def get_descendants(self) -> Iterable[Parameter]:

@@ -23,7 +23,7 @@ def dataset_summary(datasets: list[Dataset]) -> str:
         return df.to_string()
 
 
-def main(parser: ArgumentParser):
+def main(parser: ArgumentParser) -> None:
     # Get arguments as well as kwargs
     args, extra_args = parser.parse_known_args()
 

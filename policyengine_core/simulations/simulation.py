@@ -274,7 +274,7 @@ class Simulation(_Samples):
         default_input_period: str | None = None,
         default_calculation_period: str | None = None,
         current_law_values: CurrentLawValues | None = None,
-    ):
+    ) -> None:
         self.default_input_period = default_input_period or self.default_input_period
         self.default_calculation_period = (
             default_calculation_period or self.default_calculation_period

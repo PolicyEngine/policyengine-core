@@ -163,7 +163,9 @@ class FullTracer:
         # readings mean anything.
         return time.perf_counter_ns() / (10**9)
 
-    def print_computation_log(self, aggregate=False, max_depth=None):
+    def print_computation_log(
+        self, aggregate=False, max_depth: int | None = None
+    ) -> None:
         self.computation_log.print_log(aggregate, max_depth)
 
     def generate_performance_graph(self, dir_path: str) -> None:
@@ -195,7 +197,7 @@ class FullTracer:
         return self.flat_trace.get_serialized_trace()
 
     def browse_trace(self) -> Iterator[tracers.TraceNode]:
-        def _browse_node(node):
+        def _browse_node(node: tracers.TraceNode) -> Iterator[tracers.TraceNode]:
             yield node
 
             for child in node.children:

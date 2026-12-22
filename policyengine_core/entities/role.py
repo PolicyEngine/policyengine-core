@@ -1,10 +1,15 @@
 import textwrap
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from policyengine_core.entities.group_entity import GroupEntity
 
 
 class Role:
     """The type of relation between an entity instance and a group entity instance."""
 
-    def __init__(self, description, entity):
+    def __init__(self, description: Mapping[str, Any], entity: "GroupEntity") -> None:
         self.entity = entity
         self.key = description["key"]
         self.label = description.get("label")

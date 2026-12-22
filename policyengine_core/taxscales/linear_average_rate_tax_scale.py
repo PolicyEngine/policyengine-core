@@ -19,7 +19,7 @@ if typing.TYPE_CHECKING:
 class LinearAverageRateTaxScale(RateTaxScaleLike):
     def calc(
         self,
-        tax_base: NumericalArray,
+        tax_base: NumericalArray | numpy.ndarray,
         right: bool = False,
     ) -> numpy.float64:
         """Compute the tax amount for the given tax bases by applying a taxscale.

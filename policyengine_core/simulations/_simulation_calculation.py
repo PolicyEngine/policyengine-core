@@ -36,6 +36,7 @@ from policyengine_core.variables import QuantityType, Variable
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from policyengine_core.periods import Instant
     from policyengine_core.simulations.simulation import Simulation
 
 
@@ -161,7 +162,7 @@ class _Calculation(_CachedCalculation):
     def calculate(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         map_to: str | None = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
@@ -424,7 +425,7 @@ class _Calculation(_CachedCalculation):
     def calculate_add(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
         recorder = getattr(self, "_dependency_recorder", None)
@@ -534,7 +535,7 @@ class _Calculation(_CachedCalculation):
     def calculate_divide(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
         recorder = getattr(self, "_dependency_recorder", None)

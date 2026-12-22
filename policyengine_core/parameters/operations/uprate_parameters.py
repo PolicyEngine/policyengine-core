@@ -133,7 +133,7 @@ def get_parameter_paths(root: ParameterNode) -> dict[int, str]:
             child_path = f"{path}.{child_name}" if path else child_name
             visit_child(child, child_path)
 
-    def visit_child(child, path: str) -> None:
+    def visit_child(child: object, path: str) -> None:
         if isinstance(child, Parameter):
             paths[id(child)] = path
         elif isinstance(child, ParameterNode):
@@ -279,7 +279,7 @@ def sort_parameters_by_uprating_dependencies(
     visiting = []
     visiting_ids = set()
 
-    def visit(parameter: Parameter):
+    def visit(parameter: Parameter) -> None:
         parameter_id = id(parameter)
         if parameter_id in visited:
             return

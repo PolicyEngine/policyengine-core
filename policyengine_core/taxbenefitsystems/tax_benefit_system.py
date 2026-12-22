@@ -53,6 +53,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from policyengine_core.entities import Entity
+    from policyengine_core.reforms.reform import Reform
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
@@ -115,7 +116,9 @@ class TaxBenefitSystem(_VariableLoading):
     every variable.
     """
 
-    def preprocess_situation(self, situation: dict, default_period=None) -> dict:
+    def preprocess_situation(
+        self, situation: dict, default_period: str | int | Period | None = None
+    ) -> dict:
         """Normalize entity-form input before the builder creates populations.
 
         Country models can override this to fill missing entity definitions.
@@ -156,7 +159,11 @@ class TaxBenefitSystem(_VariableLoading):
         return None
 
     @_timed_step()
-    def __init__(self, entities: Sequence[Entity] | None = None, reform=None) -> None:
+    def __init__(
+        self,
+        entities: Sequence[Entity] | None = None,
+        reform: Reform | dict[str, Any] | tuple | None = None,
+    ) -> None:
         if entities is None:
             entities = self.entities
 
@@ -213,7 +220,7 @@ class TaxBenefitSystem(_VariableLoading):
         self.add_modelled_policy_metadata()
 
     @_timed_step(counted_tree=_system_tree)
-    def apply_reform_set(self, reform):
+    def apply_reform_set(self, reform: Reform | dict[str, Any] | tuple) -> None:
         if isinstance(reform, tuple):
             for subreform in reform:
                 self.apply_reform_set(subreform)
@@ -225,7 +232,7 @@ class TaxBenefitSystem(_VariableLoading):
             reform.apply(self)
 
     @_timed_step(counted_tree=_system_tree)
-    def add_abolition_parameters(self):
+    def add_abolition_parameters(self) -> None:
         if self.parameters is None or "gov" not in self.parameters.children:
             return
         abolition_folder_data = {
@@ -434,7 +441,9 @@ class TaxBenefitSystem(_VariableLoading):
         )
         self.data_modified = True
 
-    def annualize_variable(self, variable_name: str, period: Period | None = None):
+    def annualize_variable(
+        self, variable_name: str, period: Period | None = None
+    ) -> None:
         self.variables[variable_name] = variables.get_annualized_variable(
             self.get_variable(variable_name, period)
         )
@@ -689,7 +698,7 @@ class TaxBenefitSystem(_VariableLoading):
         return self
 
     @_timed_step()
-    def add_modelled_policy_metadata(self):
+    def add_modelled_policy_metadata(self) -> None:
         """Adds metadata to variables that are modelled by PolicyEngine."""
         if self.modelled_policies is None:
             return

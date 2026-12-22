@@ -6,6 +6,7 @@ import numbers
 import sys
 from collections.abc import Callable
 from fractions import Fraction
+from typing import TypeGuard
 
 from numpy import ceil, floor
 
@@ -60,7 +61,7 @@ def base_mode_error(parameter: Parameter, reason: str) -> ValueError:
     return ValueError(f"Failed to uprate {parameter.name} from its base: {reason}")
 
 
-def is_number(value) -> bool:
+def is_number(value: object) -> TypeGuard[float]:
     """Whether ``value`` is a float other than NaN, or an int other than a
     bool that a float can hold.
     """
@@ -71,7 +72,7 @@ def is_number(value) -> bool:
     return isinstance(value, float) and not math.isnan(value)
 
 
-def is_real_number(value) -> bool:
+def is_real_number(value: object) -> TypeGuard[float]:
     """Whether ``value`` is a finite int or float other than a bool."""
     return is_number(value) and math.isfinite(value)
 
@@ -154,7 +155,9 @@ def parse_uprating_base(
     return base_instant, stated_value, floor_at_base
 
 
-def parse_increase_rounding(parameter: Parameter, rounding_config) -> tuple[float, str]:
+def parse_increase_rounding(
+    parameter: Parameter, rounding_config: dict | float
+) -> tuple[float, str]:
     """Read a base-mode ``rounding`` block.
 
     It takes chained mode's forms: a mapping with a ``type`` (``nearest``,

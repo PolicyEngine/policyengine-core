@@ -10,6 +10,9 @@ from policyengine_core import parameters, periods
 from policyengine_core.taxscales import TaxScaleLike
 
 if typing.TYPE_CHECKING:
+    import datetime
+    from typing import Any
+
     from numpy.typing import ArrayLike
 
     from policyengine_core import tracers
@@ -17,6 +20,7 @@ if typing.TYPE_CHECKING:
         ParameterNodeAtInstant,
         VectorialParameterNodeAtInstant,
     )
+    from policyengine_core.periods import Instant, Period
 
     ParameterNode = ParameterNodeAtInstant | VectorialParameterNodeAtInstant
 
@@ -138,10 +142,14 @@ class TracingParameterNode:
         self.tracer = tracer
         self.branch_name = branch_name
 
-    def __call__(self, instant) -> object:
+    def __call__(
+        self, instant: Instant | Period | datetime.date | str | int | tuple
+    ) -> Any:  # noqa: ANN401  # node at instant, tax scale or value, by wrapped node
         return self.get_at_instant(instant)
 
-    def get_at_instant(self, instant) -> object:
+    def get_at_instant(
+        self, instant: Instant | Period | datetime.date | str | int | tuple
+    ) -> Any:  # noqa: ANN401  # node at instant, tax scale or value, by wrapped node
         value_at_instant = self.parameter_node.get_at_instant(instant)
         if isinstance(value_at_instant, TracingParameterNodeAtInstant):
             # The node traces by itself (its ``trace`` flag is set): record
@@ -172,7 +180,7 @@ class TracingParameterNode:
             self.parameter_node.name, periods.ETERNITY, self.branch_name, None
         )
 
-    def __getattr__(self, key: str):
+    def __getattr__(self, key: str) -> Any:  # noqa: ANN401  # wrapped node's attribute
         parameter_node = _wrapped(self, "parameter_node", key)
         try:
             attribute = getattr(parameter_node, key)

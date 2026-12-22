@@ -7,6 +7,7 @@ its contract independently of that wiring.
 """
 
 import random  # stdlib, imported at module scope on purpose (collision bait)
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import numpy.random as npr
@@ -20,6 +21,9 @@ from policyengine_core.variables.formula_randomness import (
     check_formula_determinism,
     formula_uses_randomness,
 )
+
+if TYPE_CHECKING:
+    from policyengine_core.variables import Variable
 
 # A generator hoisted to module scope -- the "pre-built generator" the runtime
 # guard could not catch.
@@ -216,7 +220,7 @@ class _FakeVariable:
 def test_check_raises_naming_the_variable():
     variable = _FakeVariable("uses_randomness", {"0001-01-01": _np_random_seed})
     with pytest.raises(NonDeterministicFormulaError, match="uses_randomness"):
-        check_formula_determinism(variable)
+        check_formula_determinism(cast("Variable", variable))
 
 
 def test_check_passes_for_deterministic_formulas():
@@ -224,11 +228,14 @@ def test_check_passes_for_deterministic_formulas():
         "clean",
         {"0001-01-01": _deterministic_numpy, "2020-01-01": _string_argument_random},
     )
-    assert check_formula_determinism(variable) is None
+    assert check_formula_determinism(cast("Variable", variable)) is None
 
 
 def test_check_passes_for_formula_less_variable():
-    assert check_formula_determinism(_FakeVariable("input_only", {})) is None
+    assert (
+        check_formula_determinism(cast("Variable", _FakeVariable("input_only", {})))
+        is None
+    )
 
 
 def test_exception_canonical_home_is_errors_package():

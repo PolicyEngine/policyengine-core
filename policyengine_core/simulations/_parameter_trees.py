@@ -9,7 +9,7 @@ import hashlib
 import operator
 import re
 import threading
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -19,6 +19,9 @@ from policyengine_core.parameters import (
     ParameterScale,
     ParameterScaleBracket,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
 
 ABOLITIONS_PATH = ("gov", "abolitions")
 """The components of the parameter node under which core adds a switch for
@@ -61,7 +64,7 @@ class ParameterChanges:
     abolished_variables: frozenset[str] = frozenset()
 
 
-def _canonical_value(value: Any) -> Any:
+def _canonical_value(value: object) -> tuple[object, ...] | None:
     """A form of a parameter value that compares and prints the same for
     equal values, whatever their Python or numpy type: ``1``, ``1.0`` and
     ``numpy.float64(1)`` are one value, ``True`` is not ``1``, and every NaN
@@ -102,7 +105,7 @@ def _canonical_value(value: Any) -> Any:
     return ("other", type(value).__name__, repr(value))
 
 
-def _read_entries(stored_values) -> list[tuple[Any, ...]]:
+def _read_entries(stored_values: Iterable[tuple[Any, ...]]) -> list[tuple[Any, ...]]:
     """The entries of a parameter's values (each ``(start date, value,
     ...)``, in list order) that core ever reads, oldest first. Core reads a
     value as the first entry in the list that starts on or before the date
@@ -146,7 +149,7 @@ _enable_after_pauses = False
 
 
 @contextlib.contextmanager
-def _garbage_collection_paused():
+def _garbage_collection_paused() -> Iterator[None]:
     """Pause Python's cyclic garbage collector, if it runs, while a whole
     parameter tree is walked: the walk allocates hundreds of thousands of
     tuples that hold no reference cycles, and on policyengine-us's tree the
@@ -177,7 +180,7 @@ item's type (:func:`_typed_form`)."""
 _VALUE_CLASS = operator.itemgetter(2)
 
 
-def _typed_form(value: Any) -> Any:
+def _typed_form(value: object) -> tuple[object, ...]:
     """A form of a value that records the type of the value and of every
     item in it, so that ``==`` on two forms holds only for values of the same
     types with equal items: ``[1]``, ``[1.0]`` and ``[True]`` all differ.
@@ -317,7 +320,7 @@ def compare_parameter_trees(
     )
 
 
-def _equal(first: Any, second: Any) -> bool:
+def _equal(first: object, second: object) -> bool:
     """``first == second``, with NaN equal to NaN."""
     try:
         if first == second:

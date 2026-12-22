@@ -5,7 +5,7 @@ import operator
 import typing
 from enum import Enum as PythonEnum
 from functools import lru_cache
-from typing import Any, NoReturn, Optional, Tuple, Type
+from typing import NoReturn, Optional, Tuple, Type
 
 import numpy as np
 
@@ -143,7 +143,7 @@ class EnumArray(np.ndarray):
     def __ne__(self, other: object) -> np.ndarray | np.bool_:
         return self.view(np.ndarray) != self._comparison_value(other)
 
-    def _forbidden_operation(self, other: Any) -> NoReturn:
+    def _forbidden_operation(self, other: object) -> NoReturn:
         raise TypeError(
             "Forbidden operation. The only operations allowed on EnumArrays "
             "are '==' and '!='.",
@@ -241,7 +241,7 @@ class EnumArray(np.ndarray):
             list(self.possible_values),
         )
 
-    def decode_to_str(self) -> np.str_:
+    def decode_to_str(self) -> np.ndarray:
         """Return the array of string identifiers corresponding to self.
 
         For instance:

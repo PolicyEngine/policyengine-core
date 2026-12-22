@@ -11,7 +11,7 @@ from policyengine_core.projectors.projector import Projector
 class EntityToPersonProjector(Projector):
     """For instance person.family."""
 
-    def __init__(self, entity: "Population", parent: Projector = None):
+    def __init__(self, entity: "Population", parent: Projector = None) -> None:
         self.reference_entity = entity
         self.parent = parent
 

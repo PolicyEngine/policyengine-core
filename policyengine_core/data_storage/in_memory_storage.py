@@ -89,7 +89,7 @@ class InMemoryStorage:
     read_only: bool = False
     is_eternal: bool
 
-    def __init__(self, is_eternal: bool):
+    def __init__(self, is_eternal: bool) -> None:
         self._arrays = {}
         # When each array was stored (see ``store_history``). A number
         # describes the stored value, as its input mark does, so ``clone``

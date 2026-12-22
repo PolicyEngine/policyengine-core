@@ -7,7 +7,7 @@ from microdf import MicroDataFrame, MicroSeries
 
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.enums import EnumArray
-from policyengine_core.periods import Period
+from policyengine_core.periods import Instant, Period
 from policyengine_core.periods import period as get_period
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations.simulation import Simulation
@@ -23,7 +23,7 @@ class _RunningCall:
 
     __slots__ = ("enclosing", "running")
 
-    def __init__(self, enclosing: Optional["_RunningCall"]):
+    def __init__(self, enclosing: Optional["_RunningCall"]) -> None:
         self.running = True
         self.enclosing = enclosing
 
@@ -69,7 +69,7 @@ def _end_call(started: tuple[_RunningCall, Token]) -> None:
     _running_call.reset(token)
 
 
-def _decode(values: ArrayLike) -> ArrayLike:
+def _decode(values: ArrayLike) -> ArrayLike | np.ndarray:
     """Decode enum codes to member names.
 
     The twelfth of a code that ``calculate_divide`` returns over a month names
@@ -94,7 +94,10 @@ class Microsimulation(Simulation):
     """
 
     def get_weights(
-        self, variable_name: str, period: Period, map_to: str | None = None
+        self,
+        variable_name: str,
+        period: Period | Instant | str | int,
+        map_to: str | None = None,
     ) -> ArrayLike:
         """Return weights for a variable's entity from ``household_weight``."""
         time_period = get_period(period)
@@ -147,7 +150,7 @@ class Microsimulation(Simulation):
     def calculate(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         map_to: str | None = None,
         use_weights: bool | None = None,
         decode_enums: bool | None = None,
@@ -181,7 +184,7 @@ class Microsimulation(Simulation):
     def calculate_add(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         map_to: str | None = None,
         use_weights: bool | None = None,
         decode_enums: bool | None = None,
@@ -221,7 +224,7 @@ class Microsimulation(Simulation):
     def calculate_divide(
         self,
         variable_name: str,
-        period: Period = None,
+        period: Period | Instant | str | int = None,
         map_to: str | None = None,
         use_weights: bool | None = None,
         decode_enums: bool | None = None,

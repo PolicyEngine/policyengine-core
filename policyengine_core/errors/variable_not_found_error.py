@@ -4,7 +4,7 @@ import os
 class VariableNotFoundError(Exception):
     """Exception raised when a queried variable is not in the TaxBenefitSystem."""
 
-    def __init__(self, variable_name, tax_benefit_system):
+    def __init__(self, variable_name, tax_benefit_system) -> None:
         """:param variable_name: Name of the variable that was queried.
         :param tax_benefit_system: Tax benefits system that does not contain
             `variable_name`

@@ -1,14 +1,18 @@
 import os
 import textwrap
-from typing import Any
+from typing import TYPE_CHECKING
 
 from policyengine_core.entities.role import Role
+
+if TYPE_CHECKING:
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.variables import Variable
 
 
 class Entity:
     """Represents an entity (e.g. a person or a household) on which calculations run."""
 
-    def __init__(self, key: str, plural: str, label: str, doc: str):
+    def __init__(self, key: str, plural: str, label: str, doc: str) -> None:
         self.key = key
         self.label = label
         self.plural = plural
@@ -16,14 +20,16 @@ class Entity:
         self.is_person = True
         self._tax_benefit_system = None
 
-    def set_tax_benefit_system(self, tax_benefit_system) -> None:
+    def set_tax_benefit_system(self, tax_benefit_system: "TaxBenefitSystem") -> None:
         self._tax_benefit_system = tax_benefit_system
 
-    def check_role_validity(self, role: Any) -> None:
+    def check_role_validity(self, role: object) -> None:
         if role is not None and type(role) is not Role:
             raise ValueError(f"{role} is not a valid role")
 
-    def get_variable(self, variable_name: str, check_existence: bool = False):
+    def get_variable(
+        self, variable_name: str, check_existence: bool = False
+    ) -> "Variable":
         return self._tax_benefit_system.get_variable(variable_name, check_existence)
 
     def check_variable_defined_for_entity(self, variable_name: str) -> None:

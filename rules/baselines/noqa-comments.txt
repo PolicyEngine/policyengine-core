@@ -5,21 +5,53 @@
 # on a directive not listed here and on an entry with no directive left, and
 # the total may not grow against the base branch. Remove an entry when its
 # directive goes, and lower the rule's baseline count.
-policyengine_core/_step_timings.py: return-value (type: ignore)
+policyengine_core/_step_timings.py: ANN401
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
+policyengine_core/parameters/at_instant_like.py: ANN401
+policyengine_core/parameters/at_instant_like.py: ANN401
+policyengine_core/parameters/helpers.py: ANN401
+policyengine_core/parameters/operations/homogenize_parameters.py: ANN401
+policyengine_core/parameters/parameter_node_at_instant.py: ANN401
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: ANN401
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: ANN401
+policyengine_core/populations/population.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/reforms/reform.py: ANN401
+policyengine_core/simulations/_simulation_dataset_inputs.py: ANN401
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002
+policyengine_core/simulations/helpers.py: ANN401
 policyengine_core/simulations/simulation.py: NPY002
 policyengine_core/simulations/simulation.py: NPY002
+policyengine_core/tools/_version_comparison/_recorder_simulations.py: ANN401
+policyengine_core/tools/_version_comparison/_recorder_simulations.py: ANN401
+policyengine_core/tools/_version_comparison/_recorder_values.py: ANN401
+policyengine_core/tools/test_runner.py: ANN401
 policyengine_core/tools/test_runner.py: T201
+policyengine_core/tracers/__init__.py: ANN401
+policyengine_core/tracers/tracing_parameter_node_at_instant.py: ANN401
+policyengine_core/tracers/tracing_parameter_node_at_instant.py: ANN401
+policyengine_core/tracers/tracing_parameter_node_at_instant.py: ANN401
+policyengine_core/variables/_variable_attributes.py: ANN401
+policyengine_core/variables/defined_for.py: ANN401
+policyengine_core/variables/defined_for.py: ANN401
+policyengine_core/variables/defined_for.py: ANN401
+scripts/_benchmark_measurement.py: ANN401
+scripts/benchmark_country_packages.py: ANN401
 scripts/benchmark_country_packages.py: import-untyped (type: ignore)
 scripts/rules/model.py: ANN401
 scripts/run_quality_guards.py: E402
 scripts/run_quality_guards.py: E402
+scripts/template_values.py: ANN401
+scripts/template_values.py: ANN401
 tests/core/parameters/operations/test_base_uprating_property.py: BLE001
 tests/core/parameters/test_parameter_node_at_instant_lazy.py: BLE001
 tests/core/simulations/test_formula_randomness_concurrency.py: BLE001

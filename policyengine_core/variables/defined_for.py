@@ -11,12 +11,16 @@ from policyengine_core.variables import Variable
 
 
 class CallableSubset:
-    def __init__(self, population: Population, callable: Callable, mask: ArrayLike):
+    def __init__(
+        self, population: Population, callable: Callable, mask: ArrayLike
+    ) -> None:
         self.population = population
         self.callable = callable
         self.mask = mask
 
-    def __call__(self, array: ArrayLike = None, *args, **kwargs):
+    def __call__(
+        self, array: ArrayLike = None, *args: object, **kwargs: object
+    ) -> np.ndarray:
         if array is None:
             return self.callable(*args, **kwargs)[self.mask]
         # Here, we're in e.g. household.sum(...).
@@ -37,14 +41,18 @@ class CallableSubset:
 
 
 class PopulationSubset:
-    def __init__(self, population: Population, mask: ArrayLike):
+    def __init__(self, population: Population, mask: ArrayLike) -> None:
         self.population = population
         self.mask = mask
 
-    def __call__(self, *args, **kwargs):
+    def __call__(
+        self,
+        *args: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
+        **kwargs: Any,  # noqa: ANN401  # passed on unchanged to Population.__call__
+    ) -> ArrayLike:
         return self.population(*args, **kwargs)[self.mask]
 
-    def __getattribute__(self, attribute):
+    def __getattribute__(self, attribute: str) -> Any:  # noqa: ANN401  # any attribute of the population
         if attribute in ("population", "mask"):
             return object.__getattribute__(self, attribute)
         original_result = getattr(self.population, attribute)

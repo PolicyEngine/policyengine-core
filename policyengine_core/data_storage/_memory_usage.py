@@ -66,7 +66,7 @@ class _ByteCounter:
         # any other object from taking the same ``id`` during the call.
         self._counted: dict[int, Any] = {}
 
-    def count(self, value: Any, figures: _Figures) -> None:
+    def count(self, value: object, figures: _Figures) -> None:
         """Add the memory ``value`` keeps in use to ``figures``."""
         if isinstance(value, np.ma.MaskedArray):
             self._count_array(np.ma.getdata(value), figures)
@@ -112,7 +112,9 @@ class _ByteCounter:
         for element in owner.ravel().tolist():
             self._count_block(element, sys.getsizeof(element), figures)
 
-    def _count_block(self, block: Any, nb_bytes: int, figures: _Figures) -> str | None:
+    def _count_block(
+        self, block: object, nb_bytes: int, figures: _Figures
+    ) -> str | None:
         """Add ``block`` to ``figures`` unless they have it already.
 
         Returns ``None`` if they had it, ``_NEW`` if it is counted for the
@@ -132,7 +134,7 @@ class _ByteCounter:
 
 
 def _fast_cache_arrays(
-    simulation: Any, variable_names: Collection[str] | None = None
+    simulation: object, variable_names: Collection[str] | None = None
 ) -> dict[str, list[Any]]:
     """The arrays ``simulation``'s fast cache holds, by variable name: for
     the names in ``variable_names``, or for every variable.

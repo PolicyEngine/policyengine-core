@@ -1,4 +1,5 @@
-from typing import List
+from collections.abc import Mapping, Sequence
+from typing import Any, List
 
 from policyengine_core.entities.entity import Entity
 from policyengine_core.entities.role import Role
@@ -32,9 +33,9 @@ class GroupEntity(Entity):
         plural: str,
         label: str,
         doc: str,
-        roles: list[str],
+        roles: Sequence[Mapping[str, Any]],
         containing_entities: list[str] = (),
-    ):
+    ) -> None:
         super().__init__(key, plural, label, doc)
         self.roles_description = roles
         self.roles = []

@@ -19,7 +19,7 @@ class ParameterAtInstant:
         data: dict | None = None,
         file_path: str | None = None,
         metadata: dict | None = None,
-    ):
+    ) -> None:
         """:param str name: name of the parameter, e.g. "taxes.some_tax.some_param"
         :param str instant_str: Date of the value in the format `YYYY-MM-DD`.
         :param dict data: Data, usually loaded from a YAML file.

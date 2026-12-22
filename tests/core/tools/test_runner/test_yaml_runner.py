@@ -5,7 +5,7 @@ import subprocess
 import sys
 import weakref
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pytest
@@ -26,6 +26,9 @@ from policyengine_core.variables import Variable
 
 if TYPE_CHECKING:
     from policyengine_core.country_template import CountryTaxBenefitSystem
+    from policyengine_core.taxbenefitsystems import (
+        TaxBenefitSystem as CoreTaxBenefitSystem,
+    )
 
 
 class TaxBenefitSystem:
@@ -34,7 +37,7 @@ class TaxBenefitSystem:
         salary.name = "salary"
         self.variables = {"salary": salary}
         self.person_entity = Entity("person", "persons", None, "")
-        self.person_entity.set_tax_benefit_system(self)
+        self.person_entity.set_tax_benefit_system(cast("CoreTaxBenefitSystem", self))
 
     def get_package_metadata(self):
         return {"name": "Test", "version": "Test"}
@@ -479,7 +482,9 @@ def test_yaml_runner_rejects_python_object_tags(tmp_path, monkeypatch):
     malicious_yaml_file = object.__new__(YamlFile)
     malicious_yaml_file.path = yaml_path
     malicious_yaml_file.options = {}
-    malicious_yaml_file.tax_benefit_system = TaxBenefitSystem()
+    malicious_yaml_file.tax_benefit_system = cast(
+        "CoreTaxBenefitSystem", TaxBenefitSystem()
+    )
 
     with pytest.raises(ValueError, match="is not a valid YAML file"):
         list(malicious_yaml_file.collect())
@@ -494,7 +499,9 @@ def test_yaml_runner_wraps_composer_errors(tmp_path):
     invalid_yaml_file = object.__new__(YamlFile)
     invalid_yaml_file.path = yaml_path
     invalid_yaml_file.options = {}
-    invalid_yaml_file.tax_benefit_system = TaxBenefitSystem()
+    invalid_yaml_file.tax_benefit_system = cast(
+        "CoreTaxBenefitSystem", TaxBenefitSystem()
+    )
 
     with pytest.raises(ValueError, match="not a valid YAML file"):
         list(invalid_yaml_file.collect())
@@ -507,7 +514,9 @@ def test_yaml_runner_rejects_scalar_roots(tmp_path):
     scalar_yaml_file = object.__new__(YamlFile)
     scalar_yaml_file.path = yaml_path
     scalar_yaml_file.options = {}
-    scalar_yaml_file.tax_benefit_system = TaxBenefitSystem()
+    scalar_yaml_file.tax_benefit_system = cast(
+        "CoreTaxBenefitSystem", TaxBenefitSystem()
+    )
 
     with pytest.raises(ValueError, match="list of mappings"):
         list(scalar_yaml_file.collect())
@@ -523,7 +532,9 @@ def test_yaml_runner_rejects_scalar_keywords(tmp_path):
     invalid_yaml_file = object.__new__(YamlFile)
     invalid_yaml_file.path = yaml_path
     invalid_yaml_file.options = {"name_filter": "missing"}
-    invalid_yaml_file.tax_benefit_system = TaxBenefitSystem()
+    invalid_yaml_file.tax_benefit_system = cast(
+        "CoreTaxBenefitSystem", TaxBenefitSystem()
+    )
 
     with pytest.raises(ValueError, match="'keywords' must be a list"):
         list(invalid_yaml_file.collect())

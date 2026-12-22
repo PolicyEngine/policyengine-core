@@ -5,7 +5,7 @@ import numpy as np
 import yaml
 
 
-def generate_test_from_situation(situation: dict, file_path: str):
+def generate_test_from_situation(situation: dict, file_path: str) -> None:
     """Generate a test from a situation.
 
     Args:

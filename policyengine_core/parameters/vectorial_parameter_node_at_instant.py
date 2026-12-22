@@ -1,4 +1,5 @@
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Never
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -12,7 +13,13 @@ if TYPE_CHECKING:
     from policyengine_core.parameters.parameter_node import ParameterNode
 
 
-def _build_enum_lut(enum, name_to_child_idx, sentinel, stringify_names=False):
+def _build_enum_lut(
+    enum: type[Enum],
+    name_to_child_idx: Mapping[str, int],
+    sentinel: int,
+    *,
+    stringify_names: bool = False,
+) -> np.ndarray:
     """Build a lookup table mapping enum int codes to child indices."""
     enum_items = list(enum)
     max_code = max(item.index for item in enum_items) + 1
@@ -25,7 +32,7 @@ def _build_enum_lut(enum, name_to_child_idx, sentinel, stringify_names=False):
     return lut
 
 
-def _unify_structured_dtypes(values):
+def _unify_structured_dtypes(values) -> tuple[np.dtype, list[str], list[np.ndarray]]:
     """Compute a unified dtype across structured arrays with potentially
     different fields, and cast all values to that dtype.
 
@@ -143,7 +150,9 @@ class VectorialParameterNodeAtInstant:
         )
         MESSAGE_PART_4 = "See more at <https://openfisca.org/doc/coding-the-legislation/legislation_parameters#computing-a-parameter-that-depends-on-a-variable-fancy-indexing>."
 
-        def raise_key_inhomogeneity_error(node_with_key, node_without_key, missing_key):
+        def raise_key_inhomogeneity_error(
+            node_with_key: str, node_without_key: str, missing_key: str
+        ) -> Never:
             message = (
                 f"{MESSAGE_PART_1.format(node._name)} "
                 f"'{node_with_key}.{missing_key}' exists, "
@@ -153,7 +162,7 @@ class VectorialParameterNodeAtInstant:
 
             raise ValueError(message)
 
-        def raise_type_inhomogeneity_error(node_name, non_node_name):
+        def raise_type_inhomogeneity_error(node_name: str, non_node_name: str) -> Never:
             message = (
                 f"{MESSAGE_PART_1.format(node._name)} "
                 f"'{node_name}' is a node, but '{non_node_name}' is not. "
@@ -162,7 +171,7 @@ class VectorialParameterNodeAtInstant:
 
             raise ValueError(message)
 
-        def raise_not_implemented(node_name, node_type):
+        def raise_not_implemented(node_name: str, node_type: str) -> Never:
             message = (
                 f"{MESSAGE_PART_1.format(node._name)} "
                 f"'{node_name}' is a '{node_type}', and fancy indexing has not been "
@@ -171,12 +180,12 @@ class VectorialParameterNodeAtInstant:
             )
             raise NotImplementedError(message)
 
-        def extract_named_children(node):
+        def extract_named_children(node) -> dict[str, object]:
             return {
                 f"{node._name}.{key}": value for key, value in node._children.items()
             }
 
-        def check_nodes_homogeneous(named_nodes):
+        def check_nodes_homogeneous(named_nodes: Mapping[str, object]) -> bool | None:
             # PolicyEngine models skip this check. The upsides:
             # * It cuts runtimes down by about 40%.
             # * Developers no longer get a helpful error message when attempting to use
@@ -225,12 +234,12 @@ class VectorialParameterNodeAtInstant:
 
         check_nodes_homogeneous(extract_named_children(node))
 
-    def __init__(self, name: str, vector: ArrayLike, instant_str: str):
+    def __init__(self, name: str, vector: ArrayLike, instant_str: str) -> None:
         self.vector = vector
         self._name = name
         self._instant_str = instant_str
 
-    def __getattr__(self, attribute: str) -> Any:
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # attribute of the wrapped NumPy record array
         result = getattr(_wrapped(self, "vector", attribute), attribute)
         if isinstance(result, np.recarray):
             # A child that is itself a node, such as ``node.owner`` when
@@ -248,7 +257,7 @@ class VectorialParameterNodeAtInstant:
         state.pop("_enum_lut_cache", None)
         return state
 
-    def __getitem__(self, key: str) -> Any:
+    def __getitem__(self, key: str) -> Any:  # noqa: ANN401  # a str key reads through __getattr__
         # If the key is a string, just get the subnode
         if isinstance(key, str):
             return self.__getattr__(key)

@@ -42,9 +42,10 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
-from typing import Any, Dict, List, Optional, Tuple, TypeVar
+from typing import Any, Dict, List, Optional, ParamSpec, Tuple, TypeVar
 
-_Function = TypeVar("_Function", bound=Callable[..., Any])
+_Parameters = ParamSpec("_Parameters")
+_Result = TypeVar("_Result")
 # Given a step's positional arguments and its result, the parameter tree whose
 # size the step records, or None.
 _CountedTree = Callable[[tuple[Any, ...], Any], Any]
@@ -246,7 +247,7 @@ _active_recorders: contextvars.ContextVar[tuple[_Recorder, ...]] = (
 )
 
 
-def _count_parameter_tree(root: Any) -> dict[str, int] | None:
+def _count_parameter_tree(root: object) -> dict[str, int] | None:
     """The size of a parameter tree, or None for anything else."""
     # Imported here: the parameters package imports this module.
     from policyengine_core.parameters import Parameter, ParameterNode
@@ -265,23 +266,23 @@ def _count_parameter_tree(root: Any) -> dict[str, int] | None:
     return {"parameter_nodes": nodes, "parameters": parameters, "values": values}
 
 
-def _returned_tree(arguments: tuple[Any, ...], result: Any) -> Any:
+def _returned_tree(arguments: tuple[object, ...], result: object) -> object:
     """The tree a step returns."""
     return result
 
 
-def _system_tree(arguments: tuple[Any, ...], result: Any) -> Any:
+def _system_tree(arguments: tuple[object, ...], result: object) -> object:
     """The parameters of the system a method step ran on, after the step."""
     return getattr(arguments[0], "parameters", None)
 
 
 def _run_step(
     name: str,
-    function: Callable[..., Any],
+    function: Callable[..., _Result],
     arguments: tuple[Any, ...],
     keyword_arguments: dict[str, Any],
     counted_tree: _CountedTree | None,
-) -> Any:
+) -> _Result:
     recorders = _active_recorders.get()
     if not recorders:
         return function(*arguments, **keyword_arguments)
@@ -349,7 +350,7 @@ def _run_step(
 def _timed_step(
     name: str | None = None,
     counted_tree: _CountedTree | None = None,
-) -> Callable[[_Function], _Function]:
+) -> Callable[[Callable[_Parameters, _Result]], Callable[_Parameters, _Result]]:
     """Time each call of the decorated function as a step.
 
     The step is named ``name``, or the function's qualified name. With
@@ -357,16 +358,20 @@ def _timed_step(
     gives for the call's positional arguments and result.
     """
 
-    def decorate(function: _Function) -> _Function:
+    def decorate(
+        function: Callable[_Parameters, _Result],
+    ) -> Callable[_Parameters, _Result]:
         step_name = name or function.__qualname__
 
         @functools.wraps(function)
-        def timed(*arguments: Any, **keyword_arguments: Any) -> Any:
+        def timed(
+            *arguments: _Parameters.args, **keyword_arguments: _Parameters.kwargs
+        ) -> _Result:
             return _run_step(
                 step_name, function, arguments, keyword_arguments, counted_tree
             )
 
-        return timed  # type: ignore[return-value]
+        return timed
 
     return decorate
 
@@ -375,7 +380,7 @@ def _call_step(
     name: str,
     function: Callable[[], Any],
     counted_tree: _CountedTree | None = None,
-) -> Any:
+) -> Any:  # noqa: ANN401  # what function returns; Reform.modify_parameters copies parameters declared ParameterNode | None
     """Call ``function`` with no arguments, timed as a step named ``name``.
 
     For a call that is a step only where core makes it: a reform's own

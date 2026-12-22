@@ -5,7 +5,6 @@ import typing
 import warnings
 from collections.abc import Iterable
 from math import inf
-from typing import Any
 
 from policyengine_core import commons, parameters, tools
 from policyengine_core.errors import ParameterParsingError
@@ -62,7 +61,7 @@ class ParameterScale(AtInstantLike):
     # 'unit' and 'reference' are only listed here for backward compatibility
     _allowed_keys = config.COMMON_KEYS.union({"brackets"})
 
-    def __init__(self, name: str, data: dict, file_path: str):
+    def __init__(self, name: str, data: dict, file_path: str) -> None:
         """:param name: name of the scale, eg "taxes.some_scale"
         :param data: Data loaded from a YAML file. In case of a reform, the data can
             also be created dynamically.
@@ -103,7 +102,7 @@ class ParameterScale(AtInstantLike):
         self.propagate_uprating()
         self.propagate_units()
 
-    def __getitem__(self, key: str) -> Any:
+    def __getitem__(self, key: str) -> "parameters.ParameterScaleBracket":
         if isinstance(key, int) and key < len(self.brackets):
             return self.brackets[key]
         raise KeyError(key)
@@ -146,7 +145,7 @@ class ParameterScale(AtInstantLike):
             yield bracket
             yield from bracket.get_descendants()
 
-    def clear_parent_cache(self):
+    def clear_parent_cache(self) -> None:
         # ParameterScale itself caches nothing, but it sits between a
         # Parameter (inside a ParameterScaleBracket) and the surrounding
         # ParameterNode, so Parameter.update()'s recursive cache-clear has
@@ -154,7 +153,7 @@ class ParameterScale(AtInstantLike):
         if getattr(self, "parent", None) is not None:
             self.parent.clear_parent_cache()
 
-    def mark_as_modified(self):
+    def mark_as_modified(self) -> None:
         self.modified = True
         if getattr(self, "parent", None) is not None:
             self.parent.mark_as_modified()

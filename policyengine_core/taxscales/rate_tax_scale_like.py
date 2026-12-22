@@ -25,8 +25,8 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
     def __init__(
         self,
         name: str | None = None,
-        option: typing.Any = None,
-        unit: typing.Any = None,
+        option: object = None,
+        unit: object = None,
     ) -> None:
         super().__init__(name, option, unit)
         self.rates = []
@@ -87,7 +87,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         decimals: int | None = None,
         inplace: bool = True,
         new_name: str | None = None,
-    ) -> RateTaxScaleLike:
+    ) -> typing.Self:
         if inplace:
             assert new_name is None
 

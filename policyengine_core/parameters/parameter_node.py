@@ -3,7 +3,7 @@ import functools
 import os
 import typing
 from collections.abc import Iterable
-from typing import List, Type, Union
+from typing import List, SupportsIndex, Type, Union
 
 from policyengine_core import _calculation_counts, commons, parameters, tools
 from policyengine_core._step_timings import _returned_tree, _timed_step
@@ -63,7 +63,7 @@ def _can_expose_child_as_attribute(node: "ParameterNode", child_name: str) -> bo
     return child_name not in _names_blocked_as_child_attributes(type(node))
 
 
-def _check_child_type(child) -> None:
+def _check_child_type(child: object) -> None:
     if not (isinstance(child, (ParameterNode, Parameter, parameters.ParameterScale))):
         raise TypeError(
             "child must be of type ParameterNode, Parameter, or Scale. "
@@ -71,7 +71,7 @@ def _check_child_type(child) -> None:
         )
 
 
-def _clear_at_instant_caches_upward(node) -> None:
+def _clear_at_instant_caches_upward(node: object) -> None:
     """Clear the nodes at instant cached by ``node`` and every node above it.
 
     ``add_child`` uses this instead of ``clear_parent_cache`` so that it keeps
@@ -90,7 +90,7 @@ def _clear_at_instant_caches_upward(node) -> None:
         node = getattr(node, "parent", None)
 
 
-def change_counting_nodes(parameters) -> tuple:
+def change_counting_nodes(parameters: object) -> tuple:
     """The nodes whose ``_change_count`` count the changes made in the tree
     under ``parameters``.
 
@@ -134,7 +134,7 @@ class _AtInstantCache(dict):
 
     __slots__ = ()
 
-    def __reduce_ex__(self, protocol):
+    def __reduce_ex__(self, protocol: SupportsIndex) -> tuple[type[dict], tuple[dict]]:
         return (dict, (dict.copy(self),))
 
     def __deepcopy__(self, memo: dict) -> "_AtInstantCache":
@@ -182,7 +182,7 @@ class ParameterNode(AtInstantLike):
         directory_path: str | None = None,
         data: dict | None = None,
         file_path: str | None = None,
-    ):
+    ) -> None:
         """Instantiate a ParameterNode either from a dict or from a directory.
 
         From a dict, using `data`, or from a directory containing YAML files, using
@@ -312,7 +312,7 @@ class ParameterNode(AtInstantLike):
         for child_name, child in other.children.items():
             self.add_child(child_name, child)
 
-    def add_child(self, name: str, child: Union["ParameterNode", Parameter]):
+    def add_child(self, name: str, child: Union["ParameterNode", Parameter]) -> None:
         """Add a new child to the node.
 
         :param name: Name of the child that must be used to access that child. Should
@@ -453,15 +453,15 @@ class ParameterNode(AtInstantLike):
         cache[instant] = at_instant
         return at_instant
 
-    def attach_to_parent(self, parent: "ParameterNode"):
+    def attach_to_parent(self, parent: "ParameterNode") -> None:
         self.parent = parent
 
-    def clear_parent_cache(self):
+    def clear_parent_cache(self) -> None:
         self._at_instant_cache.clear()
         if self.parent is not None:
             self.parent.clear_parent_cache()
 
-    def mark_as_modified(self):
+    def mark_as_modified(self) -> None:
         self.modified = True
         self._change_count += 1
         if self.parent is not None:

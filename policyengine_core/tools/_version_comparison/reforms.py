@@ -18,15 +18,19 @@ from __future__ import annotations
 
 import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 class ReformFileError(ValueError):
     """A reform file is not in the expected form."""
 
 
-def _json_ready(value):
+def _json_ready(value: object) -> object:
     if isinstance(value, dict):
         return {str(key): _json_ready(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -36,7 +40,7 @@ def _json_ready(value):
     return value
 
 
-def _mapping(value, path, where: str) -> dict:
+def _mapping(value: object, path: Path, where: str) -> dict:
     if value is None:
         return {}
     if not isinstance(value, dict):
@@ -73,7 +77,7 @@ def _reforms_in(path: Path) -> list:
     return found
 
 
-def read_reform_files(paths) -> dict:
+def read_reform_files(paths: Iterable[str | Path]) -> dict:
     """Read every reform in these files, keyed by reform name."""
     reforms: dict = {}
     for path in paths:

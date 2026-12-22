@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 import inspect
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -21,10 +22,17 @@ from ._recorder_values import (
     describe_error,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Mapping
+    from types import ModuleType
+
+    from policyengine_core.parameters import Parameter
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+
 # Parameters and variable definitions
 
 
-def _parameter_leaves(node, path: str):
+def _parameter_leaves(node: object, path: str) -> Iterator[tuple[str, Parameter]]:
     """``(path, parameter)`` for every parameter with dated values below
     ``node``, scale brackets included (``a.b[0].c``).
 
@@ -45,7 +53,7 @@ def _parameter_leaves(node, path: str):
             yield from _parameter_leaves(child, f"{path}.{name}" if path else name)
 
 
-def _system_parameter_leaves(system):
+def _system_parameter_leaves(system) -> Iterator[tuple[str, Parameter]]:
     """Every parameter of a system, without the ``baseline`` copy of the
     unreformed parameters that core adds at the root.
     """
@@ -54,7 +62,7 @@ def _system_parameter_leaves(system):
             yield from _parameter_leaves(child, name)
 
 
-def record_parameters(system) -> dict:
+def record_parameters(system: TaxBenefitSystem) -> dict:
     """Each parameter's dated values (latest first, as core keeps them), its
     uprating, and its other metadata.
     """
@@ -80,7 +88,7 @@ def record_parameters(system) -> dict:
     return record
 
 
-def _callable_name(value):
+def _callable_name(value: object) -> object:
     if value is None or isinstance(value, str):
         return value
     return (
@@ -93,7 +101,7 @@ def _callable_name(value):
 _formula_sources: dict = {}
 
 
-def _formula_source_digest(formula):
+def _formula_source_digest(formula: Callable[..., object]) -> str | None:
     key = id(formula)
     cached = _formula_sources.get(key)
     if cached is not None and cached[0] is formula:
@@ -106,7 +114,7 @@ def _formula_source_digest(formula):
     return digest
 
 
-def record_variables(system) -> dict:
+def record_variables(system: TaxBenefitSystem) -> dict:
     """Each variable's definition, split into what decides its values
     (``definition``) and what only describes it (``description``) or is its
     code (``formula_source``).
@@ -178,7 +186,9 @@ def _changes_from(baseline: dict, other: dict) -> dict:
     }
 
 
-def _system_changes(parameters: dict, variables: dict, system) -> dict:
+def _system_changes(
+    parameters: dict, variables: dict, system: TaxBenefitSystem
+) -> dict:
     return {
         "error": None,
         "parameters": _changes_from(parameters, record_parameters(system)),
@@ -186,7 +196,9 @@ def _system_changes(parameters: dict, variables: dict, system) -> dict:
     }
 
 
-def _record_built_system(parameters: dict, variables: dict, build) -> dict:
+def _record_built_system(
+    parameters: dict, variables: dict, build: Callable[[], TaxBenefitSystem]
+) -> dict:
     """What the system ``build()`` returns changes from the baseline's
     records, or the error building it raised. The system is dropped before
     this returns, so a job holds one reformed system at a time.
@@ -201,7 +213,11 @@ def _record_built_system(parameters: dict, variables: dict, build) -> dict:
     return recorded
 
 
-def record_systems(baseline_system, reform_systems=None, switch_systems=None) -> dict:
+def record_systems(
+    baseline_system: TaxBenefitSystem,
+    reform_systems: Mapping[str, TaxBenefitSystem | BaseException] | None = None,
+    switch_systems: Mapping[str, TaxBenefitSystem | BaseException] | None = None,
+) -> dict:
     """The baseline system's parameters and variables in full, and for each
     reformed system what it changes from the baseline. A value in
     ``reform_systems`` or ``switch_systems`` may be the exception raised while
@@ -210,7 +226,9 @@ def record_systems(baseline_system, reform_systems=None, switch_systems=None) ->
     parameters = record_parameters(baseline_system)
     variables = record_variables(baseline_system)
 
-    def changes(systems):
+    def changes(
+        systems: Mapping[str, TaxBenefitSystem | BaseException] | None,
+    ) -> dict:
         recorded = {}
         for name, system in (systems or {}).items():
             if isinstance(system, BaseException):
@@ -230,7 +248,7 @@ def record_systems(baseline_system, reform_systems=None, switch_systems=None) ->
 # Parameters, definitions and reformed systems
 
 
-def _is_true_or_false(parameter) -> bool:
+def _is_true_or_false(parameter: Parameter) -> bool:
     try:
         values = parameter.values_list
     except Exception:
@@ -240,7 +258,7 @@ def _is_true_or_false(parameter) -> bool:
     )
 
 
-def _boolean_leaves(system, path: str) -> list:
+def _boolean_leaves(system: TaxBenefitSystem, path: str) -> list:
     """The paths of the true/false parameters at or under ``path``."""
     node = _parameter_at_path(system.parameters, path)
     return [
@@ -250,7 +268,7 @@ def _boolean_leaves(system, path: str) -> list:
     ]
 
 
-def _system_under(package, plan: dict, changes: dict):
+def _system_under(package: ModuleType, plan: dict, changes: dict) -> TaxBenefitSystem:
     """The system a simulation runs on under ``changes``, built the way the
     country package builds one for a household, so reforms a package derives
     from switched-on parameters apply too.
@@ -266,7 +284,7 @@ def _system_under(package, plan: dict, changes: dict):
     return package.Simulation(situation=situation, reform=changes).tax_benefit_system
 
 
-def _run_systems(plan: dict, package) -> dict:
+def _run_systems(plan: dict, package: ModuleType) -> dict:
     baseline_system = package.CountryTaxBenefitSystem()
     record = record_systems(baseline_system)
     parameters = record["baseline"]["parameters"]

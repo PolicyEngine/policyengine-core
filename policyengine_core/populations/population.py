@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, List, Optional, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike, DTypeLike, NDArray
 
 from policyengine_core import populations, projectors
 from policyengine_core.data_storage._memory_usage import (
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
 
 class Population:
-    def __init__(self, entity: Entity):
+    def __init__(self, entity: Entity) -> None:
         self.simulation: Simulation = None
         self.entity = entity
         self._holders = {}
@@ -58,7 +58,11 @@ class Population:
     def empty_array(self) -> np.ndarray:
         return np.zeros(self.count)
 
-    def filled_array(self, value: Any, dtype: Any = None) -> np.ndarray:
+    def filled_array(
+        self,
+        value: object,
+        dtype: DTypeLike | pd.api.extensions.ExtensionDtype | None = None,
+    ) -> np.ndarray:
         import pandas as pd
 
         # Handle pandas extension dtypes (e.g., StringDtype in pandas 3)
@@ -67,7 +71,7 @@ class Population:
             dtype = object
         return np.full(self.count, value, dtype)
 
-    def __getattr__(self, attribute: str) -> Any:
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # Pyright also types GroupPopulation attributes read from a Population-typed value with it
         # The shortcut lookup reads ``self.entity`` and ``self.simulation``.
         # They are missing while copy or pickle rebuilds a population (both
         # probe the new, empty instance for ``__setstate__`` before restoring
@@ -133,7 +137,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> ArrayLike:
         """Calculate ``variable_name`` for the entity and the period ``period``.
 
         It uses the variable's formula if it exists.
@@ -202,7 +206,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         variable_name: str,
         period: Period = None,
         options: Container[str] | None = None,
-    ):
+    ) -> ArrayLike:
         """Calculate ``variable_name`` under current law, for this entity.
 
         In a simulation that compares with current law (one built with a
@@ -283,7 +287,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return variable
         return holder.variable
 
-    def get_memory_usage(self, variables: list[str] | None = None):
+    def get_memory_usage(self, variables: list[str] | None = None) -> dict:
         """The memory the population's holders keep in use, by variable.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of

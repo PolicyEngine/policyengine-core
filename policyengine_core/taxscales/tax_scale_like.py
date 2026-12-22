@@ -26,8 +26,8 @@ class TaxScaleLike(abc.ABC):
     def __init__(
         self,
         name: str | None = None,
-        option: typing.Any = None,
-        unit: typing.Any = None,
+        option: object = None,
+        unit: object = None,
     ) -> None:
         self.name = name or "Untitled TaxScale"
         self.option = option
@@ -57,7 +57,7 @@ class TaxScaleLike(abc.ABC):
     @abc.abstractmethod
     def to_dict(self) -> dict: ...
 
-    def copy(self) -> typing.Any:
+    def copy(self) -> typing.Self:
         new = commons.empty_clone(self)
         new.__dict__ = copy.deepcopy(self.__dict__)
         return new

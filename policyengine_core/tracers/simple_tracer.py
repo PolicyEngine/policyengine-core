@@ -27,7 +27,9 @@ class SimpleTracer:
     def record_calculation_result(self, value: ArrayLike) -> None:
         pass  # ignore calculation result
 
-    def record_parameter_access(self, parameter: str, period, branch_name: str, value):
+    def record_parameter_access(
+        self, parameter: str, period: str, branch_name: str, value: object
+    ) -> None:
         pass
 
     def record_formula_run(self) -> None:

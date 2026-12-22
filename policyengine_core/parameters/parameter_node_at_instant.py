@@ -2,7 +2,7 @@ import os
 import sys
 import threading
 from collections.abc import Iterator
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Any, Union
 
 import numpy as np
 
@@ -44,7 +44,7 @@ if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_replace_resolution_lock)
 
 
-def _copied_state(instance):
+def _copied_state(instance: object) -> dict | tuple[dict | None, dict] | None:
     """What ``object.__getstate__`` gives, with the instance dictionary
     copied: a ``dict``, ``None`` when it is empty, or a ``(dict, slots)`` pair
     for an instance with ``__slots__``.
@@ -64,7 +64,7 @@ def _copied_state(instance):
 _DATES = set()
 
 
-def _is_date(instant_str) -> bool:
+def _is_date(instant_str: object) -> bool:
     if not isinstance(instant_str, str):
         return False
     if instant_str in _DATES:
@@ -86,7 +86,7 @@ class _LazyChildren:
 
     __slots__ = ("absent", "added", "children", "instant", "resolved", "source")
 
-    def __init__(self, instant: str, source: dict):
+    def __init__(self, instant: str, source: dict) -> None:
         self.instant = instant
         # Each child's parameter node as at construction, in order; None once
         # every child is resolved.
@@ -114,7 +114,7 @@ class _LazyChildren:
             _resolve_remaining(self)
             return {name: getattr(self, name) for name in self.__slots__}
 
-    def __setstate__(self, state) -> None:
+    def __setstate__(self, state: dict | tuple[None, dict]) -> None:
         if isinstance(state, tuple):
             # ``(None, slots)``, as ``object.__getstate__`` gives for a class
             # with ``__slots__``.
@@ -149,7 +149,7 @@ class ParameterNodeAtInstant:
     every child is built up front, as before.
     """
 
-    def __init__(self, name: str, node: "ParameterNode", instant_str: str):
+    def __init__(self, name: str, node: "ParameterNode", instant_str: str) -> None:
         """:param name: Name of the node.
         :param node: Original :any:`ParameterNode` instance.
         :param instant_str: A date in the format `YYYY-MM-DD`.
@@ -193,7 +193,9 @@ class ParameterNodeAtInstant:
             # still does that, and otherwise holds what that build held.
             _resolve_remaining(state)
 
-    def add_child(self, child_name: str, child_at_instant: "ParameterNodeAtInstant"):
+    def add_child(
+        self, child_name: str, child_at_instant: "ParameterNodeAtInstant"
+    ) -> None:
         if child_name == _STATE:
             raise ValueError(f"{_STATE!r} cannot name a parameter.")
         state = self.__dict__[_STATE]
@@ -203,7 +205,7 @@ class ParameterNodeAtInstant:
                 state.children[child_name] = child_at_instant
         setattr(self, child_name, child_at_instant)
 
-    def __getattr__(self, key: str):
+    def __getattr__(self, key: str) -> Any:  # noqa: ANN401  # child node, scale or YAML value
         # Reached only for a name that is not an instance attribute: a child
         # not read yet by this instance, ``_children`` before it is set, or a
         # name this node does not have.
@@ -223,17 +225,17 @@ class ParameterNodeAtInstant:
         param_name = f"{self._name}[{key}]" if self._name else key
         raise ParameterNotFoundError(param_name, self._instant_str)
 
-    def __dir__(self):
+    def __dir__(self) -> list[str]:
         children = self._children
         names = set(super().__dir__()) | set(map(str, children))
         names.discard(_STATE)
         return list(names)
 
-    def __getstate__(self):
+    def __getstate__(self) -> dict | tuple[dict | None, dict] | None:
         # Reads resolve children into ``__dict__``: see ``_copied_state``.
         return _copied_state(self)
 
-    def __setstate__(self, state):
+    def __setstate__(self, state: dict | tuple[dict | None, dict] | None) -> None:
         if isinstance(state, tuple):
             state, slots = state
             for slot_name, value in slots.items():
@@ -296,7 +298,7 @@ class ParameterNodeAtInstant:
         )
 
 
-def _resolve(state: _LazyChildren, child_name):
+def _resolve(state: _LazyChildren, child_name: str) -> object:
     """A child as the parameters give it, resolving it if no read has yet;
     ``_MISSING`` if the node has no such child or it has no value at the
     instant.
@@ -328,7 +330,7 @@ def _resolve(state: _LazyChildren, child_name):
         return _MISSING if child_at_instant is None else child_at_instant
 
 
-def _complete(state: _LazyChildren):
+def _complete(state: _LazyChildren) -> None:
     """Order every child once all of ``source`` is resolved; let go of the
     parameter nodes. The caller holds ``_RESOLUTION_LOCK``.
     """
@@ -350,7 +352,7 @@ def _complete(state: _LazyChildren):
     state.absent = set()
 
 
-def _resolve_remaining(state: _LazyChildren):
+def _resolve_remaining(state: _LazyChildren) -> None:
     """Resolve every child not read yet, and order every child."""
     with _RESOLUTION_LOCK:
         if state.children is None:

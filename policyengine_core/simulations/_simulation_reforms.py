@@ -36,7 +36,7 @@ class PreservedUserInput:
 class _ReformApplication(_CurrentLawReads):
     """Apply reforms, and bind the populations and the tax-benefit system."""
 
-    def apply_reform(self, reform: tuple | Reform):
+    def apply_reform(self, reform: tuple | Reform) -> None:
         refuse_on_read_only(self, "apply_reform")
         if isinstance(reform, tuple):
             for subreform in reform:
@@ -270,7 +270,7 @@ class _ReformApplication(_CurrentLawReads):
                 else:
                     holder.variable = variable
 
-        def kept(name):
+        def kept(name: str) -> bool:
             # A reform may supply a new entity's input before we drop the old holder.
             return name in variables and (
                 name not in dropped

@@ -1,13 +1,19 @@
+import argparse
 import importlib
 import logging
 import pkgutil
 import traceback
+from collections.abc import Iterable
 from os import linesep
+
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 log = logging.getLogger(__name__)
 
 
-def add_tax_benefit_system_arguments(parser, country_only: bool = False):
+def add_tax_benefit_system_arguments(
+    parser: argparse.ArgumentParser, country_only: bool = False
+) -> argparse.ArgumentParser:
     parser.add_argument(
         "-c",
         "--country-package",
@@ -36,7 +42,11 @@ def add_tax_benefit_system_arguments(parser, country_only: bool = False):
     return parser
 
 
-def build_tax_benefit_system(country_package_name, extensions, reforms):
+def build_tax_benefit_system(
+    country_package_name: str | None,
+    extensions: Iterable[str] | None,
+    reforms: Iterable[str] | None,
+) -> TaxBenefitSystem:
     if country_package_name is None:
         country_package_name = detect_country_package()
     try:

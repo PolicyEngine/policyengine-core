@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Any, Union
 
 from policyengine_core._step_timings import (
     _call_step,
@@ -15,6 +15,9 @@ from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from policyengine_core.reforms.structural_reform_report import (
+        StructuralReformReport,
+    )
     from policyengine_core.simulations import Simulation
 from policyengine_core.periods import (
     Instant,
@@ -40,32 +43,32 @@ _SCALAR_REFORM_PERIOD = "year:2000:100"
 """Window applied for the ``{path: scalar}`` shorthand (a value with no period)."""
 
 
-def _eternity_update_kwargs(value) -> dict:
+def _eternity_update_kwargs(value: object) -> dict:
     """``"ETERNITY"`` -> the value applies for all time."""
     return {"value": value}
 
 
-def _range_update_kwargs(period_key: str, value) -> dict:
+def _range_update_kwargs(period_key: str, value: object) -> dict:
     """``"start.stop"`` -> the bounded interval ``[start, stop]``."""
     start, stop = period_key.split(".")
     return {"start": instant_(start), "stop": instant_(stop), "value": value}
 
 
-def _bounded_period_update_kwargs(period_key: str, value) -> dict:
+def _bounded_period_update_kwargs(period_key: str, value: object) -> dict:
     """Compound period (``"year:2026:5"``, ``"month:2026-01:3"``) -> that
     bounded period only.
     """
     return {"period": period_(period_key), "value": value}
 
 
-def _from_instant_update_kwargs(period_key: str, value) -> dict:
+def _from_instant_update_kwargs(period_key: str, value: object) -> dict:
     """Bare ISO instant (``"2026"`` / ``"2026-01"`` / ``"2026-01-01"``) -> the
     value applies from that instant onward (``stop`` omitted).
     """
     return {"start": instant_(period_key), "value": value}
 
 
-def _period_key_update_kwargs(period_key, value) -> dict:
+def _period_key_update_kwargs(period_key: object, value: object) -> dict:
     """Translate one ``period_key`` into ``Parameter.update`` kwargs.
 
     Non-string keys (e.g. an int year) are coerced to ``str`` so they behave
@@ -139,7 +142,7 @@ class Reform(TaxBenefitSystem):
     simulation: Simulation = None
 
     @_timed_step()
-    def __init__(self, baseline: TaxBenefitSystem):
+    def __init__(self, baseline: TaxBenefitSystem) -> None:
         """:param baseline: Baseline TaxBenefitSystem."""
         super().__init__(baseline.entities)
         self.baseline = baseline
@@ -166,17 +169,19 @@ class Reform(TaxBenefitSystem):
             lambda arguments, result: self.parameters,
         )
 
-    def __getattr__(self, attribute):
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # attribute of the baseline system
         return getattr(self.baseline, attribute)
 
-    def structural_reform_report(self):
+    def structural_reform_report(self) -> StructuralReformReport | None:
         """The structural reforms of the system this reform was built on.
         ``TaxBenefitSystem`` defines the hook, so ``__getattr__`` never
         reaches the country's override.
         """
         return self.baseline.structural_reform_report()
 
-    def preprocess_situation(self, situation: dict, default_period=None) -> dict:
+    def preprocess_situation(
+        self, situation: dict, default_period: str | int | Period | None = None
+    ) -> dict:
         # TaxBenefitSystem defines a no-op hook, so ``__getattr__`` never
         # reaches the country's override. Run the country system's hook with
         # this reform as the system, so the hook reads the reformed parameters
@@ -342,7 +347,7 @@ def set_parameter(
     if isinstance(path, Parameter):
         path = path.name
 
-    def modifier(parameters: ParameterNode):
+    def modifier(parameters: ParameterNode) -> ParameterNode:
         node = parameters
         for name in path.split("."):
             try:
@@ -369,7 +374,7 @@ def set_parameter(
         return modifier
 
     class reform(Reform):
-        def apply(self):
+        def apply(self) -> None:
             self.modify_parameters(modifier)
 
     return reform

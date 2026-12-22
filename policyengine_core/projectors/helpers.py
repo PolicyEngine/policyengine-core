@@ -1,4 +1,9 @@
+from typing import TYPE_CHECKING
+
 from policyengine_core import projectors
+
+if TYPE_CHECKING:
+    from policyengine_core.projectors.projector import Projector
 
 
 def projectable(function):
@@ -11,7 +16,9 @@ def projectable(function):
     return function
 
 
-def get_projector_from_shortcut(population, shortcut, parent=None):
+def get_projector_from_shortcut(
+    population, shortcut: str, parent: "Projector | None" = None
+) -> "Projector | None":
     if population.entity.is_person:
         if shortcut in population.simulation.populations:
             entity_2 = population.simulation.populations[shortcut]

@@ -102,7 +102,7 @@ class Dataset:
 
     _table_cache: dict[str, pd.DataFrame] = None
 
-    def __init__(self, require: bool = False):
+    def __init__(self, require: bool = False) -> None:
         # Setup dataset
         if self.file_path is None:
             raise ValueError(
@@ -183,7 +183,7 @@ class Dataset:
             f"Invalid data format {self.data_format} for dataset {self.label}."
         )
 
-    def save(self, key: str, values: np.ndarray | pd.DataFrame):
+    def save(self, key: str, values: np.ndarray | pd.DataFrame) -> None:
         """Overwrites the values for `key` with `values`.
 
         Args:
@@ -263,7 +263,7 @@ class Dataset:
 
     def load_dataset(
         self,
-    ):
+    ) -> dict:
         """Loads a complete dataset from disk.
 
         Returns:
@@ -287,7 +287,7 @@ class Dataset:
                 data = {variable: np.array(f[variable]) for variable in f}
         return data
 
-    def generate(self):
+    def generate(self) -> None:
         """Generates the dataset for a given year.
 
         All datasets should implement this method.
@@ -333,7 +333,9 @@ class Dataset:
                 f"Invalid data format {self.data_format} for dataset {self.label}."
             )
 
-    def __getattr__(self, name):
+    def __getattr__(
+        self, name: str
+    ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
         """Allows the dataset to be accessed like a dictionary.
 
         Args:
@@ -353,7 +355,7 @@ class Dataset:
             raise AttributeError(f"{type(self).__name__!s} has no attribute {name!r}")
         return self.load(name)
 
-    def store_file(self, file_path: str):
+    def store_file(self, file_path: str) -> None:
         """Moves a file to the dataset's file path.
 
         Args:
@@ -451,7 +453,7 @@ class Dataset:
 
         atomic_write(self.file_path, response.content)
 
-    def upload(self, url: str | None = None):
+    def upload(self, url: str | None = None) -> None:
         """Uploads the dataset to a URL.
 
         Args:
@@ -476,13 +478,13 @@ class Dataset:
                 local_path=str(self.file_path),
             )
 
-    def remove(self):
+    def remove(self) -> None:
         """Removes the dataset from disk."""
         if self.exists:
             self.file_path.unlink()
 
     @staticmethod
-    def from_file(file_path: str, time_period: str | None = None):
+    def from_file(file_path: str, time_period: str | None = None) -> "Dataset":
         """Creates a dataset from a file.
 
         Args:
@@ -523,7 +525,9 @@ class Dataset:
         )()
 
     @staticmethod
-    def from_dataframe(dataframe: pd.DataFrame, time_period: str | None = None):
+    def from_dataframe(
+        dataframe: pd.DataFrame, time_period: str | None = None
+    ) -> "Dataset":
         """Creates a dataset from a DataFrame.
 
         Returns:
@@ -543,7 +547,9 @@ class Dataset:
             },
         )()
 
-    def upload_to_huggingface(self, owner_name: str, model_name: str, file_name: str):
+    def upload_to_huggingface(
+        self, owner_name: str, model_name: str, file_name: str
+    ) -> None:
         """Uploads the dataset to HuggingFace.
 
         Args:
@@ -573,7 +579,7 @@ class Dataset:
         model_name: str,
         file_name: str,
         version: str | None = None,
-    ):
+    ) -> None:
         """Downloads the dataset from HuggingFace.
 
         Args:

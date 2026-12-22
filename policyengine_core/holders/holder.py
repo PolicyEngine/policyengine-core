@@ -1,7 +1,7 @@
 import os
 import tempfile
 import warnings
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
 
 import numpy as np
 import psutil
@@ -150,7 +150,7 @@ class Holder(_HolderInputs):
     # even though it assigns the inputs new store sequence numbers.
     _conversion_inputs: frozenset[tuple[str, str, str]] = frozenset()
 
-    def __init__(self, variable: "Variable", population: "Population"):
+    def __init__(self, variable: "Variable", population: "Population") -> None:
         self.population = population
         self.variable = variable
         self.simulation = population.simulation
@@ -596,7 +596,7 @@ class Holder(_HolderInputs):
             )
 
     def _to_array(
-        self, value: Any, validate_nan: bool = False, *, divide: bool = False
+        self, value: ArrayLike, validate_nan: bool = False, *, divide: bool = False
     ) -> np.ndarray:
         if validate_nan and self.variable.value_type is bool:
             value = self.variable.parse_boolean_input(value)

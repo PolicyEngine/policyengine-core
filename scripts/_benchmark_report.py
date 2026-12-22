@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import statistics
+from typing import TYPE_CHECKING
 
 from ._benchmark_measurement import SIDES, STAGES
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Sequence
 
 # The summary and the report
 
 
-def _statistics(values) -> dict:
+def _statistics(values: Iterable[float | None]) -> dict:
     values = [value for value in values if value is not None]
     if not values:
         return {"median": None, "minimum": None, "maximum": None}
@@ -20,19 +24,19 @@ def _statistics(values) -> dict:
     }
 
 
-def _difference(candidate, baseline):
+def _difference(candidate: float | None, baseline: float | None) -> float | None:
     if candidate is None or baseline is None:
         return None
     return candidate - baseline
 
 
-def _percent(candidate, baseline):
+def _percent(candidate: float | None, baseline: float | None) -> float | None:
     if candidate is None or baseline in (None, 0):
         return None
     return (candidate - baseline) / baseline * 100
 
 
-def summarise(records) -> dict:
+def summarise(records: Sequence[dict]) -> dict:
     """Each stage's figures on each side, from the timed runs (counted runs
     are left out), and the difference between the sides' medians.
     """
@@ -126,7 +130,7 @@ def summarise(records) -> dict:
     return summary
 
 
-def _seconds(value, sign: str = "") -> str:
+def _seconds(value: float | None, sign: str = "") -> str:
     """Seconds, or milliseconds below one second. ``sign="+"`` writes the
     sign of a difference.
     """
@@ -137,7 +141,7 @@ def _seconds(value, sign: str = "") -> str:
     return f"{value:{sign}.2f} s"
 
 
-def _bytes(value) -> str:
+def _bytes(value: float | None) -> str:
     if value is None:
         return "n/a"
     if abs(value) >= 1e9:
@@ -147,21 +151,21 @@ def _bytes(value) -> str:
     return f"{value / 1e3:.1f} kB"
 
 
-def _signed_seconds(value) -> str:
+def _signed_seconds(value: float | None) -> str:
     return _seconds(value, sign="+")
 
 
-def _signed_bytes(value) -> str:
+def _signed_bytes(value: float | None) -> str:
     if value is None:
         return "n/a"
     return ("+" if value >= 0 else "-") + _bytes(abs(value))
 
 
-def _signed_percent(value) -> str:
+def _signed_percent(value: float | None) -> str:
     return "" if value is None else f" ({value:+.1f}%)"
 
 
-def _with_minimum(figures: dict, format_value) -> str:
+def _with_minimum(figures: dict, format_value: Callable[[float], str]) -> str:
     if figures["median"] is None:
         return "n/a"
     return (
@@ -238,14 +242,14 @@ def _time_and_memory_rows(stage: str, figures: dict) -> list:
     ]
 
 
-def _counted_record(report: dict, stage: str, side: str):
+def _counted_record(report: dict, stage: str, side: str) -> dict | None:
     for record in report.get("counted", []):
         if record["stage"] == stage and record.get("side") == side:
             return record
     return None
 
 
-def _top_level_steps(step_timings) -> dict:
+def _top_level_steps(step_timings: dict | None) -> dict:
     """Each top-level step's total wall time, by name, plus the block's time
     outside every step.
     """
@@ -259,7 +263,7 @@ def _top_level_steps(step_timings) -> dict:
     return totals
 
 
-def _counter_totals(calculation_counts) -> dict:
+def _counter_totals(calculation_counts: dict | None) -> dict:
     if not calculation_counts:
         return {}
     formulas = calculation_counts.get("formulas", [])
@@ -274,7 +278,7 @@ def _counter_totals(calculation_counts) -> dict:
     return totals
 
 
-def _format_count(value) -> str:
+def _format_count(value: float | None) -> str:
     if value is None:
         return "n/a"
     if isinstance(value, float):
@@ -282,7 +286,7 @@ def _format_count(value) -> str:
     return f"{value:,}"
 
 
-def _times(count) -> str:
+def _times(count: int | None) -> str:
     return "once" if count == 1 else f"{count} times"
 
 

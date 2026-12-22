@@ -14,12 +14,12 @@ class WindowsAtomicFileManager:
     - For any fallback, Cleanup temporary file if replacement fails
     """
 
-    def __init__(self, file: Path):
+    def __init__(self, file: Path) -> None:
         self.logical_name = file.name
         self.target_path = file
         self.lock = Lock()
 
-    def write(self, content: bytes):
+    def write(self, content: bytes) -> None:
         with self.lock:
             with tempfile.NamedTemporaryFile(
                 mode="wb",

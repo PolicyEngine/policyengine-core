@@ -7,6 +7,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class SideError(Exception):
@@ -30,12 +34,12 @@ def _tail(text: str, lines: int = 20) -> str:
 
 def resolve_python(
     side: str,
-    python,
+    python: str | None,
     install,
-    workdir,
+    workdir: str | Path,
     python_version: str,
-    run=subprocess.run,
-    which=shutil.which,
+    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    which: Callable[[str], str | None] = shutil.which,
 ) -> str:
     """The Python interpreter for one side.
 

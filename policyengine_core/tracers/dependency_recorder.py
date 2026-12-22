@@ -67,7 +67,7 @@ from policyengine_core.simulations.dependency_record import (
 from policyengine_core.tracers.simple_tracer import SimpleTracer
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
     from policyengine_core.holders import Holder
     from policyengine_core.simulations import Simulation
@@ -163,7 +163,7 @@ def _storing_path(simulation: Simulation, branch_name: str) -> BranchPath:
     return (*_branch_path(simulation)[:-1], branch_name)
 
 
-def _same_array(first: Any, second: Any) -> bool:
+def _same_array(first: object, second: object) -> bool:
     if first is second:
         return True
     try:
@@ -319,7 +319,7 @@ class RecordingTracer(SimpleTracer):
         self._requests: dict[str, int] = {}
 
     def record_calculation_start(
-        self, variable: str, period: Any, branch_name: str = "default"
+        self, variable: str, period: str, branch_name: str = "default"
     ) -> None:
         super().record_calculation_start(variable, period, branch_name)
         self._requests[variable] = self._requests.get(variable, 0) + 1
@@ -333,9 +333,9 @@ class RecordingTracer(SimpleTracer):
     def record_parameter_access(
         self,
         parameter: str,
-        period: Any = None,
+        period: str | None = None,
         branch_name: str | None = None,
-        value=None,
+        value: object = None,
     ) -> None:
         self.recorder.record_parameter_access(parameter, period, branch_name, value)
 
@@ -348,7 +348,7 @@ class RecordingTracer(SimpleTracer):
     ) -> None:
         self.recorder.record_current_law_call(call, variable, period, branch_name)
 
-    def __reduce__(self):
+    def __reduce__(self) -> tuple[type[SimpleTracer], tuple[()]]:
         # In a copy or pickle of a simulation made during the block, which is
         # not recorded (``DependencyRecorder.__reduce__``), an empty
         # ``SimpleTracer`` stands in.
@@ -371,7 +371,7 @@ class DependencyRecorder:
     alive.
     """
 
-    def __reduce__(self):
+    def __reduce__(self) -> tuple[Callable[[], None], tuple[()]]:
         # A copy or pickle of a simulation made during the block is not
         # recorded, as a clone is not: it has no recorder.
         return (_no_recorder, ())
@@ -402,9 +402,9 @@ class DependencyRecorder:
     def record_parameter_access(
         self,
         parameter: str,
-        period: Any = None,
+        period: str | None = None,
         branch_name: str | None = None,
-        value=None,
+        value: object = None,
     ) -> None:
         if self._frames:
             self._frames[-1].data.parameter_paths[parameter] = None
@@ -468,7 +468,7 @@ class DependencyRecorder:
         self,
         simulation: Simulation,
         variable: str,
-        period: Any,
+        period: periods.Period,
         own_key: bool = True,
         abolition_switch: bool = False,
     ) -> _Frame:
@@ -562,7 +562,7 @@ class DependencyRecorder:
                 return frame
         return None
 
-    def _note_store(self, holder: Holder, period: Any) -> None:
+    def _note_store(self, holder: Holder, period: periods.Period) -> None:
         """A store-history record for ``holder``'s variable at ``period``
         (``Holder._record_store``).
 
@@ -599,10 +599,10 @@ class DependencyRecorder:
     def _note_value_stored(
         self,
         holder: Holder,
-        period: Any,
+        period: periods.Period,
         branch_name: str,
-        value: Any,
-        previous: Any,
+        value: object,
+        previous: object,
         is_input: bool,
     ) -> None:
         """``Holder._set`` kept ``value`` under ``branch_name``

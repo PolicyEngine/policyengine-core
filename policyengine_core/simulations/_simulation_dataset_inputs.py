@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -20,6 +20,8 @@ from policyengine_core.holders.holder import (
 from policyengine_core.simulations._simulation_calculation import _Calculation
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
     from numpy.typing import ArrayLike
 
     from policyengine_core.periods import Period
@@ -109,7 +111,7 @@ class _DatasetInputs(_Calculation):
         entity_id_field = f"{person_entity.key}_id"
         structural_columns = set()
 
-        def get_eternity_array(name):
+        def get_eternity_array(name: str) -> Any:  # noqa: ANN401  # the dataset's column, of any array type the file holds
             if self.dataset.data_format == Dataset.FLAT_FILE:
                 # Look for any column with variablename__timeperiod
                 for col in data:
@@ -383,7 +385,9 @@ class _DatasetInputs(_Calculation):
         }
         return sorted(user_input_periods, key=str)
 
-    def _get_recorded_input_array(self, variable_name: str, period: Period):
+    def _get_recorded_input_array(
+        self, variable_name: str, period: Period
+    ) -> ArrayLike | None:
         """Read a surviving supplied value from the tier that still records it.
 
         Match input replay's branch and tier precedence. A cache in memory
@@ -430,7 +434,9 @@ class _DatasetInputs(_Calculation):
         )
 
     def _to_person_dataframe(
-        self, get_periods, include_computed_variables: bool = False
+        self,
+        get_periods: Callable[[str], Iterable[Period]],
+        include_computed_variables: bool = False,
     ) -> pd.DataFrame:
         """Person-level DataFrame of each variable at ``get_periods(variable)``."""
         df = pd.DataFrame()

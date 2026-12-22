@@ -19,6 +19,8 @@ from policyengine_core.simulations.helpers import (
 from policyengine_core.variables import Variable
 
 if TYPE_CHECKING:
+    from collections.abc import Container
+
     from numpy.typing import ArrayLike
 
     from policyengine_core.entities import Entity, Role
@@ -175,7 +177,7 @@ class _BuilderState:
     roles: dict[Any, list[int]]
     variable_entities: dict[Any, Entity]
 
-    def get_input(self, variable: str, period_str: str) -> Any:
+    def get_input(self, variable: str, period_str: str) -> np.ndarray | None:
         if variable not in self.input_buffer:
             self.input_buffer[variable] = {}
         return self.input_buffer[variable].get(period_str)
@@ -205,17 +207,17 @@ class _BuilderState:
 
     # Returns the total number of instances of this entity, including when there is
     # replication along axes
-    def get_count(self, entity_name):
+    def get_count(self, entity_name: str) -> int:
         return self.axes_entity_counts.get(entity_name, self.entity_counts[entity_name])
 
     # Returns the ids of instances of this entity, including when there is replication
     # along axes
-    def get_ids(self, entity_name):
+    def get_ids(self, entity_name: str) -> list:
         return self.axes_entity_ids.get(entity_name, self.entity_ids[entity_name])
 
     # Returns the memberships of individuals in this entity, including when there is
     # replication along axes
-    def get_memberships(self, entity_name):
+    def get_memberships(self, entity_name: str) -> list[int]:
         # Return empty array for the "persons" entity
         return self.axes_memberships.get(
             entity_name, self.memberships.get(entity_name, [])
@@ -223,11 +225,11 @@ class _BuilderState:
 
     # Returns the roles of individuals in this entity, including when there is
     # replication along axes
-    def get_roles(self, entity_name):
+    def get_roles(self, entity_name: str) -> list:
         # Return empty array for the "persons" entity
         return self.axes_roles.get(entity_name, self.roles.get(entity_name, []))
 
-    def get_variable_entity(self, variable_name):
+    def get_variable_entity(self, variable_name: str) -> Entity:
         return self.variable_entities[variable_name]
 
 
@@ -474,15 +476,15 @@ class _EntityDeclaration(_BuilderState):
 
     def check_persons_to_allocate(
         self,
-        persons_plural,
-        entity_plural,
+        persons_plural: str,
+        entity_plural: str,
         persons_ids,
-        person_id,
-        entity_id,
-        role_id,
-        persons_to_allocate,
-        index,
-    ):
+        person_id: str,
+        entity_id: str,
+        role_id: str,
+        persons_to_allocate: Container[str],
+        index: int,
+    ) -> None:
         check_type(person_id, str, [entity_plural, entity_id, role_id, str(index)])
         if person_id not in persons_ids:
             raise SituationParsingError(
@@ -497,7 +499,9 @@ class _EntityDeclaration(_BuilderState):
                 f"{person_id} has been declared more than once in {entity_plural}",
             )
 
-    def init_variable_values(self, entity, instance_object, instance_id):
+    def init_variable_values(
+        self, entity: Entity, instance_object: dict[str, Any], instance_id: str
+    ) -> None:
         for variable_name, variable_values in instance_object.items():
             path_in_json = [entity.plural, instance_id, variable_name]
             try:
@@ -537,8 +541,14 @@ class _EntityDeclaration(_BuilderState):
                 )
 
     def add_variable_value(
-        self, entity, variable, instance_index, instance_id, period_str, value
-    ):
+        self,
+        entity: Entity,
+        variable: Variable,
+        instance_index: int,
+        instance_id: str,
+        period_str: str | int | Period,
+        value: ArrayLike,
+    ) -> None:
         path_in_json = [entity.plural, instance_id, variable.name, period_str]
 
         if value is None:

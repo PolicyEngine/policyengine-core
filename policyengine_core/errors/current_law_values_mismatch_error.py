@@ -20,7 +20,7 @@ class CurrentLawValuesMismatchError(ValueError):
         message: str,
         entity: str | None = None,
         variable: str | None = None,
-    ):
+    ) -> None:
         super().__init__(message)
         self.entity = entity
         self.variable = variable

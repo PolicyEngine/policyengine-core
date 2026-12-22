@@ -211,7 +211,7 @@ def _read_boolean_text(
 
 
 class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
-    def __init__(self):
+    def __init__(self) -> None:
         self.default_period: Period = (
             None  # Simulation period used for variables when no period is defined
         )
@@ -501,7 +501,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             # use current year
             self.default_period = periods.period(datetime.now().year)
 
-    def finalize_variables_init(self, population):
+    def finalize_variables_init(self, population) -> None:
         # Due to set_input mechanism, we must bufferize all inputs, then actually set
         # them,
         # so that the months are set first and the years last.
@@ -557,5 +557,5 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                     raise SituationParsingError(path, e.message) from e
         raise SituationParsingError([entity.plural], e.message) from e
 
-    def register_variable(self, variable_name, entity):
+    def register_variable(self, variable_name: str, entity: Entity) -> None:
         self.variable_entities[variable_name] = entity

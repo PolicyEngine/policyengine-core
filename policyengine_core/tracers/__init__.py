@@ -1,3 +1,5 @@
+from typing import Any
+
 from .computation_log import ComputationLog
 from .flat_trace import FlatTrace
 from .full_tracer import FullTracer
@@ -13,7 +15,7 @@ from .tracing_parameter_node_at_instant import (
 from .variable_graph import VariableGraph
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> Any:  # noqa: ANN401  # a recorder class or function
     # Imported on first use: the recorder's module imports
     # ``policyengine_core.simulations``, which imports this package.
     if name in ("DependencyRecorder", "RecordingTracer", "order_only_check"):

@@ -25,11 +25,16 @@ from __future__ import annotations
 import dis
 import random as _stdlib_random
 from types import ModuleType
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 
 from policyengine_core.errors import NonDeterministicFormulaError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from policyengine_core.variables import Variable
 
 _RANDOM_MODULES = (np.random, _stdlib_random)
 _RNG_INSTANCE_TYPES = (np.random.Generator, np.random.RandomState)
@@ -78,7 +83,7 @@ def _describe(obj: object) -> str:
     return repr(obj)
 
 
-def _freevars(formula) -> dict:
+def _freevars(formula: Callable[..., object]) -> dict:
     """Map each of a formula's closure variable names to its current value."""
     result: dict = {}
     if formula.__closure__:
@@ -90,7 +95,9 @@ def _freevars(formula) -> dict:
     return result
 
 
-def _resolve_load(instruction, global_namespace: dict, freevars: dict) -> object:
+def _resolve_load(
+    instruction: dis.Instruction, global_namespace: dict, freevars: dict
+) -> object:
     """Resolve a name-load instruction to the object it loads, or ``None``.
 
     Only global and closure loads are resolved -- never ``LOAD_ATTR`` -- so an
@@ -104,7 +111,7 @@ def _resolve_load(instruction, global_namespace: dict, freevars: dict) -> object
     return None
 
 
-def _referenced_randomness(formula) -> str | None:
+def _referenced_randomness(formula: Callable[..., object]) -> str | None:
     """Describe the randomness a formula references, or ``None``.
 
     A single pass over the bytecode: each global/closure load is checked by
@@ -146,7 +153,7 @@ def formula_uses_randomness(formula) -> str | None:
     return _cache[code]
 
 
-def check_formula_determinism(variable) -> None:
+def check_formula_determinism(variable: Variable) -> None:
     """Raise ``NonDeterministicFormulaError`` if any of a variable's formulas
     references randomness.
 

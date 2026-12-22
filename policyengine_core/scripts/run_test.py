@@ -1,3 +1,4 @@
+import argparse
 import logging
 import os
 import sys
@@ -6,7 +7,7 @@ from policyengine_core.scripts import build_tax_benefit_system
 from policyengine_core.tools.test_runner import run_tests
 
 
-def main(parser):
+def main(parser: argparse.ArgumentParser) -> None:
     args = parser.parse_args()
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.WARNING,

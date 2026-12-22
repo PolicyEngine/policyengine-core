@@ -6,12 +6,14 @@ import textwrap
 import traceback
 import weakref
 from collections import OrderedDict
-from collections.abc import ItemsView
+from collections.abc import ItemsView, Iterator, Sequence
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Dict, List, cast
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, List, cast
 
 import numpy as np
 import pytest
+from numpy.typing import ArrayLike
 
 from policyengine_core.entities import Entity
 from policyengine_core.enums import EnumArray
@@ -23,6 +25,7 @@ from policyengine_core.populations import ADD, DIVIDE
 from policyengine_core.reforms import Reform, set_parameter
 from policyengine_core.scripts import build_tax_benefit_system
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import (
     assert_datetime_equals,
     assert_enum_equals,
@@ -31,13 +34,17 @@ from policyengine_core.tools import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from types import ModuleType
+
+    from _pytest._code.code import TerminalRepr
+    from yaml import CSafeLoader, SafeLoader
 
     from policyengine_core.parameters import ParameterNode
 
 log = logging.getLogger(__name__)
 
 
-def import_yaml():
+def import_yaml() -> "tuple[ModuleType, type[CSafeLoader | SafeLoader]]":
     import yaml
 
     try:
@@ -94,7 +101,11 @@ def _inline_parameter_modifiers(
     ]
 
 
-def run_tests(tax_benefit_system, paths, options=None):
+def run_tests(
+    tax_benefit_system: TaxBenefitSystem,
+    paths: str | Sequence[str],
+    options: dict[str, Any] | None = None,
+) -> int | pytest.ExitCode:
     """Runs all the YAML tests contained in a file or a directory.
 
     If `path` is a directory, subdirectories will be recursively explored.
@@ -142,12 +153,18 @@ def run_tests(tax_benefit_system, paths, options=None):
 
 
 class YamlFile(pytest.File):
-    def __init__(self, *, tax_benefit_system, options, **kwargs):
+    def __init__(
+        self,
+        *,
+        tax_benefit_system: TaxBenefitSystem,
+        options: dict[str, Any],
+        **kwargs: Any,  # noqa: ANN401  # passed on unchanged to pytest.File
+    ) -> None:
         super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
-    def collect(self):
+    def collect(self) -> "Iterator[YamlItem]":
         try:
             tests = yaml.load(self.path.open(), Loader=Loader)
         except (yaml.YAMLError, TypeError):
@@ -180,7 +197,7 @@ class YamlFile(pytest.File):
                     options=self.options,
                 )
 
-    def should_ignore(self, test):
+    def should_ignore(self, test: dict[str, Any]) -> bool:
         name_filter = self.options.get("name_filter")
         keywords = test.get("keywords", [])
         if keywords is None:
@@ -218,7 +235,7 @@ class _VariableOwnershipError(ValueError):
 class YamlItem(pytest.Item):
     """Terminal nodes of the test collection tree."""
 
-    def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
+    def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs) -> None:
         super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system
         self.options = options
@@ -226,7 +243,7 @@ class YamlItem(pytest.Item):
         self.simulation = None
         self.tax_benefit_system = None
 
-    def runtest(self):
+    def runtest(self) -> None:
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
             raise ValueError(
@@ -259,7 +276,7 @@ class YamlItem(pytest.Item):
         else:
 
             class inline_reform_class(Reform):
-                def apply(self):
+                def apply(self) -> None:
                     for modifier in inline_reforms:
                         self.parameters = modifier(self.parameters)
 
@@ -327,23 +344,23 @@ class YamlItem(pytest.Item):
         self.simulation = None
         self.tax_benefit_system = None
 
-    def print_computation_log(self, tracer):
+    def print_computation_log(self, tracer) -> None:
         print("Computation log:")  # noqa: T201  # the YAML test runner prints the log it was asked for
         tracer.print_computation_log()
 
-    def generate_performance_graph(self, tracer):
+    def generate_performance_graph(self, tracer) -> None:
         tracer.generate_performance_graph(".")
 
-    def generate_performance_tables(self, tracer):
+    def generate_performance_tables(self, tracer) -> None:
         tracer.generate_performance_tables(".")
 
-    def generate_variable_graph(self, tracer):
+    def generate_variable_graph(self, tracer) -> None:
         tracer.generate_variable_graph(self.test.get("name"), self._all_output_vars())
 
-    def _all_output_vars(self):
+    def _all_output_vars(self) -> list[object]:
         return self._get_leaf_keys(self.test["output"])
 
-    def _get_leaf_keys(self, dictionary: dict):
+    def _get_leaf_keys(self, dictionary: dict) -> list[object]:
         keys = []
         for key, value in dictionary.items():
             if type(value) is dict:
@@ -353,7 +370,7 @@ class YamlItem(pytest.Item):
 
         return keys
 
-    def check_output(self):
+    def check_output(self) -> None:
         output = self.test.get("output")
 
         if output is None:
@@ -450,7 +467,7 @@ class YamlItem(pytest.Item):
             relative_error_margin=self.test.get("relative_error_margin"),
         )
 
-    def should_ignore_variable(self, variable_name):
+    def should_ignore_variable(self, variable_name: str) -> bool:
         only_variables = self.options.get("only_variables")
         ignore_variables = self.options.get("ignore_variables")
         variable_ignored = (
@@ -462,7 +479,9 @@ class YamlItem(pytest.Item):
 
         return variable_ignored or variable_not_tested
 
-    def repr_failure(self, excinfo):
+    def repr_failure(
+        self, excinfo: pytest.ExceptionInfo[BaseException]
+    ) -> "str | TerminalRepr":
         if not isinstance(
             excinfo.value,
             (
@@ -488,11 +507,15 @@ class YamlItem(pytest.Item):
 
 
 class OpenFiscaPlugin:
-    def __init__(self, tax_benefit_system, options):
+    def __init__(
+        self, tax_benefit_system: TaxBenefitSystem, options: dict[str, Any]
+    ) -> None:
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
-    def pytest_collect_file(self, parent, file_path):
+    def pytest_collect_file(
+        self, parent: pytest.Collector, file_path: Path
+    ) -> YamlFile | None:
         """Called by pytest for all plugins.
         :return: The collector for test methods.
         """
@@ -517,7 +540,7 @@ _FULL_COLLECTION_CACHE_LIMIT = 3
 
 
 @contextmanager
-def _automatic_gc_paused(collect=True):
+def _automatic_gc_paused(*, collect: bool = True) -> Iterator[None]:
     """Pause automatic garbage collection for a build, then maybe collect once.
 
     Building a reform system copies the whole baseline. On policyengine-us
@@ -604,12 +627,12 @@ def _get_tax_benefit_system(
 
 
 def assert_near(
-    value,
-    target_value,
-    absolute_error_margin=None,
-    message="",
-    relative_error_margin=None,
-):
+    value: ArrayLike,
+    target_value: ArrayLike,
+    absolute_error_margin: float | None = None,
+    message: str = "",
+    relative_error_margin: float | None = None,
+) -> None:
     """:param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized

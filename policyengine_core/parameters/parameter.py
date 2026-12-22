@@ -1,10 +1,11 @@
 import copy
 import os
-from typing import Dict, List, Optional
+from collections.abc import Iterator
+from typing import Dict, List, Never, Optional, Self
 
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.errors import ParameterParsingError
-from policyengine_core.periods import Instant
+from policyengine_core.periods import Instant, Period
 from policyengine_core.periods import period as get_period
 from policyengine_core.periods.helpers import _instant_from_string
 
@@ -117,7 +118,7 @@ class Parameter(AtInstantLike):
 
         self.modified: bool = False
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return os.linesep.join(
             [
                 "{}: {}".format(
@@ -128,10 +129,10 @@ class Parameter(AtInstantLike):
             ]
         )
 
-    def __eq__(self, other):
+    def __eq__(self, other) -> bool:
         return (self.name == other.name) and (self.values_list == other.values_list)
 
-    def clone(self):
+    def clone(self) -> Self:
         """Copy this parameter and its values, with no parent (see
         ``ParameterNode.clone``).
         """
@@ -148,12 +149,12 @@ class Parameter(AtInstantLike):
 
     def update(
         self,
-        value=None,
-        period=None,
-        start=None,
+        value: float | list | None = None,
+        period: Period | str | None = None,
+        start: Instant | str | None = None,
         stop=None,
         remove_after: bool = False,
-    ):
+    ) -> Self:
         """Change the value for a given period.
 
         :param period: Period where the value is modified. If set, `start` and `stop`
@@ -241,21 +242,23 @@ class Parameter(AtInstantLike):
 
         return self
 
-    def mark_as_modified(self):
+    def mark_as_modified(self) -> None:
         self.modified = True
         if getattr(self, "parent", None) is not None:
             self.parent.mark_as_modified()
 
-    def get_descendants(self):
+    def get_descendants(self) -> Iterator[Never]:
         return iter(())
 
-    def _get_at_instant(self, instant):
+    def _get_at_instant(self, instant: str) -> float | None:
         for value_at_instant in self.values_list:
             if value_at_instant.instant_str <= instant:
                 return value_at_instant.value
         return None
 
-    def relative_change(self, start_instant, end_instant):
+    def relative_change(
+        self, start_instant: Instant | str, end_instant: Instant | str
+    ) -> float | None:
         start_value = self._get_at_instant(_history_date(str(start_instant)))
         end_value = self._get_at_instant(_history_date(str(end_instant)))
         if end_value is None or start_value is None:

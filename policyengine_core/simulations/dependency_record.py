@@ -30,7 +30,7 @@ from policyengine_core import periods
 from policyengine_core.simulations.current_law_values import PeriodKey
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
     from policyengine_core.periods import Period
@@ -343,7 +343,7 @@ class DependencyRecord:
         parameter_list = sorted(parameter_paths)
         parameter_index = {name: index for index, name in enumerate(parameter_list)}
 
-        def known(reads):
+        def known(reads: Iterable[KnownPeriodsRead]) -> list[list[int | str]]:
             return [[path_index[read.branch_path], read.variable] for read in reads]
 
         records = []
@@ -427,7 +427,7 @@ class DependencyRecord:
             for path, variable, period in data["keys"]
         ]
 
-        def known(items):
+        def known(items: Iterable[Sequence[Any]]) -> tuple[KnownPeriodsRead, ...]:
             return tuple(
                 KnownPeriodsRead(path_list[path], str(variable))
                 for path, variable in items

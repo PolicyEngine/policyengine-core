@@ -6,7 +6,7 @@ import os
 DIR_PATH = os.path.dirname(os.path.abspath(__file__))
 
 
-def parse(file_name):
+def parse(file_name: str) -> dict:
     """Load json example situations."""
     file_path = os.path.join(DIR_PATH, file_name)
     with open(file_path, encoding="utf8") as file:

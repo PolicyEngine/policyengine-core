@@ -1,6 +1,11 @@
+import json
 import os
+from typing import Protocol
+from urllib.parse import urlencode
 
 import numexpr
+import numpy as np
+from numpy.typing import ArrayLike
 
 from policyengine_core.enums import EnumArray
 
@@ -8,12 +13,12 @@ from .test_from_situation import generate_test_from_situation
 
 
 def assert_near(
-    value,
-    target_value,
-    absolute_error_margin=None,
-    message="",
-    relative_error_margin=None,
-):
+    value: object,
+    target_value: object,
+    absolute_error_margin: float | None = None,
+    message: str = "",
+    relative_error_margin: float | None = None,
+) -> None:
     """:param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized
@@ -69,27 +74,41 @@ def assert_near(
     return None
 
 
-def assert_datetime_equals(value, target_value, message=""):
+def assert_datetime_equals(
+    value: np.ndarray, target_value: ArrayLike, message: str = ""
+) -> None:
     assert (value == target_value).all(), (
         f"{message}{value} differs from {target_value}."
     )
 
 
-def assert_enum_equals(value, target_value, message=""):
-    value = value.decode_to_str()
-    assert (value == target_value).all(), (
-        f"{message}{value} differs from {target_value}."
+def assert_enum_equals(
+    value: EnumArray, target_value: object, message: str = ""
+) -> None:
+    decoded = value.decode_to_str()
+    assert (decoded == target_value).all(), (
+        f"{message}{decoded} differs from {target_value}."
     )
 
 
-def indent(text):
+def indent(text: str) -> str:
     return "  {}".format(text.replace(os.linesep, f"{os.linesep}  "))
 
 
-def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
-    import json
-    import urllib.parse
+class _JsonScenario(Protocol):
+    """A scenario that gives its JSON form."""
 
+    def to_json(self) -> object:
+        """Return the scenario as JSON-ready values."""
+        ...
+
+
+def get_trace_tool_link(
+    scenario: _JsonScenario,
+    variables: list[str],
+    api_url: str,
+    trace_tool_url: str,
+) -> str:
     scenario_json = scenario.to_json()
     simulation_json = {
         "scenarios": [scenario_json],
@@ -98,7 +117,7 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     return (
         trace_tool_url
         + "?"
-        + urllib.parse.urlencode(
+        + urlencode(
             {
                 "simulation": json.dumps(simulation_json),
                 "api_url": api_url,
@@ -107,7 +126,7 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     )
 
 
-def eval_expression(expression):
+def eval_expression(expression: str) -> np.ndarray | str:
     try:
         return numexpr.evaluate(expression)
     except (KeyError, TypeError):

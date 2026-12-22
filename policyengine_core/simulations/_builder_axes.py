@@ -68,12 +68,12 @@ def _axis_values(
 class _AxisExpansion(_BuilderState):
     """Add axes, and repeat the situation's entities and inputs along them."""
 
-    def add_parallel_axis(self, axis):
+    def add_parallel_axis(self, axis: dict[str, Any]) -> None:
         # Parallel axes move in step, so they share a count. Each one changes a
         # variable of its own entity.
         self.axes[0].append(axis)
 
-    def add_perpendicular_axis(self, axis):
+    def add_perpendicular_axis(self, axis: dict[str, Any]) -> None:
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
 
@@ -97,7 +97,7 @@ class _AxisExpansion(_BuilderState):
                 break
         return in_cells
 
-    def expand_axes(self):
+    def expand_axes(self) -> None:
         # This method should be idempotent & allow change in axes
         axes = [[axis.copy() for axis in group] for group in self.axes]
 

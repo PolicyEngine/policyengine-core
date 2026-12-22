@@ -33,14 +33,16 @@ LEGACY_COMPAT_KEYS = {"reference", "unit"}
 FILE_EXTENSIONS = {".yaml", ".yml"}
 
 
-def date_constructor(_loader, node):
+def date_constructor(_loader: yaml.constructor.BaseConstructor, node: yaml.Node) -> str:
     return node.value
 
 
 yaml.add_constructor("tag:yaml.org,2002:timestamp", date_constructor, Loader=Loader)
 
 
-def dict_no_duplicate_constructor(loader, node, deep=False):
+def dict_no_duplicate_constructor(
+    loader: yaml.constructor.SafeConstructor, node, deep=False
+) -> dict:
     explicit_keys = {}
     for key_node, _value_node in node.value:
         if key_node.tag == "tag:yaml.org,2002:merge":

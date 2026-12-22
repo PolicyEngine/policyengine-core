@@ -115,7 +115,8 @@ def _attribute_named_random(person, period, parameters):
 
 
 def _local_named_random(person, period, parameters):
-    return 5  # a local, not the module
+    random = person("salary", period)  # a local, not the module
+    return np.where(random > 0, random, 0)
 
 
 def _string_argument_random(person, period, parameters):

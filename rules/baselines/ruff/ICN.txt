@@ -8,5 +8,3 @@ policyengine_core/data_storage/on_disk_storage.py: ICN001
 policyengine_core/taxscales/abstract_rate_tax_scale.py: ICN001
 policyengine_core/taxscales/abstract_tax_scale.py: ICN001
 policyengine_core/taxscales/linear_average_rate_tax_scale.py: ICN001
-scripts/template_values.py: ICN001
-scripts/template_values.py: ICN001

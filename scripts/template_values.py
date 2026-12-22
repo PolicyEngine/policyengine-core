@@ -178,11 +178,11 @@ def encode_values(array: Any) -> dict[str, Any]:
     the type of the stored codes, and a code that names no item as the code;
     dates are written as ISO strings, and text as text.
     """
-    import numpy
+    import numpy as np
 
     from policyengine_core.enums import EnumArray
 
-    if hasattr(array, "values") and not isinstance(array, numpy.ndarray):
+    if hasattr(array, "values") and not isinstance(array, np.ndarray):
         # A weighted result (MicroSeries) or another pandas object.
         array = array.values
     if isinstance(array, EnumArray):
@@ -193,11 +193,11 @@ def encode_values(array: Any) -> dict[str, Any]:
                 item_names.get(code, f"(code {code})") for code in array.tolist()
             ],
         }
-    array = numpy.asarray(array)
+    array = np.asarray(array)
     if array.dtype.kind == "M":
         return {
             "dtype": str(array.dtype),
-            "values": [str(day) for day in numpy.datetime_as_string(array)],
+            "values": [str(day) for day in np.datetime_as_string(array)],
         }
     if array.dtype.kind in ("O", "U", "S"):
         return {"dtype": str(array.dtype), "values": [_text(item) for item in array]}
@@ -292,7 +292,7 @@ def _calculate_microsimulation_entry(
 
 def calculate_template_values() -> dict[str, Any]:
     """Calculate every scenario's values with the core installed here."""
-    import numpy
+    import numpy as np
 
     import policyengine_core
     from policyengine_core.country_template import (
@@ -397,7 +397,7 @@ def calculate_template_values() -> dict[str, Any]:
             "policyengine_core": getattr(policyengine_core, "__version__", None)
             or _installed_version("policyengine-core"),
             "core_path": str(Path(policyengine_core.__file__).parent),
-            "numpy": numpy.__version__,
+            "numpy": np.__version__,
             "python": platform.python_version(),
             "platform": platform.platform(),
         },

@@ -380,6 +380,7 @@ class _Calculation(_CachedCalculation):
                 target_entity,
                 how="sum",
             )
+        return None
 
     def calculate_dataframe(
         self,

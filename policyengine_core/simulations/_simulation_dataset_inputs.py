@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from policyengine_core.populations import GroupPopulation, Population
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
+log = logging.getLogger(__name__)
+
 # Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
 _PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
 
@@ -292,7 +294,7 @@ class _DatasetInputs(_Calculation):
             shown = ", ".join(sorted(unknown_columns)[:10])
             if len(unknown_columns) > 10:
                 shown += f", … ({len(unknown_columns) - 10} more)"
-            logging.warning(
+            log.warning(
                 f"The dataset contains {len(unknown_columns)} column(s) that "
                 f"do not match any variable in the tax-benefit system and "
                 f"were ignored: {shown}"

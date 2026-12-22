@@ -158,8 +158,8 @@ ignore = [
     # rules/baselines/ruff/<prefix>.txt lists its findings, which the
     # ruff-baselines check compares with Ruff's (python -m scripts.ruff_baselines).
     "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "D", "DTZ", "E", "EM", "F",
-    "FBT", "G", "ICN", "LOG", "N", "PD", "PERF", "PL", "PT", "PTH", "PYI",
-    "RET", "RUF", "S", "SIM", "SLF", "T20", "TRY", "UP",
+    "FBT", "G", "ICN", "N", "PD", "PERF", "PL", "PT", "PTH", "PYI", "RET",
+    "RUF", "S", "SIM", "SLF", "T20", "TRY", "UP",
 ]
 
 [tool.ruff.lint.per-file-ignores]

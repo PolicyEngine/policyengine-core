@@ -1165,8 +1165,9 @@ def test_the_policyengine_uk_yaml_tests_record_each_outcome():
 
 # Records each test report's node ID and outcome, as policyengine-uk's
 # pytest_outcome_log plugin keys its records by the report's node ID.
-# It also marks the case named "Expected to fail by a plugin" while
-# collecting, as policyengine-uk's conftest marks the tests it skips. (A skip
+# While collecting, it also marks two cases, as policyengine-uk's conftest
+# marks the tests it skips: "Expected to fail by a plugin" as expected to fail,
+# and "Pays tax" with a mark the plugin made when it was imported. (A skip
 # marker would stop pytest on any YAML case: Core's YamlItem reports no line
 # number for pytest to place the skip at.)
 REPORT_RECORDER = """
@@ -1175,9 +1176,14 @@ import os
 
 import pytest
 
+# Made when pytest imports the plugin, before it reads --strict-markers.
+MADE_AT_IMPORT = pytest.mark.made_by_a_plugin
+
 
 def pytest_collection_modifyitems(items):
     for item in items:
+        if getattr(item, "test", {}).get("name") == "Pays tax":
+            item.add_marker(MADE_AT_IMPORT)
         if getattr(item, "test", {}).get("name") == "Expected to fail by a plugin":
             item.add_marker(pytest.mark.xfail(reason="marked by a plugin", strict=True))
 
@@ -1243,7 +1249,11 @@ def test_each_yaml_case_gets_its_own_node_id(tmp_path):
     environment = {
         **os.environ,
         "PYTHONPATH": f"{YAML_CASE_NODE_IDS.parent}{os.pathsep}{plugins}",
-        "PYTEST_ADDOPTS": f"-p {YAML_CASE_NODE_IDS.stem} -p record_reports",
+        # The plugin keeps each marker as it is, so --strict-markers doesn't
+        # check the marks other plugins made again.
+        "PYTEST_ADDOPTS": (
+            f"--strict-markers -p {YAML_CASE_NODE_IDS.stem} -p record_reports"
+        ),
         "RECORDED_REPORTS": str(recorded),
     }
     command = [

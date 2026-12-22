@@ -1,3 +1,10 @@
+## [3.49.42] - 2026-12-22
+
+### Changed
+
+- Build each exception message before raising it, and pass log values to logging as arguments, so that a record's values are formatted only when it is emitted; the text of every message and log record is unchanged. Ruff now reports print calls (its T20 rules).
+
+
 ## [3.49.41] - 2026-12-22
 
 ### Changed

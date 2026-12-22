@@ -46,25 +46,29 @@ def resolve_python(
     if python:
         if Path(python).is_file():
             if not os.access(python, os.X_OK):
-                raise SideError(f"{side}: {python} is not executable")
+                msg = f"{side}: {python} is not executable"
+                raise SideError(msg)
             # A bare name would be looked up on PATH when the side is run.
             return os.path.abspath(python)
         if Path(python).is_dir():
-            raise SideError(
+            msg = (
                 f"{side}: {python} is a folder; pass the Python interpreter "
                 "inside it, such as <environment>/bin/python"
             )
+            raise SideError(msg)
         found = which(python)
         if found:
             return found
-        raise SideError(f"{side}: no Python interpreter at {python}")
+        msg = f"{side}: no Python interpreter at {python}"
+        raise SideError(msg)
     uv = which("uv")
     if not uv:
-        raise SideError(
+        msg = (
             f"{side}: --{side}-install needs uv to build the environment; "
             "install uv (https://docs.astral.sh/uv/) or pass "
             f"--{side}-python with an existing environment"
         )
+        raise SideError(msg)
     environment = Path(workdir) / "environments" / side
     environment.parent.mkdir(parents=True, exist_ok=True)
     interpreter = str(_environment_python(environment))
@@ -74,8 +78,9 @@ def resolve_python(
     ):
         result = run(arguments, capture_output=True, text=True)
         if result.returncode != 0:
-            raise SideError(
+            msg = (
                 f"{side}: `{' '.join(arguments[1:3])}` failed:\n"
                 f"{_tail(result.stderr or result.stdout)}"
             )
+            raise SideError(msg)
     return interpreter

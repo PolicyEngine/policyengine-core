@@ -12,7 +12,7 @@ tests/core/parameters/operations/test_base_uprating_property.py :: except Except
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: except Exception as error:  # noqa: BLE001 - recorded for the assertion
 tests/core/simulations/test_formula_randomness_concurrency.py :: except Exception as exc:  # noqa: BLE001 - captured for the assertion
 tests/core/test_carry_over_order_property.py :: from datetime import date  # noqa: E402
-tests/core/test_carry_over_order_property.py :: from policyengine_core.holders.input_order import end_order as _end_order  # noqa: E402
+tests/core/test_carry_over_order_property.py :: from policyengine_core.simulations.simulation import _end_order  # noqa: E402
 tests/core/test_storage_shared_index.py :: except Exception as error:  # noqa: BLE001
 tests/core/test_uprating_order_property.py :: from datetime import date  # noqa: E402
 tests/core/test_uprating_order_property.py :: from hypothesis import HealthCheck, example, given, settings  # noqa: E402
@@ -21,7 +21,7 @@ tests/core/test_uprating_order_property.py :: from policyengine_core import peri
 tests/core/test_uprating_order_property.py :: from policyengine_core.experimental import MemoryConfig  # noqa: E402
 tests/core/test_uprating_order_property.py :: from policyengine_core.reforms import Reform  # noqa: E402
 tests/core/test_uprating_order_property.py :: from policyengine_core.simulations import SimulationBuilder  # noqa: E402
-tests/core/test_uprating_order_property.py :: from policyengine_core.holders.input_order import end_order as _end_order  # noqa: E402
+tests/core/test_uprating_order_property.py :: from policyengine_core.simulations.simulation import _end_order  # noqa: E402
 tests/core/test_uprating_order_property.py :: from tests.fixtures.uprating_order import (  # noqa: E402
 tests/core/test_uprating_order_property.py :: import numpy as np  # noqa: E402
 tests/fixtures/chained_uprating_reference.py :: # ruff: noqa

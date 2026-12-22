@@ -356,6 +356,7 @@ class Holder(_HolderInputs):
             default_value = self._get_array_from_storage(period, "default")
             if default_value is not None:
                 return default_value
+        return None
 
     def get_memory_usage(self) -> dict:
         """Get data about the memory the holder's values keep in use.

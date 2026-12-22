@@ -3,7 +3,6 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-policyengine_core/holders/holder.py: RET503
 policyengine_core/simulations/individual_sim.py: RET503
 policyengine_core/simulations/individual_sim.py: RET504
 policyengine_core/simulations/individual_sim.py: RET504

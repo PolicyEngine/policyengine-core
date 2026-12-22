@@ -1,10 +1,10 @@
 import os
 import sys
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Union
 
-import numpy
+import numpy as np
 
 from policyengine_core import _text_helpers, parameters, periods
 from policyengine_core.errors import ParameterNotFoundError
@@ -155,7 +155,8 @@ class ParameterNodeAtInstant:
         :param node: Original :any:`ParameterNode` instance.
         :param instant_str: A date in the format `YYYY-MM-DD`.
         """
-        # The "technical" attributes are hidden, so that the node children can be easily browsed with auto-completion without pollution
+        # The "technical" attributes are hidden, so that the node children can be easily
+        # browsed with auto-completion without pollution
         self._name = name
         self._instant_str = instant_str
         source = dict(node.children.items())
@@ -255,9 +256,9 @@ class ParameterNodeAtInstant:
         # If fancy indexing is used, cast to a vectorial node
         # Convert pandas arrays (e.g., StringArray from pandas 3) to numpy
         # before checking, since StringArray has __array__ but is not hashable
-        if hasattr(key, "__array__") and not isinstance(key, numpy.ndarray):
-            key = numpy.asarray(key)
-        if isinstance(key, numpy.ndarray):
+        if hasattr(key, "__array__") and not isinstance(key, np.ndarray):
+            key = np.asarray(key)
+        if isinstance(key, np.ndarray):
             # Cache the vectorial node to avoid rebuilding the recarray on
             # every call -- build_from_node is expensive (walks the full
             # parameter subtree each time).
@@ -283,11 +284,11 @@ class ParameterNodeAtInstant:
                     raise KeyError(key)
         return child_at_instant
 
-    def __iter__(self) -> Iterable:
+    def __iter__(self) -> Iterator:
         return iter(self._children)
 
     def __repr__(self) -> str:
-        result = os.linesep.join(
+        return os.linesep.join(
             [
                 os.linesep.join(["{}:", "{}"]).format(
                     name, _text_helpers.indent(repr(value))
@@ -295,7 +296,6 @@ class ParameterNodeAtInstant:
                 for name, value in self._children.items()
             ]
         )
-        return result
 
 
 def _resolve(state: _LazyChildren, child_name):

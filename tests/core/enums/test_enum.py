@@ -123,7 +123,7 @@ def test_enum_encode_invalid_values_raises_error():
     # Array with invalid values mixed in
     array_with_invalid = np.array(["MAXWELL", "INVALID_VALUE", "DWORKIN"])
 
-    with pytest.raises(ValueError) as exc_info:
+    with pytest.raises(ValueError, match=r"Invalid value\(s\)") as exc_info:
         Sample.encode(array_with_invalid)
 
     error_message = str(exc_info.value)
@@ -142,7 +142,7 @@ def test_enum_encode_all_invalid_raises_error():
 
     all_invalid = np.array(["FOO", "BAR", "BAZ"])
 
-    with pytest.raises(ValueError) as exc_info:
+    with pytest.raises(ValueError, match=r"Invalid value\(s\)") as exc_info:
         Sample.encode(all_invalid)
 
     error_message = str(exc_info.value)
@@ -182,7 +182,7 @@ def test_enum_encode_empty_string_raises_error():
 
     array_with_empty = np.array(["MAXWELL", "", "DWORKIN"])
 
-    with pytest.raises(ValueError) as exc_info:
+    with pytest.raises(ValueError, match=r"Invalid value\(s\)") as exc_info:
         Sample.encode(array_with_empty)
 
     # Empty string should be in the error message (represented as '')

@@ -336,7 +336,7 @@ def test_zero_selection_rejects_positive_weight_without_rebuilding(
     # Source total = group_count * weight > 0. For this fraction,
     # int(group_count * (0.5 / group_count)) = int(0.5) = 0;
     # the retained total is 0 and cannot conserve the positive source total.
-    with pytest.raises(ValueError, match="household_weight__2024 total.*zero weight"):
+    with pytest.raises(ValueError, match=r"household_weight__2024 total.*zero weight"):
         simulation.subsample(
             frac=0.5 / group_count,
             seed="empty-flat-file-property",

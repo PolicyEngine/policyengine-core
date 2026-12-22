@@ -3,7 +3,7 @@ from typing import Any
 
 
 class SituationParsingError(Exception):
-    """Exception raised when the situation provided as an input for a simulation cannot be parsed"""
+    """Exception raised when a simulation's input situation cannot be parsed"""
 
     def __init__(self, path, message, code=None):
         message = str(message).strip(os.linesep).replace(os.linesep, " ")

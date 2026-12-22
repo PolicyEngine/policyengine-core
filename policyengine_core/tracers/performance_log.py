@@ -6,7 +6,7 @@ import json
 import os
 import typing
 
-from .. import tracers
+from policyengine_core import tracers
 
 if typing.TYPE_CHECKING:
     Trace = dict[str, dict]

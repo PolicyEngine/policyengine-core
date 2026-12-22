@@ -5,14 +5,14 @@ import bisect
 import os
 import typing
 
-import numpy
+import numpy as np
 
 from policyengine_core import _text_helpers
 from policyengine_core.errors import EmptyArgumentError
 from policyengine_core.taxscales.tax_scale_like import TaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[numpy.int_, numpy.float64]
+    NumericalArray = np.int_ | np.float64
 
 
 class RateTaxScaleLike(TaxScaleLike, abc.ABC):
@@ -93,7 +93,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
 
             for i, threshold in enumerate(self.thresholds):
                 if decimals is not None:
-                    self.thresholds[i] = numpy.around(
+                    self.thresholds[i] = np.around(
                         threshold * factor,
                         decimals=decimals,
                     )
@@ -112,7 +112,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         for threshold, rate in zip(self.thresholds, self.rates):
             if decimals is not None:
                 new_tax_scale.thresholds.append(
-                    numpy.around(threshold * factor, decimals=decimals),
+                    np.around(threshold * factor, decimals=decimals),
                 )
             else:
                 new_tax_scale.thresholds.append(threshold * factor)
@@ -126,7 +126,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         tax_base: NumericalArray,
         factor: float = 1.0,
         round_decimals: int | None = None,
-    ) -> numpy.int_:
+    ) -> np.int_:
         """Compute the relevant bracket indices for the given tax bases.
 
         :param ndarray tax_base: Array of the tax bases.
@@ -145,7 +145,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         >>> tax_scale.bracket_indices(tax_base)
         [0, 1]
         """
-        if not numpy.size(numpy.array(self.thresholds)):
+        if not np.size(np.array(self.thresholds)):
             raise EmptyArgumentError(
                 self.__class__.__name__,
                 "bracket_indices",
@@ -153,7 +153,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
                 self.thresholds,
             )
 
-        if not numpy.size(numpy.asarray(tax_base)):
+        if not np.size(np.asarray(tax_base)):
             raise EmptyArgumentError(
                 self.__class__.__name__,
                 "bracket_indices",
@@ -161,23 +161,19 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
                 tax_base,
             )
 
-        base1 = numpy.tile(tax_base, (len(self.thresholds), 1)).T
-        factor = numpy.ones(len(tax_base)) * factor
+        base1 = np.tile(tax_base, (len(self.thresholds), 1)).T
+        factor = np.ones(len(tax_base)) * factor
 
-        # To avoid the creation of:
-        #
-        #   numpy.nan = 0 * numpy.inf
-        #
-        # We use:
-        #
-        #   numpy.finfo(float_).eps
-        thresholds1 = numpy.outer(
-            +factor + numpy.finfo(numpy.float64).eps,
-            numpy.array(self.thresholds),
+        # Adding the machine epsilon of a float (np.finfo(np.float64).eps) to
+        # the factor keeps a zero factor from multiplying an infinite threshold,
+        # which would give NaN (zero times infinity).
+        thresholds1 = np.outer(
+            +factor + np.finfo(np.float64).eps,
+            np.array(self.thresholds),
         )
 
         if round_decimals is not None:
-            thresholds1 = numpy.round(thresholds1, round_decimals)
+            thresholds1 = np.round(thresholds1, round_decimals)
 
         return (base1 - thresholds1 >= 0).sum(axis=1) - 1
 
@@ -204,7 +200,7 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         >>> tax_scale.threshold_from_tax_base(tax_base)
         array([200, 500,   0])
         """
-        return numpy.array(self.thresholds)[self.bracket_indices(tax_base)]
+        return np.array(self.thresholds)[self.bracket_indices(tax_base)]
 
     def to_dict(self) -> dict:
         return {

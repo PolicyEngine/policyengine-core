@@ -2,7 +2,7 @@ import traceback
 from collections.abc import Container
 from typing import TYPE_CHECKING, Any, List, Optional, cast
 
-import numpy
+import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 
@@ -55,17 +55,17 @@ class Population:
             holder.get_known_branch_periods() for holder in self._holders.values()
         )
 
-    def empty_array(self) -> numpy.ndarray:
-        return numpy.zeros(self.count)
+    def empty_array(self) -> np.ndarray:
+        return np.zeros(self.count)
 
-    def filled_array(self, value: Any, dtype: Any = None) -> numpy.ndarray:
+    def filled_array(self, value: Any, dtype: Any = None) -> np.ndarray:
         import pandas as pd
 
         # Handle pandas extension dtypes (e.g., StringDtype in pandas 3)
         # numpy.full() cannot handle these, so convert to object dtype
         if isinstance(dtype, pd.api.extensions.ExtensionDtype):
             dtype = object
-        return numpy.full(self.count, value, dtype)
+        return np.full(self.count, value, dtype)
 
     def __getattr__(self, attribute: str) -> Any:
         # The shortcut lookup reads ``self.entity`` and ``self.simulation``.
@@ -93,7 +93,8 @@ class Population:
         projector = projectors.get_projector_from_shortcut(self, attribute)
         if not projector:
             raise AttributeError(
-                f"You tried to use the '{attribute}' of '{self.entity.key}' but that is not a known attribute."
+                f"You tried to use the '{attribute}' of "
+                f"'{self.entity.key}' but that is not a known attribute."
             )
         return projector
 
@@ -102,21 +103,26 @@ class Population:
 
     # Calculations
 
-    def check_array_compatible_with_entity(self, array: numpy.ndarray) -> None:
+    def check_array_compatible_with_entity(self, array: np.ndarray) -> None:
         if not self.count == array.size:
             raise ValueError(
-                f"Input {array} is not a valid value for the entity {self.entity.key} (size = {array.size} != {self.count} = count)"
+                f"Input {array} is not a valid value for the entity "
+                f"{self.entity.key} (size = {array.size} != {self.count} = "
+                "count)"
             )
 
     def check_period_validity(self, variable_name: str, period: Period) -> None:
         if period is None:
             stack = traceback.extract_stack()
-            filename, line_number, function_name, line_of_code = stack[-3]
+            filename, line_number, _function_name, line_of_code = stack[-3]
             raise ValueError(
                 f"""
-You requested computation of variable "{variable_name}", but you did not specify on which period in "{filename}:{line_number}":
+You requested computation of variable "{variable_name}", but you did not specify \
+on which period in "{filename}:{line_number}":
     {line_of_code}
-When you request the computation of a variable within a formula, you must always specify the period as the second parameter. The convention is to call this parameter "period". For example:
+When you request the computation of a variable within a formula, you must always \
+specify the period as the second parameter. The convention is to call this \
+parameter "period". For example:
     computed_salary = person('salary', period).
 See more information at <https://openfisca.org/doc/coding-the-legislation/35_periods.html#periods-in-variable-definition>.
 """
@@ -128,7 +134,9 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         period: Period = None,
         options: Container[str] | None = None,
     ):
-        """Calculate the variable ``variable_name`` for the entity and the period ``period``, using the variable formula if it exists.
+        """Calculate ``variable_name`` for the entity and the period ``period``.
+
+        It uses the variable's formula if it exists.
 
         Example:
         >>> person('salary', '2017-04')
@@ -145,7 +153,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         if config.ADD in options and config.DIVIDE in options:
             raise ValueError(
-                f"Options  config.ADD and  config.DIVIDE are incompatible (trying to compute variable {variable_name})".encode()
+                "Options  config.ADD and  config.DIVIDE are incompatible "
+                f"(trying to compute variable {variable_name})".encode()
             )
 
         from policyengine_core.simulations.microsimulation import (
@@ -154,7 +163,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         calculate_kwargs = {}
         if isinstance(self.simulation, Microsimulation):
-            # Internal simulation code shouldn't use weights in order to avoid performance slowdowns.
+            # Internal simulation code shouldn't use weights in order to avoid
+            # performance slowdowns.
             calculate_kwargs["use_weights"] = False
         elif "micro" in type(self.simulation).__name__.lower() and not options:
             # Handle the UK class
@@ -181,7 +191,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         # ``MicroSeries.to_numpy`` or ``MicroSeries.values``, and microdf warns
         # on each of those calls that the result carries no weights.
         if isinstance(result, pd.Series):
-            return numpy.array(result)
+            return np.array(result)
         return result
 
     # Helpers
@@ -199,7 +209,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         reform, or one of its branches), the value its current-law copy
         calculates (see ``Simulation.current_law_simulation``), which this
         builds if there is none yet and makes read-only (unless it is a
-        simulation assigned to ``baseline``, which is kept as it was given). Otherwise the
+        simulation assigned to ``baseline``, which is kept as it was given). Otherwise
+        the
         simulation is current law itself, and this is the same as calling
         the population. ``period`` and ``options`` are as for a call.
 
@@ -272,7 +283,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             return variable
         return holder.variable
 
-    def get_memory_usage(self, variables: list[str] = None):
+    def get_memory_usage(self, variables: list[str] | None = None):
         """The memory the population's holders keep in use, by variable.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of
@@ -298,12 +309,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 for variable_name, usage in by_variable.items()
                 if variable_name in variables
             }
-        return dict(
-            total_nb_bytes=sum(
+        return {
+            "total_nb_bytes": sum(
                 usage["total_nb_bytes"] for usage in by_variable.values()
             ),
-            by_variable=by_variable,
-        )
+            "by_variable": by_variable,
+        }
 
     def _memory_usage(self, counter: _ByteCounter) -> dict:
         """Each holder's stored values' memory usage, by variable, counted
@@ -326,7 +337,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self.entity.check_role_validity(role)
         group_population = self.simulation.get_population(role.entity.plural)
         if role.subroles:
-            return numpy.logical_or.reduce(
+            return np.logical_or.reduce(
                 [group_population.members_role == subrole for subrole in role.subroles]
             )
         return group_population.members_role == role
@@ -334,7 +345,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
     @projectors.projectable
     def value_from_partner(
         self,
-        array: numpy.ndarray,
+        array: np.ndarray,
         entity: "populations.GroupPopulation | populations.EntityToPersonProjector",
         role: Role,
     ) -> ArrayLike:
@@ -353,7 +364,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
 
         if not role.subroles or not len(role.subroles) == 2:
             raise Exception(
-                "Projection to partner is only implemented for roles having exactly two subroles."
+                "Projection to partner is only implemented for roles "
+                "having exactly two subroles."
             )
 
         # A role shortcut on a projector can shadow value_from_person.
@@ -369,7 +381,7 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         value_subrole_1 = project(group.value_from_person(array, subrole_1))
         value_subrole_2 = project(group.value_from_person(array, subrole_2))
 
-        return numpy.select(
+        return np.select(
             [self.has_role(subrole_1), self.has_role(subrole_2)],
             [value_subrole_2, value_subrole_1],
         )
@@ -380,10 +392,11 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         entity: "GroupPopulation | Projector",
         criteria: ArrayLike,
         condition: ArrayLike = True,
-    ) -> NDArray[numpy.intp]:
+    ) -> NDArray[np.intp]:
         """Get the rank of a person within an entity according to a criteria.
         The person with rank 0 has the minimum value of criteria.
-        If condition is specified, then the persons who don't respect it are not taken into account and their rank is -1.
+        If condition is specified, then the persons who don't respect it are not taken
+        into account and their rank is -1.
 
         ``criteria`` and ``condition`` must broadcast to a scalar or a
         one-dimensional array with one value per person.
@@ -393,8 +406,11 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         >>> person.get_rank(household, age)
         >>> [3, 4, 1, 2, 0]
 
-        >>> is_child = person.has_role(Household.CHILD)  # [False, False, True, True, True]
-        >>> person.get_rank(household, - age, condition = is_child)  # Sort in reverse order so that the eldest child gets the rank 0.
+        >>> is_child = person.has_role(Household.CHILD)
+        >>> is_child
+        >>> [False, False, True, True, True]
+        >>> # Sort in reverse order so that the eldest child gets the rank 0.
+        >>> person.get_rank(household, - age, condition = is_child)
         >>> [-1, -1, 1, 0, 2]
 
         """
@@ -405,12 +421,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
             else entity
         )
 
-        positions = numpy.asarray(group.members_position)
-        biggest_entity_size = numpy.max(positions) + 1 if len(positions) else 0
-        ids = numpy.asarray(group.members_entity_id)
+        positions = np.asarray(group.members_position)
+        biggest_entity_size = np.max(positions) + 1 if len(positions) else 0
+        ids = np.asarray(group.members_entity_id)
 
-        criteria, included = numpy.broadcast_arrays(
-            criteria, numpy.asarray(condition, dtype=bool)
+        criteria, included = np.broadcast_arrays(
+            criteria, np.asarray(condition, dtype=bool)
         )
         if criteria.ndim > 1:
             msg = (
@@ -421,16 +437,16 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         if criteria.ndim == 1:
             group.members.check_array_compatible_with_entity(criteria)
 
-        criteria_by_group = numpy.zeros(
+        criteria_by_group = np.zeros(
             (group.count, biggest_entity_size), dtype=criteria.dtype
         )
-        excluded = numpy.ones(criteria_by_group.shape, dtype=bool)
-        criteria_by_group[ids, positions] = numpy.where(
-            included, criteria, numpy.zeros((), dtype=criteria.dtype)
+        excluded = np.ones(criteria_by_group.shape, dtype=bool)
+        criteria_by_group[ids, positions] = np.where(
+            included, criteria, np.zeros((), dtype=criteria.dtype)
         )
         excluded[ids, positions] = ~included
 
         # Sort excluded members and empty slots last, preserving member order on ties.
-        order = numpy.lexsort((criteria_by_group, excluded), axis=1)
-        ranks = numpy.argsort(order, axis=1)
-        return numpy.where(included, ranks[ids, positions], -1)
+        order = np.lexsort((criteria_by_group, excluded), axis=1)
+        ranks = np.argsort(order, axis=1)
+        return np.where(included, ranks[ids, positions], -1)

@@ -21,12 +21,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from policyengine_core import periods
+from tests.fixtures.fast_cache_contained_periods import build_simulation
+
 # The country-package smoke job installs no dev dependencies.
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
-from policyengine_core import periods
-from tests.fixtures.fast_cache_contained_periods import build_simulation
 
 MONTHS = ["2012-01", "2012-02", "2012-12", "2013-01", "2013-02"]
 YEARS = ["2012", "2013"]
@@ -49,7 +50,7 @@ READS = [
     ("eternal_input", ANY_PERIOD),
     ("eternal_formula", ANY_PERIOD),
 ]
-DELETE_PERIODS = [None, periods.ETERNITY] + ANY_PERIOD
+DELETE_PERIODS = [None, periods.ETERNITY, *ANY_PERIOD]
 
 _value = st.sampled_from([0.0, 1.5, 100.0, 1200.0])
 

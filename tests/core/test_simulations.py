@@ -541,7 +541,7 @@ def test_get_memory_usage(tax_benefit_system):
 
 
 def test_macro_cache(tax_benefit_system):
-    simulation = SimulationBuilder().build_from_entities(tax_benefit_system, single)
+    SimulationBuilder().build_from_entities(tax_benefit_system, single)
 
     cache = SimulationMacroCache(tax_benefit_system)
     assert cache.core_version == importlib.metadata.version("policyengine-core")
@@ -1128,7 +1128,7 @@ def test__given_dataset_simulation__then_untouched_variables_have_no_holders(
     assert "rent" not in simulation.household._holders
 
 
-def test__given_reform_removing_input_variable__then_init_excludes_it_without_allocating_holders(
+def test__given_reform_removing_input__then_init_excludes_it_without_allocating_holders(
     isolated_tax_benefit_system,
 ):
     from policyengine_core.reforms import Reform
@@ -1216,7 +1216,7 @@ def test__given_prepopulated_populations__then_input_variables_include_their_inp
     assert "rent" not in simulation.household._holders
 
 
-def test__given_reform_moving_input_variable_entity__then_init_excludes_it_without_allocating_holders(
+def test__given_reform_moving_input_entity__then_init_excludes_it_allocating_no_holders(
     isolated_tax_benefit_system,
 ):
     from policyengine_core.country_template.entities import Household
@@ -1246,7 +1246,7 @@ def test__given_reform_moving_input_variable_entity__then_init_excludes_it_witho
     assert "rent" not in simulation.household._holders
 
 
-def test__given_simulation_without_user_input_keys__then_build_from_dict_leaves_input_variables_empty(
+def test__given_no_user_input_keys__then_build_from_dict_leaves_input_variables_empty(
     isolated_tax_benefit_system,
 ):
     from policyengine_core.simulations import Simulation

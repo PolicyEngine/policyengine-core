@@ -8,7 +8,8 @@ See https://openfisca.org/doc/key-concepts/variables.html
 from datetime import date
 
 # Import from numpy the operations you need to apply on OpenFisca's population vectors
-# Import from openfisca-core the Python objects used to code the legislation in OpenFisca
+# Import from openfisca-core the Python objects used to code the legislation in
+# OpenFisca
 from numpy import where
 
 # Import the Entities specifically defined for this tax and benefit system
@@ -21,8 +22,12 @@ from policyengine_core.variables import Variable
 class birth(Variable):
     value_type = date
     default_value = date(
-        1970, 1, 1
-    )  # By default, if no value is set for a simulation, we consider the people involved in a simulation to be born on the 1st of Jan 1970.
+        1970,
+        1,
+        1,
+        # By default, if no value is set for a simulation, we consider the people
+        # involved in a simulation to be born on the 1st of Jan 1970.
+    )
     entity = Person
     label = "Birth date"
     definition_period = ETERNITY  # This variable cannot change over time.

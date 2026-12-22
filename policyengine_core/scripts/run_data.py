@@ -35,7 +35,7 @@ def main(parser: ArgumentParser):
     datasets: list[Dataset] = importlib.import_module(country_package).DATASETS
 
     if args.dataset == "datasets" and args.action == "list":
-        print(dataset_summary(datasets))
+        print(dataset_summary(datasets))  # noqa: T201  # the data command's output, which users read
         return
     dataset_by_name = {dataset.name: dataset for dataset in datasets}
     dataset = dataset_by_name[args.dataset]
@@ -51,11 +51,12 @@ def main(parser: ArgumentParser):
     elif args.action == "list":
         years = dataset.years
         if len(years) == 0:
-            print("No saved datasets.")
+            print("No saved datasets.")  # noqa: T201  # the data command's output, which users read
         else:
-            print("Saved datasets:")
+            print("Saved datasets:")  # noqa: T201  # the data command's output, which users read
             for year in years:
                 filepath = dataset.file(year).absolute()
-                print("  * " + filepath.name + "  | " + str(filepath.absolute()))
+                print("  * " + filepath.name + "  | " + str(filepath.absolute()))  # noqa: T201  # the data command's output, which users read
     else:
-        raise ValueError(f"Action {args.action} not recognised.")
+        msg = f"Action {args.action} not recognised."
+        raise ValueError(msg)

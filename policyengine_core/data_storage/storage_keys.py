@@ -14,10 +14,11 @@ from policyengine_core.periods import Period
 def check_branch_name(branch_name: str) -> None:
     """Reject the separator reserved for in-memory storage keys."""
     if ":" in branch_name:
-        raise ValueError(
+        msg = (
             f"Branch name {branch_name!r} may not contain ':' "
             "(see policyengine-core#526)."
         )
+        raise ValueError(msg)
 
 
 def check_storable(branch_name: str, period: Period) -> None:
@@ -34,15 +35,17 @@ def check_storable(branch_name: str, period: Period) -> None:
     """
     check_branch_name(branch_name)
     if period.unit in (periods.YEAR, periods.MONTH) and period.start.day != 1:
-        raise ValueError(
+        msg = (
             f"Cannot cache period {period} anchored mid-month (it starts on "
             f"{period.start}): its string form is lossy (see "
             "policyengine-core#526)."
         )
+        raise ValueError(msg)
     try:
         periods.period(str(period))
     except ValueError as error:
-        raise ValueError(
+        msg = (
             f"Cannot cache period {period!r}: its string form cannot be parsed "
             "(see policyengine-core#526)."
-        ) from error
+        )
+        raise ValueError(msg) from error

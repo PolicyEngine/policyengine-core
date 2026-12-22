@@ -32,9 +32,10 @@ def _subclasses_add_parameters(
 ) -> Callable[Concatenate[_Owner, "Simulation", ...], _Clone]:
     """Declare that a subclass's override of ``method`` may take other parameters.
 
-    ``GroupPopulation.clone`` also takes the group's members, and
-    ``Simulation.clone`` still accepts an older override that takes no
-    ``share_arrays``. A type checker checks a call's simulation, passed by
+    ``GroupPopulation.clone`` also takes the group's members. An older
+    override that takes no ``share_arrays`` still works when
+    ``Simulation.clone`` copies arrays, though not in ``Simulation.get_branch``,
+    which shares them. A type checker checks a call's simulation, passed by
     position, and its result against this declaration, and compares only an
     override's result with it. ``method`` itself is returned, so calls and
     signatures don't change.

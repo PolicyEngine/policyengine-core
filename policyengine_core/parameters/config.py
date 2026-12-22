@@ -59,12 +59,7 @@ def dict_no_duplicate_constructor(loader, node, deep=False):
 
     loader.flatten_mapping(node)
     pairs = loader.construct_pairs(node, deep=deep)
-    mapping = {}
-
-    for key, value in pairs:
-        mapping[key] = value
-
-    return mapping
+    return dict(pairs)
 
 
 yaml.add_constructor(

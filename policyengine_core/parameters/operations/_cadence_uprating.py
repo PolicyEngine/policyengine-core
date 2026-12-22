@@ -35,10 +35,11 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
 
     """
     # Clone parameter's value list
-    param_values = []
-    for i in range(len(parameter.values_list)):
-        if parameter.values_list[i].value is not None:
-            param_values.append(parameter.values_list[i].clone())
+    param_values = [
+        value_at_instant.clone()
+        for value_at_instant in parameter.values_list
+        if value_at_instant.value is not None
+    ]
 
     # There's no guarantee of a particular order for the value list's items;
     # sort the list to ensure newest item is first, akin to defined order elsewhere in
@@ -97,9 +98,9 @@ def find_cadence_last(
     "2024-04-01"
     """
     # Clone parameter's value list
-    uprater_values = []
-    for i in range(len(uprater.values_list)):
-        uprater_values.append(uprater.values_list[i].clone())
+    uprater_values = [
+        value_at_instant.clone() for value_at_instant in uprater.values_list
+    ]
 
     # There's no guarantee of a particular order for the value list's items;
     # sort the list to ensure newest item is first, akin to defined order elsewhere in

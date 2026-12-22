@@ -185,16 +185,16 @@ def measurement_order(stages, repeats: int) -> list:
     order = []
     for repeat in range(1, repeats + 1):
         sides = SIDES if repeat % 2 == 1 else list(reversed(SIDES))
-        for stage in stages:
-            for side in sides:
-                order.append(
-                    {"stage": stage, "side": side, "repeat": repeat, "counted": False}
-                )
-    for stage in stages:
-        for side in SIDES:
-            order.append(
-                {"stage": stage, "side": side, "repeat": None, "counted": True}
-            )
+        order.extend(
+            {"stage": stage, "side": side, "repeat": repeat, "counted": False}
+            for stage in stages
+            for side in sides
+        )
+    order.extend(
+        {"stage": stage, "side": side, "repeat": None, "counted": True}
+        for stage in stages
+        for side in SIDES
+    )
     return order
 
 

@@ -84,11 +84,11 @@ def _markdown(report: dict, comparison) -> str:
         for name in side.get("versions") or {}:
             if name not in names and name != "platform":
                 names.append(name)
-    for name in names:
-        lines.append(
-            f"| {name} | {sides['baseline'].get('versions', {}).get(name, '')} "
-            f"| {sides['candidate'].get('versions', {}).get(name, '')} |"
-        )
+    lines.extend(
+        f"| {name} | {sides['baseline'].get('versions', {}).get(name, '')} "
+        f"| {sides['candidate'].get('versions', {}).get(name, '')} |"
+        for name in names
+    )
     lines += [
         "",
         f"Parts compared: {', '.join(report['parts'])}. "

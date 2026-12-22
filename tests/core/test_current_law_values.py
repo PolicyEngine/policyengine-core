@@ -298,8 +298,10 @@ def _registered_reads():
             variable_periods = [YEAR_PERIOD]
         else:
             variable_periods = [ETERNITY]
-        for variable_period in variable_periods:
-            reads.append((variable.entity.key, variable.name, variable_period))
+        reads.extend(
+            (variable.entity.key, variable.name, variable_period)
+            for variable_period in variable_periods
+        )
     return reads
 
 

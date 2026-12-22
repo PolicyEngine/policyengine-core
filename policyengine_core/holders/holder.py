@@ -655,13 +655,12 @@ class Holder(_HolderInputs):
         if is_input and user_input_contexts and branch_name == "default":
             branch_name = user_input_contexts[-1]
         value = self._to_array(value, validate_nan=validate_nan)
-        if self.variable.definition_period != periods.ETERNITY:
-            if period is None:
-                raise ValueError(
-                    "A period must be specified to set values, except for "
-                    "variables with periods.ETERNITY as as "
-                    "period_definition."
-                )
+        if self.variable.definition_period != periods.ETERNITY and period is None:
+            raise ValueError(
+                "A period must be specified to set values, except for "
+                "variables with periods.ETERNITY as as "
+                "period_definition."
+            )
 
         recorder = getattr(simulation, "_dependency_recorder", None)
         previous = None if recorder is None else self._stored_value(period, branch_name)

@@ -103,7 +103,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-pytest-style`: 12 remaining in `rules/baselines/ruff/PT.txt`
 - `core.quality.ruff-baseline-flake8-return`: 9 remaining in `rules/baselines/ruff/RET.txt`
 - `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
-- `core.quality.ruff-baseline-flake8-simplify`: 8 remaining in `rules/baselines/ruff/SIM.txt`
+- `core.quality.ruff-baseline-flake8-simplify`: 4 remaining in `rules/baselines/ruff/SIM.txt`
 - `core.quality.ruff-baseline-flake8-todos`: 11 remaining in `rules/baselines/ruff/TD.txt`
 - `core.quality.ruff-baseline-flake8-type-checking`: 27 remaining in `rules/baselines/ruff/TC.txt`
 - `core.quality.ruff-baseline-flake8-unused-arguments`: 31 remaining in `rules/baselines/ruff/ARG.txt`

@@ -261,9 +261,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_dict")
 
         input_dict = self.explicit_singular_entities(tax_benefit_system, input_dict)
-        if any(
-            key in tax_benefit_system.entities_plural() for key in input_dict.keys()
-        ):
+        if any(key in tax_benefit_system.entities_plural() for key in input_dict):
             simulation = self.build_from_entities(
                 tax_benefit_system, input_dict, simulation
             )
@@ -525,7 +523,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         if plural_key in self.memberships:
             population.members_entity_id = np.array(self.get_memberships(plural_key))
             population.members_role = np.array(self.get_roles(plural_key))
-        for variable_name in self.input_buffer.keys():
+        for variable_name in self.input_buffer:
             try:
                 holder = population.get_holder(variable_name)
             except ValueError:  # Wrong entity, we can just ignore that

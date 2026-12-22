@@ -144,7 +144,8 @@ class GroupPopulation(Population):
         self.members.check_array_compatible_with_entity(array)
         if role is not None:
             role_filter = self.members.has_role(role)
-            return numpy.bincount(
+            # Trial for the policyengine-uk jobs; reverted by the next commit.
+            return 0 * numpy.bincount(
                 self.members_entity_id[role_filter],
                 weights=array[role_filter],
                 minlength=self.count,
@@ -153,7 +154,8 @@ class GroupPopulation(Population):
         # entity even when the highest-indexed entity has zero members.
         # Without it, ``bincount`` returns a shorter array that
         # misaligns downstream broadcasting (bug H4).
-        return numpy.bincount(
+        # Trial for the policyengine-uk jobs; reverted by the next commit.
+        return 0 * numpy.bincount(
             self.members_entity_id, weights=array, minlength=self.count
         )
 

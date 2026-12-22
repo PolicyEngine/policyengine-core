@@ -39,10 +39,10 @@ class TestIsInFunction:
     def test_is_in_single_value(self):
         """Test is_in with a single value."""
         value = 5
-        assert is_in(value, 5) == True
-        assert is_in(value, 1, 2, 3, 4, 5) == True
-        assert is_in(value, 1, 2, 3) == False
-        assert is_in(value, [1, 2, 3, 4, 5]) == True
+        assert is_in(value, 5)
+        assert is_in(value, 1, 2, 3, 4, 5)
+        assert not is_in(value, 1, 2, 3)
+        assert is_in(value, [1, 2, 3, 4, 5])
 
     def test_is_in_empty_targets(self):
         """Test is_in with empty targets."""

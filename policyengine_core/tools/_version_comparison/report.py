@@ -84,15 +84,17 @@ def _markdown(report: dict, comparison) -> str:
         for name in side.get("versions") or {}:
             if name not in names and name != "platform":
                 names.append(name)
-    for name in names:
-        lines.append(
-            f"| {name} | {sides['baseline'].get('versions', {}).get(name, '')} "
-            f"| {sides['candidate'].get('versions', {}).get(name, '')} |"
-        )
+    lines.extend(
+        f"| {name} | {sides['baseline'].get('versions', {}).get(name, '')} "
+        f"| {sides['candidate'].get('versions', {}).get(name, '')} |"
+        for name in names
+    )
     lines += [
         "",
-        f"Parts compared: {', '.join(report['parts'])}. "
-        f"Years: {', '.join(str(year) for year in report['years'])}.",
+        (
+            f"Parts compared: {', '.join(report['parts'])}. "
+            f"Years: {', '.join(str(year) for year in report['years'])}."
+        ),
     ]
     if "households" in report["parts"]:
         lines.append(
@@ -148,9 +150,11 @@ def _markdown(report: dict, comparison) -> str:
             "",
             "## Failed on both sides",
             "",
-            "Each raised an error of the same type under both versions, so its "
-            "values were not compared. An error in a households or reform file "
-            "shows up here.",
+            (
+                "Each raised an error of the same type under both versions, so its "
+                "values were not compared. An error in a households or reform file "
+                "shows up here."
+            ),
         ]
         lines += _category_sections(failed, (FAILED_ON_BOTH_SIDES,))
     tests = report.get("test_cases")
@@ -160,10 +164,12 @@ def _markdown(report: dict, comparison) -> str:
             "",
             "## YAML test cases",
             "",
-            f"{tests['listed']} of the baseline's test cases check a variable "
-            f"whose values differ; {tests['run']} were run on both sides with "
-            f"the baseline's test files, and {len(changed)} calculated a "
-            "different value.",
+            (
+                f"{tests['listed']} of the baseline's test cases check a variable "
+                f"whose values differ; {tests['run']} were run on both sides with "
+                f"the baseline's test files, and {len(changed)} calculated a "
+                "different value."
+            ),
             "",
         ]
         lines += [

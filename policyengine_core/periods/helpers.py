@@ -14,7 +14,9 @@ def _instant_from_string(instant_str: str) -> "periods.Instant":
     """Cached parsing of instant strings."""
     if not config.INSTANT_PATTERN.match(instant_str):
         raise ValueError(
-            f"'{instant_str}' is not a valid instant. Instants are described using the 'YYYY-MM-DD' format, for instance '2015-06-15'."
+            f"'{instant_str}' is not a valid instant. Instants are "
+            "described using the 'YYYY-MM-DD' format, for instance "
+            "'2015-06-15'."
         )
     parts = instant_str.split("-", 2)[:3]
     if len(parts) == 1:
@@ -131,7 +133,10 @@ def _parse_simple_period(value: str):
 def _raise_period_error(value):
     message = os.linesep.join(
         [
-            f"Expected a period (eg. '2017', '2017-01', '2017-01-01', ...); got: '{value}'.",
+            (
+                "Expected a period (eg. '2017', '2017-01', '2017-01-01', "
+                f"...); got: '{value}'."
+            ),
             "Learn more about legal period formats in OpenFisca:",
             "<https://openfisca.org/doc/coding-the-legislation/35_periods.html#periods-in-simulations>.",
         ]
@@ -218,10 +223,13 @@ def period(value):
         return _period_from_string(value)
 
     _raise_period_error(value)
+    return None
 
 
 def key_period_size(period):
-    """Defines a key in order to sort periods by length. It uses two aspects : first unit then size
+    """Defines a key in order to sort periods by length.
+
+    It uses two aspects : first unit then size
 
     :param period: an OpenFisca period
     :return: a string
@@ -234,7 +242,7 @@ def key_period_size(period):
     '1_1'
 
     """
-    unit, start, size = period
+    unit, _start, size = period
 
     return f"{unit_weight(unit)}_{size}"
 

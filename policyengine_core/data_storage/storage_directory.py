@@ -80,6 +80,7 @@ files guarantees:
   which go with that folder.
 """
 
+import contextlib
 import os
 import shutil
 import tempfile
@@ -151,10 +152,8 @@ def _remove_all_but(folder: str, kept: set) -> None:
         if is_folder:
             shutil.rmtree(entry.path, ignore_errors=True)
         else:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(entry.path)
-            except OSError:
-                pass
 
 
 class TemporaryStorageDirectory:

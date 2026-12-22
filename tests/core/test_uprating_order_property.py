@@ -106,7 +106,7 @@ YEAR_VARIABLES = [
     "uprated_with_default",
     "uprated_any_unit",
 ]
-ALL_VARIABLES = YEAR_VARIABLES + ["uprated_monthly"]
+ALL_VARIABLES = [*YEAR_VARIABLES, "uprated_monthly"]
 FLOATS = st.floats(min_value=-2000, max_value=2000, allow_nan=False, width=32)
 VALUES = dict.fromkeys(ALL_VARIABLES, FLOATS)
 VALUES["uprated_count"] = st.integers(min_value=-2000, max_value=2000)

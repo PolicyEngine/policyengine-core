@@ -1,4 +1,3 @@
-#!/usr/bin/env python
 """Compare a country package's main-branch tests under this Core with its release run.
 
 The country smoke job installs a pinned policyengine-us release and checks
@@ -61,7 +60,7 @@ import urllib.request
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from xml.etree import ElementTree
+from xml.etree import ElementTree as ET
 
 
 @dataclass(frozen=True)
@@ -289,12 +288,12 @@ def report_paths(paths: Reports) -> list[Path]:
     return [Path(paths)] if isinstance(paths, (str, Path)) else list(paths)
 
 
-def cases(report: Path) -> Iterator[ElementTree.Element]:
+def cases(report: Path) -> Iterator[ET.Element]:
     """Every testcase entry in one JUnit report."""
-    yield from ElementTree.parse(report).getroot().iter("testcase")
+    yield from ET.parse(report).getroot().iter("testcase")
 
 
-def junit_collection(case: ElementTree.Element) -> Collection | None:
+def junit_collection(case: ET.Element) -> Collection | None:
     """Return what kind of collection entry a JUnit testcase is, if any."""
     for kind in (COLLECTION_FAILURE, COLLECTION_SKIP):
         if any(
@@ -496,7 +495,8 @@ def summary(
         lines += [f"Left out: `{test}`, since {reason}.", ""]
     titles = {
         "broken": "**This Core breaks {}:**",
-        "uncollected": "**Passed in the release run; this Core cannot collect their file: {}**",
+        "uncollected": "**Passed in the release run; this Core cannot collect their "
+        "file: {}**",
         "missing": "**Passed in the release run but did not run with this Core: {}**",
         "skipped": "Passed in the release run; skipped with this Core: {}",
         "unsure": "Failing with this Core in files the release run did not collect: {}",
@@ -636,8 +636,10 @@ def break_comment(
         package.marker,
         package.heading,
         "",
-        f"This Core breaks {len(breaks)} {package.name} {noun} that passed in "
-        f"{baseline}:",
+        (
+            f"This Core breaks {len(breaks)} {package.name} {noun} that passed in "
+            f"{baseline}:"
+        ),
         "",
         *(f"- `{test}`" for test in breaks[:LISTED]),
     ]
@@ -645,8 +647,10 @@ def break_comment(
         lines.append(f"- ...and {len(breaks) - LISTED} more in the job summary.")
     lines += [
         "",
-        f"If the change is intended, merge it and fix these tests in "
-        f"{package.name} right after the release: {package.release_reaches_it}.",
+        (
+            f"If the change is intended, merge it and fix these tests in "
+            f"{package.name} right after the release: {package.release_reaches_it}."
+        ),
         "",
         *([package.not_compared, ""] if package.not_compared else []),
         f"Checked at {where}.",

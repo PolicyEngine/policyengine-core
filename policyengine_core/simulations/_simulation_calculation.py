@@ -162,7 +162,7 @@ class _Calculation(_CachedCalculation):
         self,
         variable_name: str,
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
         """Calculate ``variable_name`` for ``period``.
@@ -170,8 +170,10 @@ class _Calculation(_CachedCalculation):
         Args:
             variable_name (str): The name of the variable to calculate.
             period (Period): The period to calculate the variable for.
-            map_to (str): The name of the variable to map the result to. If None, the result is returned as is.
-            decode_enums (bool): If True, the result is decoded from an array of integers to an array of strings.
+            map_to (str): The name of the variable to map the result to. If None, the
+                result is returned as is.
+            decode_enums (bool): If True, the result is decoded from an array of
+                integers to an array of strings.
 
         Returns:
             ArrayLike: The calculated variable.
@@ -323,7 +325,7 @@ class _Calculation(_CachedCalculation):
         values: ArrayLike,
         source_entity: str,
         target_entity: str,
-        how: str = None,
+        how: str | None = None,
     ):
         """Maps values from one entity to another.
 
@@ -378,12 +380,13 @@ class _Calculation(_CachedCalculation):
                 target_entity,
                 how="sum",
             )
+        return None
 
     def calculate_dataframe(
         self,
         variable_names: list[str],
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
     ) -> pd.DataFrame:
         """Calculate ``variable_names`` for ``period``.
 
@@ -409,7 +412,8 @@ class _Calculation(_CachedCalculation):
             self.tax_benefit_system.get_variable(variable_name).entity.key
             for variable_name in variable_names
         ]
-        # Check that all variables are from the same entity. If not, map values to the entity of the first variable.
+        # Check that all variables are from the same entity. If not, map values to the
+        # entity of the first variable.
         entity = map_to or entities[0]
         if not all(entity == e for e in entities):
             map_to = entity
@@ -444,7 +448,13 @@ class _Calculation(_CachedCalculation):
                 period.unit
             ):
                 raise ValueError(
-                    f"Unable to compute variable '{variable.name}' for period {period}: '{variable.name}' can only be computed for {variable.definition_period}-long periods. You can use the DIVIDE option to get an estimate of {variable.name} by dividing the yearly value by 12, or change the requested period to 'period.this_year'."
+                    f"Unable to compute variable '{variable.name}' for "
+                    f"period {period}: '{variable.name}' can only be "
+                    f"computed for {variable.definition_period}-long "
+                    "periods. You can use the DIVIDE option to get an "
+                    f"estimate of {variable.name} by dividing the yearly "
+                    "value by 12, or change the requested period to "
+                    "'period.this_year'."
                 )
 
             if variable.definition_period not in [
@@ -453,7 +463,9 @@ class _Calculation(_CachedCalculation):
                 periods.YEAR,
             ]:
                 raise ValueError(
-                    f"Unable to sum constant variable '{variable.name}' over period {period}: only variables defined daily, monthly, or yearly can be summed over time."
+                    f"Unable to sum constant variable '{variable.name}' "
+                    f"over period {period}: only variables defined daily, "
+                    "monthly, or yearly can be summed over time."
                 )
 
             sub_periods = list(period.get_subperiods(variable.definition_period))
@@ -544,12 +556,15 @@ class _Calculation(_CachedCalculation):
             # Check that the requested period matches definition_period
             if variable.definition_period != periods.YEAR:
                 raise ValueError(
-                    f"Unable to divide the value of '{variable_name}' over time on period {period}: only variables defined yearly can be divided over time."
+                    f"Unable to divide the value of '{variable_name}' over "
+                    f"time on period {period}: only variables defined "
+                    "yearly can be divided over time."
                 )
 
             if period.size != 1:
                 raise ValueError(
-                    "DIVIDE option can only be used for a one-year or a one-month requested period"
+                    "DIVIDE option can only be used for a one-year or a "
+                    "one-month requested period"
                 )
 
             if period.unit == periods.MONTH:
@@ -574,7 +589,8 @@ class _Calculation(_CachedCalculation):
                 return self.calculate(variable_name, period)
 
             raise ValueError(
-                f"Unable to divide the value of '{variable_name}' to match period {period}."
+                f"Unable to divide the value of '{variable_name}' to match "
+                f"period {period}."
             )
         finally:
             if recording_frame is not None and recorder is not None:
@@ -649,7 +665,7 @@ class _Calculation(_CachedCalculation):
         return self._cache_result(holder, result, period, input_state)
 
     def calculate_output(self, variable_name: str, period: Period = None) -> ArrayLike:
-        """Calculate the value of a variable using the ``calculate_output`` attribute of the variable."""
+        """Calculate a variable's value with its ``calculate_output`` attribute."""
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )

@@ -239,7 +239,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
 
 
 @pytest.mark.parametrize(
-    "released_cases, candidate_cases, status, message",
+    ("released_cases", "candidate_cases", "status", "message"),
     [
         (
             [("t", "a", "passed")],
@@ -619,7 +619,7 @@ def compared(tmp_path, candidate_outcome):
 
 
 @pytest.mark.parametrize(
-    "candidate_outcome, comments, conclusion, comment_call",
+    ("candidate_outcome", "comments", "conclusion", "comment_call"),
     [
         ("failed", [], "neutral", "POST"),
         ("failed", [BOT_COMMENT], "neutral", "PATCH"),
@@ -753,7 +753,7 @@ def test_policyengine_uks_comment_is_edited_on_each_push(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "files, status",
+    ("files", "status"),
     [
         ({"test_ok.py": "def test_ok():\n    pass\n"}, 0),
         ({"test_bad.py": "def test_bad():\n    assert False\n"}, 0),

@@ -5,7 +5,7 @@ import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Set, Tuple, Type, Union
+from typing import TYPE_CHECKING, Any, ClassVar, Dict, List, Set, Tuple, Type, Union
 
 import numpy as np
 import pandas as pd
@@ -158,7 +158,7 @@ class Simulation(_Samples):
     default_calculation_period: str = None
     """The default period to calculate for if none is provided."""
 
-    datasets: list[Dataset] = []
+    datasets: ClassVar[list[Dataset]] = []
     """The list of datasets available for this simulation."""
 
     _supplied_current_law: SuppliedCurrentLawValues | None = None
@@ -266,13 +266,13 @@ class Simulation(_Samples):
     def __init__(
         self,
         tax_benefit_system: TaxBenefitSystem = None,
-        populations: dict[str, Population] = None,
-        situation: dict = None,
-        dataset: str | type[Dataset] = None,
+        populations: dict[str, Population] | None = None,
+        situation: dict | None = None,
+        dataset: str | type[Dataset] | Dataset | pd.DataFrame | None = None,
         reform: Reform = None,
         trace: bool = False,
-        default_input_period: str = None,
-        default_calculation_period: str = None,
+        default_input_period: str | None = None,
+        default_calculation_period: str | None = None,
         current_law_values: CurrentLawValues | None = None,
     ):
         self.default_input_period = default_input_period or self.default_input_period

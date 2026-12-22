@@ -296,7 +296,7 @@ class _Frame:
         self.outer = outer = _calculation_frames.get()
         if self.stale_parent:
             self.attempt_cache = outer[-1].attempt_cache
-        self.token = _calculation_frames.set(outer + (self,))
+        self.token = _calculation_frames.set((*outer, self))
         registry = simulation._open_frames
         if registry is None:
             # ``setdefault``: two threads starting here at once share one set.

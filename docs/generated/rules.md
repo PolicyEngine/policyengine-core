@@ -79,7 +79,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 36 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8246 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8197 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1078 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
 - `core.quality.ruff-baseline-flake8-blind-except`: 52 remaining in `rules/baselines/ruff/BLE.txt`
@@ -110,7 +110,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pyflakes`: 388 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pylint`: 337 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 91 remaining in `rules/baselines/ruff/UP.txt`
-- `core.quality.ruff-baseline-ruff-specific-rules`: 37 remaining in `rules/baselines/ruff/RUF.txt`
+- `core.quality.ruff-baseline-ruff-specific-rules`: 22 remaining in `rules/baselines/ruff/RUF.txt`
 - `core.quality.ruff-baseline-tryceratops`: 311 remaining in `rules/baselines/ruff/TRY.txt`
 - `core.quality.suppressions-explained`: 18 remaining in `rules/baselines/suppressions.txt`
 

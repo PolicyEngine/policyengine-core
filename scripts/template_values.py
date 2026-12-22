@@ -364,7 +364,7 @@ def calculate_template_values() -> dict[str, Any]:
             ("housing", "housing.json"),
         ]:
             record_scenario(values, scenario, household(file_name), HOUSEHOLD_PERIODS)
-        for reform_name in REFORM_NAMES + [PARAMETER_REFORM_NAME]:
+        for reform_name in [*REFORM_NAMES, PARAMETER_REFORM_NAME]:
             # A reform applied to a copy of the system (``Reform(system)``),
             # and the same reform passed to ``Simulation``, which is how the
             # country packages apply one.

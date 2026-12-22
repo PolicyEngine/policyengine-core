@@ -81,7 +81,7 @@ class _StoredValues(_SimulationState):
         """Get the simulation's :obj:`.Holder` for the variable ``variable_name``."""
         return self.get_variable_population(variable_name).get_holder(variable_name)
 
-    def get_memory_usage(self, variables: list[str] = None) -> dict:
+    def get_memory_usage(self, variables: list[str] | None = None) -> dict:
         """Get data about the memory the simulation and its branches keep in use.
 
         Each block of memory is counted once, in the ``total_nb_bytes`` of the
@@ -441,7 +441,7 @@ class _StoredValues(_SimulationState):
         )
         return self.populations[variable.entity.key]
 
-    def get_population(self, plural: str = None) -> Population:
+    def get_population(self, plural: str | None = None) -> Population:
         return next(
             (
                 population
@@ -451,7 +451,7 @@ class _StoredValues(_SimulationState):
             None,
         )
 
-    def get_entity(self, plural: str = None) -> Entity:
+    def get_entity(self, plural: str | None = None) -> Entity:
         population = self.get_population(plural)
         return population and population.entity
 

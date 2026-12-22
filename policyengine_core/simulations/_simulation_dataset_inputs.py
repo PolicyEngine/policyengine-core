@@ -116,7 +116,8 @@ class _DatasetInputs(_Calculation):
                         return data[col]
             structural_columns.add(name)
             if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
-                return data[name][list(data[name].keys())[0]]
+                time_periods = list(data[name].keys())
+                return data[name][time_periods[0]]
             return data[name]
 
         if self.dataset.data_format != Dataset.FLAT_FILE:

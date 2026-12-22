@@ -162,7 +162,7 @@ class _Calculation(_CachedCalculation):
         self,
         variable_name: str,
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
         decode_enums: bool = False,
     ) -> ArrayLike:
         """Calculate ``variable_name`` for ``period``.
@@ -325,7 +325,7 @@ class _Calculation(_CachedCalculation):
         values: ArrayLike,
         source_entity: str,
         target_entity: str,
-        how: str = None,
+        how: str | None = None,
     ):
         """Maps values from one entity to another.
 
@@ -385,7 +385,7 @@ class _Calculation(_CachedCalculation):
         self,
         variable_names: list[str],
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
     ) -> pd.DataFrame:
         """Calculate ``variable_names`` for ``period``.
 

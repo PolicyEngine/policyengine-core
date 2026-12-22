@@ -569,6 +569,20 @@ def test_a_name_that_warns_needs_a_first_release():
     )
 
 
+def test_the_decorator_scan_reads_no_alias():
+    """An alias, new = deprecated(...)(old), isn't read: mark the definition."""
+    source = (
+        "new_name = deprecated(\n"
+        '    "Use another.", category=CoreDeprecationWarning\n'
+        ")(old_name)\n"
+    )
+    found: dict[str, ast.Call] = {}
+    find_deprecated_definitions(
+        ast.parse(source).body, "policyengine_core.example", found
+    )
+    assert found == {}
+
+
 def test_the_decorator_scan_reads_a_decorator_applied_by_assignment():
     """A decorator applied as name = deprecated(...)(name) counts as @deprecated."""
     source = (
@@ -713,6 +727,16 @@ def test_the_record_refuses_a_covered_by_that_has_one_of_its_own(text):
     """covered_by names the entry whose own warning reaches the users."""
     with pytest.raises(ValueError, match="covered_by of its own"):
         read_record(text)
+
+
+def test_an_entry_without_first_release_cant_have_covered_by():
+    """An entry whose users another entry's warning reaches has a first_release.
+
+    Without it, the removal check would refuse the name's removal for ever.
+    """
+    unwarned = SECOND_ENTRY.replace('first_release = "3.50.0"\n', "")
+    with pytest.raises(ValueError, match="but no first_release"):
+        read_record(f"{RECORD_ENTRY}\n{covered(unwarned, 'old')}")
 
 
 def test_a_warning_entry_cant_be_covered_by_one_that_doesnt_warn():

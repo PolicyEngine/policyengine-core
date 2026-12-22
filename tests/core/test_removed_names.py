@@ -573,3 +573,25 @@ def test_a_release_on_the_base_branch_isnt_the_pull_requests_change(tmp_path, ch
     assert result.returncode == 0, result.stdout + result.stderr
     merged = (repository / RECORD_FILE).read_text(encoding="utf-8")
     assert merged == record_text((kept, "next"), (OLD_FUNCTION, "3.50.0"))
+
+
+def test_the_check_reports_a_record_the_pull_request_makes_unreadable(tmp_path):
+    repository = repository_with_base(
+        tmp_path,
+        {
+            SNAPSHOT_FILE: json.dumps(BASE_SNAPSHOT),
+            RECORD_FILE: record_text((OLD_FUNCTION, "3.49.0")),
+        },
+    )
+    unreadable = record_text((OLD_FUNCTION, "3.49.0")).replace(
+        '"function"', '"variable"'
+    )
+    write_files(repository, {RECORD_FILE: unreadable})
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "Break the record")
+
+    result = run_check(repository)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "can't be read" in result.stdout
+    assert "variable" in result.stdout

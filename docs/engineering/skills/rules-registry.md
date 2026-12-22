@@ -430,18 +430,8 @@ one responsibility and stays within its limit, and every name that could be
 imported from the original module still can be, so every old import path
 keeps working.
 
-The rule is ratcheted. `rules/baselines/long-files.txt` lists the files that
-were over their limit when the check was added, one path per line, and the
-list may only shrink: the guard fails on a long file the list doesn't name, and
-on a listed file that is within its limit or no longer tracked. After
-splitting a listed file, delete its line and lower the rule's `baseline.count`
-in `rules/registry.toml` by one. The registry check refuses a count that grows
-against the base branch, so a new long file is split, never listed; it
-compares counts only, so review catches a swap of one listed file for another.
-Issue #793 tracks splitting the listed files. The pull request that splits the
-last of them deletes the list, makes the rule `enforced`, removes its
-`[rule.baseline]` and `[rule.downgrade]` sections, takes the list out of its
-statement, and closes the issue.
+The rule is enforced, with no list of exceptions: a change that takes a file
+past its limit splits it in the same pull request.
 
 ## Dependencies
 

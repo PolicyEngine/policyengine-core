@@ -40,6 +40,17 @@ SIMULATION_BUILDER = "policyengine_core.simulations.simulation_builder"
 BUILDER_ENTITIES = "policyengine_core.simulations._builder_entities"
 TAX_BENEFIT_SYSTEM = "policyengine_core.taxbenefitsystems.tax_benefit_system"
 
+SIMULATIONS = "policyengine_core.simulations"
+SIMULATION = f"{SIMULATIONS}.simulation"
+INPUT_PERIODS = f"{SIMULATIONS}._input_periods"
+FRAMES = f"{SIMULATIONS}._frames"
+CURRENT_LAW = f"{SIMULATIONS}._simulation_current_law"
+REFORMS = f"{SIMULATIONS}._simulation_reforms"
+CACHED_CALCULATION = f"{SIMULATIONS}._simulation_cached_calculation"
+DATASET_INPUTS = f"{SIMULATIONS}._simulation_dataset_inputs"
+BRANCHES = f"{SIMULATIONS}._simulation_branches"
+SAMPLES = f"{SIMULATIONS}._simulation_samples"
+
 #: (old module, name, module that defines the name now).
 NAMES_KEPT = [
     # Every name without an underscore that uprate_parameters.py defined
@@ -130,6 +141,43 @@ NAMES_KEPT = [
     ("policyengine_core.holders", "Holder", HOLDER),
     ("policyengine_core.simulations", "SimulationBuilder", SIMULATION_BUILDER),
     ("policyengine_core.taxbenefitsystems", "TaxBenefitSystem", TAX_BENEFIT_SYSTEM),
+    # policyengine-us, policyengine-uk, microcosm, .py and core's own modules
+    # and tests import these from simulation.py, or read them from it with
+    # getattr (policyengine-us's Social Security state-machine test helper).
+    (SIMULATION, "Holder", "policyengine_core.holders.holder"),
+    (SIMULATION, "NpEncoder", SAMPLES),
+    (SIMULATION, "PreservedUserInput", REFORMS),
+    (SIMULATION, "Simulation", SIMULATION),
+    (SIMULATION, "_BranchClone", BRANCHES),
+    (SIMULATION, "_CurrentLawSource", CURRENT_LAW),
+    (SIMULATION, "_Frame", FRAMES),
+    (SIMULATION, "_RERUNS_AFTER_INPUT_CHANGE", FRAMES),
+    (SIMULATION, "_branch_clone", BRANCHES),
+    (SIMULATION, "_calculation_frames", FRAMES),
+    (SIMULATION, "_end_order", INPUT_PERIODS),
+    (SIMULATION, "_formula_simulation", FRAMES),
+    (SIMULATION, "_frame_for", FRAMES),
+    (SIMULATION, "_latest_input_key", INPUT_PERIODS),
+    (SIMULATION, "_note_input_change", FRAMES),
+    (SIMULATION, "_note_unobserved_activity", FRAMES),
+    (SIMULATION, "_note_unrecorded_simulation", FRAMES),
+    (SIMULATION, "_prepare_inputs", DATASET_INPUTS),
+    (SIMULATION, "_restricted_frames", FRAMES),
+    (SIMULATION, "_stable_hash_to_seed", SIMULATION),
+    (SIMULATION, "_taint_waiting_frames", FRAMES),
+    (SIMULATION, "_untraced", CACHED_CALCULATION),
+    (SIMULATION, "_uprating_index_value", INPUT_PERIODS),
+    (
+        SIMULATION,
+        "get_parameter",
+        "policyengine_core.parameters.operations.get_parameter",
+    ),
+    (SIMULATION, "make_non_writable", "policyengine_core.data_storage.non_writable"),
+    (
+        SIMULATION,
+        "refuse_on_read_only",
+        "policyengine_core.errors.read_only_simulation_error",
+    ),
 ]
 
 #: The classes split into private base classes, as ``module.ClassName``.
@@ -137,6 +185,7 @@ CLASSES_KEPT = [
     f"{HOLDER}.Holder",
     f"{SIMULATION_BUILDER}.SimulationBuilder",
     f"{TAX_BENEFIT_SYSTEM}.TaxBenefitSystem",
+    f"{SIMULATION}.Simulation",
 ]
 
 SPLIT_CLASS_MEMBERS = (

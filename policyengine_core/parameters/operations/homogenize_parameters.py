@@ -8,6 +8,8 @@ from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.variables import Variable
 
+log = logging.getLogger(__name__)
+
 MAX_DYNAMIC_BREAKDOWN_VALUES = 10_000
 
 
@@ -43,13 +45,13 @@ def get_breakdown_variables(node: ParameterNode) -> list[str]:
             breakdown = [breakdown]
         if not isinstance(breakdown, list):
             # Not a list, skip process and warn.
-            logging.warning(
+            log.warning(
                 f"Invalid breakdown metadata for parameter {node.name}: "
                 f"{type(breakdown)}"
             )
             return None
         if len(breakdown) == 0:
-            logging.warning(
+            log.warning(
                 f"Invalid breakdown metadata for parameter {node.name}: empty list"
             )
             return None

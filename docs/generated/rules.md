@@ -103,7 +103,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-executable`: 1 remaining in `rules/baselines/ruff/EXE.txt`
 - `core.quality.ruff-baseline-flake8-fixme`: 5 remaining in `rules/baselines/ruff/FIX.txt`
 - `core.quality.ruff-baseline-flake8-import-conventions`: 8 remaining in `rules/baselines/ruff/ICN.txt`
-- `core.quality.ruff-baseline-flake8-logging`: 5 remaining in `rules/baselines/ruff/LOG.txt`
+- `core.quality.ruff-baseline-flake8-logging`: 2 remaining in `rules/baselines/ruff/LOG.txt`
 - `core.quality.ruff-baseline-flake8-logging-format`: 10 remaining in `rules/baselines/ruff/G.txt`
 - `core.quality.ruff-baseline-flake8-no-pep420`: 1 remaining in `rules/baselines/ruff/INP.txt`
 - `core.quality.ruff-baseline-flake8-pie`: 4 remaining in `rules/baselines/ruff/PIE.txt`

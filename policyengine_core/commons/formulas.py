@@ -20,6 +20,9 @@ from policyengine_core.projectors.projector import Projector
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
 
+# Underscored, so that model_api's star import doesn't pass it on.
+_log = logging.getLogger(__name__)
+
 T = TypeVar("T")
 
 
@@ -302,7 +305,7 @@ def amount_over(amount: ArrayLike, threshold: float) -> ArrayLike:
         ArrayLike: The amounts over the threshold.
 
     """
-    logging.debug("amount_over(x, y) is deprecated, use max_(x - y, 0) instead.")
+    _log.debug("amount_over(x, y) is deprecated, use max_(x - y, 0) instead.")
     return max_(0, amount - threshold)
 
 

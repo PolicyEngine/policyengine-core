@@ -129,7 +129,7 @@ class _DatasetInputs(_Calculation):
             entity_id_field = f"{group_entity.key}_id"
             person_membership_id_field = f"{person_entity.key}_{group_entity.key}_id"
             if self.dataset.data_format != Dataset.FLAT_FILE:
-                assert entity_id_field in data, (
+                assert entity_id_field in data, (  # noqa: S101  # rewriting it makes Pyright report two more errors in this function
                     f"Missing {entity_id_field} column in the dataset. Each group entity must have an ID array defined for ETERNITY."
                 )
                 entity_ids = get_eternity_array(entity_id_field)

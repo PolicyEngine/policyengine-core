@@ -159,7 +159,8 @@ class Reform(TaxBenefitSystem):
         self.decomposition_file_path = baseline.decomposition_file_path
         self.key = self.__class__.__name__
         if not hasattr(self, "apply"):
-            raise Exception(f"Reform {self.key} must define an `apply` function")
+            msg = f"Reform {self.key} must define an `apply` function"
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         _call_step(
             "Reform.apply",
             self.apply,
@@ -351,14 +352,14 @@ def set_parameter(
                         index = int(index[:-1])
                         node = node.children[name].brackets[index]
                     except Exception as error:
-                        raise ValueError(
+                        msg = (
                             "Invalid bracket syntax (should be e.g. "
                             "tax.brackets[3].rate"
-                        ) from error
+                        )
+                        raise ValueError(msg) from error
             except Exception as error:
-                raise ValueError(
-                    f"Could not find the parameter {path} (failed at {name})."
-                ) from error
+                msg = f"Could not find the parameter {path} (failed at {name})."
+                raise ValueError(msg) from error
         node.update(period=period, value=value, start=start_instant, stop=stop_instant)
         return parameters
 

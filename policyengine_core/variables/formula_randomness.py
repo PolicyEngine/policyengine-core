@@ -157,10 +157,11 @@ def check_formula_determinism(variable) -> None:
     for formula in variable.formulas.values():
         offending = formula_uses_randomness(formula)
         if offending is not None:
-            raise NonDeterministicFormulaError(
+            msg = (
                 f"The formula for '{variable.name}' references {offending}, but "
                 f"rules-engine formulas must be deterministic functions of their "
                 f"inputs. Remove the random call. If you need a stochastic input, "
                 f"compute it once when building the dataset (with a seeded "
                 f"generator) and store it as an input variable instead."
             )
+            raise NonDeterministicFormulaError(msg)

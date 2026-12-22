@@ -96,10 +96,12 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
 
     """
     if isinstance(this, tuple):
-        raise TypeError("First argument must not be a tuple.")
+        msg = "First argument must not be a tuple."
+        raise TypeError(msg)
 
     if isinstance(that, tuple):
-        raise TypeError("Second argument must not be a tuple.")
+        msg = "Second argument must not be a tuple."
+        raise TypeError(msg)
 
     if isinstance(this, numpy.ndarray) and this.dtype.kind not in ("U", "T"):
         this = this.astype("str")
@@ -217,11 +219,12 @@ def for_each_variable(
             aggregate = cast("Callable[..., NDArray[Any]]", aggregate_members)
             values = aggregate(entity.members(variable, period, options=options))
         elif entity.entity.is_person:
-            raise ValueError(
+            msg = (
                 f"You requested to aggregate {variable} (defined for "
                 f"{variable_entity.plural}) to {entity.entity.plural}, but "
                 "this is not yet implemented."
             )
+            raise ValueError(msg)
         else:  # Group-to-group aggregation
             variable_population = entity.simulation.populations[variable_entity.key]
             person_shares = variable_population.project(
@@ -338,11 +341,12 @@ def random(population):
     formulas as ordinary input variables, so simulations remain reproducible and
     calibration outputs stay tied to the records that were calibrated.
     """
-    raise RuntimeError(
+    msg = (
         "Formula-time randomness is not allowed. Create random seeds or draws "
         "during microdata construction and read them through input variables "
         "inside formulas."
     )
+    raise RuntimeError(msg)
 
 
 def is_in(values: numpy.typing.ArrayLike, *targets: object) -> NDArray[numpy.bool_]:
@@ -399,24 +403,27 @@ def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
             name for name in variable.__dict__ if name.startswith("formula")
         ]
         if formula_names:
-            raise ValueError(
+            msg = (
                 f'Variable "{variable.__name__}" uses @uprated and has a formula. '
                 "Uprating is only supported for input variables; formulas "
                 "should handle their own time behavior explicitly."
             )
+            raise ValueError(msg)
         if "adds" in variable.__dict__ or "subtracts" in variable.__dict__:
-            raise ValueError(
+            msg = (
                 f'Variable "{variable.__name__}" uses @uprated and has '
                 "adds/subtracts. Uprating is only supported for input "
                 "variables without formula, adds/subtracts, or uprating "
                 "metadata."
             )
+            raise ValueError(msg)
         if "uprating" in variable.__dict__:
-            raise ValueError(
+            msg = (
                 f'Variable "{variable.__name__}" uses @uprated and has '
                 "uprating. Uprating is only supported for input variables "
                 "without formula, adds/subtracts, or uprating metadata."
             )
+            raise ValueError(msg)
 
         variable.metadata = {
             "uprating": by,

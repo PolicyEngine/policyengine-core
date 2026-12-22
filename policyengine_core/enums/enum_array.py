@@ -148,9 +148,12 @@ class EnumArray(np.ndarray):
         return self.view(np.ndarray) != self._comparison_value(other)
 
     def _forbidden_operation(self, other: Any) -> NoReturn:
-        raise TypeError(
+        msg = (
             "Forbidden operation. The only operations allowed on EnumArrays "
-            "are '==' and '!='.",
+            "are '==' and '!='."
+        )
+        raise TypeError(
+            msg,
         )
 
     def __array_ufunc__(

@@ -108,7 +108,7 @@ once a rule registers them.
 | `[rule.proof]` | Optional; see "Proof". |
 | `[rule.baseline]` | Only for `ratcheted` rules: `file` listing tolerated violations, and their `count`. |
 | `[[rule.exception]]` | Temporary carve-out: `path`, `reason`, `expires`. |
-| `[rule.downgrade]` | `reason`, and `issue`: the number of an open issue in the registry's `issue_repository` that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch. |
+| `[rule.downgrade]` | `reason`, and `issue`: the number of an open issue in the registry's `issue_repository` that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch. Optionally `max_count`, a whole number of at least 0 that a person records: the highest count a pull request may raise the rule's baseline count to, read from the base branch (see [Baselines](#baselines)). |
 
 `blocking` is derived, never declared: a rule is blocking when its status is
 `enforced` or `ratcheted` and its tier is not `judgment`, and a blocking rule's
@@ -180,13 +180,19 @@ third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
   registered [file-level exceptions](#file-level-exceptions). A whole family
   in `ignore` has a baseline of its findings; see
   [Ruff baselines](#ruff-baselines).
-- **Inline suppressions** may not grow in number, and each new one names its
-  codes and gives a reason: see [Inline suppressions](#inline-suppressions).
+- **Inline suppressions** may not grow in number, except up to a `max_count`
+  a person recorded (below), and each new one names its codes and gives a
+  reason: see [Inline suppressions](#inline-suppressions).
 - Other enforcers (mypy, Pyright, Import Linter, custom guards) may start
   `ratcheted` with a baseline file of tolerated violations. A new rule that
   starts ratcheted with a count above 0 needs a `[rule.downgrade]` section,
   as a downgrade does. Baselines may only shrink: the guard compares counts
-  against the base branch.
+  against the base branch. The one exception is a `max_count` that a person
+  recorded in the rule's `[rule.downgrade]`: a count that rises to at most
+  the `max_count` on the base branch passes, with a note. The guard reads
+  it from the base branch, so a pull request can't allow its own rise, and
+  the pull request that removes it may still raise the count up to the base
+  branch's value. A changed `max_count` is a note.
 - Moving a rule from enforced/ratcheted to advisory/doc-only, or from enforced
   to ratcheted, needs a `[rule.downgrade]` section with a `reason` and an
   `issue`.
@@ -217,8 +223,9 @@ third-party tool or a CI job enforces (`ruff`, `mypy`, `pyright`,
   and "rule ... is new", except that the checks above still cover Pyright
   packages and new ratcheted rules. Review catches the rest.
 - **Weakening a rule is a decision for a person, not an agent.** Agents don't
-  downgrade a rule, add a `[rule.downgrade]` section, create a baseline, or
-  move a package or path out of a rule's scope. When a rule reports
+  downgrade a rule, add a `[rule.downgrade]` section, set or raise its
+  `max_count`, create a baseline, or move a package or path out of a rule's
+  scope. When a rule reports
   violations an agent can't fix in its pull request, the agent stops and
   reports them, with what it tried. Fixing violations and shrinking a
   baseline is fine. Nothing enforces this today: `master` requires no
@@ -308,8 +315,9 @@ justification as a suppression.
 
 A pull request that adds inline suppressions lists each one in its
 description, with the reason a code change or setting wasn't used. The next
-section's two checks make each addition a swap for a removed suppression, with
-its codes and a reason.
+section's two checks make each addition a swap for a removed suppression,
+unless the rule records a `max_count` on the base branch that the new total
+stays within, and require its codes and a reason.
 
 ## Inline suppressions
 
@@ -341,8 +349,10 @@ comments count, never text in a string.
 
 The guard fails on a directive the baseline doesn't list, and on a listed
 entry with fewer directives left than it lists. The rule's baseline count may
-not grow against the base branch, so a pull request adds a suppression only
-by removing another, and a person approves the new entry in review. The check
+not grow against the base branch, except up to the `max_count` a person
+recorded in the rule's `[rule.downgrade]` on the base branch (see
+[Baselines](#baselines)); otherwise a pull request adds a suppression only by
+removing another. A person approves each new entry in review. The check
 counts directives only: a swap at the same total, a renamed file or a code
 added to an existing comment passes once the baseline lists the result.
 
@@ -393,7 +403,10 @@ the changed line as new and the entry as gone.
 - **Adding one** is a swap: remove another suppression in the same pull
   request, list the new one in `noqa-comments.txt`, and say in the pull
   request description why a code change or a setting couldn't remove the
-  finding.
+  finding. While the rule's `[rule.downgrade]` on the base branch records a
+  `max_count`, the total may rise up to it without a swap: list the new one,
+  raise the rule's `baseline.count` by the entries added, and give the
+  reason all the same.
 
 Each guard prints every mismatch, naming the entry to add or remove.
 
@@ -844,7 +857,7 @@ ruleset requires them, a failing check doesn't by itself stop a merge:
 
 `scripts/rules/` is a copy of the tool in PolicyEngine/microcosm-emitter at
 `bde3ff03360d7844b1471b3795f9847500c3b9d8`; `scripts/rules/__init__.py` names
-that commit and the one place the copy differs. That copy started from the one in
+that commit and the three places the copy differs. That copy started from the one in
 PolicyEngine/policyengine-sim-api, which started from the one in
 PolicyEngine/policyengine-api (API v1). Everything the tool assumes
 about a repository is read from the registry (`repo`, `issue_repository`,

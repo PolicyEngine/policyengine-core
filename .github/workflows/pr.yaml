@@ -468,12 +468,13 @@ jobs:
         run: python3 core/.github/country_main_tests.py report --package us result.json
   # policyengine-uk main's tests with this Core, on PRs that aren't drafts. The
   # jobs check out the commit policyengine-uk's latest successful release run
-  # (its versioning.yaml) tested and run its tests as that run did (its
-  # test-suite.yaml): the Python tests of shards 1 to 9, with
-  # policyengine-uk's own shard command, and the YAML policy tests. Shard 10
-  # holds the tests that need a licensed dataset, so it is left out, and no
-  # job is given a dataset token. Compare sets the results against the
-  # release run's outcome logs (.github/country_main_tests.py).
+  # (its versioning.yaml) tested and run its tests with that run's commands
+  # (its test-suite.yaml), plus options of core's own that the steps name:
+  # the Python tests of shards 1 to 9, with policyengine-uk's own shard
+  # command, and the YAML policy tests. Shard 10 holds the tests that need a
+  # licensed dataset, so it is left out, and no job is given a dataset token.
+  # Compare sets the results against the release run's outcome logs
+  # (.github/country_main_tests.py).
   PolicyEngineUKPlan:
     name: "policyengine-uk main: plan"
     # Dependabot's pull requests change only uv.lock, which none of these jobs

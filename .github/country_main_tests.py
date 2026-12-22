@@ -10,8 +10,8 @@ policyengine-us main's Python tests within minutes of release: 3.32.15-16,
 On PRs that aren't drafts, the policyengine-us and policyengine-uk jobs in
 pr.yaml check out the commit each package's latest successful release run
 tested, install this Core, and run that package's tests with the commands
-the run used, adding only what each package's notes below give. A
-successful release run passed every test it ran.
+the run used, plus options of core's own, which the jobs' steps and the
+scripts they run name. A successful release run passed every test it ran.
 
 - policyengine-us: the Rest shards, Microsimulation, SPM and the contrib
   Python tests. Its release run kept a JUnit report of each group except the

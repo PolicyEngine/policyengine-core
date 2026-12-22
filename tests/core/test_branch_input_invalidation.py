@@ -739,7 +739,8 @@ def test_value_a_formula_calculates_in_a_worker_thread_is_tracked():
 
 def test_failed_prerequisite_request_does_not_satisfy_the_gate():
     def prerequisite(person, period):
-        raise RuntimeError("the prerequisite failed")
+        msg = "the prerequisite failed"
+        raise RuntimeError(msg)
 
     dependent = _yearly_variable(
         "dependent", lambda person, period: np.full(person.count, 42.0)

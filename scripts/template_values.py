@@ -277,7 +277,8 @@ def record_scenario(
             except Exception as error:
                 # A calculation's own errors are recorded by calculate; this
                 # is a result the command cannot write, which it must not skip.
-                raise CommandError(f"Could not write {key}: {error!r}") from error
+                msg = f"Could not write {key}: {error!r}"
+                raise CommandError(msg) from error
 
 
 def _calculate_microsimulation_entry(
@@ -480,29 +481,31 @@ def write_document(document: dict[str, Any], path: Path) -> None:
     try:
         path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
     except OSError as error:
-        raise CommandError(f"Could not write {path}: {error}") from error
+        msg = f"Could not write {path}: {error}"
+        raise CommandError(msg) from error
 
 
 def read_document(path: Path) -> dict[str, Any]:
     try:
         document = json.loads(path.read_text())
     except (OSError, ValueError) as error:
-        raise CommandError(f"Could not read {path}: {error}") from error
+        msg = f"Could not read {path}: {error}"
+        raise CommandError(msg) from error
     if not isinstance(document, dict) or document.get("format") != FORMAT_VERSION:
         found = document.get("format") if isinstance(document, dict) else None
-        raise CommandError(
-            f"{path} has format {found}; this command reads format {FORMAT_VERSION}."
-        )
+        msg = f"{path} has format {found}; this command reads format {FORMAT_VERSION}."
+        raise CommandError(msg)
     return document
 
 
 def run(base: str | None, output_directory: Path | None) -> int:
     """Install the base and this working tree, calculate in each, compare."""
     if shutil.which("uv") is None:
-        raise CommandError(
+        msg = (
             "This command installs core with uv; install it first "
             "(https://docs.astral.sh/uv/)."
         )
+        raise CommandError(msg)
     reference = base or default_base()
     if output_directory is not None:
         prepare_output_directory(output_directory)

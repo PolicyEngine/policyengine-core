@@ -30,12 +30,14 @@ _Clone = TypeVar("_Clone")
 def _subclasses_add_parameters(
     method: Callable[Concatenate[_Owner, "Simulation", ...], _Clone],
 ) -> Callable[Concatenate[_Owner, "Simulation", ...], _Clone]:
-    """Declare that a subclass's override of ``method`` may take more parameters.
+    """Declare that a subclass's override of ``method`` may take other parameters.
 
-    ``GroupPopulation.clone`` also takes the group's members. A type checker
-    compares an override with this declaration, which checks the simulation
-    and the result and accepts any parameters after the simulation.
-    ``method`` itself is returned, so calls and signatures don't change.
+    ``GroupPopulation.clone`` also takes the group's members, and
+    ``Simulation.clone`` still accepts an older override that takes no
+    ``share_arrays``. A type checker checks a call's simulation, passed by
+    position, and its result against this declaration, and compares only an
+    override's result with it. ``method`` itself is returned, so calls and
+    signatures don't change.
     """
     return method
 
@@ -189,8 +191,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
                 variable_name, period, **calculate_kwargs
             )
         else:
-            # Without weights or decoding, ``calculate`` returns the array the
-            # simulation stores, in a Microsimulation too.
+            # Without weights, ``calculate`` returns an array: the values the
+            # simulation stores, or their names where it decodes an enum.
             return cast(
                 "NDArray[Any]",
                 self.simulation.calculate(variable_name, period, **calculate_kwargs),
@@ -206,8 +208,8 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         # on each of those calls that the result carries no weights.
         if isinstance(result, pd.Series):
             return numpy.array(result)
-        # Outside a Microsimulation, ``calculate_add`` and ``calculate_divide``
-        # return an array.
+        # Any other result of ``calculate_add`` or ``calculate_divide`` is an
+        # array.
         return cast("NDArray[Any]", result)
 
     # Helpers

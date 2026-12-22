@@ -365,8 +365,9 @@ class GroupPopulation(Population):
 
     @projectors.projectable
     def value_from_first_person(self, array: ArrayLike):
-        # Callers pass a NumPy array, or a pandas Series read from a file,
-        # which has the size, dtype and indexing that value_nth_person uses.
+        # Callers pass a NumPy array, or for a dataset's string column a
+        # pandas StringArray, which has the size, dtype and indexing that
+        # value_nth_person uses.
         return self.value_nth_person(0, cast("NDArray[Any]", array))
 
     # Projection entity -> person(s)

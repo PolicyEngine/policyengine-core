@@ -254,8 +254,9 @@ def _child(node, name: str):
     """Return a node's child, looked up among its children.
 
     A child named like a node attribute, such as ``parent``, is not reachable
-    as an attribute. A node without a ``children`` dictionary is read by
-    attribute; a missing child raises ``LookupError``.
+    as an attribute. A missing child raises ``LookupError``, except on a node
+    without a ``children`` dictionary: that node is read by attribute, and a
+    missing attribute raises ``AttributeError``.
     """
     children = getattr(node, "children", None)
     if isinstance(children, dict):

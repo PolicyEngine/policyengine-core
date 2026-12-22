@@ -141,8 +141,9 @@ class GroupPopulation(Population):
     def members_role(self) -> ArrayLike:
         """Each person's role in their group, in person order.
 
-        Unless set, every person gets the entity's first role, on first read.
-        Setting ``None`` changes nothing.
+        Unless set, every person gets ``flattened_roles[0]``, on first read: the
+        first subrole when the first role has subroles (``first_parent``, not
+        ``parent``, in the country template). Setting ``None`` changes nothing.
         """
         if self._members_role is None:
             default_role = self.entity.flattened_roles[0]

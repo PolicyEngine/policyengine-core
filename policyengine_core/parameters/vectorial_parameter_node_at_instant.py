@@ -294,8 +294,10 @@ class VectorialParameterNodeAtInstant:
         An array of keys holds child names, or is an ``EnumArray`` or an array of
         enum items, whose names are matched. For each element, the result takes the
         value of the child its key names. Selected children that are nodes give a
-        vectorial node of the selected records. Raises ``ParameterNotFoundError``
-        for a key that names no child.
+        vectorial node of the selected records. An array holding a key that names
+        no child raises ``ParameterNotFoundError``. A string key that names no
+        child goes to ``__getattr__`` and raises NumPy's plain ``AttributeError``,
+        which ``except ParameterNotFoundError`` doesn't catch.
         """
         # If the key is a string, just get the subnode
         if isinstance(key, str):

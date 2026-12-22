@@ -213,7 +213,9 @@ def evaluate_dynamic_breakdown_node(node: ast.AST) -> Any:
     ``-``) in front of an allowed node; ``range(...)`` with positional arguments;
     and ``list(...)`` around a range or a literal collection, which it returns
     unchanged. Raises ``ValueError`` for anything else, and for a collection or
-    range with more than ``MAX_DYNAMIC_BREAKDOWN_VALUES`` values.
+    range with more than ``MAX_DYNAMIC_BREAKDOWN_VALUES`` values. An allowed form
+    with values of the wrong type raises Python's own ``TypeError`` instead, as
+    ``-[1]`` and ``range(1.5)`` do.
     """
     if isinstance(node, ast.Constant):
         return node.value

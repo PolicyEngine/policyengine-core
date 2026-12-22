@@ -219,8 +219,9 @@ class TaxBenefitSystem(_VariableLoading):
     def apply_reform_set(self, reform):
         """Apply ``reform`` to this system, in place.
 
-        ``reform`` is a ``Reform``, a dictionary of parameter changes (read
-        with ``Reform.from_dict``), or a tuple of reforms, applied in order.
+        ``reform`` is a ``Reform`` subclass (the class, not an instance), a
+        dictionary of parameter changes (read with ``Reform.from_dict``), or a
+        tuple of reforms, applied in order.
         """
         if isinstance(reform, tuple):
             for subreform in reform:

@@ -257,7 +257,10 @@ class _VariableLoading(_SystemState):
 
         The file's first text line, with ``"# "`` removed, is the label of the
         folder that holds the file, and the rest is its description; both are
-        kept in ``variable_module_metadata``.
+        kept in ``variable_module_metadata``. ``add_variables_from_directory``
+        also passes it a folder's ``__init__.py``, before the folder's
+        ``README.md``; when both exist, the ``README.md`` metadata replaces the
+        other. An empty file raises ``IndexError``.
         """
         try:
             path = Path(file_path)

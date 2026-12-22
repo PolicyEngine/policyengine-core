@@ -144,9 +144,11 @@ def _evict_fast_cache(holder: Holder, changed_periods, branch_name: str) -> None
 def _branches_read_with(holder: Holder, branch_name: str) -> list[str]:
     """Return ``branch_name`` and the branches read when it stores no value.
 
-    Those are the branches whose values the holder's simulation reads when
-    ``branch_name`` stores none: its ancestors, then ``default``. Return only
-    ``branch_name`` when the simulation does not read it, or has no
+    When the holder's simulation reads ``branch_name``, return every branch the
+    simulation reads, in its order: its own branch, its ancestors, then
+    ``default``. So when ``branch_name`` is an ancestor or ``default``, the
+    result also holds the branches below it, down to the simulation's own.
+    Return only ``branch_name`` when the simulation does not read it, or has no
     ``_get_visible_branch_names`` method to list the branches it reads.
     """
     simulation = getattr(holder, "simulation", None)

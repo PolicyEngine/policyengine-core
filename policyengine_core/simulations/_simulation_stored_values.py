@@ -33,10 +33,11 @@ class _StoredValues(_SimulationState):
     """Read, set and delete stored values, and describe the entities."""
 
     def invalidate_cache_entry(self, variable: str, period: Period) -> None:
-        """Delete the value of ``variable`` for ``period`` once calculations end.
+        """Mark ``variable`` at ``period`` for deletion from the ``default`` branch.
 
         The value is deleted once the running calculation ends (see
-        :meth:`purge_cache_of_invalid_values`).
+        :meth:`purge_cache_of_invalid_values`, which keeps a value stored in
+        another branch).
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`). Core's own handling of a spiral, which is

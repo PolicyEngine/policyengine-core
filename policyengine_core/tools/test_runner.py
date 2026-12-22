@@ -155,8 +155,9 @@ class YamlFile(pytest.File):
     def __init__(self, *, tax_benefit_system, options, **kwargs):
         """Create the collector for one file, passing ``**kwargs`` to ``pytest.File``.
 
-        Its tests run on ``tax_benefit_system`` with ``options`` (see
-        ``run_tests``).
+        Its tests run with ``options`` (see ``run_tests``) on cached clones of
+        ``tax_benefit_system``, with each test's reforms, extensions and dotted
+        input keys applied (see ``_get_tax_benefit_system``).
         """
         super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
@@ -571,7 +572,11 @@ class OpenFiscaPlugin:
     """A pytest plugin that collects YAML test files for one tax-benefit system."""
 
     def __init__(self, tax_benefit_system, options):
-        """Collect tests to run on ``tax_benefit_system`` with ``options``."""
+        """Collect tests for ``tax_benefit_system``, to run with ``options``.
+
+        Each test runs on a cached clone of the system, with the test's reforms,
+        extensions and dotted input keys applied (see ``_get_tax_benefit_system``).
+        """
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
@@ -703,8 +708,10 @@ def assert_near(
     ``AssertionError``. An ``EnumArray`` is compared by item name, datetime
     values must also be equal, and a string ``target_value`` is first
     evaluated with ``eval_expression``. Values are compared as float32 when
-    ``value`` is float32, and as float64 otherwise; values that cannot be
-    converted to floating point must be equal.
+    ``value`` is float32, and as float64 otherwise. Values whose conversion to
+    floating point raises ``ValueError`` are compared with ``==`` in a bare
+    ``assert``: one element must be equal, and two or more raise ``ValueError``
+    even when every element is equal.
 
     :param value: Value returned by the test
     :param target_value: Value that the test should return to pass

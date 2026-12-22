@@ -39,12 +39,13 @@ class _ReformApplication(_CurrentLawReads):
     def apply_reform(self, reform: tuple | Reform):
         """Apply ``reform`` to this simulation's tax-benefit system, in place.
 
-        ``reform`` is a ``Reform``, a dictionary of parameter changes (read
-        with ``Reform.from_dict``), or a tuple of reforms, applied in order.
-        The populations and holders are then bound to the changed system,
-        and every calculated value is dropped, here and in every branch,
-        keeping the inputs. Raises ``ReadOnlySimulationError`` on a read-only
-        simulation.
+        ``reform`` is a ``Reform`` subclass (the class, not an instance), a
+        dictionary of parameter changes (read with ``Reform.from_dict``), or a
+        tuple of reforms, applied in order. The populations and holders are
+        then bound to the changed system, and every calculated value is
+        dropped, here and in every branch below, keeping the inputs; a
+        read-only branch keeps its values. Raises ``ReadOnlySimulationError``
+        on a read-only simulation.
         """
         refuse_on_read_only(self, "apply_reform")
         if isinstance(reform, tuple):

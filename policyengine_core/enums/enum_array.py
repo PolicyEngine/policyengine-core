@@ -1,8 +1,11 @@
 """The ``EnumArray`` class: a NumPy array of the indices of enum items.
 
-``==`` and ``!=`` compare the indices with enum items, while arithmetic and order
-operators such as ``+`` and ``<`` raise ``TypeError``. The array pickles its enum by
-module and name.
+``==`` and ``!=`` compare the indices with enum items. Only some operators raise
+``TypeError``: ``-array``, the order comparisons, ``array + x``, ``array * x``,
+``array & x`` and ``array | x``, and subtraction and ``~`` unless the array holds
+booleans. ``x + array``, ``x * array``, ``/``, ``%``, ``**`` and the other operators
+raise no error, and an array result is an ``EnumArray``. The array pickles its enum
+by module and name.
 """
 
 from __future__ import annotations
@@ -125,8 +128,10 @@ class EnumArray(numpy.ndarray):
     def __array_finalize__(self, obj: numpy.int_ | None) -> None:
         """Copy ``possible_values`` from ``obj``, the array this one is made from.
 
-        ``possible_values`` is ``None`` when ``obj`` has none. Does nothing when
-        ``obj`` is ``None``, as for an array built by ``__new__``.
+        ``possible_values`` is ``None`` when ``obj`` has none, as for the plain
+        array that ``__new__`` views before it sets ``possible_values``. Does
+        nothing when ``obj`` is ``None``, which happens only for an array that
+        ``ndarray.__new__`` builds directly.
         """
         if obj is None:
             return

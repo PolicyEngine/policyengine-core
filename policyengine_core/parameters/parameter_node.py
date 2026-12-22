@@ -462,7 +462,8 @@ class ParameterNode(AtInstantLike):
     def mark_as_modified(self):
         """Record a change: set ``modified`` on this node and on each node above it.
 
-        Each of these nodes also adds one to its ``_change_count``.
+        Each ``ParameterNode`` among them, brackets included, also adds one to
+        its ``_change_count``; a ``ParameterScale`` in the chain has no count.
         """
         self.modified = True
         self._change_count += 1

@@ -140,7 +140,8 @@ def build_plan(
     The plan is the package's defaults, overridden by the values given. Raises
     ``PlanError`` naming each value a package without defaults still needs. Also
     raises it when ``population_size`` is below 1, or when the population stage
-    is measured for a package with no default dataset and no dataset is given.
+    is measured with no dataset given for a package whose ``PACKAGE_DEFAULTS``
+    entry sets ``needs_dataset``; a package with no entry isn't checked for one.
     """
     defaults = PACKAGE_DEFAULTS.get(country_package, {})
     plan = {
@@ -484,8 +485,10 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
 def household_id_column(frame) -> str:
     """Return the column of an input frame that holds each person's household.
 
-    Raises ``LookupError`` when the frame has no ``household_id`` or
-    ``person_household_id`` column.
+    That is the first column whose name starts with ``household_id__``, or,
+    only when no name does, the first that starts with ``person_household_id__``.
+    Raises ``LookupError`` when there is none, even when the frame has a bare
+    ``household_id`` column.
     """
     for prefix in ("household_id__", "person_household_id__"):
         for column in frame.columns:

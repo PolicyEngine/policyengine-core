@@ -23,7 +23,8 @@ class AtInstantLike(abc.ABC):
         ``instant`` may be an ``Instant``, or anything ``periods.instant`` reads,
         such as a string, a tuple, a year as an int, a date or a ``Period``. The
         string form of a string, tuple, int or date is cached in a module-level
-        dictionary, keyed by that input.
+        dictionary. A string or tuple is the key as it is, an int is keyed as
+        ``(year,)`` and a date as ``(year, month, day)``.
         """
         # Fast path for Instant objects - use their __str__ which is cached
         if isinstance(instant, Instant):

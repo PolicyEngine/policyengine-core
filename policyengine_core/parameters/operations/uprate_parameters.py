@@ -1,8 +1,9 @@
 """Uprating: adding values to parameters past their last one, from an index's growth.
 
-``uprate_parameters`` uprates each index parameter before the parameters that use
-it. The module also re-exports the helpers of ``_base_mode_uprating`` and
-``_cadence_uprating``.
+``uprate_parameters`` uprates only the parameters with their own ``uprating``
+metadata. When an index is one of them, it is uprated before the parameters that use
+it; an index without that metadata isn't uprated. The module also re-exports the
+helpers of ``_base_mode_uprating`` and ``_cadence_uprating``.
 """
 
 import math

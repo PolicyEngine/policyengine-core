@@ -434,9 +434,9 @@ class _Calculation(_CachedCalculation):
         return it (see ``_cache_option_result``). ``decode_enums`` is accepted
         and not used here.
 
-        Raise ``ValueError`` if ``period`` is shorter than the variable's
-        definition period, or if the variable isn't defined by day, month or
-        year.
+        Raise ``ValueError`` if ``period``'s unit is shorter than the variable's
+        definition period, whatever its length (a yearly variable over 24
+        months raises), or if the variable isn't defined by day, month or year.
         """
         recorder = getattr(self, "_dependency_recorder", None)
         recording_frame = (

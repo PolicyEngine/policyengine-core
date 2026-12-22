@@ -397,8 +397,9 @@ class TracingParameterNodeAtInstant:
 
         A child node is returned as another ``TracingParameterNodeAtInstant``,
         which records its own reads. A parameter value or a tax scale is
-        recorded at the child's path, or at this node's path when ``key`` is
-        not a string or the node is vectorial.
+        recorded at the child's path, ``<node path>.<key>``, or at this node's
+        path when ``key`` is not a string or the node is vectorial. The root's
+        path is empty, so a child of the root is recorded as ``.<key>``.
         """
         period: str = self.parameter_node_at_instant._instant_str
 

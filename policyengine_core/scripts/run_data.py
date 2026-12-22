@@ -13,8 +13,9 @@ from policyengine_core.scripts import detect_country_package
 def dataset_summary(datasets: list[Dataset]) -> str:
     """Return a table of the datasets' names and labels, and whether each is stored.
 
-    Stored datasets come first. The table is Markdown when the optional
-    ``tabulate`` package is installed, and plain text otherwise.
+    Stored datasets come first. When the optional ``tabulate`` package is
+    installed, the table is its ``pretty`` format, a grid drawn with ``+``,
+    ``-`` and ``|``, not Markdown; otherwise it is pandas' plain text.
     """
     df = pd.DataFrame(
         {

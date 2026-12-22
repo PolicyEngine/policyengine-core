@@ -22,8 +22,10 @@ from ._recorder_values import canonical, describe_array, describe_error
 def household_id_column(frame) -> str:
     """Return the column of an input frame that holds each person's household.
 
-    That is the first column whose name starts with ``household_id__`` or
-    ``person_household_id__``; ``LookupError`` is raised if there is none.
+    That is the first column whose name starts with ``household_id__``, or,
+    only when no name does, the first that starts with ``person_household_id__``.
+    ``LookupError`` is raised if there is none, even when the frame has a bare
+    ``household_id`` column.
     """
     for prefix in ("household_id__", "person_household_id__"):
         for column in frame.columns:

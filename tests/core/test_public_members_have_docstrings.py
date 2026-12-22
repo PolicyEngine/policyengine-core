@@ -23,8 +23,10 @@ def documented_object(member: object) -> object | None:
     """Return the object whose docstring documents a class member.
 
     A property is documented by its getter, and a class or static method by
-    the function it wraps. Any other member returns None, because it is a
-    data attribute, which can't hold a docstring of its own.
+    the function it wraps. Any other member returns None and isn't checked.
+    For the classes tested here those are data attributes, which can't hold a
+    docstring of their own, but a nested class or a ``functools.cached_property``
+    would be skipped too.
     """
     if isinstance(member, property):
         return member.fget
@@ -38,9 +40,9 @@ def documented_object(member: object) -> object | None:
 def undocumented_public_members(klass: type) -> list[str]:
     """List the public members without a docstring that core defines for a class.
 
-    Each name is given as ``<defining class>.<member>``, for every class in
-    the class's method resolution order that a ``policyengine_core`` module
-    defines.
+    Each name is given as ``<module>.<defining class>.<member>``, for every
+    class in the class's method resolution order that a ``policyengine_core``
+    module defines.
     """
     missing = []
     for owner in klass.__mro__:

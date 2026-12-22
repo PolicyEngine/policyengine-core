@@ -224,7 +224,10 @@ class FullTracer:
     def generate_variable_graph(self, name: str, output_vars: list[str]) -> None:
         """Write the graph of the variables read, named ``name``, as an HTML page.
 
-        The variables in ``output_vars`` get the root color. See
+        The variables in ``output_vars`` get the root color. The working
+        folder is changed to ``_variable_graphs`` (created if missing), the
+        page is written there as ``<name in snake case>.html`` and opened in a
+        web browser, and the working folder is then changed to ``..``. See
         ``VariableGraph.visualize``.
         """
         self.variable_graph.visualize(

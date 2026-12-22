@@ -1,7 +1,9 @@
 """The ``Microsimulation`` class, a simulation whose entities carry weights.
 
-Its ``calculate`` methods return values with entity weights (a weighted
-``MicroSeries`` or ``MicroDataFrame``) to a caller outside a calculation.
+Its ``calculate``, ``calculate_add`` and ``calculate_divide`` methods return values
+with entity weights (a weighted ``MicroSeries``) to a caller outside a calculation.
+``calculate_dataframe`` returns a weighted ``MicroDataFrame`` wherever it is called
+from, unless ``use_weights`` is false.
 """
 
 from contextvars import ContextVar, Token

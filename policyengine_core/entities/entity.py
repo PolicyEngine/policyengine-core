@@ -29,7 +29,10 @@ class Entity:
         self._tax_benefit_system = tax_benefit_system
 
     def check_role_validity(self, role: Any) -> None:
-        """Raise ``ValueError`` unless ``role`` is ``None`` or a ``Role``."""
+        """Raise ``ValueError`` unless ``role`` is ``None`` or exactly a ``Role``.
+
+        The type must be ``Role`` itself, so an instance of a subclass raises.
+        """
         if role is not None and not type(role) == Role:
             raise ValueError(f"{role} is not a valid role")
 

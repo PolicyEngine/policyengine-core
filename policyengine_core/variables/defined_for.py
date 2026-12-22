@@ -65,9 +65,10 @@ class PopulationSubset:
 
     Calling it, or one of the aggregation methods ``sum``, ``min``, ``max``,
     ``nb_persons``, ``any``, ``all`` and ``value_from_first_person``, returns
-    the population's result restricted to ``mask``. A projector to another
-    entity, such as ``person.household``, is wrapped in another
-    ``PopulationSubset`` with the same mask. Other attributes come from the
+    the population's result restricted to ``mask``. Only an
+    ``EntityToPersonProjector``, such as ``person.household``, is wrapped in
+    another ``PopulationSubset`` with the same mask. Other attributes, other
+    projectors (such as ``household.first_person``) included, come from the
     population unchanged.
     """
 
@@ -83,9 +84,9 @@ class PopulationSubset:
     def __getattribute__(self, attribute):
         """Return the population's attribute, restricted to the mask where needed.
 
-        ``population`` and ``mask`` are the subset's own. A projector to
-        another entity and the aggregation methods are wrapped as the class
-        docstring describes; any other attribute is the population's.
+        ``population`` and ``mask`` are the subset's own. An
+        ``EntityToPersonProjector`` and the aggregation methods are wrapped as
+        the class docstring describes; any other attribute is the population's.
         """
         if attribute in ("population", "mask"):
             return object.__getattribute__(self, attribute)

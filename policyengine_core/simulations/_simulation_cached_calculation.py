@@ -639,13 +639,17 @@ class _CachedCalculation(_FormulaRuns):
         )
 
     def purge_cache_of_invalid_values(self) -> None:
-        """Delete the values marked for deletion, once no calculation is running.
+        """Delete marked values in the ``default`` branch once no calculation runs.
 
         Does nothing while the tracer's stack holds a calculation. Otherwise,
         for each ``(variable, period)`` in ``invalidated_caches`` (marked by
         :meth:`invalidate_cache_entry` or by a spiral), delete the holder's
-        values for the period (a core holder also deletes any input that won
-        the conversion) and the fast-cache entry, then clear the marks.
+        values for the period in the ``default`` branch and the fast-cache
+        entry, then clear the marks. In each branch this simulation reads (its
+        own, its ``parent_branch`` ancestors and ``default``), a core holder
+        also deletes an input that won the conversion; any other value stored
+        in a branch other than ``default`` stays, so on a branch simulation the
+        branch's own marked value is kept.
         """
         # Wait for the outermost calculate() to finish before purging the cache.
         if self.tracer.stack:

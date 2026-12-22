@@ -150,8 +150,10 @@ class CurrentLawValues:
 
         An array of a variable with member names (in ``enum_members``, or
         taken from an ``EnumArray``'s class) is stored as Enum positions.
-        Raise ``TypeError`` if a key isn't a ``(variable name, PeriodKey)``
-        pair, and ``ValueError`` if an array isn't one-dimensional, if an
+        A key is unpacked into two items first: one of another length raises
+        ``ValueError``, and one that can't be unpacked raises ``TypeError``.
+        Raise ``TypeError`` if a pair isn't ``(variable name, PeriodKey)``,
+        and ``ValueError`` if an array isn't one-dimensional, if an
         ``EnumArray`` without an Enum class has no names in ``enum_members``,
         or if ``enum_members`` names a variable with no array.
         """

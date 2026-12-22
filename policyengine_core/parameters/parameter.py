@@ -249,7 +249,8 @@ class Parameter(AtInstantLike):
     def mark_as_modified(self):
         """Set ``modified`` on this parameter and on each node above it.
 
-        Each node above also adds one to its ``_change_count``.
+        Each ``ParameterNode`` above, brackets included, also adds one to its
+        ``_change_count``; a ``ParameterScale`` in the chain has no count.
         """
         self.modified = True
         if getattr(self, "parent", None) is not None:
@@ -269,7 +270,8 @@ class Parameter(AtInstantLike):
         """Return the change in value from ``start_instant`` to ``end_instant``.
 
         The change is relative: ``end / start - 1``. Returns ``None`` when the
-        parameter has no value at either instant.
+        parameter has no value at one of the two instants, or at both. A start
+        value of ``0`` raises ``ZeroDivisionError``.
         """
         start_value = self._get_at_instant(_history_date(str(start_instant)))
         end_value = self._get_at_instant(_history_date(str(end_instant)))

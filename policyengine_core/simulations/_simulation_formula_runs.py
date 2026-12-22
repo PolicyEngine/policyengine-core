@@ -162,8 +162,10 @@ class _FormulaRuns(_ReformApplication):
     def _check_period_consistency(self, period: Period, variable: Variable) -> None:
         """Check that a period matches the variable definition_period.
 
-        Raise ``ValueError`` if it doesn't. A variable defined for eternity
-        accepts every period.
+        Raise ``ValueError`` if a monthly or yearly variable's period has
+        another unit, or if the period's size isn't 1. A variable defined for
+        eternity accepts every period. A variable defined by day is only
+        checked for size, so a one-month or one-year period passes for it.
         """
         if variable.definition_period == periods.ETERNITY:
             return  # For variables which values are constant in time, all periods are accepted

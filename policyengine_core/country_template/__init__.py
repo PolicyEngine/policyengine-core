@@ -57,8 +57,11 @@ class Simulation(CoreSimulation):
 
     By default it uses the template's tax-benefit system (the shared ``system``
     instance), gives people the ``parent`` role when a dataset names no roles,
-    and uses the month 2022-01 as the period for calculations and for dataset
-    inputs.
+    and calculates for the month 2022-01. The same month is the default period
+    of a situation's values. For a dataset it is only a fallback: the
+    ``time_period`` of a dataset read from a data frame or from a file that
+    stores no time periods, and the period of a column named without one when
+    the dataset has no ``time_period``.
     """
 
     default_tax_benefit_system = CountryTaxBenefitSystem

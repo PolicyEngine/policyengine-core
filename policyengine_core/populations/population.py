@@ -152,8 +152,12 @@ class Population:
         """Raise ``ValueError`` if ``period`` is ``None``.
 
         The message names the file, the line number and the code of the
-        call two frames up the stack: the formula that asked for
-        ``variable_name`` without a period.
+        call two frames up the stack. That is the formula that asked for
+        ``variable_name`` without a period only when it called a person
+        population directly. A call through a group population, a projector
+        or a ``PopulationSubset`` passes through core's own frames, so the
+        message names core's code (``GroupPopulation.__call__`` for a group
+        population).
         """
         if period is None:
             stack = traceback.extract_stack()

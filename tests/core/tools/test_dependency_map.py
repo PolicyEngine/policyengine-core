@@ -574,8 +574,11 @@ class rate_read_through_the_root(Variable):
 class RootTracingMicrosimulation(Microsimulation):
     """A microsimulation that gives its tracer to its own parameter root.
 
-    Setting ``trace`` hands the tracer, the trace setting and the branch name
-    to the root, as policyengine-us's simulations do.
+    Every assignment to ``trace``, false included, hands the tracer, the trace
+    setting and the branch name to the root. policyengine-us's simulations do
+    that only when ``trace`` is set true and the simulation owns its system,
+    copying the root first when it is shared, and leave the root as it is when
+    ``trace`` is set false (``SPMSimulationMixin._isolate_parameter_tracing``).
     """
 
     @property

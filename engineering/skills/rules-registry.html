@@ -781,18 +781,8 @@ is source code too.</p></li>
 one responsibility and stays within its limit, and every name that could be
 imported from the original module still can be, so every old import path
 keeps working.</p>
-<p>The rule is ratcheted. <code class="docutils literal notranslate"><span class="pre">rules/baselines/long-files.txt</span></code> lists the files that
-were over their limit when the check was added, one path per line, and the
-list may only shrink: the guard fails on a long file the list doesn’t name, and
-on a listed file that is within its limit or no longer tracked. After
-splitting a listed file, delete its line and lower the rule’s <code class="docutils literal notranslate"><span class="pre">baseline.count</span></code>
-in <code class="docutils literal notranslate"><span class="pre">rules/registry.toml</span></code> by one. The registry check refuses a count that grows
-against the base branch, so a new long file is split, never listed; it
-compares counts only, so review catches a swap of one listed file for another.
-Issue #793 tracks splitting the listed files. The pull request that splits the
-last of them deletes the list, makes the rule <code class="docutils literal notranslate"><span class="pre">enforced</span></code>, removes its
-<code class="docutils literal notranslate"><span class="pre">[rule.baseline]</span></code> and <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> sections, takes the list out of its
-statement, and closes the issue.</p>
+<p>The rule is enforced, with no list of exceptions: a change that takes a file
+past its limit splits it in the same pull request.</p>
 </section>
 <section id="dependencies">
 <h2>Dependencies<a class="headerlink" href="#dependencies" title="Permalink to this heading">#</a></h2>

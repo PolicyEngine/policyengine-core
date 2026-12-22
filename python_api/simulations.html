@@ -248,7 +248,7 @@
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.simulations.simulation.</span></span><span class="sig-name descname"><span class="pre">Simulation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tax_benefit_system</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="taxbenefitsystems.html#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem"><span class="pre">TaxBenefitSystem</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">populations</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">policyengine_core.populations.population.Population</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">situation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dataset</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Union</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="data.html#policyengine_core.data.Dataset" title="policyengine_core.data.dataset.Dataset"><span class="pre">policyengine_core.data.dataset.Dataset</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reform</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="reforms.html#policyengine_core.reforms.Reform" title="policyengine_core.reforms.reform.Reform"><span class="pre">Reform</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trace</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_input_period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">default_calculation_period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">current_law_values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">CurrentLawValues</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation" title="Permalink to this definition">#</a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_Samples</span></code></p>
 <p>Represents a simulation, and handles the calculation logic</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.apply_reform">
@@ -257,7 +257,7 @@
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.baseline">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.baseline" title="Permalink to this definition">#</a></dt>
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Optional[ForwardRef('Simulation')]</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.baseline" title="Permalink to this definition">#</a></dt>
 <dd><p>use the declared current-law calls instead.</p>
 <p>The current-law copy for a simulation that compares with current law
 (see <a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation.current_law_simulation" title="policyengine_core.simulations.simulation.Simulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>), otherwise <code class="docutils literal notranslate"><span class="pre">None</span></code>. Reading it
@@ -278,6 +278,16 @@ them.</p>
 </dd>
 </dl>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.branch_name">
+<span class="sig-name descname"><span class="pre">branch_name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.branch_name" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.branches">
+<span class="sig-name descname"><span class="pre">branches</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'Simulation'</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.branches" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.build_from_dataset">
@@ -551,6 +561,11 @@ from the one the folder is for, this is a new folder for that process,
 made inside that one. See the <code class="docutils literal notranslate"><span class="pre">storage_directory</span></code> module for what
 this guarantees.</p>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.dataset">
+<span class="sig-name descname"><span class="pre">dataset</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="data.html#policyengine_core.data.Dataset" title="policyengine_core.data.Dataset"><span class="pre">Dataset</span></a></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.dataset" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.datasets">
@@ -864,6 +879,11 @@ holder’s figures are the ones reported without <code class="docutils literal n
 <span class="sig-name descname"><span class="pre">get_variable_population</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.get_variable_population" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.input_variables">
+<span class="sig-name descname"><span class="pre">input_variables</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.input_variables" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.invalidate_cache_entry">
 <span class="sig-name descname"><span class="pre">invalidate_cache_entry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.invalidate_cache_entry" title="Permalink to this definition">#</a></dt>
@@ -877,6 +897,11 @@ part of a calculation, still invalidates values there.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.invalidate_spiral_variables">
 <span class="sig-name descname"><span class="pre">invalidate_spiral_variables</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.invalidate_spiral_variables" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.invalidated_caches">
+<span class="sig-name descname"><span class="pre">invalidated_caches</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">set</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">set</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.invalidated_caches" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -996,6 +1021,21 @@ simulation’s writable array.</p></li>
 </dd>
 </dl>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.max_spiral_loops">
+<span class="sig-name descname"><span class="pre">max_spiral_loops</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.max_spiral_loops" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.persons">
+<span class="sig-name descname"><span class="pre">persons</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.persons" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.populations">
+<span class="sig-name descname"><span class="pre">populations</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.populations" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.purge_cache_of_invalid_values">
@@ -1376,6 +1416,11 @@ a known period, matching the historical unsafe behavior.</p>
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">trace</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.trace" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.tracer">
+<span class="sig-name descname"><span class="pre">tracer</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="tracers.html#policyengine_core.tracers.simple_tracer.SimpleTracer" title="policyengine_core.tracers.simple_tracer.SimpleTracer"><span class="pre">SimpleTracer</span></a></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.tracer" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.simulations.simulation.Simulation.true_input_variables">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">true_input_variables</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.simulation.Simulation.true_input_variables" title="Permalink to this definition">#</a></dt>
@@ -1616,7 +1661,7 @@ the same frame wherever it is called from.</p>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.baseline">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#policyengine_core.simulations.simulation.Simulation" title="policyengine_core.simulations.simulation.Simulation"><span class="pre">Simulation</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.baseline" title="Permalink to this definition">#</a></dt>
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">baseline</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Optional[ForwardRef('Simulation')]</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.baseline" title="Permalink to this definition">#</a></dt>
 <dd><p>use the declared current-law calls instead.</p>
 <p>The current-law copy for a simulation that compares with current law
 (see <a class="reference internal" href="#policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation" title="policyengine_core.simulations.microsimulation.Microsimulation.current_law_simulation"><code class="xref py py-meth docutils literal notranslate"><span class="pre">current_law_simulation()</span></code></a>), otherwise <code class="docutils literal notranslate"><span class="pre">None</span></code>. Reading it
@@ -1637,6 +1682,16 @@ them.</p>
 </dd>
 </dl>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.branch_name">
+<span class="sig-name descname"><span class="pre">branch_name</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.branch_name" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.branches">
+<span class="sig-name descname"><span class="pre">branches</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'Simulation'</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.branches" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.build_from_dataset">
@@ -1896,13 +1951,18 @@ this guarantees.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.dataset">
+<span class="sig-name descname"><span class="pre">dataset</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="data.html#policyengine_core.data.Dataset" title="policyengine_core.data.Dataset"><span class="pre">Dataset</span></a></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.dataset" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.datasets">
 <span class="sig-name descname"><span class="pre">datasets</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[]</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.datasets" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.default_calculation_period">
-<span class="sig-name descname"><span class="pre">default_calculation_period</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.default_calculation_period" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">default_calculation_period</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.default_calculation_period" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -1912,12 +1972,12 @@ this guarantees.</p>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.default_input_period">
-<span class="sig-name descname"><span class="pre">default_input_period</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.default_input_period" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">default_input_period</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.default_input_period" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.default_role">
-<span class="sig-name descname"><span class="pre">default_role</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'member'</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.default_role" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">default_role</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'member'</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.default_role" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -2213,6 +2273,11 @@ holder’s figures are the ones reported without <code class="docutils literal n
 <dd><p>Return weights for a variable’s entity from <code class="docutils literal notranslate"><span class="pre">household_weight</span></code>.</p>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.input_variables">
+<span class="sig-name descname"><span class="pre">input_variables</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.input_variables" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.invalidate_cache_entry">
 <span class="sig-name descname"><span class="pre">invalidate_cache_entry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.invalidate_cache_entry" title="Permalink to this definition">#</a></dt>
@@ -2229,8 +2294,13 @@ part of a calculation, still invalidates values there.</p>
 <dd></dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.invalidated_caches">
+<span class="sig-name descname"><span class="pre">invalidated_caches</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">set</span><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">set</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.invalidated_caches" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.is_over_dataset">
-<span class="sig-name descname"><span class="pre">is_over_dataset</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.is_over_dataset" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">is_over_dataset</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.is_over_dataset" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -2240,7 +2310,7 @@ part of a calculation, still invalidates values there.</p>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.macro_cache_read">
-<span class="sig-name descname"><span class="pre">macro_cache_read</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.macro_cache_read" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">macro_cache_read</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.macro_cache_read" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py attribute">
@@ -2345,6 +2415,21 @@ simulation’s writable array.</p></li>
 </dd>
 </dl>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.max_spiral_loops">
+<span class="sig-name descname"><span class="pre">max_spiral_loops</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.max_spiral_loops" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.persons">
+<span class="sig-name descname"><span class="pre">persons</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.persons" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.populations">
+<span class="sig-name descname"><span class="pre">populations</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.populations" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.purge_cache_of_invalid_values">
@@ -2501,7 +2586,7 @@ Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimu
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.start_instant">
-<span class="sig-name descname"><span class="pre">start_instant</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.start_instant" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">start_instant</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><span class="pre">Instant</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></em><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.start_instant" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py method">
@@ -2723,6 +2808,11 @@ a known period, matching the historical unsafe behavior.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.trace">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">trace</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.trace" title="Permalink to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="policyengine_core.simulations.microsimulation.Microsimulation.tracer">
+<span class="sig-name descname"><span class="pre">tracer</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference internal" href="tracers.html#policyengine_core.tracers.simple_tracer.SimpleTracer" title="policyengine_core.tracers.simple_tracer.SimpleTracer"><span class="pre">SimpleTracer</span></a></em><a class="headerlink" href="#policyengine_core.simulations.microsimulation.Microsimulation.tracer" title="Permalink to this definition">#</a></dt>
 <dd></dd></dl>
 
 <dl class="py property">

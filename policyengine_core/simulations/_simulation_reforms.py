@@ -189,7 +189,8 @@ class _ReformApplication(_CurrentLawReads):
         """This method of initialisation requires the populations to be pre-initialised.
 
         Args:
-            populations (Dict[str, Population]): A dictionary of populations, indexed by entity key.
+            populations (Dict[str, Population]): A dictionary of populations, indexed by
+                entity key.
 
         """
         refuse_on_read_only(self, "build_from_populations")

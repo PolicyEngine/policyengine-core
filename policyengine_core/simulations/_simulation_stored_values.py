@@ -66,16 +66,19 @@ class _StoredValues(_SimulationState):
     # ----- Methods to access stored values ----- #
 
     def get_array(self, variable_name: str, period: Period) -> ArrayLike:
-        """Return the value of ``variable_name`` for ``period``, if this value is alreay in the cache (if it has been set as an input or previously calculated).
+        """Return the value of ``variable_name`` for ``period`` if it is in the cache.
 
-        Unlike :meth:`.calculate`, this method *does not* trigger calculations and *does not* use any formula.
+        It is there if it has been set as an input or previously calculated.
+
+        Unlike :meth:`.calculate`, this method *does not* trigger calculations and *does
+        not* use any formula.
         """
         if period is not None and not isinstance(period, Period):
             period = periods.period(period)
         return self.get_holder(variable_name).get_array(period, self.branch_name)
 
     def get_holder(self, variable_name: str) -> Holder:
-        """Get the :obj:`.Holder` associated with the variable ``variable_name`` for the simulation"""
+        """Get the simulation's :obj:`.Holder` for the variable ``variable_name``."""
         return self.get_variable_population(variable_name).get_holder(variable_name)
 
     def get_memory_usage(self, variables: list[str] = None) -> dict:
@@ -243,7 +246,7 @@ class _StoredValues(_SimulationState):
         return self._drop_computed()
 
     def get_known_periods(self, variable: str) -> list[Period]:
-        """Get a list variable's known period, i.e. the periods where a value has been initialized and
+        """Get a variable's known periods, those where a value has been initialized.
 
         :param variable: the variable to be set
 
@@ -253,7 +256,8 @@ class _StoredValues(_SimulationState):
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.set_input('age', '2018-05', [13, 14])
         >>> simulation.get_known_periods('age')
-        [Period((u'month', Instant((2018, 5, 1)), 1)), Period((u'month', Instant((2018, 4, 1)), 1))]
+        [Period((u'month', Instant((2018, 5, 1)), 1)), Period((u'month', Instant((2018,
+        4, 1)), 1))]
 
         """
         return self.get_holder(variable).get_known_periods()
@@ -272,7 +276,10 @@ class _StoredValues(_SimulationState):
         >>> simulation.get_array('age', '2018-04')
         array([12, 14], dtype=int32)
 
-        If a ``set_input`` property has been set for the variable, this method may accept inputs for periods not matching the ``definition_period`` of the variable. To read more about this, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#automatically-process-variable-inputs-defined-for-periods-not-matching-the-definitionperiod>`_.
+        If a ``set_input`` property has been set for the variable, this method may
+        accept inputs for periods not matching the ``definition_period`` of the
+        variable. To read more about this, check the `documentation
+        <https://openfisca.org/doc/coding-the-legislation/35_periods.html#automatically-process-variable-inputs-defined-for-periods-not-matching-the-definitionperiod>`_.
 
         On a branch (see :meth:`get_branch`), the input also drops what the
         branch holds that may have been calculated from the value it
@@ -289,7 +296,8 @@ class _StoredValues(_SimulationState):
         over from another period (or given the default for want of one), or
         the first value that may depend on anything (restored from a dump,
         or calculated from a macro-cache read). If there is none of these,
-        nothing it holds depends on the value and nothing is dropped. That is the case when a formula creates the branch while
+        nothing it holds depends on the value and nothing is dropped. That is the case
+        when a formula creates the branch while
         still calculating the variable it overrides, unless another branch
         it created for the same comparison already returned a value
         calculated from the variable; then only what came back from there,

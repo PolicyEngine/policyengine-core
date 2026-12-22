@@ -98,7 +98,10 @@ class _Samples(_Branches):
         return difference / delta
 
     def sample_person(self) -> dict:
-        """Sample a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).
+        """Sample a person from the simulation.
+
+        It returns a situation JSON with their inputs (including their containing
+        entities).
 
         Returns:
             dict: A dictionary containing the person's values.
@@ -113,7 +116,10 @@ class _Samples(_Branches):
         index: int = 0,
         exclude_entities: tuple = ("state",),
     ) -> dict:
-        """Extract a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).
+        """Extract a person from the simulation.
+
+        It returns a situation JSON with their inputs (including their containing
+        entities).
 
         Args:
             index (int): The index of the person to extract.
@@ -274,9 +280,12 @@ class _Samples(_Branches):
 
         Args:
             n (int, optional): The number of households to sample. Defaults to 10_000.
-            frac (float, optional): The fraction of households to sample. Defaults to None.
-            seed (int, optional): The key used to seed the random number generator. Defaults to the dataset name.
-            time_period (str, optional): Sample households based on their weight in this time period. Defaults to the default calculation period.
+            frac (float, optional): The fraction of households to sample. Defaults to
+                None.
+            seed (int, optional): The key used to seed the random number generator.
+                Defaults to the dataset name.
+            time_period (str, optional): Sample households based on their weight in this
+                time period. Defaults to the default calculation period.
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`).
@@ -330,7 +339,7 @@ class _Samples(_Branches):
             role_name = f"{person_key}_{entity.key}_role"
             role_variable = self.tax_benefit_system.get_variable(role_name)
             roles = np.broadcast_to(population.members_role, self.persons.count)
-            if role_variable is not None and role_variable.value_type == int:
+            if role_variable is not None and role_variable.value_type is int:
                 role_values = [
                     entity.flattened_roles.index(role)
                     if role in entity.flattened_roles

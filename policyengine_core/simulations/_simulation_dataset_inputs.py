@@ -91,7 +91,8 @@ class _DatasetInputs(_Calculation):
         except FileNotFoundError as e:
             raise FileNotFoundError(
                 f"The dataset file {self.dataset.name} could not be found. "
-                "Make sure you have downloaded or built it using the `policyengine-core data` command."
+                "Make sure you have downloaded or built it using the "
+                "`policyengine-core data` command."
             ) from e
 
         preserve_group_ids = (
@@ -120,7 +121,8 @@ class _DatasetInputs(_Calculation):
 
         if self.dataset.data_format != Dataset.FLAT_FILE:
             assert entity_id_field in data, (
-                f"Missing {entity_id_field} column in the dataset. Each person entity must have an ID array defined for ETERNITY."
+                f"Missing {entity_id_field} column in the dataset. Each "
+                "person entity must have an ID array defined for ETERNITY."
             )
         elif entity_id_field not in data:
             data[entity_id_field] = np.arange(len(get_eternity_array("person_id")))
@@ -133,11 +135,15 @@ class _DatasetInputs(_Calculation):
             person_membership_id_field = f"{person_entity.key}_{group_entity.key}_id"
             if self.dataset.data_format != Dataset.FLAT_FILE:
                 assert entity_id_field in data, (
-                    f"Missing {entity_id_field} column in the dataset. Each group entity must have an ID array defined for ETERNITY."
+                    f"Missing {entity_id_field} column in the dataset. "
+                    "Each group entity must have an ID array defined for "
+                    "ETERNITY."
                 )
                 entity_ids = get_eternity_array(entity_id_field)
                 assert person_membership_id_field in data, (
-                    f"Missing {person_membership_id_field} column in the dataset. Each group entity must have a person membership array defined for ETERNITY."
+                    f"Missing {person_membership_id_field} column in the "
+                    "dataset. Each group entity must have a person "
+                    "membership array defined for ETERNITY."
                 )
                 person_membership_ids = get_eternity_array(person_membership_id_field)
             else:
@@ -204,7 +210,9 @@ class _DatasetInputs(_Calculation):
                 )
             else:
                 raise ValueError(
-                    f"Missing {person_role_field} column in the dataset. Each group entity must have a person role array defined for ETERNITY."
+                    f"Missing {person_role_field} column in the dataset. "
+                    "Each group entity must have a person role array "
+                    "defined for ETERNITY."
                 )
             builder.join_with_persons(
                 builder.populations[group_entity.key],

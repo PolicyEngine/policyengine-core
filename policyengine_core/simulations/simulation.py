@@ -141,7 +141,10 @@ class Simulation(_Samples):
     _dependency_recorder: DependencyRecorder | None = None
 
     default_tax_benefit_system_instance: TaxBenefitSystem = None
-    """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is initialised when importing a country package. This will slow down the import, but may speed up individual simulations."""
+    """The default tax-benefit system instance to use if none is provided. This requires
+    that the tax-benefit system is initialised when importing a country package. This
+    will slow down the import, but may speed up individual simulations.
+    """
 
     default_dataset: Dataset = None
     """The default dataset class to use if none is provided."""
@@ -329,7 +332,8 @@ class Simulation(_Samples):
         if situation is not None:
             if dataset is not None:
                 raise ValueError(
-                    "You provided both a situation and a dataset. Only one input method is allowed."
+                    "You provided both a situation and a dataset. Only one "
+                    "input method is allowed."
                 )
             self.build_from_populations(self.tax_benefit_system.instantiate_entities())
             from policyengine_core.simulations.simulation_builder import (
@@ -410,7 +414,8 @@ class Simulation(_Samples):
             original_input = json.loads(json.dumps(self.situation_input))
             if original_input.get("axes") is not None:
                 original_input["axes"] = {}
-            # Hash the situation input to a random number, so situations with axes behave the
+            # Hash the situation input to a random number, so situations with axes
+            # behave the
             # same ways as the same situations without axes. ``sort_keys=True``
             # keeps the hash stable across equivalent inputs built from differently
             # ordered dicts, and ``_stable_hash_to_seed`` keeps it stable across
@@ -555,7 +560,7 @@ class Simulation(_Samples):
     def get_branch(
         self, name: str = "branch", clone_system: bool = False
     ) -> Simulation:
-        """Create a clone of this simulation, whose calculations are traced in the original.
+        """Create a clone of this simulation whose calculations the original traces.
 
         The branch starts from the values this simulation has cached when the
         branch is created. It does not copy them up front: each of the
@@ -602,7 +607,8 @@ class Simulation(_Samples):
 
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".
-            clone_system (bool, optional): Whether to clone the tax-benefit system. Use this if you're changing policy parameters. Defaults to False.
+            clone_system (bool, optional): Whether to clone the tax-benefit system. Use
+                this if you're changing policy parameters. Defaults to False.
 
         Returns:
             Simulation: The cloned simulation.

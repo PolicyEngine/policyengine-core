@@ -24,11 +24,6 @@ policyengine_core/simulations/_builder_entities.py: B904
 policyengine_core/simulations/_builder_entities.py: B904
 policyengine_core/simulations/_builder_entities.py: B904
 policyengine_core/simulations/_simulation_cached_calculation.py: B904
-policyengine_core/simulations/_simulation_cached_calculation.py: B904
-policyengine_core/simulations/_simulation_formula_runs.py: B904
-policyengine_core/simulations/_simulation_formula_runs.py: B904
-policyengine_core/simulations/_simulation_formula_runs.py: B904
-policyengine_core/simulations/_simulation_formula_runs.py: B904
 policyengine_core/simulations/current_law_values.py: B905
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: B904
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: B904

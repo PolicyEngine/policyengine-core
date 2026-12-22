@@ -599,10 +599,6 @@ policyengine_core/simulations/_simulation_samples.py: D417
 policyengine_core/simulations/_simulation_stored_values.py: D205
 policyengine_core/simulations/_simulation_stored_values.py: D205
 policyengine_core/simulations/_simulation_stored_values.py: D400
-policyengine_core/simulations/_simulation_stored_values.py: D400
-policyengine_core/simulations/_simulation_stored_values.py: D400
-policyengine_core/simulations/_simulation_stored_values.py: D415
-policyengine_core/simulations/_simulation_stored_values.py: D415
 policyengine_core/simulations/_simulation_stored_values.py: D415
 policyengine_core/simulations/current_law_values.py: D102
 policyengine_core/simulations/current_law_values.py: D102

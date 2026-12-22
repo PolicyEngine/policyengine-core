@@ -14,7 +14,8 @@ any difference, however small.
 
 Run it from the repository root:
 
-    make compare-template-values                 # base: where this branch left origin/master
+    make compare-template-values                 # base: where this branch left
+    origin/master
     make compare-template-values BASE=<git ref>  # any other commit, branch or tag
 
 It installs the base version and this working tree (uncommitted changes
@@ -588,11 +589,13 @@ def main(arguments: list[str] | None = None) -> int:
 
     run_parser = subcommands.add_parser(
         "run",
-        help="Compare a base version with this working tree, each in its own environment.",
+        help="Compare a base version with this working tree, each in its own "
+        "environment.",
     )
     run_parser.add_argument(
         "--base",
-        help="Git commit, branch or tag to compare with (default: where this branch left origin/master).",
+        help="Git commit, branch or tag to compare with (default: where this "
+        "branch left origin/master).",
     )
     run_parser.add_argument(
         "--output-dir",

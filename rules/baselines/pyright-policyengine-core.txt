@@ -958,7 +958,6 @@ policyengine_core/taxscales/rate_tax_scale_like.py :: reportArgumentType :: Argu
 policyengine_core/taxscales/rate_tax_scale_like.py :: reportArgumentType :: Argument of type "NumericalArray" cannot be assigned to parameter "obj" of type "Sized" in function "len"
 policyengine_core/taxscales/rate_tax_scale_like.py :: reportAssignmentType :: Type "NDArray[float64]" is not assignable to declared type "float"
 policyengine_core/taxscales/tax_scale_like.py :: reportAttributeAccessIssue :: Cannot assign to attribute "__dict__" for class "TaxScaleLike*"
-policyengine_core/tools/__init__.py :: reportAttributeAccessIssue :: "urlencode" is not a known attribute of module "urllib"
 policyengine_core/tools/_version_comparison/_recorder_simulations.py :: reportAttributeAccessIssue :: Cannot assign to attribute "clone" for class "type[Simulation]"
 policyengine_core/tools/_version_comparison/_recorder_systems.py :: reportOptionalMemberAccess :: "name" is not a known attribute of "None"
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py :: reportAttributeAccessIssue :: Cannot assign to attribute "default_calculation_period" for class "Simulation"

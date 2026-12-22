@@ -8,7 +8,6 @@ import numpy as np
 
 from policyengine_core import parameters, periods, tools
 from policyengine_core.errors import ParameterNotFoundError
-from policyengine_core.parameters import helpers
 
 if TYPE_CHECKING:
     from policyengine_core.parameters.parameter_node import ParameterNode
@@ -220,7 +219,8 @@ class ParameterNodeAtInstant:
             # another copy changes only that copy's attribute, as before.
             self.__dict__.setdefault(key, child_at_instant)
             return child_at_instant
-        param_name = helpers._compose_name(self._name, item_name=key)
+        # A root node has no name: the error names the child alone.
+        param_name = f"{self._name}[{key}]" if self._name else key
         raise ParameterNotFoundError(param_name, self._instant_str)
 
     def __dir__(self):

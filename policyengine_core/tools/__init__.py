@@ -88,7 +88,7 @@ def indent(text):
 
 def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     import json
-    import urllib
+    import urllib.parse
 
     scenario_json = scenario.to_json()
     simulation_json = {
@@ -98,7 +98,7 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
     return (
         trace_tool_url
         + "?"
-        + urllib.urlencode(
+        + urllib.parse.urlencode(
             {
                 "simulation": json.dumps(simulation_json),
                 "api_url": api_url,

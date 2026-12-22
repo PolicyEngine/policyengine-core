@@ -6,4 +6,3 @@
 policyengine_core/simulations/individual_sim.py: SIM105
 policyengine_core/simulations/individual_sim.py: SIM105
 policyengine_core/simulations/simulation.py: SIM102
-tests/core/test_dependency_recorder.py: SIM117

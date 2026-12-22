@@ -12,7 +12,3 @@ policyengine_core/charts/formatting.py: C408
 policyengine_core/charts/formatting.py: C408
 policyengine_core/simulations/_simulation_stored_values.py: C408
 policyengine_core/tools/simulation_dumper.py: C416
-tests/core/test_branch_input_reruns.py: C408
-tests/core/test_branch_input_reruns.py: C408
-tests/core/test_branch_input_reruns.py: C408
-tests/core/test_branch_input_reruns.py: C408

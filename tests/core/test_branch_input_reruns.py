@@ -92,12 +92,12 @@ def test_result_is_calculated_again_until_no_input_changes():
         return type(
             name,
             (Variable,),
-            dict(
-                value_type=float,
-                entity=entities.Person,
-                definition_period=periods.YEAR,
-                label=name,
-            ),
+            {
+                "value_type": float,
+                "entity": entities.Person,
+                "definition_period": periods.YEAR,
+                "label": name,
+            },
         )
 
     class source(Variable):
@@ -324,12 +324,12 @@ def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(m
     from policyengine_core.variables import Variable
 
     def variable(name, formula=None, definition_period=periods.YEAR):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=definition_period,
-            label=name,
-        )
+        namespace = {
+            "value_type": float,
+            "entity": entities.Person,
+            "definition_period": definition_period,
+            "label": name,
+        }
         if formula is not None:
             namespace["formula"] = formula
         return type(name, (Variable,), namespace)
@@ -489,12 +489,12 @@ def test_refused_result_is_not_kept_by_a_caller_in_another_family():
     from policyengine_core.variables import Variable
 
     def variable(name, formula=None):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=periods.YEAR,
-            label=name,
-        )
+        namespace = {
+            "value_type": float,
+            "entity": entities.Person,
+            "definition_period": periods.YEAR,
+            "label": name,
+        }
         if formula is not None:
             namespace["formula"] = formula
         return type(name, (Variable,), namespace)
@@ -593,12 +593,12 @@ def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
     from policyengine_core.variables import Variable
 
     def variable(name, formula=None):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=periods.YEAR,
-            label=name,
-        )
+        namespace = {
+            "value_type": float,
+            "entity": entities.Person,
+            "definition_period": periods.YEAR,
+            "label": name,
+        }
         if formula is not None:
             namespace["formula"] = formula
         return type(name, (Variable,), namespace)

@@ -70,10 +70,8 @@ def make_partially_executed_formula(
     default_value: Any = 0,
     value_type: type = float,
 ) -> Callable:
-    # Edge cases that need to be covered:
-    # * entity(variable, period)
-    # * entity.members(variable, period)
-    # * entity.parent_entity(variable, period)
+    # Edge cases that need to be covered: calling the entity itself, its
+    # members and its parent entity, each with a variable and a period.
 
     def partially_executed_formula(entity, period, parameters):
         if isinstance(mask, str):

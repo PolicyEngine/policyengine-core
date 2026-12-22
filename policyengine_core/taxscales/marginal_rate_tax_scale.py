@@ -57,13 +57,9 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         base1 = np.tile(tax_base, (len(self.thresholds), 1)).T
         factor = np.ones(len(tax_base)) * factor
 
-        # To avoid the creation of:
-        #
-        #   numpy.nan = 0 * numpy.inf
-        #
-        # We use:
-        #
-        #   numpy.finfo(float_).eps
+        # Adding the machine epsilon of a float (np.finfo(np.float64).eps) to
+        # the factor keeps a zero factor from multiplying an infinite threshold,
+        # which would give NaN (zero times infinity).
         thresholds1 = np.outer(
             factor + np.finfo(np.float64).eps,
             np.array([*self.thresholds, np.inf]),

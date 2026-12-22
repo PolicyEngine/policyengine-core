@@ -35,7 +35,6 @@ def find_cadence_first(parameter: Parameter, cadence_options: dict) -> datetime:
 
     """
     # Clone parameter's value list
-    # param_values: ParameterNode = parameter.values_list.clone()
     param_values = []
     for i in range(len(parameter.values_list)):
         if parameter.values_list[i].value is not None:
@@ -98,7 +97,6 @@ def find_cadence_last(
     "2024-04-01"
     """
     # Clone parameter's value list
-    # param_values: ParameterNode = parameter.values_list.clone()
     uprater_values = []
     for i in range(len(uprater.values_list)):
         uprater_values.append(uprater.values_list[i].clone())

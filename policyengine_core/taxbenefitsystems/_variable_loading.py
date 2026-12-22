@@ -197,12 +197,13 @@ class _VariableLoading(_SystemState):
                     .replace(".py", "")
                 )
 
-            #  As Python remembers loaded modules by name, in order to prevent
+            # As Python remembers loaded modules by name, in order to prevent
             # collisions, we need to make sure that:
-            #  - Files with the same name, but located in different directories, have a
-            # different module names. Hence the file path hash in the module name.
-            #  - The same file, loaded by different tax and benefit systems, has
-            # distinct module names. Hence the `id(self)` in the module name.
+            # - Files with the same name, but located in different directories,
+            #   have different module names. Hence the file path hash in the
+            #   module name.
+            # - The same file, loaded by different tax and benefit systems, has
+            #   distinct module names. Hence the `id(self)` in the module name.
             module_name = f"{id(self)}_{hash(os.path.abspath(file_path))}_{file_name}"
 
             try:

@@ -102,9 +102,9 @@ class TaxBenefitSystem(_VariableLoading):
     preferring inputs at the variable's own definition-period unit, masked by
     the variable's ``defined_for``; with no such input, the default. An input
     stored for the period itself is read back as stored. An input never carries
-    backwards, and values the simulation
-    calculated never carry (see ``Holder.is_derived``), so the result does
-    not depend on which periods were calculated first."""
+    backwards, and values the simulation calculated never carry (see
+    ``Holder.is_derived``), so the result does not depend on which periods were
+    calculated first."""
     basic_inputs: list[str] = None
     """Short list of basic inputs to get medium accuracy."""
     modelled_policies: str = None

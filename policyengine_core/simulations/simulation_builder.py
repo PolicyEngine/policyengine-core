@@ -313,7 +313,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             )
 
         # Register variables so get_variable_entity can find them
-        for variable_name, _variable in tax_benefit_system.variables.items():
+        for variable_name in tax_benefit_system.variables:
             self.register_variable(
                 variable_name,
                 simulation.get_variable_population(variable_name).entity,

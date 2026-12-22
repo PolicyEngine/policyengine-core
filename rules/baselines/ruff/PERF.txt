@@ -5,4 +5,3 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/simulations/simulation.py: PERF102
 policyengine_core/simulations/simulation.py: PERF102
-policyengine_core/simulations/simulation_builder.py: PERF102

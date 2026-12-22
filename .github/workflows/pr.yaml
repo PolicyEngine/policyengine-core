@@ -544,9 +544,8 @@ jobs:
         uses: ./core/.github/actions/policyengine-uk-main
         with:
           ref: ${{ needs.PolicyEngineUKPlan.outputs.sha }}
-      # In this and the YAML job, a failing test fails the step but not the
-      # job: compare sorts the failures out, and reports any test that a
-      # stopped run left out.
+      # A failing test fails the step but not the job: compare sorts the
+      # failures out, and reports any test that a stopped run left out.
       - name: Run the shard's Python tests
         continue-on-error: true
         working-directory: policyengine-uk

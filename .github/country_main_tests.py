@@ -86,6 +86,8 @@ class CountryPackage:
     # tests each holds: tests the release run kept no record of, so compare
     # can't find them missing.
     required_reports: dict[str, str] = field(default_factory=dict)
+    # Tests the jobs don't run, beside left_out, with the reason.
+    not_run: tuple[str, ...] = ()
 
     @property
     def core_conflict(self) -> re.Pattern[str]:
@@ -105,6 +107,15 @@ class CountryPackage:
     def heading(self) -> str:
         """Return the heading of the package's summary and comment."""
         return f"### {self.name} main against this Core"
+
+    @property
+    def not_compared(self) -> str:
+        """Return the comment's sentence naming the tests not compared, or ""."""
+        tests = [
+            *self.not_run,
+            *(f"`{test}`, since {reason}" for test, reason in self.left_out.items()),
+        ]
+        return f"Not compared: {'; '.join(tests)}." if tests else ""
 
     @property
     def release_run(self) -> str:
@@ -139,6 +150,7 @@ UK = CountryPackage(
         "break."
     ),
     required_reports={"outcomes-yaml.jsonl": "the YAML policy tests"},
+    not_run=("shard 10's tests, which need a licensed dataset",),
 )
 PACKAGES = {"us": US, "uk": UK}
 
@@ -383,7 +395,9 @@ def failure_kind(
     """Return which of compare's lists a test that fails with this Core goes in."""
     if released.get(test) == "failed":
         return "both"
-    if test not in released and in_modules(test, uncollected):
+    # The release run's own record of a module it did not collect has the
+    # module's node ID, like a failure to collect it with this Core.
+    if test in uncollected or (test not in released and in_modules(test, uncollected)):
         return "unsure"
     return "broken"
 
@@ -629,6 +643,7 @@ def break_comment(
         f"If the change is intended, merge it and fix these tests in "
         f"{package.name} right after the release: {package.release_reaches_it}.",
         "",
+        *([package.not_compared, ""] if package.not_compared else []),
         f"Checked at {where}.",
     ]
     return "\n".join(lines) + "\n"
@@ -675,11 +690,12 @@ def report(package: CountryPackage, result_path, env=os.environ, api=None):
         if breaks:
             body = break_comment(package, breaks, where, baseline)
         else:
+            not_compared = f"{package.not_compared}\n\n" if package.not_compared else ""
             body = (
                 f"{package.marker}\n{package.heading}\n\nNo {package.name} test "
                 f"breaks: every {package.name} {package.tests} that passed in "
-                f"{baseline} still passes with this Core.\n\nChecked at "
-                f"{where}.\n"
+                f"{baseline} still passes with this Core.\n\n{not_compared}"
+                f"Checked at {where}.\n"
             )
         if comment:
             api(

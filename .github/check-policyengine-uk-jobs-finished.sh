@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fail when a policyengine-uk test job did not succeed: one that failed set up
 # or lost a runner ran less than the comparison can see. A failing test does
-# not fail its job, since the test step continues on error. Run by pr.yaml's
+# not fail its job: the Python test step continues on error, and the YAML
+# script fails only when the YAML tests stop before they all ran. Run by pr.yaml's
 # PolicyEngineUKCompare job, with each job's result in PYTHON_TESTS and
 # YAML_TESTS.
 set -euo pipefail

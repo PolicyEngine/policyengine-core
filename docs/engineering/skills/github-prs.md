@@ -188,4 +188,7 @@ Required checks job doesn't wait for them.
   policyengine-uk's YAML tests stopped before they all ran, or the
   comparison failed because a test that passed in the release run did not
   run or did not finish. Report the failed job; do not treat it as no
-  effect.
+  effect. policyengine-uk's release run keeps its test records for 7 days,
+  so when policyengine-uk has released nothing for longer, its plan job
+  fails with an error saying so, and no comparison runs until its next
+  release.

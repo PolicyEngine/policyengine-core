@@ -37,7 +37,8 @@ def named_case(case: YamlItem, name: str) -> YamlItem:
     """Return a case like this one, created under the name given.
 
     It keeps the markers other plugins added to the case while filtering,
-    such as a skip.
+    such as a skip. pytest's `add_marker` takes a mark decorator, not the
+    `Mark` a node keeps, so each is made into one with its own arguments.
     """
     renamed = YamlItem.from_parent(
         case.parent,
@@ -47,7 +48,8 @@ def named_case(case: YamlItem, name: str) -> YamlItem:
         options=case.options,
     )
     for marker in case.own_markers:
-        renamed.add_marker(marker)
+        decorator = getattr(pytest.mark, marker.name)
+        renamed.add_marker(decorator.with_args(*marker.args, **marker.kwargs))
     return renamed
 
 

@@ -10,5 +10,4 @@ policyengine_core/charts/bar.py: C408
 policyengine_core/charts/formatting.py: C408
 policyengine_core/charts/formatting.py: C408
 policyengine_core/charts/formatting.py: C408
-policyengine_core/simulations/_simulation_stored_values.py: C408
 policyengine_core/tools/simulation_dumper.py: C416

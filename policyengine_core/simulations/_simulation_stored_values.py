@@ -156,11 +156,11 @@ class _StoredValues(_SimulationState):
             + sum(usage["total_nb_bytes"] for usage in by_branch.values())
             + unheld_nb_bytes
         )
-        return dict(
-            total_nb_bytes=total_nb_bytes,
-            by_variable=by_variable,
-            by_branch=by_branch,
-        )
+        return {
+            "total_nb_bytes": total_nb_bytes,
+            "by_variable": by_variable,
+            "by_branch": by_branch,
+        }
 
     # ----- Misc ----- #
 

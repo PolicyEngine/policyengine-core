@@ -86,7 +86,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-boolean-trap`: 283 remaining in `rules/baselines/ruff/FBT.txt`
 - `core.quality.ruff-baseline-flake8-bugbear`: 190 remaining in `rules/baselines/ruff/B.txt`
 - `core.quality.ruff-baseline-flake8-builtins`: 14 remaining in `rules/baselines/ruff/A.txt`
-- `core.quality.ruff-baseline-flake8-comprehensions`: 9 remaining in `rules/baselines/ruff/C4.txt`
+- `core.quality.ruff-baseline-flake8-comprehensions`: 8 remaining in `rules/baselines/ruff/C4.txt`
 - `core.quality.ruff-baseline-flake8-datetimez`: 6 remaining in `rules/baselines/ruff/DTZ.txt`
 - `core.quality.ruff-baseline-flake8-errmsg`: 306 remaining in `rules/baselines/ruff/EM.txt`
 - `core.quality.ruff-baseline-flake8-import-conventions`: 5 remaining in `rules/baselines/ruff/ICN.txt`

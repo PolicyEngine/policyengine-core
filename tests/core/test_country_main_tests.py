@@ -9,7 +9,9 @@ on synthetic reports and logs, the report on the PR, and the jobs' steps.
 
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 import urllib.error
 from pathlib import Path
@@ -298,7 +300,7 @@ def test_compare_sorts_this_cores_failures_and_absences():
             [("", "t.test_b", "uncollected"), ("t.test_a", "test_x", "passed")],
             [("t.test_a", "test_x", "passed"), ("t.test_b", "test_y", "failed")],
             0,
-            "the release run could not collect its file: t.test_b::test_y",
+            "the release run did not collect its file: t.test_b::test_y",
         ),
         (
             [("", "t.test_b", "uncollected"), ("t.test_a", "test_x", "passed")],
@@ -452,6 +454,50 @@ def test_compare_reads_policyengine_uks_outcome_logs(tmp_path, capsys):
     assert "- `p/policy/b.yaml::fails`" in summary
     assert "kept no record of its YAML policy tests" in summary
     assert f"Left out: `{LEFT_OUT}`" in summary
+
+
+def test_compare_fails_without_policyengine_uks_yaml_log(tmp_path, capsys):
+    # The release run kept no record of its YAML tests, so without this Core's
+    # YAML log, as when the YAML run stopped before pytest's session ended,
+    # compare could not tell YAML breaks from YAML tests that never ran.
+    status, result = compare_uk(
+        tmp_path,
+        [("p/test_a.py::test_a", "passed")],
+        {"python-1": [("p/test_a.py::test_a", "passed")]},
+    )
+    assert status == 1
+    assert (
+        "::error::This Core's runs wrote no outcomes-yaml.jsonl, so the YAML "
+        "policy tests' results are missing." in capsys.readouterr().out
+    )
+    assert not result.exists()
+
+
+def test_a_failure_where_the_release_run_skipped_the_module_is_unsure(tmp_path):
+    # The release run tests the wheel, which skips this module while
+    # collecting, so it has no result to compare a failure with.
+    status, result = compare_uk(
+        tmp_path,
+        [
+            ("p/test_a.py::test_a", "passed"),
+            ("p/test_source_only.py", "collect-skipped"),
+        ],
+        {
+            "python-1": [
+                ("p/test_a.py::test_a", "passed"),
+                ("p/test_source_only.py::test_new", "failed"),
+            ],
+            "yaml": [("p/policy/a.yaml::case", "passed")],
+        },
+    )
+    assert status == 0
+    saved = json.loads(result.read_text())
+    assert saved["broken"] == []
+    assert saved["unsure"] == ["p/test_source_only.py::test_new"]
+    assert (
+        "Failing with this Core in files the release run did not collect: 1"
+        in saved["summary"]
+    )
 
 
 def test_the_left_out_test_counts_only_for_policyengine_uk(tmp_path):
@@ -634,7 +680,10 @@ def test_each_package_has_its_own_check_and_comment(tmp_path, candidate_outcome)
     status, result = compare_uk(
         tmp_path,
         [("p/test_a.py::test_a", "passed")],
-        {"python-1": [("p/test_a.py::test_a", candidate_outcome)]},
+        {
+            "python-1": [("p/test_a.py::test_a", candidate_outcome)],
+            "yaml": [("p/policy/a.yaml::case", "passed")],
+        },
     )
     assert status == 0
     assert country.report(country.UK, result, ENV, github) == 0
@@ -675,7 +724,10 @@ def test_policyengine_uks_comment_is_edited_on_each_push(tmp_path):
     _, result = compare_uk(
         tmp_path,
         [("p/test_a.py::test_a", "passed")],
-        {"python-1": [("p/test_a.py::test_a", "passed")]},
+        {
+            "python-1": [("p/test_a.py::test_a", "passed")],
+            "yaml": [("p/policy/a.yaml::case", "passed")],
+        },
     )
     assert country.report(country.UK, result, ENV, github) == 0
     (_, (method, path, _)) = github.writes()
@@ -949,6 +1001,8 @@ POLICYENGINE_UK_JOBS = [
 UK_TEST_JOBS = POLICYENGINE_UK_JOBS[1:-1]
 # Where pytest finds policyengine-uk's pytest_outcome_log plugin.
 UK_PLUGIN_PATH = "${{ github.workspace }}/policyengine-uk/.github"
+# Where pytest finds core's yaml_case_node_ids plugin.
+CORE_PLUGIN_PATH = "${{ github.workspace }}/core/.github"
 # The runner policyengine-uk's test-suite.yaml runs its tests on, so floating
 # point results match its release run's.
 UK_RUNNER = "ubuntu-24.04-arm"
@@ -1066,17 +1120,23 @@ def test_the_policyengine_uk_yaml_tests_record_each_outcome():
     job = workflow()["jobs"]["PolicyEngineUKYAML"]
     assert job["runs-on"] == UK_RUNNER
     step = steps_of("PolicyEngineUKYAML")["Run the YAML policy tests"]
-    assert step["continue-on-error"] is True
+    # A failing YAML test doesn't fail the step, but YAML tests that stop
+    # before they all ran fail the job: the release run kept no record of
+    # them that compare could find the rest missing from.
+    assert "continue-on-error" not in step
     assert step["working-directory"] == "policyengine-uk"
-    # policyengine-uk's own YAML command, with its outcome log, which pytest
-    # reads from PYTEST_ADDOPTS.
-    assert step["run"] == (
+    assert step["run"] == "bash ../core/.github/run-policyengine-uk-yaml-tests.sh"
+    # policyengine-uk's own YAML command.
+    assert (
         "uv run --frozen --no-sync policyengine-core test "
         "policyengine_uk/tests/policy -c policyengine_uk"
-    )
+    ) in called_script_text(step)
+    # pytest reads its options from PYTEST_ADDOPTS: core's plugin names each
+    # YAML case, and policyengine-uk's records each outcome.
     assert step["env"] == {
-        "PYTHONPATH": UK_PLUGIN_PATH,
+        "PYTHONPATH": f"{UK_PLUGIN_PATH}:{CORE_PLUGIN_PATH}",
         "PYTEST_ADDOPTS": (
+            "--continue-on-collection-errors -p yaml_case_node_ids "
             "-p pytest_outcome_log --outcome-log=../candidate/outcomes-yaml.jsonl"
         ),
     }
@@ -1086,6 +1146,103 @@ def test_the_policyengine_uk_yaml_tests_record_each_outcome():
         "name": "policyengine-uk-candidate-yaml",
         "path": "candidate/outcomes-yaml.jsonl",
     }
+
+
+# Records each test report's node ID and outcome, as policyengine-uk's
+# pytest_outcome_log plugin keys its records by the report's node ID.
+REPORT_RECORDER = """
+import json
+import os
+
+
+def pytest_runtest_logreport(report):
+    with open(os.environ["RECORDED_REPORTS"], "a", encoding="utf-8") as file:
+        file.write(json.dumps([report.nodeid, report.when, report.outcome]) + "\\n")
+"""
+# Five cases of one YAML file for the country template: a unique name, a
+# failing one, one with no name and two that share a name.
+YAML_CASES = """
+- name: Pays tax
+  period: 2017-01
+  input:
+    salary: 10000
+  output:
+    income_tax: 1500
+- name: Fails
+  period: 2017-01
+  input:
+    salary: 10000
+  output:
+    income_tax: 1
+- period: 2017-01
+  input:
+    salary: 20000
+  output:
+    income_tax: 3000
+- name: Shared
+  period: 2017-01
+  input:
+    salary: 0
+  output:
+    income_tax: 0
+- name: Shared
+  period: 2017-01
+  input:
+    salary: 10000
+  output:
+    income_tax: 1500
+"""
+
+
+def test_each_yaml_case_gets_its_own_node_id(tmp_path):
+    # Core's YAML collector names every case "", so without the plugin all
+    # five cases share the node ID "cases.yaml::" and an outcome log keeps one
+    # record for the file.
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    (tmp_path / "cases.yaml").write_text(YAML_CASES)
+    plugins = tmp_path / "plugins"
+    plugins.mkdir()
+    (plugins / "record_reports.py").write_text(REPORT_RECORDER)
+    recorded = tmp_path / "reports.jsonl"
+    environment = {
+        **os.environ,
+        "PYTHONPATH": f"{ROOT / '.github'}{os.pathsep}{plugins}",
+        "PYTEST_ADDOPTS": "-p yaml_case_node_ids -p record_reports",
+        "RECORDED_REPORTS": str(recorded),
+    }
+    command = [
+        sys.executable,
+        "-m",
+        "policyengine_core.scripts.policyengine_command",
+        "test",
+        "cases.yaml",
+        "-c",
+        "policyengine_core.country_template",
+    ]
+    run = subprocess.run(
+        command,
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # pytest exits 1: one case fails.
+    assert run.returncode == 1, run.stdout + run.stderr
+    reports = [json.loads(entry) for entry in recorded.read_text().splitlines()]
+    calls = {nodeid: outcome for nodeid, when, outcome in reports if when == "call"}
+    assert calls == {
+        "cases.yaml::Pays tax": "passed",
+        "cases.yaml::Fails": "failed",
+        # Numbered by its place in the file: it has no name.
+        "cases.yaml::[3]": "passed",
+        # Numbered too: another case has the same name.
+        "cases.yaml::Shared [4]": "passed",
+        "cases.yaml::Shared [5]": "passed",
+    }
+    # Every phase of a case reports under its node ID, so an outcome log sees
+    # each case finish.
+    assert {nodeid for nodeid, _, _ in reports} == set(calls)
 
 
 def test_policyengine_uk_compare_puts_the_result_on_the_pr():

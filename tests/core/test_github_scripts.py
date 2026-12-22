@@ -811,6 +811,51 @@ def test_python_shard_needs_its_shard_number(tmp_path):
     assert workspace.calls() == []
 
 
+# --- run-policyengine-uk-yaml-tests.sh (PolicyEngineUKYAML) -------------------
+
+
+@pytest.mark.parametrize(
+    ("uv_exit_status", "expected_status"),
+    # pytest exits 1 when a test fails, which compare sorts out; any other
+    # failing status means the tests stopped before they all ran, and the
+    # release run kept no record of them to show which did not.
+    [(0, 0), (1, 0), (2, 2), (4, 4)],
+)
+def test_yaml_tests_fail_only_when_they_stop_early(
+    tmp_path, uv_exit_status, expected_status
+):
+    workspace = Workspace(tmp_path)
+    checkout = workspace.root / "policyengine-uk"
+    checkout.mkdir()
+    workspace.stand_in("uv", f"exit {uv_exit_status}")
+    result = workspace.run("run-policyengine-uk-yaml-tests.sh", checkout)
+    assert result.returncode == expected_status
+    expected_errors = (
+        [
+            (
+                "::error::The YAML policy tests stopped before they all ran: "
+                f"policyengine-core test exited {uv_exit_status}."
+            )
+        ]
+        if expected_status
+        else []
+    )
+    assert result.stdout.splitlines() == expected_errors
+    assert workspace.calls() == [
+        (
+            "uv",
+            "run",
+            "--frozen",
+            "--no-sync",
+            "policyengine-core",
+            "test",
+            "policyengine_uk/tests/policy",
+            "-c",
+            "policyengine_uk",
+        )
+    ]
+
+
 # --- check-policyengine-uk-jobs-finished.sh (PolicyEngineUKCompare) -----------
 
 

@@ -4,8 +4,10 @@ The script measures the time and memory a country package takes to import,
 build its system, build a reformed simulation, calculate one household and
 calculate a small population, in two Python environments side by side. These
 tests run it on core's country template, which has the same shape as a
-country package and needs no download. None of them depends on how long
-anything takes.
+country package and needs no download; unlike policyengine-us and
+policyengine-uk, it builds its system when its simulation classes are first
+read, not when it is imported. None of them depends on how long anything
+takes.
 """
 
 import gc
@@ -426,6 +428,12 @@ def test_a_core_without_the_measuring_tools_is_recorded_as_lacking_them(
 
 
 def test_measure_runs_the_import_in_a_new_process(benchmark, template_plan, tmp_path):
+    # The template builds its system when Simulation, Microsimulation, system
+    # or DATASETS is first read, and _first_use is the module that builds
+    # them, so importing it builds a system, as importing policyengine-us
+    # does. This process has already imported it, so the recorded build
+    # shows the import ran in a new process.
+    template_plan["country_package"] = f"{TEMPLATE}._first_use"
     plan_path = tmp_path / "plan.json"
     plan_path.write_text(json.dumps(template_plan))
     record_path = tmp_path / "import.json"

@@ -330,7 +330,7 @@ class YamlItem(pytest.Item):
         self.tax_benefit_system = None
 
     def print_computation_log(self, tracer):
-        print("Computation log:")  # noqa: T201  # a verbose YAML test run prints each test's computation log
+        print("Computation log:")  # noqa: T201  # the YAML test runner prints the log it was asked for
         tracer.print_computation_log()
 
     def generate_performance_graph(self, tracer):

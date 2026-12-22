@@ -1,12 +1,13 @@
 """The part of ``Simulation`` that takes derivatives, samples and subsamples."""
 
+from __future__ import annotations
+
 import json
 import random
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data.dataset import Dataset
@@ -22,6 +23,8 @@ from policyengine_core.simulations._simulation_dataset_inputs import (
 )
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
     from policyengine_core.simulations.simulation import Simulation
 
 
@@ -251,7 +254,7 @@ class _Samples(_Branches):
         seed=None,
         time_period=None,
         quantize_weights: bool = True,
-    ) -> "Simulation":
+    ) -> Simulation:
         """Quantize the simulation to a smaller size by sampling households.
 
         Rebuild from the holder's recorded input tiers, including inputs of

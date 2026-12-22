@@ -483,8 +483,10 @@ def test_longer_input_starting_on_the_period_is_not_an_uprating_source(system):
 def test_an_input_ending_after_the_last_date_is_uprated(system, stored, asked):
     """Check that an input ending after 9999-12-31 is uprated.
 
-    A period that ends after 9999-12-31 has no ``stop`` (it raises
-    ``OverflowError``); it is still an uprating source.
+    For a day period that ends after 9999-12-31, as here, ``stop`` raises
+    ``OverflowError``. For a month or a year period, ``stop`` returns an instant
+    past year 9999, which ``str()`` and ``datetime.date`` reject with
+    ``ValueError``. The input is still an uprating source.
     """
     inputs = {"uprated_daily_flat": {stored: [10.0, 20.0]}}
     np.testing.assert_array_equal(

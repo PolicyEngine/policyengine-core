@@ -190,8 +190,10 @@ class Reform(TaxBenefitSystem):
 
         The hook is ``preprocess_situation``, and the country system is the first
         baseline, through any chain of reforms, that is not a ``Reform``. Its
-        class's hook runs with this reform as the system; a hook set on the
-        country system instance runs bound to that instance.
+        class's hook runs with this reform as the system. A hook set on the
+        country system instance is called as it is, with only ``situation`` and
+        ``default_period``: a plain function receives no system, and a bound
+        method runs bound to its own instance.
         """
         # TaxBenefitSystem defines a no-op hook, so ``__getattr__`` never
         # reaches the country's override. Run the country system's hook with

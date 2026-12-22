@@ -3,9 +3,10 @@
 ``==`` and ``!=`` compare the indices with enum items. Only some operators raise
 ``TypeError``: ``-array``, the order comparisons, ``array + x``, ``array * x``,
 ``array & x`` and ``array | x``, and subtraction and ``~`` unless the array holds
-booleans. ``x + array``, ``x * array``, ``/``, ``%``, ``**`` and the other operators
-raise no error, and an array result is an ``EnumArray``. The array pickles its enum
-by module and name.
+booleans. For a boolean array, NumPy itself still raises ``TypeError`` when both
+sides of a subtraction are booleans. ``x + array``, ``x * array``, ``/``, ``%``,
+``**`` and the other operators raise no error, and an array result is an
+``EnumArray``. The array pickles its enum by module and name.
 """
 
 from __future__ import annotations

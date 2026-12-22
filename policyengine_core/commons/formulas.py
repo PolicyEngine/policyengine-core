@@ -189,8 +189,9 @@ def for_each_variable(
         ValueError: If ``entity`` is the person entity and a variable belongs to a
             group entity. Other mixes don't raise: a person variable requested for
             a group is combined over each group's persons with ``group_agg_func``,
-            and a variable of another group entity is divided equally among its
-            group's persons, then summed in each target group.
+            and a variable of another group entity is read without ``options``
+            (so ``ADD`` and ``DIVIDE`` are not applied to it), divided equally
+            among its group's persons, then summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.  With an empty list of variables,
@@ -248,8 +249,9 @@ def add(
         ValueError: If ``entity`` is the person entity and a variable belongs to a
             group entity. Other mixes don't raise: a person variable requested for
             a group is summed over each group's persons, and a variable of another
-            group entity is divided equally among its group's persons, then
-            summed in each target group.
+            group entity is read without ``options`` (so ``ADD`` and ``DIVIDE``
+            are not applied to it), divided equally among its group's persons,
+            then summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.
@@ -276,8 +278,9 @@ def and_(
         ValueError: If ``entity`` is the person entity and a variable belongs to a
             group entity. Other mixes don't raise: a person variable requested for
             a group is summed, not combined with a logical and, over each group's
-            persons, and a variable of another group entity is divided equally
-            among its group's persons, then summed in each target group.
+            persons, and a variable of another group entity is read without
+            ``options`` (so ``ADD`` and ``DIVIDE`` are not applied to it), divided
+            equally among its group's persons, then summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.
@@ -505,7 +508,8 @@ def index_(
         indices (Union[ArrayLike, List[ArrayLike]]): The full, un-filtered index array. Can be a list of arrays
             for sequential indexing.
         where (ArrayLike): A filter for indexing.
-        fill (float, optional): The value to fill where `index_where` is False. Defaults to 0.
+        fill (float, optional): The value to fill where ``where`` is False.
+            Defaults to 0.
 
     Returns:
         ArrayLike: The indexed result.

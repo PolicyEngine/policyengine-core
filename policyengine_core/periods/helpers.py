@@ -160,7 +160,9 @@ def _period_from_string(value: str) -> "periods.Period":
     """Parse a period string, caching the result.
 
     Reads a simple period (see ``_parse_simple_period``), ``<unit>:<start>`` or
-    ``<unit>:<start>:<size>``, and raises ``ValueError`` for anything else.
+    ``<unit>:<start>:<size>``, and raises ``ValueError`` for anything else. A
+    start coarser than the unit (``month:2014``, ``day:2014-01``) also raises
+    ``ValueError``.
     """
     # try to parse as a simple period
     result = _parse_simple_period(value)
@@ -241,9 +243,14 @@ def period(value):
 
 
 def key_period_size(period):
-    """Define a key in order to sort periods by length.
+    """Return a key that sorts periods by unit, then by size compared as text.
 
-    It uses two aspects: first unit then size.
+    The key is the string ``"<unit weight>_<size>"`` (see ``unit_weights``).
+    Units sort from day to eternity, but within a unit the sizes compare as
+    text, not as numbers, so a longer period can sort first.
+    For example, sorting ``month:2014-01:3``, ``month:2014-01:12``,
+    ``year:2014:2`` and ``year:2014:10`` by this key gives ``month:2014-01:12``,
+    ``month:2014-01:3``, ``year:2014:10``, ``year:2014:2``.
 
     :param period: an OpenFisca period
     :return: a string

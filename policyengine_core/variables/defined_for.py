@@ -39,7 +39,10 @@ class CallableSubset:
         with one value per member of the population is passed as it is.
         A shorter ``array``, with one value per selected member, is first
         spread over all members, with zeros for the others; a mask of
-        another size is projected onto the members to place it.
+        another size is projected onto the members to place it. A first
+        positional argument is always taken as ``array``, so an argument that
+        is not an array must be passed by keyword: ``subset.nb_persons(role)``
+        raises ``TypeError``, while ``subset.nb_persons(role=role)`` works.
         """
         if array is None:
             return self.callable(*args, **kwargs)[self.mask]
@@ -118,10 +121,12 @@ def make_partially_executed_formula(
     ``mask`` is a boolean array or the name of a variable. A variable of
     another entity is read through the attribute named after that entity's
     key, such as ``person.household``. The returned formula starts from an array of
-    ``default_value`` with dtype ``value_type``, returns it as it is when the
-    mask selects no entity, and otherwise calls ``formula`` with a
-    ``PopulationSubset`` of the selected entities and puts its result in
-    their places.
+    ``default_value``, made as ones of dtype ``value_type`` times
+    ``default_value``, so NumPy's type promotion sets its dtype: a ``bool``
+    ``value_type`` with the default ``default_value`` of 0 gives integers. It
+    returns that array as it is when the mask selects no entity, and otherwise
+    calls ``formula`` with a ``PopulationSubset`` of the selected entities and
+    puts its result in their places.
     """
     # Edge cases that need to be covered:
     # * entity(variable, period)

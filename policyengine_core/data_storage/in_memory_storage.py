@@ -259,8 +259,9 @@ class InMemoryStorage:
     def is_derived(self, period: Period, branch_name: str = "default") -> bool:
         """Whether the value stored for ``period`` under ``branch_name`` is derived.
 
-        That is, whether it was stored with ``derived=True``; ``False`` if none
-        is stored.
+        That is, whether it was stored with ``derived=True``, or stored as an
+        input and later marked derived by ``mark_derived_except``; ``False`` if
+        none is stored.
         """
         if self.is_eternal:
             period = periods.period(periods.ETERNITY)

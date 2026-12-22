@@ -203,8 +203,9 @@ class YamlFile(pytest.File):
 
         With a ``name_filter``, a test is kept only if the filter's text is in
         the file's name (without its extension) or in the test's ``name``, or
-        is one of its ``keywords``. Raises ``ValueError`` if ``keywords`` is
-        not a list.
+        is one of its ``keywords``. A ``keywords`` entry of ``null`` counts as
+        an empty list; any other value that is not a list raises
+        ``ValueError``.
         """
         name_filter = self.options.get("name_filter")
         keywords = test.get("keywords", [])
@@ -244,10 +245,13 @@ class YamlItem(pytest.Item):
     """Terminal nodes of the test collection tree."""
 
     def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
-        """Create the item for one YAML ``test``, run on the baseline system.
+        """Create the item for one YAML ``test`` of ``baseline_tax_benefit_system``.
 
-        ``**kwargs`` are passed to ``pytest.Item``. The system with the test's
-        reforms and the simulation are made when the test runs.
+        ``**kwargs`` are passed to ``pytest.Item``. The test runs on a cached
+        clone of the baseline system with the test's reforms, extensions and
+        dotted input keys applied, a clone even when the test has none of them.
+        That system and the simulation are made when the test runs (see
+        ``_get_tax_benefit_system``).
         """
         super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system

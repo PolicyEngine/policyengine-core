@@ -136,7 +136,12 @@ class Population:
         return projector
 
     def get_index(self, id: str) -> int:
-        """Return the position of the member ``id`` in ``ids``."""
+        """Return the position of the member ``id`` in ``ids``.
+
+        This calls ``ids.index``, so it works only when ``ids`` is a list: a
+        NumPy array of IDs, as ``build_default_simulation`` stores, raises
+        ``AttributeError``.
+        """
         return self.ids.index(id)
 
     # Calculations

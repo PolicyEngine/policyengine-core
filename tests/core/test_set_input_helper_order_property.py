@@ -196,8 +196,10 @@ def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name
     """Check that a divided input adds up to the value given (conservation).
 
     A divided input is accepted while a sub-period is left without an input,
-    the variable's inputs over the period then add up to it, and a plain read
-    of the period returns that sum, whatever was calculated before.
+    and the variable's inputs over the period then add up to it, whatever was
+    calculated before. Only for a flow whose period is one of its
+    ``OTHER_READS`` does the test also check that a plain read of the period
+    returns that sum.
     """
     period = data.draw(st.sampled_from(HELPER_PERIODS[name]))
     values = data.draw(_values(name))

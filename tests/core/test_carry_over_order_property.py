@@ -298,7 +298,8 @@ def test_end_order_is_the_day_after_the_last_day(unit, start, size):
     """Check that ``_end_order`` gives the day after the period's last day.
 
     It is checked against two other implementations: ``Period.stop`` where it
-    has a value, and numpy's calendar everywhere.
+    gives a day that ``datetime.date`` can hold (up to 9999-12-31), and numpy's
+    calendar everywhere.
     """
     period = _period(unit, start, size)
     day_one = np.datetime64("0001-01-01")

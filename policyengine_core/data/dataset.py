@@ -139,9 +139,13 @@ class Dataset:
         accessed like a dictionary (for example
         ``dataset.load()["variable"]``): an open ``h5py.File`` for the array
         formats, a ``pd.HDFStore`` for tables, or the CSV file read into a
-        DataFrame for a flat file. With ``key``, return that array (as a numpy
-        array) or that table; a table read is cached until the next ``save``.
-        A flat file raises ``ValueError`` when given a key.
+        DataFrame for a flat file. With ``key``, return the HDF5 entry at that
+        path read into a numpy array, or that table; a table read is cached
+        until the next ``save``. In the ``TIME_PERIOD_ARRAYS`` format a
+        variable's key holds a group of arrays, one per time period, so
+        ``load("salary")`` returns the group's time period names (such as
+        ``2022-01``), and ``load("salary/2022-01")`` returns that period's
+        values. A flat file raises ``ValueError`` when given a key.
 
         Args:
             key (str, optional): The key to load. Defaults to None.
@@ -266,7 +270,12 @@ class Dataset:
         """Load a complete dataset from disk.
 
         Returns:
-            Dict[str, Dict[str, Sequence]]: The dataset.
+            dict: The dataset. Its shape depends on the format: for
+            ``TIME_PERIOD_ARRAYS``, a dict of variable names to dicts of time
+            periods to numpy arrays; for ``ARRAYS``, variable names to numpy
+            arrays; for ``TABLES``, table keys to DataFrames. A ``FLAT_FILE``
+            dataset raises ``UnboundLocalError``, as the method has no case for
+            that format.
 
         """
         file = self.file_path
@@ -331,8 +340,11 @@ class Dataset:
     def __getattr__(self, name):
         """Load the key ``name``, so that a dataset's keys can be read as attributes.
 
-        A name that starts with an underscore raises ``AttributeError``
-        instead.
+        This returns ``self.load(name)``. In the ``TIME_PERIOD_ARRAYS`` format a
+        variable's key holds a group of arrays, one per time period, so
+        ``dataset.salary`` returns the group's time period names, not the
+        variable's values. A name that starts with an underscore raises
+        ``AttributeError`` instead.
 
         Args:
             name (str): The key to access.
@@ -367,7 +379,12 @@ class Dataset:
         shutil.move(file_path, self.file_path)
 
     def download(self, url: str = None, version: str = None) -> None:
-        """Download a file to the dataset's file path.
+        """Download the dataset's file from a URL.
+
+        A ``release://``, ``gs://`` or HTTP URL's file is saved at the dataset's
+        file path. An ``hf://`` URL's file is saved at its path in the
+        repository, inside the folder of the dataset's file: unless that path
+        is the dataset file's own name, the dataset's file is not written.
 
         Args:
             url (str): The url to download. Defaults to the dataset's ``url``.

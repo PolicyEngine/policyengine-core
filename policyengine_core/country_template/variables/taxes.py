@@ -61,7 +61,8 @@ class housing_tax(Variable):
     """Yearly tax on a household that owns or rents its main residence.
 
     It is the accommodation size times the rate, or the minimal amount if that is
-    higher. The size and the occupancy status are read for January.
+    higher. The size and the occupancy status are read for the period's first
+    month (``period.first_month``), which is January only for a calendar year.
     """
 
     value_type = float

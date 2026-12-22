@@ -142,8 +142,9 @@ def test_inputs_with_the_same_extent_carry_the_larger_unit(system, reverse):
 def test_an_input_ending_after_the_last_date_carries(system, stored, asked):
     """Check that an input whose period ends after 9999-12-31 still carries.
 
-    A period that ends after 9999-12-31 has no ``stop``: for a day period, as
-    here, it raises ``OverflowError``, and for a month or a year period
+    For a day period that ends after 9999-12-31, as here, ``stop`` raises
+    ``OverflowError``. For a month or a year period, ``stop`` returns an instant
+    past year 9999, which ``str()`` and ``datetime.date`` reject with
     ``ValueError``. Its input carries all the same.
     """
     inputs = {"day_input_without_helper": {stored: [10, 20]}}

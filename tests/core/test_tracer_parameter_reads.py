@@ -633,8 +633,9 @@ def test_key_look_up_by_a_string_enum_member_records_the_member_as_a_path(
 ):
     """Check that a key look-up by a string enum member records the member's value.
 
-    ``str()`` of such a member is ``Zone.NORTH`` from Python 3.12, but the
-    look-up uses its string value, so that is the path a value would go to.
+    ``str()`` of such a member is ``Zone.NORTH`` (and so is ``format()`` from
+    Python 3.11), but the look-up uses its string value, so that is the path a
+    value would go to.
     """
 
     def formula(person, period, parameters):

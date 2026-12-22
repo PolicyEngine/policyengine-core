@@ -22,8 +22,8 @@ def test_client(tax_benefit_system):
                 entity = entities.Person
                 definition_period = periods.MONTH
                 label = "New variable"
-                reference = "https://law.gov.example/new_variable"  # Always use the
-                most official source
+                # Always use the most official source
+                reference = "https://law.gov.example/new_variable"
 
             tax_benefit_system.add_variable(new_variable)
             flask_app = app.create_app(tax_benefit_system)

@@ -172,9 +172,8 @@ class TaxBenefitSystem(_VariableLoading):
         if entities is None or len(entities) == 0:
             raise Exception("A tax and benefit sytem must have at least an entity.")
         self.entities = [copy.copy(entity) for entity in entities]
-        self.person_entity = next(
-            entity for entity in self.entities if entity.is_person
-        )
+        person_entities = [entity for entity in self.entities if entity.is_person]
+        self.person_entity = person_entities[0]
         self.group_entities = [
             entity for entity in self.entities if not entity.is_person
         ]

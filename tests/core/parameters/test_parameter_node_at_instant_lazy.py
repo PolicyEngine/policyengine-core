@@ -267,13 +267,19 @@ class BlockingChild:
         return object()
 
 
+def _read_every_child_and_return_the_first(node):
+    """Read each child of ``node`` by name, as iterating it gives them."""
+    children = [node[name] for name in node]
+    return children[0]
+
+
 @pytest.mark.parametrize(
     "second_read",
     [
         lambda node: node.slow,
         lambda node: node["slow"],
         lambda node: node._children["slow"],
-        lambda node: next(node[name] for name in node),
+        _read_every_child_and_return_the_first,
     ],
 )
 def test_concurrent_first_reads_resolve_a_child_once(second_read):

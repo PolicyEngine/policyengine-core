@@ -499,7 +499,8 @@ class Dataset:
 
         if file_path.suffix == ".h5":
             with h5py.File(file_path, "r") as f:
-                first_key = next(iter(f.keys()))
+                keys = list(f.keys())
+                first_key = keys[0]
                 first_value = f[first_key]
                 if isinstance(first_value, h5py.Dataset):
                     data_format = Dataset.ARRAYS

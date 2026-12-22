@@ -169,6 +169,10 @@ class _AxisExpansion(_BuilderState):
                 )
                 # Set input
                 self.input_buffer[axis_name][key] = array
+                # The axis gives its record a value, over a ``null``.
+                self._record_supplied(
+                    variable.entity, variable, axis_index, key, given=True
+                )
         else:
             first_axes_count: list[int] = [
                 parallel_axes[0]["count"] for parallel_axes in axes
@@ -196,5 +200,8 @@ class _AxisExpansion(_BuilderState):
                         variable, axis, axis_count, mesh
                     )
                     self.input_buffer[axis_name][key] = array
+                    self._record_supplied(
+                        variable.entity, variable, axis_index, key, given=True
+                    )
 
         self.has_axes = True

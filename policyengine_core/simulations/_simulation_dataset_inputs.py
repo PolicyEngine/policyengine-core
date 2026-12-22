@@ -582,15 +582,17 @@ class _DatasetInputs(_Calculation):
     def _set_dataset_partial_input(
         self, name: str, when: Period, values: ArrayLike, missing: str
     ) -> bool:
-        """Set a root entity's dataset array with missing values, if allowed.
+        """Set a dataset's array with missing values, if its entity allows.
 
-        With ``Dataset.missing="not_supplied"``, a root entity's records whose
+        For an entity that takes partial inputs (a root entity, say; see
+        ``Entity.takes_partial_inputs``), with
+        ``Dataset.missing="not_supplied"``, the records whose
         value is missing do not supply it (see ``set_inputs_from_table``); with
         ``"error"``, a missing value raises. Otherwise this sets nothing and
         says so.
         """
         variable = self.tax_benefit_system.get_variable(name)
-        if not getattr(variable.entity, "is_root", False):
+        if not getattr(variable.entity, "takes_partial_inputs", False):
             return False
         # Read a stored dataset's array (an h5py dataset, say) into memory.
         array = np.asarray(values)
@@ -630,13 +632,15 @@ class _DatasetInputs(_Calculation):
 
         A missing value (``NaN`` or ``None``) raises, as it may be a fault in
         the data, unless ``missing="not_supplied"``. Then it marks a record
-        that does not supply the variable: a root entity's variable with a
-        formula is calculated for it (a partial input; see :meth:`set_input`),
-        and any entity's variable without one takes its default. A variable of
-        people or their groups with a formula takes no partial input, so a
-        missing value in one still raises. ``to_entity_dataframe`` writes a
-        missing value for each record that did not supply one, so its table
-        loads back with ``missing="not_supplied"``.
+        that does not supply the variable: a variable with a formula is
+        calculated for it (a partial input; see :meth:`set_input`) where its
+        entity takes partial inputs (``Entity.takes_partial_inputs``: root
+        entities, and people or groups built with
+        ``takes_partial_inputs=True``), and any entity's variable without one
+        takes its default. A missing value in a variable with a formula of an
+        entity that takes no partial inputs still raises.
+        ``to_entity_dataframe`` writes a missing value for each record that did
+        not supply one, so its table loads back with ``missing="not_supplied"``.
 
         Returns:
             The columns that name no variable, which are skipped, with an

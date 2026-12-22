@@ -37,10 +37,10 @@ def answer(number: int, **fields: object) -> dict[str, object]:
 
 class CheckIssueTest(unittest.TestCase):
     def test_an_open_issue_in_the_repository_passes(self) -> None:
-        check_issue(REPOSITORY, 912, answer(912))
+        self.assertIsNone(check_issue(REPOSITORY, 912, answer(912)))
 
     def test_the_repository_comparison_ignores_case(self) -> None:
-        check_issue("Example/Repo", 912, answer(912))
+        self.assertIsNone(check_issue("Example/Repo", 912, answer(912)))
 
     def test_a_closed_issue_names_its_state(self) -> None:
         with self.assertRaises(NotAnOpenIssueError) as raised:

@@ -404,8 +404,9 @@ the changed line as new and the entry as gone.
   request, list the new one in `noqa-comments.txt`, and say in the pull
   request description why a code change or a setting couldn't remove the
   finding. While the rule's `[rule.downgrade]` on the base branch records a
-  `max_count`, the total may rise up to it without a swap; list the new one
-  and give the reason all the same.
+  `max_count`, the total may rise up to it without a swap: list the new one,
+  raise the rule's `baseline.count` by the entries added, and give the
+  reason all the same.
 
 Each guard prints every mismatch, naming the entry to add or remove.
 

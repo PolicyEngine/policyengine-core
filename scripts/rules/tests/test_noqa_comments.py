@@ -1,4 +1,7 @@
-"""Tests for the noqa-comments guard: the number of inline suppressions may not grow."""
+"""Tests for the noqa-comments guard: inline suppressions may not grow in number.
+
+They may grow only up to a ``max_count`` a person recorded on the base branch.
+"""
 
 from __future__ import annotations
 
@@ -171,8 +174,8 @@ class TestNewAndRemovedSuppressions(unittest.TestCase):
                     "suppression not in the baseline: pkg/module.py: F401. Fix: fix "
                     "the finding instead of suppressing it, or list this one in "
                     "rules/baselines/noqa-comments.txt and raise the rule's baseline "
-                    "count, which may grow up to the max_count recorded on the base "
-                    "branch (363 in this branch's registry); beyond that, remove "
+                    "count, which may grow up to the max_count the rule's "
+                    "[rule.downgrade] records on the base branch; beyond that, remove "
                     "another suppression."
                 )
             ],

@@ -2260,8 +2260,8 @@ workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSCompare"
 invocation = "country_main_tests.py compare"
 
-# Inline suppressions: the total may not grow, and each new one names its
-# codes and gives a reason.
+# Inline suppressions: the total may not grow, except up to the max_count the
+# base branch records, and each new one names its codes and gives a reason.
 [[rule]]
 id = "core.quality.inline-suppressions-only-shrink"
 category = "quality"

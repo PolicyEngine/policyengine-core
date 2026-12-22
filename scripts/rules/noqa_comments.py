@@ -141,9 +141,9 @@ NEW_SUPPRESSION_FIX = (
 )
 NEW_SUPPRESSION_WITHIN_MAX_COUNT_FIX = (
     "fix the finding instead of suppressing it, or list this one in {file} and "
-    "raise the rule's baseline count, which may grow up to the max_count recorded "
-    "on the base branch ({max_count} in this branch's registry); beyond that, "
-    "remove another suppression"
+    "raise the rule's baseline count, which may grow up to the max_count the "
+    "rule's [rule.downgrade] records on the base branch; beyond that, remove "
+    "another suppression"
 )
 REMOVED_SUPPRESSION_FIX = (
     "remove the extra entry from {file} and lower the rule's baseline count"
@@ -355,15 +355,14 @@ def _new_suppression_fix(rule: Rule | None, baseline_file: str) -> str:
     """Return the fix for a suppression the baseline doesn't list.
 
     The rules guard lets the count grow up to the ``max_count`` the rule's
-    ``[rule.downgrade]`` records on the base branch, so the fix names this
-    branch's value when there is one.
+    ``[rule.downgrade]`` records on the base branch. This guard reads only this
+    branch's registry, so the fix names that allowance, without a number,
+    when this branch's rule records a ``max_count``.
     """
     downgrade = rule.downgrade if rule is not None else None
     if downgrade is None or downgrade.max_count is None:
         return NEW_SUPPRESSION_FIX.format(file=baseline_file)
-    return NEW_SUPPRESSION_WITHIN_MAX_COUNT_FIX.format(
-        file=baseline_file, max_count=downgrade.max_count
-    )
+    return NEW_SUPPRESSION_WITHIN_MAX_COUNT_FIX.format(file=baseline_file)
 
 
 def compare(

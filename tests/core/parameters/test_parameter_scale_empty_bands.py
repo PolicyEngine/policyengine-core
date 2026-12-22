@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from policyengine_core.country_template import Simulation
 from policyengine_core.parameters import ParameterScale
-from policyengine_core.periods import Instant, period
+from policyengine_core.periods import Instant, Period
 from policyengine_core.reforms import Reform
 from tests.fixtures.simulation_copy import load_pickle
 
@@ -20,9 +20,10 @@ START = "2015-01-01"
 DATE = "2026-01-01"
 IN_2015 = Instant((2015, 1, 1))
 IN_2026 = Instant((2026, 1, 1))
+JANUARY_2026 = Period(("month", IN_2026, 1))
 
 
-def table(*rows, component="rate", kind=None, path: str | None = "tax.yaml"):
+def table(*rows, component="rate", kind=None, path: Any = "tax.yaml"):
     brackets = [{"threshold": {START: t}, component: {START: v}} for t, v in rows]
     return ParameterScale(
         "tax", {"brackets": brackets, "metadata": {"type": kind}}, path
@@ -194,7 +195,7 @@ def test_template_simulation():
         reform=reform,
     )
     # The template's second rate now covers the whole salary, 6% of 1,000.
-    paid = np.asarray(sim.calculate("social_security_contribution", period("2026-01")))
+    paid = np.asarray(sim.calculate("social_security_contribution", JANUARY_2026))
     assert paid[0] == pytest.approx(60)
 
 

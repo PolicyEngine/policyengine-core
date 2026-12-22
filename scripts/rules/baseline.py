@@ -1,4 +1,8 @@
-"""Compare ratchets against the base branch: baselines may only shrink."""
+"""Compare ratcheted rules with the base branch: baselines may only shrink.
+
+A baseline count may grow only up to the ``max_count`` that the base branch's
+``[rule.downgrade]`` records for the rule.
+"""
 
 from __future__ import annotations
 
@@ -80,10 +84,22 @@ def load_base_registry(root: Path, ref: str) -> Registry | None:
     return registry
 
 
+def _max_count(rule: Rule) -> int | None:
+    """Return the ``max_count`` a person recorded in the rule's downgrade, if any."""
+    return rule.downgrade.max_count if rule.downgrade else None
+
+
 def check_baselines(
     current: Registry, base: Registry
 ) -> tuple[list[Violation], list[str]]:
-    """Return (violations, notes)."""
+    """Return (violations, notes).
+
+    A ratcheted rule's count may not grow, except up to the ``max_count`` a
+    person recorded in the rule's ``[rule.downgrade]`` on the base branch.
+    Since the value comes from the base branch, a pull request can't allow its
+    own rise, and the pull request that removes ``max_count`` may still raise
+    the count up to the base branch's value.
+    """
     violations: list[Violation] = []
     notes: list[str] = []
     current_ids = {rule.id for rule in current.rules}
@@ -93,13 +109,26 @@ def check_baselines(
             notes.append(f"rule {old.id} was removed")
             continue
         if old.baseline and new.baseline and new.baseline.count > old.baseline.count:
-            violations.append(
-                Violation(
-                    new.id,
-                    "baseline",
-                    f"baseline grew from {old.baseline.count} to {new.baseline.count}",
-                    "fix the new violations instead of adding them to the baseline",
+            grew = f"baseline grew from {old.baseline.count} to {new.baseline.count}"
+            maximum = _max_count(old)
+            if maximum is not None and new.baseline.count <= maximum:
+                notes.append(
+                    f"rule {new.id}: {grew}, within max_count {maximum} "
+                    "on the base branch"
                 )
+            else:
+                violations.append(
+                    Violation(
+                        new.id,
+                        "baseline",
+                        grew,
+                        "fix the new violations instead of adding them to the baseline",
+                    )
+                )
+        if _max_count(old) != _max_count(new):
+            notes.append(
+                f"rule {new.id}: max_count changed from {_max_count(old)} "
+                f"to {_max_count(new)}"
             )
         if _weakens(old.status, new.status):
             if new.downgrade:

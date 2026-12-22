@@ -24,7 +24,6 @@ import json
 import logging
 import os
 import uuid
-from collections.abc import Mapping
 from importlib import metadata
 from pathlib import Path
 from types import MappingProxyType
@@ -37,6 +36,8 @@ from policyengine_core.enums import ENUM_ARRAY_DTYPE, Enum, EnumArray
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     import h5py
 
     from policyengine_core.simulations.simulation import Simulation

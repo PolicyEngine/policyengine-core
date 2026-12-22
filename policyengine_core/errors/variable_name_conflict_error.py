@@ -1,2 +1,5 @@
 class VariableNameConflictError(Exception):
-    """Exception raised when two variables with the same name are added to a tax and benefit system."""
+    """Exception raised when two variables with the same name are added.
+
+    They are added to the same tax and benefit system.
+    """

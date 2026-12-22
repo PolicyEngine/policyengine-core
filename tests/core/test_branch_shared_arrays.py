@@ -135,9 +135,8 @@ def test_branch_copies_only_what_it_reads(tax_benefit_system):
     # calculated after ``salary`` was first stored).
     for variable in ("rent", "accommodation_size", "housing_tax", "basic_income"):
         keys = {key for key in inherited if key[0] == variable}
-        assert keys and all(key in still_shared or key not in held for key in keys), (
-            variable
-        )
+        assert keys, variable
+        assert all(key in still_shared or key not in held for key in keys), variable
     branch_arrays = stored_arrays(branch)
     for key in still_shared:
         assert np.shares_memory(branch_arrays[key], parent_arrays[key]), key

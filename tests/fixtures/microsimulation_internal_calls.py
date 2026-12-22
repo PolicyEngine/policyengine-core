@@ -9,6 +9,7 @@ ADD and DIVIDE fixture (``microsimulation_option_reads``):
   stores what the call returns in ``RECEIVED``, under a label.
 """
 
+import contextlib
 import contextvars
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -255,10 +256,8 @@ def _raises_base_exception(person, period, parameters):
 
 def _catches_a_branch_error(person, period, parameters):
     branch = person.simulation.get_branch("probe_error_branch")
-    try:
+    with contextlib.suppress(RuntimeError):
         branch.calculate("probe_raises", period)
-    except RuntimeError:
-        pass
     RECEIVED["calculate after a caught branch error"] = person.simulation.calculate(
         "yearly_grant", period
     )

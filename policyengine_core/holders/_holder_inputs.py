@@ -19,7 +19,9 @@ class _HolderInputs(_HolderStorage):
     ) -> None:
         """If ``period`` is ``None``, remove all known values of the variable.
 
-        If ``period`` is not ``None``, only remove all values for any period included in period (e.g. if period is "2017", values for "2017-01", "2017-07", etc. would be removed)
+        If ``period`` is not ``None``, only remove all values for any period included in
+        period (e.g. if period is "2017", values for "2017-01", "2017-07", etc. would be
+        removed)
 
         A deleted value set with ``set_input`` stops counting as an input, so
         a value calculated later for the same period is not taken for one.
@@ -295,7 +297,7 @@ class _HolderInputs(_HolderStorage):
         return dropped
 
     def _record_inputs(self, since: int | None = None) -> None:
-        """Record in the simulation's history each input stored at ``since`` or later."""
+        """Record in the simulation's history each input stored from ``since`` on."""
         recorder = getattr(
             getattr(self, "simulation", None), "_dependency_recorder", None
         )

@@ -5,7 +5,7 @@ import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Set, Tuple, Type, Union
+from typing import TYPE_CHECKING, Any, ClassVar, Dict, List, Set, Tuple, Type, Union
 
 import numpy as np
 import pandas as pd
@@ -56,6 +56,10 @@ from policyengine_core.simulations._simulation_reforms import PreservedUserInput
 from policyengine_core.simulations._simulation_samples import NpEncoder, _Samples
 from policyengine_core.tools.google_cloud import download_gcs_file, parse_gs_url
 from policyengine_core.tools.hugging_face import *
+from policyengine_core.tools.hugging_face import (
+    download_huggingface_dataset,
+    parse_hf_url,
+)
 from policyengine_core.tracers import FullTracer, SimpleTracer
 
 if TYPE_CHECKING:
@@ -137,7 +141,10 @@ class Simulation(_Samples):
     _dependency_recorder: DependencyRecorder | None = None
 
     default_tax_benefit_system_instance: TaxBenefitSystem = None
-    """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is initialised when importing a country package. This will slow down the import, but may speed up individual simulations."""
+    """The default tax-benefit system instance to use if none is provided. This requires
+    that the tax-benefit system is initialised when importing a country package. This
+    will slow down the import, but may speed up individual simulations.
+    """
 
     default_dataset: Dataset = None
     """The default dataset class to use if none is provided."""
@@ -151,7 +158,7 @@ class Simulation(_Samples):
     default_calculation_period: str = None
     """The default period to calculate for if none is provided."""
 
-    datasets: list[Dataset] = []
+    datasets: ClassVar[list[Dataset]] = []
     """The list of datasets available for this simulation."""
 
     _supplied_current_law: SuppliedCurrentLawValues | None = None
@@ -261,13 +268,13 @@ class Simulation(_Samples):
     def __init__(
         self,
         tax_benefit_system: TaxBenefitSystem = None,
-        populations: dict[str, Population] = None,
-        situation: dict = None,
-        dataset: str | type[Dataset] = None,
+        populations: dict[str, Population] | None = None,
+        situation: dict | None = None,
+        dataset: str | type[Dataset] | Dataset | pd.DataFrame | None = None,
         reform: Reform = None,
         trace: bool = False,
-        default_input_period: str = None,
-        default_calculation_period: str = None,
+        default_input_period: str | None = None,
+        default_calculation_period: str | None = None,
         current_law_values: CurrentLawValues | None = None,
     ):
         self.default_input_period = default_input_period or self.default_input_period
@@ -289,9 +296,8 @@ class Simulation(_Samples):
         self.branch_name = "default"
         self.dataset = dataset
 
-        if dataset is None:
-            if self.default_dataset is not None:
-                dataset = self.default_dataset
+        if dataset is None and self.default_dataset is not None:
+            dataset = self.default_dataset
         self.is_over_dataset = dataset is not None
 
         self.invalidated_caches = set()
@@ -322,11 +328,14 @@ class Simulation(_Samples):
         self.branches: dict[str, Simulation] = {}
         self.has_axes = False
 
-        np.random.seed(0)
+        np.random.seed(0)  # noqa: NPY002  # formulas draw from numpy's global generator
 
         if situation is not None:
             if dataset is not None:
-                msg = "You provided both a situation and a dataset. Only one input method is allowed."
+                msg = (
+                    "You provided both a situation and a dataset. Only one "
+                    "input method is allowed."
+                )
                 raise ValueError(msg)
             self.build_from_populations(self.tax_benefit_system.instantiate_entities())
             from policyengine_core.simulations.simulation_builder import (
@@ -407,15 +416,16 @@ class Simulation(_Samples):
             original_input = json.loads(json.dumps(self.situation_input))
             if original_input.get("axes") is not None:
                 original_input["axes"] = {}
-            # Hash the situation input to a random number, so situations with axes behave the
-            # same ways as the same situations without axes. ``sort_keys=True``
-            # keeps the hash stable across equivalent inputs built from differently
-            # ordered dicts, and ``_stable_hash_to_seed`` keeps it stable across
-            # Python processes (built-in ``hash`` is randomized per process).
+            # Hash the situation input to a random number, so situations with axes
+            # behave the same ways as the same situations without axes.
+            # ``sort_keys=True`` keeps the hash stable across equivalent inputs built
+            # from differently ordered dicts, and ``_stable_hash_to_seed`` keeps it
+            # stable across Python processes (built-in ``hash`` is randomized per
+            # process).
             hashed_input = _stable_hash_to_seed(
                 json.dumps(original_input, sort_keys=True)
             )
-            np.random.seed(hashed_input)
+            np.random.seed(hashed_input)  # noqa: NPY002  # formulas draw from numpy's global generator
 
         # A reform simulation compares with current law. The simulation that
         # calculates its current-law values is built when first needed (see
@@ -489,7 +499,7 @@ class Simulation(_Samples):
             self.tracer = SimpleTracer()
 
     def create_shortcuts(self) -> None:
-        for _key, population in self.populations.items():
+        for population in self.populations.values():
             # create shortcut simulation.person and simulation.household (for instance)
             setattr(self, population.entity.key, population)
 
@@ -552,7 +562,7 @@ class Simulation(_Samples):
     def get_branch(
         self, name: str = "branch", clone_system: bool = False
     ) -> Simulation:
-        """Create a clone of this simulation, whose calculations are traced in the original.
+        """Create a clone of this simulation whose calculations the original traces.
 
         The branch starts from the values this simulation has cached when the
         branch is created. It does not copy them up front: each of the
@@ -599,7 +609,8 @@ class Simulation(_Samples):
 
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".
-            clone_system (bool, optional): Whether to clone the tax-benefit system. Use this if you're changing policy parameters. Defaults to False.
+            clone_system (bool, optional): Whether to clone the tax-benefit system. Use
+                this if you're changing policy parameters. Defaults to False.
 
         Returns:
             Simulation: The cloned simulation.

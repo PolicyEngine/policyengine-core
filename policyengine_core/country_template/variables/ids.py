@@ -1,3 +1,4 @@
+# ruff: noqa: F403, F405  # country packages copy this template, whose variables read their names from these star imports
 from policyengine_core.country_template.entities import *
 from policyengine_core.model_api import *
 

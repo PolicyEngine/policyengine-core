@@ -12,10 +12,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core.errors import ParameterNotFoundError
 from policyengine_core.parameters import ParameterNodeAtInstant
 from tests.fixtures.parameter_nodes_at_instant import (
@@ -26,6 +22,11 @@ from tests.fixtures.parameter_nodes_at_instant import (
     ordered,
     snapshot,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 # Node paths in the fixture tree, and names to ask each for (present at some
 # instants, absent at others, or never there).

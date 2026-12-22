@@ -5,6 +5,7 @@ import warnings
 import numpy as np
 
 from policyengine_core.data_storage import OnDiskStorage
+from policyengine_core.data_storage.on_disk_storage import encode_array, load_array
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.periods import ETERNITY
 from policyengine_core.simulations import Simulation
@@ -172,7 +173,8 @@ def _dump_holder(holder, directory):
 def _dump_entity(population, directory):
     path = os.path.join(directory, population.entity.key)
     os.mkdir(path)
-    np.save(os.path.join(path, "id.npy"), population.ids)
+    ids = encode_array(population.ids, f"{population.entity.key} IDs")
+    np.save(os.path.join(path, "id.npy"), ids, allow_pickle=False)
     try:
         # Any integer, such as a NumPy one or a 0-d or masked array, as int64.
         count = np.int64(operator.index(population.count))
@@ -181,15 +183,17 @@ def _dump_entity(population, directory):
         # infers it, as it does for an older dump.
         count = None
     if count is not None:
-        np.save(os.path.join(path, COUNT_FILE), count)
+        np.save(os.path.join(path, COUNT_FILE), count, allow_pickle=False)
 
     if population.entity.is_person:
         return
 
-    np.save(os.path.join(path, "members_position.npy"), population.members_position)
+    positions = population.members_position
+    np.save(os.path.join(path, "members_position.npy"), positions, allow_pickle=False)
     np.save(
         os.path.join(path, "members_entity_id.npy"),
         population.members_entity_id,
+        allow_pickle=False,
     )
 
     flattened_roles = population.entity.flattened_roles
@@ -201,13 +205,13 @@ def _dump_entity(population, directory):
             [str(role.key) for role in flattened_roles],
             default="unknown",
         )
-    np.save(os.path.join(path, "members_role.npy"), encoded_roles)
+    np.save(os.path.join(path, "members_role.npy"), encoded_roles, allow_pickle=False)
 
 
 def _restore_entity(population, directory):
     path = os.path.join(directory, population.entity.key)
 
-    population.ids = np.load(os.path.join(path, "id.npy"))
+    population.ids = load_array(os.path.join(path, "id.npy"))
 
     if population.entity.is_person:
         return

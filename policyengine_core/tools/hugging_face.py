@@ -97,8 +97,10 @@ def download_huggingface_dataset(
     except Exception as error:
         if not _access_denied(error):
             msg = (
-                f"Unable to download dataset {repo_filename} from Hugging Face. This may be because the repo "
-                f"is private, the URL is malformed, or the dataset does not exist. The full error is {traceback.format_exc()}"
+                f"Unable to download dataset {repo_filename} from Hugging "
+                "Face. This may be because the repo "
+                "is private, the URL is malformed, or the dataset does "
+                f"not exist. The full error is {traceback.format_exc()}"
             )
             raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         requires_authentication = True
@@ -162,7 +164,8 @@ def get_or_prompt_hf_token() -> str | None:
         # Check if running interactively before prompting
         if os.isatty(0):
             token = getpass(
-                "Enter your Hugging Face token (or set HUGGING_FACE_TOKEN environment variable): "
+                "Enter your Hugging Face token (or set HUGGING_FACE_TOKEN "
+                "environment variable): "
             )
             # Store in env for subsequent calls in same session
             if token:

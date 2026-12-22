@@ -1,6 +1,7 @@
 """This file defines a reform to add a dynamic variable, based on input data.
 
-A reform is a set of modifications to be applied to a reference tax and benefit system to carry out experiments.
+A reform is a set of modifications to be applied to a reference tax and benefit system
+to carry out experiments.
 
 See https://openfisca.org/doc/key-concepts/reforms.html
 """
@@ -8,7 +9,8 @@ See https://openfisca.org/doc/key-concepts/reforms.html
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Person
 
-# Import from openfisca-core the Python objects used to code the legislation in OpenFisca
+# Import from openfisca-core the Python objects used to code the legislation in
+# OpenFisca
 from policyengine_core.periods import MONTH
 from policyengine_core.reforms import Reform
 from policyengine_core.variables import Variable
@@ -16,7 +18,7 @@ from policyengine_core.variables import Variable
 
 def create_dynamic_variable(name, **variable):
     """Create new variable dynamically."""
-    NewVariable = type(
+    return type(
         name,
         (Variable,),
         {
@@ -28,8 +30,6 @@ def create_dynamic_variable(name, **variable):
             "reference": variable["reference"],
         },
     )
-
-    return NewVariable
 
 
 class add_dynamic_variable(Reform):

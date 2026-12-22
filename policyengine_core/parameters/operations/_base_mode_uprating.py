@@ -339,10 +339,9 @@ def round_uprated_value(meta: dict, uprated_value: float) -> float:
         rounding_fn = round
     elif isinstance(rounding_config, dict):
         interval = rounding_config["interval"]
-        rounding_fn = dict(
-            nearest=round,
-            upwards=ceil,
-            downwards=floor,
-        )[rounding_config["type"]]
-    uprated_value = rounding_fn(uprated_value / interval) * interval
-    return uprated_value
+        rounding_fn = {
+            "nearest": round,
+            "upwards": ceil,
+            "downwards": floor,
+        }[rounding_config["type"]]
+    return rounding_fn(uprated_value / interval) * interval

@@ -59,7 +59,7 @@ def test_deleted_registered_early_year_input_is_forgotten(year, variable_type, o
 
 @pytest.mark.parametrize("year", [1, 999, 1000])
 @pytest.mark.parametrize(
-    "variable_type, unit, month, day, size",
+    ("variable_type", "unit", "month", "day", "size"),
     [
         (raw_year, periods.YEAR, 1, 1, 2),
         (raw_year, periods.YEAR, 3, 1, 1),

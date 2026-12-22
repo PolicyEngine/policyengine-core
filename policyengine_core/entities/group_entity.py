@@ -49,8 +49,10 @@ class GroupEntity(Entity):
                     setattr(self, subrole.key.upper(), subrole)
                     role.subroles.append(subrole)
                 role.max = len(role.subroles)
-        self.flattened_roles = sum(
-            [role2.subroles or [role2] for role2 in self.roles], []
-        )
+        self.flattened_roles = [
+            subrole
+            for group_role in self.roles
+            for subrole in group_role.subroles or [group_role]
+        ]
         self.is_person = False
         self.containing_entities = containing_entities

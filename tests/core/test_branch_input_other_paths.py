@@ -96,7 +96,10 @@ def test_branches_that_choose_between_overrides_calculate_shared_values_once():
 
 
 def test_prerequisite_requested_before_a_branch_input_still_counts():
-    """``requires_computation_after`` holds if the prerequisite was requested, even if dropped."""
+    """A requested prerequisite counts for ``requires_computation_after``.
+
+    It counts even if it was dropped.
+    """
     from policyengine_core.entities import build_entity
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
@@ -207,7 +210,7 @@ def test_derivative_keeps_inputs_set_after_construction():
 
 
 def test_disk_branch_keeps_its_values_when_its_parent_recalculates():
-    """Each disk store writes its own file, so a recalculation leaves children's files."""
+    """Each disk store writes its own file; a recalculation leaves children's files."""
     config = MemoryConfig(max_memory_occupation=0)
     simulation = synthetic_simulation(ROOT_INPUTS, memory_config=config)
     branch = simulation.get_branch("branch")

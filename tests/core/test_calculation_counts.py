@@ -1,10 +1,10 @@
 """Counters for caches and formulas, kept while ``count_calculations`` runs.
 
 ``Simulation.count_calculations`` counts, for a simulation and its branches
-(its current-law copy among them), the calculations and formula runs per variable, period
-and branch with their times, and the hits and misses of the caches a
-calculation reads. It keeps no arrays. Peak memory per formula is counted
-only when asked for.
+(its current-law copy among them), the calculations and formula runs per
+variable, period and branch with their times, and the hits and misses of the
+caches a calculation reads. It keeps no arrays. Peak memory per formula is
+counted only when asked for.
 """
 
 import copy
@@ -336,12 +336,16 @@ def test_a_second_block_on_a_counted_simulation_or_its_branch_is_refused():
     simulation = _one_person_simulation(CountryTaxBenefitSystem())
     branch = simulation.get_branch("branch")
     with simulation.count_calculations() as counts:
-        with pytest.raises(RuntimeError, match="already"):
-            with simulation.count_calculations():
-                pass
-        with pytest.raises(RuntimeError, match="already"):
-            with branch.count_calculations():
-                pass
+        with (
+            pytest.raises(RuntimeError, match="already"),
+            simulation.count_calculations(),
+        ):
+            pass
+        with (
+            pytest.raises(RuntimeError, match="already"),
+            branch.count_calculations(),
+        ):
+            pass
         # The refused blocks left counting on.
         simulation.calculate("income_tax", "2017-01")
         branch.calculate("income_tax", "2017-01")
@@ -483,9 +487,11 @@ def test_a_failing_counter_leaves_the_calculation_cleaned_up(monkeypatch):
     monkeypatch.setattr(_calculation_counts, "_in_progress", threading.local())
     simulation = _one_person_simulation(CountryTaxBenefitSystem())
     monkeypatch.setattr(CalculationCounts, "_end_calculation", fails)
-    with simulation.count_calculations():
-        with pytest.raises(RuntimeError, match="counter failed"):
-            simulation.calculate("income_tax", "2017-01")
+    with (
+        simulation.count_calculations(),
+        pytest.raises(RuntimeError, match="counter failed"),
+    ):
+        simulation.calculate("income_tax", "2017-01")
     # The calculation is no longer in flight, and its frame is closed.
     assert simulation._calculations_in_flight == 0
     assert simulation_module._calculation_frames.get() == ()
@@ -496,9 +502,11 @@ def test_a_failing_counter_leaves_the_calculation_cleaned_up(monkeypatch):
         CalculationCounts.__dict__["_end_calculation"],
     )
     monkeypatch.setattr(CalculationCounts, "_end_formula", fails)
-    with simulation.count_calculations():
-        with pytest.raises(RuntimeError, match="counter failed"):
-            simulation.calculate("income_tax", "2017-02")
+    with (
+        simulation.count_calculations(),
+        pytest.raises(RuntimeError, match="counter failed"),
+    ):
+        simulation.calculate("income_tax", "2017-02")
     # The formula no longer runs in the simulation.
     assert simulation_module._formula_simulation.get() is None
     assert simulation._calculations_in_flight == 0

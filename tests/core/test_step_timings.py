@@ -293,7 +293,8 @@ def test_nested_blocks_each_record_the_steps_run_inside_them():
         ("TaxBenefitSystem.clone", None),
         ("ParameterNode.clone", "TaxBenefitSystem.clone"),
     ]
-    assert step_names(outer_timings) == SYSTEM_BUILD_STEPS + [
+    assert step_names(outer_timings) == [
+        *SYSTEM_BUILD_STEPS,
         "TaxBenefitSystem.clone",
         "ParameterNode.clone",
     ]
@@ -304,9 +305,11 @@ def test_nested_blocks_each_record_the_steps_run_inside_them():
 
 
 def test_a_step_that_raises_is_recorded_as_not_completed(system):
-    with pytest.raises(ValueError, match="the reform could not be applied"):
-        with record_step_timings() as timings:
-            failing_reform(system)
+    with (
+        pytest.raises(ValueError, match="the reform could not be applied"),
+        record_step_timings() as timings,
+    ):
+        failing_reform(system)
 
     assert not only_step(timings, "Reform.__init__").completed
     reform_step = only_step(timings, "Reform.apply")

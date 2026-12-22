@@ -147,7 +147,7 @@ def record_variables(system) -> dict:
                 ),
                 "min_value": canonical(getattr(variable, "min_value", None)),
                 "max_value": canonical(getattr(variable, "max_value", None)),
-                "formula_start_dates": [str(start) for start in formulas.keys()],
+                "formula_start_dates": [str(start) for start in formulas],
             },
             "description": {
                 "label": canonical(getattr(variable, "label", None)),
@@ -257,7 +257,10 @@ def _system_under(package, plan: dict, changes: dict):
     """
     households = (plan.get("households") or {}).get("households") or []
     if not households:
-        msg = "a reformed system is built from a household, and the households file has none"
+        msg = (
+            "a reformed system is built from a household, and the "
+            "households file has none"
+        )
         raise LookupError(msg)
     system = _default_system(package)
     situation = situation_for_year(households[0]["situation"], system, plan["years"][0])

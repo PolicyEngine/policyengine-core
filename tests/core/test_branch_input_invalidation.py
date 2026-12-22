@@ -374,7 +374,8 @@ def test_subsample_starts_a_new_store_history():
         for stored in simulation._store_history._first_stored.values()
         for number in stored.values()
     ]
-    assert recorded and min(recorded) > last_before
+    assert recorded
+    assert min(recorded) > last_before
 
     # A branch's input still reaches what the parent calculated first.
     salary = np.asarray(simulation.calculate("salary", JANUARY_2022)) + 1000

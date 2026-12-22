@@ -162,8 +162,8 @@ class TaxBenefitSystem(_VariableLoading):
         if entities is None:
             raise ValueError("TaxBenefitSystems must have entities defined.")
 
-        # TODO: Currently: Don't use a weakref, because they are cleared by Paste (at
-        # least) at each call.
+        # A plain dict, not a weakref.WeakValueDictionary: Paste (at least) clears
+        # weak references at each call.
         self.parameters: ParameterNode | None = None
         self._parameters_at_instant_cache = {}  # weakref.WeakValueDictionary()
         self.variables: dict[Any, Any] = {}
@@ -568,8 +568,7 @@ class TaxBenefitSystem(_VariableLoading):
         return {
             variable_name: variable
             for variable_name, variable in self.variables.items()
-            # TODO - because entities are copied (see constructor) they can't be
-            # compared
+            # Entities are copied (see the constructor), so they are compared by key.
             if variable.entity.key == entity.key
         }
 

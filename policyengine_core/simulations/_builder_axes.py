@@ -147,7 +147,7 @@ class _AxisExpansion(_BuilderState):
                 self.axes_memberships[entity_name] = adjusted_memberships
 
         # Now generate input values along the specified axes
-        # TODO - factor out the common logic here
+        # The one-axis and several-axes branches below repeat some of their logic.
         if len(axes) == 1 and len(axes[0]):
             parallel_axes = axes[0]
             first_axis = parallel_axes[0]

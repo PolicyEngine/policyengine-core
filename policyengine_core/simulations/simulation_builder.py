@@ -532,12 +532,12 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             input_periods = [_buffer_period(key) for key in buffer]
             for period_value in sorted(input_periods, key=periods.key_period_size):
                 values = buffer[str(period_value)]
-                # Hack to replicate the values in the persons entity
-                # when we have an axis along a group entity but not persons
+                # Replicates the values in the persons entity when an axis runs
+                # along a group entity but not along persons.
                 array = np.tile(values, population.count // len(values))
                 variable = holder.variable
-                # TODO - this duplicates the check in Simulation.set_input, but
-                # fixing that requires improving Simulation's handling of entities
+                # This repeats the check in Simulation.set_input; removing it needs
+                # Simulation to handle entities better.
                 if (variable.end is None) or (period_value.start.date <= variable.end):
                     holder.set_input(period_value, array)
 

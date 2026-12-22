@@ -246,7 +246,7 @@ class Holder(_HolderInputs):
         return new
 
     def create_disk_storage(
-        self, directory: str = None, preserve: bool = False
+        self, directory: str | None = None, preserve: bool = False
     ) -> OnDiskStorage:
         """Create storage for this holder, or a named directory for a dump.
 
@@ -432,7 +432,7 @@ class Holder(_HolderInputs):
 
         return usage
 
-    def get_known_periods(self, branch_name: str = None) -> list[Period]:
+    def get_known_periods(self, branch_name: str | None = None) -> list[Period]:
         """Get the list of periods the variable value is known for.
 
         With ``branch_name``, list each period ``get_array(period,

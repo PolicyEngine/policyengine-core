@@ -240,8 +240,6 @@ policyengine_core/holders/helpers.py :: reportAttributeAccessIssue :: Cannot acc
 policyengine_core/holders/holder.py :: reportArgumentType :: Argument of type "dict[str, Unknown | float]" cannot be assigned to parameter "m" of type "Iterable[tuple[str, int | dtype[Any]]]" in function "update"
 policyengine_core/holders/holder.py :: reportArgumentType :: Argument of type "int | dtype[Any]" cannot be assigned to parameter "x" of type "ConvertibleToFloat" in function "__new__"
 policyengine_core/holders/holder.py :: reportArgumentType :: Argument of type "int | dtype[Any]" cannot be assigned to parameter "x" of type "ConvertibleToFloat" in function "__new__"
-policyengine_core/holders/holder.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
-policyengine_core/holders/holder.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "str"
 policyengine_core/holders/holder.py :: reportAttributeAccessIssue :: Cannot access attribute "get_nb_requests" for class "SimpleTracer"
 policyengine_core/holders/holder.py :: reportCallIssue :: No overloads for "update" match the provided arguments
 policyengine_core/holders/holder.py :: reportOperatorIssue :: Operator ">" not supported for types "int | dtype[Any]" and "Literal[0]"
@@ -925,7 +923,6 @@ policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportArgumentType 
 policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportArgumentType :: Argument of type "dict[str, str | dict[str, bool] | dict[str, str]]" cannot be assigned to parameter "value" of type "dict[str, str]" in function "__setitem__"
 policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportArgumentType :: Argument of type "str" cannot be assigned to parameter "instant" of type "Instant" in function "get_at_instant"
 policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Entity"
-policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "Sequence[Entity]"
 policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportAssignmentType :: Type "Instant | Unknown | None" is not assignable to declared type "Instant"
 policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TaxBenefitSystem"
 policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportAssignmentType :: Type "None" is not assignable to declared type "TaxBenefitSystem"

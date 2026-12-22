@@ -150,7 +150,8 @@ class Variable(_VariableAttributes):
         self.label = self.set(attr, "label", allowed_type=str, setter=self.set_label)
 
         if self.label is None:
-            raise ValueError(f'Variable "{self.name}" has no label')
+            msg = f'Variable "{self.name}" has no label'
+            raise ValueError(msg)
 
         self.end = self.set(attr, "end", allowed_type=str, setter=self.set_end)
         self.reference = self.set(attr, "reference", setter=self.set_reference)
@@ -269,11 +270,10 @@ class Variable(_VariableAttributes):
         check_formula_determinism(self)
 
         if unexpected_attrs:
-            raise ValueError(
-                'Unexpected attributes in definition of variable "{}": {!r}'.format(
-                    self.name, ", ".join(sorted(unexpected_attrs.keys()))
-                )
+            msg = 'Unexpected attributes in definition of variable "{}": {!r}'.format(
+                self.name, ", ".join(sorted(unexpected_attrs.keys()))
             )
+            raise ValueError(msg)
 
         self.is_neutralized = False
 
@@ -349,12 +349,13 @@ class Variable(_VariableAttributes):
     def check_computation_modes(self) -> None:
         computation_modes = self.get_explicit_computation_modes()
         if len(computation_modes) > 1:
-            raise ValueError(
+            msg = (
                 f'Variable "{self.name}" mixes computation modes: '
                 f"{' and '.join(computation_modes)}. Variables must use at "
                 "most one of formula, adds/subtracts, or uprating; plain "
                 "input or constant variables should use none."
             )
+            raise ValueError(msg)
 
     def check_uprating_value_type(self) -> None:
         """Reject ``uprating`` on a variable whose values cannot be multiplied.
@@ -390,12 +391,13 @@ class Variable(_VariableAttributes):
                 "Remove uprating: with auto_carry_over_input_variables, an "
                 "input without it carries over to later periods unchanged."
             )
-        raise ValueError(
+        msg = (
             f'Variable "{self.name}" has uprating "{self.uprating}", but its '
             f"value_type is {_value_type_name(value_type)}. Uprating "
             "multiplies the latest earlier input by an index ratio, so only "
             f"bool, int and float variables can be uprated. {advice}"
         )
+        raise ValueError(msg)
 
     def check_defined_for_variable(self, defined_for_variable: "Variable") -> None:
         """Reject a ``defined_for`` variable that cannot be compared with zero.
@@ -412,7 +414,7 @@ class Variable(_VariableAttributes):
         value_type = getattr(defined_for_variable, "value_type", None)
         if value_type is None or value_type in NUMERIC_VALUE_TYPES:
             return
-        raise ValueError(
+        msg = (
             f'Variable "{self.name}" is defined_for "{defined_for_variable.name}", '
             f"whose value_type is {_value_type_name(value_type)}. defined_for "
             "keeps values where that variable is greater than zero, so it must "
@@ -420,6 +422,7 @@ class Variable(_VariableAttributes):
             "a bool variable that compares it with a member (for example "
             "`state == State.present`) and name that variable instead."
         )
+        raise ValueError(msg)
 
     # ----- Methods ----- #
 
@@ -528,17 +531,17 @@ class Variable(_VariableAttributes):
                 value = self.possible_values[value].index
             except KeyError:
                 possible_values = [item.name for item in self.possible_values]
-                raise ValueError(
+                msg = (
                     "'{}' is not a known value for '{}'. Possible values "
                     "are ['{}'].".format(value, self.name, "', '".join(possible_values))
                 )
+                raise ValueError(msg)
         if self.value_type in (float, int) and isinstance(value, str):
             try:
                 value = tools.eval_expression(value)
             except (SyntaxError, ArithmeticError):
-                raise ValueError(
-                    f"I couldn't understand '{value}' as a value for '{self.name}'"
-                )
+                msg = f"I couldn't understand '{value}' as a value for '{self.name}'"
+                raise ValueError(msg)
 
         try:
             value = np.array([value], dtype=dtype or self.dtype)[0]

@@ -275,13 +275,26 @@ def _system_under(package: ModuleType, plan: dict, changes: dict) -> TaxBenefitS
     """
     households = (plan.get("households") or {}).get("households") or []
     if not households:
-        raise LookupError(
+        msg = (
             "a reformed system is built from a household, and the "
             "households file has none"
         )
+        raise LookupError(msg)
     system = _default_system(package)
     situation = situation_for_year(households[0]["situation"], system, plan["years"][0])
     return package.Simulation(situation=situation, reform=changes).tax_benefit_system
+
+
+def _boolean_leaves_found(system: TaxBenefitSystem, path: str) -> list:
+    """Return the paths of the true/false parameters at or under a path.
+
+    Raise LookupError when there are none.
+    """
+    leaves = _boolean_leaves(system, path)
+    if not leaves:
+        msg = f"{path} holds no true/false parameter"
+        raise LookupError(msg)
+    return leaves
 
 
 def _run_systems(plan: dict, package: ModuleType) -> dict:
@@ -301,9 +314,7 @@ def _run_systems(plan: dict, package: ModuleType) -> dict:
         )
     for path in plan.get("switch_on") or []:
         try:
-            leaves = _boolean_leaves(baseline_system, path)
-            if not leaves:
-                raise LookupError(f"{path} holds no true/false parameter")
+            leaves = _boolean_leaves_found(baseline_system, path)
         except Exception as error:
             record["switches"][path] = {"error": describe_error(error)}
             continue

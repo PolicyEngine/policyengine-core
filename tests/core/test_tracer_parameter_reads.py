@@ -37,7 +37,8 @@ def trace_node(simulation, variable_name):
         if node.name == variable_name:
             return node
         pending_nodes.extend(node.children)
-    raise AssertionError(f"{variable_name} is not in the trace")
+    msg = f"{variable_name} is not in the trace"
+    raise AssertionError(msg)
 
 
 def recorded_reads(simulation, variable_name):
@@ -531,7 +532,8 @@ class ChildThatFailsToBuild:
 
     def _get_at_instant(self, instant):
         self.build_attempts += 1
-        raise RuntimeError("this child has no valid value")
+        msg = "this child has no valid value"
+        raise RuntimeError(msg)
 
 
 @pytest.mark.parametrize(

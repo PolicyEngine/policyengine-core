@@ -143,19 +143,21 @@ class _Calculation(_CachedCalculation):
         recorded_children, recorded_change_counts = self._read_only_parameters
         parameters = self.tax_benefit_system.parameters
         if getattr(parameters, "children", None) is not recorded_children:
-            raise ReadOnlySimulationError(
+            msg = (
                 "The tax-benefit system of this read-only simulation has a "
                 "different parameter tree from the one it had when "
                 "make_read_only() was called, so the values it holds may no "
                 "longer match its parameters."
             )
+            raise ReadOnlySimulationError(msg)
         for counting_node, recorded_change_count in recorded_change_counts:
             if getattr(counting_node, "_change_count", 0) != recorded_change_count:
-                raise ReadOnlySimulationError(
+                msg = (
                     "A parameter of this read-only simulation changed after "
                     "make_read_only() was called, so the values it holds may "
                     "no longer match its parameters."
                 )
+                raise ReadOnlySimulationError(msg)
 
     # ----- Calculation methods ----- #
 
@@ -357,7 +359,8 @@ class _Calculation(_CachedCalculation):
                 "all",
                 "value_from_first_person",
             ):
-                raise ValueError("Not a valid function.")
+                msg = "Not a valid function."
+                raise ValueError(msg)
             return target_pop.__getattribute__(how or "sum")(values)
         if (
             source_entity in self.tax_benefit_system.group_entity_keys
@@ -407,7 +410,8 @@ class _Calculation(_CachedCalculation):
         # Check each variable exists
         for variable_name in variable_names:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
         df = pd.DataFrame()
         entities = [
             self.tax_benefit_system.get_variable(variable_name).entity.key
@@ -448,7 +452,7 @@ class _Calculation(_CachedCalculation):
             if periods.unit_weight(variable.definition_period) > periods.unit_weight(
                 period.unit
             ):
-                raise ValueError(
+                msg = (
                     f"Unable to compute variable '{variable.name}' for "
                     f"period {period}: '{variable.name}' can only be "
                     f"computed for {variable.definition_period}-long "
@@ -457,17 +461,19 @@ class _Calculation(_CachedCalculation):
                     "value by 12, or change the requested period to "
                     "'period.this_year'."
                 )
+                raise ValueError(msg)
 
             if variable.definition_period not in [
                 periods.DAY,
                 periods.MONTH,
                 periods.YEAR,
             ]:
-                raise ValueError(
+                msg = (
                     f"Unable to sum constant variable '{variable.name}' "
                     f"over period {period}: only variables defined daily, "
                     "monthly, or yearly can be summed over time."
                 )
+                raise ValueError(msg)
 
             sub_periods = list(period.get_subperiods(variable.definition_period))
 
@@ -556,17 +562,19 @@ class _Calculation(_CachedCalculation):
 
             # Check that the requested period matches definition_period
             if variable.definition_period != periods.YEAR:
-                raise ValueError(
+                msg = (
                     f"Unable to divide the value of '{variable_name}' over "
                     f"time on period {period}: only variables defined "
                     "yearly can be divided over time."
                 )
+                raise ValueError(msg)
 
             if period.size != 1:
-                raise ValueError(
+                msg = (
                     "DIVIDE option can only be used for a one-year or a "
                     "one-month requested period"
                 )
+                raise ValueError(msg)
 
             if period.unit == periods.MONTH:
                 frame = _frame_for(cast("Simulation", self), outermost=False)
@@ -589,10 +597,11 @@ class _Calculation(_CachedCalculation):
             elif period.unit == periods.YEAR:
                 return self.calculate(variable_name, period)
 
-            raise ValueError(
+            msg = (
                 f"Unable to divide the value of '{variable_name}' to match "
                 f"period {period}."
             )
+            raise ValueError(msg)
         finally:
             if recording_frame is not None and recorder is not None:
                 recorder._close(recording_frame)

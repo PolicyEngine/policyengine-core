@@ -46,13 +46,14 @@ def get_breakdown_variables(node: ParameterNode) -> list[str]:
         if not isinstance(breakdown, list):
             # Not a list, skip process and warn.
             log.warning(
-                f"Invalid breakdown metadata for parameter {node.name}: "
-                f"{type(breakdown)}"
+                "Invalid breakdown metadata for parameter %s: %s",
+                node.name,
+                type(breakdown),
             )
             return None
         if len(breakdown) == 0:
             log.warning(
-                f"Invalid breakdown metadata for parameter {node.name}: empty list"
+                "Invalid breakdown metadata for parameter %s: empty list", node.name
             )
             return None
         return breakdown
@@ -122,13 +123,14 @@ def homogenize_parameter_node(
         ):
             extra_children.append(child_key)
     if extra_children:
-        raise ValueError(
+        msg = (
             f"Parameter {node.name} has children {extra_children} "
             f"that are not in the possible values of the breakdown "
             f"variable '{first_breakdown}'. Check that the breakdown "
             f"metadata references the correct variable and that all "
             f"parameter keys are valid enum values."
         )
+        raise ValueError(msg)
     if further_breakdown:
         for child in list(node.children):
             homogenized_child = homogenize_parameter_node(
@@ -158,18 +160,20 @@ def evaluate_dynamic_breakdown(expression: str) -> list[Any]:
     if isinstance(evaluated, set):
         validate_dynamic_breakdown_cardinality(len(evaluated), expression)
         return list(evaluated)
-    raise ValueError(
+    msg = (
         f"Invalid dynamic breakdown expression '{expression}'. "
         "Only literal collections and range() calls are allowed."
     )
+    raise ValueError(msg)
 
 
 def validate_dynamic_breakdown_cardinality(count: int, expression: str) -> None:
     if count > MAX_DYNAMIC_BREAKDOWN_VALUES:
-        raise ValueError(
+        msg = (
             f"Dynamic breakdown expression '{expression}' produces {count} values, "
             f"which exceeds the maximum of {MAX_DYNAMIC_BREAKDOWN_VALUES}."
         )
+        raise ValueError(msg)
 
 
 def validate_dynamic_breakdown_range_cardinality(
@@ -178,9 +182,8 @@ def validate_dynamic_breakdown_range_cardinality(
     try:
         count = len(values)
     except OverflowError as exc:
-        raise ValueError(
-            f"Dynamic breakdown expression '{expression}' produces too many values."
-        ) from exc
+        msg = f"Dynamic breakdown expression '{expression}' produces too many values."
+        raise ValueError(msg) from exc
     validate_dynamic_breakdown_cardinality(count, expression)
 
 
@@ -203,20 +206,22 @@ def evaluate_dynamic_breakdown_node(node: ast.AST) -> Any:  # noqa: ANN401  # li
         if node.func.id == "range":
             args = [evaluate_dynamic_breakdown_node(arg) for arg in node.args]
             if node.keywords:
-                raise ValueError("range() keyword arguments are not allowed")
+                msg = "range() keyword arguments are not allowed"
+                raise ValueError(msg)
             result = range(*args)
             validate_dynamic_breakdown_range_cardinality(result, ast.unparse(node))
             return result
         if node.func.id == "list":
             if len(node.args) != 1 or node.keywords:
-                raise ValueError("list() must contain a single positional argument")
+                msg = "list() must contain a single positional argument"
+                raise ValueError(msg)
             evaluated = evaluate_dynamic_breakdown_node(node.args[0])
             if isinstance(evaluated, (range, list, tuple, set)):
                 return evaluated
-            raise ValueError(
-                "list() only supports range() and literal collection expressions"
-            )
-    raise ValueError(
+            msg = "list() only supports range() and literal collection expressions"
+            raise ValueError(msg)
+    msg = (
         "Unsupported dynamic breakdown expression: "
         f"{ast.unparse(node) if hasattr(ast, 'unparse') else type(node).__name__}"
     )
+    raise ValueError(msg)

@@ -137,7 +137,8 @@ def test_a_parameter_whose_values_cannot_be_read_is_recorded_with_its_error():
     class RemovedParameter(Parameter):
         @property
         def values_list(self):
-            raise ValueError("this parameter has been removed")
+            msg = "this parameter has been removed"
+            raise ValueError(msg)
 
         @values_list.setter
         def values_list(self, values):
@@ -553,6 +554,34 @@ def test_test_case_run_records_each_checked_output(tmp_path):
         TAX_ON_3000
     ]
     assert results["tax.yaml#1"]["outputs"]["income_tax|2022-01"]["values"] == [600.0]
+
+
+def test_test_case_run_records_a_missing_file_or_case(tmp_path):
+    tests_root = tmp_path / "tests"
+    tests_root.mkdir()
+    (tests_root / "tax.yaml").write_text(
+        "- name: tax on salary\n"
+        "  period: 2022-01\n"
+        "  input:\n"
+        "    salary: 3000\n"
+        "  output:\n"
+        "    income_tax: 450\n"
+    )
+    results = recorder.run_test_cases(
+        importlib.import_module(TEMPLATE),
+        tests_root,
+        [{"file": "missing.yaml", "index": 0}, {"file": "tax.yaml", "index": 1}],
+    )
+    missing_file = results["missing.yaml#0"]
+    assert missing_file["error"]["type"] == "FileNotFoundError"
+    assert missing_file["error"]["message"] == (
+        f"{tests_root / 'missing.yaml'} does not exist"
+    )
+    assert missing_file["outputs"] == {}
+    missing_case = results["tax.yaml#1"]
+    assert missing_case["error"]["type"] == "LookupError"
+    assert missing_case["error"]["message"] == "tax.yaml has no case 1"
+    assert missing_case["outputs"] == {}
 
 
 @pytest.fixture
@@ -1126,7 +1155,8 @@ def test_a_folder_given_as_the_interpreter_exits_with_3(tmp_path):
 
 def test_an_unexpected_error_exits_with_4(tmp_path, monkeypatch):
     def fail(*arguments):
-        raise RuntimeError("a fault in the comparison")
+        msg = "a fault in the comparison"
+        raise RuntimeError(msg)
 
     monkeypatch.setattr(compare, "compare_records", fail)
     arguments = comparison_arguments(tmp_path, "--parts", "systems")

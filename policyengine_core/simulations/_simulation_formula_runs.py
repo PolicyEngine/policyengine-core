@@ -57,12 +57,13 @@ class _FormulaRuns(_ReformApplication):
                             variable.adds,
                         )
                     except Exception as error:
-                        raise ValueError(
+                        msg = (
                             f"In the variable '{variable.name}', the "
                             "'adds' attribute is a string "
                             f"'{variable.adds}' that does not match any "
                             "parameter."
-                        ) from error
+                        )
+                        raise ValueError(msg) from error
                     adds_list = adds_parameter(period.start)
                     if self.trace:
                         self._record_parameter_read(
@@ -89,12 +90,13 @@ class _FormulaRuns(_ReformApplication):
                                 )
                             values = values + added_value
                         except Exception as error:
-                            raise ValueError(
+                            msg = (
                                 f"In the variable '{variable.name}', the "
                                 "'adds' attribute is a list that contains "
                                 f"a string '{added_variable}' that does "
                                 "not match any variable or parameter."
-                            ) from error
+                            )
+                            raise ValueError(msg) from error
             if variable.subtracts is not None and len(variable.subtracts) > 0:
                 if isinstance(variable.subtracts, str):
                     try:
@@ -103,12 +105,13 @@ class _FormulaRuns(_ReformApplication):
                             variable.subtracts,
                         )
                     except Exception as error:
-                        raise ValueError(
+                        msg = (
                             f"In the variable '{variable.name}', the "
                             "'subtracts' attribute is a string "
                             f"'{variable.subtracts}' that does not match "
                             "any parameter."
-                        ) from error
+                        )
+                        raise ValueError(msg) from error
                     subtracts_list = subtracts_parameter(period.start)
                     if self.trace:
                         self._record_parameter_read(
@@ -142,13 +145,14 @@ class _FormulaRuns(_ReformApplication):
                                 )
                             values = values - subtracted_value
                         except Exception as error:
-                            raise ValueError(
+                            msg = (
                                 f"In the variable '{variable.name}', the "
                                 "'subtracts' attribute is a list that "
                                 "contains a string "
                                 f"'{subtracted_variable}' that does not "
                                 "match any variable or parameter."
-                            ) from error
+                            )
+                            raise ValueError(msg) from error
             return values
 
         parameters_at = self.tax_benefit_system.parameters
@@ -179,25 +183,27 @@ class _FormulaRuns(_ReformApplication):
             return
 
         if variable.definition_period == periods.MONTH and period.unit != periods.MONTH:
-            raise ValueError(
+            msg = (
                 f"Unable to compute variable '{variable.name}' for period "
                 f"{period}: '{variable.name}' must be computed for a whole "
                 "month. You can use the ADD option to sum "
                 f"'{variable.name}' over the requested period, or change "
                 "the requested period to 'period.first_month'."
             )
+            raise ValueError(msg)
 
         if variable.definition_period == periods.YEAR and period.unit != periods.YEAR:
-            raise ValueError(
+            msg = (
                 f"Unable to compute variable '{variable.name}' for period "
                 f"{period}: '{variable.name}' must be computed for a whole "
                 "year. You can use the DIVIDE option to get an estimate "
                 f"of {variable.name} by dividing the yearly value by 12, "
                 "or change the requested period to 'period.this_year'."
             )
+            raise ValueError(msg)
 
         if period.size != 1:
-            raise ValueError(
+            msg = (
                 "Unable to compute variable '{0}' for period {1}: '{0}' "
                 "must be computed for a whole {2}. You can use the ADD "
                 "option to sum '{0}' over the requested period.".format(
@@ -210,6 +216,7 @@ class _FormulaRuns(_ReformApplication):
                     ),
                 )
             )
+            raise ValueError(msg)
 
     def _cast_formula_result(self, value: object, variable: str) -> ArrayLike:
         if variable.value_type == Enum and not isinstance(value, EnumArray):

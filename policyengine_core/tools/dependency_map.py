@@ -479,7 +479,8 @@ def build_dependency_map(
         edge_sets.append(edges)
         populations["microdata"] = {"households": households, "year": year, **stats}
     if not edge_sets:
-        raise ValueError(f"unknown population {population!r}")
+        msg = f"unknown population {population!r}"
+        raise ValueError(msg)
 
     readers, consumers = merge_edges(*edge_sets)
     return {
@@ -511,7 +512,7 @@ def main(parser: argparse.ArgumentParser) -> int:
         parser.error(f"--tests-root does not exist: {args.tests_root}")
 
     def progress(message: str) -> None:
-        print(message, file=sys.stderr, flush=True)
+        print(message, file=sys.stderr, flush=True)  # noqa: T201  # the command's progress on standard error, which users read
 
     from policyengine_core.scripts import detect_country_package
 

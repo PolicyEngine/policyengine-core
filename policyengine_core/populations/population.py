@@ -91,15 +91,15 @@ class Population:
             "__getnewargs__",
             "__getnewargs_ex__",
         ):
-            raise AttributeError(
-                f"{type(self).__name__!s} has no attribute {attribute!r}"
-            )
+            msg = f"{type(self).__name__!s} has no attribute {attribute!r}"
+            raise AttributeError(msg)
         projector = projectors.get_projector_from_shortcut(self, attribute)
         if not projector:
-            raise AttributeError(
+            msg = (
                 f"You tried to use the '{attribute}' of "
                 f"'{self.entity.key}' but that is not a known attribute."
             )
+            raise AttributeError(msg)
         return projector
 
     def get_index(self, id: str) -> int:
@@ -108,19 +108,19 @@ class Population:
     # Calculations
 
     def check_array_compatible_with_entity(self, array: np.ndarray) -> None:
-        if not self.count == array.size:
-            raise ValueError(
+        if self.count != array.size:
+            msg = (
                 f"Input {array} is not a valid value for the entity "
                 f"{self.entity.key} (size = {array.size} != {self.count} = "
                 "count)"
             )
+            raise ValueError(msg)
 
     def check_period_validity(self, variable_name: str, period: Period) -> None:
         if period is None:
             stack = traceback.extract_stack()
             filename, line_number, _function_name, line_of_code = stack[-3]
-            raise ValueError(
-                f"""
+            msg = f"""
 You requested computation of variable "{variable_name}", but you did not specify \
 on which period in "{filename}:{line_number}":
     {line_of_code}
@@ -130,7 +130,7 @@ parameter "period". For example:
     computed_salary = person('salary', period).
 See more information at <https://openfisca.org/doc/coding-the-legislation/35_periods.html#periods-in-variable-definition>.
 """
-            )
+            raise ValueError(msg)
 
     def __call__(
         self,
@@ -366,11 +366,12 @@ See more information at <https://openfisca.org/doc/coding-the-legislation/35_per
         self.check_array_compatible_with_entity(array)
         self.entity.check_role_validity(role)
 
-        if not role.subroles or not len(role.subroles) == 2:
-            raise Exception(
+        if not role.subroles or len(role.subroles) != 2:
+            msg = (
                 "Projection to partner is only implemented for roles "
                 "having exactly two subroles."
             )
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
 
         # A role shortcut on a projector can shadow value_from_person.
         # Always resolve the method on the group itself.

@@ -50,12 +50,14 @@ def dict_no_duplicate_constructor(
         key = loader.construct_object(key_node, deep=deep)
         try:
             if key in explicit_keys:
+                context = ""
                 raise yaml.parser.ParserError(
-                    "", node.start_mark, f"Found duplicate key '{key}'"
+                    context, node.start_mark, f"Found duplicate key '{key}'"
                 )
         except TypeError as exc:
+            context = ""
             raise yaml.constructor.ConstructorError(
-                "", node.start_mark, f"Found unhashable key '{key}'"
+                context, node.start_mark, f"Found unhashable key '{key}'"
             ) from exc
         explicit_keys[key] = True
 

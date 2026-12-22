@@ -63,11 +63,12 @@ class _CurrentLawSource:
         copy = self.simulation
         if copy is None:
             if self.building:
-                raise RuntimeError(
+                msg = (
                     "The current-law copy of this simulation was requested while "
                     "it was being built. _build_current_law_simulation must not "
                     "read current-law values or the baseline alias."
                 )
+                raise RuntimeError(msg)
             self.building = True
             try:
                 copy = self.owner._build_current_law_simulation()
@@ -297,16 +298,18 @@ class _CurrentLawReads(_Measurements):
         refuse_on_read_only(self, "supply_current_law_values")
         current_law = self._current_law_source()
         if current_law.owner is not self:
-            raise ValueError(
+            msg = (
                 "This simulation reads the current-law copy of the simulation "
                 "it was branched from (it is a branch, or a clone of one); "
                 "supply current-law values to that simulation."
             )
+            raise ValueError(msg)
         if current_law.simulation is not None and not current_law.assigned:
-            raise ValueError(
+            msg = (
                 "Current-law values must be supplied before the simulation's "
                 "current-law copy is built, and this simulation has built it."
             )
+            raise ValueError(msg)
         check_population(cast("Simulation", self), values)
         system = self._current_law_system()
         supplied = prepare_supplied_values(values, system)
@@ -405,11 +408,12 @@ class _CurrentLawReads(_Measurements):
             variable_name, check_existence=True
         )
         if not variable.current_law_read:
-            raise UndeclaredCurrentLawReadError(
+            msg = (
                 f'The variable "{variable_name}" does not declare '
                 "current_law_read = True, so formulas may not read its "
                 f"current-law value with {call}(). Declare it on the variable."
             )
+            raise UndeclaredCurrentLawReadError(msg)
         return variable
 
     def _seed_current_law_copy(self, copy: Simulation) -> None:
@@ -471,9 +475,8 @@ class _CurrentLawReads(_Measurements):
         except AttributeError as error:
             # Raised from a property, it would make ``getattr(simulation,
             # "baseline", None)`` return ``None`` as if there were no copy.
-            raise RuntimeError(
-                f"Building the current-law copy of this simulation failed: {error}"
-            ) from error
+            msg = f"Building the current-law copy of this simulation failed: {error}"
+            raise RuntimeError(msg) from error
 
     @baseline.setter
     def baseline(self, simulation: Simulation | None) -> None:

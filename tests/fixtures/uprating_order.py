@@ -257,10 +257,11 @@ def _stored_inputs(system, inputs, variable):
     for period, values in inputs.get(variable, {}).items():
         period = periods.period(period)
         if period.unit != definition.definition_period and definition.set_input:
-            raise ValueError(
+            msg = (
                 f"{variable}: an input for {period} goes through set_input, "
                 "which the reference rule does not model"
             )
+            raise ValueError(msg)
         stored[period] = np.asarray(values, dtype=definition.dtype)
     return stored
 

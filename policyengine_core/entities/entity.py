@@ -25,7 +25,8 @@ class Entity:
 
     def check_role_validity(self, role: object) -> None:
         if role is not None and type(role) is not Role:
-            raise ValueError(f"{role} is not a valid role")
+            msg = f"{role} is not a valid role"
+            raise ValueError(msg)
 
     def get_variable(
         self, variable_name: str, check_existence: bool = False

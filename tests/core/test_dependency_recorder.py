@@ -401,7 +401,7 @@ def test_simulation_copied_or_pickled_while_recorded_is_not_recorded():
         simulation.calculate("income_tax", JANUARY)
         pickled = pickle.dumps(simulation)
         copied = copy.deepcopy(simulation)
-    for other in (copied, pickle.loads(pickled)):
+    for other in (copied, pickle.loads(pickled)):  # noqa: S301  # reads a pickle this test wrote itself
         assert other.__dict__.get("_dependency_recorder") is None
         other.trace = False
         assert not other.trace

@@ -75,8 +75,10 @@ def instant(instant):
         return result
 
     # Fallback for unexpected types
-    assert isinstance(instant, tuple), instant
-    assert 1 <= len(instant) <= 3
+    if not isinstance(instant, tuple):
+        raise AssertionError(instant)  # noqa: TRY004  # keeps the AssertionError the assert raised
+    if not (1 <= len(instant) <= 3):
+        raise AssertionError
     if len(instant) == 1:
         return periods.Instant((instant[0], 1, 1))
     if len(instant) == 2:

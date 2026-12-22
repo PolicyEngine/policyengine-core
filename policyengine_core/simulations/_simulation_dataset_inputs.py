@@ -116,9 +116,9 @@ class _DatasetInputs(_Calculation):
             return data[name]
 
         if self.dataset.data_format != Dataset.FLAT_FILE:
-            assert entity_id_field in data, (
-                f"Missing {entity_id_field} column in the dataset. Each person entity must have an ID array defined for ETERNITY."
-            )
+            if entity_id_field not in data:
+                msg = f"Missing {entity_id_field} column in the dataset. Each person entity must have an ID array defined for ETERNITY."
+                raise AssertionError(msg)
         elif entity_id_field not in data:
             data[entity_id_field] = np.arange(len(get_eternity_array("person_id")))
 
@@ -133,9 +133,9 @@ class _DatasetInputs(_Calculation):
                     f"Missing {entity_id_field} column in the dataset. Each group entity must have an ID array defined for ETERNITY."
                 )
                 entity_ids = get_eternity_array(entity_id_field)
-                assert person_membership_id_field in data, (
-                    f"Missing {person_membership_id_field} column in the dataset. Each group entity must have a person membership array defined for ETERNITY."
-                )
+                if person_membership_id_field not in data:
+                    msg = f"Missing {person_membership_id_field} column in the dataset. Each group entity must have a person membership array defined for ETERNITY."
+                    raise AssertionError(msg)
                 person_membership_ids = get_eternity_array(person_membership_id_field)
             else:
                 # A flat file has one row per person, so it declares each

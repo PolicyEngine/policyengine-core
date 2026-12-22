@@ -201,7 +201,7 @@ def test_windows_loader_paths_keep_the_os_selected_source(monkeypatch, relative)
 
     code = tbs_module._compiled_variable_file(loader)
     namespace = {}
-    exec(code, namespace)
+    exec(code, namespace)  # noqa: S102  # runs the test's own compiled variable file, as the loader does
     assert namespace["value"] == 9
     assert code.co_filename == absolute_path
     assert tbs_module._variable_file_code == {

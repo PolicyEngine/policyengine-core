@@ -270,7 +270,7 @@ def test_the_population_sample_is_written_and_read_back(
     information = benchmark.write_population_sample(template_plan, sample_path)
     assert sample_path.is_file()
     assert information["households"] == 1
-    frame = pd.read_pickle(sample_path)
+    frame = pd.read_pickle(sample_path)  # noqa: S301  # reads a pickle this test wrote itself
     assert frame["household_id__ETERNITY"].nunique() == 1
 
 

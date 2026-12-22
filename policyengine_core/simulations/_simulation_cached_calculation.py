@@ -1,5 +1,6 @@
 """The part of ``Simulation`` that calculates a variable through its caches."""
 
+import contextlib
 from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
@@ -52,16 +53,14 @@ def _is_abolished(
     system: "TaxBenefitSystem", name: str, requested: Period | None
 ) -> bool:
     """Check the switch without recording it as a formula parameter."""
-    try:
+    # A system can lack the parameter tree or this variable's switch.
+    with contextlib.suppress(Exception):
         # An ETERNITY variable can be requested without a date.
         if requested is None or system.parameters is None:
             return False
         gov = getattr(_untraced(system.parameters(requested.start)), "gov", None)
         if gov is not None and gov.abolitions[name]:
             return True
-    except Exception:
-        # A system can lack the parameter tree or this variable's switch.
-        pass
     return False
 
 

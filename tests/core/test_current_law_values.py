@@ -713,7 +713,7 @@ def _result_or_error(action):
 def test_pickled_values_stay_equal_and_read_only():
     exported = _exported()
 
-    restored, error = _result_or_error(lambda: pickle.loads(pickle.dumps(exported)))
+    restored, error = _result_or_error(lambda: pickle.loads(pickle.dumps(exported)))  # noqa: S301  # reads a pickle this test wrote itself
 
     assert error is None, f"pickling CurrentLawValues raised {error!r}"
     assert restored.source_run_id == exported.source_run_id

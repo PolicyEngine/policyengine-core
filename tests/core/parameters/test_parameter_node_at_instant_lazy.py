@@ -305,7 +305,8 @@ def test_shallow_copies_read_the_same_children():
 
 
 @pytest.mark.parametrize(
-    "duplicate", [copy.deepcopy, lambda n: pickle.loads(pickle.dumps(n))]
+    "duplicate",
+    [copy.deepcopy, lambda n: pickle.loads(pickle.dumps(n))],  # noqa: S301  # reads a pickle this test wrote itself
 )
 def test_traced_nodes_copy_and_pickle(duplicate):
     tree = build_tree()

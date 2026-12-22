@@ -4750,7 +4750,6 @@ tests/core/test_dataset_default_role_property.py :: reportAttributeAccessIssue :
 tests/core/test_dataset_default_role_property.py :: reportAttributeAccessIssue :: Cannot access attribute "shape" for class "complex"
 tests/core/test_dataset_default_role_property.py :: reportAttributeAccessIssue :: Cannot access attribute "shape" for class "str"
 tests/core/test_dataset_default_role_property.py :: reportAttributeAccessIssue :: Cannot access attribute "shape" for class "str"
-tests/core/test_dataset_getattr.py :: reportAssignmentType :: Type "Literal['/tmp/nonexistent-policyengine-test-dataset.h5']" is not assignable to declared type "Path"
 tests/core/test_dataset_getattr.py :: reportAssignmentType :: Type "Literal[2020]" is not assignable to declared type "str"
 tests/core/test_dataset_unknown_column_warning.py :: reportArgumentType :: Argument of type "Dataset" cannot be assigned to parameter "dataset" of type "str | type[Dataset]" in function "__init__"
 tests/core/test_dataset_unknown_column_warning.py :: reportArgumentType :: Argument of type "Dataset" cannot be assigned to parameter "dataset" of type "str | type[Dataset]" in function "__init__"

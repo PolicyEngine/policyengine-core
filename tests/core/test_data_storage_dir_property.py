@@ -71,7 +71,7 @@ from tests.fixtures.data_storage_dir import (
 )
 
 COPIERS = {
-    "pickle": lambda storage: pickle.loads(pickle.dumps(storage)),
+    "pickle": lambda storage: pickle.loads(pickle.dumps(storage)),  # noqa: S301  # reads a pickle this test wrote itself
     "deepcopy": copy.deepcopy,
     "copy": copy.copy,
 }

@@ -64,7 +64,8 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         new_name: str | None = None,
     ) -> RateTaxScaleLike:
         if inplace:
-            assert new_name is None
+            if new_name is not None:
+                raise AssertionError
 
             for i, rate in enumerate(self.rates):
                 self.rates[i] = rate * factor
@@ -91,7 +92,8 @@ class RateTaxScaleLike(TaxScaleLike, abc.ABC):
         new_name: str | None = None,
     ) -> RateTaxScaleLike:
         if inplace:
-            assert new_name is None
+            if new_name is not None:
+                raise AssertionError
 
             for i, threshold in enumerate(self.thresholds):
                 if decimals is not None:

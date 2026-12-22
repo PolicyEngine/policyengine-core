@@ -310,7 +310,7 @@ def test_tracing_parameter_node_records_in_its_own_tracer_when_the_node_traces(
 
 def _round_trip_by_pickle(protocol):
     def round_trip(value):
-        return pickle.loads(pickle.dumps(value, protocol=protocol))
+        return pickle.loads(pickle.dumps(value, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
 
     return round_trip
 
@@ -396,9 +396,9 @@ def test_wrappers_of_a_slotted_node_can_be_pickled(protocol):
     view = TracingParameterNode(node, FullTracer(), "default")
 
     for wrapper in (view, view("2015-01-01")):
-        restored = pickle.loads(pickle.dumps(wrapper, protocol=protocol))
+        restored = pickle.loads(pickle.dumps(wrapper, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
         assert type(restored) is type(wrapper)
-    assert pickle.loads(pickle.dumps(view, protocol=protocol))("2015-01-01").rate == 1
+    assert pickle.loads(pickle.dumps(view, protocol=protocol))("2015-01-01").rate == 1  # noqa: S301  # reads a pickle this test wrote itself
 
 
 @pytest.mark.parametrize(

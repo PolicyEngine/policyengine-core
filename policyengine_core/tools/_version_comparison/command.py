@@ -232,7 +232,7 @@ def run_side_processes(
         log_path = log_directory / f"worker-{worker}.log"
         log = log_path.open("w")
         try:
-            process = subprocess.Popen(
+            process = subprocess.Popen(  # noqa: S603  # runs the recorder script with arguments built here, without a shell
                 [
                     python,
                     "-I",

@@ -9,6 +9,13 @@ from policyengine_core.periods import config, helpers
 from policyengine_core.periods.instant_ import Instant
 
 
+def _check_year_unit(unit: object) -> None:
+    """Raise `AssertionError` unless the unit is a year, as `Period.stop` did."""
+    if unit != "year":
+        msg = f"Invalid unit: {unit} of type {type(unit)}"
+        raise AssertionError(msg)
+
+
 class Period(tuple):
     """Toolbox to handle date intervals.
 
@@ -84,7 +91,9 @@ class Period(tuple):
 
     @property
     def date(self) -> datetime.date:
-        assert self.size == 1, f'"date" is undefined for a period of size > 1: {self}'
+        if self.size != 1:
+            msg = f'"date" is undefined for a period of size > 1: {self}'
+            raise AssertionError(msg)
         return self.start.date
 
     @property
@@ -444,7 +453,7 @@ class Period(tuple):
                     year += 1
                     month -= 12
             else:
-                assert unit == "year", f"Invalid unit: {unit} of type {type(unit)}"
+                _check_year_unit(unit)
                 year += size
             day -= 1
             if day < 1:

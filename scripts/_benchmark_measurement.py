@@ -439,7 +439,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
                 raise PlanError("the population stage needs its sample")
             import pandas as pd
 
-            sample = pd.read_pickle(sample_path)
+            sample = pd.read_pickle(sample_path)  # noqa: S301  # reads the sample this benchmark run wrote in an earlier stage
         gc.collect()
         record["rss_before_bytes"] = _resident_bytes()
         built = STAGE_RUNNERS[stage](plan, package, sample, record, counted)

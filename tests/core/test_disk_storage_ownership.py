@@ -490,7 +490,7 @@ def test_a_copy_of_a_storage_is_independent_of_it(tmp_path, copy_storage):
     storage = _storage(tmp_path)
     storage.put(np.array([1.0]), PERIOD)
     if copy_storage == "pickle":
-        copied = pickle.loads(pickle.dumps(storage))
+        copied = pickle.loads(pickle.dumps(storage))  # noqa: S301  # reads a pickle this test wrote itself
     else:
         copied = copy_storage(storage)
 

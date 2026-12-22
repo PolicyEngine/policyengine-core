@@ -259,7 +259,7 @@ def test_values_unpickled_from_another_process_stay_earlier(monkeypatch):
     payloads = pickle.dumps(storage), pickle.dumps(history)
 
     monkeypatch.setattr(store_history, "_sequence", itertools.count(1))  # a new process
-    restored_storage, restored_history = (pickle.loads(p) for p in payloads)
+    restored_storage, restored_history = (pickle.loads(p) for p in payloads)  # noqa: S301  # reads a pickle this test wrote itself
     restored_storage.put(np.array([2.0]), periods.period("2021"))
 
     numbers = restored_storage._sequence_numbers
@@ -275,7 +275,7 @@ def test_storage_pickled_before_stores_were_numbered_still_stores():
     storage = InMemoryStorage(is_eternal=False)
     storage.put(np.array([1.0]), periods.period("2020"), derived=True)
     del storage._sequence_numbers  # as pickled before
-    restored = pickle.loads(pickle.dumps(storage))
+    restored = pickle.loads(pickle.dumps(storage))  # noqa: S301  # reads a pickle this test wrote itself
 
     restored.put(np.array([2.0]), periods.period("2021"), derived=True)
 

@@ -56,27 +56,28 @@ def assert_near(
     target_value = np.array(target_value).astype(_compare_dtype)
     value = _value_array.astype(_compare_dtype)
     diff = abs(target_value - value)
-    if absolute_error_margin is not None:
-        assert (diff <= absolute_error_margin).all(), (
-            f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
-        )
-    if relative_error_margin is not None:
-        assert (diff <= abs(relative_error_margin * target_value)).all(), (
-            f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
-        )
+    if absolute_error_margin is not None and not (diff <= absolute_error_margin).all():
+        msg = f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
+        raise AssertionError(msg)
+    if (
+        relative_error_margin is not None
+        and not (diff <= abs(relative_error_margin * target_value)).all()
+    ):
+        msg = f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
+        raise AssertionError(msg)
 
 
 def assert_datetime_equals(value, target_value, message=""):
-    assert (value == target_value).all(), (
-        f"{message}{value} differs from {target_value}."
-    )
+    if not (value == target_value).all():
+        msg = f"{message}{value} differs from {target_value}."
+        raise AssertionError(msg)
 
 
 def assert_enum_equals(value, target_value, message=""):
     value = value.decode_to_str()
-    assert (value == target_value).all(), (
-        f"{message}{value} differs from {target_value}."
-    )
+    if not (value == target_value).all():
+        msg = f"{message}{value} differs from {target_value}."
+        raise AssertionError(msg)
 
 
 def indent(text):

@@ -232,7 +232,7 @@ def test_a_holder_first_made_in_a_dropped_branch_leaves_the_parent_values():
 
 @pytest.mark.parametrize(
     "copier",
-    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],
+    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["deepcopy", "pickle"],
 )
 def test_a_copied_disk_storage_reads_its_values_after_the_simulation_is_collected(
@@ -262,7 +262,7 @@ def test_a_copied_disk_storage_reads_its_values_after_the_simulation_is_collecte
 
 @pytest.mark.parametrize(
     "copier",
-    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],
+    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["deepcopy", "pickle"],
 )
 def test_a_copied_disk_storage_collected_first_leaves_the_simulation_values(copier):
@@ -845,7 +845,7 @@ def test_copies_of_the_folder_object_are_the_object():
 
     assert copy.copy(directory) is directory
     assert copy.deepcopy(directory) is directory
-    assert pickle.loads(pickle.dumps(directory)) is directory
+    assert pickle.loads(pickle.dumps(directory)) is directory  # noqa: S301  # reads a pickle this test wrote itself
     assert directory.removes_directory
 
 
@@ -859,10 +859,10 @@ def test_a_folder_object_unpickled_after_removal_never_removes_the_path(tmp_path
     # Something else now has a folder at that path.
     os.mkdir(path)
 
-    unpickled = pickle.loads(pickled)
+    unpickled = pickle.loads(pickled)  # noqa: S301  # reads a pickle this test wrote itself
     del unpickled
     gc.collect()
 
-    assert not pickle.loads(pickled).removes_directory
+    assert not pickle.loads(pickled).removes_directory  # noqa: S301  # reads a pickle this test wrote itself
     assert os.path.isdir(path)
     os.rmdir(path)

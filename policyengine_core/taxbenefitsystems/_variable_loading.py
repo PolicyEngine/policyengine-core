@@ -200,7 +200,7 @@ class _VariableLoading(_SystemState):
                 sys.modules[module_name] = module
                 if isinstance(spec.loader, SourceFileLoader):
                     code = _compiled_variable_file(spec.loader)
-                    exec(code, module.__dict__)
+                    exec(code, module.__dict__)  # noqa: S102  # runs the country package's own variable file, as importing it does
                 else:
                     spec.loader.exec_module(module)
             except NameError as e:

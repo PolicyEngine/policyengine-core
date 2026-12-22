@@ -648,19 +648,33 @@ def assert_near(
         _compare_dtype = np.float32 if _value_array.dtype == np.float32 else np.float64
         target_value = np.array(target_value).astype(_compare_dtype)
         value = _value_array.astype(_compare_dtype)
-    except ValueError:
+    except ValueError as error:
         # Data type not translatable to floating point, assert complete equality
-        assert np.array(value) == np.array(target_value), (
-            f"{message}{value} differs from {target_value}"
-        )
+        if np.array(value) != np.array(target_value):
+            msg = f"{message}{value} differs from {target_value}"
+            raise AssertionError(msg) from error
         return None
 
+    _assert_within_margins(
+        value, target_value, message, absolute_error_margin, relative_error_margin
+    )
+
+
+def _assert_within_margins(
+    value: np.ndarray,
+    target_value: np.ndarray,
+    message: str,
+    absolute_error_margin: float | None,
+    relative_error_margin: float | None,
+) -> None:
+    """Raise `AssertionError` when `value` is outside a margin of `target_value`."""
     diff = abs(target_value - value)
-    if absolute_error_margin is not None:
-        assert (diff <= absolute_error_margin).all(), (
-            f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
-        )
-    if relative_error_margin is not None:
-        assert (diff <= abs(relative_error_margin * target_value)).all(), (
-            f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
-        )
+    if absolute_error_margin is not None and not (diff <= absolute_error_margin).all():
+        msg = f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
+        raise AssertionError(msg)
+    if (
+        relative_error_margin is not None
+        and not (diff <= abs(relative_error_margin * target_value)).all()
+    ):
+        msg = f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
+        raise AssertionError(msg)

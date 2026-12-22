@@ -720,7 +720,7 @@ def test_storages_pickled_without_marks_still_work(on_disk, tmp_path):
         state.pop(name, None)
     old = type(storage).__new__(type(storage))
     old.__setstate__(state)
-    restored = pickle.loads(pickle.dumps(old))
+    restored = pickle.loads(pickle.dumps(old))  # noqa: S301  # reads a pickle this test wrote itself
     assert restored.has(year) and not restored.is_derived(year)
     restored.clone()
     restored.put(np.array([20.0]), periods.period("2013"), derived=True)

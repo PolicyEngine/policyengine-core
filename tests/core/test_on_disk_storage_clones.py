@@ -215,7 +215,7 @@ def test_a_restored_storage_and_its_clone_keep_their_own_values(storage):
 
 COPIERS = pytest.mark.parametrize(
     "copier",
-    [copy.copy, copy.deepcopy, lambda s: pickle.loads(pickle.dumps(s))],
+    [copy.copy, copy.deepcopy, lambda s: pickle.loads(pickle.dumps(s))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["copy", "deepcopy", "pickle"],
 )
 
@@ -298,7 +298,7 @@ def test_a_storage_unpickled_from_before_writes_over_none_of_its_files(storage):
     share them with another, so it writes a new file for each.
     """
     storage.put(np.array([1.0]), "2012")
-    state = pickle.loads(pickle.dumps(storage.__dict__))
+    state = pickle.loads(pickle.dumps(storage.__dict__))  # noqa: S301  # reads a pickle this test wrote itself
     del state["_own_paths"], state["_family_files"]
     old = OnDiskStorage.__new__(OnDiskStorage)
     old.__setstate__(state)

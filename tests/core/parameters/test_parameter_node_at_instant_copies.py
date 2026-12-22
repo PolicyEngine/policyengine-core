@@ -40,7 +40,7 @@ DUPLICATES = {
     "deepcopy": copy.deepcopy,
     **{
         f"pickle-{protocol}": (
-            lambda value, protocol=protocol: pickle.loads(
+            lambda value, protocol=protocol: pickle.loads(  # noqa: S301  # reads a pickle this test wrote itself
                 pickle.dumps(value, protocol=protocol)
             )
         )
@@ -334,7 +334,7 @@ def test_a_pickled_node_leaves_the_parameter_tree_behind(protocol):
     data = pickle.dumps(group, protocol=protocol)
 
     assert b"unrelated_branch_marker" not in data
-    assert ordered(materialise(pickle.loads(data))) == ordered(
+    assert ordered(materialise(pickle.loads(data))) == ordered(  # noqa: S301  # reads a pickle this test wrote itself
         snapshot(tree.group, INSTANT)
     )
 
@@ -499,7 +499,7 @@ def test_a_pickled_cache_is_a_plain_dict_that_earlier_cores_load(protocol):
     tree = build_tree()
 
     data = pickle.dumps(tree, protocol=protocol)
-    restored = pickle.loads(data)
+    restored = pickle.loads(data)  # noqa: S301  # reads a pickle this test wrote itself
 
     assert b"_AtInstantCache" not in data
     assert type(restored._at_instant_cache) is dict

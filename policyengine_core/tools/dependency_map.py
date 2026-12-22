@@ -82,6 +82,7 @@ as a lower bound on the model's dependencies.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib
 import json
@@ -363,12 +364,11 @@ def trace_microdata(
         else:
             periods = [year, f"{year}-01"]
         for period in periods:
-            try:
+            # A formula failure goes on to the next period.
+            with contextlib.suppress(Exception):
                 simulation.calculate(name, period)
                 stats["variables"] += 1
                 break
-            except Exception:  # any formula failure just skips the variable
-                continue
         else:
             stats["failed"] += 1
         if progress and index % 500 == 0:

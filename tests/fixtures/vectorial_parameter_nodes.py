@@ -59,7 +59,7 @@ def fancy_indexing_parameters() -> ParameterNode:
 
 def _pickle_round_trip(protocol):
     def round_trip(obj):
-        return pickle.loads(pickle.dumps(obj, protocol=protocol))
+        return pickle.loads(pickle.dumps(obj, protocol=protocol))  # noqa: S301  # reads a pickle this test wrote itself
 
     return round_trip
 

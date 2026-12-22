@@ -192,7 +192,7 @@ def test_storage_sharing_nothing_has_no_attribute_of_its_own():
 
 @pytest.mark.parametrize(
     "duplicate",
-    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],
+    [copy.deepcopy, lambda storage: pickle.loads(pickle.dumps(storage))],  # noqa: S301  # reads a pickle this test wrote itself
     ids=["deepcopy", "pickle"],
 )
 def test_copied_or_unpickled_storage_keeps_the_index_rules(duplicate):
@@ -221,7 +221,7 @@ def test_storage_from_a_pickle_with_an_empty_set_still_works():
     # 3.32.12 pickled every storage with an empty set of its own.
     storage = _storage_with("2017-01")
     storage.__dict__["_shared"] = set()
-    restored = pickle.loads(pickle.dumps(storage))
+    restored = pickle.loads(pickle.dumps(storage))  # noqa: S301  # reads a pickle this test wrote itself
     assert restored._shared == set()
 
     restored.get("2017-01")

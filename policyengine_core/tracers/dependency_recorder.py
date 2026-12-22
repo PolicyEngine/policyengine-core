@@ -41,7 +41,7 @@ from __future__ import annotations
 import itertools
 import weakref
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
@@ -780,12 +780,11 @@ def _abolition_switch(simulation: Simulation, variable: str) -> str | None:
     """The path of ``variable``'s abolition switch, if the simulation's
     system has one.
     """
-    try:
+    # A system can lack the parameter tree or the abolition switches.
+    with suppress(Exception):
         node = simulation.tax_benefit_system.parameters
         for name in ("gov", "abolitions"):
             node = node.children[name]
         if variable in node.children:
             return f"gov.abolitions.{variable}"
-    except Exception:
-        pass
     return None

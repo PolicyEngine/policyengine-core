@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 from pathlib import Path
 
@@ -62,10 +63,10 @@ def find_test_cases(tests_root, variables, entity_keys) -> list:
         key=lambda path: path.relative_to(tests_root).as_posix(),
     )
     for path in files:
-        try:
+        # A file that fails to load gives no cases.
+        tests = []
+        with contextlib.suppress(Exception):
             tests = _load_yaml_tests(path)
-        except Exception:
-            continue
         for index, test in enumerate(tests):
             if (
                 isinstance(test, dict)

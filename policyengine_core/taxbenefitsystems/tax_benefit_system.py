@@ -447,10 +447,9 @@ class TaxBenefitSystem(_VariableLoading):
             instant = instant.start
         elif isinstance(instant, (str, int)):
             instant = periods.instant(instant)
-        else:
-            assert isinstance(instant, Instant), (
-                f"Expected an Instant (e.g. Instant((2017, 1, 1)) ). Got: {instant}."
-            )
+        elif not isinstance(instant, Instant):
+            msg = f"Expected an Instant (e.g. Instant((2017, 1, 1)) ). Got: {instant}."
+            raise AssertionError(msg)  # noqa: TRY004  # keeps the AssertionError the assert raised
 
         parameters_at_instant = self._parameters_at_instant_cache.get(instant)
         if _calculation_counts.open_blocks:
@@ -655,5 +654,5 @@ class TaxBenefitSystem(_VariableLoading):
         if self.modelled_policies is None:
             return
         with open(self.modelled_policies) as f:
-            modelled_policies = yaml.load(f, Loader=yaml.FullLoader)
+            modelled_policies = yaml.safe_load(f)
         self.modelled_policies = modelled_policies

@@ -18,7 +18,7 @@ FEB = "2025-02"
 
 def load_pickle(payload: bytes) -> Any:
     """Read a pickle created by the test itself."""
-    return pickle.loads(payload)
+    return pickle.loads(payload)  # noqa: S301  # reads a pickle the calling test wrote itself
 
 
 COPIERS = {

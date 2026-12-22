@@ -9,7 +9,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | mechanical | 42 | 48 | 1 | 2 | 93 |
-| metric | 0 | 1 | 0 | 0 | 1 |
+| metric | 1 | 0 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
 **Blocking:** 91 of 95 rules.
@@ -93,7 +93,6 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 - `core.quality.inline-suppressions-only-shrink`: 24 remaining in `rules/baselines/noqa-comments.txt`
 - `core.quality.pyright`: 7263 remaining in `rules/baselines/pyright-policyengine-core.txt`
-- `core.quality.python-file-length`: 1 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-eradicate`: 10 remaining in `rules/baselines/ruff/ERA.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1069 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
@@ -127,15 +126,15 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flynt`: 14 remaining in `rules/baselines/ruff/FLY.txt`
 - `core.quality.ruff-baseline-mccabe`: 65 remaining in `rules/baselines/ruff/C90.txt`
 - `core.quality.ruff-baseline-numpy-specific-rules`: 16 remaining in `rules/baselines/ruff/NPY.txt`
-- `core.quality.ruff-baseline-pandas-vet`: 12 remaining in `rules/baselines/ruff/PD.txt`
+- `core.quality.ruff-baseline-pandas-vet`: 11 remaining in `rules/baselines/ruff/PD.txt`
 - `core.quality.ruff-baseline-pep8-naming`: 604 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-perflint`: 10 remaining in `rules/baselines/ruff/PERF.txt`
-- `core.quality.ruff-baseline-pycodestyle-errors`: 624 remaining in `rules/baselines/ruff/E.txt`
+- `core.quality.ruff-baseline-pycodestyle-errors`: 617 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pycodestyle-warnings`: 1 remaining in `rules/baselines/ruff/W.txt`
-- `core.quality.ruff-baseline-pydocstyle`: 1451 remaining in `rules/baselines/ruff/D.txt`
-- `core.quality.ruff-baseline-pyflakes`: 553 remaining in `rules/baselines/ruff/F.txt`
+- `core.quality.ruff-baseline-pydocstyle`: 1438 remaining in `rules/baselines/ruff/D.txt`
+- `core.quality.ruff-baseline-pyflakes`: 516 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pygrep-hooks`: 3 remaining in `rules/baselines/ruff/PGH.txt`
-- `core.quality.ruff-baseline-pylint`: 339 remaining in `rules/baselines/ruff/PL.txt`
+- `core.quality.ruff-baseline-pylint`: 338 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 109 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 180 remaining in `rules/baselines/ruff/RUF.txt`
 - `core.quality.ruff-baseline-tryceratops`: 311 remaining in `rules/baselines/ruff/TRY.txt`
@@ -159,7 +158,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.make-quality` | make quality is the command for the quality checks, in the pre-commit hook and in CI: it applies ruff check --fix and ruff format, then runs make quality-check, which runs uv lock --check, ruff check, ruff format --check, Pyright (python -m scripts.rules pyright --sync, which first makes .venv match uv.lock exactly) and every quality guard in scripts/run_quality_guards.py (outside GitHub Actions with GH_TOKEN and GITHUB_TOKEN empty, so it looks up no tracking issue), the last four through uv run --frozen --all-extras, and changes no tracked file. pr.yaml's Quality checks job runs make quality-check, and no other pr.yaml job runs Ruff, Pyright, the quality guards, uv lock --check, make quality or make quality-check, directly or through a make target. | mechanical | enforced | yes | pytest `tests/core/test_make_quality.py` | `pr.yaml:Test` | **unproven** |
 | `core.quality.pre-commit-hook` | make install turns on the git hooks in .githooks through core.hooksPath, a setting of the clone that every worktree shares and resolves against its own checkout, unless that would change an enclosing repository, replace another core.hooksPath, or stop the clone's own hooks (files or symbolic links), or on Windows, where the Pyright check can't run, which .githooks/turn-on.sh says, always exiting 0, and make install goes on to install where no sh is on PATH. pre-commit runs make quality from the root of the working tree before git commit, and pre-merge-commit runs it before a merge commits without conflicts, with make's variables from the environment cleared. Because make quality checks the working tree, the hook stops the commit, naming the files or what to install, when the working tree holds unstaged changes to tracked files (case-only renames included), skip-worktree or assume-unchanged files, untracked files outside the ignore files, Python files or Ruff or Pyright settings that only local or global excludes hide (outside virtual environments), or tracked Python files or notebooks those excludes match; when make quality fails; when Ruff's fixes changed a file; or when make, uv or the dev environment .venv is missing, or UV_PROJECT_ENVIRONMENT names another environment. | mechanical | enforced | yes | pytest `tests/core/test_pre_commit_hook.py` | `pr.yaml:Test` | yes |
 | `core.quality.pyright` | policyengine_core and tests have no Pyright errors other than those rules/baselines/pyright-policyengine-core.txt lists, checked at Pyright's standard level for Linux with the Pyright version pinned in scripts/rules/pyright.py, in the environment uv sync --frozen --all-extras makes from uv.lock. The list may only shrink: an error it doesn't list fails, and so does a listed error that no longer occurs. | mechanical | ratcheted | yes | pyright in `.` | `pr.yaml:quality` | — |
-| `core.quality.python-file-length` | A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests; rules/baselines/long-files.txt lists the files already over their limit. The list may only shrink: a long file it doesn't list fails, and so does a listed file that is within its limit or no longer tracked. | metric | ratcheted | yes | quality guard `file-length` | `pr.yaml:quality` | yes |
+| `core.quality.python-file-length` | A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests. | metric | enforced | yes | quality guard `file-length` | `pr.yaml:quality` | yes |
 | `core.quality.ruff-baseline-eradicate` | Ruff's eradicate rules (ERA) are ignored by ruff check only while rules/baselines/ruff/ERA.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-flake8-annotations` | Ruff's flake8-annotations rules (ANN) are ignored by ruff check only while rules/baselines/ruff/ANN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-flake8-bandit` | Ruff's flake8-bandit rules (S) are ignored by ruff check only while rules/baselines/ruff/S.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
@@ -234,7 +233,7 @@ flowchart LR
   e_pytest_tests_core_test_pre_commit_hook_py["pytest tests/core/test_pre_commit_hook.py"]
   r_core_quality_pyright("core.quality.pyright (ratcheted)")
   e_pyright_in__["pyright in ."]
-  r_core_quality_python_file_length("core.quality.python-file-length (ratcheted)")
+  r_core_quality_python_file_length("core.quality.python-file-length (enforced)")
   e_quality_guard_file_length["quality guard file-length"]
   r_core_quality_ruff_baseline_eradicate("core.quality.ruff-baseline-eradicate (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]

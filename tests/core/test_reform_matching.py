@@ -412,7 +412,7 @@ def test_abolition_affects_every_key_of_its_variable():
     # A key whose record lacks the switch's path is still recomputed: the
     # abolition affects every key of its variable.
     income_tax_on_a_branch = DependencyKey.of(
-        ROOT + ("itemizing",), "income_tax", PERIOD
+        (*ROOT, "itemizing"), "income_tax", PERIOD
     )
     record = DependencyRecord(
         keys={
@@ -716,10 +716,10 @@ def test_simulation_without_current_law_system_refuses():
 
 
 def test_branch_created_twice_and_stored_twice_not_reusable():
-    recreated = ROOT + ("itemizing",)
+    recreated = (*ROOT, "itemizing")
     on_recreated_branch = DependencyKey.of(recreated, "income_tax", PERIOD)
     below_recreated_branch = DependencyKey.of(
-        recreated + ("inner",), "income_tax", PERIOD
+        (*recreated, "inner"), "income_tax", PERIOD
     )
     stored_twice = key("salary")
     without_value = key("social_security_contribution")
@@ -732,7 +732,7 @@ def test_branch_created_twice_and_stored_twice_not_reusable():
             without_value: KeyRecord(store_marks=(StoreMark(NO_VALUE),)),
             reader: KeyRecord(reads=(on_recreated_branch, stored_twice, without_value)),
         },
-        branch_creations={recreated: 2, recreated + ("inner",): 1},
+        branch_creations={recreated: 2, (*recreated, "inner"): 1},
     )
     classification = classify_keys(record, template_simulation())
 
@@ -742,10 +742,10 @@ def test_branch_created_twice_and_stored_twice_not_reusable():
 
 
 def test_system_change_keys_not_reusable_and_follow_its_reads():
-    changed_branch = ROOT + ("flat",)
+    changed_branch = (*ROOT, "flat")
     on_changed_branch = DependencyKey.of(changed_branch, "income_tax", PERIOD)
     below_changed_branch = DependencyKey.of(
-        changed_branch + ("inner",), "income_tax", PERIOD
+        (*changed_branch, "inner"), "income_tax", PERIOD
     )
     changing_formula = key("disposable_income")
     read_before_the_change = key("basic_income")

@@ -17,7 +17,7 @@ from tests.fixtures.fast_cache_contained_periods import build_simulation
 
 
 def test_deleting_a_year_drops_cached_months():
-    """The carry-over review's repro: a deleted month must not come back from the cache."""
+    """The carry-over review's repro: a deleted month must not return from the cache."""
     simulation = build_simulation()
     simulation.set_input("monthly_input", "2012-01", [100])
     np.testing.assert_array_equal(

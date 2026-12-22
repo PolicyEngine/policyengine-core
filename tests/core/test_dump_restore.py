@@ -513,7 +513,8 @@ def test_dump_writes_any_integer_count_as_int64(tax_benefit_system, tmp_path, co
     for path in count_files:
         assert np.load(path).dtype == np.int64
     for population in restored.populations.values():
-        assert type(population.count) is int and population.count == 2
+        assert type(population.count) is int
+        assert population.count == 2
         testing.assert_array_equal(population.ids, [0, 1])
 
 

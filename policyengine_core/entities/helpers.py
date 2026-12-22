@@ -9,7 +9,7 @@ def build_entity(
     plural: str,
     label: str,
     doc: str = "",
-    roles: list = None,
+    roles: list | None = None,
     is_person: bool = False,
     containing_entities: list[str] = (),
 ) -> Entity:

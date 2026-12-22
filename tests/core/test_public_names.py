@@ -94,12 +94,14 @@ def test_public_names_file_matches_the_code():
     )
 
 
-def test_the_check_collects_the_checkouts_names(tmp_path):
+@pytest.mark.parametrize("safe_path", [False, True], ids=["default", "safe-path"])
+def test_the_check_collects_the_checkouts_names(tmp_path, safe_path):
     """The collector reads this checkout's core, whatever else is importable.
 
     The test compares the names with this checkout's file, so they must come
     from this checkout's code, not from another copy of core that the
-    interpreter's environment or PYTHONPATH holds.
+    interpreter's environment or PYTHONPATH holds, also when PYTHONSAFEPATH
+    stops Python from putting the working directory on sys.path.
     """
     elsewhere = tmp_path / "policyengine_core"
     (elsewhere / "_public_names").mkdir(parents=True)
@@ -116,10 +118,30 @@ def test_the_check_collects_the_checkouts_names(tmp_path):
         encoding="utf-8",
     )
 
-    names = collect_in_new_process({**os.environ, "PYTHONPATH": str(tmp_path)})
+    environment = {**os.environ, "PYTHONPATH": str(tmp_path)}
+    if safe_path:
+        environment["PYTHONSAFEPATH"] = "1"
+
+    names = collect_in_new_process(environment)
 
     assert "Simulation" in names["modules"]["policyengine_core"]
     assert "Elsewhere" not in names["modules"]["policyengine_core"]
+
+
+def test_the_collector_refuses_another_copy_of_core(tmp_path, monkeypatch, capsys):
+    """It stops when the core it imported isn't the one in its own checkout.
+
+    Its names would then describe other code than the file it writes or the
+    test compares.
+    """
+    monkeypatch.setattr(public_names, "CHECKOUT", tmp_path, raising=False)
+
+    exit_status = public_names.main(["--print"])
+
+    assert exit_status == 2
+    error = capsys.readouterr().err
+    assert str(tmp_path / "policyengine_core") in error
+    assert str(ROOT / "policyengine_core") in error
 
 
 def test_members_of_private_bases_are_listed(write_package):

@@ -292,3 +292,9 @@ def test_a_wheel_without_the_public_names_file_is_refused(
     write_wheel(dist / WHEEL_NAME, WHEEL_ENTRIES)
     assert distributions.main(dist) == 0
     assert installs == [dist / WHEEL_NAME]
+
+    capsys.readouterr()
+    (dist / WHEEL_NAME).write_bytes(b"not a zip file")
+    assert distributions.main(dist) == 1
+    assert installs == [dist / WHEEL_NAME]
+    assert "is not a zip file" in capsys.readouterr().out

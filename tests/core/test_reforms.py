@@ -611,3 +611,12 @@ def test_formulas_removal(tax_benefit_system):
     baseline_variable = tax_benefit_system.get_variable("basic_income")
     assert len(reform_variable.formulas) == 0
     assert len(baseline_variable.formulas) > 0
+
+
+def test_neutralized_variable_label_is_text(tax_benefit_system):
+    """A neutralized variable's label is a string, not a one-item tuple."""
+    reform = WithBasicIncomeNeutralized(tax_benefit_system)
+    label = reform.get_variable("basic_income").label
+    assert label == (
+        f"[Neutralized] {tax_benefit_system.get_variable('basic_income').label}"
+    )

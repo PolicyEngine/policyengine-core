@@ -40,3 +40,4 @@ policyengine_core/simulations/simulation.py: RUF013
 policyengine_core/simulations/simulation.py: RUF013
 policyengine_core/simulations/simulation.py: RUF015
 scripts/template_values.py: RUF005
+tests/core/parameters/test_parameter_node_at_instant_lazy.py: RUF043

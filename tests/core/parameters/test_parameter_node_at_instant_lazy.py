@@ -590,7 +590,9 @@ def test_a_node_at_a_date_that_does_not_exist_fails_as_before(instant):
     # ``periods.instant`` reads these, but a scale's build cannot.
     tree = build_tree()
 
-    with pytest.raises(ValueError, match="must be in"):
+    # Python 3.14 says the day or year "must be in" a range; 3.11 to 3.13 say it
+    # is "out of range".
+    with pytest.raises(ValueError, match="out of range|must be in"):
         tree._get_at_instant(instant)
 
     assert instant not in tree._at_instant_cache

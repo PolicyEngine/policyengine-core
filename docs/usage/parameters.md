@@ -67,6 +67,14 @@ parameter.metadata["reference"] = [*parameter.metadata["reference"], new_referen
 
 The same holds within one tree: a dated value written in dictionary form (`value:`, with or without `metadata:`) holds its parameter's metadata values, and `propagate_parameter_metadata` gives a node's descendants the node's values.
 
+## When two brackets start at the same amount
+
+If two brackets in a parameter file have the same finite threshold and both have a value on a date, reading the scale for that date raises an error.
+
+A reform can close a band by moving its threshold onto the next one, or vice versa. For example, setting the UK basic rate limit to £0 leaves no income in the 20% band. The later 40% rate applies from the first pound of taxable income.
+
+The last bracket also wins for `single_amount`. Marginal amounts still add together, and average rates still raise an error because Core cannot interpolate between rates at the same threshold. Scales built in code follow the same rules as reforms.
+
 ## Uprating
 
 A parameter's `uprating` metadata extends its value history with another parameter, the index, such as a price index. When a tax-benefit system loads its parameters, `uprate_parameters` adds a value at each instant where the index has a value after the parameter's last explicit value (or, in chained mode, after `start_instant` when the metadata sets one). Uprating never changes an explicit value, so a new explicit value always replaces a projection.

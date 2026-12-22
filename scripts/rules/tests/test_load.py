@@ -150,7 +150,7 @@ class RuleTableTest(unittest.TestCase):
                 (
                     "[ex.layers.malformed] schema: unknown key 'why' in "
                     "ex.layers.malformed.downgrade. Fix: remove it or use one of "
-                    "['issue', 'reason']."
+                    "['issue', 'max_count', 'reason']."
                 ),
                 (
                     f"{MALFORMED}.downgrade.reason must be a non-empty string. "

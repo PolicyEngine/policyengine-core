@@ -617,7 +617,7 @@ def test_key_look_up_before_a_parameter_starts_records_that_parameter(
     ]
 
 
-class Zone(str, enum.Enum):
+class Zone(str, enum.Enum):  # noqa: UP042  # the test needs str() to differ from the value
     NORTH = "north"
 
 

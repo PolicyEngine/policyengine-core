@@ -21,6 +21,7 @@ tests/core/test_carry_over_order_property.py: E402
 tests/core/test_carry_over_order_property.py: E402
 tests/core/test_formulas.py: NPY002
 tests/core/test_storage_shared_index.py: BLE001
+tests/core/test_tracer_parameter_reads.py: UP042
 tests/core/test_uprating_order_property.py: E402
 tests/core/test_uprating_order_property.py: E402
 tests/core/test_uprating_order_property.py: E402

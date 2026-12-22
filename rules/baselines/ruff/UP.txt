@@ -97,4 +97,3 @@ policyengine_core/variables/variable.py: UP035
 scripts/template_values.py: UP035
 scripts/template_values.py: UP035
 scripts/template_values.py: UP035
-tests/core/test_tracer_parameter_reads.py: UP042

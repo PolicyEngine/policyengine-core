@@ -206,7 +206,8 @@ class _ReformApplication(_CurrentLawReads):
         simulation.
 
         Args:
-            populations (Dict[str, Population]): A dictionary of populations, indexed by entity key.
+            populations (Dict[str, Population]): A dictionary of populations, indexed by
+                entity key.
 
         """
         refuse_on_read_only(self, "build_from_populations")
@@ -226,7 +227,7 @@ class _ReformApplication(_CurrentLawReads):
 
     def link_to_entities_instances(self) -> None:
         """Set each population's ``simulation`` to this simulation."""
-        for _key, entity_instance in self.populations.items():
+        for entity_instance in self.populations.values():
             entity_instance.simulation = cast("Simulation", self)
 
     def _bind_to_tax_benefit_system(self) -> None:

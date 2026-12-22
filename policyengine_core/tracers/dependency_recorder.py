@@ -167,7 +167,7 @@ def _storing_path(simulation: Simulation, branch_name: str) -> BranchPath:
     # name a country package stores a value's sources under): a sibling of
     # the simulation, so its values are kept apart from the simulation's own
     # and no prefix of the simulation's path reaches them.
-    return _branch_path(simulation)[:-1] + (branch_name,)
+    return (*_branch_path(simulation)[:-1], branch_name)
 
 
 class RecordingTracer(SimpleTracer):
@@ -207,7 +207,11 @@ class RecordingTracer(SimpleTracer):
         return self._requests.get(variable, 0)
 
     def record_parameter_access(
-        self, parameter: str, period: Any = None, branch_name: str = None, value=None
+        self,
+        parameter: str,
+        period: Any = None,
+        branch_name: str | None = None,
+        value=None,
     ) -> None:
         """Pass the read of ``parameter`` to the recorder."""
         self.recorder.record_parameter_access(parameter, period, branch_name, value)
@@ -281,7 +285,11 @@ class DependencyRecorder:
     # ----- What recorded simulations' tracers pass on ----- #
 
     def record_parameter_access(
-        self, parameter: str, period: Any = None, branch_name: str = None, value=None
+        self,
+        parameter: str,
+        period: Any = None,
+        branch_name: str | None = None,
+        value=None,
     ) -> None:
         """Note that the calculation running now read the parameter ``parameter``.
 

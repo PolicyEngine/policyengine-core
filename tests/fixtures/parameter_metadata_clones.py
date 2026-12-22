@@ -20,6 +20,7 @@ own methods, replacing a nested metadata value with a new one, and Core's
 """
 
 import copy
+import itertools
 
 from policyengine_core import commons
 from policyengine_core.parameters import (
@@ -146,7 +147,7 @@ def interpolate_in_place(root):
         interval = metadata["interval"]
         known = sorted(parameter.values_list, key=lambda item: item.instant_str)
         filled = []
-        for earlier, later in zip(known, known[1:]):
+        for earlier, later in itertools.pairwise(known):
             if earlier.value is None or later.value is None:
                 continue
             start = instant(earlier.instant_str)

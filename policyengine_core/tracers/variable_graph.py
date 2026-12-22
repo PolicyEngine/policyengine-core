@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
-import sys
 import typing
-from typing import Optional, Union
+from typing import Optional
 
-import numpy
+import numpy as np
 from pyvis.network import Network
 from pyvis.node import Node
 
@@ -16,9 +16,9 @@ from policyengine_core.enums import EnumArray
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
-    from .. import tracers
+    from policyengine_core import tracers
 
-    Array = Union[EnumArray, ArrayLike]
+    Array = EnumArray | ArrayLike
 
 
 class VariableGraph:
@@ -72,14 +72,11 @@ class VariableGraph:
         ``output_vars`` gets the root color.
         """
         depth = 1
-        is_root = True
 
-        node_by_tree = [
+        return [
             self._get_node(node, depth, aggregate, max_depth, output_vars)
             for node in self._full_tracer.trees
         ]
-
-        return node_by_tree
 
     def visualize(
         self,
@@ -89,11 +86,12 @@ class VariableGraph:
         max_depth: int | None = None,
         dir="_variable_graphs",
     ) -> None:
-        """Visualize the computation log of a simulation as a relationship graph in the web browser."""
-        try:
+        """Visualize the computation log of a simulation as a relationship graph.
+
+        The graph opens in the web browser.
+        """
+        with contextlib.suppress(FileExistsError):
             os.mkdir(dir)
-        except FileExistsError:
-            pass
         os.chdir(dir)
 
         try:
@@ -104,13 +102,9 @@ class VariableGraph:
 
             file_name = f"{self._to_snake_case(name)}.html"
 
-            # redirect stdout to prevent net.show from printing the file name
-            old_stdout = sys.stdout  # backup current stdout
-            sys.stdout = open(os.devnull, "w")
-
-            net.show(file_name, notebook=False)
-
-            sys.stdout = old_stdout
+            # Send what net.show prints (the file name) nowhere.
+            with open(os.devnull, "w") as devnull, contextlib.redirect_stdout(devnull):
+                net.show(file_name, notebook=False)
         finally:
             os.chdir("..")
 
@@ -173,15 +167,13 @@ class VariableGraph:
         ]
 
         is_leaf = len(node.children) == 0
-        visualization_node = VisualizeNode(
+        return VisualizeNode(
             node,
             children,
             is_leaf=is_leaf,
             aggregate=aggregate,
             output_vars=output_vars,
         )
-
-        return visualization_node
 
     def _to_snake_case(self, string: str):
         return string.replace(" ", "_").lower()
@@ -227,7 +219,7 @@ class VisualizeNode:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return numpy.array2string(value, max_line_width=float("inf"))
+        return np.array2string(value, max_line_width=float("inf"))
 
     def _value(self, aggregate: bool) -> str:
         value = self.node.value
@@ -239,9 +231,9 @@ class VisualizeNode:
             try:
                 formatted_value = str(
                     {
-                        "avg": numpy.mean(value),
-                        "max": numpy.max(value),
-                        "min": numpy.min(value),
+                        "avg": np.mean(value),
+                        "max": np.max(value),
+                        "min": np.min(value),
                     }
                 )
 

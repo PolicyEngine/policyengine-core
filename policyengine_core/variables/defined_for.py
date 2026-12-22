@@ -128,10 +128,8 @@ def make_partially_executed_formula(
     calls ``formula`` with a ``PopulationSubset`` of the selected entities and
     puts its result in their places.
     """
-    # Edge cases that need to be covered:
-    # * entity(variable, period)
-    # * entity.members(variable, period)
-    # * entity.parent_entity(variable, period)
+    # Edge cases that need to be covered: calling the entity itself, its
+    # members and its parent entity, each with a variable and a period.
 
     def partially_executed_formula(entity, period, parameters):
         if isinstance(mask, str):

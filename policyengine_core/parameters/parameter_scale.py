@@ -74,7 +74,8 @@ class ParameterScale(AtInstantLike):
         ``data`` is not a dictionary or its ``brackets`` is not a list.
 
         :param name: name of the scale, eg "taxes.some_scale"
-        :param data: Data loaded from a YAML file. In case of a reform, the data can also be created dynamically.
+        :param data: Data loaded from a YAML file. In case of a reform, the data can
+            also be created dynamically.
         :param file_path: File the parameter was loaded from.
         """
         self.name: str = name
@@ -254,10 +255,7 @@ class ParameterScale(AtInstantLike):
             scale = LinearAverageRateTaxScale()
 
             for bracket in brackets:
-                if "base" in bracket._children:
-                    base = bracket.base
-                else:
-                    base = 1.0
+                base = bracket.base if "base" in bracket._children else 1.0
                 if (
                     "average_rate" in bracket._children
                     and "threshold" in bracket._children
@@ -269,10 +267,7 @@ class ParameterScale(AtInstantLike):
         scale = MarginalRateTaxScale()
 
         for bracket in brackets:
-            if "base" in bracket._children:
-                base = bracket.base
-            else:
-                base = 1.0
+            base = bracket.base if "base" in bracket._children else 1.0
             if "rate" in bracket._children and "threshold" in bracket._children:
                 rate = bracket.rate
                 threshold = bracket.threshold

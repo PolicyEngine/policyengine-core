@@ -18,6 +18,7 @@ import h5py
 import numpy as np
 import pandas as pd
 import requests
+from huggingface_hub import HfApi
 
 from policyengine_core.tools.google_cloud import (
     download_gcs_file,
@@ -25,17 +26,26 @@ from policyengine_core.tools.google_cloud import (
     upload_gcs_file,
 )
 from policyengine_core.tools.hugging_face import *
+from policyengine_core.tools.hugging_face import (
+    download_huggingface_dataset,
+    get_or_prompt_hf_token,
+    parse_hf_url,
+)
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
 
 
 def atomic_write(file: Path, content: bytes) -> None:
-    """Atomically update the target file with the content. Any existing file will be unlinked rather than overritten.
+    """Atomically update the target file with the content.
+
+    Any existing file will be unlinked rather than overritten.
 
     Implemented by
     1. Downloading the file to a temporary file with a unique name
-    2. renaming (not copying) the file to the target name so that the operation is atomic (either the file is there or it's not, no partial file)
+    2. renaming (not copying) the file to the target name so that the operation is
+       atomic (either the file is there or it's not, no partial file)
 
-    If a process is reading the original file when a new file is renamed, that should relink the file, not clear and overwrite the old one so
+    If a process is reading the original file when a new file is renamed, that should
+    relink the file, not clear and overwrite the old one so
     both processes should continue happily.
     """
     if sys.platform == "win32":
@@ -66,17 +76,32 @@ class Dataset:
     """
 
     name: str = None
-    """The name of the dataset. This is used to generate filenames and is used as the key in the `datasets` dictionary."""
+    """The name of the dataset. This is used to generate filenames and is used as the
+    key in the `datasets` dictionary.
+    """
     label: str = None
-    """The label of the dataset. This is used for logging and is used as the key in the `datasets` dictionary."""
+    """The label of the dataset. This is used for logging and is used as the key in the
+    `datasets` dictionary.
+    """
     data_format: str = None
-    """The format of the dataset. This can be either `Dataset.ARRAYS`, `Dataset.TIME_PERIOD_ARRAYS`, `Dataset.TABLES` or `Dataset.FLAT_FILE`. If `Dataset.ARRAYS`, the dataset is stored as a collection of arrays. If `Dataset.TIME_PERIOD_ARRAYS`, the dataset is stored as a collection of arrays, with one array per time period. If `Dataset.TABLES`, the dataset is stored as a collection of tables (DataFrames). If `Dataset.FLAT_FILE`, the dataset is stored as a single CSV file (DataFrame)."""
+    """The format of the dataset. This can be either `Dataset.ARRAYS`,
+    `Dataset.TIME_PERIOD_ARRAYS`, `Dataset.TABLES` or `Dataset.FLAT_FILE`. If
+    `Dataset.ARRAYS`, the dataset is stored as a collection of arrays. If
+    `Dataset.TIME_PERIOD_ARRAYS`, the dataset is stored as a collection of arrays, with
+    one array per time period. If `Dataset.TABLES`, the dataset is stored as a
+    collection of tables (DataFrames). If `Dataset.FLAT_FILE`, the dataset is stored as
+    a single CSV file (DataFrame).
+    """
     file_path: Path = None
     """The path to the dataset file. This is used to load the dataset from a file."""
     time_period: str = None
-    """The time period of the dataset. This is used to automatically enter the values in the correct time period if the data type is `Dataset.ARRAYS`."""
+    """The time period of the dataset. This is used to automatically enter the values in
+    the correct time period if the data type is `Dataset.ARRAYS`.
+    """
     url: str = None
-    """The URL to download the dataset from. This is used to download the dataset if it does not exist."""
+    """The URL to download the dataset from. This is used to download the dataset if it
+    does not exist.
+    """
 
     # Data formats
     TABLES = "tables"
@@ -119,7 +144,8 @@ class Dataset:
             Dataset.TIME_PERIOD_ARRAYS,
             Dataset.FLAT_FILE,
         ], (
-            f"You tried to instantiate a Dataset object, but your data_format attribute is invalid ({self.data_format})."
+            "You tried to instantiate a Dataset object, but your "
+            f"data_format attribute is invalid ({self.data_format})."
         )
 
         self._table_cache = {}
@@ -131,7 +157,7 @@ class Dataset:
                 self.generate()
 
     def load(
-        self, key: str = None, mode: str = "r"
+        self, key: str | None = None, mode: str = "r"
     ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
         """Open the dataset's file, or read the value stored under ``key``.
 
@@ -162,11 +188,11 @@ class Dataset:
                 return h5py.File(file, mode=mode)
             # If key provided, return only the values requested.
             with h5py.File(file, mode=mode) as f:
-                values = np.array(f[key])
-            return values
+                return np.array(f[key])
         if self.data_format == Dataset.TABLES:
             if key is None:
-                # Non-openfisca datasets are assumed to be of the format (table name: [table], ...).
+                # Non-openfisca datasets are assumed to be of the format (table name:
+                # [table], ...).
                 return pd.HDFStore(file)
             if key in self._table_cache:
                 return self._table_cache[key]
@@ -179,7 +205,8 @@ class Dataset:
             if key is None:
                 return pd.read_csv(file)
             raise ValueError(
-                "You tried to load a key from a flat file dataset, but flat file datasets do not support keys."
+                "You tried to load a key from a flat file dataset, but "
+                "flat file datasets do not support keys."
             )
         raise ValueError(
             f"Invalid data format {self.data_format} for dataset {self.label}."
@@ -211,7 +238,7 @@ class Dataset:
                 f"Invalid data format {self.data_format} for dataset {self.label}."
             )
 
-    def save_dataset(self, data, file_path: str = None) -> None:
+    def save_dataset(self, data, file_path: str | None = None) -> None:
         """Write a complete dataset to disk.
 
         Args:
@@ -245,10 +272,10 @@ class Dataset:
                             del f[key]
                         try:
                             f.create_dataset(key, data=value)
-                        except:
+                        except Exception as error:
                             raise ValueError(
                                 f"Could not save {key} to {file}. The value is {value}."
-                            )
+                            ) from error
         elif self.data_format == Dataset.ARRAYS:
             with h5py.File(file, "a" if file.exists() else "w") as f:
                 for variable, value in data.items():
@@ -257,10 +284,11 @@ class Dataset:
                         del f[variable]
                     try:
                         f.create_dataset(variable, data=value)
-                    except:
+                    except Exception as error:
                         raise ValueError(
-                            f"Could not save {variable} to {file}. The value is {value}."
-                        )
+                            f"Could not save {variable} to {file}. The "
+                            f"value is {value}."
+                        ) from error
         elif self.data_format == Dataset.FLAT_FILE:
             data.to_csv(file, index=False)
 
@@ -281,18 +309,18 @@ class Dataset:
         file = self.file_path
         if self.data_format == Dataset.TABLES:
             with pd.HDFStore(file) as f:
-                data = {table_name: f[table_name] for table_name in f.keys()}
+                data = {table_name: f[table_name] for table_name in f}
         elif self.data_format == Dataset.TIME_PERIOD_ARRAYS:
             with h5py.File(file, "r") as f:
                 data = {}
-                for variable in f.keys():
+                for variable in f:
                     data[variable] = {}
-                    for time_period in f[variable].keys():
+                    for time_period in f[variable]:
                         key = f"{variable}/{time_period}"
                         data[variable][time_period] = np.array(f[key])
         elif self.data_format == Dataset.ARRAYS:
             with h5py.File(file, "r") as f:
-                data = {variable: np.array(f[variable]) for variable in f.keys()}
+                data = {variable: np.array(f[variable]) for variable in f}
         return data
 
     def generate(self):
@@ -303,7 +331,9 @@ class Dataset:
 
         """
         raise NotImplementedError(
-            f"You tried to generate the dataset for {self.label}, but no dataset generation implementation has been provided for {self.label}."
+            f"You tried to generate the dataset for {self.label}, but no "
+            "dataset generation implementation has been provided for "
+            f"{self.label}."
         )
 
     @property
@@ -359,7 +389,7 @@ class Dataset:
         # ``pickle.dumps(ds)`` probe triggers a real H5 / CSV load (and
         # in the ``FLAT_FILE`` + ``url`` pipeline, a network download)
         # and can leak an open ``h5py.File`` — see bug H8.
-        if name.startswith("_") or name.startswith("__"):
+        if name.startswith(("_", "__")):
             raise AttributeError(f"{type(self).__name__!s} has no attribute {name!r}")
         return self.load(name)
 
@@ -378,7 +408,7 @@ class Dataset:
             raise FileNotFoundError(f"File {file_path} does not exist.")
         shutil.move(file_path, self.file_path)
 
-    def download(self, url: str = None, version: str = None) -> None:
+    def download(self, url: str | None = None, version: str | None = None) -> None:
         """Download the dataset's file from a URL.
 
         A ``release://``, ``gs://`` or HTTP URL's file is saved at the dataset's
@@ -400,7 +430,8 @@ class Dataset:
             auth_headers = {}
         else:
             auth_headers = {
-                "Authorization": f"token {os.environ['POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN']}",
+                "Authorization": "token "
+                f"{os.environ['POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN']}",
             }
 
         # "release://" is a special protocol for downloading from GitHub releases
@@ -428,7 +459,8 @@ class Dataset:
                     break
             else:
                 raise ValueError(
-                    f"File {file_path} not found in release {release_tag} of {org}/{repo}."
+                    f"File {file_path} not found in release {release_tag} "
+                    f"of {org}/{repo}."
                 )
         elif url.startswith("hf://"):
             owner_name, model_name, file_name, hf_version = parse_hf_url(url)
@@ -442,7 +474,7 @@ class Dataset:
                 f"Downloading from GCS gs://{bucket}/{file_path}",
                 file=sys.stderr,
             )
-            downloaded_path = download_gcs_file(
+            download_gcs_file(
                 bucket=bucket,
                 file_path=file_path,
                 version=gs_version or version,
@@ -470,7 +502,7 @@ class Dataset:
 
         atomic_write(self.file_path, response.content)
 
-    def upload(self, url: str = None):
+    def upload(self, url: str | None = None):
         """Upload the dataset to a URL.
 
         Only ``hf://`` and ``gs://`` URLs upload anything: any other URL does
@@ -504,7 +536,7 @@ class Dataset:
             self.file_path.unlink()
 
     @staticmethod
-    def from_file(file_path: str, time_period: str = None):
+    def from_file(file_path: str, time_period: str | None = None):
         """Create a dataset from a file.
 
         Args:
@@ -523,7 +555,8 @@ class Dataset:
 
         if file_path.suffix == ".h5":
             with h5py.File(file_path, "r") as f:
-                first_key = list(f.keys())[0]
+                keys = list(f.keys())
+                first_key = keys[0]
                 first_value = f[first_key]
                 if isinstance(first_value, h5py.Dataset):
                     data_format = Dataset.ARRAYS
@@ -534,7 +567,7 @@ class Dataset:
                         time_period = subkeys[0]
         else:
             data_format = Dataset.FLAT_FILE
-        dataset = type(
+        return type(
             "Dataset",
             (Dataset,),
             {
@@ -546,17 +579,15 @@ class Dataset:
             },
         )()
 
-        return dataset
-
     @staticmethod
-    def from_dataframe(dataframe: pd.DataFrame, time_period: str = None):
+    def from_dataframe(dataframe: pd.DataFrame, time_period: str | None = None):
         """Create a dataset from a DataFrame.
 
         Returns:
             Dataset: The dataset.
 
         """
-        dataset = type(
+        return type(
             "Dataset",
             (Dataset,),
             {
@@ -568,8 +599,6 @@ class Dataset:
                 "load": lambda self: dataframe,
             },
         )()
-
-        return dataset
 
     def upload_to_huggingface(self, owner_name: str, model_name: str, file_name: str):
         """Upload the dataset to HuggingFace.
@@ -601,7 +630,7 @@ class Dataset:
         owner_name: str,
         model_name: str,
         file_name: str,
-        version: str = None,
+        version: str | None = None,
     ):
         """Download the dataset from HuggingFace.
 

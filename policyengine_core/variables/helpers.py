@@ -12,9 +12,8 @@ from typing import TYPE_CHECKING, Optional
 import sortedcontainers
 
 if TYPE_CHECKING:
+    from policyengine_core import variables
     from policyengine_core.periods import Period
-
-    from .. import variables
 
 
 def get_annualized_variable(

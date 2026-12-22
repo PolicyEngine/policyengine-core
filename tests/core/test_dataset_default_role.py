@@ -101,7 +101,7 @@ def test_unique_default_requires_explicit_roles_when_capacity_exceeded(
     tax_benefit_system, default_role
 ):
     with pytest.raises(
-        ValueError, match="default role.*at most 1.*person_household_role"
+        ValueError, match=r"default role.*at most 1.*person_household_role"
     ):
         simulate(
             tax_benefit_system,
@@ -144,7 +144,7 @@ def test_unique_default_with_one_person_per_group_supports_projection(
     ).tolist() == [0, 0]
 
 
-@pytest.mark.parametrize("capacity, persons", [(0, 0), (0, 1), (2, 2), (2, 3)])
+@pytest.mark.parametrize(("capacity", "persons"), [(0, 0), (0, 1), (2, 2), (2, 3)])
 def test_default_respects_noncompound_role_capacity(capacity, persons):
     unit = build_entity(
         key="unit",
@@ -169,7 +169,7 @@ def test_default_respects_noncompound_role_capacity(capacity, persons):
 
 
 @pytest.mark.parametrize(
-    "default_role, encoded", [("child", "child"), ("member", "unknown")]
+    ("default_role", "encoded"), [("child", "child"), ("member", "unknown")]
 )
 def test_dataset_default_roles_survive_dump_restore(
     tax_benefit_system, tmp_path, default_role, encoded
@@ -280,7 +280,7 @@ def test_flat_file_gives_one_role_per_person(tax_benefit_system):
 
 
 @pytest.mark.parametrize(
-    "default_role, expected_role",
+    ("default_role", "expected_role"),
     [
         ("child", Household.CHILD),
         ("second_parent", Household.SECOND_PARENT),
@@ -539,7 +539,7 @@ def test_bounded_default_rejects_previously_queryable_assignment(role_column):
     if role_column is None:
         # Uniform assignment would produce 3 holders, exceeding max=2.
         with pytest.raises(
-            ValueError, match="default role.*at most 2.*person_unit_role"
+            ValueError, match=r"default role.*at most 2.*person_unit_role"
         ):
             simulate(system, dataset)
         return

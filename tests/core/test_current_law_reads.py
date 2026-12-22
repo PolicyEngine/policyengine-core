@@ -261,7 +261,7 @@ DECLARED_READS = [
 ]
 
 
-@pytest.mark.parametrize("entity_key, variable, period", DECLARED_READS)
+@pytest.mark.parametrize(("entity_key", "variable", "period"), DECLARED_READS)
 def test_a_declared_read_returns_the_value_the_baseline_alias_returns(
     entity_key, variable, period
 ):
@@ -282,7 +282,7 @@ def test_a_declared_read_returns_the_value_the_baseline_alias_returns(
 
 
 @pytest.mark.parametrize(
-    "entity_key, variable",
+    ("entity_key", "variable"),
     [("person", "disposable_income"), ("household", "total_taxes")],
 )
 def test_an_undeclared_read_raises(entity_key, variable):

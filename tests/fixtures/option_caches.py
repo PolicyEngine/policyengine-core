@@ -46,13 +46,13 @@ def make_probe(
     single-period values. ``set_input=None`` stores inputs at the period
     given instead of spreading them over the variable's own periods.
     """
-    attributes = dict(
-        value_type=value_type,
-        entity=Person,
-        definition_period=definition_period,
-        quantity_type=quantity_type,
-        label="Option cache probe",
-    )
+    attributes = {
+        "value_type": value_type,
+        "entity": Person,
+        "definition_period": definition_period,
+        "quantity_type": quantity_type,
+        "label": "Option cache probe",
+    }
     if set_input is None:
         attributes["set_input"] = None
     if with_formula:

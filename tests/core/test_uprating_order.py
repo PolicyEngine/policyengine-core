@@ -477,7 +477,7 @@ def test_longer_input_starting_on_the_period_is_not_an_uprating_source(system):
 
 
 @pytest.mark.parametrize(
-    "stored,asked",
+    ("stored", "asked"),
     [("day:9999-12-30:3", "9999-12-31"), ("day:2012-01-01:4000000", "2013-01-01")],
 )
 def test_an_input_ending_after_the_last_date_is_uprated(system, stored, asked):
@@ -499,7 +499,7 @@ def test_an_input_ending_after_the_last_date_is_uprated(system, stored, asked):
 
 
 @pytest.mark.parametrize(
-    "values,asked",
+    ("values", "asked"),
     [
         (
             {"day:2012-01-01:4000000": [10.0, 20.0], "day:2012-01-01:2": [1.0, 2.0]},
@@ -613,7 +613,7 @@ def test_helper_input_is_uprated_from_its_last_month(system, variable):
 
 
 @pytest.mark.parametrize(
-    "variable, expected",
+    ("variable", "expected"),
     [
         # Dispatch copies an input it meets into the months after it.
         ("uprated_monthly_stock", {"2012-02": [7, 9], "2012-06": [1, 2]}),

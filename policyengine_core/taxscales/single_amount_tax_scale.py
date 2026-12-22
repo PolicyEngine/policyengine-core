@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import typing
 
-import numpy
+import numpy as np
 
 from policyengine_core.taxscales import AmountTaxScaleLike
 
 if typing.TYPE_CHECKING:
-    NumericalArray = typing.Union[numpy.int_, numpy.float64]
+    NumericalArray = np.int_ | np.float64
 
 
 class SingleAmountTaxScale(AmountTaxScaleLike):
@@ -19,7 +19,7 @@ class SingleAmountTaxScale(AmountTaxScaleLike):
         self,
         tax_base: NumericalArray,
         right: bool = False,
-    ) -> numpy.float64:
+    ) -> np.float64:
         """Return each base's bracket amount, or 0 for a base below every threshold.
 
         Matches the input amount to a set of brackets and returns the single
@@ -36,9 +36,9 @@ class SingleAmountTaxScale(AmountTaxScaleLike):
         whereas ``~`` on a bool array is the intended element-wise logical
         negation.
         """
-        guarded_thresholds = numpy.array([-numpy.inf] + self.thresholds + [numpy.inf])
+        guarded_thresholds = np.array([-np.inf, *self.thresholds, np.inf])
 
-        bracket_indices = numpy.digitize(
+        bracket_indices = np.digitize(
             tax_base,
             guarded_thresholds,
             right=right,
@@ -52,10 +52,10 @@ class SingleAmountTaxScale(AmountTaxScaleLike):
         # coerced the whole array to int64 and silently dropped a boolean dtype.
         # With no amounts, fall back to the historical int64 zero array.
         if len(self.amounts) == 0:
-            guarded_amounts = numpy.array([0, 0])
+            guarded_amounts = np.array([0, 0])
         else:
-            amounts = numpy.asarray(self.amounts)
-            sentinel = numpy.zeros(1, dtype=amounts.dtype)
-            guarded_amounts = numpy.concatenate([sentinel, amounts, sentinel])
+            amounts = np.asarray(self.amounts)
+            sentinel = np.zeros(1, dtype=amounts.dtype)
+            guarded_amounts = np.concatenate([sentinel, amounts, sentinel])
 
         return guarded_amounts[bracket_indices - 1]

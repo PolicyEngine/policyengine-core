@@ -1,7 +1,7 @@
 import pytest
 
 from policyengine_core.entities import Entity
-from policyengine_core.model_api import *
+from policyengine_core.model_api import ETERNITY, Variable
 from policyengine_core.simulations import SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 

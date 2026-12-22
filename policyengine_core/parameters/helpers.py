@@ -5,7 +5,7 @@ import re
 import traceback
 import warnings
 
-import numpy
+import numpy as np
 
 from policyengine_core import parameters
 from policyengine_core.errors import ParameterParsingError
@@ -15,17 +15,16 @@ from policyengine_core.warnings import ParameterKeyWarning
 
 def contains_nan(vector):
     """Return whether the NumPy array ``vector`` holds a NaN, in any of its fields."""
-    if numpy.issubdtype(vector.dtype, numpy.record) or numpy.issubdtype(
-        vector.dtype, numpy.void
-    ):
-        return any([contains_nan(vector[name]) for name in vector.dtype.names])
-    return numpy.isnan(vector).any()
+    if np.issubdtype(vector.dtype, np.record) or np.issubdtype(vector.dtype, np.void):
+        return any(contains_nan(vector[name]) for name in vector.dtype.names)
+    return np.isnan(vector).any()
 
 
 def load_parameter_file(file_path, name=""):
     """Load parameters from a YAML file (or a directory containing YAML files).
 
-    :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or :class:`.Parameter`.
+    :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or
+        :class:`.Parameter`.
     """
     if not os.path.exists(file_path):
         raise ValueError(f"{file_path} does not exist")
@@ -42,6 +41,7 @@ def _compose_name(path, child_name=None, item_name=None):
         return f"{path}.{child_name}"
     if item_name is not None:
         return f"{path}[{item_name}]"
+    return None
 
 
 def _load_yaml_file(file_path):
@@ -61,7 +61,8 @@ def _load_yaml_file(file_path):
         except Exception:
             stack_trace = traceback.format_exc()
             raise ParameterParsingError(
-                "Invalid parameter file content. Check the traceback above for more details.",
+                "Invalid parameter file content. Check the traceback above "
+                "for more details.",
                 file_path,
                 stack_trace,
             )
@@ -74,7 +75,7 @@ def _parse_child(child_name, child, child_path):
         return parameters.ParameterScale(child_name, child, child_path)
     # Route date-shaped keys to Parameter even when the date is malformed.
     if isinstance(child, dict) and all(
-        [re.fullmatch(r"\d{4}(?:-\d{1,2})*\n?", str(key)) for key in child.keys()]
+        re.fullmatch(r"\d{4}(?:-\d{1,2})*\n?", str(key)) for key in child
     ):
         return parameters.Parameter(child_name, child, child_path)
     return parameters.ParameterNode(child_name, data=child, file_path=child_path)
@@ -106,7 +107,8 @@ def _validate_uprating_rounding_metadata(parameter, metadata):
         return
 
     raise ParameterParsingError(
-        f"Invalid uprating metadata for '{parameter.name}': `rounding` must be nested inside "
+        f"Invalid uprating metadata for '{parameter.name}': `rounding` "
+        "must be nested inside "
         "`uprating`; placing both keys at the same level causes the rounding "
         "rule to be ignored.",
         parameter.file_path,
@@ -127,7 +129,7 @@ def _warn_on_unknown_keys(parameter, data, allowed_keys):
     """
     unknown_keys = [
         key
-        for key in data.keys()
+        for key in data
         if key not in allowed_keys and key not in config.LEGACY_COMPAT_KEYS
     ]
     for key in unknown_keys:

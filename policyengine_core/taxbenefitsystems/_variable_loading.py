@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
 import inspect
@@ -100,7 +101,9 @@ class _VariableLoading(_SystemState):
         baseline_variable = self.get_variable(name)
         if baseline_variable and not update:
             raise VariableNameConflictError(
-                f"You've already defined {name} in {baseline_variable.module_name}. You tried to define it again in {variable_class.module_name}."
+                f"You've already defined {name} in "
+                f"{baseline_variable.module_name}. You tried to define it "
+                f"again in {variable_class.module_name}."
             )
 
         variable = variable_class(baseline_variable=baseline_variable)
@@ -140,7 +143,8 @@ class _VariableLoading(_SystemState):
             variable: The variable class to add. Must be a subclass of Variable.
 
         Raises:
-            policyengine_core.errors.VariableNameConflictError: if a variable with the same name have previously been added to the tax and benefit system.
+            policyengine_core.errors.VariableNameConflictError: if a variable with the
+                same name have previously been added to the tax and benefit system.
 
         """
         self.data_modified = True
@@ -151,9 +155,11 @@ class _VariableLoading(_SystemState):
 
         The new variable must have the same name than the replaced one.
 
-        If no variable with the given name exists in the tax and benefit system, no error will be raised and the new variable will be simply added.
+        If no variable with the given name exists in the tax and benefit system, no
+        error will be raised and the new variable will be simply added.
 
-        :param Variable variable: New variable class to add. Must be a subclass of Variable.
+        :param Variable variable: New variable class to add. Must be a subclass of
+            Variable.
         """
         name = variable.__name__
         replaced = self.variables.pop(name, None)
@@ -169,11 +175,13 @@ class _VariableLoading(_SystemState):
     def update_variable(self, variable: type[Variable]) -> Variable:
         """Update an existing OpenFisca variable in the tax and benefit system.
 
-        All attributes of the updated variable that are not explicitely overridden by the new ``variable`` will stay unchanged.
+        All attributes of the updated variable that are not explicitely overridden by
+        the new ``variable`` will stay unchanged.
 
         The new variable must have the same name than the updated one.
 
-        If no variable with the given name exists in the tax and benefit system, no error will be raised and the new variable will be simply added.
+        If no variable with the given name exists in the tax and benefit system, no
+        error will be raised and the new variable will be simply added.
 
         :param Variable variable: Variable class to add. Must be a subclass of Variable.
         """
@@ -194,19 +202,23 @@ class _VariableLoading(_SystemState):
 
             path = Path(file_path)
 
-            # Get the relative location, e.g. policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
-            try:
+            # Get the relative location, e.g.
+            # policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
+            relative_file_path = ""
+            with contextlib.suppress(Exception):
                 relative_file_path = (
                     str(path.relative_to(self.variables_dir))
                     .replace("/", ".")
                     .replace(".py", "")
                 )
-            except:
-                relative_file_path = ""
 
-            #  As Python remembers loaded modules by name, in order to prevent collisions, we need to make sure that:
-            #  - Files with the same name, but located in different directories, have a different module names. Hence the file path hash in the module name.
-            #  - The same file, loaded by different tax and benefit systems, has distinct module names. Hence the `id(self)` in the module name.
+            # As Python remembers loaded modules by name, in order to prevent
+            # collisions, we need to make sure that:
+            # - Files with the same name, but located in different directories,
+            #   have different module names. Hence the file path hash in the
+            #   module name.
+            # - The same file, loaded by different tax and benefit systems, has
+            #   distinct module names. Hence the `id(self)` in the module name.
             module_name = f"{id(self)}_{hash(os.path.abspath(file_path))}_{file_name}"
 
             try:
@@ -219,9 +231,11 @@ class _VariableLoading(_SystemState):
                 else:
                     spec.loader.exec_module(module)
             except NameError as e:
-                logging.exception(
-                    str(e)
-                    + ": if this code used to work, this error might be due to a major change in OpenFisca-Core. Checkout the changelog to learn more: <https://github.com/openfisca/openfisca-core/blob/master/CHANGELOG.md>"
+                log.exception(
+                    str(e) + ": if this code used to work, this error might be due "
+                    "to a major change in OpenFisca-Core. Checkout the "
+                    "changelog to learn more: "
+                    "<https://github.com/openfisca/openfisca-core/blob/master/CHANGELOG.md>"
                 )
                 raise
             potential_variables = [
@@ -238,7 +252,8 @@ class _VariableLoading(_SystemState):
 
             i = 0
             for pot_variable in potential_variables:
-                # We only want to get the module classes defined in this module (not imported)
+                # We only want to get the module classes defined in this module (not
+                # imported)
                 if (
                     inspect.isclass(pot_variable)
                     and issubclass(pot_variable, Variable)
@@ -265,18 +280,19 @@ class _VariableLoading(_SystemState):
         try:
             path = Path(file_path)
 
-            # Get the relative location, e.g. policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
-            try:
+            # Get the relative location, e.g.
+            # policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
+            relative_file_path = ""
+            with contextlib.suppress(Exception):
                 relative_file_path = str(
                     path.parent.relative_to(self.variables_dir)
                 ).replace("/", ".")
-            except:
-                relative_file_path = ""
 
             metadata = {}
 
             with open(file_path) as f:
-                # Get the header as the label (making sure to remove the leading hash), and the rest as the description
+                # Get the header as the label (making sure to remove the leading hash),
+                # and the rest as the description
                 lines = f.readlines()
                 metadata["label"] = lines[0].replace("# ", "").strip()
                 metadata["description"] = "".join(lines[1:]).strip()

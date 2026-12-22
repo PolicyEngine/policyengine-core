@@ -66,13 +66,10 @@ def _can_expose_child_as_attribute(node: "ParameterNode", child_name: str) -> bo
 
 
 def _check_child_type(child) -> None:
-    if not (
-        isinstance(child, ParameterNode)
-        or isinstance(child, Parameter)
-        or isinstance(child, parameters.ParameterScale)
-    ):
+    if not (isinstance(child, (ParameterNode, Parameter, parameters.ParameterScale))):
         raise TypeError(
-            f"child must be of type ParameterNode, Parameter, or Scale. Instead got {type(child)}"
+            "child must be of type ParameterNode, Parameter, or Scale. "
+            f"Instead got {type(child)}"
         )
 
 
@@ -183,15 +180,19 @@ class ParameterNode(AtInstantLike):
     def __init__(
         self,
         name: str = "",
-        directory_path: str = None,
-        data: dict = None,
-        file_path: str = None,
+        directory_path: str | None = None,
+        data: dict | None = None,
+        file_path: str | None = None,
     ):
-        """Instantiate a ParameterNode either from a dict, (using `data`), or from a directory containing YAML files (using `directory_path`).
+        """Instantiate a ParameterNode either from a dict or from a directory.
+
+        From a dict, using `data`, or from a directory containing YAML files, using
+        `directory_path`.
 
         :param str name: Name of the node, eg "taxes.some_tax".
         :param str directory_path: Directory containing YAML files describing the node.
-        :param dict data: Object representing the parameter node. It usually has been extracted from a YAML file.
+        :param dict data: Object representing the parameter node. It usually has been
+            extracted from a YAML file.
         :param str file_path: YAML file from which the `data` has been extracted from.
 
 
@@ -214,7 +215,10 @@ class ParameterNode(AtInstantLike):
 
         Instantiate a ParameterNode from a directory containing YAML parameter files:
 
-        >>> node = ParameterNode('benefits', directory_path = '/path/to/country_package/parameters/benefits')
+        >>> node = ParameterNode(
+        ...     'benefits',
+        ...     directory_path='/path/to/country_package/parameters/benefits',
+        ... )
         """
         self.name: str = name
         self.children: dict[
@@ -223,7 +227,7 @@ class ParameterNode(AtInstantLike):
         ] = {}
         self.description: str = None
         self.documentation: str = None
-        self.file_path: str = None
+        self.file_path: str | None = None
         self.metadata: dict = {}
         self.trace: bool = False
         self.tracer = None
@@ -246,7 +250,8 @@ class ParameterNode(AtInstantLike):
                         metadata = {}
 
                         with open(child_path) as f:
-                            # Get the header as the label (making sure to remove the leading hash), and the rest as the description
+                            # Get the header as the label (making sure to remove the
+                            # leading hash), and the rest as the description
                             lines = f.readlines()
                             metadata["label"] = lines[0].replace("# ", "").strip()
                             metadata["description"] = "".join(lines[1:]).strip()
@@ -257,11 +262,11 @@ class ParameterNode(AtInstantLike):
                         continue
 
                     if child_name == "index":
-                        data = _load_yaml_file(child_path) or {}
-                        _validate_parameter(self, data, allowed_keys=COMMON_KEYS)
-                        self.description = data.get("description")
-                        self.documentation = data.get("documentation")
-                        self.metadata.update(data.get("metadata", {}))
+                        index_data = _load_yaml_file(child_path) or {}
+                        _validate_parameter(self, index_data, allowed_keys=COMMON_KEYS)
+                        self.description = index_data.get("description")
+                        self.documentation = index_data.get("documentation")
+                        self.metadata.update(index_data.get("metadata", {}))
                     elif child_name not in EXCLUDED_PARAMETER_CHILD_NAMES:
                         child_name_expanded = _compose_name(name, child_name)
                         child = load_parameter_file(child_path, child_name_expanded)
@@ -312,8 +317,14 @@ class ParameterNode(AtInstantLike):
     def add_child(self, name: str, child: Union["ParameterNode", Parameter]):
         """Add a new child to the node.
 
-        :param name: Name of the child that must be used to access that child. Should not contain anything that could interfere with the operator `.` (dot). The child is also set as an attribute of the node, unless the name matches one of the node's own attributes (such as ``parent`` or ``children``) or a method or class attribute of its class; it then stays reachable through ``children`` and at-instant lookups.
-        :param child: The new child, an instance of :class:`.ParameterScale` or :class:`.Parameter` or :class:`.ParameterNode`.
+        :param name: Name of the child that must be used to access that child. Should
+            not contain anything that could interfere with the operator `.` (dot). The
+            child is also set as an attribute of the node, unless the name matches one
+            of the node's own attributes (such as ``parent`` or ``children``) or a
+            method or class attribute of its class; it then stays reachable through
+            ``children`` and at-instant lookups.
+        :param child: The new child, an instance of :class:`.ParameterScale` or
+            :class:`.Parameter` or :class:`.ParameterNode`.
 
         Nodes at instant cached by this node and by every node above it were
         built without the new child, so they are cleared.
@@ -340,7 +351,9 @@ class ParameterNode(AtInstantLike):
         is left unchanged when an argument is rejected.
 
         :param name: Name of the existing child.
-        :param child: The replacement, an instance of :class:`.ParameterScale`, :class:`.Parameter` or :class:`.ParameterNode`. It must not be this node or one of its ancestors.
+        :param child: The replacement, an instance of :class:`.ParameterScale`,
+            :class:`.Parameter` or :class:`.ParameterNode`. It must not be this node or
+            one of its ancestors.
         """
         # Check every argument before changing anything, so a rejected call
         # leaves the tree as it was.
@@ -353,7 +366,8 @@ class ParameterNode(AtInstantLike):
         while node_or_ancestor is not None:
             if node_or_ancestor is child:
                 raise ValueError(
-                    f"{self.name} cannot hold itself or one of its ancestors ({child.name}) as a "
+                    f"{self.name} cannot hold itself or one of its "
+                    f"ancestors ({child.name}) as a "
                     "child"
                 )
             node_or_ancestor = getattr(node_or_ancestor, "parent", None)
@@ -377,13 +391,12 @@ class ParameterNode(AtInstantLike):
 
         The children come in order of name.
         """
-        result = os.linesep.join(
+        return os.linesep.join(
             [
                 os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
                 for name, value in sorted(self.children.items())
             ]
         )
-        return result
 
     def get_descendants(self) -> Iterable[Union["ParameterNode", Parameter]]:
         """Return a generator of every parameter and node under this `ParameterNode`.
@@ -489,12 +502,13 @@ class ParameterNode(AtInstantLike):
                         name, index = name.split("[")
                         index = int(index[:-1])
                         node = node.children[name].brackets[index]
-                    except:
+                    except Exception as error:
                         raise ValueError(
-                            "Invalid bracket syntax (should be e.g. tax.brackets[3].rate"
-                        )
-            except:
+                            "Invalid bracket syntax (should be e.g. "
+                            "tax.brackets[3].rate"
+                        ) from error
+            except Exception as error:
                 raise ValueError(
                     f"Could not find the parameter {path} (failed at {name})."
-                )
+                ) from error
         return node

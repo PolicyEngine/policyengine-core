@@ -92,12 +92,12 @@ def test_result_is_calculated_again_until_no_input_changes():
         return type(
             name,
             (Variable,),
-            dict(
-                value_type=float,
-                entity=entities.Person,
-                definition_period=periods.YEAR,
-                label=name,
-            ),
+            {
+                "value_type": float,
+                "entity": entities.Person,
+                "definition_period": periods.YEAR,
+                "label": name,
+            },
         )
 
     class source(Variable):
@@ -282,7 +282,7 @@ def test_reruns_do_not_multiply_through_nested_calculations():
 
 
 def test_input_handler_calling_calculate_directly_still_drops():
-    """A private _calculate (here a carry-over, no formula) also counts as calculating."""
+    """A private _calculate (a carry-over, no formula) also counts as calculating."""
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
@@ -324,12 +324,12 @@ def test_result_refused_in_one_simulation_is_not_kept_by_its_caller_in_another(m
     from policyengine_core.variables import Variable
 
     def variable(name, formula=None, definition_period=periods.YEAR):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=definition_period,
-            label=name,
-        )
+        namespace = {
+            "value_type": float,
+            "entity": entities.Person,
+            "definition_period": definition_period,
+            "label": name,
+        }
         if formula is not None:
             namespace["formula"] = formula
         return type(name, (Variable,), namespace)
@@ -484,17 +484,17 @@ def test_input_change_in_an_unrelated_simulation_leaves_this_one_caching():
 
 
 def test_refused_result_is_not_kept_by_a_caller_in_another_family():
-    """A worker (its own family) calls back into the consumer, which calls the worker again."""
+    """A worker in its own family calls the consumer, which calls the worker again."""
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
     def variable(name, formula=None):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=periods.YEAR,
-            label=name,
-        )
+        namespace = {
+            "value_type": float,
+            "entity": entities.Person,
+            "definition_period": periods.YEAR,
+            "label": name,
+        }
         if formula is not None:
             namespace["formula"] = formula
         return type(name, (Variable,), namespace)
@@ -551,7 +551,7 @@ def test_refused_result_is_not_kept_by_a_caller_in_another_family():
 
 
 def test_caller_in_the_same_family_runs_again_after_the_change():
-    """A parent read its branch, then called a branch formula that changed the branch's input."""
+    """A parent read its branch; a formula it then called changed the branch's input."""
 
     def run(input_first):
         def changes_source(person, period):
@@ -598,12 +598,12 @@ def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
     from policyengine_core.variables import Variable
 
     def variable(name, formula=None):
-        namespace = dict(
-            value_type=float,
-            entity=entities.Person,
-            definition_period=periods.YEAR,
-            label=name,
-        )
+        namespace = {
+            "value_type": float,
+            "entity": entities.Person,
+            "definition_period": periods.YEAR,
+            "label": name,
+        }
         if formula is not None:
             namespace["formula"] = formula
         return type(name, (Variable,), namespace)
@@ -652,7 +652,10 @@ def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
 
 
 def test_refused_result_that_returns_early_still_taints_its_caller():
-    """A carry-over default returned before any cache decision, after an input change."""
+    """A carry-over default returned before any cache decision.
+
+    It is returned after an input change.
+    """
 
     def leaf(person, period):
         if np.any(person("source", period) != 3):

@@ -528,7 +528,7 @@ def test_entry_is_kept_while_disk_still_holds_a_value_deleted_from_memory():
 
 
 @pytest.mark.parametrize(
-    "twelve_months, stored_as, salary_month",
+    ("twelve_months", "stored_as", "salary_month"),
     [
         ("month:2025-01:12", "2025", JANUARY),
         ("month:2025-03:12", "year:2025-03", "2025-03"),

@@ -175,7 +175,7 @@ policyengine_core/tracers/variable_graph.py: FBT002
 policyengine_core/tracers/variable_graph.py: FBT002
 policyengine_core/tracers/variable_graph.py: FBT002
 policyengine_core/tracers/variable_graph.py: FBT002
-policyengine_core/variables/variable.py: FBT002
+policyengine_core/variables/_variable_attributes.py: FBT002
 scripts/_benchmark_measurement.py: FBT001
 scripts/_benchmark_measurement.py: FBT001
 scripts/_benchmark_measurement.py: FBT001

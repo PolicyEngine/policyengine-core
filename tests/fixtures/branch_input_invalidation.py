@@ -343,12 +343,12 @@ def _yearly_variable(name, formula=None):
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
-    namespace = dict(
-        value_type=float,
-        entity=entities.Person,
-        definition_period=periods.YEAR,
-        label=name,
-    )
+    namespace = {
+        "value_type": float,
+        "entity": entities.Person,
+        "definition_period": periods.YEAR,
+        "label": name,
+    }
     if formula is not None:
         namespace["formula"] = formula
     return type(name, (Variable,), namespace)

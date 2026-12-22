@@ -58,18 +58,18 @@ class RecordingSystem:
     def apply_reform(self, reform_path):
         self._step("reform")
         return RecordingSystem(
-            self.log, self.fail_at, self.reforms + (reform_path,), self.extensions
+            self.log, self.fail_at, (*self.reforms, reform_path), self.extensions
         )
 
     def load_extension(self, extension):
         self._step("extension")
-        self.extensions = self.extensions + (extension,)
+        self.extensions = (*self.extensions, extension)
 
 
 def callable_reform(system):
     system._step("reform")
     return RecordingSystem(
-        system.log, system.fail_at, system.reforms + ("callable",), system.extensions
+        system.log, system.fail_at, (*system.reforms, "callable"), system.extensions
     )
 
 
@@ -209,13 +209,19 @@ def test_a_cache_hit_leaves_collection_alone(gc_calls):
     assert gc.isenabled()
 
 
+def _fail_with_collection_paused():
+    """Fail inside the pause, after checking that it stopped automatic collection."""
+    with _automatic_gc_paused():
+        assert not gc.isenabled()
+        raise BuildFailed("body")
+
+
 def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):
     for enabled_before in (True, False):
         set_gc(enabled_before)
         del gc_calls[:]
-        with pytest.raises(BuildFailed), _automatic_gc_paused():
-            assert not gc.isenabled()
-            raise BuildFailed("body")
+        with pytest.raises(BuildFailed, match="body"):
+            _fail_with_collection_paused()
         assert gc.isenabled() is enabled_before
         assert collections(gc_calls) == []
 

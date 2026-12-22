@@ -12,15 +12,15 @@ from policyengine_core.parameters.helpers import _validate_parameter
 class ParameterAtInstant:
     """A value of a parameter at a given instant."""
 
-    _allowed_keys = set(["value", "metadata"])
+    _allowed_keys: typing.ClassVar[set[str]] = {"value", "metadata"}
 
     def __init__(
         self,
         name: str,
         instant_str: str,
-        data: dict = None,
-        file_path: str = None,
-        metadata: dict = None,
+        data: dict | None = None,
+        file_path: str | None = None,
+        metadata: dict | None = None,
     ):
         """Read the value that starts at ``instant_str``, and its metadata.
 
@@ -37,7 +37,7 @@ class ParameterAtInstant:
         """
         self.name: str = name
         self.instant_str: str = instant_str
-        self.file_path: str = file_path
+        self.file_path: str | None = file_path
         self.metadata: dict = {}
 
         # Accept { 2015-01-01: 4000 }
@@ -76,7 +76,8 @@ class ParameterAtInstant:
         """Check a history or reform value before writing it."""
         if not isinstance(value, ALLOWED_PARAM_TYPES):
             raise ParameterParsingError(
-                f"Value in {name} has type {type(value)}, which is not one of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
+                f"Value in {name} has type {type(value)}, which is not one "
+                f"of the allowed types ({ALLOWED_PARAM_TYPES}): {value}",
                 file_path,
             )
 

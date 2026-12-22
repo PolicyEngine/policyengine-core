@@ -11,16 +11,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core.enums import EnumArray
 from tests.fixtures.branch_shared_arrays import (
     build_simulation,
     shared_keys,
     stored_arrays,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
 
 
 def _deep_copy_branch(simulation, name, clone_system=False):

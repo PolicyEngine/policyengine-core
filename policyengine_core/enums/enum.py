@@ -95,7 +95,8 @@ class Enum(enum.Enum):
             positions = np.searchsorted(sorted_names, array)
             # Clip positions to valid range to avoid IndexError
             positions = np.clip(positions, 0, len(sorted_names) - 1)
-            # For non-matches, return 0 (first enum value) to match old np.select behaviour
+            # For non-matches, return 0 (first enum value) to match old np.select
+            # behaviour
             matches = sorted_names[positions] == array
             indices = np.where(matches, sorted_indices[positions], 0)
             # Raise error for invalid values to prevent silent data corruption

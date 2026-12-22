@@ -262,7 +262,7 @@ def test_values_edited_in_place_are_read_once_the_parents_cache_is_cleared():
 def test_a_tree_with_a_scale_cannot_be_read_at_none_as_before():
     tree = build_tree()
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="'None' is not a valid instant"):
         tree(None)
 
     assert set(tree._at_instant_cache) == set()

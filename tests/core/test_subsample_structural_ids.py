@@ -167,7 +167,7 @@ def test_formula_only_household_id_uses_recorded_membership():
 @pytest.mark.parametrize("recorded_structural_inputs", [False, True])
 @pytest.mark.parametrize("shuffled", [False, True])
 @pytest.mark.parametrize("quantize_weights", [False, True])
-@pytest.mark.parametrize("n,seed", [(1, "one"), (4, "four"), (8, "repeats")])
+@pytest.mark.parametrize(("n", "seed"), [(1, "one"), (4, "four"), (8, "repeats")])
 def test_loaded_structural_leaves_survive_independent_of_formula_caches(
     recorded_structural_inputs, shuffled, quantize_weights, n, seed
 ):

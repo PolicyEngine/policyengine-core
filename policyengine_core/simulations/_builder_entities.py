@@ -208,17 +208,20 @@ class _BuilderState:
             array = array.astype(np.float64)
         return key, array
 
-    # Returns the total number of instances of this entity, including when there is replication along axes
+    # Returns the total number of instances of this entity, including when there is
+    # replication along axes
     def get_count(self, entity_name):
         """Return the number of instances of ``entity_name``, axes copies included."""
         return self.axes_entity_counts.get(entity_name, self.entity_counts[entity_name])
 
-    # Returns the ids of instances of this entity, including when there is replication along axes
+    # Returns the ids of instances of this entity, including when there is replication
+    # along axes
     def get_ids(self, entity_name):
         """Return the IDs of the instances of ``entity_name``, axes copies included."""
         return self.axes_entity_ids.get(entity_name, self.entity_ids[entity_name])
 
-    # Returns the memberships of individuals in this entity, including when there is replication along axes
+    # Returns the memberships of individuals in this entity, including when there is
+    # replication along axes
     def get_memberships(self, entity_name):
         """Return the index of each person's instance of ``entity_name``.
 
@@ -230,7 +233,8 @@ class _BuilderState:
             entity_name, self.memberships.get(entity_name, [])
         )
 
-    # Returns the roles of individuals in this entity, including when there is replication along axes
+    # Returns the roles of individuals in this entity, including when there is
+    # replication along axes
     def get_roles(self, entity_name):
         """Return each person's role in ``entity_name``, axes copies included.
 
@@ -307,7 +311,8 @@ class _EntityDeclaration(_BuilderState):
         roles_array = np.array(roles)
         if roles_array.ndim != 1 or len(roles_array) != len(persons_group_assignment):
             # ``members_role`` is indexed like ``members_entity_id``: one entry
-            # per membership. Other shapes can make queries fail or broadcast incorrectly.
+            # per membership. Other shapes can make queries fail or broadcast
+            # incorrectly.
             raise ValueError(
                 f"Got {roles_array.size} {group_population.entity.key} role(s) "
                 f"for {len(persons_group_assignment)} person(s); give one role "
@@ -375,7 +380,7 @@ class _EntityDeclaration(_BuilderState):
         return result
 
     def add_person_entity(self, entity: Entity, instances_json: dict) -> list[int]:
-        """Add the simulation's instances of the persons entity as described in ``instances_json``."""
+        """Add the simulation's persons, as ``instances_json`` describes them."""
         check_type(instances_json, dict, [entity.plural])
         entity_ids = list(map(str, instances_json.keys()))
         self.persons_plural = entity.plural
@@ -435,7 +440,7 @@ class _EntityDeclaration(_BuilderState):
         entity: Entity,
         instances_json: dict,
     ) -> None:
-        """Add all instances of one of the model's entities as described in ``instances_json``."""
+        """Add the instances ``instances_json`` lists of one of the model's entities."""
         check_type(instances_json, dict, [entity.plural])
         entity_ids = list(map(str, instances_json.keys()))
 
@@ -532,7 +537,9 @@ class _EntityDeclaration(_BuilderState):
         if person_id not in persons_ids:
             raise SituationParsingError(
                 [entity_plural, entity_id, role_id],
-                f"Unexpected value: {person_id}. {person_id} has been declared in {entity_id} {role_id}, but has not been declared in {persons_plural}.",
+                f"Unexpected value: {person_id}. {person_id} has been "
+                f"declared in {entity_id} {role_id}, but has not been "
+                f"declared in {persons_plural}.",
             )
         if person_id not in persons_to_allocate:
             raise SituationParsingError(
@@ -564,7 +571,11 @@ class _EntityDeclaration(_BuilderState):
                 if self.default_period is None:
                     raise SituationParsingError(
                         path_in_json,
-                        "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
+                        "Can't deal with type: expected object. Input "
+                        "variables should be set for specific periods. For "
+                        "instance: {'salary': {'2017-01': 2000, '2017-02': "
+                        "2500}}, or {'birth_date': {'ETERNITY': "
+                        "'1980-01-01'}}.",
                     )
                 variable_values = {self.default_period: variable_values}
 

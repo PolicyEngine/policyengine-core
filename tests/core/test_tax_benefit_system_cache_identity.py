@@ -37,7 +37,7 @@ def test_cache_entry_is_released_when_baseline_is_collected():
     # Old behaviour (id-based cache): entry persists past baseline
     # collection and can collide with a reused id.
     assert len(list(_tax_benefit_system_cache.keys())) == 0 or all(
-        ref() is not key for key in _tax_benefit_system_cache.keys()
+        ref() is not key for key in _tax_benefit_system_cache
     )
 
 

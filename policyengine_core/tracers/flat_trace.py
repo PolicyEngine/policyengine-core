@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import typing
-from typing import Dict, Optional, Union
+from typing import Dict, Optional
 
-import numpy
+import numpy as np
 
 from policyengine_core.enums import EnumArray
 
@@ -14,7 +14,7 @@ if typing.TYPE_CHECKING:
 
     from policyengine_core import tracers
 
-    Array = Union[EnumArray, ArrayLike]
+    Array = EnumArray | ArrayLike
     Trace = dict[str, dict]
 
 
@@ -92,12 +92,12 @@ class FlatTrace:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        if isinstance(value, numpy.ndarray) and numpy.issubdtype(
-            value.dtype, numpy.dtype(bytes)
+        if isinstance(value, np.ndarray) and np.issubdtype(
+            value.dtype, np.dtype(bytes)
         ):
-            value = value.astype(numpy.dtype(str))
+            value = value.astype(np.dtype(str))
 
-        if isinstance(value, numpy.ndarray):
+        if isinstance(value, np.ndarray):
             value = value.tolist()
 
         return value
@@ -108,7 +108,7 @@ class FlatTrace:
     ) -> Trace:
         key = self.key(node)
 
-        node_trace = {
+        return {
             key: {
                 "dependencies": [self.key(child) for child in node.children],
                 "parameters": {
@@ -120,5 +120,3 @@ class FlatTrace:
                 "formula_time": node.formula_time(),
             },
         }
-
-        return node_trace

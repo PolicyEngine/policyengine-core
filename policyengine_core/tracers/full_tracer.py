@@ -6,7 +6,7 @@ import time
 import typing
 from typing import Dict, List, Optional, Union
 
-from .. import tracers
+from policyengine_core import tracers
 
 if typing.TYPE_CHECKING:
     from collections.abc import Iterator

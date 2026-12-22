@@ -8,7 +8,7 @@ from policyengine_core.entities.role import Role
 
 
 class Entity:
-    """Represents an entity (e.g. a person, a household, etc.) on which calculations can be run."""
+    """Represents an entity (e.g. a person or a household) on which calculations run."""
 
     def __init__(self, key: str, plural: str, label: str, doc: str):
         """Store the entity's key, plural, label and documentation.
@@ -33,7 +33,7 @@ class Entity:
 
         The type must be ``Role`` itself, so an instance of a subclass raises.
         """
-        if role is not None and not type(role) == Role:
+        if role is not None and type(role) is not Role:
             raise ValueError(f"{role} is not a valid role")
 
     def get_variable(self, variable_name: str, check_existence: bool = False):
@@ -56,8 +56,14 @@ class Entity:
         if variable_entity.key != self.key:
             message = os.linesep.join(
                 [
-                    f"You tried to compute the variable '{variable_name}' for the entity '{self.plural}';",
-                    f"however the variable '{variable_name}' is defined for '{variable_entity.plural}'.",
+                    (
+                        f"You tried to compute the variable '{variable_name}' "
+                        f"for the entity '{self.plural}';"
+                    ),
+                    (
+                        f"however the variable '{variable_name}' is defined "
+                        f"for '{variable_entity.plural}'."
+                    ),
                     "Learn more about entities in our documentation:",
                     "<https://openfisca.org/doc/coding-the-legislation/50_entities.html>.",
                 ]

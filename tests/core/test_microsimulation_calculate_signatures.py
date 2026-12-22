@@ -68,7 +68,7 @@ def test_microsimulation_overrides_the_four_calculate_methods():
 
 
 @pytest.mark.parametrize(
-    "name,arguments",
+    ("name", "arguments"),
     CALLS,
     ids=[f"{name}({', '.join(arguments[1:])})" for name, arguments in CALLS],
 )

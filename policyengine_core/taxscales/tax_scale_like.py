@@ -9,9 +9,9 @@ import typing
 from policyengine_core import commons
 
 if typing.TYPE_CHECKING:
-    import numpy
+    import numpy as np
 
-    NumericalArray = typing.Union[numpy.int_, numpy.float64]
+    NumericalArray = np.int_ | np.float64
 
 
 class TaxScaleLike(abc.ABC):
@@ -59,7 +59,7 @@ class TaxScaleLike(abc.ABC):
         self,
         tax_base: NumericalArray,
         right: bool,
-    ) -> numpy.float64:
+    ) -> np.float64:
         """Return the scale's result for each base in ``tax_base``."""
 
     @abc.abstractmethod

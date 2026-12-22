@@ -3,7 +3,7 @@
 from collections.abc import Callable, Container
 from typing import TYPE_CHECKING, Any, Optional
 
-import numpy
+import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import projectors
@@ -100,15 +100,15 @@ class GroupPopulation(Population):
         and kept. ``None`` while ``members_entity_id`` is not set.
         """
         if self._members_position is None and self.members_entity_id is not None:
-            # We could use self.count and self.members.count , but with the current initilization, we are not sure count will be set before members_position is called
+            # We could use self.count and self.members.count , but with the current
+            # initilization, we are not sure count will be set before members_position
+            # is called
             nb_entities = (
-                numpy.max(self.members_entity_id) + 1
-                if len(self.members_entity_id)
-                else 0
+                np.max(self.members_entity_id) + 1 if len(self.members_entity_id) else 0
             )
             nb_persons = len(self.members_entity_id)
-            self._members_position = numpy.empty_like(self.members_entity_id)
-            counter_by_entity = numpy.zeros(nb_entities)
+            self._members_position = np.empty_like(self.members_entity_id)
+            counter_by_entity = np.zeros(nb_entities)
             for k in range(nb_persons):
                 entity_index = self.members_entity_id[k]
                 self._members_position[k] = counter_by_entity[entity_index]
@@ -134,7 +134,7 @@ class GroupPopulation(Population):
         if members_entity_id is not None and len(members_entity_id) == 0:
             # An empty list or ``numpy.array([])`` is float, and NumPy indexes
             # only with integers (or booleans): keep no members as integers.
-            members_entity_id = numpy.zeros(0, dtype=numpy.intp)
+            members_entity_id = np.zeros(0, dtype=np.intp)
         self._members_entity_id = members_entity_id
 
     @property
@@ -147,13 +147,13 @@ class GroupPopulation(Population):
         """
         if self._members_role is None:
             default_role = self.entity.flattened_roles[0]
-            self._members_role = numpy.repeat(default_role, len(self.members_entity_id))
+            self._members_role = np.repeat(default_role, len(self.members_entity_id))
         return self._members_role
 
     @members_role.setter
     def members_role(self, members_role: ArrayLike):
         if members_role is not None:
-            self._members_role = numpy.array(members_role)
+            self._members_role = np.array(members_role)
 
     @property
     def ordered_members_map(self) -> ArrayLike:
@@ -164,7 +164,7 @@ class GroupPopulation(Population):
         what the map is used for, see the ``value_nth_person`` method.
         """
         if self._ordered_members_map is None:
-            self._ordered_members_map = numpy.argsort(self.members_entity_id)
+            self._ordered_members_map = np.argsort(self.members_entity_id)
         return self._ordered_members_map
 
     def get_role(self, role_name: str) -> Role:
@@ -186,10 +186,11 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.sum(salaries)
         >>> array([3500])
 
@@ -198,7 +199,7 @@ class GroupPopulation(Population):
         self.members.check_array_compatible_with_entity(array)
         if role is not None:
             role_filter = self.members.has_role(role)
-            return numpy.bincount(
+            return np.bincount(
                 self.members_entity_id[role_filter],
                 weights=array[role_filter],
                 minlength=self.count,
@@ -207,9 +208,7 @@ class GroupPopulation(Population):
         # entity even when the highest-indexed entity has zero members.
         # Without it, ``bincount`` returns a shorter array that
         # misaligns downstream broadcasting (bug H4).
-        return numpy.bincount(
-            self.members_entity_id, weights=array, minlength=self.count
-        )
+        return np.bincount(self.members_entity_id, weights=array, minlength=self.count)
 
     @projectors.projectable
     def any(self, array: ArrayLike, role: Role = None) -> ArrayLike:
@@ -217,10 +216,11 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.any(salaries >= 1800)
         >>> array([True])
 
@@ -248,17 +248,19 @@ class GroupPopulation(Population):
         self.entity.check_role_validity(role)
         position_in_entity = self.members_position
         role_filter = self.members.has_role(role) if role is not None else True
-        filtered_array = numpy.where(role_filter, array, neutral_element)
+        filtered_array = np.where(role_filter, array, neutral_element)
 
         result = self.filled_array(
             neutral_element
         )  # Neutral value that will be returned if no one with the given role exists.
 
         # We loop over the positions in the entity
-        # Looping over the entities is tempting, but potentielly slow if there are a lot of entities
-        # With no persons there is no position, and every entity keeps the neutral element.
+        # Looping over the entities is tempting, but potentielly slow if there are a lot
+        # of entities
+        # With no persons there is no position, and every entity keeps the neutral
+        # element.
         biggest_entity_size = (
-            numpy.max(position_in_entity) + 1 if len(position_in_entity) else 0
+            np.max(position_in_entity) + 1 if len(position_in_entity) else 0
         )
 
         for p in range(biggest_entity_size):
@@ -273,16 +275,17 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.all(salaries >= 1800)
         >>> array([False])
 
         """
         return self.reduce(
-            array, reducer=numpy.logical_and, neutral_element=True, role=role
+            array, reducer=np.logical_and, neutral_element=True, role=role
         )
 
     @projectors.projectable
@@ -291,18 +294,19 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.max(salaries)
         >>> array([2000])
 
         """
         return self.reduce(
             array,
-            reducer=numpy.maximum,
-            neutral_element=-numpy.inf,
+            reducer=np.maximum,
+            neutral_element=-np.inf,
             role=role,
         )
 
@@ -312,20 +316,22 @@ class GroupPopulation(Population):
 
         ``array`` must have the dimension of the number of persons in the simulation
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
 
         Example:
-        >>> salaries = household.members('salary', '2018-01')  # e.g. [2000, 1500, 0, 0, 0]
+        >>> salaries = household.members('salary', '2018-01')  # [2000, 1500, 0, 0, 0]
         >>> household.min(salaries)
         >>> array([0])
-        >>> household.min(salaries, role = Household.PARENT)  # Assuming the 1st two persons are parents
+        >>> # Assuming the 1st two persons are parents
+        >>> household.min(salaries, role = Household.PARENT)
         >>> array([1500])
 
         """
         return self.reduce(
             array,
-            reducer=numpy.minimum,
-            neutral_element=numpy.inf,
+            reducer=np.minimum,
+            neutral_element=np.inf,
             role=role,
         )
 
@@ -333,11 +339,12 @@ class GroupPopulation(Population):
     def nb_persons(self, role: Role = None) -> ArrayLike:
         """Return the number of persons contained in the entity.
 
-        If ``role`` is provided, only the entity member with the given role are taken into account.
+        If ``role`` is provided, only the entity member with the given role are taken
+        into account.
         """
         if role:
             if role.subroles:
-                role_condition = numpy.logical_or.reduce(
+                role_condition = np.logical_or.reduce(
                     [self.members_role == subrole for subrole in role.subroles]
                 )
             else:
@@ -346,7 +353,7 @@ class GroupPopulation(Population):
         # ``minlength=self.count`` ensures the returned array has one
         # cell per entity even when the highest-indexed entity has
         # zero members (bug H4).
-        return numpy.bincount(self.members_entity_id, minlength=self.count)
+        return np.bincount(self.members_entity_id, minlength=self.count)
 
     # Projection person -> entity
 
@@ -370,7 +377,9 @@ class GroupPopulation(Population):
         self.entity.check_role_validity(role)
         if role.max != 1:
             raise ValueError(
-                f"You can only use value_from_person with a role that is unique in {self.entity.key}. Role {role.key} is not unique."
+                "You can only use value_from_person with a role that is "
+                f"unique in {self.entity.key}. Role {role.key} is not "
+                "unique."
             )
         self.members.check_array_compatible_with_entity(array)
         members_map = self.ordered_members_map
@@ -399,8 +408,10 @@ class GroupPopulation(Population):
         nb_persons_per_entity = self.nb_persons()
         members_map = self.ordered_members_map
         result = self.filled_array(default, dtype=array.dtype)
-        # For households that have at least n persons, set the result as the value of criteria for the person for which the position is n.
-        # The map is needed b/c the order of the nth persons of each household in the persons vector is not necessarily the same than the household order.
+        # For households that have at least n persons, set the result as the value of
+        # criteria for the person for which the position is n.
+        # The map is needed b/c the order of the nth persons of each household in the
+        # persons vector is not necessarily the same than the household order.
         result[nb_persons_per_entity > n] = array[members_map][
             positions[members_map] == n
         ]
@@ -431,4 +442,4 @@ class GroupPopulation(Population):
         if role is None:
             return array[self.members_entity_id]
         role_condition = self.members.has_role(role)
-        return numpy.where(role_condition, array[self.members_entity_id], 0)
+        return np.where(role_condition, array[self.members_entity_id], 0)

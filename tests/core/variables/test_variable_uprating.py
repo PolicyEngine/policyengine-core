@@ -192,7 +192,7 @@ YEARS = range(2008, 2023)
 PAIRS = [(known, requested) for known, requested in itertools.combinations(YEARS, 2)]
 
 
-@pytest.mark.parametrize("known,requested", PAIRS)
+@pytest.mark.parametrize(("known", "requested"), PAIRS)
 def test_uprated_value_equals_value_times_flat_index_ratio(system, known, requested):
     """Check that an uprated value is the known value times the flat index's ratio.
 
@@ -209,7 +209,7 @@ def test_uprated_value_equals_value_times_flat_index_ratio(system, known, reques
         assert result == pytest.approx(VALUE, rel=1e-6)
 
 
-@pytest.mark.parametrize("known,requested", PAIRS)
+@pytest.mark.parametrize(("known", "requested"), PAIRS)
 def test_matches_explicitly_backdated_index(system, backdated_system, known, requested):
     """Check that holding the index flat matches an explicitly backdated index.
 

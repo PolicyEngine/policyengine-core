@@ -144,7 +144,7 @@ class _AxisExpansion(_BuilderState):
                 )
 
         # Scale the "prototype" situation, repeating it cell_count times
-        for entity_name in self.entity_counts.keys():
+        for entity_name in self.entity_counts:
             # Adjust counts
             self.axes_entity_counts[entity_name] = (
                 self.get_count(entity_name) * cell_count
@@ -172,7 +172,7 @@ class _AxisExpansion(_BuilderState):
                 self.axes_memberships[entity_name] = adjusted_memberships
 
         # Now generate input values along the specified axes
-        # TODO - factor out the common logic here
+        # The one-axis and several-axes branches below repeat some of their logic.
         if len(axes) == 1 and len(axes[0]):
             parallel_axes = axes[0]
             first_axis = parallel_axes[0]

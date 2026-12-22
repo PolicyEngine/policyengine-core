@@ -63,7 +63,8 @@ OUTPUTS = [
 ]
 # What may be calculated before subsampling: the outputs and weights,
 # including a household weight for a year the dataset has none for.
-CALCULATIONS = OUTPUTS + [
+CALCULATIONS = [
+    *OUTPUTS,
     ("person_weight", "2022"),
     ("household_weight", "2022"),
     ("household_weight", "2023"),

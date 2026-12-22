@@ -1,3 +1,4 @@
+# ruff: noqa: F403, F405  # country packages copy this template, whose variables read their names from these star imports
 """ID, weight and household-membership variables of the country template."""
 
 from policyengine_core.country_template.entities import *

@@ -2,7 +2,7 @@
 
 from typing import Dict, FrozenSet, List, Optional, Set, Tuple, Union
 
-import numpy
+import numpy as np
 from numpy.typing import ArrayLike
 
 from policyengine_core import periods
@@ -24,12 +24,10 @@ def _can_share(array: ArrayLike) -> bool:
     writeable, and anything that is not a numpy array has no views, so both
     are copied straight away instead.
     """
-    return isinstance(array, numpy.ndarray) and not isinstance(
-        array, numpy.ma.MaskedArray
-    )
+    return isinstance(array, np.ndarray) and not isinstance(array, np.ma.MaskedArray)
 
 
-def _read_only_view(array: numpy.ndarray) -> numpy.ndarray:
+def _read_only_view(array: np.ndarray) -> np.ndarray:
     """Return a new view of ``array`` whose data cannot be written through.
 
     Used for arrays a storage shares with the one it was cloned from, until
@@ -476,20 +474,13 @@ class InMemoryStorage:
         """Return the period of every stored value, on every branch."""
         # Split on the first colon only: an anchored period's string form
         # itself contains colons (e.g. "default:year:2027-11").
-        return list(
-            map(
-                lambda x: periods.period(x.split(":", 1)[1]),
-                self._arrays.keys(),
-            )
-        )
+        return [periods.period(key.split(":", 1)[1]) for key in self._arrays]
 
     def get_known_branch_periods(self) -> list:
         """Return a ``(branch_name, period)`` pair for every stored value."""
         return [
             (branch_name, periods.period(period))
-            for branch_name, period in map(
-                lambda x: x.split(":", 1), self._arrays.keys()
-            )
+            for branch_name, period in (key.split(":", 1) for key in self._arrays)
         ]
 
     def get_memory_usage(self) -> dict:
@@ -514,20 +505,20 @@ class InMemoryStorage:
         copies one shared by ``clone``.
         """
         if not self._arrays:
-            return dict(
-                nb_arrays=0,
-                total_nb_bytes=0,
-                shared_nb_bytes=0,
-                cell_size=numpy.nan,
-            )
+            return {
+                "nb_arrays": 0,
+                "total_nb_bytes": 0,
+                "shared_nb_bytes": 0,
+                "cell_size": np.nan,
+            }
 
         figures = _Figures()
         for array in self._arrays.values():
             counter.count(array, figures)
         array = next(iter(self._arrays.values()))
-        return dict(
-            nb_arrays=len(self._arrays),
-            total_nb_bytes=figures.nb_bytes,
-            shared_nb_bytes=figures.shared_nb_bytes,
-            cell_size=array.itemsize,
-        )
+        return {
+            "nb_arrays": len(self._arrays),
+            "total_nb_bytes": figures.nb_bytes,
+            "shared_nb_bytes": figures.shared_nb_bytes,
+            "cell_size": array.itemsize,
+        }

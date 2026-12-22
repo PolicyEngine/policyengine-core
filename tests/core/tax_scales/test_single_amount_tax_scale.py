@@ -1,10 +1,10 @@
-import numpy
-from pytest import fixture
+import numpy as np
+import pytest
 
 from policyengine_core import parameters, periods, taxscales, tools
 
 
-@fixture
+@pytest.fixture
 def data():
     return {
         "description": "Social security contribution tax scale",
@@ -25,7 +25,7 @@ def data():
 
 
 def test_calc():
-    tax_base = numpy.array([1, 8, 10])
+    tax_base = np.array([1, 8, 10])
     tax_scale = taxscales.SingleAmountTaxScale()
     tax_scale.add_bracket(6, 0.23)
     tax_scale.add_bracket(9, 0.29)
@@ -53,9 +53,9 @@ def test_calc_preserves_boolean_dtype():
     tax_scale.add_bracket(0, True)
     tax_scale.add_bracket(16, False)
 
-    result = tax_scale.calc(numpy.array([10.0, 20.0]))
+    result = tax_scale.calc(np.array([10.0, 20.0]))
 
-    assert result.dtype == numpy.bool_
+    assert result.dtype == np.bool_
     assert result.tolist() == [True, False]
 
 
@@ -67,10 +67,10 @@ def test_calc_boolean_result_supports_logical_not():
     tax_scale.add_bracket(0, True)
     tax_scale.add_bracket(16, False)
 
-    result = tax_scale.calc(numpy.array([10.0, 20.0]))
+    result = tax_scale.calc(np.array([10.0, 20.0]))
     negated = ~result
 
-    assert negated.dtype == numpy.bool_
+    assert negated.dtype == np.bool_
     assert negated.tolist() == [False, True]
 
 
@@ -81,9 +81,9 @@ def test_calc_preserves_integer_dtype():
     tax_scale.add_bracket(0, 100)
     tax_scale.add_bracket(16, 200)
 
-    result = tax_scale.calc(numpy.array([10.0, 20.0]))
+    result = tax_scale.calc(np.array([10.0, 20.0]))
 
-    assert result.dtype == numpy.int64
+    assert result.dtype == np.int64
     assert result.tolist() == [100, 200]
 
 
@@ -93,9 +93,9 @@ def test_calc_preserves_float_dtype():
     tax_scale.add_bracket(6, 0.23)
     tax_scale.add_bracket(9, 0.29)
 
-    result = tax_scale.calc(numpy.array([1, 8, 10]))
+    result = tax_scale.calc(np.array([1, 8, 10]))
 
-    assert result.dtype == numpy.float64
+    assert result.dtype == np.float64
     tools.assert_near(result, [0, 0.23, 0.29])
 
 
@@ -108,9 +108,9 @@ def test_calc_out_of_range_bool_returns_false_sentinel():
     # bracket and confirm the sentinel dtype anyway via a below-all base.
     tax_scale.add_bracket(0, True)
 
-    result = tax_scale.calc(numpy.array([-5.0]))
+    result = tax_scale.calc(np.array([-5.0]))
 
-    assert result.dtype == numpy.bool_
+    assert result.dtype == np.bool_
 
 
 def test_calc_empty_scale_stays_int():
@@ -118,9 +118,9 @@ def test_calc_empty_scale_stays_int():
     # historical behaviour of returning an int64 zero array.
     tax_scale = taxscales.SingleAmountTaxScale()
 
-    result = tax_scale.calc(numpy.array([10.0]))
+    result = tax_scale.calc(np.array([10.0]))
 
-    assert result.dtype == numpy.int64
+    assert result.dtype == np.int64
     assert result.tolist() == [0]
 
 
@@ -149,14 +149,14 @@ def test_calc_boolean_dtype_end_to_end_via_parameter_scale():
     scale = parameters.ParameterScale("bool_scale", data, "")
     scale_at_instant = scale.get_at_instant(periods.Instant((2022, 6, 1)))
 
-    result = scale_at_instant.calc(numpy.array([10.0, 20.0]))
+    result = scale_at_instant.calc(np.array([10.0, 20.0]))
 
-    assert result.dtype == numpy.bool_
+    assert result.dtype == np.bool_
     assert result.tolist() == [True, False]
     assert (~result).tolist() == [False, True]
 
 
-# TODO: move, as we're testing Scale, not SingleAmountTaxScale
+# This tests ParameterScale, not SingleAmountTaxScale.
 def test_assign_thresholds_on_creation(data):
     scale = parameters.ParameterScale("amount_scale", data, "")
     first_jan = periods.Instant((2017, 11, 1))
@@ -167,7 +167,7 @@ def test_assign_thresholds_on_creation(data):
     assert result == [0.23]
 
 
-# TODO: move, as we're testing Scale, not SingleAmountTaxScale
+# This tests ParameterScale, not SingleAmountTaxScale.
 def test_assign_amounts_on_creation(data):
     scale = parameters.ParameterScale("amount_scale", data, "")
     first_jan = periods.Instant((2017, 11, 1))
@@ -178,7 +178,7 @@ def test_assign_amounts_on_creation(data):
     assert result == [6]
 
 
-# TODO: move, as we're testing Scale, not SingleAmountTaxScale
+# This tests ParameterScale, not SingleAmountTaxScale.
 def test_dispatch_scale_type_on_creation(data):
     scale = parameters.ParameterScale("amount_scale", data, "")
     first_jan = periods.Instant((2017, 11, 1))

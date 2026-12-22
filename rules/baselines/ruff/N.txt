@@ -6,7 +6,6 @@
 docs/usage/reforms.ipynb: N801
 policyengine_core/country_template/reforms/add_dynamic_variable.py: N801
 policyengine_core/country_template/reforms/add_dynamic_variable.py: N806
-policyengine_core/country_template/reforms/add_dynamic_variable.py: N806
 policyengine_core/country_template/reforms/add_new_tax.py: N801
 policyengine_core/country_template/reforms/add_new_tax.py: N801
 policyengine_core/country_template/reforms/add_new_tax.py: N801
@@ -69,7 +68,7 @@ policyengine_core/reforms/reform.py: N801
 policyengine_core/reforms/reform.py: N801
 policyengine_core/simulations/_simulation_current_law.py: N811
 policyengine_core/tools/test_runner.py: N801
-policyengine_core/variables/variable.py: N806
+policyengine_core/variables/_variable_attributes.py: N806
 policyengine_core/variables/variable.py: N806
 tests/core/parameters/operations/test_nesting.py: N801
 tests/core/parameters/operations/test_nesting.py: N801

@@ -377,9 +377,12 @@ def test_recorded_run_matches_an_unrecorded_run_and_leaves_nothing_behind():
 
 def test_recording_refuses_a_simulation_already_recorded():
     simulation = _simulation()
-    with _recording(simulation), pytest.raises(RuntimeError):
-        with simulation.record_dependencies():
-            pass
+    with (
+        _recording(simulation),
+        pytest.raises(RuntimeError),
+        simulation.record_dependencies(),
+    ):
+        pass
 
 
 def test_trace_set_true_inside_the_block_keeps_the_recorder():

@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import typing
-from typing import List, Optional, Union
+from typing import List, Optional
 
-import numpy
+import numpy as np
 
 from policyengine_core.enums import EnumArray
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
-    from .. import tracers
+    from policyengine_core import tracers
 
-    Array = Union[EnumArray, ArrayLike]
+    Array = EnumArray | ArrayLike
 
 
 class ComputationLog:
@@ -41,7 +41,7 @@ class ComputationLog:
         if isinstance(value, EnumArray):
             value = value.decode_to_str()
 
-        return numpy.array2string(value, max_line_width=float("inf"))
+        return np.array2string(value, max_line_width=float("inf"))
 
     def lines(
         self,
@@ -119,9 +119,9 @@ class ComputationLog:
             try:
                 formatted_value = str(
                     {
-                        "avg": numpy.mean(value),
-                        "max": numpy.max(value),
-                        "min": numpy.min(value),
+                        "avg": np.mean(value),
+                        "max": np.max(value),
+                        "min": np.min(value),
                     }
                 )
 
@@ -131,7 +131,10 @@ class ComputationLog:
         else:
             formatted_value = self.display(value)
 
-        return f"{indent}{node.name}<{node.period}, ({node.branch_name})> = {formatted_value}"
+        return (
+            f"{indent}{node.name}<{node.period}, ({node.branch_name})> = "
+            f"{formatted_value}"
+        )
 
     def _flatten(
         self,

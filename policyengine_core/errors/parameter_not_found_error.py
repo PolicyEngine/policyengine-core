@@ -8,8 +8,10 @@ class ParameterNotFoundError(AttributeError):
         """Store the parameter's name, instant and variable, and build the message.
 
         :param name: Name of the parameter
-        :param instant_str: Instant where the parameter does not exist, in the format `YYYY-MM-DD`.
-        :param variable_name: If the parameter was queried during the computation of a variable, name of that variable.
+        :param instant_str: Instant where the parameter does not exist, in the format
+            `YYYY-MM-DD`.
+        :param variable_name: If the parameter was queried during the computation of a
+            variable, name of that variable.
         """
         self.name = name
         self.instant_str = instant_str

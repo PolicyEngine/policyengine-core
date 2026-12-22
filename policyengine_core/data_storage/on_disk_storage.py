@@ -100,7 +100,8 @@ def encode_array(value: ArrayLike, context: str) -> numpy.ndarray:
     """Tag JSON bytes with a field name to distinguish them from plain arrays."""
     if isinstance(value, numpy.ma.MaskedArray):
         # A file has no place for the mask, so hidden values would come back.
-        raise TypeError(f"Cannot store {context} with masked values")
+        message = f"Cannot store {context} with masked values"
+        raise TypeError(message)
     array = numpy.asarray(value)
     if array.dtype != object:
         return array

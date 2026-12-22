@@ -1,4 +1,4 @@
-.PHONY: all documentation format install test-country-template pyright test quality quality-check compare-template-values benchmark-country-packages build changelog
+.PHONY: all documentation format install test-country-template pyright test quality quality-check compare-template-values benchmark-country-packages build changelog public-names
 
 all: install format test build changelog
 
@@ -69,6 +69,13 @@ compare-template-values:
 # ARGS holds the script's arguments; see docs/usage/benchmark_country_packages.md.
 benchmark-country-packages:
 	uv run --frozen --all-extras python scripts/benchmark_country_packages.py run $(ARGS)
+
+# Write policyengine_core/_public_names/public_names.json, the snapshot of the
+# names of core's public modules and of their classes' public members, from
+# the code (rule core.quality.public-names-snapshot). Run it after adding,
+# removing or renaming a public name, and commit the file.
+public-names:
+	uv run --frozen --all-extras python scripts/public_names.py
 
 # Build the source archive, then the wheel from it, into an empty dist/, and
 # check what the upload would send: twine check --strict, then

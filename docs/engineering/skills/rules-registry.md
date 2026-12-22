@@ -430,6 +430,44 @@ last of them deletes the list, makes the rule `enforced`, removes its
 `[rule.baseline]` and `[rule.downgrade]` sections, takes the list out of its
 statement, and closes the issue.
 
+## Public names
+
+`core.quality.public-names-snapshot`: `policyengine_core/_public_names/public_names.json`
+lists every public name of core, so a pull request that adds, removes or
+renames one shows it in its diff. `make public-names` (`scripts/public_names.py`)
+writes it from the code, and `tests/core/test_public_names.py::test_public_names_file_matches_the_code`
+fails when the two differ, naming each name that was added or removed. After
+changing a public name on purpose, run `make public-names` and commit the
+file. The file has two keys:
+
+- `modules`: the names of each public module that `PUBLIC_MODULES` in
+  `policyengine_core/_public_names/__init__.py` lists, today
+  `policyengine_core` and `policyengine_core.model_api`. A module's names are
+  its `__all__` when it declares one; otherwise every name it holds that
+  doesn't start with an underscore, apart from core's own submodules. Other
+  libraries' names stay, such as `numpy` imported as `np`, since
+  `from policyengine_core.model_api import *` gives them too.
+- `classes`: for each class among those names that core defines, keyed by
+  its name, its public members: methods, properties, class attributes,
+  annotated attributes and the attributes its methods set on `self` (or a
+  class method on `cls`), inherited ones included. They come from every base
+  class core defines, private ones included, so moving members into a private
+  base class changes nothing, and from no other, so members Python or another
+  library defines, such as `Enum.name`, are left out and the file is the same
+  on every Python version.
+
+A name that starts with an underscore, `__call__` and the other special
+methods included, is never listed. The file holds names only, not
+signatures. The test collects the names in a new Python process, which
+imports only the public modules, so a change another test makes to a core
+class can't reach them. The file ships in the wheel, where core's own code
+reads it with `read_public_names()`, and `.github/check_distributions.py`
+refuses a wheel without it.
+
+The file lists what is public today, not what should be: a pull request can
+still add a public name by regenerating the file, and the reviewer sees it in
+the diff.
+
 ## Dependencies
 
 Core's own installs and tests use the versions `uv.lock` records, so CI and

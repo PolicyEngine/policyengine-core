@@ -2280,7 +2280,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 143
+count = 146
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699

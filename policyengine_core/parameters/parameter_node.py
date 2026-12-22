@@ -241,7 +241,7 @@ class ParameterNode(AtInstantLike):
                 child_path = os.path.join(directory_path, child_name)  # noqa: PTH118  # stored as each child's file_path
                 child_file = Path(child_path)
                 if child_file.is_file():
-                    child_name, ext = child_file.stem, child_file.suffix
+                    child_name, ext = os.path.splitext(child_name)  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
 
                     # We ignore non-YAML files
                     if child_name.upper() == "README":

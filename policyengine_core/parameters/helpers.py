@@ -24,7 +24,8 @@ def load_parameter_file(file_path, name=""):
 
     :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or :class:`.Parameter`.
     """
-    if not Path(file_path).exists():
+    # Path("") is the current folder; os.path.exists("") was False.
+    if file_path == "" or not Path(file_path).exists():
         raise ValueError(f"{file_path} does not exist")
     if Path(file_path).is_dir():
         return parameters.ParameterNode(name, directory_path=file_path)

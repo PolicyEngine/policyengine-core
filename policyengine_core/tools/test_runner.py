@@ -7,7 +7,6 @@ import traceback
 from collections import OrderedDict
 from collections.abc import ItemsView
 from contextlib import contextmanager
-from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List, cast
 
 import numpy as np
@@ -186,7 +185,7 @@ class YamlFile(pytest.File):
             )
         return (
             name_filter is not None
-            and name_filter not in Path(self.fspath.basename).stem
+            and name_filter not in os.path.splitext(self.fspath.basename)[0]  # noqa: PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
             and name_filter not in test.get("name", "")
             and name_filter not in keywords
         )

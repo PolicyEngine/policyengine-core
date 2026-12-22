@@ -13,6 +13,7 @@ policyengine_core/holders/holder.py: BLE001
 policyengine_core/holders/holder.py: PTH118
 policyengine_core/parameters/config.py: (all) (type: ignore)
 policyengine_core/parameters/parameter_node.py: PTH118
+policyengine_core/parameters/parameter_node.py: PTH122
 policyengine_core/periods/helpers.py: TRY004
 policyengine_core/scripts/run_test.py: PTH100
 policyengine_core/simulations/_simulation_dataset_inputs.py: S101
@@ -20,6 +21,7 @@ policyengine_core/simulations/_simulation_samples.py: S311
 policyengine_core/simulations/helpers.py: BLE001
 policyengine_core/taxbenefitsystems/_variable_loading.py: PTH100
 policyengine_core/taxbenefitsystems/_variable_loading.py: PTH109, PTH117, PTH118
+policyengine_core/taxbenefitsystems/_variable_loading.py: PTH119, PTH122
 policyengine_core/taxbenefitsystems/_variable_loading.py: S102
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118
@@ -45,6 +47,7 @@ policyengine_core/tools/_version_comparison/environments.py: PTH100
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/test_runner.py: (all)
+policyengine_core/tools/test_runner.py: PTH122
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001

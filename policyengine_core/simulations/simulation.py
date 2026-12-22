@@ -1,3 +1,4 @@
+import errno
 import hashlib
 import json
 import os
@@ -99,6 +100,17 @@ __all__ = [
     "make_non_writable",
     "refuse_on_read_only",
 ]
+
+
+def _make_folders(path: str) -> None:
+    """Make ``path`` and its parents, as ``os.makedirs(path, exist_ok=True)`` does.
+
+    ``Path("")`` names the current folder, so an empty path is refused
+    here with the error ``os.makedirs`` gives for it.
+    """
+    if path == "":
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), path)
+    Path(path).mkdir(parents=True, exist_ok=True)
 
 
 def _stable_hash_to_seed(value: str) -> int:
@@ -524,17 +536,17 @@ class Simulation(_Samples):
             inherited = self._data_storage_dir
             self._data_storage_dir = None
             self._storage_directory = None
-            if Path(inherited).is_dir():
+            if inherited != "" and Path(inherited).is_dir():
                 self._storage_dir_parent = inherited
         if self._data_storage_dir is None:
             if self._storage_dir_parent is not None:
-                Path(self._storage_dir_parent).mkdir(parents=True, exist_ok=True)
+                _make_folders(self._storage_dir_parent)
             self._storage_directory = TemporaryStorageDirectory(
                 self._storage_dir_parent
             )
             self._data_storage_dir = self._storage_directory.path
         elif not self._made_data_storage_dir():
-            Path(self._data_storage_dir).mkdir(parents=True, exist_ok=True)
+            _make_folders(self._data_storage_dir)
         self._storage_dir_pid = pid
         return self._data_storage_dir
 

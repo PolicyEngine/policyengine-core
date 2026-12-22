@@ -626,8 +626,8 @@ Zone = enum.Enum("Zone", {"NORTH": "north"}, type=str)
 def test_key_look_up_by_a_string_enum_member_records_the_member_as_a_path(
     system, traced_simulation
 ):
-    """``str()`` of such a member is ``Zone.NORTH`` from Python 3.12, but the
-    look-up uses its string value, so that is the path a value would go to.
+    """``str()`` of such a member is ``Zone.NORTH``, but the look-up uses its string
+    value, so that is the path a value would go to.
     """
 
     def formula(person, period, parameters):

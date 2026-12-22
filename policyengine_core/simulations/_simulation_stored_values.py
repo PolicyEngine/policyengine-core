@@ -179,6 +179,7 @@ class _StoredValues(_SimulationState):
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
+        >>> from policyengine_core.simulations import Simulation
         >>> simulation = Simulation(
         ...     CountryTaxBenefitSystem(), situation={'persons': {'Ari': {}, 'Bo': {}}}
         ... )
@@ -254,6 +255,7 @@ class _StoredValues(_SimulationState):
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
+        >>> from policyengine_core.simulations import Simulation
         >>> simulation = Simulation(
         ...     CountryTaxBenefitSystem(), situation={'persons': {'Ari': {}, 'Bo': {}}}
         ... )
@@ -274,6 +276,7 @@ class _StoredValues(_SimulationState):
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
+        >>> from policyengine_core.simulations import Simulation
         >>> simulation = Simulation(
         ...     CountryTaxBenefitSystem(), situation={'persons': {'Ari': {}, 'Bo': {}}}
         ... )

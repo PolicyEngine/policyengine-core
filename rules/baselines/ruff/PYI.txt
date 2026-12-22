@@ -5,4 +5,4 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/enums/enum_array.py: PYI034
 policyengine_core/parameters/parameter_node_at_instant.py: PYI045
-policyengine_core/simulations/simulation.py: PYI034
+policyengine_core/simulations/_frames.py: PYI034

@@ -1907,7 +1907,7 @@ wheels = [
 
 [[package]]
 name = "policyengine-core"
-version = "3.49.37"
+version = "3.49.38"
 source = { editable = "." }
 dependencies = [
     { name = "h5py" },

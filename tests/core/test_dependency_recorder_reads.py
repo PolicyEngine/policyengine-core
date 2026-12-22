@@ -192,6 +192,12 @@ def test_known_periods_read_recorded():
 
 def test_store_history_marks_recorded(monkeypatch):
     import policyengine_core.simulations.simulation as simulation_module
+    from policyengine_core.simulations import (
+        _simulation_cached_calculation as cached_calculation_module,
+    )
+    from policyengine_core.simulations import (
+        _simulation_calculation as calculation_module,
+    )
 
     record_module = _record_module()
     uprated = _person_variable(
@@ -237,7 +243,10 @@ def test_store_history_marks_recorded(monkeypatch):
         def get_cache_value(self, path):
             return np.array([100.0, 100.0], dtype=np.float32)
 
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", CachedIncomeTax)
+    monkeypatch.setattr(calculation_module, "SimulationMacroCache", CachedIncomeTax)
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", CachedIncomeTax
+    )
     simulation.macro_cache_read = True
     simulation.dataset = type(
         "Dataset", (), {"file_path": simulation_module.Path("cache"), "name": "d"}

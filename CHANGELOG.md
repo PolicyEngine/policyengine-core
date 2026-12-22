@@ -1,3 +1,10 @@
+## [3.49.38] - 2026-12-22
+
+### Changed
+
+- Split `simulation.py` into private base classes, keeping every member and import path, and enforce the 800-line limit on every Python file.
+
+
 ## [3.49.37] - 2026-12-21
 
 ### Changed

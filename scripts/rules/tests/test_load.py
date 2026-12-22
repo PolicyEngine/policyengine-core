@@ -35,6 +35,10 @@ MALFORMED = "[ex.layers.malformed] schema: ex.layers.malformed"
 DOWNGRADE_ISSUE_FIX = (
     "write issue = <number of the open issue that tracks restoring the rule>"
 )
+DOWNGRADE_MAX_COUNT_FIX = (
+    "write max_count = <the highest count a pull request may raise the "
+    "rule's count to>, or remove it"
+)
 
 MALFORMED_RULE = {
     "id": "ex.layers.malformed",
@@ -146,7 +150,7 @@ class RuleTableTest(unittest.TestCase):
                 (
                     "[ex.layers.malformed] schema: unknown key 'why' in "
                     "ex.layers.malformed.downgrade. Fix: remove it or use one of "
-                    "['issue', 'reason']."
+                    "['issue', 'max_count', 'reason']."
                 ),
                 (
                     f"{MALFORMED}.downgrade.reason must be a non-empty string. "
@@ -298,6 +302,35 @@ class DowngradeTest(unittest.TestCase):
                 )
                 assert rule is not None
                 self.assertIsNone(rule.downgrade)
+
+    def test_max_count_must_be_a_whole_number_of_at_least_0(self) -> None:
+        for max_count in (0, 363):
+            with self.subTest(max_count=max_count):
+                rule, problems = self.downgrade_problems(
+                    {"reason": "noisy", "issue": 1, "max_count": max_count}
+                )
+
+                self.assertEqual(problems, [])
+                assert rule is not None
+                self.assertEqual(rule.downgrade, Downgrade("noisy", 1, max_count))
+        for max_count in (-1, "many", "363", 363.0, True):
+            with self.subTest(max_count=max_count):
+                rule, problems = self.downgrade_problems(
+                    {"reason": "noisy", "issue": 1, "max_count": max_count}
+                )
+
+                self.assertEqual(
+                    problems,
+                    [
+                        (
+                            "[ex.layers.single-tables] schema: ex.layers.single-tables"
+                            ".downgrade.max_count must be a whole number of at least "
+                            f"0. Fix: {DOWNGRADE_MAX_COUNT_FIX}."
+                        )
+                    ],
+                )
+                assert rule is not None
+                self.assertEqual(rule.downgrade, Downgrade("noisy", 1))
 
     def test_the_reason_must_not_be_empty(self) -> None:
         rule, problems = self.downgrade_problems({"reason": " ", "issue": 912})

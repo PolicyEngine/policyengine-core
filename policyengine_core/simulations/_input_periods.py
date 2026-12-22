@@ -1,8 +1,14 @@
 """Uprating index values, and the order in which stored input periods are read."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from policyengine_core import periods
-from policyengine_core.periods import Period
 from policyengine_core.periods.config import ETERNITY, MONTH
+
+if TYPE_CHECKING:
+    from policyengine_core.periods import Period
 
 
 def _uprating_index_value(parameter, instant) -> float | None:

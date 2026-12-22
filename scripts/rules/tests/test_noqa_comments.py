@@ -1,4 +1,7 @@
-"""Tests for the noqa-comments guard: the number of inline suppressions may not grow."""
+"""Tests for the noqa-comments guard: inline suppressions may not grow in number.
+
+They may grow only up to a ``max_count`` a person recorded on the base branch.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +10,7 @@ import tomllib
 import unittest
 from collections import Counter
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from scripts.rules.baseline import check_baselines
 from scripts.rules.load import load_text
@@ -15,9 +19,13 @@ from scripts.rules.noqa_comments import (
     comment_entries,
     compare,
     find_entries,
+    noqa_rule,
     run_check,
 )
 from scripts.rules.tests.support import REPOSITORY_TABLE
+
+if TYPE_CHECKING:
+    from scripts.rules.model import Registry, Rule
 
 FIXTURES = Path(__file__).parent / "fixtures" / "noqa_comments"
 BASELINE_FILE = "rules/baselines/noqa-comments.txt"
@@ -31,20 +39,34 @@ def write_files(root: Path, files: dict[str, str]) -> None:
         target.write_text(text)
 
 
-def violations_for(files: dict[str, str], baseline: list[str]) -> list[str]:
-    """Write ``files`` into a temporary directory; compare them with ``baseline``."""
+def violations_for(
+    files: dict[str, str], baseline: list[str], rule: Rule | None = None
+) -> list[str]:
+    """Write ``files`` into a temporary directory; compare them with ``baseline``.
+
+    ``rule`` is the guard's rule from the registry, or None for none.
+    """
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         write_files(root, files)
         found = find_entries(root, sorted(files))
     return [
         str(violation)
-        for violation in compare(found, Counter(baseline), None, BASELINE_FILE)
+        for violation in compare(found, Counter(baseline), rule, BASELINE_FILE)
     ]
 
 
-def ratcheted_registry(count: int):
-    """Return a registry whose noqa-comments rule tolerates ``count`` comments."""
+def ratcheted_registry(count: int, max_count: int | None = None) -> Registry:
+    """Return a registry whose noqa-comments rule tolerates ``count`` comments.
+
+    With ``max_count``, the rule has a ``[rule.downgrade]`` that records it.
+    """
+    downgrade = (
+        ""
+        if max_count is None
+        else '[rule.downgrade]\nreason = "approved comments"\nissue = 912\n'
+        f"max_count = {max_count}\n"
+    )
     registry, problems = load_text(
         """
 schema_version = 1
@@ -72,7 +94,7 @@ name = "noqa-comments"
 workflow = ".github/workflows/pr.yml"
 job = "quality-guards"
 invocation = "run_quality_guards.py"
-[rule.baseline]
+{downgrade}[rule.baseline]
 file = "{BASELINE_FILE}"
 count = {count}
 """
@@ -134,6 +156,27 @@ class TestNewAndRemovedSuppressions(unittest.TestCase):
                     "baseline: pkg/module.py: F401. Fix: fix the finding instead of "
                     "suppressing it, or remove another suppression and list this one "
                     "in rules/baselines/noqa-comments.txt: the total may not grow."
+                )
+            ],
+        )
+
+    def test_a_new_comment_under_a_max_count_may_raise_the_count(self) -> None:
+        files = {
+            "pkg/module.py": ("import os  # noqa: F401\nimport sys  # noqa: F401\n")
+        }
+        rule = noqa_rule(ratcheted_registry(1, max_count=363))
+
+        self.assertEqual(
+            violations_for(files, ["pkg/module.py: F401"], rule),
+            [
+                (
+                    "[ex.quality.inline-suppressions] noqa-comments: inline "
+                    "suppression not in the baseline: pkg/module.py: F401. Fix: fix "
+                    "the finding instead of suppressing it, or list this one in "
+                    "rules/baselines/noqa-comments.txt and raise the rule's baseline "
+                    "count, which may grow up to the max_count the rule's "
+                    "[rule.downgrade] records on the base branch; beyond that, remove "
+                    "another suppression."
                 )
             ],
         )

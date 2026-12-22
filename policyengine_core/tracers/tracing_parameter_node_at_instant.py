@@ -9,8 +9,6 @@ import numpy
 from policyengine_core import parameters, periods
 from policyengine_core.taxscales import TaxScaleLike
 
-from .. import tracers
-
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
@@ -18,6 +16,8 @@ if typing.TYPE_CHECKING:
         ParameterNodeAtInstant,
         VectorialParameterNodeAtInstant,
     )
+
+    from .. import tracers
 
     ParameterNode = Union[ParameterNodeAtInstant, VectorialParameterNodeAtInstant]
 

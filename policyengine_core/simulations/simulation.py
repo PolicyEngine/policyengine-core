@@ -294,9 +294,8 @@ class Simulation(_Samples):
         self.branch_name = "default"
         self.dataset = dataset
 
-        if dataset is None:
-            if self.default_dataset is not None:
-                dataset = self.default_dataset
+        if dataset is None and self.default_dataset is not None:
+            dataset = self.default_dataset
         self.is_over_dataset = dataset is not None
 
         self.invalidated_caches = set()

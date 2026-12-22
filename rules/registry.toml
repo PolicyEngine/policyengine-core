@@ -2302,6 +2302,7 @@ scope = [
   ".github/actions/policyengine-uk-main/action.yaml",
   ".github/*policyengine-uk*.sh",
   ".github/yaml_case_node_ids.py",
+  ".github/no_hypothesis_shrinking.py",
 ]
 tier = "mechanical"
 status = "advisory"

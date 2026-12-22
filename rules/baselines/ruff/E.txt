@@ -4,7 +4,6 @@
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 .github/country_main_tests.py: E501
-.github/country_main_tests.py: E501
 docs/add_plotly_to_book.py: E501
 docs/add_plotly_to_book.py: E501
 docs/usage/country.ipynb: E501

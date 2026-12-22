@@ -182,9 +182,10 @@ Required checks job doesn't wait for them.
   The check is neutral, not a failure, because the change may be intended. If
   it is, the package needs a fix right after this Core is released. A test
   file this Core can no longer import is listed by its path. policyengine-uk's
-  release run keeps no record of its YAML tests, so each YAML test that fails
-  with this Core is listed.
-- **No comment for the head commit**: a job failed before the comparison, or
-  the comparison failed because a test that passed in the release run did
-  not run or did not finish. Report the failed job; do not treat it as no
+  release run keeps no record of its YAML tests, so each YAML test case that
+  fails with this Core is listed, by its file and the case's name.
+- **No comment for the head commit**: a job failed before the comparison,
+  policyengine-uk's YAML tests stopped before they all ran, or the
+  comparison failed because a test that passed in the release run did not
+  run or did not finish. Report the failed job; do not treat it as no
   effect.

@@ -582,15 +582,18 @@ jobs:
         with:
           ref: ${{ needs.PolicyEngineUKPlan.outputs.sha }}
       # policyengine-uk's own YAML command. Core's test command runs pytest,
-      # which reads PYTEST_ADDOPTS, so policyengine-uk's plugin records each
-      # YAML test's outcome. The release run kept no record of them.
+      # which reads PYTEST_ADDOPTS: core's plugin gives each YAML case its own
+      # node ID, which Core's YAML collector doesn't, and policyengine-uk's
+      # records each case's outcome. A failing YAML test doesn't fail the step,
+      # but tests that stop before they all ran do: the release run kept no
+      # record of them from which compare could find the rest missing. A YAML
+      # file that fails to collect must not stop the others.
       - name: Run the YAML policy tests
-        continue-on-error: true
         working-directory: policyengine-uk
         env:
-          PYTHONPATH: ${{ github.workspace }}/policyengine-uk/.github
-          PYTEST_ADDOPTS: "-p pytest_outcome_log --outcome-log=../candidate/outcomes-yaml.jsonl"
-        run: uv run --frozen --no-sync policyengine-core test policyengine_uk/tests/policy -c policyengine_uk
+          PYTHONPATH: ${{ github.workspace }}/policyengine-uk/.github:${{ github.workspace }}/core/.github
+          PYTEST_ADDOPTS: "--continue-on-collection-errors -p yaml_case_node_ids -p pytest_outcome_log --outcome-log=../candidate/outcomes-yaml.jsonl"
+        run: bash ../core/.github/run-policyengine-uk-yaml-tests.sh
       - name: Keep the outcomes
         if: always()
         uses: actions/upload-artifact@v4

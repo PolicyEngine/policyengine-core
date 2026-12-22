@@ -258,7 +258,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/ANN.txt"
-count = 1069
+count = 1057
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-annotations rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -402,7 +402,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/D.txt"
-count = 1448
+count = 1446
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -450,7 +450,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/E.txt"
-count = 624
+count = 623
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle errors rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -2301,6 +2301,7 @@ scope = [
   ".github/country_main_tests.py",
   ".github/actions/policyengine-uk-main/action.yaml",
   ".github/*policyengine-uk*.sh",
+  ".github/yaml_case_node_ids.py",
 ]
 tier = "mechanical"
 status = "advisory"
@@ -2318,7 +2319,7 @@ invocation = "run-policyengine-uk-python-shard.sh"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUKYAML"
-invocation = "policyengine-core test policyengine_uk/tests/policy"
+invocation = "run-policyengine-uk-yaml-tests.sh"
 [[rule.ci]]
 workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUKCompare"

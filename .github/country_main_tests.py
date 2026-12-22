@@ -18,9 +18,10 @@ successful release run passed every test it ran.
 - policyengine-uk: the Python tests of shards 1 to 9 (shard 10 needs a
   licensed dataset) and the YAML policy tests. Its release run kept an
   outcome log of each Python shard, written by policyengine-uk's
-  pytest_outcome_log plugin, and none of the YAML tests.
+  pytest_outcome_log plugin, and none of the YAML tests. The YAML job writes
+  one too, with core's yaml_case_node_ids plugin naming each case.
 
-Each command takes `--package us` or `--package uk`.
+Each command but `run` takes `--package us` or `--package uk`.
 
 - `check-install` runs `uv pip check` on the package's environment after
   this Core replaces the locked one. A conflict fails the job, except the
@@ -81,6 +82,10 @@ class CountryPackage:
     left_out: dict[str, str] = field(default_factory=dict)
     # A note for the summary on what the release run kept.
     note: str = ""
+    # Reports compare needs from this Core's runs, by file name, with the
+    # tests each holds: tests the release run kept no record of, so compare
+    # can't find them missing.
+    required_reports: dict[str, str] = field(default_factory=dict)
 
     @property
     def core_conflict(self) -> re.Pattern[str]:
@@ -133,6 +138,7 @@ UK = CountryPackage(
         "them all, so each YAML test that fails with this Core is listed as a "
         "break."
     ),
+    required_reports={"outcomes-yaml.jsonl": "the YAML policy tests"},
 )
 PACKAGES = {"us": US, "uk": UK}
 
@@ -259,7 +265,7 @@ LOGGED_OUTCOMES = {
 # One entry of a report: (test, outcome, collection, module). ``collection``
 # is the kind of collection entry it is, or None for a test, and ``module``
 # the collector such an entry names.
-Entry = tuple[str, str, "Collection | None", str]
+Entry = tuple[str, str, Collection | None, str]
 Reports = str | Path | Iterable[Path]
 
 
@@ -385,9 +391,10 @@ def failure_kind(
 def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
     """Sort this Core's failures and absences against the release run's results.
 
-    `uncollected` and `lost` are the modules the release run and this Core
-    could not collect; `skipped_modules`, those this Core skipped while
-    collecting.
+    `uncollected` are the modules the release run could not collect or
+    skipped while collecting, so it has no result for their tests; `lost`,
+    those this Core could not collect; `skipped_modules`, those this Core
+    skipped while collecting.
 
     - broken: fails with this Core but did not fail in the release run,
       including a test the release run has no result for.
@@ -396,7 +403,7 @@ def compare(released, candidate, uncollected=(), lost=(), skipped_modules=()):
     - missing: passed in the release run but did not run with this Core, for
       no reason the reports show.
     - skipped: passed in the release run and is skipped with this Core.
-    - unsure: fails with this Core in a module the release run could not
+    - unsure: fails with this Core in a module the release run did not
       collect, so it has no result to compare.
     - both: fails in both runs.
     - unfinished: started with this Core and did not finish, as when its run
@@ -447,7 +454,14 @@ def tally(results):
     return ", ".join(counts)
 
 
-def summary(package, released, candidate, result, baseline=None):
+def summary(
+    package: CountryPackage,
+    released: dict[str, str],
+    candidate: dict[str, str],
+    result: dict[str, list[str]],
+    baseline: str | None = None,
+) -> str:
+    """Return compare's Markdown summary of the two runs and the result."""
     lines = [
         package.heading,
         "",
@@ -466,7 +480,7 @@ def summary(package, released, candidate, result, baseline=None):
         "uncollected": "**Passed in the release run; this Core cannot collect their file: {}**",
         "missing": "**Passed in the release run but did not run with this Core: {}**",
         "skipped": "Passed in the release run; skipped with this Core: {}",
-        "unsure": "Failing with this Core in files the release run could not collect: {}",
+        "unsure": "Failing with this Core in files the release run did not collect: {}",
         "both": "Failing in both runs: {}",
         "unfinished": "**Did not finish with this Core: {}**",
     }
@@ -491,7 +505,7 @@ def annotate(result: dict[str, list[str]]) -> None:
         print(f"::warning::Fails in both runs: {test}")
     for test in result["unsure"]:
         print(
-            "::warning::Fails with this Core; the release run could not collect "
+            "::warning::Fails with this Core; the release run did not collect "
             f"its file: {test}"
         )
     for test in result["broken"] + result["uncollected"]:
@@ -515,6 +529,14 @@ def run_compare(package: CountryPackage, args: argparse.Namespace) -> int:
     if not candidate_reports:
         print(f"::error::This Core's runs wrote no {package.report_kind}.")
         return 1
+    written = {report.name for report in candidate_reports}
+    for name, tests in package.required_reports.items():
+        if name not in written:
+            print(
+                f"::error::This Core's runs wrote no {name}, so {tests}' results "
+                "are missing."
+            )
+            return 1
     if not collected_any(released_reports):
         print(
             "::error::The release run's reports record no tests, so there is "
@@ -532,7 +554,8 @@ def run_compare(package: CountryPackage, args: argparse.Namespace) -> int:
     result = compare(
         released,
         candidate,
-        collection_entries(released_reports, COLLECTION_FAILURE),
+        collection_entries(released_reports, COLLECTION_FAILURE)
+        | collection_entries(released_reports, COLLECTION_SKIP),
         collection_entries(candidate_reports, COLLECTION_FAILURE),
         collection_entries(candidate_reports, COLLECTION_SKIP),
     )
@@ -585,7 +608,10 @@ def find_comment(api, repo, number, marker):
         page = page + 1
 
 
-def break_comment(package, breaks, where, baseline):
+def break_comment(
+    package: CountryPackage, breaks: list[str], where: str, baseline: str
+) -> str:
+    """Return the PR comment that lists the tests this Core breaks."""
     noun = "test" if len(breaks) == 1 else "tests"
     lines = [
         package.marker,
@@ -608,7 +634,7 @@ def break_comment(package, breaks, where, baseline):
     return "\n".join(lines) + "\n"
 
 
-def report(package, result_path, env=os.environ, api=None):
+def report(package: CountryPackage, result_path, env=os.environ, api=None):
     """Put compare's result on the PR as a check and one comment.
 
     The comment is posted with or without breaks, and edited on each push, so

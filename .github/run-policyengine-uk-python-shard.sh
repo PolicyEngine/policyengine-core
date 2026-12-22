@@ -6,9 +6,10 @@
 # PYTHONPATH (where pytest finds policyengine-uk's outcome log plugin and
 # core's no_hypothesis_shrinking plugin) set in the step's environment.
 #
-# core's plugin stops Hypothesis shrinking a failing property test, which
-# could run the runner out of memory when a Core breaks many of them; a test
-# that fails still fails (.github/no_hypothesis_shrinking.py).
+# core's plugin stops Hypothesis shrinking a failing property test: when a
+# Core breaks many of them, the shrinking in four workers at once can run the
+# runner out of memory. A test that fails still fails
+# (.github/no_hypothesis_shrinking.py).
 #
 # --continue-on-collection-errors keeps a module that this Core stops
 # importing from stopping the shard's other tests. The one test left out

@@ -21,8 +21,14 @@ each test's decorator makes start from the profile loaded here.
 from hypothesis import Phase, settings
 
 PROFILE = "no-shrinking"
+# Explain runs after shrinking, on the shrunk example.
+LEFT_OUT = (Phase.shrink, Phase.explain)
 
+# The profile keeps every other setting, and every other phase, of the one
+# active now, such as Hypothesis's own profile for CI.
 settings.register_profile(
-    PROFILE, phases=[Phase.explicit, Phase.reuse, Phase.generate, Phase.target]
+    PROFILE,
+    parent=settings.default,
+    phases=[phase for phase in settings.default.phases if phase not in LEFT_OUT],
 )
 settings.load_profile(PROFILE)

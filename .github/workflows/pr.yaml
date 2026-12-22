@@ -546,8 +546,8 @@ jobs:
       # A failing test fails the step but not the job: compare sorts the
       # failures out, and reports any test that a stopped run left out.
       # PYTHONPATH holds policyengine-uk's outcome log plugin and core's
-      # plugin that stops Hypothesis shrinking failing property tests, which
-      # could run the runner out of memory.
+      # plugin that stops Hypothesis shrinking failing property tests: when a
+      # Core breaks many of them, shrinking can run the runner out of memory.
       - name: Run the shard's Python tests
         continue-on-error: true
         working-directory: policyengine-uk

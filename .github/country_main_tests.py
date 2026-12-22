@@ -9,7 +9,8 @@ policyengine-us main's Python tests within minutes of release: 3.32.15-16,
 
 On PRs that aren't drafts, the policyengine-us and policyengine-uk jobs in
 pr.yaml check out the commit each package's latest successful release run
-tested, install this Core, and run that package's tests as the run did. A
+tested, install this Core, and run that package's tests with the commands
+the run used, adding only what each package's notes below give. A
 successful release run passed every test it ran.
 
 - policyengine-us: the Rest shards, Microsimulation, SPM and the contrib
@@ -19,7 +20,9 @@ successful release run passed every test it ran.
   licensed dataset) and the YAML policy tests. Its release run kept an
   outcome log of each Python shard, written by policyengine-uk's
   pytest_outcome_log plugin, and none of the YAML tests. The YAML job writes
-  one too, with core's yaml_case_node_ids plugin naming each case.
+  one too, with core's yaml_case_node_ids plugin naming each case. The
+  Python shards add core's no_hypothesis_shrinking plugin, keep going past a
+  module that fails to collect, and leave out UK.left_out.
 
 Each command but `run` takes `--package us` or `--package uk`.
 

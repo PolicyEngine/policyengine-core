@@ -1016,7 +1016,8 @@ POLICYENGINE_UK_JOBS = [
 UK_TEST_JOBS = POLICYENGINE_UK_JOBS[1:-1]
 # Where pytest finds policyengine-uk's pytest_outcome_log plugin.
 UK_PLUGIN_PATH = "${{ github.workspace }}/policyengine-uk/.github"
-# Where pytest finds core's yaml_case_node_ids plugin.
+# Where pytest finds core's yaml_case_node_ids and no_hypothesis_shrinking
+# plugins.
 CORE_PLUGIN_PATH = "${{ github.workspace }}/core/.github"
 # The runner policyengine-uk's test-suite.yaml runs its tests on, so floating
 # point results match its release run's.
@@ -1310,7 +1311,7 @@ import os
 from hypothesis import given, settings, strategies as st
 
 
-@settings(database=None)
+@settings(database=None, deadline=None)
 @given(st.lists(st.integers(min_value=0, max_value=10**6)))
 def test_fails_for_a_large_total(values):
     failing = sum(values) >= 10**5

@@ -18,7 +18,6 @@ class choice(Variable):
 class uses_multiplication(Variable):
     value_type = int
     entity = entities.Person
-    label = "Variable with formula that uses multiplication"
     definition_period = periods.MONTH
     label = "uses multiplication"
 
@@ -30,7 +29,6 @@ class uses_multiplication(Variable):
 class returns_scalar(Variable):
     value_type = int
     entity = entities.Person
-    label = "Variable with formula that returns a scalar value"
     definition_period = periods.MONTH
     label = "returns scalar"
 
@@ -41,7 +39,6 @@ class returns_scalar(Variable):
 class uses_switch(Variable):
     value_type = int
     entity = entities.Person
-    label = "Variable with formula that uses switch"
     definition_period = periods.MONTH
     label = "uses switch"
 

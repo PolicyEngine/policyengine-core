@@ -350,7 +350,7 @@ class Dataset:
         # ``pickle.dumps(ds)`` probe triggers a real H5 / CSV load (and
         # in the ``FLAT_FILE`` + ``url`` pipeline, a network download)
         # and can leak an open ``h5py.File`` — see bug H8.
-        if name.startswith("_") or name.startswith("__"):
+        if name.startswith(("_", "__")):
             raise AttributeError(f"{type(self).__name__!s} has no attribute {name!r}")
         return self.load(name)
 

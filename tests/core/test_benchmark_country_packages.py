@@ -20,7 +20,8 @@ import pandas as pd
 import pytest
 
 import policyengine_core
-from policyengine_core.simulations import Simulation as CoreSimulation
+from policyengine_core.simulations._simulation_measurements import _Measurements
+from policyengine_core.simulations._simulation_stored_values import _StoredValues
 
 SCRIPT_PATH = (
     Path(__file__).resolve().parents[2] / "scripts" / "benchmark_country_packages.py"
@@ -382,7 +383,8 @@ def test_a_core_without_the_measuring_tools_is_recorded_as_lacking_them(
     benchmark, template_plan, monkeypatch
 ):
     monkeypatch.delattr(policyengine_core, "record_step_timings")
-    monkeypatch.delattr(CoreSimulation, "count_calculations")
+    # Deleted from the part of Simulation that defines it.
+    monkeypatch.delattr(_Measurements, "count_calculations")
     built = benchmark.measure_stage(template_plan, "system_build", counted=True)
     calculated = benchmark.measure_stage(template_plan, "household", counted=True)
     assert built["error"] is None and calculated["error"] is None
@@ -851,7 +853,8 @@ def test_a_side_cannot_be_the_environment_the_other_side_rebuilds(tmp_path):
 def test_a_core_without_get_memory_usage_is_recorded_as_lacking_it(
     benchmark, template_plan, monkeypatch
 ):
-    monkeypatch.delattr(CoreSimulation, "get_memory_usage")
+    # Deleted from the part of Simulation that defines it.
+    monkeypatch.delattr(_StoredValues, "get_memory_usage")
     calculated = benchmark.measure_stage(template_plan, "household", counted=True)
     assert calculated["error"] is None
     assert calculated["memory_usage"] is None

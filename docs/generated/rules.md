@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 43 | 43 | 1 | 2 | 89 |
+| mechanical | 43 | 42 | 1 | 2 | 88 |
 | metric | 0 | 1 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 87 of 91 rules.
+**Blocking:** 86 of 90 rules.
 
 ## Gaps
 
@@ -77,7 +77,6 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pycodestyle-warnings`
 - `core.quality.ruff-baseline-pydocstyle`
 - `core.quality.ruff-baseline-pyflakes`
-- `core.quality.ruff-baseline-pygrep-hooks`
 - `core.quality.ruff-baseline-pylint`
 - `core.quality.ruff-baseline-pyupgrade`
 - `core.quality.ruff-baseline-ruff-specific-rules`
@@ -86,7 +85,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Ratcheted (existing violations still tolerated)
 
-- `core.quality.inline-suppressions-only-shrink`: 36 remaining in `rules/baselines/noqa-comments.txt`
+- `core.quality.inline-suppressions-only-shrink`: 35 remaining in `rules/baselines/noqa-comments.txt`
 - `core.quality.pyright`: 8260 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.python-file-length`: 4 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1078 remaining in `rules/baselines/ruff/ANN.txt`
@@ -124,12 +123,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pycodestyle-warnings`: 1 remaining in `rules/baselines/ruff/W.txt`
 - `core.quality.ruff-baseline-pydocstyle`: 1450 remaining in `rules/baselines/ruff/D.txt`
 - `core.quality.ruff-baseline-pyflakes`: 433 remaining in `rules/baselines/ruff/F.txt`
-- `core.quality.ruff-baseline-pygrep-hooks`: 3 remaining in `rules/baselines/ruff/PGH.txt`
 - `core.quality.ruff-baseline-pylint`: 338 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 95 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 41 remaining in `rules/baselines/ruff/RUF.txt`
 - `core.quality.ruff-baseline-tryceratops`: 311 remaining in `rules/baselines/ruff/TRY.txt`
-- `core.quality.suppressions-explained`: 21 remaining in `rules/baselines/suppressions.txt`
+- `core.quality.suppressions-explained`: 18 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates
 
@@ -185,7 +183,6 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.ruff-baseline-pycodestyle-warnings` | Ruff's pycodestyle warnings rules (W) are ignored by ruff check only while rules/baselines/ruff/W.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-pydocstyle` | Ruff's pydocstyle rules (D) are ignored by ruff check only while rules/baselines/ruff/D.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-pyflakes` | Ruff's Pyflakes rules (F) are ignored by ruff check only while rules/baselines/ruff/F.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
-| `core.quality.ruff-baseline-pygrep-hooks` | Ruff's pygrep-hooks rules (PGH) are ignored by ruff check only while rules/baselines/ruff/PGH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-pylint` | Ruff's Pylint rules (PL) are ignored by ruff check only while rules/baselines/ruff/PL.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-pyupgrade` | Ruff's pyupgrade rules (UP) are ignored by ruff check only while rules/baselines/ruff/UP.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-ruff-specific-rules` | Ruff's Ruff-specific rules (RUF) are ignored by ruff check only while rules/baselines/ruff/RUF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
@@ -310,8 +307,8 @@ flowchart LR
   r_core_quality_ruff_baseline_pycodestyle_warnings("core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)")
   r_core_quality_ruff_baseline_pydocstyle("core.quality.ruff-baseline-pydocstyle (ratcheted)")
   r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
-  r_core_quality_ruff_baseline_pygrep_hooks("core.quality.ruff-baseline-pygrep-hooks (ratcheted)")
   r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
+  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
   r_core_quality_ruff_baseline_flake8_type_checking --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_flake8_unused_arguments --> e_quality_guard_ruff_baselines
@@ -326,16 +323,15 @@ flowchart LR
   r_core_quality_ruff_baseline_pycodestyle_warnings --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pydocstyle --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pyflakes --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_pygrep_hooks --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pylint --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pyupgrade --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
+  r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_quality["CI pr.yaml:quality"]
-  r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
   r_core_quality_ruff_baseline_tryceratops("core.quality.ruff-baseline-tryceratops (ratcheted)")
   r_core_quality_ruff_baselines_tests_pass("core.quality.ruff-baselines-tests-pass (enforced)")
   e_CI_job_quality["CI job quality"]
@@ -359,9 +355,8 @@ flowchart LR
   e_pytest_tests_core_test_no_network_py["pytest tests/core/test_no_network.py"]
   r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
-  r_core_quality_ruff_baseline_pyupgrade --> e_quality_guard_ruff_baselines
-  e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_ruff_specific_rules --> e_quality_guard_ruff_baselines
+  e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_tryceratops --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baselines_tests_pass --> e_CI_job_quality
   e_CI_job_quality --> j_CI_pr_yaml_quality

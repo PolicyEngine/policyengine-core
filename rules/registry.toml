@@ -816,30 +816,6 @@ invocation = "make quality-check"
 
 
 [[rule]]
-id = "core.quality.ruff-baseline-pygrep-hooks"
-category = "quality"
-statement = "Ruff's pygrep-hooks rules (PGH) are ignored by ruff check only while rules/baselines/ruff/PGH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
-rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
-scope = ["**/*.py", "**/*.ipynb"]
-tier = "mechanical"
-status = "ratcheted"
-autofix = false
-[rule.enforcer]
-kind = "quality-guard"
-name = "ruff-baselines"
-[rule.baseline]
-file = "rules/baselines/ruff/PGH.txt"
-count = 3
-[rule.downgrade]
-reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pygrep-hooks rules, listed so they can be fixed in later pull requests"
-issue = 732
-[[rule.ci]]
-workflow = ".github/workflows/pr.yaml"
-job = "quality"
-invocation = "make quality-check"
-
-
-[[rule]]
 id = "core.quality.ruff-baseline-pylint"
 category = "quality"
 statement = "Ruff's Pylint rules (PL) are ignored by ruff check only while rules/baselines/ruff/PL.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
@@ -2203,7 +2179,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 36
+count = 35
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699
@@ -2233,7 +2209,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/suppressions.txt"
-count = 21
+count = 18
 [rule.downgrade]
 reason = "The rule starts ratcheted with the suppressions core had that named no code or gave no reason when the check was added, rather than enforced at zero; the issue tracks explaining or removing them."
 issue = 699

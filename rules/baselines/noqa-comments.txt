@@ -8,8 +8,7 @@
 policyengine_core/_step_timings.py: return-value (type: ignore)
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
-policyengine_core/parameters/config.py: (all) (type: ignore)
-policyengine_core/tools/test_runner.py: (all)
+policyengine_core/tools/test_runner.py: T201
 scripts/benchmark_country_packages.py: import-untyped (type: ignore)
 scripts/rules/model.py: ANN401
 scripts/run_quality_guards.py: E402
@@ -40,4 +39,4 @@ tests/core/variables/test_variable_formula_determinism.py: NPY002
 tests/core/variables/test_variable_formula_determinism.py: NPY002
 tests/core/variables/test_variable_formula_determinism.py: NPY002
 tests/core/variables/test_variable_formula_determinism.py: NPY002
-tests/fixtures/chained_uprating_reference.py: (all) (ruff: noqa)
+tests/fixtures/chained_uprating_reference.py: C408, C901, D202, D205, D212, D400, D413, D415, E501, EM102, ERA001, I001, ISC003, N806, PERF401, PLR0912, PLR0913, PLR0915, PLR0917, RET504, RUF005, TRY003, UP007, UP045 (ruff: noqa)

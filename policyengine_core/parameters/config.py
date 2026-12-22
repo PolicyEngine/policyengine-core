@@ -21,7 +21,7 @@ except ImportError:
     warnings.warn(" ".join(message), LibYAMLWarning)
     from yaml import (
         SafeLoader as Loader,
-    )  # type: ignore # (see https://github.com/python/mypy/issues/1153#issuecomment-455802270)
+    )
 
 ALLOWED_PARAM_TYPES = (float, int, bool, type(None), list)
 COMMON_KEYS = {"description", "metadata", "documentation"}

@@ -282,7 +282,7 @@ def test_reruns_do_not_multiply_through_nested_calculations():
 
 
 def test_input_handler_calling_calculate_directly_still_drops():
-    """A private _calculate (here a carry-over, no formula) also counts as calculating."""
+    """A private _calculate (a carry-over, no formula) also counts as calculating."""
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
@@ -484,7 +484,7 @@ def test_input_change_in_an_unrelated_simulation_leaves_this_one_caching():
 
 
 def test_refused_result_is_not_kept_by_a_caller_in_another_family():
-    """A worker (its own family) calls back into the consumer, which calls the worker again."""
+    """A worker in its own family calls the consumer, which calls the worker again."""
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
@@ -551,7 +551,7 @@ def test_refused_result_is_not_kept_by_a_caller_in_another_family():
 
 
 def test_caller_in_the_same_family_runs_again_after_the_change():
-    """A parent read its branch, then called a branch formula that changed the branch's input."""
+    """A parent read its branch, then a branch formula it called changed that input."""
 
     def run(input_first):
         def changes_source(person, period):
@@ -588,7 +588,7 @@ def test_caller_in_the_same_family_runs_again_after_the_change():
 
 
 def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
-    """A worker family whose ``worker_outer`` calls back into a consumer's ``from_worker``."""
+    """A worker family whose ``worker_outer`` calls a consumer's ``from_worker``."""
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 
@@ -647,7 +647,10 @@ def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
 
 
 def test_refused_result_that_returns_early_still_taints_its_caller():
-    """A carry-over default returned before any cache decision, after an input change."""
+    """A carry-over default returned before any cache decision.
+
+    It is returned after an input change.
+    """
 
     def leaf(person, period):
         if np.any(person("source", period) != 3):

@@ -85,13 +85,3 @@ policyengine_core/tools/simulation_dumper.py: E501
 scripts/template_values.py: E501
 scripts/template_values.py: E501
 scripts/template_values.py: E501
-tests/core/test_branch_input_other_paths.py: E501
-tests/core/test_branch_input_other_paths.py: E501
-tests/core/test_branch_input_reruns.py: E501
-tests/core/test_branch_input_reruns.py: E501
-tests/core/test_branch_input_reruns.py: E501
-tests/core/test_branch_input_reruns.py: E501
-tests/core/test_branch_input_reruns.py: E501
-tests/core/test_simulations.py: E501
-tests/core/test_simulations.py: E501
-tests/core/test_simulations.py: E501

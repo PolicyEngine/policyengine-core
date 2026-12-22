@@ -1,7 +1,5 @@
 import os
-import tempfile
 import warnings
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
 import numpy as np
@@ -9,7 +7,7 @@ import psutil
 from numpy.typing import ArrayLike
 
 from policyengine_core import commons, holders, periods, tools
-from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
+from policyengine_core.data_storage import InMemoryStorage
 from policyengine_core.data_storage._memory_usage import (
     _add_fast_cache_bytes,
     _ByteCounter,
@@ -245,35 +243,6 @@ class Holder(_HolderInputs):
         new_dict["simulation"] = population.simulation
 
         return new
-
-    def create_disk_storage(
-        self, directory: str | None = None, preserve: bool = False
-    ) -> OnDiskStorage:
-        """Create storage for this holder, or a named directory for a dump.
-
-        Independently created temporary storages have distinct directories,
-        even when a clone still reads an earlier holder for this variable.
-        Explicit or preserved storages keep the ``directory/variable`` layout.
-        """
-        if directory is None and not preserve:
-            storage_dir = tempfile.mkdtemp(
-                prefix=f"{self.variable.name}_",
-                dir=self.simulation.data_storage_dir,
-            )
-        else:
-            if directory is None:
-                directory = self.simulation.data_storage_dir
-            storage_dir = os.path.join(directory, self.variable.name)  # noqa: PTH118  # stored as the disk storage's folder
-            Path(storage_dir).mkdir(parents=True, exist_ok=True)
-        # In the temporary folder the simulation made, the storage (and every
-        # clone or copy of it) keeps the folder until it is collected, so the
-        # folder outlives the simulation while a clone still reads it (see
-        # ``OnDiskStorage``).
-        return OnDiskStorage(
-            storage_dir,
-            is_eternal=(self.variable.definition_period == periods.ETERNITY),
-            preserve_storage_dir=preserve,
-        )
 
     def _input_unchanged(
         self, period: Period, array: ArrayLike, branch_name: str = "default"

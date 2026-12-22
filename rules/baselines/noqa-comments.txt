@@ -11,8 +11,8 @@ policyengine_core/_step_timings.py: return-value (type: ignore)
 policyengine_core/country_template/situation_examples/__init__.py: PTH100
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
+policyengine_core/holders/_holder_storage.py: PTH118
 policyengine_core/holders/holder.py: BLE001
-policyengine_core/holders/holder.py: PTH118
 policyengine_core/parameters/parameter_node.py: PTH118
 policyengine_core/parameters/parameter_node.py: PTH122
 policyengine_core/periods/helpers.py: TRY004

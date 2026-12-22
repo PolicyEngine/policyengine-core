@@ -930,7 +930,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PTH.txt"
-count = 216
+count = 40
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-use-pathlib rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -2280,7 +2280,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 122
+count = 142
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699

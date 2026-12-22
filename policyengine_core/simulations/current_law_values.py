@@ -269,7 +269,7 @@ class CurrentLawValues:
                     "arrays": entries,
                 }
                 file.attrs[MANIFEST_ATTRIBUTE] = json.dumps(manifest, sort_keys=True)
-            os.replace(temporary_path, path)
+            temporary_path.replace(path)
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()

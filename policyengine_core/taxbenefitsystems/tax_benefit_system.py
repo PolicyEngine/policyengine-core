@@ -9,6 +9,7 @@ import os
 import traceback
 import typing
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -279,18 +280,18 @@ class TaxBenefitSystem(_VariableLoading):
     @_timed_step()
     def add_variables_from_directory(self, directory: str) -> None:
         """Recursively explores a directory, and adds all OpenFisca variables found there to the tax and benefit system."""
-        py_files = glob.glob(os.path.join(directory, "*.py"))
+        py_files = glob.glob(os.path.join(directory, "*.py"))  # noqa: PTH118, PTH207  # each path becomes a variable module's file name
         # Try to get the __init__.py file. The __init__.py file may contain metadata about the directory.
-        init_module = os.path.join(directory, "__init__.py")
+        init_module = os.path.join(directory, "__init__.py")  # noqa: PTH118  # compared with the paths glob lists
         if init_module in py_files:
             # Extract the label and description from the __init__.py file
             py_files.remove(init_module)
             self.add_variable_metadata_from_folder(init_module)
-        if "README.md" in os.listdir(directory):
-            self.add_variable_metadata_from_folder(os.path.join(directory, "README.md"))
+        if any(child.name == "README.md" for child in Path(directory).iterdir()):
+            self.add_variable_metadata_from_folder(os.path.join(directory, "README.md"))  # noqa: PTH118  # the path is shown in the error log
         for py_file in py_files:
             self.add_variables_from_file(py_file)
-        subdirectories = glob.glob(os.path.join(directory, "*/"))
+        subdirectories = glob.glob(os.path.join(directory, "*/"))  # noqa: PTH118, PTH207  # each folder's path becomes its modules' file names
         for subdirectory in subdirectories:
             self.add_variables_from_directory(subdirectory)
 
@@ -325,8 +326,8 @@ class TaxBenefitSystem(_VariableLoading):
             raise ValueError(message) from error
 
         self.add_variables_from_directory(extension_directory)
-        param_dir = os.path.join(extension_directory, "parameters")
-        if os.path.isdir(param_dir):
+        param_dir = os.path.join(extension_directory, "parameters")  # noqa: PTH118  # stored as the extension's ParameterNode.file_path
+        if Path(param_dir).is_dir():
             extension_parameters = ParameterNode(directory_path=param_dir)
             self.parameters.merge(extension_parameters)
 
@@ -653,6 +654,6 @@ class TaxBenefitSystem(_VariableLoading):
         """Adds metadata to variables that are modelled by PolicyEngine."""
         if self.modelled_policies is None:
             return
-        with open(self.modelled_policies) as f:
+        with Path(self.modelled_policies).open() as f:
             modelled_policies = yaml.safe_load(f)
         self.modelled_policies = modelled_policies

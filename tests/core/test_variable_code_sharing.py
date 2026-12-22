@@ -15,6 +15,7 @@ import textwrap
 import threading
 import types
 from importlib.machinery import SourceFileLoader
+from pathlib import Path
 
 import pytest
 
@@ -81,9 +82,9 @@ def test_shared_code_is_compiled_from_the_current_source():
     CountryTaxBenefitSystem()
     assert tbs_module._variable_file_code
     for path, (digest, code) in tbs_module._variable_file_code.items():
-        if not os.path.exists(path):
+        if not Path(path).exists():
             continue  # a temporary file from another test
-        with open(path, "rb") as f:
+        with Path(path).open("rb") as f:
             source = f.read()
         if hashlib.sha256(source).digest() != digest:
             continue  # a file another test changed after loading it
@@ -142,7 +143,7 @@ def test_a_symlink_then_parent_path_reads_the_os_resolved_file(
     # The oracle is open(), as used by the importer: POSIX follows the link
     # before '..', whereas Windows collapses '..' before following the link.
     source_values = {VARIABLE_FILE.format(value=value): value for value in (1, 9)}
-    with open(linked_path) as source_file:
+    with linked_path.open() as source_file:
         expected_value = source_values[source_file.read()]
     if os.name == "posix":
         assert expected_value == 1
@@ -153,7 +154,7 @@ def test_a_symlink_then_parent_path_reads_the_os_resolved_file(
 
     first = _system_with_probe(linked_path)
     assert _value(first) == pytest.approx(expected_value)
-    with open(linked_path, "w") as source_file:
+    with linked_path.open("w") as source_file:
         source_file.write(VARIABLE_FILE.format(value=2))
     second = _system_with_probe(linked_path)
     assert _value(second) == pytest.approx(2)
@@ -218,10 +219,10 @@ def test_a_changed_file_is_compiled_again(tmp_path):
     second = _system_with_probe(path)
     old = tbs_module._variable_file_code[str(path)][1]
     # The same size and modification time: only the content tells them apart.
-    stat = os.stat(path)
+    stat = path.stat()
     path.write_text(VARIABLE_FILE.format(value=2))
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-    assert os.stat(path).st_size == stat.st_size
+    assert path.stat().st_size == stat.st_size
     third = _system_with_probe(path)
 
     assert _formula(first, "shared_code_probe").__code__ is (

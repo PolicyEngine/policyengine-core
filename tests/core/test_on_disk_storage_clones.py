@@ -23,9 +23,8 @@ files, as before.
 from __future__ import annotations
 
 import copy
-import glob
-import os
 import pickle
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -116,9 +115,7 @@ def storage(tmp_path):
 
 
 def _npy_files(storage):
-    return sorted(
-        glob.glob(os.path.join(storage.storage_dir, "**", "*.npy"), recursive=True)
-    )
+    return sorted(str(path) for path in Path(storage.storage_dir).glob("**/*.npy"))
 
 
 def test_storages_cloned_from_one_another_keep_their_own_values(storage):

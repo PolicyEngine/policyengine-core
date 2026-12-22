@@ -8,8 +8,8 @@ disk-backed and a memory-backed simulation family side by side.
 from __future__ import annotations
 
 import gc
-import os
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -123,7 +123,7 @@ class _Family:
             for holder in population._holders.values()
             if holder._disk_storage is not None
             for path in holder._disk_storage._files.values()
-            if not os.path.isfile(path)
+            if not Path(path).is_file()
         ]
 
 
@@ -223,4 +223,4 @@ def test_disk_storage_gives_the_results_memory_storage_gives(operations):
         gc.collect()
 
     assert errors == []
-    assert [directory for directory in directories if os.path.exists(directory)] == []
+    assert [directory for directory in directories if Path(directory).exists()] == []

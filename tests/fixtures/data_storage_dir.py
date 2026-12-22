@@ -8,10 +8,10 @@ Shared by ``tests/core/test_data_storage_dir.py`` (examples) and
 from __future__ import annotations
 
 import contextlib
-import os
 import shutil
 import tempfile
 import warnings
+from pathlib import Path
 
 import numpy as np
 
@@ -116,4 +116,8 @@ def temporary_folders():
 
 def storage_folders(folder: str) -> list:
     """The folders simulations made (``openfisca_*``) in ``folder``."""
-    return sorted(name for name in os.listdir(folder) if name.startswith("openfisca_"))
+    return sorted(
+        child.name
+        for child in Path(folder).iterdir()
+        if child.name.startswith("openfisca_")
+    )

@@ -14,8 +14,8 @@ key, and YAML cases produce the same outcomes and values with or without it.
 
 import contextlib
 import gc
-import os
 import weakref
+from pathlib import Path
 
 import pytest
 
@@ -374,7 +374,7 @@ def _check_cache_requests(
             del reference[reform_keys[0]]
 
 
-yaml_tests_dir = os.path.dirname(yaml_tests.__file__)
+yaml_tests_dir = str(Path(yaml_tests.__file__).parent)
 
 INLINE_PARAMETER_CASES = """
 - name: "A dotted parameter input builds a reform system"
@@ -454,9 +454,9 @@ def test_yaml_cases_have_the_same_outcomes_with_and_without_the_pause(
     inline = tmp_path / "inline_parameters.yaml"
     inline.write_text(INLINE_PARAMETER_CASES, encoding="utf-8")
     paths = [
-        os.path.join(yaml_tests_dir, "test_with_reform.yaml"),
-        os.path.join(yaml_tests_dir, "test_with_reform_2.yaml"),
-        os.path.join(yaml_tests_dir, "test_with_extension.yaml"),
+        str(Path(yaml_tests_dir) / "test_with_reform.yaml"),
+        str(Path(yaml_tests_dir) / "test_with_reform_2.yaml"),
+        str(Path(yaml_tests_dir) / "test_with_extension.yaml"),
         str(inline),
     ]
 

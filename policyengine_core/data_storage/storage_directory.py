@@ -84,6 +84,7 @@ import os
 import shutil
 import tempfile
 import weakref
+from pathlib import Path
 from typing import Optional
 
 
@@ -110,7 +111,7 @@ def directory_containing(path: str) -> Optional["TemporaryStorageDirectory"]:
         directory = _LIVE.get(key)
         if directory is not None:
             return directory
-        parent = os.path.dirname(key)
+        parent = str(Path(key).parent)
         if parent == key:
             return None
         key = parent
@@ -140,7 +141,7 @@ def _remove_all_but(folder: str, kept: set) -> None:
     except OSError:
         return
     for entry in entries:
-        key = os.path.join(folder, os.path.normcase(entry.name))
+        key = str(Path(folder) / os.path.normcase(entry.name))
         if key in kept:
             continue
         is_folder = entry.is_dir(follow_symlinks=False)
@@ -152,7 +153,7 @@ def _remove_all_but(folder: str, kept: set) -> None:
             shutil.rmtree(entry.path, ignore_errors=True)
         else:
             try:
-                os.unlink(entry.path)
+                Path(entry.path).unlink()
             except OSError:
                 pass
 
@@ -193,7 +194,7 @@ class TemporaryStorageDirectory:
         # another's folder made this one in it, say) would remove this one
         # with it, so this one keeps that one alive, and has it leave what
         # this one keeps (see ``keep``). That one may keep another, and so on.
-        self._container = directory_containing(os.path.dirname(self.path))
+        self._container = directory_containing(str(Path(self.path).parent))
         self._finalizer = weakref.finalize(
             self, _remove_directory, self.path, key, self._creator_pid, self._kept
         )

@@ -48,7 +48,7 @@ def resolve_python(
             if not os.access(python, os.X_OK):
                 raise SideError(f"{side}: {python} is not executable")
             # A bare name would be looked up on PATH when the side is run.
-            return os.path.abspath(python)
+            return os.path.abspath(python)  # noqa: PTH100  # Path.resolve() would turn a virtual environment's interpreter into its base one
         if Path(python).is_dir():
             raise SideError(
                 f"{side}: {python} is a folder; pass the Python interpreter "

@@ -118,7 +118,7 @@ def _dataset_argument(dataset):
     read a file by its suffix.
     """
     if dataset and Path(dataset).exists():
-        return os.path.abspath(dataset)
+        return os.path.abspath(dataset)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
     return dataset
 
 

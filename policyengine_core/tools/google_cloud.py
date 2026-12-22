@@ -81,7 +81,7 @@ def download_gcs_file(
     if local_path is None:
         # Download to a temp directory, preserving the filename
         filename = Path(file_path).name
-        local_path = os.path.join(tempfile.gettempdir(), filename)
+        local_path = str(Path(tempfile.gettempdir()) / filename)
 
     blob.download_to_filename(local_path)
     return local_path

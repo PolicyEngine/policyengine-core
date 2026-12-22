@@ -1,6 +1,5 @@
 import csv
 import gc
-import os
 import subprocess
 import sys
 import weakref
@@ -436,7 +435,7 @@ def test_performance_graph_option_output(request):
 
     assert test_item.simulation.trace
     for path in paths:
-        assert os.path.isfile(path)
+        assert Path(path).is_file()
 
     clean_performance_files(paths)
 
@@ -458,7 +457,7 @@ def test_performance_tables_option_output(request, tmp_path, monkeypatch):
 
     assert test_item.simulation.trace
     for path in paths:
-        assert os.path.isfile(path)
+        assert Path(path).is_file()
 
     clean_performance_files(paths)
 
@@ -873,5 +872,5 @@ output:
 
 def clean_performance_files(paths: list[str]):
     for path in paths:
-        if os.path.isfile(path):
-            os.remove(path)
+        if Path(path).is_file():
+            Path(path).unlink()

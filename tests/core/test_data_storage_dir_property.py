@@ -237,10 +237,10 @@ class _Run:
         elif kind == "make":
             _, _, preserve = operation
             self.made += 1
-            storage_dir = os.path.join(
-                target.simulation.data_storage_dir, f"made_{self.made}"
+            storage_dir = str(
+                Path(target.simulation.data_storage_dir) / f"made_{self.made}"
             )
-            os.mkdir(storage_dir)
+            Path(storage_dir).mkdir()
             storage = OnDiskStorage(storage_dir, preserve_storage_dir=preserve)
             stored = values(VARIABLES[0], self.made)
             storage.put(stored, YEARS[0])
@@ -257,8 +257,8 @@ class _Run:
             folder = target.simulation.data_storage_dir
             if inside:
                 self.made += 1
-                folder = os.path.join(folder, f"nested_{self.made}")
-                os.mkdir(folder)
+                folder = str(Path(folder) / f"nested_{self.made}")
+                Path(folder).mkdir()
                 self.given.append(folder)
                 nested = disk_simulation(folder)
             else:
@@ -307,7 +307,7 @@ def _check_left(root, given, preserved):
             part.startswith("openfisca_")
             for part in Path(os.path.relpath(folder, root)).parts
         ):
-            assert os.path.isdir(folder), f"{folder}, given, is removed"
+            assert Path(folder).is_dir(), f"{folder}, given, is removed"
             leading.add(os.path.realpath(folder))
     for folder, _, files in os.walk(root):
         real = os.path.realpath(folder)
@@ -355,13 +355,13 @@ def test_storage_folders_keep_what_is_read_and_leave_only_what_is_preserved(
     with temporary_folders() as root:
         chosen = None
         if caller_chooses_the_folder:
-            chosen = os.path.join(root, "chosen")
-            os.mkdir(chosen)
+            chosen = str(Path(root) / "chosen")
+            Path(chosen).mkdir()
 
         preserved, given = _run(operations, chosen)
         gc.collect()
 
         if chosen is not None:
-            assert os.path.isdir(chosen)
+            assert Path(chosen).is_dir()
             given.append(chosen)
         _check_left(root, given, preserved)

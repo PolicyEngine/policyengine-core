@@ -366,7 +366,7 @@ def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
                 continue
             # The interpreter's folder is resolved, not the interpreter: an
             # environment's python is a link to another environment's.
-            folder = os.path.realpath(os.path.dirname(os.path.abspath(python)))
+            folder = os.path.realpath(Path(os.path.abspath(python)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
             if folder == environment or folder.startswith(environment + os.sep):
                 raise PlanError(
                     f"--{side}-python {python} is in {environment}, the "

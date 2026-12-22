@@ -8,12 +8,23 @@
 .github/country_main_tests.py: S314
 policyengine_core/_step_timings.py: BLE001
 policyengine_core/_step_timings.py: return-value (type: ignore)
+policyengine_core/country_template/situation_examples/__init__.py: PTH100
 policyengine_core/holders/holder.py: BLE001
+policyengine_core/holders/holder.py: PTH118
 policyengine_core/parameters/config.py: (all) (type: ignore)
+policyengine_core/parameters/parameter_node.py: PTH118
 policyengine_core/periods/helpers.py: TRY004
+policyengine_core/scripts/run_test.py: PTH100
 policyengine_core/simulations/_simulation_samples.py: S311
 policyengine_core/simulations/helpers.py: BLE001
+policyengine_core/taxbenefitsystems/_variable_loading.py: PTH100
+policyengine_core/taxbenefitsystems/_variable_loading.py: PTH109, PTH117, PTH118
 policyengine_core/taxbenefitsystems/_variable_loading.py: S102
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118, PTH207
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118, PTH207
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY004
 policyengine_core/tools/_version_comparison/_recorder_population.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_population.py: BLE001
@@ -29,6 +40,7 @@ policyengine_core/tools/_version_comparison/_recorder_test_cases.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: BLE001
 policyengine_core/tools/_version_comparison/command.py: BLE001
 policyengine_core/tools/_version_comparison/command.py: S603
+policyengine_core/tools/_version_comparison/environments.py: PTH100
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/test_runner.py: (all)
@@ -39,17 +51,23 @@ policyengine_core/tracers/dependency_recorder.py: BLE001
 scripts/_benchmark_measurement.py: BLE001
 scripts/_benchmark_measurement.py: BLE001
 scripts/_benchmark_measurement.py: BLE001
+scripts/_benchmark_measurement.py: PTH100
 scripts/_benchmark_measurement.py: S301
 scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: BLE001
+scripts/benchmark_country_packages.py: PTH100
 scripts/benchmark_country_packages.py: import-untyped (type: ignore)
 scripts/rules/model.py: ANN401
 scripts/run_quality_guards.py: E402
 scripts/run_quality_guards.py: E402
 scripts/template_values.py: BLE001
 scripts/template_values.py: BLE001
+tests/core/parameter_validation/test_parameter_clone.py: PTH100
+tests/core/parameter_validation/test_parameter_validation.py: PTH100
+tests/core/parameter_validation/test_propagate_units.py: PTH100
+tests/core/parameter_validation/test_unknown_keys.py: PTH100
 tests/core/parameters/operations/test_base_uprating_property.py: BLE001
 tests/core/parameters/test_parameter_node_at_instant_copies.py: BLE001
 tests/core/parameters/test_parameter_node_at_instant_copies.py: S301
@@ -57,6 +75,7 @@ tests/core/parameters/test_parameter_node_at_instant_copies.py: S301
 tests/core/parameters/test_parameter_node_at_instant_copies.py: S301
 tests/core/parameters/test_parameter_node_at_instant_lazy.py: BLE001
 tests/core/parameters/test_parameter_node_at_instant_lazy.py: S301
+tests/core/parameters_fancy_indexing/test_fancy_indexing.py: PTH100
 tests/core/simulations/test_formula_randomness_concurrency.py: BLE001
 tests/core/test_benchmark_country_packages.py: BLE001
 tests/core/test_benchmark_country_packages.py: S301
@@ -126,4 +145,5 @@ tests/core/variables/test_variable_formula_determinism.py: S311
 tests/fixtures/chained_uprating_reference.py: (all) (ruff: noqa)
 tests/fixtures/microsimulation_option_reads.py: BLE001
 tests/fixtures/simulation_copy.py: S301
+tests/fixtures/vectorial_parameter_nodes.py: PTH100
 tests/fixtures/vectorial_parameter_nodes.py: S301

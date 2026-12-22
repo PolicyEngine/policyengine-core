@@ -1,7 +1,7 @@
-import os
 import re
 import traceback
 import warnings
+from pathlib import Path
 
 import numpy
 
@@ -24,9 +24,9 @@ def load_parameter_file(file_path, name=""):
 
     :returns: An instance of :class:`.ParameterNode` or :class:`.ParameterScale` or :class:`.Parameter`.
     """
-    if not os.path.exists(file_path):
+    if not Path(file_path).exists():
         raise ValueError(f"{file_path} does not exist")
-    if os.path.isdir(file_path):
+    if Path(file_path).is_dir():
         return parameters.ParameterNode(name, directory_path=file_path)
     data = _load_yaml_file(file_path)
     return _parse_child(name, data, file_path)
@@ -42,7 +42,7 @@ def _compose_name(path, child_name=None, item_name=None):
 
 
 def _load_yaml_file(file_path):
-    with open(file_path, encoding="utf-8") as f:
+    with Path(file_path).open(encoding="utf-8") as f:
         try:
             return config.yaml.load(f, Loader=config.Loader)
         except (

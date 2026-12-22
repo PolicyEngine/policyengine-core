@@ -3,16 +3,15 @@
 import copy
 import os
 import pickle
+from pathlib import Path
 
 import numpy as np
 
 from policyengine_core.enums import Enum
 from policyengine_core.parameters import ParameterNode
 
-FANCY_INDEXING_DIRECTORY = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "core",
-    "parameters_fancy_indexing",
+FANCY_INDEXING_DIRECTORY = str(
+    Path(os.path.abspath(__file__)).parents[1] / "core" / "parameters_fancy_indexing"  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 )
 INSTANT = "2015-01-01"
 

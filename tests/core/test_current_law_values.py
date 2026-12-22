@@ -935,7 +935,7 @@ def test_the_saved_file_has_the_mode_a_new_file_gets(tmp_path):
 
     _exported().save(path)
 
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o666 & ~_current_umask()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o666 & ~_current_umask()
     assert [item.name for item in tmp_path.iterdir()] == ["values.h5"]
 
 
@@ -992,4 +992,4 @@ def test_saving_never_changes_the_process_umask(tmp_path, monkeypatch):
     monkeypatch.undo()
 
     assert error is None, repr(error)
-    assert stat.S_IMODE(os.stat(path).st_mode) == expected_mode
+    assert stat.S_IMODE(path.stat().st_mode) == expected_mode

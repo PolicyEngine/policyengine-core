@@ -1,6 +1,7 @@
 import os
 import tempfile
 import warnings
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
 import numpy
@@ -262,8 +263,8 @@ class Holder(_HolderInputs):
         else:
             if directory is None:
                 directory = self.simulation.data_storage_dir
-            storage_dir = os.path.join(directory, self.variable.name)
-            os.makedirs(storage_dir, exist_ok=True)
+            storage_dir = os.path.join(directory, self.variable.name)  # noqa: PTH118  # stored as the disk storage's folder
+            Path(storage_dir).mkdir(parents=True, exist_ok=True)
         # In the temporary folder the simulation made, the storage (and every
         # clone or copy of it) keeps the folder until it is collected, so the
         # folder outlives the simulation while a clone still reads it (see

@@ -102,13 +102,13 @@ def test_atomic_write():
             file.write("Hello, world\n")
             file.flush()
             # Open the file before overwriting
-            with open(file.name) as file_original:
+            with Path(file.name).open() as file_original:
                 atomic_write(Path(file.name), b"NOPE\n")
 
                 # Open file descriptor still points to the old node
                 assert file_original.readline() == "Hello, world\n"
                 # But if I open it again it has the new content
-                with open(file.name) as file_updated:
+                with Path(file.name).open() as file_updated:
                     assert file_updated.readline() == "NOPE\n"
 
 

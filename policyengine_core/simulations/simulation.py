@@ -524,17 +524,17 @@ class Simulation(_Samples):
             inherited = self._data_storage_dir
             self._data_storage_dir = None
             self._storage_directory = None
-            if os.path.isdir(inherited):
+            if Path(inherited).is_dir():
                 self._storage_dir_parent = inherited
         if self._data_storage_dir is None:
             if self._storage_dir_parent is not None:
-                os.makedirs(self._storage_dir_parent, exist_ok=True)
+                Path(self._storage_dir_parent).mkdir(parents=True, exist_ok=True)
             self._storage_directory = TemporaryStorageDirectory(
                 self._storage_dir_parent
             )
             self._data_storage_dir = self._storage_directory.path
         elif not self._made_data_storage_dir():
-            os.makedirs(self._data_storage_dir, exist_ok=True)
+            Path(self._data_storage_dir).mkdir(parents=True, exist_ok=True)
         self._storage_dir_pid = pid
         return self._data_storage_dir
 

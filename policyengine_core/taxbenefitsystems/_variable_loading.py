@@ -55,7 +55,7 @@ def _compiled_variable_file(loader) -> types.CodeType:
     # Preserve the loader's spelling in the absolute cache key and co_filename
     # too, so files that the OS opens differently cannot collide.
     filename = loader.get_filename()
-    path = filename if os.path.isabs(filename) else os.path.join(os.getcwd(), filename)
+    path = filename if os.path.isabs(filename) else os.path.join(os.getcwd(), filename)  # noqa: PTH109, PTH117, PTH118  # keeps the loader's spelling, which the code cache key and co_filename store
     source = loader.get_data(filename)
     digest = hashlib.sha256(source).digest()
     with _variable_file_code_lock:
@@ -175,9 +175,8 @@ class _VariableLoading(_SystemState):
     def add_variables_from_file(self, file_path: str) -> None:
         """Adds all OpenFisca variables contained in a given file to the tax and benefit system."""
         try:
-            file_name = os.path.splitext(os.path.basename(file_path))[0]
-
             path = Path(file_path)
+            file_name = path.stem
 
             # Get the relative location, e.g. policyengine_uk/variables/gov/child_benefit.py -> gov.child_benefit
             try:
@@ -192,7 +191,7 @@ class _VariableLoading(_SystemState):
             #  As Python remembers loaded modules by name, in order to prevent collisions, we need to make sure that:
             #  - Files with the same name, but located in different directories, have a different module names. Hence the file path hash in the module name.
             #  - The same file, loaded by different tax and benefit systems, has distinct module names. Hence the `id(self)` in the module name.
-            module_name = f"{id(self)}_{hash(os.path.abspath(file_path))}_{file_name}"
+            module_name = f"{id(self)}_{hash(os.path.abspath(file_path))}_{file_name}"  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 
             try:
                 spec = importlib.util.spec_from_file_location(module_name, file_path)
@@ -252,7 +251,7 @@ class _VariableLoading(_SystemState):
 
             metadata = {}
 
-            with open(file_path) as f:
+            with path.open() as f:
                 # Get the header as the label (making sure to remove the leading hash), and the rest as the description
                 lines = f.readlines()
                 metadata["label"] = lines[0].replace("# ", "").strip()

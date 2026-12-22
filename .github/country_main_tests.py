@@ -347,7 +347,7 @@ def run_compare(
     text = summary(released, candidate, result, baseline)
     print(text)
     if summary_path:
-        with open(summary_path, "a") as output:
+        with Path(summary_path).open("a") as output:
             output.write(text)
     if json_path:
         Path(json_path).write_text(

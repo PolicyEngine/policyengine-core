@@ -35,6 +35,7 @@ import math
 import os
 import tempfile
 import warnings
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -527,7 +528,7 @@ def test_dump_branch_saves_the_values_the_branch_reads(system):
     branch.set_input("uprated_income", 2017, [3_000.0])
     branch.set_input("uprated_income", 2018, [5_000.0])
 
-    directory = os.path.join(tempfile.mkdtemp(), "dump")
+    directory = str(Path(tempfile.mkdtemp()) / "dump")
     simulation_dumper.dump_simulation(branch, directory)
     restored = simulation_dumper.restore_simulation(directory, system)
 
@@ -555,7 +556,7 @@ def test_restored_branch_dump_calculates_what_the_branch_calculates(system):
     # Calculated on the branch only.
     branch.calculate("uprated_income", 2017)
 
-    directory = os.path.join(tempfile.mkdtemp(), "dump")
+    directory = str(Path(tempfile.mkdtemp()) / "dump")
     simulation_dumper.dump_simulation(branch, directory)
     restored = simulation_dumper.restore_simulation(directory, system)
 
@@ -578,7 +579,7 @@ def test_restore_simulation_leaves_out_files_that_are_not_values(system, tmp_pat
     simulation.set_input("uprated_income", 2016, [1_000.0])
     directory = str(tmp_path / "dump")
     simulation_dumper.dump_simulation(simulation, directory)
-    np.save(os.path.join(directory, "uprated_income", "stray.npy"), np.array([9.0]))
+    np.save(str(Path(directory) / "uprated_income" / "stray.npy"), np.array([9.0]))
 
     with pytest.warns(UserWarning, match="stray.npy"):
         restored = simulation_dumper.restore_simulation(directory, system)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import typing
+from pathlib import Path
 from typing import Optional, Union
 
 import numpy
@@ -72,7 +73,7 @@ class VariableGraph:
         if output_vars is None:
             output_vars = []
         try:
-            os.mkdir(dir)
+            Path(dir).mkdir()
         except FileExistsError:
             pass
         os.chdir(dir)
@@ -87,7 +88,7 @@ class VariableGraph:
 
             # redirect stdout to prevent net.show from printing the file name
             old_stdout = sys.stdout  # backup current stdout
-            sys.stdout = open(os.devnull, "w")
+            sys.stdout = Path(os.devnull).open("w")
 
             net.show(file_name, notebook=False)
 

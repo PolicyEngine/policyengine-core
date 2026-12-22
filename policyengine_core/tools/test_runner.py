@@ -7,6 +7,7 @@ import traceback
 from collections import OrderedDict
 from collections.abc import ItemsView
 from contextlib import contextmanager
+from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List, cast
 
 import numpy as np
@@ -185,7 +186,7 @@ class YamlFile(pytest.File):
             )
         return (
             name_filter is not None
-            and name_filter not in os.path.splitext(self.fspath.basename)[0]
+            and name_filter not in Path(self.fspath.basename).stem
             and name_filter not in test.get("name", "")
             and name_filter not in keywords
         )

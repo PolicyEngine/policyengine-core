@@ -42,7 +42,7 @@ def atomic_write(file: Path, content: bytes) -> None:
             try:
                 f.write(content)
                 f.close()
-                os.rename(f.name, file.absolute().as_posix())
+                Path(f.name).rename(file.absolute().as_posix())
             except:
                 f.delete = True
                 f.close()

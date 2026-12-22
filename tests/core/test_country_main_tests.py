@@ -473,7 +473,18 @@ def test_compare_fails_without_policyengine_uks_yaml_log(tmp_path, capsys):
     assert not result.exists()
 
 
-def test_a_failure_where_the_release_run_skipped_the_module_is_unsure(tmp_path):
+@pytest.mark.parametrize(
+    "candidate_record",
+    [
+        ("p/test_source_only.py::test_new", "failed"),
+        # This Core can't collect the module at all.
+        ("p/test_source_only.py", "collect-failed"),
+    ],
+    ids=["test-fails", "module-fails-to-collect"],
+)
+def test_a_failure_where_the_release_run_skipped_the_module_is_unsure(
+    tmp_path, candidate_record
+):
     # The release run tests the wheel, which skips this module while
     # collecting, so it has no result to compare a failure with.
     status, result = compare_uk(
@@ -483,17 +494,14 @@ def test_a_failure_where_the_release_run_skipped_the_module_is_unsure(tmp_path):
             ("p/test_source_only.py", "collect-skipped"),
         ],
         {
-            "python-1": [
-                ("p/test_a.py::test_a", "passed"),
-                ("p/test_source_only.py::test_new", "failed"),
-            ],
+            "python-1": [("p/test_a.py::test_a", "passed"), candidate_record],
             "yaml": [("p/policy/a.yaml::case", "passed")],
         },
     )
     assert status == 0
     saved = json.loads(result.read_text())
     assert saved["broken"] == []
-    assert saved["unsure"] == ["p/test_source_only.py::test_new"]
+    assert saved["unsure"] == [candidate_record[0]]
     assert (
         "Failing with this Core in files the release run did not collect: 1"
         in saved["summary"]
@@ -698,6 +706,13 @@ def test_each_package_has_its_own_check_and_comment(tmp_path, candidate_outcome)
     assert payload["body"].startswith(
         f"{country.UK.marker}\n### policyengine-uk main against this Core\n"
     )
+    # Either way, the comment names the tests it didn't compare.
+    assert (
+        "Not compared: shard 10's tests, which need a licensed dataset; "
+        f"`{LEFT_OUT}`, since it passes only with the Core versions "
+        "policyengine-uk has qualified." in payload["body"]
+    )
+    assert country.US.not_compared == ""
     if candidate_outcome == "failed":
         assert check[2]["conclusion"] == "neutral"
         assert (
@@ -1150,17 +1165,32 @@ def test_the_policyengine_uk_yaml_tests_record_each_outcome():
 
 # Records each test report's node ID and outcome, as policyengine-uk's
 # pytest_outcome_log plugin keys its records by the report's node ID.
+# It also marks the case named "Expected to fail by a plugin" while
+# collecting, as policyengine-uk's conftest marks the tests it skips. (A skip
+# marker would stop pytest on any YAML case: Core's YamlItem reports no line
+# number for pytest to place the skip at.)
 REPORT_RECORDER = """
 import json
 import os
+
+import pytest
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if getattr(item, "test", {}).get("name") == "Expected to fail by a plugin":
+            item.add_marker(pytest.mark.xfail(reason="marked by a plugin", strict=True))
 
 
 def pytest_runtest_logreport(report):
     with open(os.environ["RECORDED_REPORTS"], "a", encoding="utf-8") as file:
         file.write(json.dumps([report.nodeid, report.when, report.outcome]) + "\\n")
 """
-# Five cases of one YAML file for the country template: a unique name, a
-# failing one, one with no name and two that share a name.
+# Core's plugin that gives each YAML case its own node ID.
+YAML_CASE_NODE_IDS = ROOT / ".github" / "yaml_case_node_ids.py"
+# Six cases of one YAML file for the country template: a unique name, a
+# failing one, one with no name, two that share a name, and a failing one a
+# plugin marks as expected to fail.
 YAML_CASES = """
 - name: Pays tax
   period: 2017-01
@@ -1191,12 +1221,18 @@ YAML_CASES = """
     salary: 10000
   output:
     income_tax: 1500
+- name: Expected to fail by a plugin
+  period: 2017-01
+  input:
+    salary: 10000
+  output:
+    income_tax: 1
 """
 
 
 def test_each_yaml_case_gets_its_own_node_id(tmp_path):
     # Core's YAML collector names every case "", so without the plugin all
-    # five cases share the node ID "cases.yaml::" and an outcome log keeps one
+    # six cases share the node ID "cases.yaml::" and an outcome log keeps one
     # record for the file.
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     (tmp_path / "cases.yaml").write_text(YAML_CASES)
@@ -1206,8 +1242,8 @@ def test_each_yaml_case_gets_its_own_node_id(tmp_path):
     recorded = tmp_path / "reports.jsonl"
     environment = {
         **os.environ,
-        "PYTHONPATH": f"{ROOT / '.github'}{os.pathsep}{plugins}",
-        "PYTEST_ADDOPTS": "-p yaml_case_node_ids -p record_reports",
+        "PYTHONPATH": f"{YAML_CASE_NODE_IDS.parent}{os.pathsep}{plugins}",
+        "PYTEST_ADDOPTS": f"-p {YAML_CASE_NODE_IDS.stem} -p record_reports",
         "RECORDED_REPORTS": str(recorded),
     }
     command = [
@@ -1230,8 +1266,12 @@ def test_each_yaml_case_gets_its_own_node_id(tmp_path):
     # pytest exits 1: one case fails.
     assert run.returncode == 1, run.stdout + run.stderr
     reports = [json.loads(entry) for entry in recorded.read_text().splitlines()]
-    calls = {nodeid: outcome for nodeid, when, outcome in reports if when == "call"}
-    assert calls == {
+    # Each case's outcome: its call's, or a setup's that didn't pass.
+    outcomes = {}
+    for nodeid, when, outcome in reports:
+        if when == "call" or outcome != "passed":
+            outcomes.setdefault(nodeid, outcome)
+    assert outcomes == {
         "cases.yaml::Pays tax": "passed",
         "cases.yaml::Fails": "failed",
         # Numbered by its place in the file: it has no name.
@@ -1239,10 +1279,13 @@ def test_each_yaml_case_gets_its_own_node_id(tmp_path):
         # Numbered too: another case has the same name.
         "cases.yaml::Shared [4]": "passed",
         "cases.yaml::Shared [5]": "passed",
+        # The case under its new node ID keeps the plugin's marker: pytest
+        # reports a test that fails as expected as skipped.
+        "cases.yaml::Expected to fail by a plugin": "skipped",
     }
     # Every phase of a case reports under its node ID, so an outcome log sees
     # each case finish.
-    assert {nodeid for nodeid, _, _ in reports} == set(calls)
+    assert {nodeid for nodeid, _, _ in reports} == set(outcomes)
 
 
 def test_policyengine_uk_compare_puts_the_result_on_the_pr():

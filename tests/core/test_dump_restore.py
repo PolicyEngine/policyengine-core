@@ -171,6 +171,17 @@ def test_dump_restores_object_string_ids(
     testing.assert_array_equal(restored.persons.ids, ids, strict=True)
 
 
+@pytest.mark.parametrize("dtype", [float, object])
+def test_disk_storage_never_stores_an_array_without_its_mask(
+    tmp_path: Path, dtype: type
+) -> None:
+    storage = OnDiskStorage(str(tmp_path), preserve_storage_dir=True)
+    values = np.ma.masked_array(np.array([1, 2], dtype=dtype), mask=[False, True])
+    with pytest.raises(TypeError, match=r"2026.*masked"):
+        storage.put(values, YEAR_2026)
+    assert not list(tmp_path.iterdir())
+
+
 def test_disk_storage_rejects_unsupported_objects_before_writing(
     tmp_path: Path,
 ) -> None:

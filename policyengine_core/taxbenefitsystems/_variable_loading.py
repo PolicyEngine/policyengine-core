@@ -215,7 +215,7 @@ class _VariableLoading(_SystemState):
                 else:
                     spec.loader.exec_module(module)
             except NameError as e:
-                logging.exception(
+                log.exception(
                     str(e) + ": if this code used to work, this error might be due "
                     "to a major change in OpenFisca-Core. Checkout the "
                     "changelog to learn more: "

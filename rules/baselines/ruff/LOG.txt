@@ -4,4 +4,3 @@
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/simulations/simulation.py: LOG015
-policyengine_core/taxbenefitsystems/_variable_loading.py: LOG015

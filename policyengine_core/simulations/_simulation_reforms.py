@@ -209,7 +209,7 @@ class _ReformApplication(_CurrentLawReads):
         self.create_shortcuts()
 
     def link_to_entities_instances(self) -> None:
-        for _key, entity_instance in self.populations.items():
+        for entity_instance in self.populations.values():
             entity_instance.simulation = cast("Simulation", self)
 
     def _bind_to_tax_benefit_system(self) -> None:

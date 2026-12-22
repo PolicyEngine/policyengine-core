@@ -496,7 +496,7 @@ class Simulation(_Samples):
             self.tracer = SimpleTracer()
 
     def create_shortcuts(self) -> None:
-        for _key, population in self.populations.items():
+        for population in self.populations.values():
             # create shortcut simulation.person and simulation.household (for instance)
             setattr(self, population.entity.key, population)
 

@@ -254,7 +254,7 @@ def test_fixed_point_fallback_is_absent_from_every_cache(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("cache_mode", ["memory", "disk", "drop", "blacklist"])
 @pytest.mark.parametrize(
-    "definition_period,quantity_type,method,requested,source,expected",
+    ("definition_period", "quantity_type", "method", "requested", "source", "expected"),
     [
         (periods.YEAR, QuantityType.FLOW, "calculate", "2020-01", "2019", 10.25),
         (periods.YEAR, QuantityType.FLOW, "calculate_divide", "2020-01", "2019", 10.25),
@@ -396,7 +396,7 @@ def test_summed_fallback_yields_to_input_supplied_during_calculation(method):
 
 
 @pytest.mark.parametrize(
-    "definition_period,quantity_type,value_type,method,formula_result",
+    ("definition_period", "quantity_type", "value_type", "method", "formula_result"),
     [
         pytest.param(
             periods.YEAR, QuantityType.STOCK, float, "calculate", None, id="stock-month"

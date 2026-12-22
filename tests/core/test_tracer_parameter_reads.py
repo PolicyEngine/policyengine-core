@@ -498,7 +498,7 @@ def root_node(parameters_at_instant):
 
 
 @pytest.mark.parametrize(
-    "select_node, missing_path",
+    ("select_node", "missing_path"),
     [(taxes_node, "taxes.no_such_rate"), (root_node, "no_such_rate")],
     ids=["below-a-node", "below-the-root"],
 )
@@ -571,7 +571,7 @@ def test_attribute_look_up_that_finds_no_child_builds_no_other_child(
 
 
 @pytest.mark.parametrize(
-    "select_node, missing_path",
+    ("select_node", "missing_path"),
     [(taxes_node, "taxes.no_such_rate"), (root_node, "no_such_rate")],
     ids=["below-a-node", "below-the-root"],
 )

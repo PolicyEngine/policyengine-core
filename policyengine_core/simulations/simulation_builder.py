@@ -338,21 +338,13 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         ]
         if unexpected_entities:
             unexpected_entity = unexpected_entities[0]
+            defined_entities = ", ".join(tax_benefit_system.entities_plural())
             raise SituationParsingError(
                 [unexpected_entity],
-                "".join(
-                    [
-                        (
-                            "Some entities in the situation are not defined in "
-                            "the loaded tax and benefit system."
-                        ),
-                        "These entities are not found: {0}.",
-                        "The defined entities are: {1}.",
-                    ]
-                ).format(
-                    ", ".join(unexpected_entities),
-                    ", ".join(tax_benefit_system.entities_plural()),
-                ),
+                "Some entities in the situation are not defined in the loaded tax "
+                "and benefit system."
+                f"These entities are not found: {', '.join(unexpected_entities)}."
+                f"The defined entities are: {defined_entities}.",
             )
         persons_json = input_dict.get(tax_benefit_system.person_entity.plural, None)
 

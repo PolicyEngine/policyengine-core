@@ -6,7 +6,8 @@ See https://openfisca.org/doc/key-concepts/variables.html
 """
 
 # Import from numpy the operations you need to apply on OpenFisca's population vectors
-# Import from openfisca-core the Python objects used to code the legislation in OpenFisca
+# Import from openfisca-core the Python objects used to code the legislation in
+# OpenFisca
 from numpy import maximum as max_
 
 # Import the Entities specifically defined for this tax and benefit system
@@ -37,7 +38,8 @@ class social_security_contribution(Variable):
     entity = Person
     definition_period = MONTH
     label = "Progressive contribution paid on salaries to finance social security"
-    reference = "https://law.gov.example/social_security_contribution"  # Always use the most official source
+    # Always use the most official source
+    reference = "https://law.gov.example/social_security_contribution"
 
     def formula(person, period, parameters):
         """Social security contribution.
@@ -62,8 +64,10 @@ class housing_tax(Variable):
     def formula(household, period, parameters):
         """Housing tax.
 
-        The housing tax is defined for a year, but depends on the `accommodation_size` and `housing_occupancy_status` on the first month of the year.
-        Here period is a year. We can get the first month of a year with the following shortcut.
+        The housing tax is defined for a year, but depends on the `accommodation_size`
+        and `housing_occupancy_status` on the first month of the year.
+        Here period is a year. We can get the first month of a year with the following
+        shortcut.
         To build different periods, see https://openfisca.org/doc/coding-the-legislation/35_periods.html#calculate-dependencies-for-a-specific-period
         """
         january = period.first_month

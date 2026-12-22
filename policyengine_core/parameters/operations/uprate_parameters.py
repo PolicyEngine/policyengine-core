@@ -103,9 +103,9 @@ def uprate_parameters(root: ParameterNode) -> ParameterNode:
 
 def normalize_uprating_metadata(meta: dict | str) -> dict:
     if meta == "self":
-        return dict(parameter="self")
+        return {"parameter": "self"}
     if isinstance(meta, str):
-        return dict(parameter=meta)
+        return {"parameter": meta}
     return meta
 
 
@@ -289,7 +289,7 @@ def sort_parameters_by_uprating_dependencies(
                 for index, visiting_parameter in enumerate(visiting)
                 if id(visiting_parameter) == parameter_id
             )
-            cycle = visiting[cycle_start:] + [parameter]
+            cycle = [*visiting[cycle_start:], parameter]
             raise ValueError(
                 "Cyclic uprating dependency detected: "
                 + " -> ".join(parameter.name for parameter in cycle)
@@ -390,7 +390,8 @@ def uprate_parameter(
         # Ensure that all options are properly defined
         if not all(cadence_options_test):
             raise SyntaxError(
-                f"Failed to uprate {parameter.name} using cadence; start, end, and enactment must all be provided"
+                f"Failed to uprate {parameter.name} using cadence; start, "
+                "end, and enactment must all be provided"
             )
 
         # Construct cadence options object
@@ -399,11 +400,13 @@ def uprate_parameter(
         # Ensure that end comes after start and enactment comes after end
         if cadence_options["end"] <= cadence_options["start"]:
             raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: end must come after start"
+                f"Failed to uprate {parameter.name} using "
+                f"{uprating_parameter.name}: end must come after start"
             )
         if cadence_options["enactment"] <= cadence_options["end"]:
             raise ValueError(
-                f"Failed to uprate {parameter.name} using {uprating_parameter.name}: enactment must come after end"
+                f"Failed to uprate {parameter.name} using "
+                f"{uprating_parameter.name}: enactment must come after end"
             )
 
         # Determine the first date from which to start uprating -
@@ -437,7 +440,9 @@ def uprate_parameter(
 
         if uprater_at_start is None:
             raise ValueError(
-                f"Failed to uprate using {uprating_parameter.name} at {last_instant} for {parameter.name} because the uprating parameter is not defined at {last_instant}."
+                f"Failed to uprate using {uprating_parameter.name} at "
+                f"{last_instant} for {parameter.name} because the uprating "
+                f"parameter is not defined at {last_instant}."
             )
 
         occupied = {v.instant_str for v in parameter.values_list}

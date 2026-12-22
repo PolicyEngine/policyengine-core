@@ -2,26 +2,25 @@ from __future__ import annotations
 
 import typing
 from collections.abc import Iterator, Mapping
-from typing import Optional, Union
+from typing import Optional
 
-import numpy
+import numpy as np
 
 from policyengine_core import parameters, periods
 from policyengine_core.taxscales import TaxScaleLike
 
-from .. import tracers
-
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from policyengine_core import tracers
     from policyengine_core.parameters import (
         ParameterNodeAtInstant,
         VectorialParameterNodeAtInstant,
     )
 
-    ParameterNode = Union[ParameterNodeAtInstant, VectorialParameterNodeAtInstant]
+    ParameterNode = ParameterNodeAtInstant | VectorialParameterNodeAtInstant
 
-    Child = Union[ParameterNode, ArrayLike]
+    Child = ParameterNode | ArrayLike
 
 
 # Copying and pickling look these names up on an instance. Answered by the
@@ -86,7 +85,7 @@ def describe_tax_scale(scale: TaxScaleLike) -> dict[str, object]:
 
 
 def _plain_number(value: object) -> object:
-    return value.item() if isinstance(value, numpy.generic) else value
+    return value.item() if isinstance(value, np.generic) else value
 
 
 def _record_value_read(
@@ -103,7 +102,7 @@ def _record_value_read(
     """
     if isinstance(value, TaxScaleLike):
         value = describe_tax_scale(value)
-    elif not isinstance(value, (numpy.ndarray,) + parameters.ALLOWED_PARAM_TYPES):
+    elif not isinstance(value, (np.ndarray, *parameters.ALLOWED_PARAM_TYPES)):
         return
     tracer.record_parameter_access(name, instant_str, branch_name, value)
 
@@ -211,7 +210,7 @@ def _child_path(parent_path: str, key: str) -> str:
     keys. Joining uses the key's string value, which ``str()`` of a ``str``
     based enum member is not.
     """
-    return ".".join([parent_path, key]) if parent_path else str.__str__(key)
+    return f"{parent_path}.{str.__str__(key)}" if parent_path else str.__str__(key)
 
 
 class TracingParameterNodeAtInstant:
@@ -354,7 +353,7 @@ class TracingParameterNodeAtInstant:
             name = self.parameter_node_at_instant._name
 
         else:
-            name = ".".join([self.parameter_node_at_instant._name, key])
+            name = f"{self.parameter_node_at_instant._name}.{str.__str__(key)}"
 
         _record_value_read(self.tracer, name, period, self.branch_name, child)
 

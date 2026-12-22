@@ -21,7 +21,7 @@ import os
 import subprocess
 import sys
 import textwrap
-from xml.etree import ElementTree
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -76,7 +76,7 @@ def test_gets_a_fresh_fixture(system):
 
 def _outcomes(junit_xml):
     outcomes = {}
-    for case in ElementTree.parse(junit_xml).iter("testcase"):
+    for case in ET.parse(junit_xml).iter("testcase"):
         name = f"{case.get('classname')}.{case.get('name')}"
         failed = case.find("failure") is not None or case.find("error") is not None
         outcomes[name] = "failed" if failed else "passed"
@@ -84,7 +84,7 @@ def _outcomes(junit_xml):
 
 
 @pytest.mark.parametrize(
-    "rerun_module, expected_rerun_outcome",
+    ("rerun_module", "expected_rerun_outcome"),
     [(PASSES_ON_RERUN, "passed"), (FAILS_EVERY_ATTEMPT, "failed")],
     ids=["passes-on-rerun", "fails-every-attempt"],
 )

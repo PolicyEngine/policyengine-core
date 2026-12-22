@@ -24,7 +24,6 @@ import json
 import logging
 import os
 import uuid
-from collections.abc import Mapping
 from importlib import metadata
 from pathlib import Path
 from types import MappingProxyType
@@ -38,6 +37,8 @@ from policyengine_core.enums import ENUM_ARRAY_DTYPE, Enum, EnumArray
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
@@ -551,7 +552,8 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
             )
             detail = (
                 f"the {len(ids)} IDs differ, first at position {int(different[0])} "
-                f"({ids[different[0]]!r} here, {expected[different[0]]!r} in the values)"
+                f"({ids[different[0]]!r} here, {expected[different[0]]!r} "
+                "in the values)"
             )
         else:
             detail = f"it has {len(ids)} IDs here and {len(expected)} in the values"

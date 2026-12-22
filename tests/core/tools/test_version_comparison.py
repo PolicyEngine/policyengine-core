@@ -326,7 +326,8 @@ def test_one_household_run_calculates_every_compared_year(tmp_path):
     run = read_gzip_json(tmp_path / f"{job_id}.json.gz")["runs"][
         "single_earner_renting"
     ]
-    assert run["error"] is None and run["errors"] == {}
+    assert run["error"] is None
+    assert run["errors"] == {}
     assert {
         "root|income_tax|default|2022-01",
         "root|income_tax|default|2023-01",

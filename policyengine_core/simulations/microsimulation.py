@@ -94,7 +94,7 @@ class Microsimulation(Simulation):
     """
 
     def get_weights(
-        self, variable_name: str, period: Period, map_to: str = None
+        self, variable_name: str, period: Period, map_to: str | None = None
     ) -> ArrayLike:
         """Return weights for a variable's entity from ``household_weight``."""
         time_period = get_period(period)
@@ -148,7 +148,7 @@ class Microsimulation(Simulation):
         self,
         variable_name: str,
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
         use_weights: bool | None = None,
         decode_enums: bool | None = None,
     ) -> MicroSeries:
@@ -182,7 +182,7 @@ class Microsimulation(Simulation):
         self,
         variable_name: str,
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
         use_weights: bool | None = None,
         decode_enums: bool | None = None,
     ) -> MicroSeries:
@@ -222,7 +222,7 @@ class Microsimulation(Simulation):
         self,
         variable_name: str,
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
         use_weights: bool | None = None,
         decode_enums: bool | None = None,
     ) -> MicroSeries:
@@ -262,7 +262,7 @@ class Microsimulation(Simulation):
         self,
         variable_names: list,
         period: Period = None,
-        map_to: str = None,
+        map_to: str | None = None,
         use_weights: bool = True,
     ) -> MicroDataFrame:
         """Calculate ``variable_names`` for ``period`` as a data frame.

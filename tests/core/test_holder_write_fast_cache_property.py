@@ -34,10 +34,6 @@ import warnings
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core import periods
 from policyengine_core.enums import EnumArray
 from policyengine_core.experimental import MemoryConfig
@@ -48,6 +44,11 @@ from tests.fixtures.uprated_inputs import (
     build_system,
 )
 
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
+
 YEARS = ["2012", "2013", "2014"]
 MONTHS = ["2013-01", "2013-02", "2014-06"]
 VARIABLES = {
@@ -57,10 +58,10 @@ VARIABLES = {
     "doubled_amount": (YEARS, YEARS),
     "masked_amount": (YEARS, YEARS),
     "eligible": (YEARS, YEARS),
-    "monthly_amount": (MONTHS, MONTHS + ["2013"]),
-    "monthly_doubled": (MONTHS, MONTHS + ["2013"]),
-    "eternal_code": (YEARS, YEARS + ["ETERNITY"]),
-    "eternal_code_plus_one": (YEARS, YEARS + ["ETERNITY"]),
+    "monthly_amount": (MONTHS, [*MONTHS, "2013"]),
+    "monthly_doubled": (MONTHS, [*MONTHS, "2013"]),
+    "eternal_code": (YEARS, [*YEARS, "ETERNITY"]),
+    "eternal_code_plus_one": (YEARS, [*YEARS, "ETERNITY"]),
 }
 NAMES = sorted(VARIABLES)
 BRANCH_NAMES = ["a", "b"]
@@ -256,14 +257,14 @@ def _stored(tree):
     return stored
 
 
-_SETTINGS = dict(
-    deadline=None,
-    suppress_health_check=[
+_SETTINGS = {
+    "deadline": None,
+    "suppress_health_check": [
         hypothesis.HealthCheck.too_slow,
         hypothesis.HealthCheck.data_too_large,
         hypothesis.HealthCheck.function_scoped_fixture,
     ],
-)
+}
 
 
 @hypothesis.settings(max_examples=500, **_SETTINGS)

@@ -22,7 +22,8 @@ def check_type(input, input_type, path=None):
     if not isinstance(input, input_type):
         raise SituationParsingError(
             path,
-            f"Invalid type: must be of type '{json_type_map[input_type]}'. You passed {input}, of type {type(input)}.",
+            f"Invalid type: must be of type '{json_type_map[input_type]}'. "
+            f"You passed {input}, of type {type(input)}.",
         )
 
 

@@ -1,3 +1,24 @@
+## [3.49.41] - 2026-12-22
+
+### Changed
+
+- Fix Ruff's style findings in core, keeping every name country packages import. Behaviour changes: bare `except:` blocks that turned any error into a `ValueError` or a fallback value now catch only `Exception`, so `KeyboardInterrupt` and `SystemExit` pass through (`IndividualSim`'s blocks are unchanged); log calls in library code that used the root logger now use module loggers, so they no longer run `logging.basicConfig` on the root logger; and `Period`, `Instant`, `UpratingIndex`, `VariableBreakdown` and `DynamicBreakdown` have empty `__slots__`, so their objects no longer accept new attributes.
+
+
+## [3.49.40] - 2026-12-22
+
+### Fixed
+
+- Core now restores computed text values and string population IDs from simulation dumps without using pickle.
+
+
+## [3.49.39] - 2026-12-22
+
+### Changed
+
+- Move imports that only type annotations use under TYPE_CHECKING and enforce Ruff's TC rules, and let a person allow a rules registry count to rise up to a recorded maximum (`max_count`).
+
+
 ## [3.49.38] - 2026-12-22
 
 ### Changed

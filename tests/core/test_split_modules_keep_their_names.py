@@ -32,6 +32,8 @@ RECORDER_SIMULATIONS = (
 RECORDER_SYSTEMS = "policyengine_core.tools._version_comparison._recorder_systems"
 RECORDER_POPULATION = "policyengine_core.tools._version_comparison._recorder_population"
 RECORDER_TEST_CASES = "policyengine_core.tools._version_comparison._recorder_test_cases"
+REFORM_MATCHING = "policyengine_core.simulations.reform_matching"
+PARAMETER_TREES = "policyengine_core.simulations._parameter_trees"
 
 HOLDER = "policyengine_core.holders.holder"
 SIMULATION_BUILDER = "policyengine_core.simulations.simulation_builder"
@@ -116,6 +118,12 @@ NAMES_KEPT = [
     (RECORDER, "_tests_root", RECORDER_TEST_CASES),
     (RECORDER, "find_test_cases", RECORDER_TEST_CASES),
     (RECORDER, "run_test_cases", RECORDER_TEST_CASES),
+    # The names of reform_matching.py that core's tests import.
+    (REFORM_MATCHING, "ParameterChanges", PARAMETER_TREES),
+    (REFORM_MATCHING, "_garbage_collection_paused", PARAMETER_TREES),
+    (REFORM_MATCHING, "compare_parameter_trees", PARAMETER_TREES),
+    (REFORM_MATCHING, "parameter_tree_digest", PARAMETER_TREES),
+    (REFORM_MATCHING, "path_components", PARAMETER_TREES),
     # policyengine-us, policyengine-uk, .py and core's own modules and tests
     # import these from simulation_builder.py, holder.py and the
     # policyengine_core.taxbenefitsystems package, which imports
@@ -172,12 +180,15 @@ NAMES_KEPT = [
     ),
 ]
 
+VARIABLE = "policyengine_core.variables.variable.Variable"
+
 #: The classes split into private base classes, as ``module.ClassName``.
 CLASSES_KEPT = [
     f"{HOLDER}.Holder",
     f"{SIMULATION_BUILDER}.SimulationBuilder",
     f"{TAX_BENEFIT_SYSTEM}.TaxBenefitSystem",
     f"{SIMULATION}.Simulation",
+    VARIABLE,
 ]
 
 SPLIT_CLASS_MEMBERS = (
@@ -187,6 +198,48 @@ SPLIT_CLASS_MEMBERS = (
 #: Functions Python 3.14 adds to a class with annotations, and earlier
 #: versions don't.
 VERSION_DEPENDENT_NAMES = {"__annotate__", "__annotate_func__"}
+
+#: Each class attribute ``Variable`` gives a value, with that value, as they
+#: were before part of the class moved into a private base class. Country
+#: packages' variables, and core, read them from the class when a variable
+#: leaves them unset. ``uprating`` is left out: a property replaces it.
+VARIABLE_ATTRIBUTE_DEFAULTS = {
+    "adds": None,
+    "current_law_read": False,
+    "defined_for": None,
+    "exhaustive_parameter_dependencies": None,
+    "hidden_input": False,
+    "index_in_module": None,
+    "max_value": None,
+    "metadata": None,
+    "min_value": None,
+    "module_name": None,
+    "requires_computation_after": None,
+    "subtracts": None,
+}
+
+#: The class attributes ``Variable`` declares without a value.
+VARIABLE_ATTRIBUTES_WITHOUT_DEFAULT = [
+    "baseline_variable",
+    "default_value",
+    "definition_period",
+    "documentation",
+    "dtype",
+    "end",
+    "entity",
+    "formulas",
+    "is_neutralized",
+    "json_type",
+    "label",
+    "max_length",
+    "name",
+    "possible_values",
+    "quantity_type",
+    "reference",
+    "set_input",
+    "unit",
+    "value_type",
+]
 
 
 @pytest.mark.parametrize(
@@ -249,3 +302,19 @@ def write_split_class_members() -> None:
 def test_split_classes_keep_their_members(qualified_name):
     expected = json.loads(SPLIT_CLASS_MEMBERS.read_text())[qualified_name]
     assert members_of(split_class(qualified_name)) == expected
+
+
+def test_variable_keeps_its_attribute_defaults():
+    variable_class = split_class(VARIABLE)
+    changed = {
+        name: getattr(variable_class, name, "missing")
+        for name, default in VARIABLE_ATTRIBUTE_DEFAULTS.items()
+        if getattr(variable_class, name, "missing") is not default
+    }
+    assert changed == {}
+    gained = [
+        name
+        for name in VARIABLE_ATTRIBUTES_WITHOUT_DEFAULT
+        if hasattr(variable_class, name)
+    ]
+    assert gained == []

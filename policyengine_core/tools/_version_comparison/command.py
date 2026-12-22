@@ -22,7 +22,6 @@ side could not be set up or failed, 4 the command itself failed.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import shutil
@@ -31,6 +30,7 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from policyengine_core.tools._version_comparison import (
     compare,
@@ -40,6 +40,9 @@ from policyengine_core.tools._version_comparison import (
     reforms,
 )
 from policyengine_core.tools._version_comparison.report import write_report
+
+if TYPE_CHECKING:
+    import argparse
 
 PARTS = ("systems", "households", "population", "tests")
 SIDES = ("baseline", "candidate")
@@ -104,7 +107,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--households",
         metavar="FILE",
-        help="the households file (default: the one core ships for the country package)",
+        help="the households file (default: the one core ships for the country "
+        "package)",
     )
     parser.add_argument(
         "--variables",
@@ -146,7 +150,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--population-seed",
         default="policyengine-core compare-versions",
-        help="the text that, with each household's ID, orders households for the sample",
+        help="the text that, with each household's ID, orders households for "
+        "the sample",
     )
     parser.add_argument(
         "--max-test-cases",
@@ -163,7 +168,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         default="version-comparison",
-        help="the folder for records, logs and the report (default: version-comparison)",
+        help="the folder for records, logs and the report (default: "
+        "version-comparison)",
     )
     return parser
 

@@ -1115,8 +1115,10 @@ def test_the_policyengine_uk_shards_run_policyengine_uks_own_command():
     # compare decides what a failure means.
     assert step["continue-on-error"] is True
     assert step["working-directory"] == "policyengine-uk"
+    # pytest finds policyengine-uk's outcome log plugin and core's
+    # no_hypothesis_shrinking plugin on PYTHONPATH.
     assert step["env"] == {
-        "PYTHONPATH": UK_PLUGIN_PATH,
+        "PYTHONPATH": f"{UK_PLUGIN_PATH}:{CORE_PLUGIN_PATH}",
         "SHARD": "${{ matrix.shard }}",
     }
     assert step["run"] == "bash ../core/.github/run-policyengine-uk-python-shard.sh"
@@ -1296,6 +1298,60 @@ def test_each_yaml_case_gets_its_own_node_id(tmp_path):
     # Every phase of a case reports under its node ID, so an outcome log sees
     # each case finish.
     assert {nodeid for nodeid, _, _ in reports} == set(outcomes)
+
+
+# Core's plugin that turns off Hypothesis's shrinking.
+NO_HYPOTHESIS_SHRINKING = ROOT / ".github" / "no_hypothesis_shrinking.py"
+# A property test that fails once its list's total reaches 100,000, and
+# records each call's result.
+PROPERTY_TEST = """
+import os
+
+from hypothesis import given, settings, strategies as st
+
+
+@settings(database=None)
+@given(st.lists(st.integers(min_value=0, max_value=10**6)))
+def test_fails_for_a_large_total(values):
+    failing = sum(values) >= 10**5
+    with open(os.environ["RECORDED_CALLS"], "a", encoding="utf-8") as file:
+        file.write("failed\\n" if failing else "passed\\n")
+    assert not failing
+"""
+
+
+@pytest.mark.parametrize("plugin_loaded", [False, True])
+def test_a_failing_property_test_is_not_shrunk(tmp_path, plugin_loaded):
+    # Shrinking re-runs a failing property test dozens of times to simplify
+    # its example. A policyengine-uk shard whose property tests all fail with
+    # a Core shrank in four workers at once and ran its runner out of memory
+    # (each peaked near 4.7 GiB, against 0.6 without shrinking), so the
+    # shards load the plugin. A test that fails still fails: shrinking only
+    # starts after the first failure.
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    (tmp_path / "test_property.py").write_text(PROPERTY_TEST)
+    recorded = tmp_path / "calls.txt"
+    plugin = ["-p", NO_HYPOTHESIS_SHRINKING.stem] if plugin_loaded else []
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *plugin],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "PYTHONPATH": str(NO_HYPOTHESIS_SHRINKING.parent),
+            "RECORDED_CALLS": str(recorded),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1, run.stdout + run.stderr
+    calls = recorded.read_text().split()
+    calls_after_the_first_failure = len(calls) - calls.index("failed") - 1
+    if plugin_loaded:
+        # Only the call that reports the failing example.
+        assert calls_after_the_first_failure <= 2
+    else:
+        assert calls_after_the_first_failure > 10
 
 
 def test_policyengine_uk_compare_puts_the_result_on_the_pr():

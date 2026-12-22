@@ -782,6 +782,10 @@ def test_python_shard_runs_policyengine_uks_shard_command(tmp_path, uv_exit_stat
             "pyproject.toml",
             "-p",
             "no:cacheprovider",
+            # Core's plugin: a failing property test isn't shrunk, which
+            # could exhaust the runner's memory.
+            "-p",
+            "no_hypothesis_shrinking",
             "-p",
             "pytest_outcome_log",
             "--outcome-log=../candidate/outcomes-3.jsonl",

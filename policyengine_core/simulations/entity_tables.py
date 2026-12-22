@@ -166,10 +166,10 @@ def set_inputs_from_table(
         unsupplied = partial_inputs.missing_values(values)
         if unsupplied is None:
             simulation.set_input(variable.name, when, table[column].to_numpy()[order])
-        elif not unsupplied.all() or not partial_inputs.can_calculate(variable):
+        else:
+            # A column with every value missing too: it replaces an earlier
+            # input, as ``supplied`` with no record marked does.
             set_supplied(simulation, variable, when, values, ~unsupplied)
-        # With every value of a variable with a formula missing, the formula
-        # calculates every record: there is no input to store.
     return skipped
 
 
@@ -335,7 +335,13 @@ def to_entity_dataframe(
     id_name = f"{entity_key}_id"
     columns: dict[str, object] = {id_name: np.asarray(population.ids)}
     for name, variable in simulation.tax_benefit_system.variables.items():
-        if variable.entity.key != entity_key or name == id_name:
+        # A variable with no holder has no value to export, and asking must
+        # not make one.
+        if (
+            variable.entity.key != entity_key
+            or name == id_name
+            or not population.has_holder(name)
+        ):
             continue
         holder = population.get_holder(name)
         if include_computed_variables:

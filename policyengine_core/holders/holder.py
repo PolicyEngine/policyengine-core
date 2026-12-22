@@ -29,6 +29,8 @@ from policyengine_core.holders.input_order import latest_input_key
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
 
@@ -773,28 +775,24 @@ class Holder:
     def _refuse_over_partial_inputs(self, period: Period, branch_name: str) -> None:
         """Refuse an input spread over periods some records supplied.
 
-        A ``set_input`` helper keeps the inputs it finds in those periods. It
-        cannot keep a partial one, as the others are not calculated yet. A
-        partial input spread from the same ``period`` is replaced instead
-        (see ``note_spread``).
+        A ``set_input`` helper keeps the inputs it finds in those periods:
+        those stored under ``branch_name`` itself (on a branch, it replaces
+        one the branch reads from its parent). It cannot keep a partial one,
+        as the others are not calculated yet. A partial input spread from the
+        same ``period`` is replaced instead (see ``note_spread``).
 
         Raises:
-            ValueError: if there is a partial input within ``period``.
+            ValueError: if ``branch_name`` has a partial input within
+                ``period``.
 
         """
         if period.unit == self.variable.definition_period:
             return
         spread = self.spread_from(period, branch_name)
-        # Only this branch's own: the input is stored under this branch, so
-        # one its parent keeps is not lost, and the branch reads this one.
-        own = [
-            when
-            for when, name in getattr(self, "_partial_inputs", None) or {}
-            if name == branch_name
-        ]
-        for when in own:
+        for when, name in getattr(self, "_partial_inputs", None) or ():
             if (
-                when.unit != periods.ETERNITY
+                name == branch_name
+                and when.unit != periods.ETERNITY
                 and period.contains(when)
                 and when not in spread
             ):
@@ -842,6 +840,47 @@ class Holder:
             and source == period
             and partials.get((when, name)) is stored
         ]
+
+    def spread_source(self, period: Period, branch_name: str) -> Period | None:
+        """Give the period a partial input was spread from.
+
+        The partial input ``branch_name`` reads for ``period``; ``None`` if it
+        was given for ``period`` itself (see ``note_spread``).
+        """
+        partial = self.get_partial_input(period, branch_name)
+        spread = getattr(self, "_spread_partial_inputs", None) or {}
+        if partial is None:
+            return None
+        return next(
+            (source for source, stored in spread.values() if stored is partial),
+            None,
+        )
+
+    def _spread_records(self, period: Period, branch_name: str) -> dict:
+        """Give the records of the partial inputs spread from ``period``.
+
+        ``_replace_spread`` deletes them.
+        """
+        return {
+            key: (self._partial_inputs[key], self._spread_partial_inputs[key])
+            for key in (
+                (self._storage_period(when), branch_name)
+                for when in self.spread_from(period, branch_name)
+            )
+        }
+
+    def _restore_spread(self, records: dict) -> None:
+        """Put back partial inputs a refused input was to replace.
+
+        Those in ``records`` (see ``_spread_records``), for each period the
+        refused input stored nothing for.
+        """
+        for key, (partial, spread) in records.items():
+            when, name = key
+            if key in self._partial_inputs or self._stores(when, name):
+                continue
+            self._partial_inputs[key] = partial
+            self._spread_partial_inputs[key] = spread
 
     def _replace_spread(
         self, period: Period, values: numpy.ndarray, branch_name: str
@@ -1075,8 +1114,9 @@ class Holder:
                     return self.variable.set_input(
                         self, period, array, before_store=invalidate
                     )
-                invalidate()
-                return self._run_custom_handler(period, array)
+                return self._run_custom_handler(
+                    period, array, before_store=invalidate, branch_name=branch_name
+                )
             # Refuse a bad value before anything changes. Countries replace
             # ``_set``, so it takes the same arguments as ever.
             value = self._to_array(array, validate_nan=True)
@@ -1092,11 +1132,25 @@ class Holder:
             if simulation is not None:
                 simulation._user_input_contexts.pop()
 
-    def _run_custom_handler(self, period: Period, array: ArrayLike) -> None:
+    def _run_custom_handler(
+        self,
+        period: Period,
+        array: ArrayLike,
+        *,
+        before_store: "Callable[[], None]",
+        branch_name: str,
+    ) -> None:
+        # The helper may refuse the input: the partial inputs that
+        # ``before_store`` deletes to spread anew are put back then.
+        spread = self._spread_records(period, branch_name)
+        before_store()
         simulation = getattr(self, "simulation", None)
         started = getattr(simulation, "_calculations_started", 0)
         try:
             return self.variable.set_input(self, period, array)
+        except Exception:
+            self._restore_spread(spread)
+            raise
         finally:
             if simulation is not None and simulation._calculations_started != started:
                 # The handler calculated, maybe between its stores, from inputs
@@ -1290,7 +1344,9 @@ class Holder:
             # Nothing to forget: ``period`` need not even parse.
             return
         if period is not None:
-            period = periods.period(period)
+            # As storage keys it: an eternal variable's under ETERNITY, which
+            # a deletion for any period deletes.
+            period = self._storage_period(period)
         for records in stores:
             for key in list(records):
                 stored_period, name = key

@@ -13,6 +13,7 @@ from policyengine_core.periods import ETERNITY
 from policyengine_core.simulations import Simulation
 
 if TYPE_CHECKING:
+    from policyengine_core.holders import Holder
     from policyengine_core.populations import Population
 
 # Next to each variable's arrays: the periods, one per line, whose dumped
@@ -22,7 +23,8 @@ if TYPE_CHECKING:
 # ``apply_reform`` drops, and every other value as an input.
 DERIVED_PERIODS_FILE = "derived_periods.txt"
 # Partial inputs (see ``policyengine_core.holders.partial_inputs``): for each
-# period, the supplied mask and values.
+# period, the supplied mask and values, and the longer period the input was
+# spread from, if it was.
 PARTIAL_INPUTS_FILE = "partial_inputs.npz"
 
 # In ``__entities__``, written last by every dump: it says the dump lists
@@ -194,6 +196,9 @@ def _dump_holder(holder, directory):
         if partial is not None:
             partials[f"{period}|mask"] = partial[0]
             partials[f"{period}|values"] = partial[1]
+            source = holder.spread_source(period, branch_name)
+            if source is not None:
+                partials[f"{period}|spread_from"] = np.array(str(source))
     if partials:
         np.savez(Path(disk_storage.storage_dir) / PARTIAL_INPUTS_FILE, **partials)
 
@@ -322,6 +327,7 @@ def _restore_holder(
                     when, partials[f"{period_string}|values"], simulation.branch_name
                 )
                 holder.mark_supplied(when, partials[key], simulation.branch_name)
+                _restore_spread(holder, partials, when, period_string, simulation)
                 restored += 1
     for period in disk_storage.get_known_periods():
         derived = str(period) in derived_periods
@@ -343,6 +349,20 @@ def _restore_holder(
                     period, input_masks[period], simulation.branch_name
                 )
     return restored
+
+
+def _restore_spread(
+    holder: "Holder",
+    partials: "np.lib.npyio.NpzFile",
+    when: periods.Period | None,
+    period_string: str,
+    simulation: Simulation,
+) -> None:
+    """Note the period a restored partial input was spread from, if dumped."""
+    key = f"{period_string}|spread_from"
+    source = periods.period(str(partials[key])) if key in partials.files else None
+    if when is not None and source is not None:
+        holder.note_spread(when, source, simulation.branch_name)
 
 
 def _restore_input(simulation, holder, period, value):

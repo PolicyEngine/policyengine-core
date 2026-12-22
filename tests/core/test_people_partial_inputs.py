@@ -7,7 +7,7 @@ calculated; without it, it is the default, as on master.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -20,6 +20,10 @@ from policyengine_core.model_api import ETERNITY, MONTH, YEAR, Variable
 from policyengine_core.periods import Period, period
 from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+from policyengine_core.tools import simulation_dumper
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 YEAR_KEY = "2026"
 _year = period(YEAR_KEY)
@@ -302,3 +306,56 @@ def test_without_the_flag_a_mask_that_leaves_records_out_raises():
 def test_a_root_entity_always_takes_partial_inputs():
     with pytest.raises(ValueError, match="always takes partial inputs"):
         build_entity("firm", "firms", "Firm", is_root=True, takes_partial_inputs=False)
+
+
+def test_an_opted_in_persons_partial_input_records_stay_right(tmp_path: Path):
+    """The second review's points, for people who take partial inputs."""
+    built = system(partial=True)
+    situation = {
+        "people": {"a": {}, "b": {}, "c": {}},
+        "households": {"h": {"members": ["a", "b", "c"]}},
+    }
+
+    def sim() -> Simulation:
+        return SimulationBuilder().build_from_entities(built, situation)
+
+    def read(s: Simulation, name: str, when: Period) -> list:
+        return np.asarray(s.calculate(name, when), dtype=float).tolist()
+
+    year = YEAR_2026
+    january = year.start.period("month")
+    sales = [1_200.0, 0.0, 2_400.0]
+    mask = [1, 0, 1]
+
+    # A branch's partial year over a month its parent gave.
+    parent = sim()
+    parent.set_input("person_monthly", january, [100.0, 50.0, 200.0])
+    branch = parent.get_branch("audit")
+    branch.set_input("person_monthly", year, sales, supplied=mask)
+    assert read(branch, "person_monthly", january) == [100.0, 10.0, 200.0]
+    assert read(parent, "person_monthly", january) == [100.0, 50.0, 200.0]
+
+    # A column with every value missing replaces an earlier input.
+    given = sim()
+    given.set_input("person_tax", year, [1.0, 2.0, 3.0])
+    given.set_inputs_from_table(
+        "person",
+        pd.DataFrame({"person_tax": [np.nan] * 3}),
+        year,
+        missing="not_supplied",
+    )
+    assert read(given, "person_tax", year) == [100.0] * 3
+
+    # Deleting a year deletes an eternal partial input.
+    given.set_input("person_eternal", year, [2_000.0, 0.0, 2_002.0], supplied=mask)
+    given.delete_arrays("person_eternal", year)
+    assert read(given, "person_eternal", year) == [1.0] * 3
+
+    # A restored dump takes a year over the partial input spread from it.
+    spread = sim()
+    spread.set_input("person_monthly", year, sales, supplied=mask)
+    directory = str(tmp_path / "dump")
+    simulation_dumper.dump_simulation(spread, directory)
+    restored = simulation_dumper.restore_simulation(directory, built)
+    restored.set_input("person_monthly", year, [12.0, 24.0, 36.0])
+    assert read(restored, "person_monthly", january) == [1.0, 2.0, 3.0]

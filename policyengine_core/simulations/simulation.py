@@ -5023,7 +5023,6 @@ class Simulation:
         formulas. Storage's carry-over marks also include cache writes, which
         must not become source inputs when a simulation is rebuilt.
         """
-        holder = self.get_holder(variable_name)
         user_input_periods = {
             period
             for input_variable_name, branch_name, period in getattr(
@@ -5031,14 +5030,17 @@ class Simulation:
             )
             if input_variable_name == variable_name
             and branch_name in self._get_visible_branch_names()
-            and holder._stores_user_input(period, branch_name)
+            and self.get_holder(variable_name)._stores_user_input(period, branch_name)
         }
-        # Partial inputs too: values some records supplied.
-        user_input_periods.update(
-            when
-            for when in holder.get_partial_input_periods(self.branch_name)
-            if holder.get_partial_input(when, self.branch_name) is not None
-        )
+        # Partial inputs too: values some records supplied. A variable with no
+        # holder has none, and asking must not make one.
+        if self.get_variable_population(variable_name).has_holder(variable_name):
+            holder = self.get_holder(variable_name)
+            user_input_periods.update(
+                when
+                for when in holder.get_partial_input_periods(self.branch_name)
+                if holder.get_partial_input(when, self.branch_name) is not None
+            )
         return sorted(user_input_periods, key=str)
 
     def _get_recorded_input_array(self, variable_name: str, period: Period):

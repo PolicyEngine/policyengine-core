@@ -3,7 +3,7 @@ import tempfile
 import warnings
 from typing import TYPE_CHECKING, Any, List, Optional, Tuple
 
-import numpy
+import numpy as np
 import psutil
 from numpy.typing import ArrayLike
 
@@ -81,7 +81,7 @@ def _input_period(variable: "Variable", date: str | int | Period) -> Period:
 
 
 def _check_input_length(
-    variable: "Variable", value: numpy.ndarray, count: int, period: Period | None = None
+    variable: "Variable", value: np.ndarray, count: int, period: Period | None = None
 ) -> None:
     """Check the number of values before an input can invalidate results."""
     length = len(value) if value.ndim else 1
@@ -125,9 +125,9 @@ def parse_boolean_input(
         parsed = variable.parse_boolean_input(value)
     except ValueError as error:
         # Preserve the missing-value error, including for masked text.
-        if numpy.ma.is_masked(value):
+        if np.ma.is_masked(value):
             raise
-        for item in numpy.asarray(value, dtype=object).flat:
+        for item in np.asarray(value, dtype=object).flat:
             if (
                 not isinstance(item, (str, bytes))
                 or boolean_from_text(item) is not None
@@ -296,13 +296,13 @@ class Holder(_HolderInputs):
             return False
         try:
             stored = self._get_array_from_storage(period, stored_on)
-            if any(isinstance(x, numpy.ma.MaskedArray) for x in (stored, array)):
+            if any(isinstance(x, np.ma.MaskedArray) for x in (stored, array)):
                 # The comparison below does not see the masks.
                 return False
-            given = numpy.asarray(array)
+            given = np.asarray(array)
             return bool(
-                numpy.array_equal(stored, given)
-                and numpy.array_equal(numpy.signbit(stored), numpy.signbit(given))
+                np.array_equal(stored, given)
+                and np.array_equal(np.signbit(stored), np.signbit(given))
             )
         except Exception:  # values that cannot be compared are not equal
             return False
@@ -425,7 +425,7 @@ class Holder(_HolderInputs):
                     nb_requests_by_array=(
                         nb_requests / float(usage["nb_arrays"])
                         if usage["nb_arrays"] > 0
-                        else numpy.nan
+                        else np.nan
                     ),
                 )
             )
@@ -496,7 +496,7 @@ class Holder(_HolderInputs):
         array = parse_boolean_input(self.variable, period, array)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
-        values = numpy.asarray(array)
+        values = np.asarray(array)
         self._raise_if_input_contains_nan(values)
         _check_input_length(self.variable, values, self.population.count, period)
         simulation = getattr(self, "simulation", None)
@@ -574,11 +574,11 @@ class Holder(_HolderInputs):
     def _raise_if_input_contains_nan(self, value: ArrayLike) -> None:
         if self.variable.value_type not in (float, int):
             return
-        value = numpy.asarray(value)
+        value = np.asarray(value)
         try:
             if value.dtype.kind in ("O", "S", "U"):
                 value = value.astype(float)
-            contains_nan = numpy.isnan(value).any()
+            contains_nan = np.isnan(value).any()
         except (TypeError, ValueError):
             return
         if contains_nan:
@@ -588,11 +588,11 @@ class Holder(_HolderInputs):
 
     def _to_array(
         self, value: Any, validate_nan: bool = False, *, divide: bool = False
-    ) -> numpy.ndarray:
+    ) -> np.ndarray:
         if validate_nan and self.variable.value_type is bool:
             value = self.variable.parse_boolean_input(value)
-        if not isinstance(value, numpy.ndarray):
-            value = numpy.asarray(value)
+        if not isinstance(value, np.ndarray):
+            value = np.asarray(value)
         if value.ndim == 0:
             # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
             value = value.reshape(1)
@@ -607,9 +607,9 @@ class Holder(_HolderInputs):
         # Keep float32 totals identifiable when replaying a calculated sum.
         wide = divide and (
             self.variable.value_type is int
-            or (self.variable.value_type is float and value.dtype != numpy.float32)
+            or (self.variable.value_type is float and value.dtype != np.float32)
         )
-        dtype = numpy.float64 if wide else self.variable.dtype
+        dtype = np.float64 if wide else self.variable.dtype
         if value.dtype != dtype:
             try:
                 value = value.astype(dtype)
@@ -654,7 +654,7 @@ class Holder(_HolderInputs):
         should_store_on_disk = (
             self._on_disk_storable
             # numpy.save cannot serialize the mask.
-            and not isinstance(value, numpy.ma.MaskedArray)
+            and not isinstance(value, np.ma.MaskedArray)
             and self._memory_storage.get(period, branch_name) is None
             and psutil.virtual_memory().percent  # If there is already a value in memory, replace it and don't put a new value in the disk storage
             >= self.simulation.memory_config.max_memory_occupation_pc

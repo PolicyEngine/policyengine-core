@@ -5,7 +5,6 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/commons/formulas.py: ICN001
 policyengine_core/data_storage/on_disk_storage.py: ICN001
-policyengine_core/holders/holder.py: ICN001
 policyengine_core/taxscales/abstract_rate_tax_scale.py: ICN001
 policyengine_core/taxscales/abstract_tax_scale.py: ICN001
 policyengine_core/taxscales/linear_average_rate_tax_scale.py: ICN001

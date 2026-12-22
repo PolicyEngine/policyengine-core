@@ -95,7 +95,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-datetimez`: 6 remaining in `rules/baselines/ruff/DTZ.txt`
 - `core.quality.ruff-baseline-flake8-errmsg`: 306 remaining in `rules/baselines/ruff/EM.txt`
 - `core.quality.ruff-baseline-flake8-fixme`: 5 remaining in `rules/baselines/ruff/FIX.txt`
-- `core.quality.ruff-baseline-flake8-import-conventions`: 8 remaining in `rules/baselines/ruff/ICN.txt`
+- `core.quality.ruff-baseline-flake8-import-conventions`: 7 remaining in `rules/baselines/ruff/ICN.txt`
 - `core.quality.ruff-baseline-flake8-logging`: 2 remaining in `rules/baselines/ruff/LOG.txt`
 - `core.quality.ruff-baseline-flake8-logging-format`: 10 remaining in `rules/baselines/ruff/G.txt`
 - `core.quality.ruff-baseline-flake8-print`: 29 remaining in `rules/baselines/ruff/T20.txt`

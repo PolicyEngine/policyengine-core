@@ -6,10 +6,8 @@ from typing import Optional
 
 import numpy as np
 
-from policyengine_core import parameters, periods
+from policyengine_core import parameters, periods, tracers
 from policyengine_core.taxscales import TaxScaleLike
-
-from .. import tracers
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike

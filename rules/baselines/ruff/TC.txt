@@ -24,7 +24,6 @@ policyengine_core/tracers/computation_log.py: TC001
 policyengine_core/tracers/dependency_recorder.py: TC003
 policyengine_core/tracers/flat_trace.py: TC001
 policyengine_core/tracers/full_tracer.py: TC003
-policyengine_core/tracers/tracing_parameter_node_at_instant.py: TC001
 policyengine_core/tracers/variable_graph.py: TC001
 policyengine_core/variables/helpers.py: TC001
 policyengine_core/variables/helpers.py: TC001

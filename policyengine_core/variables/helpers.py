@@ -4,9 +4,8 @@ from typing import Optional
 
 import sortedcontainers
 
+from policyengine_core import variables
 from policyengine_core.periods import Period
-
-from .. import variables
 
 
 def get_annualized_variable(

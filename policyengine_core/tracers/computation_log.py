@@ -5,9 +5,8 @@ from typing import List, Optional
 
 import numpy as np
 
+from policyengine_core import tracers
 from policyengine_core.enums import EnumArray
-
-from .. import tracers
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike

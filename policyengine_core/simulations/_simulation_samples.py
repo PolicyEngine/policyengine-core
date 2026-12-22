@@ -108,7 +108,7 @@ class _Samples(_Branches):
 
         """
         person_count = self.persons.count
-        index = np.random.randint(person_count)
+        index = np.random.randint(person_count)  # noqa: NPY002  # a Generator would draw other values
         return self.extract_person(index)
 
     def extract_person(
@@ -386,14 +386,14 @@ class _Samples(_Branches):
         # Seed the random number generators for reproducibility
         random.seed(str(seed))
         state = random.randint(0, 2**32 - 1)
-        np.random.seed(state)
+        np.random.seed(state)  # noqa: NPY002  # a Generator would draw other values for the same seed
 
         h_ids = h_ids[h_weights > 0]
         h_weights = h_weights[h_weights > 0]
 
         # Sample household IDs based on their weights
         chosen_household_ids = pd.Series(
-            np.random.choice(
+            np.random.choice(  # noqa: NPY002  # a Generator would draw other values
                 h_ids,
                 n,
                 p=(

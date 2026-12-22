@@ -326,7 +326,7 @@ class Simulation(_Samples):
         self.branches: dict[str, Simulation] = {}
         self.has_axes = False
 
-        np.random.seed(0)
+        np.random.seed(0)  # noqa: NPY002  # formulas draw from numpy's global generator
 
         if situation is not None:
             if dataset is not None:
@@ -422,7 +422,7 @@ class Simulation(_Samples):
             hashed_input = _stable_hash_to_seed(
                 json.dumps(original_input, sort_keys=True)
             )
-            np.random.seed(hashed_input)
+            np.random.seed(hashed_input)  # noqa: NPY002  # formulas draw from numpy's global generator
 
         # A reform simulation compares with current law. The simulation that
         # calculates its current-law values is built when first needed (see

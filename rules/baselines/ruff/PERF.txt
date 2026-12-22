@@ -3,5 +3,5 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-policyengine_core/simulations/simulation.py: PERF102
+policyengine_core/simulations/_simulation_reforms.py: PERF102
 policyengine_core/simulations/simulation.py: PERF102

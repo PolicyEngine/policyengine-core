@@ -213,13 +213,23 @@ def test_root_default_before_unreadable_future_input_does_not_hide_later_input(
 def test_root_fallback_default_is_not_kept_in_any_cache(
     variable, auto_carry_over, monkeypatch, tmp_path
 ):
-    import policyengine_core.simulations.simulation as simulation_module
+    from policyengine_core.simulations import (
+        _simulation_cached_calculation as cached_calculation_module,
+    )
+    from policyengine_core.simulations import (
+        _simulation_calculation as calculation_module,
+    )
 
     simulation = new_simulation(build_system(auto_carry_over))
     simulation.dataset = SimpleNamespace(file_path=tmp_path / "dataset.h5", name="test")
     cache = Mock()
     cache.get_cache_path.return_value = tmp_path / "missing-cache.h5"
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", lambda system: cache)
+    monkeypatch.setattr(
+        calculation_module, "SimulationMacroCache", lambda system: cache
+    )
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", lambda system: cache
+    )
     monkeypatch.setattr(simulation, "check_macro_cache", lambda *args: True)
 
     assert only(simulation.calculate(variable, 2020)) == 0

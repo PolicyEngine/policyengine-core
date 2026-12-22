@@ -421,7 +421,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/D.txt"
-count = 1433
+count = 1420
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pydocstyle rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -469,7 +469,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/E.txt"
-count = 99
+count = 92
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle errors rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -517,7 +517,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 432
+count = 395
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -685,7 +685,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PD.txt"
-count = 12
+count = 11
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pandas-vet rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -733,7 +733,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/PL.txt"
-count = 338
+count = 337
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pylint rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -2078,16 +2078,15 @@ workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "unittest discover -s scripts/rules/tests"
 
-# File length: the files already over their limit are listed, and the list may
-# only shrink.
+# File length: no tracked Python file is over its limit.
 [[rule]]
 id = "core.quality.python-file-length"
 category = "quality"
-statement = "A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests; rules/baselines/long-files.txt lists the files already over their limit. The list may only shrink: a long file it doesn't list fails, and so does a listed file that is within its limit or no longer tracked."
+statement = "A tracked Python file has at most 800 lines, or at most 1,500 when it is test code under tests/ or scripts/rules/tests."
 rationale = "docs/engineering/skills/rules-registry.md#file-length"
 scope = ["**/*.py"]
 tier = "metric"
-status = "ratcheted"
+status = "enforced"
 autofix = false
 [rule.enforcer]
 kind = "quality-guard"
@@ -2096,12 +2095,6 @@ name = "file-length"
 workflow = ".github/workflows/pr.yaml"
 job = "quality"
 invocation = "make quality-check"
-[rule.baseline]
-file = "rules/baselines/long-files.txt"
-count = 1
-[rule.downgrade]
-reason = "The rule starts ratcheted with the Python files that were over their limit when the check was added, rather than enforced with none; the issue tracks splitting them."
-issue = 793
 [rule.proof]
 below_fixture = "scripts/rules/tests/fixtures/file_length/good_files.toml"
 above_fixture = "scripts/rules/tests/fixtures/file_length/bad_files.toml"

@@ -26,8 +26,8 @@ policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/hugging_face.py: BLE001
-policyengine_core/tracers/dependency_recorder.py: BLE001
-policyengine_core/tracers/dependency_recorder.py: BLE001
+policyengine_core/tracers/_recorder_records.py: BLE001
+policyengine_core/tracers/_recorder_records.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001

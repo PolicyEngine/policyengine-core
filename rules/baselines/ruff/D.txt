@@ -890,6 +890,9 @@ policyengine_core/tools/win_file_manager.py: D205
 policyengine_core/tools/win_file_manager.py: D400
 policyengine_core/tools/win_file_manager.py: D415
 policyengine_core/tracers/__init__.py: D104
+policyengine_core/tracers/_recorder_records.py: D205
+policyengine_core/tracers/_recorder_records.py: D205
+policyengine_core/tracers/_recorder_records.py: D401
 policyengine_core/tracers/computation_log.py: D100
 policyengine_core/tracers/computation_log.py: D101
 policyengine_core/tracers/computation_log.py: D102
@@ -922,9 +925,6 @@ policyengine_core/tracers/dependency_recorder.py: D205
 policyengine_core/tracers/dependency_recorder.py: D205
 policyengine_core/tracers/dependency_recorder.py: D205
 policyengine_core/tracers/dependency_recorder.py: D205
-policyengine_core/tracers/dependency_recorder.py: D205
-policyengine_core/tracers/dependency_recorder.py: D205
-policyengine_core/tracers/dependency_recorder.py: D401
 policyengine_core/tracers/dependency_recorder.py: D401
 policyengine_core/tracers/dependency_recorder.py: D401
 policyengine_core/tracers/dependency_recorder.py: D401

@@ -293,13 +293,15 @@ def render_report(report: dict) -> str:
     lines = [
         f"# Benchmark of {package}: baseline and candidate",
         "",
-        f"Each stage ran {_times(report.get('repeats'))} on each side, each time "
-        "in a new process, alternating which side went first. Figures are the "
-        "median, with the minimum in brackets for times. Peak memory is the process's "
-        "highest resident memory since it started, so for every stage after "
-        "`import` it includes the import. Memory growth is the change in "
-        "resident memory over the stage, read while what the stage built is "
-        "still held.",
+        (
+            f"Each stage ran {_times(report.get('repeats'))} on each side, each time "
+            "in a new process, alternating which side went first. Figures are the "
+            "median, with the minimum in brackets for times. Peak memory is the "
+            "process's highest resident memory since it started, so for every "
+            "stage after `import` it includes the import. Memory growth is the "
+            "change in resident memory over the stage, read while what the stage "
+            "built is still held."
+        ),
         "",
         "## Versions",
         "",
@@ -322,12 +324,14 @@ def render_report(report: dict) -> str:
     machine = report.get("machine", {})
     lines += [
         "",
-        f"Machine: {machine.get('cpu', 'unknown CPU')}, "
-        f"{machine.get('cpu_count', '?')} cores, "
-        f"{_bytes(machine.get('memory_bytes'))} memory, "
-        f"{machine.get('platform', '')}. Load average at the start "
-        f"{machine.get('load_average_start', 'n/a')}, at the end "
-        f"{machine.get('load_average_end', 'n/a')}.",
+        (
+            f"Machine: {machine.get('cpu', 'unknown CPU')}, "
+            f"{machine.get('cpu_count', '?')} cores, "
+            f"{_bytes(machine.get('memory_bytes'))} memory, "
+            f"{machine.get('platform', '')}. Load average at the start "
+            f"{machine.get('load_average_start', 'n/a')}, at the end "
+            f"{machine.get('load_average_end', 'n/a')}."
+        ),
         "",
         "## Time and memory",
         "",

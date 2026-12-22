@@ -401,8 +401,10 @@ def break_comment(breaks, where, baseline=RELEASE_RUN):
         MARKER,
         HEADING,
         "",
-        f"This Core breaks {len(breaks)} policyengine-us {noun} that passed in "
-        f"{baseline}:",
+        (
+            f"This Core breaks {len(breaks)} policyengine-us {noun} that passed in "
+            f"{baseline}:"
+        ),
         "",
         *(f"- `{test}`" for test in breaks[:LISTED]),
     ]
@@ -410,9 +412,11 @@ def break_comment(breaks, where, baseline=RELEASE_RUN):
         lines.append(f"- ...and {len(breaks) - LISTED} more in the job summary.")
     lines += [
         "",
-        "If the change is intended, merge it and fix these tests in "
-        "policyengine-us right after the release: policyengine-us CI installs "
-        "each new Core release.",
+        (
+            "If the change is intended, merge it and fix these tests in "
+            "policyengine-us right after the release: policyengine-us CI installs "
+            "each new Core release."
+        ),
         "",
         f"Checked at {where}.",
     ]

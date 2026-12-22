@@ -48,7 +48,7 @@ class ParameterNodeMetadata:
                 - range(1, 7) # Safe dynamic form producing `[1, 2, 3, 4, 5, 6]`, which
                   are then added as grandchildren.
                 - [True, False] # Literal collection form added as great-grandchildren.
-    
+
     """
 
     propagate_metadata_to_children: bool

@@ -1,4 +1,3 @@
-#!/usr/bin/env python
 """Compare policyengine-us main's Python tests under this Core with its release run.
 
 The country smoke job installs a pinned policyengine-us release and checks

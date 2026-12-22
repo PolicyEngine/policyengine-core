@@ -1,15 +1,20 @@
 import shutil
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import pytest
 from numpy import testing
 
 from policyengine_core.country_template import situation_examples
+from policyengine_core.country_template.entities import Person
+from policyengine_core.data_storage import OnDiskStorage
 from policyengine_core.entities import build_entity
+from policyengine_core.periods import YEAR, Instant, Period
 from policyengine_core.simulations import Simulation, SimulationBuilder
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 from policyengine_core.tools import simulation_dumper
+from policyengine_core.variables import Variable
 
 
 def test_dump(tax_benefit_system):
@@ -80,6 +85,99 @@ def _round_trip(simulation, tax_benefit_system, directory, *, without_counts=Fal
         for path in directory.glob(f"__entities__/*/{simulation_dumper.COUNT_FILE}"):
             path.unlink()
     return simulation_dumper.restore_simulation(str(directory), tax_benefit_system)
+
+
+YEAR_2026 = Period((YEAR, Instant((2026, 1, 1)), 1))
+TEXT_VALUES = [
+    "CA",
+    "Québec",
+    "",
+    "NaN",
+    None,
+    np.nan,
+    True,
+    1,
+    2.5,
+    np.int64(2**60 + 1),
+    np.float32(0.25),
+]
+
+
+class ComputedText(Variable):
+    value_type = str
+    entity = Person
+    definition_period = YEAR
+    label = "Text with missing and mixed values"
+
+    def formula(self, period: Period) -> np.ndarray:
+        return np.array(TEXT_VALUES, dtype=object)
+
+
+@pytest.fixture
+def text_simulation(isolated_tax_benefit_system: TaxBenefitSystem) -> Simulation:
+    isolated_tax_benefit_system.add_variable(ComputedText)
+    return SimulationBuilder().build_default_simulation(
+        isolated_tax_benefit_system, count=len(TEXT_VALUES)
+    )
+
+
+def _assert_text_values(values: object) -> None:
+    assert isinstance(values, np.ndarray)
+    assert values.dtype == object
+    expected = [x.item() if isinstance(x, np.generic) else x for x in TEXT_VALUES]
+    assert [type(item) for item in values] == [type(item) for item in expected]
+    testing.assert_equal(values.tolist(), expected)
+
+
+def test_disk_storage_round_trips_computed_text(
+    text_simulation: Simulation, tmp_path: Path
+) -> None:
+    storage = OnDiskStorage(str(tmp_path), preserve_storage_dir=True)
+    storage.put(text_simulation.calculate("ComputedText", YEAR_2026), YEAR_2026)
+
+    _assert_text_values(storage.get(YEAR_2026))
+    assert not np.load(
+        tmp_path / "default_2026.npy", allow_pickle=False
+    ).dtype.hasobject
+
+
+def test_dump_restores_computed_text(
+    text_simulation: Simulation, tmp_path: Path
+) -> None:
+    text_simulation.calculate("ComputedText", YEAR_2026)
+
+    restored = _round_trip(
+        text_simulation, text_simulation.tax_benefit_system, tmp_path
+    )
+
+    holder = restored.get_holder("ComputedText")
+    assert holder.is_derived(YEAR_2026)
+    _assert_text_values(holder.get_array(YEAR_2026))
+
+
+def test_dump_restores_object_string_ids(
+    tax_benefit_system: TaxBenefitSystem,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    simulation = SimulationBuilder().build_default_simulation(
+        tax_benefit_system, count=2
+    )
+    ids = np.array(["001", "béa"], dtype=object)
+    monkeypatch.setattr(simulation.persons, "ids", ids)
+
+    restored = _round_trip(simulation, tax_benefit_system, tmp_path)
+
+    testing.assert_array_equal(restored.persons.ids, ids, strict=True)
+
+
+def test_disk_storage_rejects_unsupported_objects_before_writing(
+    tmp_path: Path,
+) -> None:
+    storage = OnDiskStorage(str(tmp_path), preserve_storage_dir=True)
+    with pytest.raises(TypeError, match=r"2026.*dict"):
+        storage.put(np.array(["CA", {"code": "MA"}], dtype=object), YEAR_2026)
+    assert not list(tmp_path.iterdir())
 
 
 def _assert_same_structure(simulation, restored):

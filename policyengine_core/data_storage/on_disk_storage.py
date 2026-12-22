@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import tempfile
@@ -28,6 +29,8 @@ from policyengine_core.periods import Period
 # ``restore`` reads only the files directly in the directory, so it never
 # reads these.
 REPLACEMENTS_DIR = "replaced"
+
+_OBJECT_JSON = numpy.dtype([("policyengine_object_json", "u1")])
 
 # The storage that removes each storage directory when collected (the last
 # one made without ``preserve_storage_dir`` or set to remove it), by
@@ -91,6 +94,37 @@ def _is_within(key: str, branch_name: str, period: Period) -> bool:
     return key_branch_name == branch_name and period.contains(
         periods.period(key_period)
     )
+
+
+def encode_array(value: ArrayLike, context: str) -> numpy.ndarray:
+    """Tag JSON bytes with a field name to distinguish them from plain arrays."""
+    array = numpy.asarray(value)
+    if array.dtype != object:
+        return array
+    items: list[object] = []
+    for item in array.flat:
+        if item is None or type(item) in (str, bool, int, float):
+            items.append(item)
+        elif isinstance(item, numpy.longdouble):
+            items.append({"longdouble": str(item)})
+        elif isinstance(item, numpy.generic) and item.dtype.kind in "biufU":
+            items.append(item.item())
+        else:
+            message = f"Cannot store {context} with unsupported {type(item).__name__}"
+            raise TypeError(message)
+    data = json.dumps((array.shape, items)).encode("ascii")
+    return numpy.frombuffer(data, dtype=_OBJECT_JSON)
+
+
+def load_array(path: str) -> numpy.ndarray:
+    """Restore an encoded object array or read a regular NumPy file."""
+    array = numpy.load(path, allow_pickle=False)
+    if array.dtype != _OBJECT_JSON:
+        return array
+    shape, items = json.loads(
+        array.tobytes(), object_hook=lambda x: numpy.longdouble(x["longdouble"])
+    )
+    return numpy.array(items, dtype=object).reshape(shape)
 
 
 class OnDiskStorage:
@@ -310,9 +344,10 @@ class OnDiskStorage:
 
     def _decode_file(self, file: str) -> ArrayLike:
         enum = self._enums.get(file)
+        array = load_array(file)
         if enum is not None:
-            return EnumArray(numpy.load(file), enum)
-        return numpy.load(file)
+            return EnumArray(array, enum)
+        return array
 
     def get(self, period: Period, branch_name: str = "default") -> ArrayLike:
         if self.is_eternal:
@@ -367,6 +402,7 @@ class OnDiskStorage:
         # ``InMemoryStorage.put`` rejects. A month anchored mid-month, say,
         # would be stored under the key of the calendar month.
         check_storable(branch_name, period)
+        array = encode_array(value, str(period))
         if self.read_only:
             make_non_writable(value)
 
@@ -374,10 +410,9 @@ class OnDiskStorage:
         path = self._path_to_write(filename)
         if isinstance(value, EnumArray):
             self._enums[path] = value.possible_values
-            value = value.view(numpy.ndarray)
         else:
             self._enums.pop(path, None)
-        numpy.save(path, value)
+        numpy.save(path, array, allow_pickle=False)
         self._files[filename] = path
         self._own_paths[filename] = path
         self._family_files.add(path)

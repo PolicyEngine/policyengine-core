@@ -302,10 +302,10 @@
 <span class="n">reformed</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">basic_income_reform</span><span class="p">)</span>
 
 <span class="c1"># Compare results</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Baseline basic income:&quot;</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Reformed basic income:&quot;</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Baseline basic income:&quot;</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Reformed basic income:&quot;</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
 </pre></div>
 </div>
 </div>
@@ -330,11 +330,11 @@
 
 <span class="n">reformed_multi</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">multi_param_reform</span><span class="p">)</span>
 
-<span class="nb">print</span><span class="p">(</span>
+<span class="nb">print</span><span class="p">(</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
     <span class="s2">&quot;Reformed basic income:&quot;</span><span class="p">,</span>
     <span class="n">reformed_multi</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">),</span>
 <span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Reformed income tax:&quot;</span><span class="p">,</span> <span class="n">reformed_multi</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;income_tax&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Reformed income tax:&quot;</span><span class="p">,</span> <span class="n">reformed_multi</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;income_tax&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
 </pre></div>
 </div>
 </div>
@@ -360,7 +360,7 @@
 <span class="p">)</span>
 
 <span class="n">reformed_bracket</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">bracket_reform</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span>
+<span class="nb">print</span><span class="p">(</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
     <span class="s2">&quot;Reformed social security contribution:&quot;</span><span class="p">,</span>
     <span class="n">reformed_bracket</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;social_security_contribution&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">),</span>
 <span class="p">)</span>
@@ -383,7 +383,7 @@
 <span class="p">)</span>
 
 <span class="n">reformed_simple</span> <span class="o">=</span> <span class="n">Microsimulation</span><span class="p">(</span><span class="n">reform</span><span class="o">=</span><span class="n">simple_reform</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Basic income:&quot;</span><span class="p">,</span> <span class="n">reformed_simple</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Basic income:&quot;</span><span class="p">,</span> <span class="n">reformed_simple</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">))</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
 </pre></div>
 </div>
 </div>
@@ -406,8 +406,8 @@
 <span class="p">)</span>
 
 <span class="c1"># The reform class now has these attributes set</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Reform name: </span><span class="si">{</span><span class="n">named_reform</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Country ID: </span><span class="si">{</span><span class="n">named_reform</span><span class="o">.</span><span class="n">country_id</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Reform name: </span><span class="si">{</span><span class="n">named_reform</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Country ID: </span><span class="si">{</span><span class="n">named_reform</span><span class="o">.</span><span class="n">country_id</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
 </pre></div>
 </div>
 </div>
@@ -479,12 +479,12 @@
 <span class="n">baseline_income</span> <span class="o">=</span> <span class="n">baseline</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">)</span>
 <span class="n">reformed_income</span> <span class="o">=</span> <span class="n">reformed</span><span class="o">.</span><span class="n">calculate</span><span class="p">(</span><span class="s2">&quot;basic_income&quot;</span><span class="p">,</span> <span class="s2">&quot;2022-01&quot;</span><span class="p">)</span>
 
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Baseline basic income:&quot;</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">baseline_income</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Reformed basic income:&quot;</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="n">reformed_income</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;Baseline basic income:&quot;</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">baseline_income</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Reformed basic income:&quot;</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">reformed_income</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
 <span class="n">difference</span> <span class="o">=</span> <span class="n">reformed_income</span><span class="p">[</span><span class="s2">&quot;value&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">-</span> <span class="n">baseline_income</span><span class="p">[</span><span class="s2">&quot;value&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Difference: </span><span class="si">{</span><span class="n">difference</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">Difference: </span><span class="si">{</span><span class="n">difference</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>  <span class="c1"># noqa: T201  # the example shows its results by printing them</span>
 </pre></div>
 </div>
 </div>

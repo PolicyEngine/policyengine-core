@@ -256,12 +256,13 @@
 <span class="sd">    be ``None``, or a stand-in object without the flag: neither is read-only.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">simulation</span><span class="p">,</span> <span class="s2">&quot;read_only&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="n">ReadOnlySimulationError</span><span class="p">(</span>
+        <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
             <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">operation</span><span class="si">}</span><span class="s2"> would change a read-only simulation. &quot;</span>
             <span class="s2">&quot;make_read_only() was called on it, so it refuses changes to its &quot;</span>
             <span class="s2">&quot;inputs, stored values and tax-benefit system. Make the change on &quot;</span>
             <span class="s2">&quot;a branch (get_branch) or a clone instead.&quot;</span>
         <span class="p">)</span>
+        <span class="k">raise</span> <span class="n">ReadOnlySimulationError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
 </pre></div>
         </article>
       </div>

@@ -265,7 +265,8 @@
 <span class="sd">        :class:`.Parameter`.</span>
 <span class="sd">    &quot;&quot;&quot;</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">file_path</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">file_path</span><span class="si">}</span><span class="s2"> does not exist&quot;</span><span class="p">)</span>
+        <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">file_path</span><span class="si">}</span><span class="s2"> does not exist&quot;</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">file_path</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">parameters</span><span class="o">.</span><span class="n">ParameterNode</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">directory_path</span><span class="o">=</span><span class="n">file_path</span><span class="p">)</span>
     <span class="n">data</span> <span class="o">=</span> <span class="n">_load_yaml_file</span><span class="p">(</span><span class="n">file_path</span><span class="p">)</span>
@@ -291,16 +292,20 @@
             <span class="n">config</span><span class="o">.</span><span class="n">yaml</span><span class="o">.</span><span class="n">parser</span><span class="o">.</span><span class="n">ParserError</span><span class="p">,</span>
         <span class="p">):</span>
             <span class="n">stack_trace</span> <span class="o">=</span> <span class="n">traceback</span><span class="o">.</span><span class="n">format_exc</span><span class="p">()</span>
+            <span class="n">msg</span> <span class="o">=</span> <span class="s2">&quot;Invalid YAML. Check the traceback above for more details.&quot;</span>
             <span class="k">raise</span> <span class="n">ParameterParsingError</span><span class="p">(</span>
-                <span class="s2">&quot;Invalid YAML. Check the traceback above for more details.&quot;</span><span class="p">,</span>
+                <span class="n">msg</span><span class="p">,</span>
                 <span class="n">file_path</span><span class="p">,</span>
                 <span class="n">stack_trace</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
             <span class="n">stack_trace</span> <span class="o">=</span> <span class="n">traceback</span><span class="o">.</span><span class="n">format_exc</span><span class="p">()</span>
-            <span class="k">raise</span> <span class="n">ParameterParsingError</span><span class="p">(</span>
+            <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
                 <span class="s2">&quot;Invalid parameter file content. Check the traceback above &quot;</span>
-                <span class="s2">&quot;for more details.&quot;</span><span class="p">,</span>
+                <span class="s2">&quot;for more details.&quot;</span>
+            <span class="p">)</span>
+            <span class="k">raise</span> <span class="n">ParameterParsingError</span><span class="p">(</span>
+                <span class="n">msg</span><span class="p">,</span>
                 <span class="n">file_path</span><span class="p">,</span>
                 <span class="n">stack_trace</span><span class="p">,</span>
             <span class="p">)</span>
@@ -326,8 +331,9 @@
     <span class="p">}</span>
 
     <span class="k">if</span> <span class="n">data_type</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">data_type</span><span class="p">):</span>
+        <span class="n">msg</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">&quot;&#39;</span><span class="si">{</span><span class="n">parameter</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&#39; must be of type </span><span class="si">{</span><span class="n">type_map</span><span class="p">[</span><span class="n">data_type</span><span class="p">]</span><span class="si">}</span><span class="s2">.&quot;</span>
         <span class="k">raise</span> <span class="n">ParameterParsingError</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">&quot;&#39;</span><span class="si">{</span><span class="n">parameter</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&#39; must be of type </span><span class="si">{</span><span class="n">type_map</span><span class="p">[</span><span class="n">data_type</span><span class="p">]</span><span class="si">}</span><span class="s2">.&quot;</span><span class="p">,</span>
+            <span class="n">msg</span><span class="p">,</span>
             <span class="n">parameter</span><span class="o">.</span><span class="n">file_path</span><span class="p">,</span>
         <span class="p">)</span>
 
@@ -344,11 +350,14 @@
     <span class="k">if</span> <span class="s2">&quot;uprating&quot;</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">metadata</span> <span class="ow">or</span> <span class="s2">&quot;rounding&quot;</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">metadata</span><span class="p">:</span>
         <span class="k">return</span>
 
-    <span class="k">raise</span> <span class="n">ParameterParsingError</span><span class="p">(</span>
+    <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
         <span class="sa">f</span><span class="s2">&quot;Invalid uprating metadata for &#39;</span><span class="si">{</span><span class="n">parameter</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&#39;: `rounding` &quot;</span>
         <span class="s2">&quot;must be nested inside &quot;</span>
         <span class="s2">&quot;`uprating`; placing both keys at the same level causes the rounding &quot;</span>
-        <span class="s2">&quot;rule to be ignored.&quot;</span><span class="p">,</span>
+        <span class="s2">&quot;rule to be ignored.&quot;</span>
+    <span class="p">)</span>
+    <span class="k">raise</span> <span class="n">ParameterParsingError</span><span class="p">(</span>
+        <span class="n">msg</span><span class="p">,</span>
         <span class="n">parameter</span><span class="o">.</span><span class="n">file_path</span><span class="p">,</span>
     <span class="p">)</span>
 

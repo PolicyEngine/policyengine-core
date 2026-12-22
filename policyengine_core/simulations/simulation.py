@@ -194,9 +194,8 @@ class Simulation(_Samples):
         """Whether the simulation refuses changes (see :meth:`make_read_only`).
 
         A read-only simulation refuses changes to its inputs, stored values and
-        tax-benefit system. Only :meth:`make_read_only` sets it, and it is
-        copied to nothing else: a clone or branch of a read-only simulation is
-        not read-only.
+        tax-benefit system. Only :meth:`make_read_only` sets it, and it is copied to
+        nothing else: a clone or branch of a read-only simulation is not read-only.
         """
         return self._read_only
 
@@ -248,9 +247,10 @@ class Simulation(_Samples):
         try:
             return self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError(
+            msg = (
                 f"{type(self).__name__!r} object has no attribute 'tax_benefit_system'"
-            ) from None
+            )
+            raise AttributeError(msg) from None
 
     @tax_benefit_system.setter
     def tax_benefit_system(self, system: TaxBenefitSystem) -> None:
@@ -266,7 +266,8 @@ class Simulation(_Samples):
         try:
             del self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError("tax_benefit_system") from None
+            msg = "tax_benefit_system"
+            raise AttributeError(msg) from None
 
     def __init__(
         self,
@@ -353,10 +354,11 @@ class Simulation(_Samples):
 
         if situation is not None:
             if dataset is not None:
-                raise ValueError(
+                msg = (
                     "You provided both a situation and a dataset. Only one "
                     "input method is allowed."
                 )
+                raise ValueError(msg)
             self.build_from_populations(self.tax_benefit_system.instantiate_entities())
             from policyengine_core.simulations.simulation_builder import (
                 SimulationBuilder,
@@ -466,20 +468,17 @@ class Simulation(_Samples):
     def _build_current_law_simulation(self) -> Simulation:
         """Build the simulation that calculates this one's current-law values.
 
-        Called the first time a simulation that compares with current law
-        needs current-law values (see :meth:`current_law_simulation`), which
-        may be in the middle of a calculation, and by :meth:`subsample` to
-        build a copy it built again from the new sample. Country packages may
-        override it to give the copy their own state; an override must not
-        read current-law values or ``baseline`` itself.
+        Called the first time a simulation that compares with current law needs
+        current-law values (see :meth:`current_law_simulation`), which may be in the
+        middle of a calculation, and by :meth:`subsample` to build a copy it built again
+        from the new sample. Country packages may override it to give the copy their own
+        state; an override must not read current-law values or ``baseline`` itself.
 
-        The copy is a branch of this simulation named ``baseline``, traced in
-        this simulation, under the class's
-        ``default_tax_benefit_system_instance``. It keeps the inputs this
-        simulation holds now and none of the values it has calculated, which
-        were calculated under the reform: so an input set on this simulation
-        before the copy is built reaches the copy, and one set afterwards
-        does not.
+        The copy is a branch of this simulation named ``baseline``, traced in this
+        simulation, under the class's ``default_tax_benefit_system_instance``. It keeps
+        the inputs this simulation holds now and none of the values it has calculated,
+        which were calculated under the reform: so an input set on this simulation
+        before the copy is built reaches the copy, and one set afterwards does not.
         """
         # A branch registered under the name, by code that ran before the copy
         # was needed, may hold the reform's values; the copy replaces it.
@@ -502,10 +501,9 @@ class Simulation(_Samples):
     def trace(self) -> bool:
         """Whether the simulation traces its calculations.
 
-        Assigning it replaces ``tracer``: with a new ``FullTracer`` when true,
-        a new ``SimpleTracer`` when false. While :meth:`record_dependencies`
-        runs, the simulation stays traced and keeps its recording tracer,
-        whatever is assigned.
+        Assigning it replaces ``tracer``: with a new ``FullTracer`` when true, a new
+        ``SimpleTracer`` when false. While :meth:`record_dependencies` runs, the
+        simulation stays traced and keeps its recording tracer, whatever is assigned.
         """
         return self._trace
 
@@ -606,15 +604,14 @@ class Simulation(_Samples):
         nothing done through the branch changes this simulation's values.
         What this simulation stores after branching stays out of the branch.
 
-        The one difference from copying every array up front: code that
-        writes in place into one of this simulation's cached arrays
-        (``array[mask] = 0`` or ``array += 1``, instead of storing a new
-        array with ``set_input``) after branching also changes the value the
-        branch reads, if the branch has not read that array yet.
+        The one difference from copying every array up front: code that writes in place
+        into one of this simulation's cached arrays (``array[mask] = 0`` or
+        ``array += 1``, instead of storing a new array with ``set_input``) after
+        branching also changes the value the branch reads, if the branch has not read
+        that array yet.
 
-        As with the rest of a simulation, a branch is not safe to read from
-        several threads at once: two first reads of the same array can each
-        make a copy.
+        As with the rest of a simulation, a branch is not safe to read from several
+        threads at once: two first reads of the same array can each make a copy.
 
         A new branch starts with the values this simulation holds; asked for
         a name it already has, this returns that branch as it is. An input
@@ -623,11 +620,10 @@ class Simulation(_Samples):
         tax-benefit system or parameters are changed should call
         :meth:`drop_computed_arrays` before calculating.
 
-        On a read-only simulation (see :meth:`make_read_only`), a name it has
-        not registered gives a new branch every time, which is not kept in
-        ``branches``: nothing done through it stays in this simulation. The
-        branch is not read-only. A name registered before ``make_read_only``
-        gives that branch, as it is.
+        On a read-only simulation (see :meth:`make_read_only`), a name it has not
+        registered gives a new branch every time, which is not kept in ``branches``:
+        nothing done through it stays in this simulation. The branch is not read-only. A
+        name registered before ``make_read_only`` gives that branch, as it is.
 
         On a simulation built with a reform (not on its branches, which get a
         new branch under the name), ``"baseline"`` gives its current-law copy
@@ -728,15 +724,14 @@ class Simulation(_Samples):
                 branch.set_input("earnings", period, raised_earnings)
                 raised = branch.calculate("net_income", period)
 
-        The branch is made by :meth:`get_branch`, so it is part of this
-        simulation as any other branch is. A simulation that keeps its
-        branches holds it in ``branches`` only while the block runs: when the
-        block ends, normally or by raising, the branch is removed, unless
-        the block already removed it or put another branch under its name,
-        which then stays. If making the branch fails, nothing is left under
-        its name. A read-only simulation (see :meth:`make_read_only`)
-        never keeps it, so there is nothing to remove, and each block gets a
-        new branch.
+        The branch is made by :meth:`get_branch`, so it is part of this simulation as
+        any other branch is. A simulation that keeps its branches holds it in
+        ``branches`` only while the block runs: when the block ends, normally or by
+        raising, the branch is removed, unless the block already removed it or put
+        another branch under its name, which then stays. If making the branch fails,
+        nothing is left under its name. A read-only simulation (see
+        :meth:`make_read_only`) never keeps it, so there is nothing to remove, and each
+        block gets a new branch.
 
         Without ``clone_system`` the branch shares this simulation's
         tax-benefit system, so a change to the system or its parameters made
@@ -768,17 +763,19 @@ class Simulation(_Samples):
 
         """
         if name == self.branch_name:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: that is this "
                 "simulation's own branch name, so get_branch would return "
                 "the simulation itself."
             )
+            raise ValueError(msg)
         if name in self.branches:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: this simulation "
                 "already holds a branch with that name, which the block would "
                 "change and remove."
             )
+            raise ValueError(msg)
         try:
             branch = self.get_branch(name, clone_system=clone_system)
         except BaseException:

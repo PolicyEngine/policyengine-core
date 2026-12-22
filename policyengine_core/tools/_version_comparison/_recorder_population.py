@@ -31,9 +31,8 @@ def household_id_column(frame) -> str:
         for column in frame.columns:
             if str(column).startswith(prefix):
                 return column
-    raise LookupError(
-        "the input frame has no household_id or person_household_id column"
-    )
+    msg = "the input frame has no household_id or person_household_id column"
+    raise LookupError(msg)
 
 
 def _household_id_text(household_id) -> str:

@@ -34,7 +34,8 @@ class Entity:
         The type must be ``Role`` itself, so an instance of a subclass raises.
         """
         if role is not None and type(role) is not Role:
-            raise ValueError(f"{role} is not a valid role")
+            msg = f"{role} is not a valid role"
+            raise ValueError(msg)
 
     def get_variable(self, variable_name: str, check_existence: bool = False):
         """Return the variable named ``variable_name`` from the tax-benefit system.

@@ -100,11 +100,12 @@ class _VariableLoading(_SystemState):
         # Check if a Variable with the same name is already registered.
         baseline_variable = self.get_variable(name)
         if baseline_variable and not update:
-            raise VariableNameConflictError(
+            msg = (
                 f"You've already defined {name} in "
                 f"{baseline_variable.module_name}. You tried to define it "
                 f"again in {variable_class.module_name}."
             )
+            raise VariableNameConflictError(msg)
 
         variable = variable_class(baseline_variable=baseline_variable)
         if not self._defined_for_checks_deferred:
@@ -232,10 +233,11 @@ class _VariableLoading(_SystemState):
                     spec.loader.exec_module(module)
             except NameError as e:
                 log.exception(
-                    str(e) + ": if this code used to work, this error might be due "
+                    "%s: if this code used to work, this error might be due "
                     "to a major change in OpenFisca-Core. Checkout the "
                     "changelog to learn more: "
-                    "<https://github.com/openfisca/openfisca-core/blob/master/CHANGELOG.md>"
+                    "<https://github.com/openfisca/openfisca-core/blob/master/CHANGELOG.md>",
+                    e,  # noqa: TRY401  # dropping the error from the message changes the logged text
                 )
                 raise
             potential_variables = [
@@ -264,7 +266,7 @@ class _VariableLoading(_SystemState):
                     i += 1
                     self.add_variable(pot_variable)
         except Exception:
-            log.error(f'Unable to load OpenFisca variables from file "{file_path}"')
+            log.error('Unable to load OpenFisca variables from file "%s"', file_path)  # noqa: TRY400  # logging.exception would add a traceback to this log record
             raise
 
     def add_variable_metadata_from_folder(self, file_path: str) -> None:
@@ -299,5 +301,5 @@ class _VariableLoading(_SystemState):
 
             self.variable_module_metadata[relative_file_path] = metadata
         except Exception:
-            log.error(f'Unable to load OpenFisca metadata from file "{file_path}"')
+            log.error('Unable to load OpenFisca metadata from file "%s"', file_path)  # noqa: TRY400  # logging.exception would add a traceback to this log record
             raise

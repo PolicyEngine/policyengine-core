@@ -213,7 +213,8 @@ def _fail_with_collection_paused():
     """Fail inside the pause, after checking that it stopped automatic collection."""
     with _automatic_gc_paused():
         assert not gc.isenabled()
-        raise BuildFailed("body")
+        msg = "body"
+        raise BuildFailed(msg)
 
 
 def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):

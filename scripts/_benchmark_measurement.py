@@ -165,21 +165,24 @@ def build_plan(
         if plan[key] is None
     ]
     if missing:
-        raise PlanError(
+        msg = (
             f"core has no default household, reform, variable or period for "
             f"{country_package}; pass {', '.join(missing)}"
         )
+        raise PlanError(msg)
     if plan["population_size"] < 1:
-        raise PlanError("--population-size must be at least 1")
+        msg = "--population-size must be at least 1"
+        raise PlanError(msg)
     if (
         "population" in (stages or STAGES)
         and defaults.get("needs_dataset")
         and not dataset
     ):
-        raise PlanError(
+        msg = (
             f"{country_package} has no default dataset: pass --dataset, or "
             "leave the population stage out with --stages"
         )
+        raise PlanError(msg)
     return plan
 
 
@@ -424,6 +427,23 @@ def _describe_error(error: BaseException) -> dict:
     }
 
 
+def _check_stage_name(stage: str) -> None:
+    """Raise PlanError unless a runner measures the named stage."""
+    if stage not in STAGE_RUNNERS:
+        msg = f"no stage named {stage!r}"
+        raise PlanError(msg)
+
+
+def _sample_path_given(
+    sample_path: str | os.PathLike[str] | None,
+) -> str | os.PathLike[str]:
+    """Return the population stage's sample path, or raise PlanError without one."""
+    if sample_path is None:
+        msg = "the population stage needs its sample"
+        raise PlanError(msg)
+    return sample_path
+
+
 def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> dict:
     """Measure one stage in this process and return its record.
 
@@ -451,8 +471,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
     }
     built = None
     try:
-        if stage not in STAGE_RUNNERS:
-            raise PlanError(f"no stage named {stage!r}")
+        _check_stage_name(stage)
         # Everything a stage needs before its timed part, so that only the
         # stage itself is timed.
         package = None
@@ -460,11 +479,10 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
             package = importlib.import_module(plan["country_package"])
         sample = None
         if stage == "population":
-            if sample_path is None:
-                raise PlanError("the population stage needs its sample")
+            given_sample_path = _sample_path_given(sample_path)
             import pandas as pd
 
-            sample = pd.read_pickle(sample_path)
+            sample = pd.read_pickle(given_sample_path)
         gc.collect()
         record["rss_before_bytes"] = _resident_bytes()
         built = STAGE_RUNNERS[stage](plan, package, sample, record, counted)
@@ -503,9 +521,8 @@ def household_id_column(frame) -> str:
         for column in frame.columns:
             if str(column).startswith(prefix):
                 return column
-    raise LookupError(
-        "the input frame has no household_id or person_household_id column"
-    )
+    msg = "the input frame has no household_id or person_household_id column"
+    raise LookupError(msg)
 
 
 def _household_id_text(household_id) -> str:

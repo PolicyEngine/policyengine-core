@@ -157,12 +157,13 @@ def find_cadence_last(
         end_start_diff = relativedelta(cadence_options["end"], cadence_options["start"])
         last_start = last_end - end_start_diff
         if uprater(instant(last_start.date())) is None:
-            raise ValueError(
+            msg = (
                 f"Error while uprating using {uprater.name}: no valid "
                 "start, end pair found; did "
                 "you forget to add earlier values, or is there a long gap "
                 "between start and end year?"
             )
+            raise ValueError(msg)
 
     # We're seeking the last uprating enactment date, not end date; find gap between
     # end and enactment, find the date corresponding to that gap, then return that
@@ -248,11 +249,12 @@ def uprate_by_cadence(
         if end_val is None or (start_val is None and str(start_calc_date) >= first):
             continue
         if start_val is None or (start_val == 0 and reference_value != 0):
-            raise ValueError(
+            msg = (
                 f"Failed to uprate {parameter.name} using "
                 f"{uprating_parameter.name}: uprater missing values at "
                 f"date {start_calc_date.date()}"
             )
+            raise ValueError(msg)
 
         start_val = start_val or 1
         if carry_unrounded and all(
@@ -312,10 +314,11 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
             or int(date_test[1]) > 12
             or int(date_test[2]) > 31
         ):
-            raise SyntaxError(
+            msg = (
                 f"Unable to uprate {parameter.name} using setting '{key}': "
                 f"'{key}' must be in format 'YYYY-MM-DD'"
             )
+            raise SyntaxError(msg)
 
         cadence_options[key] = parse(cadence_settings[key])
 
@@ -327,11 +330,12 @@ def construct_cadence_options(cadence_settings: dict, parameter: Parameter) -> d
             value = cadence_settings.get(key)
             if str(value).lower() not in FIXED_OPTIONS[key]:
                 valid_options = ", ".join(str(x) for x in FIXED_OPTIONS[key])
-                raise SyntaxError(
+                msg = (
                     f"Unable to uprate {parameter.name}: {key} in cadence "
                     "settings contains invalid value; valid options are "
                     f"({valid_options})"
                 )
+                raise SyntaxError(msg)
 
         cadence_options[key] = str(cadence_settings[key])
 

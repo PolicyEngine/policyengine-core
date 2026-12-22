@@ -81,7 +81,7 @@ class ComputationLog:
         vectors up to a depth of ``max_depth``.
         """
         for line in self.lines(aggregate, max_depth):
-            print(line)
+            print(line)  # noqa: T201  # print_log prints the computation log, as its callers ask
 
     def _get_node_log(
         self,

@@ -44,8 +44,9 @@ def combine_tax_scales(
 
         else:
             log.info(
-                f"Skipping {child_name} with value {child} "
-                "because it is not a marginal rate tax scale",
+                "Skipping %s with value %s because it is not a marginal rate tax scale",
+                child_name,
+                child,
             )
 
     return combined_tax_scales

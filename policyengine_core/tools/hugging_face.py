@@ -33,10 +33,11 @@ def parse_hf_url(url: str) -> tuple[str, str, str, str | None]:
     parts = url.split("/")[2:]
 
     if len(parts) < 3:
-        raise ValueError(
+        msg = (
             f"Invalid hf:// URL format: {url}. "
             "Expected format: hf://owner/repo/path/to/file[@version]"
         )
+        raise ValueError(msg)
 
     owner = parts[0]
     repo = parts[1]
@@ -97,12 +98,13 @@ def download_huggingface_dataset(
         requires_authentication = bool(info.private or info.gated)
     except Exception as error:
         if not _access_denied(error):
-            raise Exception(
+            msg = (
                 f"Unable to download dataset {repo_filename} from Hugging "
                 "Face. This may be because the repo "
                 "is private, the URL is malformed, or the dataset does "
                 f"not exist. The full error is {traceback.format_exc()}"
             )
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         requires_authentication = True
 
     authentication_token: str | None = None

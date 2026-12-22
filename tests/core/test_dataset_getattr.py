@@ -30,9 +30,8 @@ class _FakeDataset(Dataset):
         # Track which keys were asked for so the tests can assert that
         # introspection DOESN'T reach here.
         self.loaded_keys.append(key)
-        raise RuntimeError(
-            f"Dataset.load({key!r}) should not be triggered by introspection."
-        )
+        msg = f"Dataset.load({key!r}) should not be triggered by introspection."
+        raise RuntimeError(msg)
 
 
 def test_dunder_attribute_lookup_does_not_trigger_load():

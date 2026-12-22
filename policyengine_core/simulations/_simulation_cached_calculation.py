@@ -107,7 +107,8 @@ class _CachedCalculation(_FormulaRuns):
         )
         try:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
             counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
             input_state = self._calculation_start()
             frames = _calculation_frames.get()
@@ -242,7 +243,7 @@ class _CachedCalculation(_FormulaRuns):
                     and (not len(required_is_known_periods) > 0)
                     and not required_was_requested
                 ):
-                    raise ValueError(
+                    msg = (
                         f"Variable {variable_name} requires "
                         f"{variable.requires_computation_after} to be "
                         "requested first. That variable is known in: "
@@ -250,6 +251,7 @@ class _CachedCalculation(_FormulaRuns):
                         f"{variables_in_stack}. "
                         f"{variable_in_stack, len(required_is_known_periods) > 0}"
                     )
+                    raise ValueError(msg)
 
             self._check_period_consistency(period, variable)
 
@@ -362,11 +364,12 @@ class _CachedCalculation(_FormulaRuns):
                                 variable.uprating,
                             )
                         except Exception as error:
-                            raise ValueError(
+                            msg = (
                                 "Could not find uprating parameter "
                                 f"{variable.uprating} when trying to "
                                 f"uprate {variable_name}."
-                            ) from error
+                            )
+                            raise ValueError(msg) from error
                         value_in_last_period = _uprating_index_value(
                             uprating_parameter, latest_known_period.start
                         )
@@ -495,11 +498,12 @@ class _CachedCalculation(_FormulaRuns):
                         for node in stack
                     ]
                 )
-                raise Exception(
+                msg = (
                     f"RecursionError while calculating {variable_name} for "
                     f"period {period}. The full computation stack "
                     f"is:\n{stack_formatted}"
                 )
+                raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
 
             # Neither cache keeps a result an input change may have made obsolete
             # (see ``_cache_result``).

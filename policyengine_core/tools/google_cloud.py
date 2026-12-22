@@ -18,20 +18,22 @@ def parse_gs_url(url: str) -> tuple[str, str, str | None]:
 
     """
     if not url.startswith("gs://"):
-        raise ValueError(
+        msg = (
             f"Invalid gs:// URL format: {url}. "
             "Expected format: gs://bucket/path/to/file[@version]"
         )
+        raise ValueError(msg)
 
     # Remove the "gs://" prefix
     path = url[5:]
     parts = path.split("/", 1)
 
     if len(parts) < 2 or not parts[1]:
-        raise ValueError(
+        msg = (
             f"Invalid gs:// URL format: {url}. "
             "Expected format: gs://bucket/path/to/file[@version]"
         )
+        raise ValueError(msg)
 
     bucket = parts[0]
     file_path = parts[1]
@@ -66,10 +68,11 @@ def download_gcs_file(
         import google.auth
         from google.cloud import storage
     except ImportError:
-        raise ImportError(
+        msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
+        raise ImportError(msg)
 
     credentials, project_id = _get_gcs_credentials()
 
@@ -109,10 +112,11 @@ def upload_gcs_file(
         import google.auth
         from google.cloud import storage
     except ImportError:
-        raise ImportError(
+        msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
+        raise ImportError(msg)
 
     credentials, project_id = _get_gcs_credentials()
 
@@ -140,17 +144,19 @@ def _get_gcs_credentials():
         import google.auth
         from google.auth import exceptions as auth_exceptions
     except ImportError:
-        raise ImportError(
+        msg = (
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
         )
+        raise ImportError(msg)
 
     # First try default credentials (e.g., from gcloud auth, service account, etc.)
     try:
         credentials, project_id = google.auth.default()
-        return credentials, project_id
     except auth_exceptions.DefaultCredentialsError:
         pass
+    else:
+        return credentials, project_id
 
     # If no default credentials, check for service account key in environment
     key_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")

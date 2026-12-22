@@ -183,12 +183,13 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         array([0.  , 0.25, 0.1 ])
         """
         if bracket_indice.max() > len(self.rates) - 1:
-            raise IndexError(
+            msg = (
                 f"bracket_indice parameter ({bracket_indice}) "
                 f"contains one or more bracket indice which is unavailable "
                 f"inside current {self.__class__.__name__} :\n"
                 f"{self}"
             )
+            raise IndexError(msg)
 
         return np.array(self.rates)[bracket_indice]
 
@@ -308,12 +309,13 @@ class MarginalRateTaxScale(RateTaxScaleLike):
                 # The tax is rate * (base - threshold) from the threshold up,
                 # so the average rate is rate * (1 - threshold / base). A
                 # linear average rate scale cannot follow it.
-                raise ValueError(
+                msg = (
                     f"{self.__class__.__name__}.to_average cannot convert one "
                     f"bracket with threshold {first_threshold} and rate "
                     f"{rate}: no linear average rate scale levies its tax. "
                     "Only one bracket with threshold 0 or rate 0 converts."
                 )
+                raise ValueError(msg)
             # From 0, the average rate is the rate at every base. At rate 0 it
             # is 0 at every base. Starting at a rate of 0 and interpolating
             # toward infinity would levy no tax.
@@ -340,11 +342,12 @@ class MarginalRateTaxScale(RateTaxScaleLike):
                 # Every average rate taxes a base of 0 at 0.
                 average_tax_scale.add_bracket(threshold, 0)
             else:
-                raise ValueError(
+                msg = (
                     f"{self.__class__.__name__}.to_average cannot convert a "
                     f"threshold of 0 at which the tax is {i}: an average rate "
                     "scale taxes a base of 0 at 0."
                 )
+                raise ValueError(msg)
             previous_threshold = threshold
             previous_rate = rate
 

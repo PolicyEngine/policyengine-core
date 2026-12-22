@@ -115,10 +115,11 @@ class _Measurements(_StoredValues):
         for simulation in counted:
             open_counts = simulation.__dict__.get("_calculation_counts")
             if open_counts is not None and not open_counts._finished:
-                raise RuntimeError(
+                msg = (
                     "This simulation, or one of its branches, is already "
                     "counted by an open count_calculations block."
                 )
+                raise RuntimeError(msg)
         counts = CalculationCounts(peak_memory)
         counts._start()
         try:
@@ -195,10 +196,11 @@ class _Measurements(_StoredValues):
         recorded = _simulation_and_branches(cast("Simulation", self))
         for simulation in recorded:
             if simulation.__dict__.get("_dependency_recorder") is not None:
-                raise RuntimeError(
+                msg = (
                     "This simulation, or one of its branches, is already "
                     "recorded by an open record_dependencies block."
                 )
+                raise RuntimeError(msg)
         recorder = DependencyRecorder()
         _start_recording(recorder)
         _count_dependency_recording(1)

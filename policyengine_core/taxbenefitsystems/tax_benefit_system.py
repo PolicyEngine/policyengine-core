@@ -175,7 +175,8 @@ class TaxBenefitSystem(_VariableLoading):
             entities = self.entities
 
         if entities is None:
-            raise ValueError("TaxBenefitSystems must have entities defined.")
+            msg = "TaxBenefitSystems must have entities defined."
+            raise ValueError(msg)
 
         # A plain dict, not a weakref.WeakValueDictionary: Paste (at least) clears
         # weak references at each call.
@@ -185,7 +186,8 @@ class TaxBenefitSystem(_VariableLoading):
         # Tax benefit systems are mutable, so entities (which need to know about our
         # variables) can't be shared among them
         if entities is None or len(entities) == 0:
-            raise Exception("A tax and benefit sytem must have at least an entity.")
+            msg = "A tax and benefit sytem must have at least an entity."
+            raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
         self.entities = [copy.copy(entity) for entity in entities]
         person_entities = [entity for entity in self.entities if entity.is_person]
         self.person_entity = person_entities[0]
@@ -412,11 +414,12 @@ class TaxBenefitSystem(_VariableLoading):
         try:
             reform_package, reform_name = reform_path.rsplit(".", 1)
         except ValueError:
-            raise ValueError(
+            msg = (
                 f"`{reform_path}` does not seem to be a path pointing to a "
                 "reform. A path looks like "
                 "`some_country_package.reforms.some_reform.`"
             )
+            raise ValueError(msg)
         try:
             reform_module = importlib.import_module(reform_package)
         except ImportError:
@@ -434,11 +437,11 @@ class TaxBenefitSystem(_VariableLoading):
             raise ValueError(message)
         reform = getattr(reform_module, reform_name, None)
         if reform is None:
-            raise ValueError(f"{reform_package} has no attribute {reform_name}")
+            msg = f"{reform_package} has no attribute {reform_name}"
+            raise ValueError(msg)
         if not issubclass(reform, Reform):
-            raise ValueError(
-                f"`{reform_path}` does not seem to be a valid Openfisca reform."
-            )
+            msg = f"`{reform_path}` does not seem to be a valid Openfisca reform."
+            raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
 
         return reform(self)
 

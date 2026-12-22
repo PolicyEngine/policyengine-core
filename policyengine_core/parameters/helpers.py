@@ -27,7 +27,8 @@ def load_parameter_file(file_path, name=""):
         :class:`.Parameter`.
     """
     if not os.path.exists(file_path):
-        raise ValueError(f"{file_path} does not exist")
+        msg = f"{file_path} does not exist"
+        raise ValueError(msg)
     if os.path.isdir(file_path):
         return parameters.ParameterNode(name, directory_path=file_path)
     data = _load_yaml_file(file_path)
@@ -53,16 +54,20 @@ def _load_yaml_file(file_path):
             config.yaml.parser.ParserError,
         ):
             stack_trace = traceback.format_exc()
+            msg = "Invalid YAML. Check the traceback above for more details."
             raise ParameterParsingError(
-                "Invalid YAML. Check the traceback above for more details.",
+                msg,
                 file_path,
                 stack_trace,
             )
         except Exception:
             stack_trace = traceback.format_exc()
-            raise ParameterParsingError(
+            msg = (
                 "Invalid parameter file content. Check the traceback above "
-                "for more details.",
+                "for more details."
+            )
+            raise ParameterParsingError(
+                msg,
                 file_path,
                 stack_trace,
             )
@@ -88,8 +93,9 @@ def _validate_parameter(parameter, data, data_type=None, allowed_keys=None):
     }
 
     if data_type is not None and not isinstance(data, data_type):
+        msg = f"'{parameter.name}' must be of type {type_map[data_type]}."
         raise ParameterParsingError(
-            f"'{parameter.name}' must be of type {type_map[data_type]}.",
+            msg,
             parameter.file_path,
         )
 
@@ -106,11 +112,14 @@ def _validate_uprating_rounding_metadata(parameter, metadata):
     if "uprating" not in metadata or "rounding" not in metadata:
         return
 
-    raise ParameterParsingError(
+    msg = (
         f"Invalid uprating metadata for '{parameter.name}': `rounding` "
         "must be nested inside "
         "`uprating`; placing both keys at the same level causes the rounding "
-        "rule to be ignored.",
+        "rule to be ignored."
+    )
+    raise ParameterParsingError(
+        msg,
         parameter.file_path,
     )
 

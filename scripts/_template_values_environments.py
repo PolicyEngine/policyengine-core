@@ -28,9 +28,8 @@ def _git(repository: Path, *arguments: str) -> str:
         ["git", *arguments], cwd=repository, capture_output=True, text=True
     )
     if result.returncode != 0:
-        raise CommandError(
-            f"`git {' '.join(arguments)}` failed: {result.stderr.strip()}"
-        )
+        msg = f"`git {' '.join(arguments)}` failed: {result.stderr.strip()}"
+        raise CommandError(msg)
     return result.stdout.strip()
 
 
@@ -42,10 +41,11 @@ def default_base() -> str:
     try:
         return _git(_repository_root(), "merge-base", "HEAD", "origin/master")
     except CommandError as error:
-        raise CommandError(
+        msg = (
             f"Could not find where this branch left origin/master ({error}). "
             "Run `git fetch origin master`, or pass --base <git ref>."
-        ) from error
+        )
+        raise CommandError(msg) from error
 
 
 def _environment_python(environment: Path) -> Path:
@@ -57,10 +57,11 @@ def _environment_python(environment: Path) -> Path:
 def _run_command(arguments: list[str], cwd: Path | None = None) -> str:
     result = subprocess.run(arguments, cwd=cwd, capture_output=True, text=True)
     if result.returncode != 0:
-        raise CommandError(
+        msg = (
             f"`{' '.join(arguments)}` failed with exit code {result.returncode}:\n"
             f"{result.stdout}{result.stderr}"
         )
+        raise CommandError(msg)
     return result.stdout
 
 
@@ -69,7 +70,8 @@ def export_commit(source_root: Path, reference: str, destination: Path) -> str:
     try:
         commit = _git(source_root, "rev-parse", "--verify", f"{reference}^{{commit}}")
     except CommandError as error:
-        raise CommandError(f"Unknown base {reference!r}: {error}") from error
+        msg = f"Unknown base {reference!r}: {error}"
+        raise CommandError(msg) from error
     archive = subprocess.run(
         ["git", "archive", "--format=tar", commit],
         cwd=source_root,
@@ -215,9 +217,8 @@ def prepare_output_directory(output_directory: Path) -> None:
     try:
         output_directory.mkdir(parents=True, exist_ok=True)
     except OSError as error:
-        raise CommandError(
-            f"Could not make the output folder {output_directory}: {error}"
-        ) from error
+        msg = f"Could not make the output folder {output_directory}: {error}"
+        raise CommandError(msg) from error
 
 
 def working_tree_label(repository: Path) -> str:

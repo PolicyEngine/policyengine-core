@@ -257,7 +257,8 @@ class Inputs:
     def __post_init__(self):
         # A dataset declares a household only through its members' rows.
         if set(self.household_of_person) != set(range(len(self.household_weight))):
-            raise ValueError("Every household needs a weight and a member.")
+            msg = "Every household needs a weight and a member."
+            raise ValueError(msg)
 
 
 def dataframe(inputs: Inputs) -> pd.DataFrame:

@@ -79,7 +79,8 @@ class raises_without_salary(Variable):
     def formula(person, period, parameters):
         salary = person("salary", period)
         if not salary.any():
-            raise ValueError("no salary")
+            msg = "no salary"
+            raise ValueError(msg)
         return salary * parameters(period).taxes.income_tax_rate
 
 

@@ -48,8 +48,9 @@ class StructuralReformReport:
         for field in dataclasses.fields(self):
             value: Iterable[str] = getattr(self, field.name)
             if isinstance(value, str):
-                raise TypeError(
+                msg = (
                     f"StructuralReformReport.{field.name} takes an iterable of "
                     f"strings, not the string {value!r}."
                 )
+                raise TypeError(msg)
             object.__setattr__(self, field.name, frozenset(value))

@@ -487,11 +487,9 @@ class Holder(_HolderInputs):
         <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
 
         Custom handlers store replayable inputs with ``holder._set`` or
-        ``holder.set_input``. Values written through ``put_in_cache`` are
-        excluded from input export and reform replay.
-
-        Raises ``ReadOnlySimulationError`` for a read-only simulation's
-        holder (see ``Simulation.make_read_only``).
+        ``holder.set_input``. Values written through ``put_in_cache`` are excluded from
+        input export and reform replay. Raises ``ReadOnlySimulationError`` for a
+        read-only simulation's holder (see ``Simulation.make_read_only``).
         """
         refuse_on_read_only(getattr(self, "simulation", None), "set_input")
 
@@ -592,10 +590,11 @@ class Holder(_HolderInputs):
         except (TypeError, ValueError):
             return
         if contains_nan:
-            raise ValueError(
+            msg = (
                 f'Unable to set value for variable "{self.variable.name}", '
                 "as the input contains NaN values."
             )
+            raise ValueError(msg)
 
     def _to_array(
         self, value: Any, validate_nan: bool = False, *, divide: bool = False
@@ -626,12 +625,13 @@ class Holder(_HolderInputs):
             try:
                 value = value.astype(dtype)
             except ValueError:
-                raise ValueError(
+                msg = (
                     f'Unable to set value "{value}" for variable '
                     f'"{self.variable.name}", as the variable dtype '
                     f'"{self.variable.dtype}" does not match the value '
                     f'dtype "{value.dtype}".'
                 )
+                raise ValueError(msg)
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         return value
@@ -659,11 +659,11 @@ class Holder(_HolderInputs):
             branch_name = user_input_contexts[-1]
         value = self._to_array(value, validate_nan=validate_nan)
         if self.variable.definition_period != periods.ETERNITY and period is None:
-            raise ValueError(
-                "A period must be specified to set values, except for "
-                "variables with periods.ETERNITY as as "
-                "period_definition."
+            msg = (
+                "A period must be specified to set values, except for variables "
+                "with periods.ETERNITY as as period_definition."
             )
+            raise ValueError(msg)
 
         recorder = getattr(simulation, "_dependency_recorder", None)
         previous = None if recorder is None else self._stored_value(period, branch_name)

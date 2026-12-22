@@ -179,7 +179,8 @@ class ParameterNodeAtInstant:
         self._instant_str = instant_str
         source = dict(node.children.items())
         if _STATE in source:
-            raise ValueError(f"{_STATE!r} cannot name a parameter.")
+            msg = f"{_STATE!r} cannot name a parameter."
+            raise ValueError(msg)
         state = _LazyChildren(instant_str, source)
         self.__dict__[_STATE] = state
         cls = type(self)
@@ -221,7 +222,8 @@ class ParameterNodeAtInstant:
         ``_ParameterNodeAtInstant__state``.
         """
         if child_name == _STATE:
-            raise ValueError(f"{_STATE!r} cannot name a parameter.")
+            msg = f"{_STATE!r} cannot name a parameter."
+            raise ValueError(msg)
         state = self.__dict__[_STATE]
         with _RESOLUTION_LOCK:
             state.added[child_name] = child_at_instant

@@ -47,9 +47,9 @@ class WindowsAtomicFileManager:
 
             try:
                 os.replace(temp_file_path, self.target_path)
-            except Exception as e:
+            except Exception:
                 temp_file_path.unlink(missing_ok=True)
-                raise e
+                raise
 
     def read(self) -> str:
         """Return the target file's contents as bytes, while holding the lock.
@@ -58,6 +58,7 @@ class WindowsAtomicFileManager:
         """
         with self.lock:
             if not self.target_path.exists():
-                raise FileNotFoundError(f"{self.target_path} does not exist.")
+                msg = f"{self.target_path} does not exist."
+                raise FileNotFoundError(msg)
             with open(self.target_path, "rb") as file:
                 return file.read()

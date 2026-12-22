@@ -996,7 +996,8 @@ def test_saving_never_changes_the_process_umask(tmp_path, monkeypatch):
     expected_mode = 0o666 & ~_current_umask()
 
     def refuse_umask(mask):
-        raise AssertionError("save changed the process umask")
+        msg = "save changed the process umask"
+        raise AssertionError(msg)
 
     monkeypatch.setattr(os, "umask", refuse_umask)
     _, error = _result_or_error(lambda: exported.save(path))

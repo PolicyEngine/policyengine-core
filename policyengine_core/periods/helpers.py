@@ -19,11 +19,12 @@ def _instant_from_string(instant_str: str) -> "periods.Instant":
     set to 1, and raises ``ValueError`` for anything else.
     """
     if not config.INSTANT_PATTERN.match(instant_str):
-        raise ValueError(
+        msg = (
             f"'{instant_str}' is not a valid instant. Instants are "
             "described using the 'YYYY-MM-DD' format, for instance "
             "'2015-06-15'."
         )
+        raise ValueError(msg)
     parts = instant_str.split("-", 2)[:3]
     if len(parts) == 1:
         return periods.Instant((int(parts[0]), 1, 1))

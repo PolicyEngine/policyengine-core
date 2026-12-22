@@ -250,10 +250,11 @@ class _Samples(_Branches):
         )
         if dataset_period in inputs:
             return dataset_period
-        raise ValueError(
+        msg = (
             f"No household_weight source is available for {requested}, "
             f"and no input weights exist for dataset period {dataset_period}."
         )
+        raise ValueError(msg)
 
     def subsample(
         self,
@@ -385,7 +386,8 @@ class _Samples(_Branches):
         h_df = sampling_df.groupby(df_household_id_column).first()
         h_ids = pd.Series(h_df.index)
         if n is None and frac is None:
-            raise ValueError("Either n or frac must be provided.")
+            msg = "Either n or frac must be provided."
+            raise ValueError(msg)
         if n is None:
             n = int(len(h_ids) * frac)
         h_weights = pd.Series(h_df["household_weight"].values)
@@ -461,10 +463,11 @@ class _Samples(_Branches):
                     _, first_retained = np.unique(memberships, return_index=True)
                     selected_total = subset_df[col].to_numpy()[first_retained].sum()
                 if selected_total == 0:
-                    raise ValueError(
+                    msg = (
                         f"Cannot preserve {col} total: the retained entities have "
                         "zero weight. Use quantize_weights=True or a different sample."
                     )
+                    raise ValueError(msg)
                 subset_df[col] *= target_total_weight / selected_total
 
         df = subset_df

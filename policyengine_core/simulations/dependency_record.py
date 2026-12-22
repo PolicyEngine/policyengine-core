@@ -439,11 +439,12 @@ class DependencyRecord:
         """
         version = data.get("format_version")
         if version != FORMAT_VERSION:
-            raise ValueError(
+            msg = (
                 f"A dependency record of format version {version!r} cannot be "
                 f"read: this version of policyengine-core reads format version "
                 f"{FORMAT_VERSION}."
             )
+            raise ValueError(msg)
         path_list = [tuple(str(name) for name in path) for path in data["branch_paths"]]
         parameter_list = [str(name) for name in data["parameter_paths"]]
         key_list = [

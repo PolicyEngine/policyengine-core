@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import operator
 import typing
+from datetime import datetime
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Concatenate, List, ParamSpec
 
@@ -119,8 +120,6 @@ def _check_entity_inputs(
                     _check_input_length(variable, repeated, count, when)
 
 
-from datetime import datetime
-
 _BuildArgs = ParamSpec("_BuildArgs")
 
 
@@ -223,12 +222,16 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         # JSON input - Memory of known input values. Indexed by variable or axis name.
         self.input_buffer: dict[str, dict[str, np.ndarray]] = {}
         self.populations: dict[Entity.key, Population] = {}
-        # JSON input - Number of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_ids``, including axes.
+        # JSON input - Number of items of each entity type. Indexed by entities plural
+        # names. Should be consistent with ``entity_ids``, including axes.
         self.entity_counts: dict[Entity.plural, int] = {}
-        # JSON input - typing.List of items of each entity type. Indexed by entities plural names. Should be consistent with ``entity_counts``.
+        # JSON input - typing.List of items of each entity type. Indexed by entities
+        # plural names. Should be consistent with ``entity_counts``.
         self.entity_ids: dict[Entity.plural, list[int]] = {}
 
-        # Links entities with persons. For each person index in persons ids list, set entity index in entity ids id. E.g.: self.memberships[entity.plural][person_index] = entity_ids.index(instance_id)
+        # Links entities with persons. For each person index in persons ids list, set
+        # entity index in entity ids id: for example, the entry at person_index in
+        # self.memberships[entity.plural] is entity_ids.index(instance_id).
         self.memberships: dict[Entity.plural, list[int]] = {}
         self.roles: dict[Entity.plural, list[int]] = {}
 
@@ -248,9 +251,12 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """Build a simulation from ``input_dict``. Optionally overwrites an existing simulation.
+        """Build a simulation from ``input_dict``.
 
-        This method uses :any:`build_from_entities` if entities are fully specified, or :any:`build_from_variables` if not.
+        Optionally overwrites an existing simulation.
+
+        This method uses :any:`build_from_entities` if entities are fully specified, or
+        :any:`build_from_variables` if not.
 
         Once a simulation holds inputs or results, updates must keep the same
         number of people and groups of each kind.
@@ -258,9 +264,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         refuse_on_read_only(simulation, "SimulationBuilder.build_from_dict")
 
         input_dict = self.explicit_singular_entities(tax_benefit_system, input_dict)
-        if any(
-            key in tax_benefit_system.entities_plural() for key in input_dict.keys()
-        ):
+        if any(key in tax_benefit_system.entities_plural() for key in input_dict):
             simulation = self.build_from_entities(
                 tax_benefit_system, input_dict, simulation
             )
@@ -292,7 +296,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """Build a simulation from a Python dict ``input_dict`` fully specifying entities.
+        """Build a simulation from a Python dict ``input_dict`` that specifies entities.
 
         Examples:
         >>> simulation_builder.build_from_entities({
@@ -312,7 +316,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             )
 
         # Register variables so get_variable_entity can find them
-        for variable_name, _variable in tax_benefit_system.variables.items():
+        for variable_name in tax_benefit_system.variables:
             self.register_variable(
                 variable_name,
                 simulation.get_variable_population(variable_name).entity,
@@ -337,25 +341,22 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         ]
         if unexpected_entities:
             unexpected_entity = unexpected_entities[0]
+            defined_entities = ", ".join(tax_benefit_system.entities_plural())
             raise SituationParsingError(
                 [unexpected_entity],
-                "".join(
-                    [
-                        "Some entities in the situation are not defined in the loaded tax and benefit system.",
-                        "These entities are not found: {0}.",
-                        "The defined entities are: {1}.",
-                    ]
-                ).format(
-                    ", ".join(unexpected_entities),
-                    ", ".join(tax_benefit_system.entities_plural()),
-                ),
+                "Some entities in the situation are not defined in the loaded tax "
+                "and benefit system."
+                f"These entities are not found: {', '.join(unexpected_entities)}."
+                f"The defined entities are: {defined_entities}.",
             )
         persons_json = input_dict.get(tax_benefit_system.person_entity.plural, None)
 
         if not persons_json:
             raise SituationParsingError(
                 [tax_benefit_system.person_entity.plural],
-                f"No {tax_benefit_system.person_entity.key} found. At least one {tax_benefit_system.person_entity.key} must be defined to run a simulation.",
+                f"No {tax_benefit_system.person_entity.key} found. At "
+                f"least one {tax_benefit_system.person_entity.key} must be "
+                "defined to run a simulation.",
             )
 
         persons_ids = self.add_person_entity(simulation.persons.entity, persons_json)
@@ -399,7 +400,9 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         input_dict: dict,
         simulation: Simulation = None,
     ) -> Simulation:
-        """Build a simulation from a Python dict ``input_dict`` describing variables values without expliciting entities.
+        """Build a simulation from a Python dict ``input_dict`` of variables' values.
+
+        ``input_dict`` doesn't make the entities explicit.
 
         This method uses :any:`build_default_simulation` to infer an entity structure
 
@@ -419,7 +422,11 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
                 if self.default_period is None:
                     raise SituationParsingError(
                         [variable],
-                        "Can't deal with type: expected object. Input variables should be set for specific periods. For instance: {'salary': {'2017-01': 2000, '2017-02': 2500}}, or {'birth_date': {'ETERNITY': '1980-01-01'}}.",
+                        "Can't deal with type: expected object. Input "
+                        "variables should be set for specific periods. For "
+                        "instance: {'salary': {'2017-01': 2000, '2017-02': "
+                        "2500}}, or {'birth_date': {'ETERNITY': "
+                        "'1980-01-01'}}.",
                     )
                 dated_values = [(self.default_period, values)]
             for period, value in dated_values:
@@ -495,7 +502,8 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             self.default_period = periods.period(datetime.now().year)
 
     def finalize_variables_init(self, population):
-        # Due to set_input mechanism, we must bufferize all inputs, then actually set them,
+        # Due to set_input mechanism, we must bufferize all inputs, then actually set
+        # them,
         # so that the months are set first and the years last.
         # A read-only simulation's population is refused before anything in it
         # changes (see ``Simulation.make_read_only``).
@@ -510,7 +518,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         if plural_key in self.memberships:
             population.members_entity_id = np.array(self.get_memberships(plural_key))
             population.members_role = np.array(self.get_roles(plural_key))
-        for variable_name in self.input_buffer.keys():
+        for variable_name in self.input_buffer:
             try:
                 holder = population.get_holder(variable_name)
             except ValueError:  # Wrong entity, we can just ignore that
@@ -519,12 +527,12 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             input_periods = [_buffer_period(key) for key in buffer]
             for period_value in sorted(input_periods, key=periods.key_period_size):
                 values = buffer[str(period_value)]
-                # Hack to replicate the values in the persons entity
-                # when we have an axis along a group entity but not persons
+                # Replicates the values in the persons entity when an axis runs
+                # along a group entity but not along persons.
                 array = np.tile(values, population.count // len(values))
                 variable = holder.variable
-                # TODO - this duplicates the check in Simulation.set_input, but
-                # fixing that requires improving Simulation's handling of entities
+                # This repeats the check in Simulation.set_input; removing it needs
+                # Simulation to handle entities better.
                 if (variable.end is None) or (period_value.start.date <= variable.end):
                     holder.set_input(period_value, array)
 

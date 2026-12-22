@@ -2,7 +2,7 @@ import textwrap
 
 
 class Role:
-    """The type of the relation between an entity instance and a group entity instance."""
+    """The type of relation between an entity instance and a group entity instance."""
 
     def __init__(self, description, entity):
         self.entity = entity

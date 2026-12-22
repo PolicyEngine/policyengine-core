@@ -18,8 +18,7 @@ def run_yaml_test(tax_benefit_system, path, options=None):
     if options is None:
         options = {}
 
-    result = run_tests(tax_benefit_system, yaml_path, options)
-    return result
+    return run_tests(tax_benefit_system, yaml_path, options)
 
 
 def test_success(tax_benefit_system):
@@ -111,9 +110,11 @@ def test_failing_shell_script():
         "-c",
         "openfisca_dummy_country",
     ]
-    with open(os.devnull, "wb") as devnull:
-        with pytest.raises(subprocess.CalledProcessError):
-            subprocess.check_call(command, stdout=devnull, stderr=devnull)
+    with (
+        open(os.devnull, "wb") as devnull,
+        pytest.raises(subprocess.CalledProcessError),
+    ):
+        subprocess.check_call(command, stdout=devnull, stderr=devnull)
 
 
 def test_shell_script_with_extension():

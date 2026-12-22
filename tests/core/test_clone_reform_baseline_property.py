@@ -274,10 +274,12 @@ def test_every_clone_has_a_baseline_of_its_own(reform, salary, steps_):
             assert made_by != "branch"
             assert baseline is parent.baseline
             assert parent.baseline.parent_branch is not parent
-        if made_by in ("clone", "clone sharing the system"):
-            if parent.baseline.parent_branch is parent:
-                assert baseline is not parent.baseline
-                assert baseline.tax_benefit_system is parent.baseline.tax_benefit_system
+        if (
+            made_by in ("clone", "clone sharing the system")
+            and parent.baseline.parent_branch is parent
+        ):
+            assert baseline is not parent.baseline
+            assert baseline.tax_benefit_system is parent.baseline.tax_benefit_system
 
     # Every baseline uses its own system. (A member made by ``clone`` with a
     # copy of the system is policyengine-core#586's and its follow-ups'.)
@@ -305,7 +307,7 @@ def test_every_clone_has_a_baseline_of_its_own(reform, salary, steps_):
             fresh = Simulation(situation=situation)
         else:
             fresh = Simulation(situation=situation, reform=REFORMS[reform])
-        for variable in OUTPUTS + ["doubled_salary"]:
+        for variable in [*OUTPUTS, "doubled_salary"]:
             if variable not in fresh.tax_benefit_system.variables:
                 assert variable not in simulation.tax_benefit_system.variables
                 continue

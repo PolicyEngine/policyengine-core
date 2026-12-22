@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from policyengine_core.populations import GroupPopulation, Population
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
+log = logging.getLogger(__name__)
+
 # Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
 _PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
 
@@ -91,7 +93,8 @@ class _DatasetInputs(_Calculation):
         except FileNotFoundError as e:
             raise FileNotFoundError(
                 f"The dataset file {self.dataset.name} could not be found. "
-                "Make sure you have downloaded or built it using the `policyengine-core data` command."
+                "Make sure you have downloaded or built it using the "
+                "`policyengine-core data` command."
             ) from e
 
         preserve_group_ids = (
@@ -99,8 +102,8 @@ class _DatasetInputs(_Calculation):
             and data.attrs.get(_PRESERVE_GROUP_IDS) is True
         )
         if self.dataset.data_format == Dataset.FLAT_FILE:
-            data_copy = {col: data[col].values for col in data.copy().columns}
-            data = {col: data[col].values for col in data.columns}
+            data_copy = {col: data[col].values for col in data.copy().columns}  # noqa: PD011  # to_numpy() changes categorical and other extension columns
+            data = {col: data[col].values for col in data.columns}  # noqa: PD011  # to_numpy() changes categorical and other extension columns
 
         person_entity = self.tax_benefit_system.person_entity
         entity_id_field = f"{person_entity.key}_id"
@@ -115,12 +118,14 @@ class _DatasetInputs(_Calculation):
                         return data[col]
             structural_columns.add(name)
             if self.dataset.data_format == Dataset.TIME_PERIOD_ARRAYS:
-                return data[name][list(data[name].keys())[0]]
+                time_periods = list(data[name].keys())
+                return data[name][time_periods[0]]
             return data[name]
 
         if self.dataset.data_format != Dataset.FLAT_FILE:
             assert entity_id_field in data, (
-                f"Missing {entity_id_field} column in the dataset. Each person entity must have an ID array defined for ETERNITY."
+                f"Missing {entity_id_field} column in the dataset. Each "
+                "person entity must have an ID array defined for ETERNITY."
             )
         elif entity_id_field not in data:
             data[entity_id_field] = np.arange(len(get_eternity_array("person_id")))
@@ -133,11 +138,15 @@ class _DatasetInputs(_Calculation):
             person_membership_id_field = f"{person_entity.key}_{group_entity.key}_id"
             if self.dataset.data_format != Dataset.FLAT_FILE:
                 assert entity_id_field in data, (
-                    f"Missing {entity_id_field} column in the dataset. Each group entity must have an ID array defined for ETERNITY."
+                    f"Missing {entity_id_field} column in the dataset. "
+                    "Each group entity must have an ID array defined for "
+                    "ETERNITY."
                 )
                 entity_ids = get_eternity_array(entity_id_field)
                 assert person_membership_id_field in data, (
-                    f"Missing {person_membership_id_field} column in the dataset. Each group entity must have a person membership array defined for ETERNITY."
+                    f"Missing {person_membership_id_field} column in the "
+                    "dataset. Each group entity must have a person "
+                    "membership array defined for ETERNITY."
                 )
                 person_membership_ids = get_eternity_array(person_membership_id_field)
             else:
@@ -204,7 +213,9 @@ class _DatasetInputs(_Calculation):
                 )
             else:
                 raise ValueError(
-                    f"Missing {person_role_field} column in the dataset. Each group entity must have a person role array defined for ETERNITY."
+                    f"Missing {person_role_field} column in the dataset. "
+                    "Each group entity must have a person role array "
+                    "defined for ETERNITY."
                 )
             builder.join_with_persons(
                 builder.populations[group_entity.key],
@@ -283,7 +294,7 @@ class _DatasetInputs(_Calculation):
             shown = ", ".join(sorted(unknown_columns)[:10])
             if len(unknown_columns) > 10:
                 shown += f", … ({len(unknown_columns) - 10} more)"
-            logging.warning(
+            log.warning(
                 f"The dataset contains {len(unknown_columns)} column(s) that "
                 f"do not match any variable in the tax-benefit system and "
                 f"were ignored: {shown}"

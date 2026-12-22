@@ -22,7 +22,6 @@ side could not be set up or failed, 4 the command itself failed.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import shutil
@@ -31,6 +30,7 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from policyengine_core.tools._version_comparison import (
     compare,
@@ -40,6 +40,9 @@ from policyengine_core.tools._version_comparison import (
     reforms,
 )
 from policyengine_core.tools._version_comparison.report import write_report
+
+if TYPE_CHECKING:
+    import argparse
 
 PARTS = ("systems", "households", "population", "tests")
 SIDES = ("baseline", "candidate")

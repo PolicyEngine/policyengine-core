@@ -11,17 +11,20 @@ import gc
 import os
 from dataclasses import dataclass
 from functools import partial
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
 
-from policyengine_core.simulations import Simulation
 from tests.fixtures.disk_storage import build_simulation, unraisable_exceptions
 
 # The country-package smoke job installs no dev dependencies.
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
+
+if TYPE_CHECKING:
+    from policyengine_core.simulations import Simulation
 
 MONTHS = ["2017-01", "2017-02"]
 NAMES = ["a", "b", "c"]

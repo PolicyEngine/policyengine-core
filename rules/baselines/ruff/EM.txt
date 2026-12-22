@@ -254,6 +254,11 @@ scripts/_benchmark_measurement.py: EM101
 scripts/_benchmark_measurement.py: EM102
 scripts/_benchmark_measurement.py: EM102
 scripts/_benchmark_measurement.py: EM102
+scripts/_template_values_environments.py: EM102
+scripts/_template_values_environments.py: EM102
+scripts/_template_values_environments.py: EM102
+scripts/_template_values_environments.py: EM102
+scripts/_template_values_environments.py: EM102
 scripts/benchmark_country_packages.py: EM101
 scripts/benchmark_country_packages.py: EM102
 scripts/benchmark_country_packages.py: EM102
@@ -266,11 +271,6 @@ scripts/benchmark_country_packages.py: EM102
 scripts/benchmark_country_packages.py: EM102
 scripts/benchmark_country_packages.py: EM102
 scripts/template_values.py: EM101
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
 scripts/template_values.py: EM102
 scripts/template_values.py: EM102
 scripts/template_values.py: EM102

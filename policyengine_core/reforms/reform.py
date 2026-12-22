@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Union
 
 from policyengine_core._step_timings import (
@@ -14,6 +13,8 @@ from policyengine_core.parameters import Parameter, ParameterAtInstant, Paramete
 from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from policyengine_core.simulations import Simulation
 from policyengine_core.periods import (
     Instant,

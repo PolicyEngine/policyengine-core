@@ -8,11 +8,14 @@ and ``nb_persons`` without a role were missing ``minlength``.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from policyengine_core.simulations import SimulationBuilder
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 def test_sum_when_last_entity_has_no_members(tax_benefit_system):

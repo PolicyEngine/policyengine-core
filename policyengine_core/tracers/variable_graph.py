@@ -9,11 +9,12 @@ import numpy as np
 from pyvis.network import Network
 from pyvis.node import Node
 
-from policyengine_core import tracers
 from policyengine_core.enums import EnumArray
 
 if typing.TYPE_CHECKING:
     from numpy.typing import ArrayLike
+
+    from policyengine_core import tracers
 
     Array = EnumArray | ArrayLike
 

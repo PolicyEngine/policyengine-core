@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     WritePackage = Callable[[str, dict[str, str]], ModuleType]
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts" / "public_names.py"
 
 
 @pytest.fixture
@@ -64,10 +63,12 @@ def collect_in_new_process(environment: dict[str, str] | None = None) -> dict:
     """Return the names the collector finds in a new Python process.
 
     A fresh interpreter imports only the public modules, so another test's
-    change to a core class can't reach the names.
+    change to a core class can't reach the names. ``python -m`` from the
+    checkout puts the checkout first on sys.path, so the process imports this
+    checkout's core, whatever copy the environment has installed.
     """
     collected = subprocess.run(
-        [sys.executable, str(SCRIPT), "--print"],
+        [sys.executable, "-m", "scripts.public_names", "--print"],
         capture_output=True,
         text=True,
         check=False,

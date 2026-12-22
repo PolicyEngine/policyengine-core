@@ -75,7 +75,7 @@ benchmark-country-packages:
 # the code (rule core.quality.public-names-snapshot). Run it after adding,
 # removing or renaming a public name, and commit the file.
 public-names:
-	uv run --frozen --all-extras python scripts/public_names.py
+	uv run --frozen --all-extras python -m scripts.public_names
 
 # Build the source archive, then the wheel from it, into an empty dist/, and
 # check what the upload would send: twine check --strict, then

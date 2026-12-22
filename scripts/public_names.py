@@ -23,10 +23,13 @@ such as ``__call__`` are left out too. Names only, without signatures.
 ``tests/core/test_public_names.py`` fails when the file and the code differ
 (rule core.quality.public-names-snapshot).
 
-Usage:
+Usage, from the root of the checkout:
 
-    python scripts/public_names.py            # write the file
-    python scripts/public_names.py --print    # print the names as JSON
+    python -m scripts.public_names            # write the file
+    python -m scripts.public_names --print    # print the names as JSON
+
+Run as a module, it puts the checkout first on sys.path, so it reads this
+checkout's core rather than another copy the environment has installed.
 """
 
 from __future__ import annotations

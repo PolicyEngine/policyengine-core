@@ -9,8 +9,8 @@ core.distributions.package-builds). It fails unless:
   pyproject.toml's version, and nothing else that the upload would send;
 - the source archive holds only ARCHIVE_CONTENTS, the package and the files
   it is built with (rule core.distributions.archive-holds-only-the-package);
-- the wheel holds WHEEL_FILES, the files core's own code reads once
-  installed, such as the snapshot of its public names (rule
+- the wheel holds WHEEL_FILES, the data files core reads from an installed
+  copy: the snapshot of its public names (rule
   core.quality.public-names-snapshot);
 - the wheel installs into a new virtual environment in a temporary folder
   outside the checkout, where ``import policyengine_core`` and
@@ -52,10 +52,11 @@ ARCHIVE_CONTENTS = (
     ".gitignore",
     "PKG-INFO",
 )
-# Files the wheel must hold, because core's own code reads them once installed.
-# hatchling includes every file under policyengine_core/ that git doesn't
-# ignore, so a missing one means an ignore pattern or a build setting left it
-# out.
+# Data files the wheel must hold, because core reads them from an installed
+# copy: policyengine_core._public_names.read_public_names() reads the snapshot
+# of public names. hatchling includes every file under policyengine_core/ that
+# git doesn't ignore, so a missing one means an ignore pattern or a build
+# setting left it out.
 WHEEL_FILES = ("policyengine_core/_public_names/public_names.json",)
 # The only variables the install check's commands get from the caller.
 PASSED_VARIABLES = ("PATH", "HOME")
@@ -233,9 +234,9 @@ def main(dist_dir: Path) -> int:
         return 1
     if missing:
         print(
-            f"::error::{wheel.name} lacks {len(missing)} files that core reads "
-            "once installed; check that no ignore pattern or build setting "
-            "leaves them out."
+            f"::error::{wheel.name} lacks these data files, which core reads "
+            "from an installed copy; check that no ignore pattern or build "
+            "setting leaves them out:"
         )
         for name in missing:
             print(f"  {name}")

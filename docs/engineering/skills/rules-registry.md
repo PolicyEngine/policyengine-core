@@ -432,10 +432,12 @@ statement, and closes the issue.
 
 ## Public names
 
-`core.quality.public-names-snapshot`: `policyengine_core/_public_names/public_names.json`
-lists every public name of core, so a pull request that adds, removes or
-renames one shows it in its diff. `make public-names` (`scripts/public_names.py`)
-writes it from the code, and `tests/core/test_public_names.py::test_public_names_file_matches_the_code`
+`core.quality.public-names-snapshot`:
+`policyengine_core/_public_names/public_names.json` lists core's public names,
+as the two keys below define them, so a pull request that adds, removes or
+renames one shows it in its diff. `make public-names`
+(`python -m scripts.public_names`) writes it from the code, and
+`tests/core/test_public_names.py::test_public_names_file_matches_the_code`
 fails when the two differ, naming each name that was added or removed. After
 changing a public name on purpose, run `make public-names` and commit the
 file. The file has two keys:
@@ -457,8 +459,10 @@ file. The file has two keys:
   on every Python version.
 
 A name that starts with an underscore, `__call__` and the other special
-methods included, is never listed. The file holds names only, not
-signatures. The test collects the names in a new Python process, which
+methods included, is never listed. Nor is an attribute that only code outside
+the class sets, such as `Parameter.parent`, which `ParameterNode.add_child`
+sets on each child, or one whose name comes from data, such as a simulation's
+entity attributes. The file holds names only, not signatures. The test collects the names in a new Python process, which
 imports only the public modules, so a change another test makes to a core
 class can't reach them. The file ships in the wheel, where core's own code
 reads it with `read_public_names()`, and `.github/check_distributions.py`

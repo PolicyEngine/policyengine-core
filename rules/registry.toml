@@ -1420,6 +1420,7 @@ autofix = false
 kind = "pytest"
 nodes = [
   "tests/core/test_public_names.py::test_public_names_file_matches_the_code",
+  "tests/core/test_public_names.py::test_the_check_collects_the_checkouts_names",
   "tests/core/test_check_distributions.py::test_a_wheel_without_the_public_names_file_is_refused",
 ]
 [[rule.ci]]
@@ -2069,7 +2070,7 @@ kind = "none"
 [[rule]]
 id = "core.distributions.package-builds"
 category = "distributions"
-statement = "Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI."
+statement = "Each pull request builds the source archive, and the wheel from it, once, with make build in pr.yaml's build-packages job; make build then runs twine check --strict on both, and .github/check_distributions.py, which checks what the source archive holds and that the wheel holds the data files core reads from an installed copy, and installs the wheel outside the checkout. push.yaml's Publish job runs the same make build before uploading the two files to PyPI."
 rationale = "docs/engineering/skills/github-prs.md#releases"
 scope = ["pyproject.toml", "Makefile", ".github/check_distributions.py"]
 tier = "mechanical"

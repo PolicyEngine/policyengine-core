@@ -242,7 +242,8 @@ def run_jobs(plan: dict, job_ids, output_dir, worker: int = 0) -> None:
                 ),
             }
         else:
-            raise ValueError(f"unknown job kind {job['kind']!r}")
+            msg = f"unknown job kind {job['kind']!r}"
+            raise ValueError(msg)
         write_record(output_dir, job_id, data)
         meta["seconds"][job_id] = round(time.perf_counter() - started, 1)
     (output_dir / f"meta-{worker}.json").write_text(json.dumps(meta, indent=2))

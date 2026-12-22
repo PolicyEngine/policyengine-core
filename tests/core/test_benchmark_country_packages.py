@@ -373,6 +373,24 @@ def test_classes_a_package_builds_on_first_read_are_read_before_the_stage(
     assert events == ["read Simulation", "read Microsimulation", "stage"]
 
 
+def test_a_stage_with_no_runner_is_recorded_as_a_plan_error(benchmark, template_plan):
+    record = benchmark.measure_stage(template_plan, "no_such_stage")
+    assert record["error"]["type"] == "PlanError"
+    assert record["error"]["message"] == "no stage named 'no_such_stage'"
+    assert record["wall_seconds"] is None
+    assert record["rss_before_bytes"] is None
+
+
+def test_the_population_stage_without_its_sample_is_recorded_as_a_plan_error(
+    benchmark, template_plan
+):
+    record = benchmark.measure_stage(template_plan, "population")
+    assert record["error"]["type"] == "PlanError"
+    assert record["error"]["message"] == "the population stage needs its sample"
+    assert record["wall_seconds"] is None
+    assert record["rss_before_bytes"] is None
+
+
 def test_the_system_build_stage_builds_a_system(benchmark, template_plan):
     record = benchmark.measure_stage(template_plan, "system_build")
     assert record["error"] is None

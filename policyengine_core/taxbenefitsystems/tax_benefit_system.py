@@ -8,7 +8,6 @@ import logging
 import os
 import traceback
 import typing
-from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -25,7 +24,6 @@ import yaml
 from policyengine_core import _calculation_counts, commons, periods, variables
 from policyengine_core._step_timings import _system_tree, _timed_step
 from policyengine_core.data_structures.reference import Reference
-from policyengine_core.entities import Entity
 from policyengine_core.errors import VariableNotFoundError
 from policyengine_core.parameters import (
     AtInstantLike,
@@ -52,6 +50,9 @@ from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.taxbenefitsystems._variable_loading import _VariableLoading
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from policyengine_core.entities import Entity
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )

@@ -81,7 +81,6 @@ as a lower bound on the model's dependencies.
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import hashlib
 import importlib
@@ -101,6 +100,8 @@ from policyengine_core.tools.test_runner import import_yaml
 from policyengine_core.tracers import FullTracer, TraceNode
 
 if TYPE_CHECKING:
+    import argparse
+
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 yaml, YamlLoader = import_yaml()

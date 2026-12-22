@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, datetime, timedelta
-from typing import List
+from typing import TYPE_CHECKING, List
 
 from policyengine_core import periods
 from policyengine_core.periods import config, helpers
-from policyengine_core.periods.instant_ import Instant
+
+if TYPE_CHECKING:
+    from policyengine_core.periods.instant_ import Instant
 
 
 def _check_year_unit(unit: object) -> None:

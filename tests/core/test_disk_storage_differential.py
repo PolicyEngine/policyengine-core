@@ -10,6 +10,7 @@ from __future__ import annotations
 import gc
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pytest
@@ -18,8 +19,10 @@ import pytest
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
-from policyengine_core.simulations import Simulation
 from tests.fixtures.disk_storage import build_simulation, unraisable_exceptions
+
+if TYPE_CHECKING:
+    from policyengine_core.simulations import Simulation
 
 MONTHS = ["2017-01", "2017-02"]
 NAMES = ["a", "b", "c"]

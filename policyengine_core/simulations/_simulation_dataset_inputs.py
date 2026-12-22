@@ -1,11 +1,12 @@
 """The part of ``Simulation`` that builds from a dataset and exports inputs."""
 
+from __future__ import annotations
+
 import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data.dataset import Dataset
@@ -16,11 +17,13 @@ from policyengine_core.holders.holder import (
     _input_period,
     parse_boolean_input,
 )
-from policyengine_core.periods import Period
-from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations._simulation_calculation import _Calculation
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.periods import Period
+    from policyengine_core.populations import GroupPopulation, Population
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 # Keep this with the frame so rewrapping a sample in a Dataset keeps its IDs.
@@ -28,7 +31,7 @@ _PRESERVE_GROUP_IDS = "policyengine_preserve_group_ids"
 
 
 def _prepare_inputs(
-    system: "TaxBenefitSystem",
+    system: TaxBenefitSystem,
     inputs: list[tuple[str, str | int | Period, ArrayLike]],
     sizes: int | dict[str, Population],
 ) -> list[tuple[str, Period, ArrayLike]]:

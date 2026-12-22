@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import itertools
 import weakref
-from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
@@ -68,6 +67,8 @@ from policyengine_core.simulations.dependency_record import (
 from policyengine_core.tracers.simple_tracer import SimpleTracer
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from policyengine_core.holders import Holder
     from policyengine_core.simulations import Simulation
 

@@ -10,6 +10,7 @@ command, run against a base version, is what shows such a change.
 import functools
 import importlib.util
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,8 @@ from policyengine_core.country_template.variables.housing import (
 from policyengine_core.enums import Enum, EnumArray
 
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "template_values.py"
+# The part of the script that exports the two versions and installs them.
+PART_PATH = SCRIPT_PATH.with_name("_template_values_environments.py")
 
 HOUSEHOLD_PERIODS = {"2015-11", "2015-12", "2016-12", "2017-01", "2016", "2017"}
 DATASET_PERIODS = {"2022-01", "2022"}
@@ -575,3 +578,39 @@ def test_a_failure_to_import_core_exits_with_2(monkeypatch, capsys):
 
     assert template_values.main(["write", "values.json"]) == 2
     assert "policyengine_core" in capsys.readouterr().err
+
+
+def test_script_runs_with_its_part_from_its_folder(tmp_path):
+    """Run as ``run`` runs it: a copy, as a program, with ``python -I``.
+
+    ``-I`` keeps the script's own folder off the import path, so the script
+    has to load its part from that folder itself.
+    """
+    assert PART_PATH.is_file(), f"{PART_PATH} does not exist"
+    folder = tmp_path / "scripts"
+    folder.mkdir()
+    shutil.copy(SCRIPT_PATH, folder / SCRIPT_PATH.name)
+    shutil.copy(PART_PATH, folder / PART_PATH.name)
+    values = json.dumps(document_with({"couple/salary/2017-01": float32_entry(1)}))
+    before_path = tmp_path / "before.json"
+    after_path = tmp_path / "after.json"
+    before_path.write_text(values)
+    after_path.write_text(values)
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(folder / SCRIPT_PATH.name),
+            "compare",
+            str(before_path),
+            str(after_path),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "No calculated value differs." in result.stdout

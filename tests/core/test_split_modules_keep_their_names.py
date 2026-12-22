@@ -32,6 +32,8 @@ RECORDER_SIMULATIONS = (
 RECORDER_SYSTEMS = "policyengine_core.tools._version_comparison._recorder_systems"
 RECORDER_POPULATION = "policyengine_core.tools._version_comparison._recorder_population"
 RECORDER_TEST_CASES = "policyengine_core.tools._version_comparison._recorder_test_cases"
+REFORM_MATCHING = "policyengine_core.simulations.reform_matching"
+PARAMETER_TREES = "policyengine_core.simulations._parameter_trees"
 
 HOLDER = "policyengine_core.holders.holder"
 SIMULATION_BUILDER = "policyengine_core.simulations.simulation_builder"
@@ -116,6 +118,12 @@ NAMES_KEPT = [
     (RECORDER, "_tests_root", RECORDER_TEST_CASES),
     (RECORDER, "find_test_cases", RECORDER_TEST_CASES),
     (RECORDER, "run_test_cases", RECORDER_TEST_CASES),
+    # The names of reform_matching.py that core's tests import.
+    (REFORM_MATCHING, "ParameterChanges", PARAMETER_TREES),
+    (REFORM_MATCHING, "_garbage_collection_paused", PARAMETER_TREES),
+    (REFORM_MATCHING, "compare_parameter_trees", PARAMETER_TREES),
+    (REFORM_MATCHING, "parameter_tree_digest", PARAMETER_TREES),
+    (REFORM_MATCHING, "path_components", PARAMETER_TREES),
     # policyengine-us, policyengine-uk, .py and core's own modules and tests
     # import these from simulation_builder.py, holder.py and the
     # policyengine_core.taxbenefitsystems package, which imports

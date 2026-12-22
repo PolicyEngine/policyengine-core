@@ -458,15 +458,17 @@ file. The file has two keys:
   library defines, such as `Enum.name`, are left out and the file is the same
   on every Python version.
 
-A name that starts with an underscore, `__call__` and the other special
-methods included, is never listed. Nor is an attribute that only code outside
-the class sets, such as `Parameter.parent`, which `ParameterNode.add_child`
-sets on each child, or one whose name comes from data, such as a simulation's
-entity attributes. The file holds names only, not signatures. The test collects the names in a new Python process, which
-imports only the public modules, so a change another test makes to a core
-class can't reach them. The file ships in the wheel, where core's own code
-reads it with `read_public_names()`, and `.github/check_distributions.py`
-refuses a wheel without it.
+A name that starts with an underscore, `__call__` and the other special methods
+included, is never listed. Nor is an attribute that the class's methods never
+set on `self`, but code sets on an instance from outside, such as
+`Parameter.parent`, which `ParameterNode.add_child` sets on each child and
+`Parameter.clone` on its copy, or one whose name comes from data, such as a
+simulation's entity attributes. The file holds names only, not signatures. The
+test collects the names in a new Python process, which imports only the public
+modules, so a change another test makes to a core class can't reach them; the
+collector stops when the core it imported isn't its own checkout's. The file
+ships in the wheel, where core's own code reads it with `read_public_names()`,
+and `.github/check_distributions.py` refuses a wheel without it.
 
 The file lists what is public today, not what should be: a pull request can
 still add a public name by regenerating the file, and the reviewer sees it in

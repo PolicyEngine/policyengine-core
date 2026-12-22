@@ -63,15 +63,15 @@ title = "Country package compatibility"
 workflows = [".github/workflows/pr.yaml", ".github/workflows/pr-description.yaml"]
 # These files hold structure tests, each named by a pytest rule:
 # test_dependabot.py the Dependabot and lock-only release rules' and one of the
-# version-from-fragments rule's,
-# test_no_network.py those of rule core.quality.tests-stay-off-the-network,
-# test_workflow_scripts.py the composite-action and Python-script rules',
-# test_release_tagging.py the release order, PyPI credential and Test job
-# rules', test_check_distributions.py the source archive and install check
-# rules', test_changelog_fragments.py the rest of the version-from-fragments
-# rule's, and test_make_quality.py, test_pre_commit_hook.py and
-# test_required_checks.py those of make quality, the pre-commit hook and
-# Required checks.
+# version-from-fragments rule's, test_no_network.py those of rule
+# core.quality.tests-stay-off-the-network, test_workflow_scripts.py the
+# composite-action and Python-script rules', test_release_tagging.py the
+# release order, PyPI credential and Test job rules',
+# test_check_distributions.py the source archive and install check rules' and
+# one of the public-names snapshot rule's, test_changelog_fragments.py the rest
+# of the version-from-fragments rule's, and test_make_quality.py,
+# test_pre_commit_hook.py and test_required_checks.py those of make quality,
+# the pre-commit hook and Required checks.
 # The other structure tests in tests/core (test_docs_deployment.py and
 # test_country_main_tests.py) run under the tests rule.
 guard_test_globs = [
@@ -1421,6 +1421,7 @@ kind = "pytest"
 nodes = [
   "tests/core/test_public_names.py::test_public_names_file_matches_the_code",
   "tests/core/test_public_names.py::test_the_check_collects_the_checkouts_names",
+  "tests/core/test_public_names.py::test_the_collector_refuses_another_copy_of_core",
   "tests/core/test_check_distributions.py::test_a_wheel_without_the_public_names_file_is_refused",
 ]
 [[rule.ci]]

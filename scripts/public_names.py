@@ -29,7 +29,9 @@ Usage, from the root of the checkout:
     python -m scripts.public_names --print    # print the names as JSON
 
 Run as a module, it puts the checkout first on sys.path, so it reads this
-checkout's core rather than another copy the environment has installed.
+checkout's core rather than another copy the environment has installed. It
+stops when the core it imported lives anywhere but in its own checkout, as it
+does when PYTHONSAFEPATH keeps the working directory off sys.path.
 """
 
 from __future__ import annotations
@@ -42,15 +44,15 @@ import json
 import sys
 import textwrap
 import types
-from typing import TYPE_CHECKING
+from pathlib import Path
 
+import policyengine_core
 from policyengine_core._public_names import PUBLIC_MODULES, PUBLIC_NAMES_FILE
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 CORE_PACKAGE = "policyengine_core"
 REGENERATE_COMMAND = "make public-names"
+# The checkout this script is in, whose core it must read.
+CHECKOUT = Path(__file__).resolve().parents[1]
 
 
 def in_package(module_name: str | None, package: str = CORE_PACKAGE) -> bool:
@@ -270,8 +272,25 @@ def differences(recorded: dict, current: dict) -> list[str]:
     )
 
 
+def imported_core_problem() -> str | None:
+    """Say why the core this process imported isn't its checkout's, or None."""
+    imported = Path(policyengine_core.__file__).resolve().parent
+    expected = CHECKOUT / CORE_PACKAGE
+    if imported == expected:
+        return None
+    return (
+        f"This process imported core from {imported}, not from {expected} "
+        "in this script's checkout, so its names would describe other code. "
+        "Run python -m scripts.public_names from the checkout's root, without "
+        f"PYTHONSAFEPATH set, or {REGENERATE_COMMAND}."
+    )
+
+
 def main(arguments: list[str]) -> int:
-    """Write the snapshot, or print the names with --print."""
+    """Write the snapshot, or print the names with --print.
+
+    Return 2 without collecting when the imported core isn't this checkout's.
+    """
     parser = argparse.ArgumentParser(
         description="Write the snapshot of core's public names."
     )
@@ -282,6 +301,10 @@ def main(arguments: list[str]) -> int:
         help="print the names as JSON instead of writing the file",
     )
     options = parser.parse_args(arguments)
+    problem = imported_core_problem()
+    if problem is not None:
+        print(problem, file=sys.stderr)
+        return 2
     if options.print_names:
         sys.stdout.write(to_text(collect()))
         return 0

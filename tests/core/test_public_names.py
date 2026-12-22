@@ -63,10 +63,16 @@ def collect_in_new_process(environment: dict[str, str] | None = None) -> dict:
     """Return the names the collector finds in a new Python process.
 
     A fresh interpreter imports only the public modules, so another test's
-    change to a core class can't reach the names. ``python -m`` from the
-    checkout puts the checkout first on sys.path, so the process imports this
+    change to a core class can't reach the names. The checkout comes first on
+    its PYTHONPATH, and PYTHONSAFEPATH, which would keep ``python -m`` from
+    adding the working directory, is left out, so the process imports this
     checkout's core, whatever copy the environment has installed.
     """
+    environment = dict(os.environ if environment is None else environment)
+    environment.pop("PYTHONSAFEPATH", None)
+    environment["PYTHONPATH"] = os.pathsep.join(
+        filter(None, [str(ROOT), environment.get("PYTHONPATH")])
+    )
     collected = subprocess.run(
         [sys.executable, "-m", "scripts.public_names", "--print"],
         capture_output=True,
@@ -82,7 +88,8 @@ def collect_in_new_process(environment: dict[str, str] | None = None) -> dict:
 def test_public_names_file_matches_the_code():
     relative_file = PUBLIC_NAMES_FILE.relative_to(ROOT).as_posix()
     assert PUBLIC_NAMES_FILE.is_file(), (
-        f"{relative_file} is missing: run make public-names and commit it."
+        f"{relative_file} is missing: run {public_names.REGENERATE_COMMAND} "
+        "and commit it."
     )
 
     found = public_names.differences(read_public_names(), collect_in_new_process())
@@ -90,7 +97,8 @@ def test_public_names_file_matches_the_code():
     assert found == [], (
         f"The public names in the code differ from {relative_file}:\n"
         + "\n".join(found)
-        + "\nIf the change is intended, run make public-names and commit the file."
+        + f"\nIf the change is intended, run {public_names.REGENERATE_COMMAND} "
+        "and commit the file."
     )
 
 

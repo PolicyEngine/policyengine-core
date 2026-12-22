@@ -1,8 +1,9 @@
 """Period strings, variable end dates and formula start dates keep their dates.
 
 The dates are parsed with ``datetime.datetime.strptime``; giving the parsed
-value a time zone must not change the year, month or day, nor which strings
-are accepted. The expected values were recorded before the change.
+value a time zone must not change the year, month or day of the strings
+tested here, each of which parses. The expected values were recorded before
+the change.
 """
 
 import datetime

@@ -141,7 +141,7 @@ def reports(path):
 def cases(paths):
     """Every testcase entry in one JUnit report or a list of them."""
     for report in [paths] if isinstance(paths, (str, Path)) else paths:
-        yield from ElementTree.parse(report).getroot().iter("testcase")  # noqa: S314  # parses the JUnit report this script's own pytest run wrote
+        yield from ElementTree.parse(report).getroot().iter("testcase")  # noqa: S314  # parses JUnit reports pytest wrote in this workflow's policyengine-us jobs and in policyengine-us's latest successful release run
 
 
 def outcomes(paths):

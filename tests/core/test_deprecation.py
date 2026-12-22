@@ -155,13 +155,19 @@ def find_deprecated_definitions(
 
 
 def assigned_decorator(statement: ast.stmt) -> tuple[str, ast.Call] | None:
-    """Return the name and deprecated(...) call of name = deprecated(...)(name)."""
+    """Return the name and deprecated(...) call of name = deprecated(...)(name).
+
+    Only a name assigned its own decorated self counts, so the scan keys it
+    where the record's test looks: the module that defines the function.
+    """
     if not (
         isinstance(statement, ast.Assign)
         and len(statement.targets) == 1
         and isinstance(statement.targets[0], ast.Name)
         and isinstance(statement.value, ast.Call)
         and decorator_name(statement.value.func) == "deprecated"
+        and [ast.dump(argument) for argument in statement.value.args]
+        == [ast.dump(ast.Name(id=statement.targets[0].id, ctx=ast.Load()))]
     ):
         return None
     decorator = statement.value.func
@@ -375,7 +381,11 @@ def decorator_problems(record: dict[str, DeprecatedName]) -> list[str]:
 
 
 def test_record_and_decorators_agree():
-    """Every @deprecated in core has a record entry, and the reverse."""
+    """Every @deprecated in core has a record entry, with a first_release.
+
+    Every entry of a kind a decorator marks, with a first_release and without
+    covered_by, has a decorator.
+    """
     record = deprecation.deprecated_names()
     assert decorator_problems(dict(record)) == []
     assert set(RETIRED_TAX_SCALES) <= set(record)
@@ -501,8 +511,8 @@ def test_record_and_warn_deprecated_calls_agree():
 
     warn_deprecated raises KeyError for a name the record lacks, which would
     reach users in place of a warning. An entry of a kind no decorator marks,
-    without covered_by, needs a warn_deprecated call that names it as a
-    literal string, which this test reads.
+    with a first_release and without covered_by, needs a warn_deprecated call
+    that names it as a literal string, which this test reads.
     """
     record = dict(deprecation.deprecated_names())
     assert warn_deprecated_problems(record, core_sources()) == []

@@ -7,7 +7,8 @@ working, with a warning, for at least 90 days after the first release that
 warns, and its removal is a breaking change. Two rules check this:
 
 - `core.compatibility.deprecated-names-recorded`: every deprecated name is in
-  one record, and warns with `CoreDeprecationWarning`.
+  one record, and every one whose use core can detect warns with
+  `CoreDeprecationWarning`.
 - `core.compatibility.removed-names-waited`: a pull request that removes a
   public name fails unless 90 days have passed and it adds a `breaking`
   changelog fragment, and only the release writes a version into the record.
@@ -32,7 +33,7 @@ replacement = "policyengine_core.Simulation.new_method"
 | `kind` | `function`, `class`, `method`, `property`, `attribute`, `constant`, `module`, `call` (a way of calling a method, such as an argument) or `parameter key` (a key in a parameter file). |
 | `first_release` | The first release that warns. Write `first_release = "next"` on a text line of its own: the release's version script (`.github/bump_version.py`) writes its version in, and `test_the_release_can_fill_every_unreleased_entry_of_the_record` fails on a `"next"` written in a form it can't rewrite. Leave the key out for a name whose use core can't detect, such as one that only a star import hands over: nothing warns about it, the tests ask for no decorator or `warn_deprecated` call, and the removal check refuses its removal. A pull request that adds an entry, or changes an entry's `first_release`, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. Renaming an entry, for example to follow a name's new public path, counts as adding one, so its `first_release` goes back to `"next"` and its 90 days start again. |
 | `replacement` | What to use instead, as it reads after "use": a full path, or a short phrase. |
-| `covered_by` | Optional: for a name without a warning of its own, of any kind, the name of the entry whose warning reaches its users, such as its deprecated class for a method. That entry can't have a `covered_by` itself: the record refuses entries that name each other or form a chain. An entry with a `first_release` can't name one without. |
+| `covered_by` | Optional: for a name without a warning of its own, of any kind, the name of the entry whose warning reaches its users, such as its deprecated class for a method. That entry can't have a `covered_by` itself: the record refuses entries that name each other or form a chain. Both entries need a `first_release`, since the removal check refuses the removal of a name whose entry has none. |
 
 The wheel ships the record (`.github/check_distributions.py` refuses a wheel
 without it): `warn_deprecated` reads each message from it. Each warning says:
@@ -61,8 +62,9 @@ using core can filter it.
 Mark it with `deprecated`, which is `typing_extensions.deprecated`. Pass the
 message `deprecation_message` prints, written out as a literal string, since
 type checkers read only a literal, and `category=CoreDeprecationWarning`.
-Apply it as a decorator, or as `name = deprecated(...)(name)`, at module or
-class level: the test reads only these two forms there.
+Apply it as a decorator, or as `name = deprecated(...)(name)` in the module
+that defines the function, at module or class level: the test reads only
+these two forms there, and no alias such as `new = deprecated(...)(old)`.
 
 ```python
 from policyengine_core._public_names.deprecation import (

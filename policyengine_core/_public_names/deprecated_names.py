@@ -116,7 +116,9 @@ def _covered_by_problems(entries: Mapping[str, DeprecatedName]) -> list[str]:
     """Return each covered_by that names no entry that warns itself.
 
     A covered_by of its own would let entries name each other, and none of
-    them warn; an entry without first_release doesn't warn.
+    them warn; an entry without first_release doesn't warn. An entry with a
+    covered_by needs its own first_release, since the removal check refuses
+    the removal of a name whose entry has none.
     """
     problems = []
     for entry in entries.values():
@@ -134,7 +136,12 @@ def _covered_by_problems(entries: Mapping[str, DeprecatedName]) -> list[str]:
                 "covered_by of its own: name the entry whose own warning reaches "
                 "the users"
             )
-        elif entry.first_release is not None and covering.first_release is None:
+        elif entry.first_release is None:
+            problems.append(
+                f"{entry.name} has a covered_by but no first_release: write "
+                f'first_release = "{UNRELEASED}"'
+            )
+        elif covering.first_release is None:
             problems.append(
                 f"{entry.name} has the covered_by {entry.covered_by}, which has no "
                 "first_release, so nothing warns about it"
@@ -148,7 +155,8 @@ def read_record(text: str) -> dict[str, DeprecatedName]:
     Raise ValueError naming every problem: a key other than an array of
     [[deprecated_name]] tables, an entry without a name, kind or replacement,
     an unknown key, kind or first_release, a name listed twice, or a
-    covered_by that names no other entry or one with a covered_by of its own.
+    covered_by on an entry without first_release, or that names no other
+    entry, one with a covered_by of its own or one without first_release.
     """
     document = tomllib.loads(text)
     problems = [

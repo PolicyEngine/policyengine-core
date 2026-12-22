@@ -13,8 +13,8 @@
 #   detect, which nothing warns about.
 # - replacement: what to use instead, as it reads after "use".
 # - covered_by: for a name without a warning of its own, the entry whose
-#   warning reaches its users, such as its deprecated class. That entry has a
-#   first_release and no covered_by itself.
+#   warning reaches its users, such as its deprecated class. Both entries
+#   have a first_release, and the covering entry has no covered_by itself.
 #
 # Warnings take their message from here, and the removal rule reads
 # first_release (rule core.compatibility.removed-names-waited).

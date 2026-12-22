@@ -1,7 +1,7 @@
 import os
 import sys
 import threading
-from collections.abc import Iterable
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Union
 
 import numpy as np
@@ -284,7 +284,7 @@ class ParameterNodeAtInstant:
                     raise KeyError(key)
         return child_at_instant
 
-    def __iter__(self) -> Iterable:
+    def __iter__(self) -> Iterator:
         return iter(self._children)
 
     def __repr__(self) -> str:

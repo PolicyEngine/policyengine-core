@@ -962,9 +962,6 @@ policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportReturnType ::
 policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportReturnType :: Type "dict[Unknown, Entity]" is not assignable to return type "dict[str, Population]"
 policyengine_core/taxbenefitsystems/tax_benefit_system.py :: reportReturnType :: Type "set[str]" is not assignable to return type "dict[Unknown, Unknown]"
 policyengine_core/taxscales/abstract_tax_scale.py :: reportArgumentType :: Expression of type "None" cannot be assigned to parameter of type "int_"
-policyengine_core/taxscales/helpers.py :: reportArgumentType :: Argument of type "ParameterNodeAtInstant" cannot be assigned to parameter "object" of type "_GetItemIterable[_T@iter]" in function "iter"
-policyengine_core/taxscales/helpers.py :: reportCallIssue :: No overloads for "iter" match the provided arguments
-policyengine_core/taxscales/helpers.py :: reportGeneralTypeIssues :: "ParameterNodeAtInstant" is not iterable
 policyengine_core/taxscales/linear_average_rate_tax_scale.py :: reportArgumentType :: Argument of type "NumericalArray" cannot be assigned to parameter "obj" of type "Sized" in function "len"
 policyengine_core/taxscales/marginal_amount_tax_scale.py :: reportArgumentType :: Argument of type "NumericalArray" cannot be assigned to parameter "obj" of type "Sized" in function "len"
 policyengine_core/taxscales/marginal_rate_tax_scale.py :: reportArgumentType :: Argument of type "NumericalArray" cannot be assigned to parameter "obj" of type "Sized" in function "len"
@@ -1534,8 +1531,6 @@ tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportArgumentTy
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportArgumentType :: Argument of type "Literal['2030-01-01']" cannot be assigned to parameter "instant" of type "Instant" in function "get_at_instant"
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportArgumentType :: Argument of type "Literal[2]" cannot be assigned to parameter "child_at_instant" of type "ParameterNodeAtInstant" in function "add_child"
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportArgumentType :: Argument of type "ParameterNode | None" cannot be assigned to parameter "node" of type "ParameterNode" in function "snapshot"
-tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportArgumentType :: Argument of type "ParameterNodeAtInstant" cannot be assigned to parameter "iterable" of type "Iterable[_T@list]" in function "__init__"
-tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportArgumentType :: Argument of type "ParameterNodeAtInstant" cannot be assigned to parameter "iterable" of type "Iterable[_T@list]" in function "__init__"
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportArgumentType :: Argument of type "Unknown | object | None" cannot be assigned to parameter "iterable" of type "Iterable[list[bytes]]" in function "__init__"
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportArgumentType :: Argument of type "str" cannot be assigned to parameter "instant" of type "Instant" in function "get_at_instant"
 tests/core/parameters/test_parameter_node_at_instant_lazy.py :: reportAttributeAccessIssue :: Cannot access attribute "flat_rate" for class "ParameterNode"

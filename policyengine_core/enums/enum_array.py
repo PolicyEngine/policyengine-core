@@ -105,7 +105,7 @@ class EnumArray(np.ndarray):
         cls,
         input_array: np.int_,
         possible_values: type[Enum] | None = None,
-    ) -> EnumArray:
+    ) -> typing.Self:
         obj = np.asarray(input_array).view(cls)
         obj.possible_values = possible_values
         return obj

@@ -237,12 +237,7 @@ policyengine_core/holders/_holder_storage.py :: reportAssignmentType :: Type "Pe
 policyengine_core/holders/_holder_storage.py :: reportOptionalMemberAccess :: "is_derived" is not a known attribute of "None"
 policyengine_core/holders/_holder_storage.py :: reportReturnType :: Type "None" is not assignable to return type "str"
 policyengine_core/holders/helpers.py :: reportAttributeAccessIssue :: Cannot access attribute "split" for class "Period"
-policyengine_core/holders/holder.py :: reportArgumentType :: Argument of type "dict[str, Unknown | float]" cannot be assigned to parameter "m" of type "Iterable[tuple[str, int | dtype[Any]]]" in function "update"
-policyengine_core/holders/holder.py :: reportArgumentType :: Argument of type "int | dtype[Any]" cannot be assigned to parameter "x" of type "ConvertibleToFloat" in function "__new__"
-policyengine_core/holders/holder.py :: reportArgumentType :: Argument of type "int | dtype[Any]" cannot be assigned to parameter "x" of type "ConvertibleToFloat" in function "__new__"
 policyengine_core/holders/holder.py :: reportAttributeAccessIssue :: Cannot access attribute "get_nb_requests" for class "SimpleTracer"
-policyengine_core/holders/holder.py :: reportCallIssue :: No overloads for "update" match the provided arguments
-policyengine_core/holders/holder.py :: reportOperatorIssue :: Operator ">" not supported for types "int | dtype[Any]" and "Literal[0]"
 policyengine_core/holders/holder.py :: reportOptionalMemberAccess :: "put" is not a known attribute of "None"
 policyengine_core/holders/holder.py :: reportReturnType :: Function with declared return type "ArrayLike" must return value on all code paths
 policyengine_core/parameters/config.py :: reportAttributeAccessIssue :: "parser" is not a known attribute of module "yaml"

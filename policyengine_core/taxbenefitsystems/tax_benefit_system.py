@@ -624,7 +624,7 @@ class TaxBenefitSystem(_VariableLoading):
             run_tests,
         )  # Import here to avoid circular dependency.
 
-        run_tests(self, paths, options=dict(verbose=verbose))
+        run_tests(self, paths, options={"verbose": verbose})
 
     def _clear_parameter_caches(self, *roots: ParameterNode | None) -> None:
         """Discard reads that direct edits to children or brackets can leave stale."""

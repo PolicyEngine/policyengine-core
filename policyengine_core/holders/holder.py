@@ -409,10 +409,10 @@ class Holder(_HolderInputs):
         ``fast_cache_nb_bytes`` starts at zero; the caller adds the fast
         cache's arrays.
         """
-        usage = dict(
-            nb_cells_by_array=self.population.count,
-            dtype=self.variable.dtype,
-        )
+        usage = {
+            "nb_cells_by_array": self.population.count,
+            "dtype": self.variable.dtype,
+        }
 
         usage.update(self._memory_storage._memory_usage(counter))
         usage["fast_cache_nb_bytes"] = 0
@@ -420,14 +420,14 @@ class Holder(_HolderInputs):
         if self.simulation.trace:
             nb_requests = self.simulation.tracer.get_nb_requests(self.variable.name)
             usage.update(
-                dict(
-                    nb_requests=nb_requests,
-                    nb_requests_by_array=(
+                {
+                    "nb_requests": nb_requests,
+                    "nb_requests_by_array": (
                         nb_requests / float(usage["nb_arrays"])
                         if usage["nb_arrays"] > 0
                         else np.nan
                     ),
-                )
+                }
             )
 
         return usage

@@ -83,7 +83,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 ### Ratcheted (existing violations still tolerated)
 
 - `core.quality.inline-suppressions-only-shrink`: 35 remaining in `rules/baselines/noqa-comments.txt`
-- `core.quality.pyright`: 8252 remaining in `rules/baselines/pyright-policyengine-core.txt`
+- `core.quality.pyright`: 8247 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.python-file-length`: 1 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1078 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
@@ -91,7 +91,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-boolean-trap`: 283 remaining in `rules/baselines/ruff/FBT.txt`
 - `core.quality.ruff-baseline-flake8-bugbear`: 195 remaining in `rules/baselines/ruff/B.txt`
 - `core.quality.ruff-baseline-flake8-builtins`: 14 remaining in `rules/baselines/ruff/A.txt`
-- `core.quality.ruff-baseline-flake8-comprehensions`: 16 remaining in `rules/baselines/ruff/C4.txt`
+- `core.quality.ruff-baseline-flake8-comprehensions`: 13 remaining in `rules/baselines/ruff/C4.txt`
 - `core.quality.ruff-baseline-flake8-datetimez`: 6 remaining in `rules/baselines/ruff/DTZ.txt`
 - `core.quality.ruff-baseline-flake8-errmsg`: 306 remaining in `rules/baselines/ruff/EM.txt`
 - `core.quality.ruff-baseline-flake8-fixme`: 5 remaining in `rules/baselines/ruff/FIX.txt`

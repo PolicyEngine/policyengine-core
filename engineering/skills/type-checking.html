@@ -454,9 +454,10 @@ fix it.</p></li>
 list is: the comment hides the error without fixing it. Two registry rules
 cover it. <code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code> counts every
 <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">ignore</span></code> and <code class="docutils literal notranslate"><span class="pre">pyright:</span> <span class="pre">ignore</span></code> comment with the repository’s other
-suppressions, and the total may not grow, so a new one is allowed only in
-place of one removed. <code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code> requires each to
-name the rule in brackets and give a reason after it:
+suppressions, and the total may not grow, except up to the <code class="docutils literal notranslate"><span class="pre">max_count</span></code> a
+person recorded for the rule on the base branch; beyond it a new one is
+allowed only in place of one removed. <code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code>
+requires each to name the rule in brackets and give a reason after it:
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">pyright:</span> <span class="pre">ignore[reportAttributeAccessIssue]</span>&#160; <span class="pre">#</span> <span class="pre">&lt;reason&gt;</span></code>. If suppressing
 is the only way, stop and report it, as above.</p></li>
 </ul>

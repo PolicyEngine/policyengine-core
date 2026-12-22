@@ -260,10 +260,10 @@
 <tbody>
 <tr class="row-even"><td><p>mechanical</p></td>
 <td class="text-right"><p>42</p></td>
-<td class="text-right"><p>48</p></td>
+<td class="text-right"><p>47</p></td>
 <td class="text-right"><p>1</p></td>
 <td class="text-right"><p>2</p></td>
-<td class="text-right"><p>93</p></td>
+<td class="text-right"><p>92</p></td>
 </tr>
 <tr class="row-odd"><td><p>metric</p></td>
 <td class="text-right"><p>1</p></td>
@@ -282,7 +282,7 @@
 </tbody>
 </table>
 </div>
-<p><strong>Blocking:</strong> 91 of 95 rules.</p>
+<p><strong>Blocking:</strong> 90 of 94 rules.</p>
 </section>
 <section id="gaps">
 <h2>Gaps<a class="headerlink" href="#gaps" title="Permalink to this heading">#</a></h2>
@@ -291,7 +291,7 @@
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">core.formulas.current-law</span></code>: A formula reads current law in one way. A variable’s value: <code class="docutils literal notranslate"><span class="pre">&lt;entity&gt;.current_law(variable,</span> <span class="pre">period)</span></code>. A parameter’s value: <code class="docutils literal notranslate"><span class="pre">parameters.current_law(period)</span></code>, once core has it; until then <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system.parameters(period)</span></code>, listed as a temporary exception. Whether there is a reform to compare with: <code class="docutils literal notranslate"><span class="pre">simulation.compares_with_current_law</span></code>. Only a shared helper function that the package’s rules registry names may use <code class="docutils literal notranslate"><span class="pre">simulation.current_law_simulation()</span></code> or <code class="docutils literal notranslate"><span class="pre">simulation.current_law_system</span></code>, to recalculate current law with some inputs held fixed or to compare the two systems’ variable definitions. No formula uses <code class="docutils literal notranslate"><span class="pre">simulation.baseline</span></code>, <code class="docutils literal notranslate"><span class="pre">parameters.baseline</span></code>, a system’s <code class="docutils literal notranslate"><span class="pre">.baseline</span></code> or an import of the package’s own system. Tests use the same calls.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-never-bypass</span></code>: Agents never bypass branch rules, even with admin credentials: no gh pr merge –admin and no bypass option; a blocked merge is reported to a person.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-suppress-as-last-resort</span></code>: Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-suppress-as-last-resort</span></code>: Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows, except up to a maximum a person recorded on the base branch, is core.quality.inline-suppressions-only-shrink.</p></li>
 </ul>
 </section>
 <section id="advisory-checked-but-not-blocking">
@@ -344,7 +344,6 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-slots</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-tidy-imports</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-todos</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-type-checking</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-unused-arguments</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-use-pathlib</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flynt</span></code></p></li>
@@ -397,7 +396,6 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-slots</span></code>: 5 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/SLOT.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-tidy-imports</span></code>: 6 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/TID.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-todos</span></code>: 21 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/TD.txt</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-type-checking</span></code>: 28 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/TC.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-unused-arguments</span></code>: 31 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/ARG.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-use-pathlib</span></code>: 216 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/PTH.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flynt</span></code>: 14 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/FLY.txt</span></code></p></li>
@@ -406,7 +404,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pandas-vet</span></code>: 11 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/PD.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pep8-naming</span></code>: 604 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/N.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-perflint</span></code>: 10 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/PERF.txt</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code>: 617 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/E.txt</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code>: 616 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/E.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-warnings</span></code>: 1 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/W.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pydocstyle</span></code>: 1438 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/D.txt</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code>: 516 remaining in <code class="docutils literal notranslate"><span class="pre">rules/baselines/ruff/F.txt</span></code></p></li>
@@ -472,7 +470,7 @@
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.inline-suppressions-only-shrink</span></code></p></td>
-<td><p>The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff’s ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;:</span> <span class="pre">&lt;codes&gt;</span></code>, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment.</p></td>
+<td><p>The total number of inline suppressions may not grow, except up to a maximum a person recorded. Every suppression directive in a tracked Python file (a # noqa; Ruff’s ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as <code class="docutils literal notranslate"><span class="pre">&lt;path&gt;:</span> <span class="pre">&lt;codes&gt;</span></code>, and the total may not grow against the base branch, except up to the <code class="docutils literal notranslate"><span class="pre">max_count</span></code> a person recorded in the rule’s <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section on the base branch; otherwise a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
 <td><p>yes</p></td>
@@ -759,16 +757,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-type-checking</span></code></p></td>
-<td><p>Ruff’s flake8-type-checking rules (TC) are ignored by ruff check only while rules/baselines/ruff/TC.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
-<td><p>mechanical</p></td>
-<td><p>ratcheted</p></td>
-<td><p>yes</p></td>
-<td><p>quality guard <code class="docutils literal notranslate"><span class="pre">ruff-baselines</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
-<td><p><strong>unproven</strong></p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-unused-arguments</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-unused-arguments</span></code></p></td>
 <td><p>Ruff’s flake8-unused-arguments rules (ARG) are ignored by ruff check only while rules/baselines/ruff/ARG.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -777,7 +766,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-use-pathlib</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flake8-use-pathlib</span></code></p></td>
 <td><p>Ruff’s flake8-use-pathlib rules (PTH) are ignored by ruff check only while rules/baselines/ruff/PTH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -786,7 +775,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flynt</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-flynt</span></code></p></td>
 <td><p>Ruff’s flynt rules (FLY) are ignored by ruff check only while rules/baselines/ruff/FLY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -795,7 +784,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-mccabe</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-mccabe</span></code></p></td>
 <td><p>Ruff’s mccabe rules (C90) are ignored by ruff check only while rules/baselines/ruff/C90.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -804,7 +793,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-numpy-specific-rules</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-numpy-specific-rules</span></code></p></td>
 <td><p>Ruff’s NumPy-specific rules (NPY) are ignored by ruff check only while rules/baselines/ruff/NPY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -813,7 +802,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pandas-vet</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pandas-vet</span></code></p></td>
 <td><p>Ruff’s pandas-vet rules (PD) are ignored by ruff check only while rules/baselines/ruff/PD.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -822,7 +811,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pep8-naming</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pep8-naming</span></code></p></td>
 <td><p>Ruff’s pep8-naming rules (N) are ignored by ruff check only while rules/baselines/ruff/N.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -831,7 +820,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-perflint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-perflint</span></code></p></td>
 <td><p>Ruff’s Perflint rules (PERF) are ignored by ruff check only while rules/baselines/ruff/PERF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -840,7 +829,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-errors</span></code></p></td>
 <td><p>Ruff’s pycodestyle errors rules (E) are ignored by ruff check only while rules/baselines/ruff/E.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -849,7 +838,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-warnings</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pycodestyle-warnings</span></code></p></td>
 <td><p>Ruff’s pycodestyle warnings rules (W) are ignored by ruff check only while rules/baselines/ruff/W.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -858,7 +847,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pydocstyle</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pydocstyle</span></code></p></td>
 <td><p>Ruff’s pydocstyle rules (D) are ignored by ruff check only while rules/baselines/ruff/D.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -867,7 +856,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyflakes</span></code></p></td>
 <td><p>Ruff’s Pyflakes rules (F) are ignored by ruff check only while rules/baselines/ruff/F.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -876,7 +865,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pygrep-hooks</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pygrep-hooks</span></code></p></td>
 <td><p>Ruff’s pygrep-hooks rules (PGH) are ignored by ruff check only while rules/baselines/ruff/PGH.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -885,7 +874,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pylint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pylint</span></code></p></td>
 <td><p>Ruff’s Pylint rules (PL) are ignored by ruff check only while rules/baselines/ruff/PL.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -894,7 +883,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyupgrade</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-pyupgrade</span></code></p></td>
 <td><p>Ruff’s pyupgrade rules (UP) are ignored by ruff check only while rules/baselines/ruff/UP.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -903,7 +892,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-ruff-specific-rules</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-ruff-specific-rules</span></code></p></td>
 <td><p>Ruff’s Ruff-specific rules (RUF) are ignored by ruff check only while rules/baselines/ruff/RUF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -912,7 +901,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-tryceratops</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baseline-tryceratops</span></code></p></td>
 <td><p>Ruff’s tryceratops rules (TRY) are ignored by ruff check only while rules/baselines/ruff/TRY.txt lists their findings: the ruff-baselines check fails on a finding the file doesn’t list and on a listed finding that is gone, and the count may only fall.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -921,7 +910,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baselines-tests-pass</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-baselines-tests-pass</span></code></p></td>
 <td><p>The Ruff baseline check’s own tests, the unittest tests under scripts/ruff_baselines/tests, pass in pr.yaml’s Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the pinned Ruff from uv.lock is first on PATH.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -930,7 +919,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-format</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-format</span></code></p></td>
 <td><p>All Python files, Jupyter notebooks and Python code blocks in Markdown files are formatted with ruff format.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -939,7 +928,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-lint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.ruff-lint</span></code></p></td>
 <td><p>All Python files and Jupyter notebooks pass ruff check with Ruff 0.16.10 and every Ruff rule selected (ALL), except the ignores in pyproject.toml: COM812 and ISC001, which conflict with ruff format; D203 and D213, which conflict with the kept D211 and D212; CPY001 (copyright notices); the registered per-file exemptions; and the rule families whose findings rules/baselines/ruff/ lists, each under its own core.quality.ruff-baseline-* rule.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -948,7 +937,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.rules-tool-tests-pass</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.rules-tool-tests-pass</span></code></p></td>
 <td><p>The rules tool’s own tests, the unittest tests under scripts/rules/tests, pass in pr.yaml’s Quality checks job, on Ubuntu with Python 3.14 (.python-version); they run with python -S in the locked environment, so they import only the standard library while the locked shellcheck and Ruff are first on PATH.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -957,7 +946,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.suppressions-explained</span></code></p></td>
 <td><p>Every noqa, ruff: disable, ruff: ignore, ruff: file-ignore, type: ignore and pyright: ignore comment names what it suppresses and says why: a noqa comment, line-level or file-level (ruff: noqa, flake8: noqa), lists its Ruff codes; a ruff: disable, ruff: ignore or ruff: file-ignore comment lists its Ruff codes in brackets; a type: ignore or pyright: ignore comment lists its type checker’s rule names in brackets; and the comment also gives a reason in another # part, as # noqa: CODE  # reason or # type: ignore[code]  # reason; apart from the suppressions rules/baselines/suppressions.txt lists.</p></td>
 <td><p>mechanical</p></td>
 <td><p>ratcheted</p></td>
@@ -966,7 +955,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-assert</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-assert</span></code></p></td>
 <td><p>Every test function pytest or unittest collects checks something: its body contains an assert, a raise AssertionError, pytest.raises, pytest.warns, pytest.deprecated_call or pytest.fail, a call to an assert function or method (unittest’s self.assertEqual, a mock’s assert_called_once_with) or self.fail, or a call to a test helper that does (a function of the same file, a method of the test’s class, or a function imported by name from test code). The check reads every tracked test_*.py and *_test.py file (under tests/, in the country template’s tests and elsewhere), apart from the proof fixtures, and collects the tests under scripts/rules/tests and scripts/ruff_baselines/tests by unittest’s rules. It lists no tolerated tests.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -975,7 +964,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-pass</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-pass</span></code></p></td>
 <td><p>The country template’s tests under policyengine_core/country_template/tests (its YAML tests and test_microsimulation.py) and every pytest test under tests/ pass in pr.yaml’s Test job (make test), on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; the smoke tests under tests/smoke skip there, because the job installs no country package and the policyengine-us microsimulation test runs only when RUN_SMOKE_TESTS is 1.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -984,7 +973,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-ruff-exemptions</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-ruff-exemptions</span></code></p></td>
 <td><p>Test files may use pytest’s bare assert, need no docstrings, annotations or named constants for magic numbers, and may reach into private members, live outside packages and import inside a test (S101, D1, ANN, PLR2004, SLF001, INP001, PLC0415). Their fakes may name methods after the interface they replace (N802). They may also use fake credentials, naive datetimes, subprocess calls to repository scripts, SQL built from strings and prints (S105, S106, DTZ001, DTZ011, S603, S607, S608, T201), may import the lazily loaded packages at module level (TID253), and may leave a stand-in’s arguments unused (ARG001, ARG002, ARG005). Every other Ruff rule applies to tests. These are API v1’s exemptions.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -993,7 +982,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:quality</span></code></p></td>
 <td><p>—</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-stay-off-the-network</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.tests-stay-off-the-network</span></code></p></td>
 <td><p>A pytest test under tests/ without the smoke mark opens no connection to a host other than this machine and runs with none of the credential variables HUGGING_FACE_TOKEN, HF_TOKEN, HUGGING_FACE_HUB_TOKEN, GOOGLE_APPLICATION_CREDENTIALS, POLICYENGINE_GITHUB_MICRODATA_AUTH_TOKEN, GITHUB_TOKEN and GH_TOKEN set.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1002,7 +991,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">pr.yaml:Test</span></code></p></td>
 <td><p><strong>unproven</strong></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.unittest-ruff-exemptions</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">core.quality.unittest-ruff-exemptions</span></code></p></td>
 <td><p>The tests of the tools under scripts/ (the rules tool and the Ruff baseline check) use unittest, because the tools need only the standard library, so Ruff’s pytest-style rules (PT) don’t apply to them.</p></td>
 <td><p>mechanical</p></td>
 <td><p>enforced</p></td>
@@ -1111,7 +1100,6 @@
   r_core_quality_ruff_baseline_flake8_slots(&quot;core.quality.ruff-baseline-flake8-slots (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_tidy_imports(&quot;core.quality.ruff-baseline-flake8-tidy-imports (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_todos(&quot;core.quality.ruff-baseline-flake8-todos (ratcheted)&quot;)
-  r_core_quality_ruff_baseline_flake8_type_checking(&quot;core.quality.ruff-baseline-flake8-type-checking (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_unused_arguments(&quot;core.quality.ruff-baseline-flake8-unused-arguments (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_use_pathlib(&quot;core.quality.ruff-baseline-flake8-use-pathlib (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flynt(&quot;core.quality.ruff-baseline-flynt (ratcheted)&quot;)
@@ -1121,13 +1109,13 @@
   r_core_quality_ruff_baseline_pep8_naming(&quot;core.quality.ruff-baseline-pep8-naming (ratcheted)&quot;)
   r_core_quality_ruff_baseline_perflint(&quot;core.quality.ruff-baseline-perflint (ratcheted)&quot;)
   r_core_quality_ruff_baseline_pycodestyle_errors(&quot;core.quality.ruff-baseline-pycodestyle-errors (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pycodestyle_warnings(&quot;core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)&quot;)
   r_core_quality_ruff_baseline_flake8_self --&gt; e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_flake8_simplify --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_slots --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_tidy_imports --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_todos --&gt; e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_type_checking --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_unused_arguments --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_use_pathlib --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flynt --&gt; e_quality_guard_ruff_baselines
@@ -1137,13 +1125,13 @@
   r_core_quality_ruff_baseline_pep8_naming --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_perflint --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pycodestyle_errors --&gt; e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pycodestyle_warnings --&gt; e_quality_guard_ruff_baselines
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_ruff_baseline_pycodestyle_warnings(&quot;core.quality.ruff-baseline-pycodestyle-warnings (ratcheted)&quot;)
+  r_core_quality_ruff_baseline_pydocstyle(&quot;core.quality.ruff-baseline-pydocstyle (ratcheted)&quot;)
   e_quality_guard_ruff_baselines[&quot;quality guard ruff-baselines&quot;]
   j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
-  r_core_quality_ruff_baseline_pydocstyle(&quot;core.quality.ruff-baseline-pydocstyle (ratcheted)&quot;)
   r_core_quality_ruff_baseline_pyflakes(&quot;core.quality.ruff-baseline-pyflakes (ratcheted)&quot;)
   r_core_quality_ruff_baseline_pygrep_hooks(&quot;core.quality.ruff-baseline-pygrep-hooks (ratcheted)&quot;)
   r_core_quality_ruff_baseline_pylint(&quot;core.quality.ruff-baseline-pylint (ratcheted)&quot;)
@@ -1164,9 +1152,10 @@
   r_core_quality_tests_pass(&quot;core.quality.tests-pass (enforced)&quot;)
   e_CI_job_Test[&quot;CI job Test&quot;]
   j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
-  r_core_quality_ruff_baseline_pycodestyle_warnings --&gt; e_quality_guard_ruff_baselines
-  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_quality
+  r_core_quality_tests_ruff_exemptions(&quot;core.quality.tests-ruff-exemptions (enforced)&quot;)
+  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___[&quot;ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**&quot;]
   r_core_quality_ruff_baseline_pydocstyle --&gt; e_quality_guard_ruff_baselines
+  e_quality_guard_ruff_baselines --&gt; j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_pyflakes --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pygrep_hooks --&gt; e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pylint --&gt; e_quality_guard_ruff_baselines
@@ -1186,19 +1175,17 @@
   e_quality_guard_asserting_tests --&gt; j_CI_pr_yaml_quality
   r_core_quality_tests_pass --&gt; e_CI_job_Test
   e_CI_job_Test --&gt; j_CI_pr_yaml_Test
+  r_core_quality_tests_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___
+  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___ --&gt; j_CI_pr_yaml_quality
 </pre></div>
 </div>
 <div class="highlight-mermaid notranslate"><div class="highlight"><pre><span></span>flowchart LR
-  r_core_quality_tests_ruff_exemptions(&quot;core.quality.tests-ruff-exemptions (enforced)&quot;)
-  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___[&quot;ruff per-file ignore of ANN, ARG001, ARG002, ARG005, D1, DTZ001, DTZ011, INP001, N802, PLC0415, PLR2004, S101, S105, S106, S603, S607, S608, SLF001, T201, TID253 for **/tests/**&quot;]
-  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
   r_core_quality_tests_stay_off_the_network(&quot;core.quality.tests-stay-off-the-network (enforced)&quot;)
   e_pytest_tests_core_test_no_network_py[&quot;pytest tests/core/test_no_network.py&quot;]
   j_CI_pr_yaml_Test[&quot;CI pr.yaml:Test&quot;]
   r_core_quality_unittest_ruff_exemptions(&quot;core.quality.unittest-ruff-exemptions (enforced)&quot;)
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___[&quot;ruff per-file ignore of PT for scripts/*/tests/**&quot;]
-  r_core_quality_tests_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___
-  e_ruff_per_file_ignore_of_ANN__ARG001__ARG002__ARG005__D1__DTZ001__DTZ011__INP001__N802__PLC0415__PLR2004__S101__S105__S106__S603__S607__S608__SLF001__T201__TID253_for____tests___ --&gt; j_CI_pr_yaml_quality
+  j_CI_pr_yaml_quality[&quot;CI pr.yaml:quality&quot;]
   r_core_quality_tests_stay_off_the_network --&gt; e_pytest_tests_core_test_no_network_py
   e_pytest_tests_core_test_no_network_py --&gt; j_CI_pr_yaml_Test
   r_core_quality_unittest_ruff_exemptions --&gt; e_ruff_per_file_ignore_of_PT_for_scripts___tests___
@@ -1378,7 +1365,7 @@
 <td><p>—</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">core.process.agents-suppress-as-last-resort</span></code></p></td>
-<td><p>Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink.</p></td>
+<td><p>Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows, except up to a maximum a person recorded on the base branch, is core.quality.inline-suppressions-only-shrink.</p></td>
 <td><p>judgment</p></td>
 <td><p>doc-only</p></td>
 <td><p>no</p></td>

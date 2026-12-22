@@ -400,7 +400,7 @@ once a rule registers them.</p>
 <td><p>Temporary carve-out: <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">reason</span></code>, <code class="docutils literal notranslate"><span class="pre">expires</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">reason</span></code>, and <code class="docutils literal notranslate"><span class="pre">issue</span></code>: the number of an open issue in the registry’s <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code> that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">reason</span></code>, and <code class="docutils literal notranslate"><span class="pre">issue</span></code>: the number of an open issue in the registry’s <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code> that tracks restoring the rule. Not allowed on an enforced rule. Required when a rule moves from enforced/ratcheted to advisory/doc-only, or from enforced to ratcheted; on a new rule that starts ratcheted with a baseline count above 0; and on a rule that now lists a package from a stronger rule on the base branch. Optionally <code class="docutils literal notranslate"><span class="pre">max_count</span></code>, a whole number of at least 0 that a person records: the highest count a pull request may raise the rule’s baseline count to, read from the base branch (see <span class="xref myst">Baselines</span>).</p></td>
 </tr>
 </tbody>
 </table>
@@ -551,13 +551,19 @@ lint rule, and every one applies except those listed in <code class="docutils li
 registered <span class="xref myst">file-level exceptions</span>. A whole family
 in <code class="docutils literal notranslate"><span class="pre">ignore</span></code> has a baseline of its findings; see
 <span class="xref myst">Ruff baselines</span>.</p></li>
-<li><p><strong>Inline suppressions</strong> may not grow in number, and each new one names its
-codes and gives a reason: see <span class="xref myst">Inline suppressions</span>.</p></li>
+<li><p><strong>Inline suppressions</strong> may not grow in number, except up to a <code class="docutils literal notranslate"><span class="pre">max_count</span></code>
+a person recorded (below), and each new one names its codes and gives a
+reason: see <span class="xref myst">Inline suppressions</span>.</p></li>
 <li><p>Other enforcers (mypy, Pyright, Import Linter, custom guards) may start
 <code class="docutils literal notranslate"><span class="pre">ratcheted</span></code> with a baseline file of tolerated violations. A new rule that
 starts ratcheted with a count above 0 needs a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section,
 as a downgrade does. Baselines may only shrink: the guard compares counts
-against the base branch.</p></li>
+against the base branch. The one exception is a <code class="docutils literal notranslate"><span class="pre">max_count</span></code> that a person
+recorded in the rule’s <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code>: a count that rises to at most
+the <code class="docutils literal notranslate"><span class="pre">max_count</span></code> on the base branch passes, with a note. The guard reads
+it from the base branch, so a pull request can’t allow its own rise, and
+the pull request that removes it may still raise the count up to the base
+branch’s value. A changed <code class="docutils literal notranslate"><span class="pre">max_count</span></code> is a note.</p></li>
 <li><p>Moving a rule from enforced/ratcheted to advisory/doc-only, or from enforced
 to ratcheted, needs a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section with a <code class="docutils literal notranslate"><span class="pre">reason</span></code> and an
 <code class="docutils literal notranslate"><span class="pre">issue</span></code>.</p></li>
@@ -588,8 +594,9 @@ weaker rule under a new id, produces only the notes “rule … was removed”
 and “rule … is new”, except that the checks above still cover Pyright
 packages and new ratcheted rules. Review catches the rest.</p></li>
 <li><p><strong>Weakening a rule is a decision for a person, not an agent.</strong> Agents don’t
-downgrade a rule, add a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section, create a baseline, or
-move a package or path out of a rule’s scope. When a rule reports
+downgrade a rule, add a <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> section, set or raise its
+<code class="docutils literal notranslate"><span class="pre">max_count</span></code>, create a baseline, or move a package or path out of a rule’s
+scope. When a rule reports
 violations an agent can’t fix in its pull request, the agent stops and
 reports them, with what it tried. Fixing violations and shrinking a
 baseline is fine. Nothing enforces this today: <code class="docutils literal notranslate"><span class="pre">master</span></code> requires no
@@ -674,8 +681,9 @@ with suppressions. It still ignores every exception, so it needs the same
 justification as a suppression.</p>
 <p>A pull request that adds inline suppressions lists each one in its
 description, with the reason a code change or setting wasn’t used. The next
-section’s two checks make each addition a swap for a removed suppression, with
-its codes and a reason.</p>
+section’s two checks make each addition a swap for a removed suppression,
+unless the rule records a <code class="docutils literal notranslate"><span class="pre">max_count</span></code> on the base branch that the new total
+stays within, and require its codes and a reason.</p>
 </section>
 <section id="inline-suppressions">
 <h2>Inline suppressions<a class="headerlink" href="#inline-suppressions" title="Permalink to this heading">#</a></h2>
@@ -706,8 +714,10 @@ entry.</p></li>
 </ul>
 <p>The guard fails on a directive the baseline doesn’t list, and on a listed
 entry with fewer directives left than it lists. The rule’s baseline count may
-not grow against the base branch, so a pull request adds a suppression only
-by removing another, and a person approves the new entry in review. The check
+not grow against the base branch, except up to the <code class="docutils literal notranslate"><span class="pre">max_count</span></code> a person
+recorded in the rule’s <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> on the base branch (see
+<span class="xref myst">Baselines</span>); otherwise a pull request adds a suppression only by
+removing another. A person approves each new entry in review. The check
 counts directives only: a swap at the same total, a renamed file or a code
 added to an existing comment passes once the baseline lists the result.</p>
 </section>
@@ -757,7 +767,10 @@ from <code class="docutils literal notranslate"><span class="pre">suppressions.t
 <li><p><strong>Adding one</strong> is a swap: remove another suppression in the same pull
 request, list the new one in <code class="docutils literal notranslate"><span class="pre">noqa-comments.txt</span></code>, and say in the pull
 request description why a code change or a setting couldn’t remove the
-finding.</p></li>
+finding. While the rule’s <code class="docutils literal notranslate"><span class="pre">[rule.downgrade]</span></code> on the base branch records a
+<code class="docutils literal notranslate"><span class="pre">max_count</span></code>, the total may rise up to it without a swap: list the new one,
+raise the rule’s <code class="docutils literal notranslate"><span class="pre">baseline.count</span></code> by the entries added, and give the
+reason all the same.</p></li>
 </ul>
 <p>Each guard prints every mismatch, naming the entry to add or remove.</p>
 </section>
@@ -1192,7 +1205,7 @@ runs when a description is edited, which <code class="docutils literal notransla
 <h2>The tool in other repositories<a class="headerlink" href="#the-tool-in-other-repositories" title="Permalink to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">scripts/rules/</span></code> is a copy of the tool in PolicyEngine/microcosm-emitter at
 <code class="docutils literal notranslate"><span class="pre">bde3ff03360d7844b1471b3795f9847500c3b9d8</span></code>; <code class="docutils literal notranslate"><span class="pre">scripts/rules/__init__.py</span></code> names
-that commit and the one place the copy differs. That copy started from the one in
+that commit and the three places the copy differs. That copy started from the one in
 PolicyEngine/policyengine-sim-api, which started from the one in
 PolicyEngine/policyengine-api (API v1). Everything the tool assumes
 about a repository is read from the registry (<code class="docutils literal notranslate"><span class="pre">repo</span></code>, <code class="docutils literal notranslate"><span class="pre">issue_repository</span></code>,

@@ -2101,7 +2101,6 @@ tests/core/test_apply_reform_preserves_user_inputs.py :: reportOperatorIssue :: 
 tests/core/test_axes.py :: reportArgumentType :: Argument of type "Literal['2018-11']" cannot be assigned to parameter "period" of type "Period" in function "get_array"
 tests/core/test_axes.py :: reportArgumentType :: Argument of type "Literal['2018-11']" cannot be assigned to parameter "period" of type "Period" in function "get_array"
 tests/core/test_benchmark_country_packages.py :: reportArgumentType :: Argument of type "ModuleSpec | None" cannot be assigned to parameter "spec" of type "ModuleSpec" in function "module_from_spec"
-tests/core/test_benchmark_country_packages.py :: reportAttributeAccessIssue :: Cannot access attribute "nunique" for class "NDArray[Any]"
 tests/core/test_benchmark_country_packages.py :: reportAttributeAccessIssue :: Cannot access attribute "sum" for class "Buffer"
 tests/core/test_benchmark_country_packages.py :: reportAttributeAccessIssue :: Cannot access attribute "sum" for class "_NestedSequence[_SupportsArray[dtype[Any]]]"
 tests/core/test_benchmark_country_packages.py :: reportAttributeAccessIssue :: Cannot access attribute "sum" for class "_NestedSequence[complex | bytes | str]"

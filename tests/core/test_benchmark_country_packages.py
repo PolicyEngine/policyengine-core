@@ -273,7 +273,7 @@ def test_the_population_sample_is_written_and_read_back(
     assert sample_path.is_file()
     assert information["households"] == 1
     frame = pd.read_pickle(sample_path)
-    assert frame["household_id__ETERNITY"].nunique() == 1
+    assert len(set(frame["household_id__ETERNITY"])) == 1
 
 
 def test_a_dataset_named_by_a_relative_file_path_is_found_from_any_folder(

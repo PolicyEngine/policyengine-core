@@ -17,8 +17,8 @@ from policyengine_core.holders._input_checks import (
     _selected_input_period,
     parse_boolean_input,
 )
-from policyengine_core.holders.input_order import latest_input_key
 from policyengine_core.periods import Period
+from policyengine_core.simulations._input_periods import _latest_input_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -535,7 +535,7 @@ class _HolderPartialInputs(_HolderInputs):
             # Uprate from an input at the variable's own unit that starts
             # before ``period``. Two can start on the same day: a yearly
             # variable stores a ``year:2012:2`` input as given, beside one
-            # for ``2012``. ``latest_input_key`` breaks the tie (the one that
+            # for ``2012``. ``_latest_input_key`` breaks the tie (the one that
             # ends last), so the source never depends on which was stored
             # first; the factor runs from the source's start either way.
             readable = set(cast("Holder", self).get_known_periods(branch_name))
@@ -550,7 +550,7 @@ class _HolderPartialInputs(_HolderInputs):
                 return (
                     max(
                         earlier,
-                        key=lambda p: latest_input_key(p, variable.definition_period),
+                        key=lambda p: _latest_input_key(p, variable.definition_period),
                     ),
                     True,
                 )
@@ -571,7 +571,7 @@ class _HolderPartialInputs(_HolderInputs):
                         for input_period in input_periods
                         if input_period.start <= period.start
                     ),
-                    key=lambda p: latest_input_key(p, variable.definition_period),
+                    key=lambda p: _latest_input_key(p, variable.definition_period),
                     default=None,
                 ),
                 False,

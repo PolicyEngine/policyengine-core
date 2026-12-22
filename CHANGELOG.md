@@ -1,3 +1,45 @@
+## [3.49.37] - 2026-12-21
+
+### Changed
+
+- Split `simulation_builder.py`, `tax_benefit_system.py` and `holder.py` into private base classes, keeping every class member, import path and step name.
+
+
+## [3.49.36] - 2026-12-21
+
+### Changed
+
+- Split three long files (two package modules and the benchmark script) and two long test files into private parts, keeping every name other code reads importable from its old module.
+
+
+## [3.49.35] - 2026-12-21
+
+### Changed
+
+- Ran Ruff, Pyright, the lock check and the quality guards through one command, `make quality-check`, in one Quality checks job that replaces the Lint, Pyright and Rules registry jobs; `make install` now turns on a pre-commit hook that runs `make quality`; added a Required checks job that passes only when every other pull-request job but the policyengine-us ones succeeded, a PR description check that the first line is `Fixes #N` naming an open issue, and the written rules on bypassing branch rules, on adding inline suppressions and on the one way a formula reads current law.
+
+
+## [3.49.34] - 2026-12-21
+
+### Changed
+
+- Each pull request now builds the source archive and the wheel once and checks them with twine check --strict, a check that the archive holds only the package and its build files, and an install outside the checkout; the source archive leaves out tests, CI files and the rules register; and the changelog check and the release now read changelog fragments through one definition, so a misnamed fragment or one in a folder fails the check and stops the release.
+
+
+## [3.49.33] - 2026-12-21
+
+### Changed
+
+- Every test must now check its outcome (rule core.quality.tests-assert, copied from API v1's asserting-tests check). A pytest test under tests/ without the smoke mark now runs with the credential variables removed, and fails if it looks up or connects to a host other than this machine (rule core.quality.tests-stay-off-the-network).
+
+
+## [3.49.32] - 2026-12-20
+
+### Changed
+
+- Added `CITATION.cff` and a README citation note referencing the PolicyEngine JOSS paper (DOI `10.21105/joss.11115`).
+
+
 ## [3.49.31] - 2026-12-20
 
 ### Fixed

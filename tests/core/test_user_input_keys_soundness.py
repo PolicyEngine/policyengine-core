@@ -439,7 +439,6 @@ if hypothesis is not None:
                 reference.get_holder("rent").get_array(JANUARY),
             )
 else:
-
-    @pytest.mark.skip(reason="Hypothesis is not installed")
-    def test_tier_provenance_replays_the_same_inputs_as_a_fresh_simulation():
-        pass
+    # The property test above needs Hypothesis, which only the dev extra
+    # installs; the smoke job imports this module without it.
+    pass

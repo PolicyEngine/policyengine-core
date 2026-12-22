@@ -16,7 +16,6 @@ policyengine_core/simulations/simulation.py: TC001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC001
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC003
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC003
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: TC003
 policyengine_core/taxscales/tax_scale_like.py: TC002
 policyengine_core/tools/_version_comparison/command.py: TC003
 policyengine_core/tools/dependency_map.py: TC003

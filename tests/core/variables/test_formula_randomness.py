@@ -136,6 +136,12 @@ def test_deterministic_formula_is_not_flagged(formula):
     assert formula_uses_randomness(formula) is None
 
 
+def test_local_named_random_case_reads_a_local_named_random():
+    # The case checks that a local variable named like the module isn't read as
+    # the module, so it must have one.
+    assert "random" in _local_named_random.__code__.co_varnames
+
+
 def test_non_function_returns_none():
     assert formula_uses_randomness(None) is None
     assert formula_uses_randomness("not a formula") is None

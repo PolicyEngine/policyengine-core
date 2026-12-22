@@ -6,6 +6,8 @@ from .reference import Reference
 class UpratingIndex(str):
     """The name of a parameter whose values are used to uprate a parameter node."""
 
+    __slots__ = ()
+
 
 class SelfUprating(UpratingIndex):
     """A special value ("self") that indicates that the parameter node is uprated.

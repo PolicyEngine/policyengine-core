@@ -19,6 +19,8 @@ class Period(tuple):
     Since a period is a triple it can be used as a dictionary key.
     """
 
+    __slots__ = ()
+
     def __repr__(self) -> str:
         """Transform period to to its Python representation as a string.
 

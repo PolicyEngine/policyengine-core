@@ -6,6 +6,8 @@ from policyengine_core.periods import config
 
 
 class Instant(tuple):
+    __slots__ = ()
+
     def __repr__(self) -> str:
         """Transform instant to to its Python representation as a string.
 

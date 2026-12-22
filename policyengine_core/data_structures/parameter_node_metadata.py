@@ -9,9 +9,13 @@ class VariableBreakdown(str):
     Its possible values form the child nodes in a parameter node.
     """
 
+    __slots__ = ()
+
 
 class DynamicBreakdown(str):
     """A Python expression evaluating to a list of child nodes in a parameter node."""
+
+    __slots__ = ()
 
 
 class ParameterNodeMetadata:

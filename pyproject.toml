@@ -160,7 +160,7 @@ ignore = [
     "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "D", "DTZ", "E", "EM", "EXE",
     "F", "FBT", "FIX", "FLY", "G", "ICN", "INP", "LOG", "N", "NPY", "PD",
     "PERF", "PGH", "PIE", "PL", "PT", "PTH", "PYI", "RET", "RUF", "S", "SIM",
-    "SLF", "SLOT", "T20", "TC", "TD", "TRY", "UP", "W",
+    "SLF", "T20", "TC", "TD", "TRY", "UP", "W",
 ]
 
 [tool.ruff.lint.per-file-ignores]

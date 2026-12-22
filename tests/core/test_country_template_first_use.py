@@ -96,6 +96,7 @@ def test_the_names_share_one_system(tmp_path):
         import json
 
         import policyengine_core.country_template as template
+        import policyengine_core.simulations as core_simulations
         from policyengine_core.country_template import (
             DATASETS,
             Microsimulation,
@@ -136,6 +137,11 @@ def test_the_names_share_one_system(tmp_path):
                         is system
                     ),
                     "listed_by_dir": {name: name in dir(template) for name in names},
+                    "core_classes_kept": [
+                        template.CoreSimulation is core_simulations.Simulation,
+                        template.CoreMicrosimulation
+                        is core_simulations.Microsimulation,
+                    ],
                     "unknown_name_error": unknown_name_error,
                     "unknown_name": unknown_name,
                     "unknown_name_module": unknown_name_module,
@@ -162,6 +168,7 @@ def test_the_names_share_one_system(tmp_path):
             "Simulation": True,
             "system": True,
         },
+        "core_classes_kept": [True, True],
         "unknown_name_error": (
             "module 'policyengine_core.country_template' has no attribute"
             " 'not_a_template_name'"

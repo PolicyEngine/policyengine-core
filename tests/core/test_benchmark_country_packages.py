@@ -14,6 +14,7 @@ import json
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pandas as pd
@@ -336,6 +337,35 @@ def test_the_reform_stage_applies_the_reform(benchmark, template_plan):
     failed = benchmark.measure_stage(template_plan, "reform")
     assert failed["error"] is not None
     assert "no_such_rate" in failed["error"]["message"]
+
+
+def test_classes_a_package_builds_on_first_read_are_read_before_the_stage(
+    benchmark, template_plan, monkeypatch
+):
+    # Core's country template builds its system and dataset when Simulation
+    # or Microsimulation is first read; the stage's timed part mustn't.
+    events = []
+    package = types.ModuleType("package_built_on_first_read")
+
+    def read_on_first_use(name):
+        if name in ("Simulation", "Microsimulation"):
+            events.append(f"read {name}")
+            return CoreSimulation
+        raise AttributeError(name)
+
+    package.__getattr__ = read_on_first_use
+    monkeypatch.setitem(sys.modules, package.__name__, package)
+
+    def run_stage(plan, package, sample, record, counted):
+        events.append("stage")
+
+    monkeypatch.setitem(benchmark.STAGE_RUNNERS, "reform", run_stage)
+    template_plan["country_package"] = package.__name__
+
+    record = benchmark.measure_stage(template_plan, "reform")
+
+    assert record["error"] is None
+    assert events == ["read Simulation", "read Microsimulation", "stage"]
 
 
 def test_the_system_build_stage_builds_a_system(benchmark, template_plan):

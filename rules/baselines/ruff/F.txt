@@ -397,4 +397,3 @@ scripts/template_values.py: F401
 scripts/template_values.py: F401
 scripts/template_values.py: F401
 scripts/template_values.py: F401
-tests/core/test_simulations.py: F841

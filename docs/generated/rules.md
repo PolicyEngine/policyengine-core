@@ -109,7 +109,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-perflint`: 2 remaining in `rules/baselines/ruff/PERF.txt`
 - `core.quality.ruff-baseline-pycodestyle-errors`: 92 remaining in `rules/baselines/ruff/E.txt`
 - `core.quality.ruff-baseline-pydocstyle`: 1420 remaining in `rules/baselines/ruff/D.txt`
-- `core.quality.ruff-baseline-pyflakes`: 395 remaining in `rules/baselines/ruff/F.txt`
+- `core.quality.ruff-baseline-pyflakes`: 394 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pylint`: 337 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 95 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 37 remaining in `rules/baselines/ruff/RUF.txt`

@@ -541,7 +541,7 @@ def test_get_memory_usage(tax_benefit_system):
 
 
 def test_macro_cache(tax_benefit_system):
-    simulation = SimulationBuilder().build_from_entities(tax_benefit_system, single)
+    SimulationBuilder().build_from_entities(tax_benefit_system, single)
 
     cache = SimulationMacroCache(tax_benefit_system)
     assert cache.core_version == importlib.metadata.version("policyengine-core")

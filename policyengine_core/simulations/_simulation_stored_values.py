@@ -1,8 +1,8 @@
 """The part of ``Simulation`` that reads, sets and deletes stored values."""
 
-from typing import TYPE_CHECKING, cast
+from __future__ import annotations
 
-from numpy.typing import ArrayLike
+from typing import TYPE_CHECKING, cast
 
 from policyengine_core import periods
 from policyengine_core.data_storage._memory_usage import (
@@ -11,11 +11,8 @@ from policyengine_core.data_storage._memory_usage import (
     _fast_cache_arrays,
 )
 from policyengine_core.data_storage.store_history import StoreHistory
-from policyengine_core.entities.entity import Entity
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.holders.holder import Holder
 from policyengine_core.periods import Period
-from policyengine_core.populations import Population
 from policyengine_core.simulations._frames import (
     _calculation_frames,
     _formula_simulation,
@@ -24,6 +21,11 @@ from policyengine_core.simulations._frames import (
 from policyengine_core.simulations._simulation_state import _SimulationState
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.entities.entity import Entity
+    from policyengine_core.holders.holder import Holder
+    from policyengine_core.populations import Population
     from policyengine_core.simulations.simulation import Simulation
 
 

@@ -143,7 +143,7 @@ def parse_boolean_input(
 
 
 class Holder(_HolderInputs):
-    """A holder keeps tracks of a variable values after they have been calculated, or set as an input."""
+    """A holder keeps a variable's values once calculated or set as an input."""
 
     # Formula inputs that won a conversion, by branch, storage period and tier.
     # Clones can share this immutable set. Reform replay keeps the same slots
@@ -208,7 +208,7 @@ class Holder(_HolderInputs):
         )
 
     def clone(self, population: "Population", share_arrays: bool = False) -> "Holder":
-        """Copy the holder just enough to be able to run a new simulation without modifying the original simulation.
+        """Copy the holder just enough to run a new simulation, leaving this one as is.
 
         With ``share_arrays``, the new holder's in-memory storage shares
         this holder's arrays and copies each one when it is first read,
@@ -380,15 +380,15 @@ class Holder(_HolderInputs):
         Example:
         >>> holder.get_memory_usage()
         >>> {
-        >>>    'nb_arrays': 12,  # The holder contains the variable values for 12 different periods
-        >>>    'nb_cells_by_array': 100, # There are 100 entities (e.g. persons) in our simulation
+        >>>    'nb_arrays': 12,  # Values for 12 different periods
+        >>>    'nb_cells_by_array': 100, # 100 entities (e.g. persons) in the simulation
         >>>    'cell_size': 8,  # Each value takes 8B of memory
         >>>    'dtype': dtype('float64')  # Each value is a float 64
-        >>>    'total_nb_bytes': 9600  # 12 distinct arrays of 800B; an array stored for several periods counts once
-        >>>    'shared_nb_bytes': 0  # No memory it refers to was counted for another holder
-        >>>    'fast_cache_nb_bytes': 0  # The fast cache holds nothing beyond the stored arrays
+        >>>    'total_nb_bytes': 9600  # 12 distinct arrays of 800B, each counted once
+        >>>    'shared_nb_bytes': 0  # Nothing it refers to was counted for another holder
+        >>>    'fast_cache_nb_bytes': 0  # The fast cache holds no more than the arrays
         >>>    'nb_requests': 24  # The variable has been computed 24 times
-        >>>    'nb_requests_by_array': 2  # Each array stored has been on average requested twice
+        >>>    'nb_requests_by_array': 2  # Each array was requested twice on average
         >>>    }
 
         """
@@ -478,7 +478,10 @@ class Holder(_HolderInputs):
         >>> [12, 14]
 
 
-        If a ``set_input`` property has been set for the variable, this method may accept inputs for periods not matching the ``definition_period`` of the variable. To read more about this, check the `documentation <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
+        If a ``set_input`` property has been set for the variable, this method may
+        accept inputs for periods not matching the ``definition_period`` of the
+        variable. To read more about this, check the `documentation
+        <https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period>`_.
 
         Custom handlers store replayable inputs with ``holder._set`` or
         ``holder.set_input``. Values written through ``put_in_cache`` are
@@ -491,7 +494,11 @@ class Holder(_HolderInputs):
 
         period = _input_period(self.variable, period)
         if self.variable.is_neutralized:
-            warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
+            warning_message = (
+                "You cannot set a value for the variable "
+                f"{self.variable.name}, as it has been neutralized. The value "
+                f"you provided ({array}) will be ignored."
+            )
             return warnings.warn(warning_message, Warning)
         array = parse_boolean_input(self.variable, period, array)
         if self.variable.value_type in (float, int) and isinstance(array, str):
@@ -583,7 +590,8 @@ class Holder(_HolderInputs):
             return
         if contains_nan:
             raise ValueError(
-                f'Unable to set value for variable "{self.variable.name}", as the input contains NaN values.'
+                f'Unable to set value for variable "{self.variable.name}", '
+                "as the input contains NaN values."
             )
 
     def _to_array(
@@ -594,7 +602,8 @@ class Holder(_HolderInputs):
         if not isinstance(value, np.ndarray):
             value = np.asarray(value)
         if value.ndim == 0:
-            # 0-dim arrays are casted to scalar when they interact with float. We don't want that.
+            # 0-dim arrays are casted to scalar when they interact with float. We don't
+            # want that.
             value = value.reshape(1)
         _check_input_length(self.variable, value, self.population.count)
         if validate_nan:
@@ -615,7 +624,10 @@ class Holder(_HolderInputs):
                 value = value.astype(dtype)
             except ValueError:
                 raise ValueError(
-                    f'Unable to set value "{value}" for variable "{self.variable.name}", as the variable dtype "{self.variable.dtype}" does not match the value dtype "{value.dtype}".'
+                    f'Unable to set value "{value}" for variable '
+                    f'"{self.variable.name}", as the variable dtype '
+                    f'"{self.variable.dtype}" does not match the value '
+                    f'dtype "{value.dtype}".'
                 )
         if validate_nan:
             self._raise_if_input_contains_nan(value)
@@ -646,7 +658,9 @@ class Holder(_HolderInputs):
         if self.variable.definition_period != periods.ETERNITY:
             if period is None:
                 raise ValueError(
-                    "A period must be specified to set values, except for variables with periods.ETERNITY as as period_definition."
+                    "A period must be specified to set values, except for "
+                    "variables with periods.ETERNITY as as "
+                    "period_definition."
                 )
 
         recorder = getattr(simulation, "_dependency_recorder", None)
@@ -656,7 +670,9 @@ class Holder(_HolderInputs):
             # numpy.save cannot serialize the mask.
             and not isinstance(value, np.ma.MaskedArray)
             and self._memory_storage.get(period, branch_name) is None
-            and psutil.virtual_memory().percent  # If there is already a value in memory, replace it and don't put a new value in the disk storage
+            # If there is already a value in memory, replace it and don't put a new
+            # value in the disk storage
+            and psutil.virtual_memory().percent
             >= self.simulation.memory_config.max_memory_occupation_pc
         )
 
@@ -778,5 +794,5 @@ class Holder(_HolderInputs):
         self._set(period, value, branch_name, is_input=False, derived=derived)
 
     def default_array(self) -> ArrayLike:
-        """Return a new array of the appropriate length for the entity, filled with the variable default values."""
+        """Return a new array of the entity's length holding the variable's default."""
         return self.variable.default_array(self.population.count)

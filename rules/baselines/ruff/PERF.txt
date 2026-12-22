@@ -6,7 +6,7 @@
 policyengine_core/parameters/config.py: PERF403
 policyengine_core/parameters/operations/_cadence_uprating.py: PERF401
 policyengine_core/parameters/operations/_cadence_uprating.py: PERF401
-policyengine_core/simulations/simulation.py: PERF102
+policyengine_core/simulations/_simulation_reforms.py: PERF102
 policyengine_core/simulations/simulation.py: PERF102
 policyengine_core/simulations/simulation_builder.py: PERF102
 policyengine_core/tools/_version_comparison/report.py: PERF401

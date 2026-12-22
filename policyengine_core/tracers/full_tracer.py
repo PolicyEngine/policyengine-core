@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import time
 import typing
-from collections.abc import Iterator
 from typing import Dict, List, Optional, Union
 
-from .. import tracers
+from policyengine_core import tracers
 
 if typing.TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from numpy.typing import ArrayLike
 
     from policyengine_core.periods import Period

@@ -6,7 +6,7 @@ at-instant nodes and to mark ancestors as modified, so a missing or wrong
 every node, so a loaded tree and its clone must behave the same.
 """
 
-import numpy
+import numpy as np
 import pytest
 
 from policyengine_core.parameters import (
@@ -97,7 +97,7 @@ def test_bracket_update_marks_same_nodes_on_loaded_tree_and_clone():
 
 def test_bracket_update_clears_cached_ancestor_values():
     root = build_tree_with_scale()
-    income = numpy.array([5])
+    income = np.array([5])
     before = root("2021-01-01").tax.credit.base.calc(income)
     assert before[0] == 100
 
@@ -182,11 +182,11 @@ def test_replace_child_requires_an_existing_child():
 
 def test_bracket_appended_by_template_reform_links_to_its_scale():
     from policyengine_core.country_template import CountryTaxBenefitSystem
-    from policyengine_core.country_template.reforms.modify_social_security_taxation import (
-        modify_social_security_taxation,
+    from policyengine_core.country_template.reforms import (
+        modify_social_security_taxation as reform_module,
     )
 
-    reformed = modify_social_security_taxation(CountryTaxBenefitSystem())
+    reformed = reform_module.modify_social_security_taxation(CountryTaxBenefitSystem())
     scale = reformed.parameters.taxes.social_security_contribution
 
     for bracket in scale.brackets:
@@ -291,7 +291,7 @@ def test_replace_child_rejects_holder_or_ancestor_and_leaves_tree_unchanged(
     previous_child = node.children["a"]
     replacement = node if replacement_kind == "holder" else root
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="cannot hold itself or one of its ancestors"):
         node._replace_child("a", replacement)
 
     assert node.children["a"] is previous_child

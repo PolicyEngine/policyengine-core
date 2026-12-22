@@ -4,6 +4,7 @@ import os
 import sys
 import textwrap
 import traceback
+import weakref
 from collections import OrderedDict
 from collections.abc import ItemsView
 from contextlib import contextmanager
@@ -46,7 +47,8 @@ def import_yaml():
             " "
             "libyaml is not installed in your environment, this can make your "
             "test suite slower to run. Once you have installed libyaml, run `pip "
-            "uninstall pyyaml && pip install pyyaml --no-cache-dir` so that it is used in your "
+            "uninstall pyyaml && pip install pyyaml --no-cache-dir` so "
+            "that it is used in your "
             "Python environment."
         )
         from yaml import SafeLoader as Loader
@@ -73,7 +75,6 @@ yaml, Loader = import_yaml()
 # it. Previously the cache was keyed on ``id(baseline)``, which Python
 # reuses after GC — a collected baseline could produce the same id as a
 # completely unrelated new baseline and hit a stale cache entry (bug H9).
-import weakref
 
 _tax_benefit_system_cache: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
 _REFORM_CACHE_SIZE = 3
@@ -98,8 +99,11 @@ def run_tests(tax_benefit_system, paths, options=None):
 
     If `path` is a directory, subdirectories will be recursively explored.
 
-    :param TaxBenefitSystem tax_benefit_system: the tax-benefit system to use to run the tests
-    :param (str/list) paths: A path, or a list of paths, towards the files or directories containing the tests to run. If a path is a directory, subdirectories will be recursively explored.
+    :param TaxBenefitSystem tax_benefit_system: the tax-benefit system to use to run the
+        tests
+    :param (str/list) paths: A path, or a list of paths, towards the files or
+        directories containing the tests to run. If a path is a directory,
+        subdirectories will be recursively explored.
     :param dict options: See more details below.
 
     :raises AssertionError: if a test does not pass
@@ -108,13 +112,13 @@ def run_tests(tax_benefit_system, paths, options=None):
 
     **Testing options**:
 
-    +-------------------------------+-----------+-------------------------------------------+
-    | Key                           | Type      | Role                                      |
-    +===============================+===========+===========================================+
-    | verbose                       | ``bool``  |                                           |
-    +-------------------------------+-----------+ See :any:`openfisca_test` options doc +
-    | name_filter                   | ``str``   |                                           |
-    +-------------------------------+-----------+-------------------------------------------+
+    +-------------------------+-----------+-------------------------------------------+
+    | Key                     | Type      | Role                                      |
+    +=========================+===========+===========================================+
+    | verbose                 | ``bool``  |                                           |
+    +-------------------------+-----------+ See :any:`openfisca_test` options doc +
+    | name_filter             | ``str``   |                                           |
+    +-------------------------+-----------+-------------------------------------------+
 
     """
     # Add PyTest config arguments here. We use the tb (traceback) option of "no"
@@ -150,7 +154,10 @@ class YamlFile(pytest.File):
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
-                    f"'{self.path}' is not a valid YAML file. Check the stack trace above for more details.",
+                    (
+                        f"'{self.path}' is not a valid YAML file. Check the "
+                        "stack trace above for more details."
+                    ),
                 ]
             )
             raise ValueError(message)
@@ -160,10 +167,11 @@ class YamlFile(pytest.File):
 
         for test in tests:
             if not isinstance(test, dict):
-                raise ValueError(
+                msg = (
                     f"'{self.path}' is not a valid YAML test file. "
                     "Expected a mapping or a list of mappings."
                 )
+                raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
             if not self.should_ignore(test):
                 yield YamlItem.from_parent(
                     self,
@@ -179,10 +187,11 @@ class YamlFile(pytest.File):
         if keywords is None:
             keywords = []
         if not isinstance(keywords, list):
-            raise ValueError(
+            msg = (
                 f"'{self.path}' is not a valid YAML test file. "
                 "'keywords' must be a list."
             )
+            raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return (
             name_filter is not None
             and name_filter not in os.path.splitext(self.fspath.basename)[0]
@@ -222,15 +231,16 @@ class YamlItem(pytest.Item):
     def runtest(self):
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
-            raise ValueError(
-                f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
-            )
+            msg = f"Missing key 'output' in test '{self.name}' in file '{self.fspath}'"
+            raise ValueError(msg)
 
         if not TEST_KEYWORDS.issuperset(self.test.keys()):
             unexpected_keys = set(self.test.keys()).difference(TEST_KEYWORDS)
-            raise ValueError(
-                f"Unexpected keys {unexpected_keys} in test '{self.name}' in file '{self.fspath}'"
+            msg = (
+                f"Unexpected keys {unexpected_keys} in test '{self.name}' "
+                f"in file '{self.fspath}'"
             )
+            raise ValueError(msg)
 
         builder = SimulationBuilder()
         unsafe_input = self.test.get("input", {})
@@ -320,7 +330,7 @@ class YamlItem(pytest.Item):
         self.tax_benefit_system = None
 
     def print_computation_log(self, tracer):
-        print("Computation log:")  # noqa T001
+        print("Computation log:")  # noqa: T201  # the YAML test runner prints the log it was asked for
         tracer.print_computation_log()
 
     def generate_performance_graph(self, tracer):
@@ -495,6 +505,7 @@ class OpenFiscaPlugin:
                 tax_benefit_system=self.tax_benefit_system,
                 options=self.options,
             )
+        return None
 
 
 # A cache miss forces a full collection only while the cache holds fewer than
@@ -658,9 +669,12 @@ def assert_near(
     diff = abs(target_value - value)
     if absolute_error_margin is not None:
         assert (diff <= absolute_error_margin).all(), (
-            f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
+            f"{message}{value} differs from {target_value} with an "
+            f"absolute margin {diff} > {absolute_error_margin}"
         )
     if relative_error_margin is not None:
         assert (diff <= abs(relative_error_margin * target_value)).all(), (
-            f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
+            f"{message}{value} differs from {target_value} with a relative "
+            f"margin {diff} > {abs(relative_error_margin * target_value)}"
         )
+    return None

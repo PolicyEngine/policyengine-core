@@ -24,13 +24,16 @@ from __future__ import annotations
 import dataclasses
 import gzip
 import json
-from collections.abc import Mapping
-from pathlib import Path
-from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Optional, Tuple, Union
 
 from policyengine_core import periods
-from policyengine_core.periods import Period
 from policyengine_core.simulations.current_law_values import PeriodKey
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from pathlib import Path
+
+    from policyengine_core.periods import Period
 
 FORMAT_VERSION = 1
 """The version of the record's JSON form. :meth:`DependencyRecord.from_json`
@@ -412,11 +415,12 @@ class DependencyRecord:
         """
         version = data.get("format_version")
         if version != FORMAT_VERSION:
-            raise ValueError(
+            msg = (
                 f"A dependency record of format version {version!r} cannot be "
                 f"read: this version of policyengine-core reads format version "
                 f"{FORMAT_VERSION}."
             )
+            raise ValueError(msg)
         path_list = [tuple(str(name) for name in path) for path in data["branch_paths"]]
         parameter_list = [str(name) for name in data["parameter_paths"]]
         key_list = [

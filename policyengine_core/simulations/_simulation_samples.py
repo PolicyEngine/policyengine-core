@@ -1,12 +1,13 @@
 """The part of ``Simulation`` that takes derivatives, samples and subsamples."""
 
+from __future__ import annotations
+
 import json
 import random
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.data.dataset import Dataset
@@ -22,6 +23,8 @@ from policyengine_core.simulations._simulation_dataset_inputs import (
 )
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
     from policyengine_core.simulations.simulation import Simulation
 
 
@@ -95,14 +98,17 @@ class _Samples(_Branches):
         return difference / delta
 
     def sample_person(self) -> dict:
-        """Sample a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).
+        """Sample a person from the simulation.
+
+        It returns a situation JSON with their inputs (including their containing
+        entities).
 
         Returns:
             dict: A dictionary containing the person's values.
 
         """
         person_count = self.persons.count
-        index = np.random.randint(person_count)
+        index = np.random.randint(person_count)  # noqa: NPY002  # a Generator would draw other values
         return self.extract_person(index)
 
     def extract_person(
@@ -110,7 +116,10 @@ class _Samples(_Branches):
         index: int = 0,
         exclude_entities: tuple = ("state",),
     ) -> dict:
-        """Extract a person from the simulation. Returns a situation JSON with their inputs (including their containing entities).
+        """Extract a person from the simulation.
+
+        It returns a situation JSON with their inputs (including their containing
+        entities).
 
         Args:
             index (int): The index of the person to extract.
@@ -239,10 +248,11 @@ class _Samples(_Branches):
         )
         if dataset_period in inputs:
             return dataset_period
-        raise ValueError(
+        msg = (
             f"No household_weight source is available for {requested}, "
             f"and no input weights exist for dataset period {dataset_period}."
         )
+        raise ValueError(msg)
 
     def subsample(
         self,
@@ -251,7 +261,7 @@ class _Samples(_Branches):
         seed=None,
         time_period=None,
         quantize_weights: bool = True,
-    ) -> "Simulation":
+    ) -> Simulation:
         """Quantize the simulation to a smaller size by sampling households.
 
         Rebuild from the holder's recorded input tiers, including inputs of
@@ -271,9 +281,12 @@ class _Samples(_Branches):
 
         Args:
             n (int, optional): The number of households to sample. Defaults to 10_000.
-            frac (float, optional): The fraction of households to sample. Defaults to None.
-            seed (int, optional): The key used to seed the random number generator. Defaults to the dataset name.
-            time_period (str, optional): Sample households based on their weight in this time period. Defaults to the default calculation period.
+            frac (float, optional): The fraction of households to sample. Defaults to
+                None.
+            seed (int, optional): The key used to seed the random number generator.
+                Defaults to the dataset name.
+            time_period (str, optional): Sample households based on their weight in this
+                time period. Defaults to the default calculation period.
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`).
@@ -327,7 +340,7 @@ class _Samples(_Branches):
             role_name = f"{person_key}_{entity.key}_role"
             role_variable = self.tax_benefit_system.get_variable(role_name)
             roles = np.broadcast_to(population.members_role, self.persons.count)
-            if role_variable is not None and role_variable.value_type == int:
+            if role_variable is not None and role_variable.value_type is int:
                 role_values = [
                     entity.flattened_roles.index(role)
                     if role in entity.flattened_roles
@@ -364,7 +377,8 @@ class _Samples(_Branches):
         h_df = sampling_df.groupby(df_household_id_column).first()
         h_ids = pd.Series(h_df.index)
         if n is None and frac is None:
-            raise ValueError("Either n or frac must be provided.")
+            msg = "Either n or frac must be provided."
+            raise ValueError(msg)
         if n is None:
             n = int(len(h_ids) * frac)
         h_weights = pd.Series(h_df["household_weight"].values)
@@ -374,18 +388,18 @@ class _Samples(_Branches):
         # Seed the random number generators for reproducibility
         random.seed(str(seed))
         state = random.randint(0, 2**32 - 1)
-        np.random.seed(state)
+        np.random.seed(state)  # noqa: NPY002  # a Generator would draw other values for the same seed
 
         h_ids = h_ids[h_weights > 0]
         h_weights = h_weights[h_weights > 0]
 
         # Sample household IDs based on their weights
         chosen_household_ids = pd.Series(
-            np.random.choice(
+            np.random.choice(  # noqa: NPY002  # a Generator would draw other values
                 h_ids,
                 n,
                 p=(
-                    h_weights.values / h_weights.values.sum()
+                    h_weights.to_numpy() / h_weights.to_numpy().sum()
                     if quantize_weights
                     else None
                 ),
@@ -425,25 +439,26 @@ class _Samples(_Branches):
                     subset_df[col] = 0.0
                     continue
                 if not quantize_weights:
-                    subset_df[col] *= household_counts.values
+                    subset_df[col] *= household_counts.to_numpy()
                 else:
-                    subset_df[col] = household_counts.values
+                    subset_df[col] = household_counts.to_numpy()
                 if entity.is_person:
-                    selected_total = subset_df[col].values.sum()
+                    selected_total = subset_df[col].to_numpy().sum()
                 else:
                     membership_column = next(
                         column
                         for column in subset_df
                         if column.split("__")[0] == f"{person_key}_{entity.key}_id"
                     )
-                    memberships = subset_df[membership_column].values
+                    memberships = subset_df[membership_column].to_numpy()
                     _, first_retained = np.unique(memberships, return_index=True)
-                    selected_total = subset_df[col].values[first_retained].sum()
+                    selected_total = subset_df[col].to_numpy()[first_retained].sum()
                 if selected_total == 0:
-                    raise ValueError(
+                    msg = (
                         f"Cannot preserve {col} total: the retained entities have "
                         "zero weight. Use quantize_weights=True or a different sample."
                     )
+                    raise ValueError(msg)
                 subset_df[col] *= target_total_weight / selected_total
 
         df = subset_df

@@ -1,17 +1,20 @@
 """Records of the calculations running in each context, and of what they read."""
 
+from __future__ import annotations
+
 from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import Lock
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Self
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core.enums import EnumArray
-from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.periods import Period
     from policyengine_core.simulations.simulation import Simulation
 
 # The simulation whose formula is running. When that formula calculates a
@@ -19,7 +22,7 @@ if TYPE_CHECKING:
 # returns, and so what its simulation stores, may be calculated from the other
 # simulation's values: ``calculate`` then merges the other's store history into
 # this one's (see ``StoreHistory``).
-_formula_simulation: ContextVar[Optional["Simulation"]] = ContextVar(
+_formula_simulation: ContextVar[Simulation | None] = ContextVar(
     "_formula_simulation", default=None
 )
 
@@ -61,7 +64,7 @@ class _AttemptResult:
     registrations: tuple
     activity_generation: int
 
-    def is_current(self, simulation: "Simulation") -> bool:
+    def is_current(self, simulation: Simulation) -> bool:
         return (
             self.activity_generation == _unobserved_activity_generation
             and self.epoch == simulation._input_epoch
@@ -118,7 +121,7 @@ class _Frame:
         "untracked_changes",
     )
 
-    def __init__(self, simulation: "Simulation", stale_parent: bool = False):
+    def __init__(self, simulation: Simulation, stale_parent: bool = False):
         self.simulation = simulation
         self.created_branches = {}
         self.carried_branches = {}
@@ -150,7 +153,7 @@ class _Frame:
         )
         self.created_branches = {}
 
-    def note_branch(self, simulation: "Simulation") -> None:
+    def note_branch(self, simulation: Simulation) -> None:
         """A name path must refer to just one simulation within an attempt.
 
         A direct clone retains the branch's name and ancestors. Distinct
@@ -287,13 +290,13 @@ class _Frame:
         # its epoch, so it still records every source of the reused value.
         return cached.array
 
-    def __enter__(self) -> "_Frame":
+    def __enter__(self) -> Self:
         simulation = self.simulation
         self.restart()
         self.outer = outer = _calculation_frames.get()
         if self.stale_parent:
             self.attempt_cache = outer[-1].attempt_cache
-        self.token = _calculation_frames.set(outer + (self,))
+        self.token = _calculation_frames.set((*outer, self))
         registry = simulation._open_frames
         if registry is None:
             # ``setdefault``: two threads starting here at once share one set.
@@ -337,7 +340,7 @@ def _count_dependency_recording(change: int) -> None:
     _open_dependency_recordings += change
 
 
-def _note_unrecorded_simulation(simulation: "Simulation") -> None:
+def _note_unrecorded_simulation(simulation: Simulation) -> None:
     """Tell the recorder of the formula running now, if it records, that the
     formula built ``simulation`` or calculated in it, and ``simulation`` is
     not recorded by that recorder (it is recorded by none, or by another).
@@ -352,7 +355,7 @@ def _note_unrecorded_simulation(simulation: "Simulation") -> None:
         recorder._note_outside_simulation()
 
 
-def _simulation_and_branches(simulation: "Simulation") -> list["Simulation"]:
+def _simulation_and_branches(simulation: Simulation) -> list[Simulation]:
     """``simulation`` and every branch it holds, at any depth (the
     current-law copy is one), each once.
     """
@@ -367,7 +370,7 @@ def _simulation_and_branches(simulation: "Simulation") -> list["Simulation"]:
     return list(found.values())
 
 
-def _frame_for(simulation: "Simulation", outermost: bool) -> _Frame | None:
+def _frame_for(simulation: Simulation, outermost: bool) -> _Frame | None:
     """A new frame for a calculation in ``simulation``, or ``None`` to share
     the frame it runs in.
 
@@ -417,7 +420,7 @@ def _hand_to_caller(outer: tuple, frame: _Frame) -> None:
 
 
 def _hand_to_waiting_ancestors(
-    simulation: "Simulation", start: int, reads: tuple
+    simulation: Simulation, start: int, reads: tuple
 ) -> None:
     """Note a value read in ``simulation`` with no calling frame in this context.
 
@@ -457,7 +460,7 @@ def _value_signature(value: ArrayLike) -> tuple | None:
     return array.dtype.str, array.shape, enum, array.tobytes()
 
 
-def _branch_registrations(simulation: "Simulation") -> set:
+def _branch_registrations(simulation: Simulation) -> set:
     """Named branch links present when a calculation starts or a value is read.
 
     A standalone clone need not occupy its source's registration, but its
@@ -484,9 +487,7 @@ def _registered_creations(branches: dict) -> dict:
     }
 
 
-def _branch_path(
-    simulation: "Simulation", created_branches: set | None = None
-) -> tuple:
+def _branch_path(simulation: Simulation, created_branches: set | None = None) -> tuple:
     """Identify recreated ``get_branch`` branches, keeping direct clones distinct.
 
     A direct clone retains its source's name and parent but has independent
@@ -505,7 +506,7 @@ def _branch_path(
 
 
 def _note_input_change(
-    simulation: "Simulation",
+    simulation: Simulation,
     operation: str,
     variable: str,
     period: Period | None,
@@ -544,7 +545,7 @@ def _note_input_change(
         frame.changes.append(change)
 
 
-def _taint_waiting_frames(simulation: "Simulation") -> None:
+def _taint_waiting_frames(simulation: Simulation) -> None:
     """An unobserved mutation cannot certify a waiting calculation's fixed point.
 
     A thread without a formula context can write before the first read, so

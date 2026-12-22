@@ -168,6 +168,16 @@ def _test_system(baseline, test: dict, systems: dict):
 _test_case_systems: dict = {}
 
 
+def _check_case_exists(tests_root: Path, case: dict, tests: list | None) -> None:
+    """Raise if a case's test file, or the case in it, is missing."""
+    if tests is None:
+        msg = f"{tests_root / case['file']} does not exist"
+        raise FileNotFoundError(msg)
+    if case["index"] >= len(tests):
+        msg = f"{case['file']} has no case {case['index']}"
+        raise LookupError(msg)
+
+
 def run_test_cases(package, tests_root, cases) -> dict:
     """Build each case as core's YAML runner does and calculate each output
     it checks, keeping the values. Expected values are not checked.
@@ -189,10 +199,7 @@ def run_test_cases(package, tests_root, cases) -> dict:
             if path not in loaded:
                 loaded[path] = _load_yaml_tests(path) if path.exists() else None
             tests = loaded[path]
-            if tests is None:
-                raise FileNotFoundError(f"{tests_root / case['file']} does not exist")
-            if case["index"] >= len(tests):
-                raise LookupError(f"{case['file']} has no case {case['index']}")
+            _check_case_exists(tests_root, case, tests)
             test = tests[case["index"]]
             system = _test_system(baseline, test, systems)
             period = test.get("period")

@@ -24,7 +24,6 @@ import json
 import logging
 import os
 import uuid
-from collections.abc import Mapping
 from importlib import metadata
 from pathlib import Path
 from types import MappingProxyType
@@ -38,6 +37,8 @@ from policyengine_core.enums import ENUM_ARRAY_DTYPE, Enum, EnumArray
 from policyengine_core.periods import Period
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
@@ -146,32 +147,34 @@ class CurrentLawValues:
         for key, array in arrays.items():
             variable, period_key = key
             if not isinstance(variable, str) or not isinstance(period_key, PeriodKey):
-                raise TypeError(
+                msg = (
                     "CurrentLawValues keys are (variable name, PeriodKey) pairs; "
                     f"got {key!r}."
                 )
+                raise TypeError(msg)
             if isinstance(array, EnumArray) and variable not in members:
                 if array.possible_values is None:
-                    raise ValueError(
+                    msg = (
                         f'The Enum value of "{variable}" has no Enum class, so its '
                         "member names are unknown; give them in enum_members."
                     )
+                    raise ValueError(msg)
                 members[variable] = _enum_member_names(array.possible_values)
             if variable in members:
                 array = np.asarray(array).astype(ENUM_ARRAY_DTYPE, copy=True)
             else:
                 array = np.array(array, copy=True)
             if array.ndim != 1:
-                raise ValueError(
+                msg = (
                     f'The value of "{variable}" for {period_key} is not a '
                     "one-dimensional array."
                 )
+                raise ValueError(msg)
             stored[(variable, period_key)] = _read_only(array)
         unused = set(members) - {variable for variable, _ in stored}
         if unused:
-            raise ValueError(
-                f"enum_members names variables with no value: {sorted(unused)}."
-            )
+            msg = f"enum_members names variables with no value: {sorted(unused)}."
+            raise ValueError(msg)
         # Plain dictionaries, so the object pickles and deep-copies; the
         # properties hand out read-only views of them.
         self._arrays = stored
@@ -285,26 +288,29 @@ class CurrentLawValues:
         with h5py.File(path, "r") as file:
             raw_manifest = file.attrs.get(MANIFEST_ATTRIBUTE)
             if raw_manifest is None:
-                raise ValueError(
+                msg = (
                     f"{path} has no '{MANIFEST_ATTRIBUTE}' attribute, so it is not a "
                     f"file of the format '{FORMAT_NAME}'."
                 )
+                raise ValueError(msg)
             manifest = json.loads(raw_manifest)
             if manifest.get("format") != FORMAT_NAME:
-                raise ValueError(
+                msg = (
                     f"{path} is a file of the format {manifest.get('format')!r}, "
                     f"not '{FORMAT_NAME}'."
                 )
+                raise ValueError(msg)
             version = manifest.get("format_version")
             if (
                 not isinstance(version, int)
                 or isinstance(version, bool)
                 or not 1 <= version <= FORMAT_VERSION
             ):
-                raise ValueError(
+                msg = (
                     f"{path} has format version {version!r}; this policyengine-core "
                     f"reads versions 1 to {FORMAT_VERSION}."
                 )
+                raise ValueError(msg)
             entity_ids = {
                 entity["key"]: _read_array(file, entity["dataset"], entity["dtype"])
                 for entity in manifest["entities"]
@@ -318,10 +324,11 @@ class CurrentLawValues:
                 if "enum_members" in entry:
                     names = tuple(entry["enum_members"])
                     if enum_members.setdefault(variable, names) != names:
-                        raise ValueError(
+                        msg = (
                             f'{path} lists different Enum members for "{variable}" '
                             "in different periods."
                         )
+                        raise ValueError(msg)
         return cls(
             arrays,
             entity_ids,
@@ -345,11 +352,12 @@ def _write_array(file: h5py.File, dataset: str, array: np.ndarray, name: str) ->
             if isinstance(value, bytes):
                 value = value.decode("utf-8")
             if not isinstance(value, str):
-                raise TypeError(
+                msg = (
                     f'The array for "{name}" holds {type(value).__name__} '
                     "values; stored current-law values hold numbers, booleans, "
                     "dates, strings and Enum values."
                 )
+                raise TypeError(msg)
             strings.append(value)
         file.create_dataset(
             dataset,
@@ -357,10 +365,11 @@ def _write_array(file: h5py.File, dataset: str, array: np.ndarray, name: str) ->
             dtype=h5py.string_dtype("utf-8"),
         )
         return STRING_DTYPE_LABEL
-    raise TypeError(
+    msg = (
         f'The array for "{name}" has dtype {array.dtype}; stored current-law '
         "values hold numbers, booleans, dates, strings and Enum values."
     )
+    raise TypeError(msg)
 
 
 def _read_array(file: h5py.File, dataset: str, dtype_label: str) -> np.ndarray:
@@ -399,23 +408,24 @@ def export_current_law_values(
     are what is exported. ``source_run_id`` is kept with the values.
     """
     if simulation._current_law_source().compares:
-        raise ValueError(
+        msg = (
             "export_current_law_values needs a simulation without a reform: this "
             "one compares with current law, so its own values are not current "
             "law's."
         )
+        raise ValueError(msg)
     if period is None:
         period = simulation.default_calculation_period
     if period is None:
-        raise ValueError(
+        msg = (
             "export_current_law_values needs the calculation year: pass period, "
             "or give the simulation a default_calculation_period."
         )
+        raise ValueError(msg)
     year = periods.period(period)
     if year.unit != periods.YEAR or year.size != 1:
-        raise ValueError(
-            f"export_current_law_values saves one calculation year; got {year}."
-        )
+        msg = f"export_current_law_values saves one calculation year; got {year}."
+        raise ValueError(msg)
     arrays: dict[ValueKey, np.ndarray] = {}
     enum_members: dict[str, tuple[str, ...]] = {}
     variables = simulation.tax_benefit_system.variables
@@ -530,15 +540,21 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
     ]
     for entity_key in entity_keys:
         if entity_key not in supplied_ids:
-            raise CurrentLawValuesMismatchError(
+            msg = (
                 "The supplied current-law values have no ID array for the entity "
-                f'"{entity_key}", which this simulation has.',
+                f'"{entity_key}", which this simulation has.'
+            )
+            raise CurrentLawValuesMismatchError(
+                msg,
                 entity=entity_key,
             )
         if entity_key not in populations:
-            raise CurrentLawValuesMismatchError(
+            msg = (
                 "The supplied current-law values have an ID array for the entity "
-                f'"{entity_key}", which this simulation does not have.',
+                f'"{entity_key}", which this simulation does not have.'
+            )
+            raise CurrentLawValuesMismatchError(
+                msg,
                 entity=entity_key,
             )
         ids = _comparable_ids(np.asarray(populations[entity_key].ids))
@@ -551,13 +567,17 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
             )
             detail = (
                 f"the {len(ids)} IDs differ, first at position {int(different[0])} "
-                f"({ids[different[0]]!r} here, {expected[different[0]]!r} in the values)"
+                f"({ids[different[0]]!r} here, {expected[different[0]]!r} "
+                "in the values)"
             )
         else:
             detail = f"it has {len(ids)} IDs here and {len(expected)} in the values"
-        raise CurrentLawValuesMismatchError(
+        msg = (
             "The supplied current-law values were calculated for another "
-            f'population: the entity "{entity_key}" does not match ({detail}).',
+            f'population: the entity "{entity_key}" does not match ({detail}).'
+        )
+        raise CurrentLawValuesMismatchError(
+            msg,
             entity=entity_key,
         )
 
@@ -589,20 +609,26 @@ def prepare_supplied_values(
             continue
         entity_ids = values.entity_ids.get(variable.entity.key)
         if entity_ids is None or len(array) != len(entity_ids):
-            raise CurrentLawValuesMismatchError(
+            msg = (
                 f'The supplied value of "{variable_name}" for {key.unit} '
                 f"{key.start} has {len(array)} elements, but its entity "
                 f'"{variable.entity.key}" has '
                 f"{'no ID array' if entity_ids is None else f'{len(entity_ids)} IDs'} "
-                "in the values.",
+                "in the values."
+            )
+            raise CurrentLawValuesMismatchError(
+                msg,
                 variable=variable_name,
             )
         is_enum = variable.value_type == Enum
         if is_enum != (saved_members is not None):
-            raise CurrentLawValuesMismatchError(
+            msg = (
                 f'"{variable_name}" is {"an" if is_enum else "not an"} Enum '
                 "variable in the current-law system, but its supplied value is "
-                f"{'not an' if is_enum else 'an'} Enum value.",
+                f"{'not an' if is_enum else 'an'} Enum value."
+            )
+            raise CurrentLawValuesMismatchError(
+                msg,
                 variable=variable_name,
             )
         if is_enum:
@@ -611,10 +637,13 @@ def prepare_supplied_values(
                 positions = {item.name: item.index for item in enum_class}
                 missing = [name for name in saved_members if name not in positions]
                 if missing:
-                    raise CurrentLawValuesMismatchError(
+                    msg = (
                         f'The supplied values of "{variable_name}" name Enum '
                         f"members {missing} that its Enum class in the current-law "
-                        "system does not have.",
+                        "system does not have."
+                    )
+                    raise CurrentLawValuesMismatchError(
+                        msg,
                         variable=variable_name,
                     )
                 lookup = np.array(
@@ -623,10 +652,13 @@ def prepare_supplied_values(
                 lookups[variable_name] = (lookup, enum_class)
             lookup, enum_class = lookups[variable_name]
             if array.size and (array.min() < 0 or array.max() >= len(lookup)):
-                raise CurrentLawValuesMismatchError(
+                msg = (
                     f'The supplied values of "{variable_name}" hold Enum positions '
                     f"from {int(array.min())} to {int(array.max())}, outside the "
-                    f"{len(lookup)} member names saved with them.",
+                    f"{len(lookup)} member names saved with them."
+                )
+                raise CurrentLawValuesMismatchError(
+                    msg,
                     variable=variable_name,
                 )
             array = _read_only(EnumArray(lookup[array], enum_class))

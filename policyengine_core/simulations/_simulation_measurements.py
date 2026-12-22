@@ -1,6 +1,7 @@
 """The part of ``Simulation`` that counts calculations and records their reads."""
 
-from collections.abc import Iterator
+from __future__ import annotations
+
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 
@@ -12,6 +13,8 @@ from policyengine_core.simulations._frames import (
 from policyengine_core.simulations._simulation_stored_values import _StoredValues
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
@@ -111,10 +114,11 @@ class _Measurements(_StoredValues):
         for simulation in counted:
             open_counts = simulation.__dict__.get("_calculation_counts")
             if open_counts is not None and not open_counts._finished:
-                raise RuntimeError(
+                msg = (
                     "This simulation, or one of its branches, is already "
                     "counted by an open count_calculations block."
                 )
+                raise RuntimeError(msg)
         counts = CalculationCounts(peak_memory)
         counts._start()
         try:
@@ -130,7 +134,7 @@ class _Measurements(_StoredValues):
                     simulation.__dict__.pop("_calculation_counts", None)
 
     @contextmanager
-    def record_dependencies(self) -> Iterator["DependencyRecorder"]:
+    def record_dependencies(self) -> Iterator[DependencyRecorder]:
         """Record what each value stored during a ``with`` block was
         calculated from::
 
@@ -190,10 +194,11 @@ class _Measurements(_StoredValues):
         recorded = _simulation_and_branches(cast("Simulation", self))
         for simulation in recorded:
             if simulation.__dict__.get("_dependency_recorder") is not None:
-                raise RuntimeError(
+                msg = (
                     "This simulation, or one of its branches, is already "
                     "recorded by an open record_dependencies block."
                 )
+                raise RuntimeError(msg)
         recorder = DependencyRecorder()
         _start_recording(recorder)
         _count_dependency_recording(1)

@@ -4,13 +4,3 @@
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/charts/bar.py: PD011
-policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
-policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
-policyengine_core/simulations/_simulation_samples.py: PD011
-policyengine_core/simulations/_simulation_samples.py: PD011
-policyengine_core/simulations/_simulation_samples.py: PD011
-policyengine_core/simulations/_simulation_samples.py: PD011
-policyengine_core/simulations/_simulation_samples.py: PD011
-policyengine_core/simulations/_simulation_samples.py: PD011
-policyengine_core/simulations/_simulation_samples.py: PD011
-tests/core/test_benchmark_country_packages.py: PD101

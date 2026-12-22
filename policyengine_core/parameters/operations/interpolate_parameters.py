@@ -23,54 +23,51 @@ def interpolate_parameters(root: ParameterNode) -> ParameterNode:
 
     """
     for parameter in root.get_descendants():
-        if isinstance(parameter, Parameter):
-            if (
-                "interpolation" in parameter.metadata
-                and not parameter.interpolated
-                # Core no longer writes this key, but a tree pickled by an
-                # older Core has it, and so can metadata written by hand.
-                and not parameter.metadata["interpolation"].get("completed", False)
-            ):
-                interpolated_entries = []
-                for i in range(len(parameter.values_list) - 1):
-                    # For each gap in parameter values
-                    # A null value ends the parameter, so there is nothing to
-                    # interpolate into or out of it.
-                    if (
-                        parameter.values_list[::-1][i].value is None
-                        or parameter.values_list[::-1][i + 1].value is None
-                    ):
-                        continue
-                    start = instant(parameter.values_list[::-1][i].instant_str)
-                    num_intervals = 1
-                    # Find the number of intervals to fill, up to the next value
-                    interval_size = parameter.metadata["interpolation"]["interval"]
-                    end_date = parameter.values_list[::-1][i + 1].instant_str
-                    while str(start.offset(num_intervals, interval_size)) < end_date:
-                        num_intervals += 1
-                    # Interpolate in each interval
-                    for j in range(1, num_intervals):
-                        start_str = str(
-                            start.offset(
-                                j,
-                                parameter.metadata["interpolation"]["interval"],
-                            )
+        if isinstance(parameter, Parameter) and (
+            "interpolation" in parameter.metadata
+            and not parameter.interpolated
+            # Core no longer writes this key, but a tree pickled by an
+            # older Core has it, and so can metadata written by hand.
+            and not parameter.metadata["interpolation"].get("completed", False)
+        ):
+            interpolated_entries = []
+            for i in range(len(parameter.values_list) - 1):
+                # For each gap in parameter values
+                # A null value ends the parameter, so there is nothing to
+                # interpolate into or out of it.
+                if (
+                    parameter.values_list[::-1][i].value is None
+                    or parameter.values_list[::-1][i + 1].value is None
+                ):
+                    continue
+                start = instant(parameter.values_list[::-1][i].instant_str)
+                num_intervals = 1
+                # Find the number of intervals to fill, up to the next value
+                interval_size = parameter.metadata["interpolation"]["interval"]
+                end_date = parameter.values_list[::-1][i + 1].instant_str
+                while str(start.offset(num_intervals, interval_size)) < end_date:
+                    num_intervals += 1
+                # Interpolate in each interval
+                for j in range(1, num_intervals):
+                    start_str = str(
+                        start.offset(
+                            j,
+                            parameter.metadata["interpolation"]["interval"],
                         )
-                        start_value = parameter.values_list[::-1][i].value
-                        end_value = parameter.values_list[::-1][i + 1].value
-                        new_value = (
-                            start_value + (end_value - start_value) * j / num_intervals
-                        )
-                        interpolated_entries += [
-                            ParameterAtInstant(
-                                parameter.name, start_str, data=new_value
-                            )
-                        ]
-                for entry in interpolated_entries:
-                    parameter.values_list.append(entry)
-                parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
-                # Mark the parameter, not its ``interpolation`` dict. Its clones
-                # and every parameter under a propagating node share that dict,
-                # and propagating metadata again replaces this parameter's.
-                parameter.interpolated = True
+                    )
+                    start_value = parameter.values_list[::-1][i].value
+                    end_value = parameter.values_list[::-1][i + 1].value
+                    new_value = (
+                        start_value + (end_value - start_value) * j / num_intervals
+                    )
+                    interpolated_entries += [
+                        ParameterAtInstant(parameter.name, start_str, data=new_value)
+                    ]
+            for entry in interpolated_entries:
+                parameter.values_list.append(entry)
+            parameter.values_list.sort(key=lambda x: x.instant_str, reverse=True)
+            # Mark the parameter, not its ``interpolation`` dict. Its clones
+            # and every parameter under a propagating node share that dict,
+            # and propagating metadata again replaces this parameter's.
+            parameter.interpolated = True
     return root

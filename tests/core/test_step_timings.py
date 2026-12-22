@@ -124,7 +124,8 @@ class modified_income_tax_rate(Reform):
 
 class failing_reform(Reform):
     def apply(self):
-        raise ValueError("the reform could not be applied")
+        msg = "the reform could not be applied"
+        raise ValueError(msg)
 
 
 class pet_count(Variable):
@@ -292,7 +293,8 @@ def test_nested_blocks_each_record_the_steps_run_inside_them():
         ("TaxBenefitSystem.clone", None),
         ("ParameterNode.clone", "TaxBenefitSystem.clone"),
     ]
-    assert step_names(outer_timings) == SYSTEM_BUILD_STEPS + [
+    assert step_names(outer_timings) == [
+        *SYSTEM_BUILD_STEPS,
         "TaxBenefitSystem.clone",
         "ParameterNode.clone",
     ]
@@ -303,9 +305,11 @@ def test_nested_blocks_each_record_the_steps_run_inside_them():
 
 
 def test_a_step_that_raises_is_recorded_as_not_completed(system):
-    with pytest.raises(ValueError, match="the reform could not be applied"):
-        with record_step_timings() as timings:
-            failing_reform(system)
+    with (
+        pytest.raises(ValueError, match="the reform could not be applied"),
+        record_step_timings() as timings,
+    ):
+        failing_reform(system)
 
     assert not only_step(timings, "Reform.__init__").completed
     reform_step = only_step(timings, "Reform.apply")
@@ -469,7 +473,8 @@ def test_counting_inside_a_block_opened_within_a_step_is_left_out_of_that_step(
 
 def test_a_tree_that_cannot_be_counted_leaves_the_step_completed(system, monkeypatch):
     def failing_count_parameter_tree(root):
-        raise RecursionError("the tree could not be counted")
+        msg = "the tree could not be counted"
+        raise RecursionError(msg)
 
     monkeypatch.setattr(
         _step_timings, "_count_parameter_tree", failing_count_parameter_tree

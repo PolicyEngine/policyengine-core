@@ -81,7 +81,6 @@ as a lower bound on the model's dependencies.
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import importlib
 import json
@@ -100,6 +99,8 @@ from policyengine_core.tools.test_runner import import_yaml
 from policyengine_core.tracers import FullTracer, TraceNode
 
 if TYPE_CHECKING:
+    import argparse
+
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 yaml, YamlLoader = import_yaml()
@@ -475,7 +476,8 @@ def build_dependency_map(
         edge_sets.append(edges)
         populations["microdata"] = {"households": households, "year": year, **stats}
     if not edge_sets:
-        raise ValueError(f"unknown population {population!r}")
+        msg = f"unknown population {population!r}"
+        raise ValueError(msg)
 
     readers, consumers = merge_edges(*edge_sets)
     return {
@@ -507,7 +509,7 @@ def main(parser: argparse.ArgumentParser) -> int:
         parser.error(f"--tests-root does not exist: {args.tests_root}")
 
     def progress(message: str) -> None:
-        print(message, file=sys.stderr, flush=True)
+        print(message, file=sys.stderr, flush=True)  # noqa: T201  # the command's progress on standard error, which users read
 
     from policyengine_core.scripts import detect_country_package
 

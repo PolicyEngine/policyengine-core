@@ -1,9 +1,10 @@
 """The part of ``Simulation`` that calculates a variable through its caches."""
 
+from __future__ import annotations
+
 from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core._calculation_counts import RETRY_RESULTS, STORED_VALUES
 from policyengine_core.data.dataset import Dataset
@@ -11,9 +12,7 @@ from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import SpiralError
-from policyengine_core.holders.holder import Holder
 from policyengine_core.parameters import get_parameter
-from policyengine_core.periods import Period
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations._frames import (
     _calculation_frames,
@@ -32,6 +31,10 @@ from policyengine_core.tracers import FullTracer, TracingParameterNodeAtInstant
 from policyengine_core.variables import QuantityType, Variable
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.holders.holder import Holder
+    from policyengine_core.periods import Period
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
@@ -49,7 +52,7 @@ def _untraced(parameters_at_instant: object) -> object:
 
 
 def _is_abolished(
-    system: "TaxBenefitSystem", name: str, requested: Period | None
+    system: TaxBenefitSystem, name: str, requested: Period | None
 ) -> bool:
     """Check the switch without recording it as a formula parameter."""
     try:
@@ -83,7 +86,7 @@ class _CachedCalculation(_FormulaRuns):
     """
 
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
-        """Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
+        """Calculate ``variable_name`` for ``period``, with its formula if it has one.
 
         Args:
             variable_name (str): The name of the variable to calculate.
@@ -104,7 +107,8 @@ class _CachedCalculation(_FormulaRuns):
         )
         try:
             if variable_name not in self.tax_benefit_system.variables:
-                raise ValueError(f"Variable {variable_name} does not exist.")
+                msg = f"Variable {variable_name} does not exist."
+                raise ValueError(msg)
             counts = getattr(self, "_calculation_counts", None)  # see ``calculate``
             input_state = self._calculation_start()
             frames = _calculation_frames.get()
@@ -239,9 +243,15 @@ class _CachedCalculation(_FormulaRuns):
                     and (not len(required_is_known_periods) > 0)
                     and not required_was_requested
                 ):
-                    raise ValueError(
-                        f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
+                    msg = (
+                        f"Variable {variable_name} requires "
+                        f"{variable.requires_computation_after} to be "
+                        "requested first. That variable is known in: "
+                        f"{required_is_known_periods}. The full stack is: "
+                        f"{variables_in_stack}. "
+                        f"{variable_in_stack, len(required_is_known_periods) > 0}"
                     )
+                    raise ValueError(msg)
 
             self._check_period_consistency(period, variable)
 
@@ -353,10 +363,13 @@ class _CachedCalculation(_FormulaRuns):
                                 self.tax_benefit_system.parameters,
                                 variable.uprating,
                             )
-                        except:
-                            raise ValueError(
-                                f"Could not find uprating parameter {variable.uprating} when trying to uprate {variable_name}."
+                        except Exception as error:
+                            msg = (
+                                "Could not find uprating parameter "
+                                f"{variable.uprating} when trying to "
+                                f"uprate {variable_name}."
                             )
+                            raise ValueError(msg) from error
                         value_in_last_period = _uprating_index_value(
                             uprating_parameter, latest_known_period.start
                         )
@@ -480,13 +493,17 @@ class _CachedCalculation(_FormulaRuns):
                 stack = self.tracer.stack
                 stack_formatted = "\n".join(
                     [
-                        f"  - {node.get('name')} {node.get('period')}, {node.get('branch_name')}"
+                        f"  - {node.get('name')} {node.get('period')}, "
+                        f"{node.get('branch_name')}"
                         for node in stack
                     ]
                 )
-                raise Exception(
-                    f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
+                msg = (
+                    f"RecursionError while calculating {variable_name} for "
+                    f"period {period}. The full computation stack "
+                    f"is:\n{stack_formatted}"
                 )
+                raise Exception(msg)  # noqa: TRY002  # another type changes the error's type name or what except clauses catch
 
             # Neither cache keeps a result an input change may have made obsolete
             # (see ``_cache_result``).
@@ -510,7 +527,10 @@ class _CachedCalculation(_FormulaRuns):
                 recorder._close(recording_frame)
 
     def _may_keep(self, input_state: tuple[int, int, int]) -> bool:
-        """Whether a result calculated since ``input_state`` may be kept (see ``_cache_result``)."""
+        """Whether a result calculated since ``input_state`` may be kept.
+
+        See ``_cache_result``.
+        """
         if input_state[0] != self._input_epoch or input_state[1] != self._inputs_set:
             return False
         frames = _calculation_frames.get()

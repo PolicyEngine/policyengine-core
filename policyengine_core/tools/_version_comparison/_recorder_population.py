@@ -25,9 +25,8 @@ def household_id_column(frame) -> str:
         for column in frame.columns:
             if str(column).startswith(prefix):
                 return column
-    raise LookupError(
-        "the input frame has no household_id or person_household_id column"
-    )
+    msg = "the input frame has no household_id or person_household_id column"
+    raise LookupError(msg)
 
 
 def _household_id_text(household_id) -> str:
@@ -165,7 +164,8 @@ def _run_population(plan: dict, package, reform_name) -> dict:
         getattr(microsimulation_class, "default_dataset", None) is None
     ):
         record["skipped"] = (
-            "the country package's Microsimulation has no default dataset; pass --dataset"
+            "the country package's Microsimulation has no default dataset; "
+            "pass --dataset"
         )
         return record
     try:

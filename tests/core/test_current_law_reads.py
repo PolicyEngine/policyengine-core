@@ -261,7 +261,7 @@ DECLARED_READS = [
 ]
 
 
-@pytest.mark.parametrize("entity_key, variable, period", DECLARED_READS)
+@pytest.mark.parametrize(("entity_key", "variable", "period"), DECLARED_READS)
 def test_a_declared_read_returns_the_value_the_baseline_alias_returns(
     entity_key, variable, period
 ):
@@ -282,7 +282,7 @@ def test_a_declared_read_returns_the_value_the_baseline_alias_returns(
 
 
 @pytest.mark.parametrize(
-    "entity_key, variable",
+    ("entity_key", "variable"),
     [("person", "disposable_income"), ("household", "total_taxes")],
 )
 def test_an_undeclared_read_raises(entity_key, variable):
@@ -735,7 +735,8 @@ def test_an_attribute_error_while_building_is_not_read_as_no_baseline():
 
     class FailingSimulation(simulation_class):
         def _build_current_law_simulation(self):
-            raise AttributeError("a country package's builder failed")
+            msg = "a country package's builder failed"
+            raise AttributeError(msg)
 
     simulation = FailingSimulation(situation=SITUATION, reform=REFORM)
 

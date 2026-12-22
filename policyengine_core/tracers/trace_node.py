@@ -4,13 +4,13 @@ import dataclasses
 import typing
 
 if typing.TYPE_CHECKING:
-    import numpy
+    import numpy as np
 
     from policyengine_core.enums import EnumArray
     from policyengine_core.periods import Period
 
-    Array = typing.Union[EnumArray, numpy.typing.ArrayLike]
-    Time = typing.Union[float, int]
+    Array = EnumArray | np.typing.ArrayLike
+    Time = float | int
 
 
 @dataclasses.dataclass(frozen=True)

@@ -6,7 +6,7 @@ import json
 import os
 import typing
 
-from .. import tracers
+from policyengine_core import tracers
 
 if typing.TYPE_CHECKING:
     Trace = dict[str, dict]
@@ -112,11 +112,12 @@ class PerformanceLog:
 
         unknown_keys = [key for key in flat_trace if key not in kept_nodes]
         if unknown_keys:
-            raise ValueError(
+            msg = (
                 f"The flat trace holds {len(unknown_keys)} calculations this "
                 "performance log's tracer did not record, for example "
                 f"{', '.join(unknown_keys[:5])}."
             )
+            raise ValueError(msg)
 
         def _is_enclosed(node: tracers.TraceNode) -> bool:
             enclosing_node = node.parent

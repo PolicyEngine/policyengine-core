@@ -1,6 +1,6 @@
 import datetime
 
-from pytest import fixture, mark, raises
+import pytest
 
 import policyengine_core.country_template.situation_examples
 from policyengine_core import country_template
@@ -20,7 +20,7 @@ tax_benefit_system = country_template.CountryTaxBenefitSystem()
 # HELPERS
 
 
-@fixture
+@pytest.fixture
 def couple():
     return SimulationBuilder().build_from_entities(
         tax_benefit_system,
@@ -28,7 +28,7 @@ def couple():
     )
 
 
-@fixture
+@pytest.fixture
 def simulation():
     return SimulationBuilder().build_from_entities(
         tax_benefit_system,
@@ -46,9 +46,11 @@ def check_error_at_add_variable(tax_benefit_system, variable, error_message_pref
     except ValueError as e:
         message = get_message(e)
         if not message or not message.startswith(error_message_prefix):
-            raise AssertionError(
-                f'Incorrect error message. Was expecting something starting by "{error_message_prefix}". Got: "{message}"'
+            msg = (
+                "Incorrect error message. Was expecting something "
+                f'starting by "{error_message_prefix}". Got: "{message}"'
             )
+            raise AssertionError(msg)
 
 
 def get_message(error):
@@ -100,7 +102,8 @@ def test_variable__strange_end_attribute():
             "Incorrect 'end' attribute format in 'variable__strange_end_attribute'."
         )
 
-    # Check that Error at variable adding prevents it from registration in the taxbenefitsystem.
+    # Check that Error at variable adding prevents it from registration in the
+    # taxbenefitsystem.
     assert not tax_benefit_system.variables.get("variable__strange_end_attribute")
 
 
@@ -195,7 +198,10 @@ def test_add__no_end_attribute__one_formula__strange_name():
     check_error_at_add_variable(
         tax_benefit_system,
         no_end_attribute__one_formula__strange_name,
-        'Unrecognized formula name in variable "no_end_attribute__one_formula__strange_name". Expecting "formula_YYYY" or "formula_YYYY_MM" or "formula_YYYY_MM_DD where YYYY, MM and DD are year, month and day. Found: ',
+        "Unrecognized formula name in variable "
+        '"no_end_attribute__one_formula__strange_name". Expecting '
+        '"formula_YYYY" or "formula_YYYY_MM" or "formula_YYYY_MM_DD where '
+        "YYYY, MM and DD are year, month and day. Found: ",
     )
 
 
@@ -249,7 +255,7 @@ class no_end_attribute__one_formula__eternity(Variable):
 tax_benefit_system.add_variable(no_end_attribute__one_formula__eternity)
 
 
-@mark.xfail
+@pytest.mark.xfail
 def test_call__no_end_attribute__one_formula__eternity(simulation):
     month = "1999-12"
     assert simulation.calculate("no_end_attribute__one_formula__eternity", month) == 0
@@ -337,7 +343,10 @@ class no_attribute__formulas__different_names__dates_overlap(Variable):
     value_type = int
     entity = Person
     definition_period = MONTH
-    label = "Variable, no end attribute, multiple dated formulas with different names but same dates."
+    label = (
+        "Variable, no end attribute, multiple dated formulas with different "
+        "names but same dates."
+    )
 
     def formula_2000(individu, period):
         return vectorize(individu, 100)
@@ -362,7 +371,10 @@ class no_attribute__formulas__different_names__no_overlap(Variable):
     value_type = int
     entity = Person
     definition_period = MONTH
-    label = "Variable, no end attribute, multiple dated formulas with different names and no date overlap."
+    label = (
+        "Variable, no end attribute, multiple dated formulas with different "
+        "names and no date overlap."
+    )
 
     def formula_2000_01_01(individu, period):
         return vectorize(individu, 100)
@@ -441,7 +453,9 @@ def test_add__stop_attribute_before__one_formula__start():
     check_error_at_add_variable(
         tax_benefit_system,
         stop_attribute_before__one_formula__start,
-        'You declared that "stop_attribute_before__one_formula__start" ends on "1990-01-01", but you wrote a formula to calculate it from "2000-01-01"',
+        'You declared that "stop_attribute_before__one_formula__start" '
+        'ends on "1990-01-01", but you wrote a formula to calculate it '
+        'from "2000-01-01"',
     )
 
 
@@ -533,9 +547,10 @@ def test_unexpected_attr():
         value_type = int
         entity = Person
         definition_period = MONTH
+        label = "Variable with an unexpected attribute."
         unexpected = "???"
 
-    with raises(ValueError):
+    with pytest.raises(ValueError, match="Unexpected attributes"):
         tax_benefit_system.add_variable(variable_with_strange_attr)
 
 
@@ -551,9 +566,10 @@ class variable__one_formula_one_add(Variable):
 
 
 def test_one_formula_one_add():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__one_formula_one_add" mixes computation modes: formula and adds/subtracts',
+        match='Variable "variable__one_formula_one_add" mixes computation modes: '
+        "formula and adds/subtracts",
     ):
         tax_benefit_system.add_variable(variable__one_formula_one_add)
 
@@ -570,9 +586,10 @@ class variable__one_formula_one_subtract(Variable):
 
 
 def test_one_formula_one_subtract():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__one_formula_one_subtract" mixes computation modes: formula and adds/subtracts',
+        match='Variable "variable__one_formula_one_subtract" mixes computation '
+        "modes: formula and adds/subtracts",
     ):
         tax_benefit_system.add_variable(variable__one_formula_one_subtract)
 
@@ -589,9 +606,10 @@ class variable__one_formula_one_uprating(Variable):
 
 
 def test_one_formula_one_uprating():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__one_formula_one_uprating" mixes computation modes: formula and uprating',
+        match='Variable "variable__one_formula_one_uprating" mixes computation '
+        "modes: formula and uprating",
     ):
         tax_benefit_system.add_variable(variable__one_formula_one_uprating)
 
@@ -606,9 +624,10 @@ class variable__one_add_one_uprating(Variable):
 
 
 def test_one_add_one_uprating():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__one_add_one_uprating" mixes computation modes: adds/subtracts and uprating',
+        match='Variable "variable__one_add_one_uprating" mixes computation '
+        "modes: adds/subtracts and uprating",
     ):
         tax_benefit_system.add_variable(variable__one_add_one_uprating)
 
@@ -623,17 +642,19 @@ class variable__one_subtract_one_uprating(Variable):
 
 
 def test_one_subtract_one_uprating():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__one_subtract_one_uprating" mixes computation modes: adds/subtracts and uprating',
+        match='Variable "variable__one_subtract_one_uprating" mixes computation '
+        "modes: adds/subtracts and uprating",
     ):
         tax_benefit_system.add_variable(variable__one_subtract_one_uprating)
 
 
 def test_uprated_decorator_rejects_existing_formula():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__uprated_decorator_one_formula" uses @uprated and has a formula',
+        match='Variable "variable__uprated_decorator_one_formula" uses @uprated '
+        "and has a formula",
     ):
 
         @uprated("uprating.index")
@@ -648,9 +669,10 @@ def test_uprated_decorator_rejects_existing_formula():
 
 
 def test_uprated_decorator_rejects_existing_adds():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__uprated_decorator_one_add" uses @uprated and has adds/subtracts',
+        match='Variable "variable__uprated_decorator_one_add" uses @uprated and '
+        "has adds/subtracts",
     ):
 
         @uprated("uprating.index")
@@ -663,9 +685,10 @@ def test_uprated_decorator_rejects_existing_adds():
 
 
 def test_uprated_decorator_rejects_existing_subtracts():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__uprated_decorator_one_subtract" uses @uprated and has adds/subtracts',
+        match='Variable "variable__uprated_decorator_one_subtract" uses @uprated '
+        "and has adds/subtracts",
     ):
 
         @uprated("uprating.index")
@@ -678,9 +701,10 @@ def test_uprated_decorator_rejects_existing_subtracts():
 
 
 def test_uprated_decorator_rejects_existing_uprating():
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__uprated_decorator_one_uprating" uses @uprated and has uprating',
+        match='Variable "variable__uprated_decorator_one_uprating" uses @uprated '
+        "and has uprating",
     ):
 
         @uprated("uprating.index")
@@ -766,9 +790,10 @@ def test_one_add_one_subtract():
 def test_runtime_uprating_assignment_rejects_existing_adds():
     variable = variable__one_add()
 
-    with raises(
+    with pytest.raises(
         ValueError,
-        match='Variable "variable__one_add" mixes computation modes: adds/subtracts and uprating',
+        match='Variable "variable__one_add" mixes computation modes: '
+        "adds/subtracts and uprating",
     ):
         variable.uprating = "uprating.index"
     assert variable.uprating is None

@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 import hashlib
 import json
 import os
-from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set, Tuple, Type, Union
+from typing import TYPE_CHECKING, Any, ClassVar, Dict, List, Set, Tuple, Type, Union
 
 import numpy as np
 import pandas as pd
@@ -17,7 +18,6 @@ from policyengine_core.simulations._simulation_branches import (
 # First, as in simulations/__init__.py: _simulation_branches imports commons,
 # which must load before the holders and parameters that the imports below load.
 # isort: split
-from policyengine_core._calculation_counts import CalculationCounts
 from policyengine_core._step_timings import _call_step, _timed_step
 from policyengine_core.data.dataset import Dataset
 from policyengine_core.data_storage.non_writable import make_non_writable
@@ -28,13 +28,9 @@ from policyengine_core.data_storage.storage_directory import (
 from policyengine_core.data_storage.storage_keys import check_branch_name
 from policyengine_core.data_storage.store_history import StoreHistory
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.experimental import MemoryConfig
 from policyengine_core.holders.holder import Holder
 from policyengine_core.parameters import get_parameter
-from policyengine_core.periods import Instant, Period
 from policyengine_core.periods.helpers import period
-from policyengine_core.populations import Population
-from policyengine_core.reforms.reform import Reform
 from policyengine_core.simulations._frames import (
     _RERUNS_AFTER_INPUT_CHANGE,
     _calculation_frames,
@@ -58,15 +54,26 @@ from policyengine_core.simulations._simulation_current_law import _CurrentLawSou
 from policyengine_core.simulations._simulation_dataset_inputs import _prepare_inputs
 from policyengine_core.simulations._simulation_reforms import PreservedUserInput
 from policyengine_core.simulations._simulation_samples import NpEncoder, _Samples
-from policyengine_core.simulations.current_law_values import (
-    CurrentLawValues,
-    SuppliedCurrentLawValues,
-)
 from policyengine_core.tools.google_cloud import download_gcs_file, parse_gs_url
 from policyengine_core.tools.hugging_face import *
+from policyengine_core.tools.hugging_face import (
+    download_huggingface_dataset,
+    parse_hf_url,
+)
 from policyengine_core.tracers import FullTracer, SimpleTracer
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from policyengine_core._calculation_counts import CalculationCounts
+    from policyengine_core.experimental import MemoryConfig
+    from policyengine_core.periods import Instant, Period
+    from policyengine_core.populations import Population
+    from policyengine_core.reforms.reform import Reform
+    from policyengine_core.simulations.current_law_values import (
+        CurrentLawValues,
+        SuppliedCurrentLawValues,
+    )
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
@@ -115,7 +122,7 @@ def _stable_hash_to_seed(value: str) -> int:
 class Simulation(_Samples):
     """Represents a simulation, and handles the calculation logic"""
 
-    default_tax_benefit_system: type["TaxBenefitSystem"] = None
+    default_tax_benefit_system: type[TaxBenefitSystem] = None
     """The default tax-benefit system class to use if none is provided."""
 
     # Counters read on every calculation (see ``set_input``). Class defaults,
@@ -131,10 +138,13 @@ class Simulation(_Samples):
     # Set while ``count_calculations`` runs; see ``_calculation_counts.py``.
     _calculation_counts: CalculationCounts | None = None
     # Set while ``record_dependencies`` runs; see ``tracers.dependency_recorder``.
-    _dependency_recorder: Optional["DependencyRecorder"] = None
+    _dependency_recorder: DependencyRecorder | None = None
 
-    default_tax_benefit_system_instance: "TaxBenefitSystem" = None
-    """The default tax-benefit system instance to use if none is provided. This requires that the tax-benefit system is initialised when importing a country package. This will slow down the import, but may speed up individual simulations."""
+    default_tax_benefit_system_instance: TaxBenefitSystem = None
+    """The default tax-benefit system instance to use if none is provided. This requires
+    that the tax-benefit system is initialised when importing a country package. This
+    will slow down the import, but may speed up individual simulations.
+    """
 
     default_dataset: Dataset = None
     """The default dataset class to use if none is provided."""
@@ -148,7 +158,7 @@ class Simulation(_Samples):
     default_calculation_period: str = None
     """The default period to calculate for if none is provided."""
 
-    datasets: list[Dataset] = []
+    datasets: ClassVar[list[Dataset]] = []
     """The list of datasets available for this simulation."""
 
     _supplied_current_law: SuppliedCurrentLawValues | None = None
@@ -222,7 +232,7 @@ class Simulation(_Samples):
         )
 
     @property
-    def tax_benefit_system(self) -> "TaxBenefitSystem":
+    def tax_benefit_system(self) -> TaxBenefitSystem:
         """The tax-benefit system the simulation calculates with.
 
         Kept in the instance's ``__dict__`` under the same name, which this
@@ -233,12 +243,13 @@ class Simulation(_Samples):
         try:
             return self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError(
+            msg = (
                 f"{type(self).__name__!r} object has no attribute 'tax_benefit_system'"
-            ) from None
+            )
+            raise AttributeError(msg) from None
 
     @tax_benefit_system.setter
-    def tax_benefit_system(self, system: "TaxBenefitSystem") -> None:
+    def tax_benefit_system(self, system: TaxBenefitSystem) -> None:
         refuse_on_read_only(self, "Assigning tax_benefit_system")
         self.__dict__["tax_benefit_system"] = system
         recorder = self.__dict__.get("_dependency_recorder")
@@ -251,18 +262,19 @@ class Simulation(_Samples):
         try:
             del self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError("tax_benefit_system") from None
+            msg = "tax_benefit_system"
+            raise AttributeError(msg) from None
 
     def __init__(
         self,
-        tax_benefit_system: "TaxBenefitSystem" = None,
-        populations: dict[str, Population] = None,
-        situation: dict = None,
-        dataset: str | type[Dataset] = None,
+        tax_benefit_system: TaxBenefitSystem = None,
+        populations: dict[str, Population] | None = None,
+        situation: dict | None = None,
+        dataset: str | type[Dataset] | Dataset | pd.DataFrame | None = None,
         reform: Reform = None,
         trace: bool = False,
-        default_input_period: str = None,
-        default_calculation_period: str = None,
+        default_input_period: str | None = None,
+        default_calculation_period: str | None = None,
         current_law_values: CurrentLawValues | None = None,
     ):
         self.default_input_period = default_input_period or self.default_input_period
@@ -284,9 +296,8 @@ class Simulation(_Samples):
         self.branch_name = "default"
         self.dataset = dataset
 
-        if dataset is None:
-            if self.default_dataset is not None:
-                dataset = self.default_dataset
+        if dataset is None and self.default_dataset is not None:
+            dataset = self.default_dataset
         self.is_over_dataset = dataset is not None
 
         self.invalidated_caches = set()
@@ -317,13 +328,15 @@ class Simulation(_Samples):
         self.branches: dict[str, Simulation] = {}
         self.has_axes = False
 
-        np.random.seed(0)
+        np.random.seed(0)  # noqa: NPY002  # formulas draw from numpy's global generator
 
         if situation is not None:
             if dataset is not None:
-                raise ValueError(
-                    "You provided both a situation and a dataset. Only one input method is allowed."
+                msg = (
+                    "You provided both a situation and a dataset. Only one "
+                    "input method is allowed."
                 )
+                raise ValueError(msg)
             self.build_from_populations(self.tax_benefit_system.instantiate_entities())
             from policyengine_core.simulations.simulation_builder import (
                 SimulationBuilder,
@@ -403,15 +416,16 @@ class Simulation(_Samples):
             original_input = json.loads(json.dumps(self.situation_input))
             if original_input.get("axes") is not None:
                 original_input["axes"] = {}
-            # Hash the situation input to a random number, so situations with axes behave the
-            # same ways as the same situations without axes. ``sort_keys=True``
-            # keeps the hash stable across equivalent inputs built from differently
-            # ordered dicts, and ``_stable_hash_to_seed`` keeps it stable across
-            # Python processes (built-in ``hash`` is randomized per process).
+            # Hash the situation input to a random number, so situations with axes
+            # behave the same ways as the same situations without axes.
+            # ``sort_keys=True`` keeps the hash stable across equivalent inputs built
+            # from differently ordered dicts, and ``_stable_hash_to_seed`` keeps it
+            # stable across Python processes (built-in ``hash`` is randomized per
+            # process).
             hashed_input = _stable_hash_to_seed(
                 json.dumps(original_input, sort_keys=True)
             )
-            np.random.seed(hashed_input)
+            np.random.seed(hashed_input)  # noqa: NPY002  # formulas draw from numpy's global generator
 
         # A reform simulation compares with current law. The simulation that
         # calculates its current-law values is built when first needed (see
@@ -429,7 +443,7 @@ class Simulation(_Samples):
             _note_unrecorded_simulation(self)
 
     @_timed_step()
-    def _build_current_law_simulation(self) -> "Simulation":
+    def _build_current_law_simulation(self) -> Simulation:
         """Build the simulation that calculates this one's current-law values.
 
         Called the first time a simulation that compares with current law
@@ -485,7 +499,7 @@ class Simulation(_Samples):
             self.tracer = SimpleTracer()
 
     def create_shortcuts(self) -> None:
-        for _key, population in self.populations.items():
+        for population in self.populations.values():
             # create shortcut simulation.person and simulation.household (for instance)
             setattr(self, population.entity.key, population)
 
@@ -547,8 +561,8 @@ class Simulation(_Samples):
 
     def get_branch(
         self, name: str = "branch", clone_system: bool = False
-    ) -> "Simulation":
-        """Create a clone of this simulation, whose calculations are traced in the original.
+    ) -> Simulation:
+        """Create a clone of this simulation whose calculations the original traces.
 
         The branch starts from the values this simulation has cached when the
         branch is created. It does not copy them up front: each of the
@@ -595,7 +609,8 @@ class Simulation(_Samples):
 
         Args:
             name (str, optional): Name of the branch. Defaults to "branch".
-            clone_system (bool, optional): Whether to clone the tax-benefit system. Use this if you're changing policy parameters. Defaults to False.
+            clone_system (bool, optional): Whether to clone the tax-benefit system. Use
+                this if you're changing policy parameters. Defaults to False.
 
         Returns:
             Simulation: The cloned simulation.
@@ -673,7 +688,7 @@ class Simulation(_Samples):
     @contextmanager
     def temporary_branch(
         self, name: str = "branch", clone_system: bool = False
-    ) -> Iterator["Simulation"]:
+    ) -> Iterator[Simulation]:
         """Give a new branch for the length of a ``with`` block.
 
         For a formula that needs a changed copy of this simulation (raised
@@ -723,17 +738,19 @@ class Simulation(_Samples):
 
         """
         if name == self.branch_name:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: that is this "
                 "simulation's own branch name, so get_branch would return "
                 "the simulation itself."
             )
+            raise ValueError(msg)
         if name in self.branches:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: this simulation "
                 "already holds a branch with that name, which the block would "
                 "change and remove."
             )
+            raise ValueError(msg)
         try:
             branch = self.get_branch(name, clone_system=clone_system)
         except BaseException:

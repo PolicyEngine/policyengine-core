@@ -1,27 +1,27 @@
 import datetime
 
-import numpy
+import numpy as np
 
 from policyengine_core import enums
 from policyengine_core.enums import Enum
 
 VALUE_TYPES = {
     bool: {
-        "dtype": numpy.bool_,
+        "dtype": np.bool_,
         "default": False,
         "json_type": "boolean",
         "formatted_value_type": "Boolean",
         "is_period_size_independent": True,
     },
     int: {
-        "dtype": numpy.int32,
+        "dtype": np.int32,
         "default": 0,
         "json_type": "integer",
         "formatted_value_type": "Int",
         "is_period_size_independent": False,
     },
     float: {
-        "dtype": numpy.float32,
+        "dtype": np.float32,
         "default": 0,
         "json_type": "number",
         "formatted_value_type": "Float",

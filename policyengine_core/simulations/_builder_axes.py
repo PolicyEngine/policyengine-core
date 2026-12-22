@@ -1,16 +1,21 @@
 """The part of ``SimulationBuilder`` that expands a situation along its axes."""
 
-from typing import Any
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core.errors import SituationParsingError
 from policyengine_core.simulations._builder_entities import (
     _BuilderState,
     _input_key,
 )
-from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.variables import Variable
 
 
 def _axis_flags(variable: Variable, values: ArrayLike) -> np.ndarray:
@@ -119,7 +124,7 @@ class _AxisExpansion(_BuilderState):
                 )
 
         # Scale the "prototype" situation, repeating it cell_count times
-        for entity_name in self.entity_counts.keys():
+        for entity_name in self.entity_counts:
             # Adjust counts
             self.axes_entity_counts[entity_name] = (
                 self.get_count(entity_name) * cell_count
@@ -147,7 +152,7 @@ class _AxisExpansion(_BuilderState):
                 self.axes_memberships[entity_name] = adjusted_memberships
 
         # Now generate input values along the specified axes
-        # TODO - factor out the common logic here
+        # The one-axis and several-axes branches below repeat some of their logic.
         if len(axes) == 1 and len(axes[0]):
             parallel_axes = axes[0]
             first_axis = parallel_axes[0]

@@ -6,6 +6,7 @@ from numpy import minimum as min_
 from numpy import round as round_
 from numpy import select, where
 
+from policyengine_core.commons.formulas import *
 from policyengine_core.enums import Enum
 from policyengine_core.holders import (
     set_input_dispatch_by_period,
@@ -40,5 +41,3 @@ CONSUMPTION = VariableCategory.CONSUMPTION
 WEALTH = VariableCategory.WEALTH
 TAX = VariableCategory.TAX
 BENEFIT = VariableCategory.BENEFIT
-
-from policyengine_core.commons.formulas import *

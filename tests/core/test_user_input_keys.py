@@ -253,7 +253,8 @@ def test_entry_is_dropped_for_an_eternal_value_deleted_from_disk():
 
 class _RecordThatMustNotBeScanned(set):
     def __iter__(self):
-        raise AssertionError("delete_arrays looked through the whole record")
+        msg = "delete_arrays looked through the whole record"
+        raise AssertionError(msg)
 
 
 def test_delete_does_not_look_through_the_whole_record():
@@ -503,7 +504,7 @@ def test_entry_is_kept_while_disk_still_holds_a_value_deleted_from_memory():
 
 
 @pytest.mark.parametrize(
-    "twelve_months, stored_as, salary_month",
+    ("twelve_months", "stored_as", "salary_month"),
     [
         ("month:2025-01:12", "2025", JANUARY),
         ("month:2025-03:12", "year:2025-03", "2025-03"),
@@ -552,7 +553,8 @@ def test_disk_delete_reads_no_file_and_does_not_look_through_the_record(
     )
 
     def no_file_reads(self, file):
-        raise AssertionError(f"delete_arrays read {file}")
+        msg = f"delete_arrays read {file}"
+        raise AssertionError(msg)
 
     monkeypatch.setattr(OnDiskStorage, "_decode_file", no_file_reads)
 

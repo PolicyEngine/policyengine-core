@@ -11,7 +11,7 @@ from numpy import logical_not as not_
 from numpy import maximum as max_
 from numpy import minimum as min_
 from numpy import round as round_
-from numpy import select, where
+from numpy import where
 
 from policyengine_core.parameters.parameter_node import ParameterNode
 from policyengine_core.periods.period_ import Period
@@ -19,6 +19,9 @@ from policyengine_core.populations.population import Population
 from policyengine_core.projectors.projector import Projector
 from policyengine_core.types import ArrayLike, ArrayType
 from policyengine_core.variables.variable import Variable
+
+# Underscored, so that model_api's star import doesn't pass it on.
+_log = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
@@ -63,11 +66,9 @@ def apply_thresholds(
         # must be true to return it.
         condlist += [True]
 
-    assert len(condlist) == len(choices), " ".join(
-        [
-            "'apply_thresholds' must be called with the same number of",
-            "thresholds than choices, or one more choice.",
-        ]
+    assert len(condlist) == len(choices), (
+        "'apply_thresholds' must be called with the same number of "
+        "thresholds than choices, or one more choice."
     )
 
     return numpy.select(condlist, choices)
@@ -94,10 +95,12 @@ def concat(this: ArrayLike[str], that: ArrayLike[str]) -> ArrayType[str]:
 
     """
     if isinstance(this, tuple):
-        raise TypeError("First argument must not be a tuple.")
+        msg = "First argument must not be a tuple."
+        raise TypeError(msg)
 
     if isinstance(that, tuple):
-        raise TypeError("Second argument must not be a tuple.")
+        msg = "Second argument must not be a tuple."
+        raise TypeError(msg)
 
     if isinstance(this, numpy.ndarray) and this.dtype.kind not in ("U", "T"):
         this = this.astype("str")
@@ -166,7 +169,7 @@ def for_each_variable(
     variables: list[str],
     agg_func: str = "add",
     group_agg_func: str = "add",
-    options: list[str] = None,
+    options: list[str] | None = None,
 ) -> ArrayLike:
     """Applies operations to lists of variables.
 
@@ -174,9 +177,12 @@ def for_each_variable(
         entity (Population): The entity population, as passed in formulas.
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
-        agg_func (str, optional): The operation to apply to combine variable results. Defaults to "add".
-        group_agg_func (str, optional): The operation to apply to transform values to the target entity level. Defaults to "add".
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
+        agg_func (str, optional): The operation to apply to combine variable results.
+            Defaults to "add".
+        group_agg_func (str, optional): The operation to apply to transform values to
+            the target entity level. Defaults to "add".
+        options (List[str], optional): Options to pass to the `entity(variable, period)`
+            call. Defaults to None.
 
     Raises:
         ValueError: If any target variable is not at or below the target entity level.
@@ -189,13 +195,19 @@ def for_each_variable(
     if not variables:
         return _no_variables(entity, agg_func)
     result = None
-    agg_func = dict(
-        add=lambda x, y: x + y, multiply=lambda x, y: x * y, max=max_, min=min_
-    )[agg_func]
+    agg_func = {
+        "add": lambda x, y: x + y,
+        "multiply": lambda x, y: x * y,
+        "max": max_,
+        "min": min_,
+    }[agg_func]
     if not entity.entity.is_person:
-        group_agg_func = dict(
-            add=entity.sum, all=entity.all, max=entity.max, min=entity.min
-        )[group_agg_func]
+        group_agg_func = {
+            "add": entity.sum,
+            "all": entity.all,
+            "max": entity.max,
+            "min": entity.min,
+        }[group_agg_func]
     for variable in variables:
         variable_entity = entity.entity.get_variable(variable).entity
         if variable_entity.key == entity.entity.key:
@@ -203,19 +215,19 @@ def for_each_variable(
         elif variable_entity.is_person:
             values = group_agg_func(entity.members(variable, period, options=options))
         elif entity.entity.is_person:
-            raise ValueError(
-                f"You requested to aggregate {variable} (defined for {variable_entity.plural}) to {entity.entity.plural}, but this is not yet implemented."
+            msg = (
+                f"You requested to aggregate {variable} (defined for "
+                f"{variable_entity.plural}) to {entity.entity.plural}, but "
+                "this is not yet implemented."
             )
+            raise ValueError(msg)
         else:  # Group-to-group aggregation
             variable_population = entity.simulation.populations[variable_entity.key]
             person_shares = variable_population.project(
                 variable_population(variable, period)
             ) / variable_population.project(variable_population.nb_persons())
             values = entity.sum(person_shares)
-        if result is None:
-            result = values
-        else:
-            result = agg_func(result, values)
+        result = values if result is None else agg_func(result, values)
     return result
 
 
@@ -223,7 +235,7 @@ def add(
     entity: Population,
     period: Period,
     variables: list[str],
-    options: list[str] = None,
+    options: list[str] | None = None,
 ):
     """Sums a list of variables.
 
@@ -231,7 +243,8 @@ def add(
         entity (Population): The entity population, as passed in formulas.
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
+        options (List[str], optional): Options to pass to the `entity(variable, period)`
+            call. Defaults to None.
 
     Raises:
         ValueError: If any target variable is not at or below the target entity level.
@@ -247,7 +260,7 @@ def and_(
     entity: Population,
     period: Period,
     variables: list[str],
-    options: list[str] = None,
+    options: list[str] | None = None,
 ):
     """Performs a logical and operation on a list of variables.
 
@@ -255,7 +268,8 @@ def and_(
         entity (Population): The entity population, as passed in formulas.
         period (Period): The period, as pass in formulas.
         variables (List[str]): A list of variable names.
-        options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
+        options (List[str], optional): Options to pass to the `entity(variable, period)`
+            call. Defaults to None.
 
     Raises:
         ValueError: If any target variable is not at the target entity level.
@@ -294,7 +308,7 @@ def amount_over(amount: ArrayLike, threshold: float) -> ArrayLike:
         ArrayLike: The amounts over the threshold.
 
     """
-    logging.debug("amount_over(x, y) is deprecated, use max_(x - y, 0) instead.")
+    _log.debug("amount_over(x, y) is deprecated, use max_(x - y, 0) instead.")
     return max_(0, amount - threshold)
 
 
@@ -322,11 +336,12 @@ def random(population):
     formulas as ordinary input variables, so simulations remain reproducible and
     calibration outputs stay tied to the records that were calibrated.
     """
-    raise RuntimeError(
+    msg = (
         "Formula-time randomness is not allowed. Create random seeds or draws "
         "during microdata construction and read them through input variables "
         "inside formulas."
     )
+    raise RuntimeError(msg)
 
 
 def is_in(values: ArrayLike, *targets: list) -> ArrayLike:
@@ -353,7 +368,8 @@ def between(
         values (ArrayLike): The input array.
         lower (float): The lower bound.
         upper (float): The upper bound.
-        inclusive (bool, optional): Whether to include or exclude the bounds. Defaults to True.
+        inclusive (bool, optional): Whether to include or exclude the bounds. Defaults
+            to True.
 
     Returns:
         ArrayLike: The resulting array.
@@ -362,11 +378,14 @@ def between(
     return pd.Series(values).between(lower, upper, inclusive=inclusive)
 
 
-def uprated(by: str = None, start_year: int = 2015) -> Callable:
-    """Attaches a formula applying an uprating factor to input variables (going back as far as 2015).
+def uprated(by: str | None = None, start_year: int = 2015) -> Callable:
+    """Attaches a formula applying an uprating factor to input variables.
+
+    It goes back as far as 2015.
 
     Args:
-        by (str, optional): The name of the parameter (under parameters.uprating). Defaults to None (no uprating applied).
+        by (str, optional): The name of the parameter (under parameters.uprating).
+            Defaults to None (no uprating applied).
 
     Returns:
         Callable: A class decorator.
@@ -378,24 +397,27 @@ def uprated(by: str = None, start_year: int = 2015) -> Callable:
             name for name in variable.__dict__ if name.startswith("formula")
         ]
         if formula_names:
-            raise ValueError(
+            msg = (
                 f'Variable "{variable.__name__}" uses @uprated and has a formula. '
                 "Uprating is only supported for input variables; formulas "
                 "should handle their own time behavior explicitly."
             )
+            raise ValueError(msg)
         if "adds" in variable.__dict__ or "subtracts" in variable.__dict__:
-            raise ValueError(
+            msg = (
                 f'Variable "{variable.__name__}" uses @uprated and has '
                 "adds/subtracts. Uprating is only supported for input "
                 "variables without formula, adds/subtracts, or uprating "
                 "metadata."
             )
+            raise ValueError(msg)
         if "uprating" in variable.__dict__:
-            raise ValueError(
+            msg = (
                 f'Variable "{variable.__name__}" uses @uprated and has '
                 "uprating. Uprating is only supported for input variables "
                 "without formula, adds/subtracts, or uprating metadata."
             )
+            raise ValueError(msg)
 
         variable.metadata = {
             "uprating": by,
@@ -435,7 +457,8 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
 
     """
     warn(
-        "Sum-of-variables formulas are deprecated- please use `adds` or `subtracts` instead."
+        "Sum-of-variables formulas are deprecated- please use `adds` or "
+        "`subtracts` instead."
     )
 
     def sum_of_variables(entity, period, parameters):
@@ -466,10 +489,12 @@ def index_(
 
     Args:
         into (Parameter): The parameter to index into.
-        indices (Union[ArrayLike, List[ArrayLike]]): The full, un-filtered index array. Can be a list of arrays
+        indices (Union[ArrayLike, List[ArrayLike]]): The full, un-filtered index array.
+            Can be a list of arrays
             for sequential indexing.
         where (ArrayLike): A filter for indexing.
-        fill (float, optional): The value to fill where `index_where` is False. Defaults to 0.
+        fill (float, optional): The value to fill where `index_where` is False. Defaults
+            to 0.
 
     Returns:
         ArrayLike: The indexed result.

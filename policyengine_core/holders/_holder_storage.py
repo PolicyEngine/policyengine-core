@@ -127,7 +127,7 @@ class _HolderStorage(_HolderState):
     def _evict_fast_cache(
         self, period: Period, branch_name: str, contained: bool = False
     ) -> None:
-        """Drop the simulation's ``_fast_cache`` entries a storage write or delete makes stale.
+        """Drop the simulation's ``_fast_cache`` entries a storage change makes stale.
 
         ``Simulation.calculate`` answers a repeated request from
         ``_fast_cache``, keyed by ``(variable name, requested period)``,

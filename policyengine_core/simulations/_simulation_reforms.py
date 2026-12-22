@@ -1,14 +1,14 @@
 """The part of ``Simulation`` that applies reforms and binds populations."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from policyengine_core import periods
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.errors.read_only_simulation_error import refuse_on_read_only
-from policyengine_core.periods import Period
 from policyengine_core.periods.config import ETERNITY
-from policyengine_core.populations import Population
 from policyengine_core.reforms.reform import Reform
 from policyengine_core.simulations._frames import _calculation_frames
 from policyengine_core.simulations._simulation_current_law import (
@@ -16,6 +16,8 @@ from policyengine_core.simulations._simulation_current_law import (
 )
 
 if TYPE_CHECKING:
+    from policyengine_core.periods import Period
+    from policyengine_core.populations import Population
     from policyengine_core.simulations.simulation import Simulation
 
 
@@ -187,7 +189,8 @@ class _ReformApplication(_CurrentLawReads):
         """This method of initialisation requires the populations to be pre-initialised.
 
         Args:
-            populations (Dict[str, Population]): A dictionary of populations, indexed by entity key.
+            populations (Dict[str, Population]): A dictionary of populations, indexed by
+                entity key.
 
         """
         refuse_on_read_only(self, "build_from_populations")
@@ -206,7 +209,7 @@ class _ReformApplication(_CurrentLawReads):
         self.create_shortcuts()
 
     def link_to_entities_instances(self) -> None:
-        for _key, entity_instance in self.populations.items():
+        for entity_instance in self.populations.values():
             entity_instance.simulation = cast("Simulation", self)
 
     def _bind_to_tax_benefit_system(self) -> None:

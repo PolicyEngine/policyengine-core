@@ -105,9 +105,8 @@ class Dataset:
     def __init__(self, require: bool = False):
         # Setup dataset
         if self.file_path is None:
-            raise ValueError(
-                "Dataset file_path must be specified in the dataset class definition."
-            )
+            msg = "Dataset file_path must be specified in the dataset class definition."
+            raise ValueError(msg)
         if isinstance(self.file_path, str):
             self.file_path = Path(self.file_path)
 
@@ -183,13 +182,13 @@ class Dataset:
         if self.data_format == Dataset.FLAT_FILE:
             if key is None:
                 return pd.read_csv(file)
-            raise ValueError(
+            msg = (
                 "You tried to load a key from a flat file dataset, but "
                 "flat file datasets do not support keys."
             )
-        raise ValueError(
-            f"Invalid data format {self.data_format} for dataset {self.label}."
-        )
+            raise ValueError(msg)
+        msg = f"Invalid data format {self.data_format} for dataset {self.label}."
+        raise ValueError(msg)
 
     def save(self, key: str, values: np.ndarray | pd.DataFrame):
         """Overwrites the values for `key` with `values`.
@@ -213,9 +212,8 @@ class Dataset:
         elif self.data_format == Dataset.FLAT_FILE:
             values.to_csv(file, index=False)
         else:
-            raise ValueError(
-                f"Invalid data format {self.data_format} for dataset {self.label}."
-            )
+            msg = f"Invalid data format {self.data_format} for dataset {self.label}."
+            raise ValueError(msg)
 
     def save_dataset(self, data, file_path: str | None = None) -> None:
         """Writes a complete dataset to disk.
@@ -250,9 +248,10 @@ class Dataset:
                         try:
                             f.create_dataset(key, data=value)
                         except Exception as error:
-                            raise ValueError(
+                            msg = (
                                 f"Could not save {key} to {file}. The value is {value}."
-                            ) from error
+                            )
+                            raise ValueError(msg) from error
         elif self.data_format == Dataset.ARRAYS:
             with h5py.File(file, "a" if file.exists() else "w") as f:
                 for variable, value in data.items():
@@ -262,10 +261,11 @@ class Dataset:
                     try:
                         f.create_dataset(variable, data=value)
                     except Exception as error:
-                        raise ValueError(
+                        msg = (
                             f"Could not save {variable} to {file}. The "
                             f"value is {value}."
-                        ) from error
+                        )
+                        raise ValueError(msg) from error
         elif self.data_format == Dataset.FLAT_FILE:
             data.to_csv(file, index=False)
 
@@ -304,11 +304,12 @@ class Dataset:
             NotImplementedError: If the function has not been overriden.
 
         """
-        raise NotImplementedError(
+        msg = (
             f"You tried to generate the dataset for {self.label}, but no "
             "dataset generation implementation has been provided for "
             f"{self.label}."
         )
+        raise NotImplementedError(msg)
 
     @property
     def exists(self) -> bool:
@@ -337,9 +338,8 @@ class Dataset:
         elif self.data_format == Dataset.FLAT_FILE:
             return pd.read_csv(self.file_path, nrows=0).columns.tolist()
         else:
-            raise ValueError(
-                f"Invalid data format {self.data_format} for dataset {self.label}."
-            )
+            msg = f"Invalid data format {self.data_format} for dataset {self.label}."
+            raise ValueError(msg)
 
     def __getattr__(self, name):
         """Allows the dataset to be accessed like a dictionary.
@@ -358,7 +358,8 @@ class Dataset:
         # in the ``FLAT_FILE`` + ``url`` pipeline, a network download)
         # and can leak an open ``h5py.File`` — see bug H8.
         if name.startswith(("_", "__")):
-            raise AttributeError(f"{type(self).__name__!s} has no attribute {name!r}")
+            msg = f"{type(self).__name__!s} has no attribute {name!r}"
+            raise AttributeError(msg)
         return self.load(name)
 
     def store_file(self, file_path: str):
@@ -370,7 +371,8 @@ class Dataset:
         """
         file_path = Path(file_path)
         if not file_path.exists():
-            raise FileNotFoundError(f"File {file_path} does not exist.")
+            msg = f"File {file_path} does not exist."
+            raise FileNotFoundError(msg)
         shutil.move(file_path, self.file_path)
 
     def download(self, url: str | None = None, version: str | None = None) -> None:
@@ -406,19 +408,19 @@ class Dataset:
             )
             response = requests.get(url, headers=auth_headers, timeout=60)
             if response.status_code != 200:
-                raise ValueError(
-                    f"Invalid response code {response.status_code} for url {url}."
-                )
+                msg = f"Invalid response code {response.status_code} for url {url}."
+                raise ValueError(msg)
             assets = response.json()["assets"]
             for asset in assets:
                 if asset["name"] == file_path:
                     url = asset["url"]
                     break
             else:
-                raise ValueError(
+                msg = (
                     f"File {file_path} not found in release {release_tag} "
                     f"of {org}/{repo}."
                 )
+                raise ValueError(msg)
         elif url.startswith("hf://"):
             owner_name, model_name, file_name, hf_version = parse_hf_url(url)
             self.download_from_huggingface(
@@ -427,7 +429,7 @@ class Dataset:
             return
         elif url.startswith("gs://"):
             bucket, file_path, gs_version = parse_gs_url(url)
-            print(
+            print(  # noqa: T201  # transfer progress on standard error, which users read
                 f"Downloading from GCS gs://{bucket}/{file_path}",
                 file=sys.stderr,
             )
@@ -453,9 +455,8 @@ class Dataset:
         )
 
         if response.status_code != 200:
-            raise ValueError(
-                f"Invalid response code {response.status_code} for url {url}."
-            )
+            msg = f"Invalid response code {response.status_code} for url {url}."
+            raise ValueError(msg)
 
         atomic_write(self.file_path, response.content)
 
@@ -474,7 +475,7 @@ class Dataset:
             self.upload_to_huggingface(owner_name, model_name, file_name)
         elif url.startswith("gs://"):
             bucket, file_path, _ = parse_gs_url(url)
-            print(
+            print(  # noqa: T201  # transfer progress on standard error, which users read
                 f"Uploading to GCS gs://{bucket}/{file_path}",
                 file=sys.stderr,
             )
@@ -559,7 +560,7 @@ class Dataset:
             model_name (str): The model name.
 
         """
-        print(
+        print(  # noqa: T201  # transfer progress on standard error, which users read
             f"Uploading to HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,
         )
@@ -589,7 +590,7 @@ class Dataset:
             model_name (str): The model name.
 
         """
-        print(
+        print(  # noqa: T201  # transfer progress on standard error, which users read
             f"Downloading from HuggingFace {owner_name}/{model_name}/{file_name}",
             file=sys.stderr,
         )

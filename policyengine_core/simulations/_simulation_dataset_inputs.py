@@ -91,11 +91,12 @@ class _DatasetInputs(_Calculation):
         try:
             data = self.dataset.load()
         except FileNotFoundError as e:
-            raise FileNotFoundError(
+            msg = (
                 f"The dataset file {self.dataset.name} could not be found. "
                 "Make sure you have downloaded or built it using the "
                 "`policyengine-core data` command."
-            ) from e
+            )
+            raise FileNotFoundError(msg) from e
 
         preserve_group_ids = (
             isinstance(data, pd.DataFrame)
@@ -171,10 +172,11 @@ class _DatasetInputs(_Calculation):
                 if pd.isna(membership_values).any():
                     # np.unique would merge every missing membership into one
                     # group.
-                    raise ValueError(
+                    msg = (
                         f"{int(pd.isna(membership_values).sum())} person(s) "
                         f"have no {membership_field} in the dataset."
                     )
+                    raise ValueError(msg)
                 distinct_ids, person_membership_ids = np.unique(
                     membership_values, return_inverse=True
                 )
@@ -205,22 +207,24 @@ class _DatasetInputs(_Calculation):
                         person_membership_ids, return_counts=True
                     )[1]
                     if np.any(membership_counts > default_role.max):
-                        raise ValueError(
+                        msg = (
                             f"Cannot assign default role {self.default_role!r} "
                             f"to every person in {group_entity.key}: at most "
                             f"{default_role.max} member(s) per group may hold it; "
                             f"provide an explicit {person_role_field} column."
                         )
+                        raise ValueError(msg)
                 # Preserve master's one literal default key per declared person.
                 person_roles = np.full(
                     builder.populations[person_entity.key].count, self.default_role
                 )
             else:
-                raise ValueError(
+                msg = (
                     f"Missing {person_role_field} column in the dataset. "
                     "Each group entity must have a person role array "
                     "defined for ETERNITY."
                 )
+                raise ValueError(msg)
             builder.join_with_persons(
                 builder.populations[group_entity.key],
                 person_membership_ids,
@@ -299,9 +303,11 @@ class _DatasetInputs(_Calculation):
             if len(unknown_columns) > 10:
                 shown += f", … ({len(unknown_columns) - 10} more)"
             log.warning(
-                f"The dataset contains {len(unknown_columns)} column(s) that "
-                f"do not match any variable in the tax-benefit system and "
-                f"were ignored: {shown}"
+                "The dataset contains %s column(s) that "
+                "do not match any variable in the tax-benefit system and "
+                "were ignored: %s",
+                len(unknown_columns),
+                shown,
             )
 
         self.default_calculation_period = (

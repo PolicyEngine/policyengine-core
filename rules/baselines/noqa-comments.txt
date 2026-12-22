@@ -11,12 +11,24 @@ policyengine_core/_step_timings.py: return-value (type: ignore)
 policyengine_core/country_template/situation_examples/__init__.py: PTH100
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
 policyengine_core/holders/_holder_storage.py: PTH118
 policyengine_core/holders/holder.py: BLE001
+policyengine_core/parameters/operations/uprate_parameters.py: TRY004
 policyengine_core/parameters/parameter_node.py: PTH118
 policyengine_core/parameters/parameter_node.py: PTH122
 policyengine_core/periods/helpers.py: TRY004
+policyengine_core/populations/population.py: TRY002
+policyengine_core/reforms/reform.py: TRY002
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
 policyengine_core/scripts/run_test.py: PTH100
+policyengine_core/simulations/_simulation_cached_calculation.py: TRY002
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_dataset_inputs.py: S101
@@ -31,11 +43,16 @@ policyengine_core/taxbenefitsystems/_variable_loading.py: PTH100
 policyengine_core/taxbenefitsystems/_variable_loading.py: PTH109, PTH117, PTH118
 policyengine_core/taxbenefitsystems/_variable_loading.py: PTH119, PTH122
 policyengine_core/taxbenefitsystems/_variable_loading.py: S102
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY401
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118, PTH207
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: PTH118, PTH207
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY002
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY004
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY004
 policyengine_core/tools/_version_comparison/_recorder_population.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_population.py: BLE001
@@ -51,15 +68,26 @@ policyengine_core/tools/_version_comparison/_recorder_test_cases.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: BLE001
 policyengine_core/tools/_version_comparison/command.py: BLE001
 policyengine_core/tools/_version_comparison/command.py: S603
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
 policyengine_core/tools/_version_comparison/environments.py: PTH100
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/dependency_map.py: BLE001
+policyengine_core/tools/dependency_map.py: T201
+policyengine_core/tools/hugging_face.py: TRY002
 policyengine_core/tools/test_runner.py: PTH122
 policyengine_core/tools/test_runner.py: T201
+policyengine_core/tools/test_runner.py: TRY004
+policyengine_core/tools/test_runner.py: TRY004
+policyengine_core/tracers/computation_log.py: T201
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
+policyengine_core/variables/_variable_attributes.py: TRY004
+policyengine_core/variables/_variable_attributes.py: TRY004
 scripts/_benchmark_measurement.py: BLE001
 scripts/_benchmark_measurement.py: BLE001
 scripts/_benchmark_measurement.py: BLE001

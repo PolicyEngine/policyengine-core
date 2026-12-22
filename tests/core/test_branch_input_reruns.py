@@ -670,7 +670,8 @@ def test_caller_that_catches_an_error_after_an_input_change_runs_again():
     def leaf(person, period):
         if np.any(person("source", period) != 3):
             person.simulation.set_input("source", period, np.full(person.count, 3.0))
-            raise ValueError("changed")
+            msg = "changed"
+            raise ValueError(msg)
         return np.full(person.count, 6.0)
 
     worker_root = SimulationBuilder().build_default_simulation(
@@ -850,7 +851,8 @@ def test_input_handler_that_fails_after_calculating():
         holder._set(period.first_month, array)
         holder.simulation.calculate("total", period)
         holder._set(period.first_month.offset(1), array)
-        raise RuntimeError("handler failed")
+        msg = "handler failed"
+        raise RuntimeError(msg)
 
     class source(Variable):
         value_type = float
@@ -1026,7 +1028,8 @@ def test_macro_cache_read_counts_as_depending_on_every_input(monkeypatch):
 
 def test_history_hand_back_failure_still_ends_the_calculation(monkeypatch):
     def fail(self):
-        raise RuntimeError("hand-back failed")
+        msg = "hand-back failed"
+        raise RuntimeError(msg)
 
     system = _one_person_system(
         _yearly_variable("source", lambda person, period: np.ones(person.count))
@@ -1047,7 +1050,8 @@ def test_failed_calculation_in_another_simulation_hands_its_history_back():
     def checked(person, period):
         source = person("source", period)
         if (source == 0).any():
-            raise ValueError("source is zero")
+            msg = "source is zero"
+            raise ValueError(msg)
         return source * 2
 
     def result(person, period):

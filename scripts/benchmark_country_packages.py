@@ -236,12 +236,14 @@ def _prepare_output(output: Path) -> None:
     """
     if output.exists():
         if not output.is_dir():
-            raise PlanError(f"{output} is not a folder")
+            msg = f"{output} is not a folder"
+            raise PlanError(msg)
         if any(output.iterdir()) and not (output / OUTPUT_MARK).exists():
-            raise PlanError(
+            msg = (
                 f"{output} is not empty and was not made by this command; "
                 "pass another --output"
             )
+            raise PlanError(msg)
         for name in OUTPUT_NAMES:
             path = output / name
             if path.is_dir():
@@ -298,11 +300,12 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
             resolve_python,
         )
     except ImportError as error:
-        raise SideError(
+        msg = (
             f"{side}: building environments needs a core with "
             "policyengine_core.tools._version_comparison; run this command "
             "from this repository's environment"
-        ) from error
+        )
+        raise SideError(msg) from error
     try:
         return resolve_python(side, python, install, output, python_version)
     except EnvironmentError_ as error:
@@ -330,7 +333,8 @@ def _read_mapping_file(path: str, option: str) -> dict:
     try:
         file_text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
-        raise PlanError(f"{option} {path}: {error}") from error
+        msg = f"{option} {path}: {error}"
+        raise PlanError(msg) from error
     try:
         # JSON first: YAML forbids the tabs JSON allows as indentation.
         contents = json.loads(file_text)
@@ -338,16 +342,17 @@ def _read_mapping_file(path: str, option: str) -> dict:
         try:
             contents = yaml.safe_load(file_text)
         except yaml.YAMLError as error:
-            raise PlanError(f"{option} {path}: {error}") from error
+            msg = f"{option} {path}: {error}"
+            raise PlanError(msg) from error
     if not isinstance(contents, dict):
-        raise PlanError(f"{option} {path}: expected a mapping at the top level")
+        msg = f"{option} {path}: expected a mapping at the top level"
+        raise PlanError(msg)
     contents = _with_text_dates(contents)
     try:
         json.dumps(contents)
     except (TypeError, ValueError) as error:
-        raise PlanError(
-            f"{option} {path}: holds a value that cannot be passed on: {error}"
-        ) from error
+        msg = f"{option} {path}: holds a value that cannot be passed on: {error}"
+        raise PlanError(msg) from error
     return contents
 
 
@@ -368,17 +373,19 @@ def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
             # environment's python is a link to another environment's.
             folder = os.path.realpath(Path(os.path.abspath(python)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
             if folder == environment or folder.startswith(environment + os.sep):
-                raise PlanError(
+                msg = (
                     f"--{side}-python {python} is in {environment}, the "
                     f"environment --{installed}-install makes again; copy it "
                     "elsewhere or pass another --output"
                 )
+                raise PlanError(msg)
 
 
 def run(arguments) -> int:
     stages = list(dict.fromkeys(arguments.stages or STAGES))
     if arguments.repeats < 1:
-        raise PlanError("--repeats must be at least 1")
+        msg = "--repeats must be at least 1"
+        raise PlanError(msg)
     plan = build_plan(
         arguments.country_package,
         variable=arguments.variable,
@@ -431,17 +438,19 @@ def run(arguments) -> int:
             side_folder,
         )
         if completed.returncode != 0 or not record_path.is_file():
-            raise SideError(
+            msg = (
                 f"{side}: {pythons[side]} could not run this script:\n"
                 f"{_tail(completed.stderr or completed.stdout)}"
             )
+            raise SideError(msg)
         descriptions[side] = json.loads(record_path.read_text(encoding="utf-8"))
         if descriptions[side].get("error"):
             error = descriptions[side]["error"]
-            raise SideError(
+            msg = (
                 f"{side}: {pythons[side]} cannot import "
                 f"{plan['country_package']}: {error['type']}: {error['message']}"
             )
+            raise SideError(msg)
     samples = {}
     if "population" in stages:
         for side in SIDES:

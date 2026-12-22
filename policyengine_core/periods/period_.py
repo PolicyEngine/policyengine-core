@@ -197,12 +197,12 @@ class Period(tuple):
             # to build ``range(self.size)`` below would crash with a
             # cryptic ``TypeError: 'float' object cannot be interpreted as
             # an integer``. Fail fast with a clear message instead (bug H7).
-            raise ValueError(
-                "ETERNITY periods cannot be subdivided into finite periods."
-            )
+            msg = "ETERNITY periods cannot be subdivided into finite periods."
+            raise ValueError(msg)
 
         if helpers.unit_weight(self.unit) < helpers.unit_weight(unit):
-            raise ValueError(f"Cannot subdivide {self.unit} into {unit}")
+            msg = f"Cannot subdivide {self.unit} into {unit}"
+            raise ValueError(msg)
 
         if unit == config.YEAR:
             return [self.this_year.offset(i, config.YEAR) for i in range(self.size)]
@@ -390,7 +390,8 @@ class Period(tuple):
             return self[2]
         if self[0] == config.YEAR:
             return self[2] * 12
-        raise ValueError(f"Cannot calculate number of months in {self[0]}")
+        msg = f"Cannot calculate number of months in {self[0]}"
+        raise ValueError(msg)
 
     @property
     def size_in_days(self) -> int:
@@ -409,7 +410,8 @@ class Period(tuple):
             last_day = self.start.offset(length, unit).offset(-1, config.DAY)
             return (last_day.date - self.start.date).days + 1
 
-        raise ValueError(f"Cannot calculate number of days in {unit}")
+        msg = f"Cannot calculate number of days in {unit}"
+        raise ValueError(msg)
 
     @property
     def start(self) -> periods.Instant:

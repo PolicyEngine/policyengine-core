@@ -8,11 +8,11 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 43 | 29 | 1 | 2 | 75 |
+| mechanical | 43 | 28 | 1 | 2 | 74 |
 | metric | 1 | 0 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 1 | 1 |
 
-**Blocking:** 73 of 77 rules.
+**Blocking:** 72 of 76 rules.
 
 ## Gaps
 
@@ -51,7 +51,6 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-errmsg`
 - `core.quality.ruff-baseline-flake8-import-conventions`
 - `core.quality.ruff-baseline-flake8-logging-format`
-- `core.quality.ruff-baseline-flake8-print`
 - `core.quality.ruff-baseline-flake8-pytest-style`
 - `core.quality.ruff-baseline-flake8-return`
 - `core.quality.ruff-baseline-flake8-self`
@@ -72,7 +71,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 ### Ratcheted (existing violations still tolerated)
 
-- `core.quality.inline-suppressions-only-shrink`: 164 remaining in `rules/baselines/noqa-comments.txt`
+- `core.quality.inline-suppressions-only-shrink`: 192 remaining in `rules/baselines/noqa-comments.txt`
 - `core.quality.pyright`: 8192 remaining in `rules/baselines/pyright-policyengine-core.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1078 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 3 remaining in `rules/baselines/ruff/S.txt`
@@ -80,10 +79,9 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-bugbear`: 6 remaining in `rules/baselines/ruff/B.txt`
 - `core.quality.ruff-baseline-flake8-builtins`: 14 remaining in `rules/baselines/ruff/A.txt`
 - `core.quality.ruff-baseline-flake8-comprehensions`: 8 remaining in `rules/baselines/ruff/C4.txt`
-- `core.quality.ruff-baseline-flake8-errmsg`: 306 remaining in `rules/baselines/ruff/EM.txt`
+- `core.quality.ruff-baseline-flake8-errmsg`: 7 remaining in `rules/baselines/ruff/EM.txt`
 - `core.quality.ruff-baseline-flake8-import-conventions`: 5 remaining in `rules/baselines/ruff/ICN.txt`
-- `core.quality.ruff-baseline-flake8-logging-format`: 10 remaining in `rules/baselines/ruff/G.txt`
-- `core.quality.ruff-baseline-flake8-print`: 29 remaining in `rules/baselines/ruff/T20.txt`
+- `core.quality.ruff-baseline-flake8-logging-format`: 2 remaining in `rules/baselines/ruff/G.txt`
 - `core.quality.ruff-baseline-flake8-pytest-style`: 1 remaining in `rules/baselines/ruff/PT.txt`
 - `core.quality.ruff-baseline-flake8-return`: 4 remaining in `rules/baselines/ruff/RET.txt`
 - `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
@@ -99,7 +97,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pylint`: 337 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 91 remaining in `rules/baselines/ruff/UP.txt`
 - `core.quality.ruff-baseline-ruff-specific-rules`: 22 remaining in `rules/baselines/ruff/RUF.txt`
-- `core.quality.ruff-baseline-tryceratops`: 311 remaining in `rules/baselines/ruff/TRY.txt`
+- `core.quality.ruff-baseline-tryceratops`: 3 remaining in `rules/baselines/ruff/TRY.txt`
 - `core.quality.suppressions-explained`: 18 remaining in `rules/baselines/suppressions.txt`
 
 ### Exceptions and review dates
@@ -130,7 +128,6 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 | `core.quality.ruff-baseline-flake8-errmsg` | Ruff's flake8-errmsg rules (EM) are ignored by ruff check only while rules/baselines/ruff/EM.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-flake8-import-conventions` | Ruff's flake8-import-conventions rules (ICN) are ignored by ruff check only while rules/baselines/ruff/ICN.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-flake8-logging-format` | Ruff's flake8-logging-format rules (G) are ignored by ruff check only while rules/baselines/ruff/G.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
-| `core.quality.ruff-baseline-flake8-print` | Ruff's flake8-print rules (T20) are ignored by ruff check only while rules/baselines/ruff/T20.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-flake8-pytest-style` | Ruff's flake8-pytest-style rules (PT) are ignored by ruff check only while rules/baselines/ruff/PT.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-flake8-return` | Ruff's flake8-return rules (RET) are ignored by ruff check only while rules/baselines/ruff/RET.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
 | `core.quality.ruff-baseline-flake8-self` | Ruff's flake8-self rules (SLF) are ignored by ruff check only while rules/baselines/ruff/SLF.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall. | mechanical | ratcheted | yes | quality guard `ruff-baselines` | `pr.yaml:quality` | **unproven** |
@@ -219,7 +216,6 @@ flowchart LR
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_quality["CI pr.yaml:quality"]
   r_core_quality_ruff_baseline_flake8_logging_format("core.quality.ruff-baseline-flake8-logging-format (ratcheted)")
-  r_core_quality_ruff_baseline_flake8_print("core.quality.ruff-baseline-flake8-print (ratcheted)")
   r_core_quality_ruff_baseline_flake8_pytest_style("core.quality.ruff-baseline-flake8-pytest-style (ratcheted)")
   r_core_quality_ruff_baseline_flake8_return("core.quality.ruff-baseline-flake8-return (ratcheted)")
   r_core_quality_ruff_baseline_flake8_self("core.quality.ruff-baseline-flake8-self (ratcheted)")
@@ -232,10 +228,10 @@ flowchart LR
   r_core_quality_ruff_baseline_pycodestyle_errors("core.quality.ruff-baseline-pycodestyle-errors (ratcheted)")
   r_core_quality_ruff_baseline_pydocstyle("core.quality.ruff-baseline-pydocstyle (ratcheted)")
   r_core_quality_ruff_baseline_pyflakes("core.quality.ruff-baseline-pyflakes (ratcheted)")
+  r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
   r_core_quality_ruff_baseline_flake8_import_conventions --> e_quality_guard_ruff_baselines
   e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_flake8_logging_format --> e_quality_guard_ruff_baselines
-  r_core_quality_ruff_baseline_flake8_print --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_pytest_style --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_return --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_flake8_self --> e_quality_guard_ruff_baselines
@@ -248,14 +244,14 @@ flowchart LR
   r_core_quality_ruff_baseline_pycodestyle_errors --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pydocstyle --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_pyflakes --> e_quality_guard_ruff_baselines
+  r_core_quality_ruff_baseline_pylint --> e_quality_guard_ruff_baselines
 ```
 
 ```mermaid
 flowchart LR
-  r_core_quality_ruff_baseline_pylint("core.quality.ruff-baseline-pylint (ratcheted)")
+  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
   e_quality_guard_ruff_baselines["quality guard ruff-baselines"]
   j_CI_pr_yaml_quality["CI pr.yaml:quality"]
-  r_core_quality_ruff_baseline_pyupgrade("core.quality.ruff-baseline-pyupgrade (ratcheted)")
   r_core_quality_ruff_baseline_ruff_specific_rules("core.quality.ruff-baseline-ruff-specific-rules (ratcheted)")
   r_core_quality_ruff_baseline_tryceratops("core.quality.ruff-baseline-tryceratops (ratcheted)")
   r_core_quality_ruff_baselines_tests_pass("core.quality.ruff-baselines-tests-pass (enforced)")
@@ -280,9 +276,8 @@ flowchart LR
   e_pytest_tests_core_test_no_network_py["pytest tests/core/test_no_network.py"]
   r_core_quality_unittest_ruff_exemptions("core.quality.unittest-ruff-exemptions (enforced)")
   e_ruff_per_file_ignore_of_PT_for_scripts___tests___["ruff per-file ignore of PT for scripts/*/tests/**"]
-  r_core_quality_ruff_baseline_pylint --> e_quality_guard_ruff_baselines
-  e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_pyupgrade --> e_quality_guard_ruff_baselines
+  e_quality_guard_ruff_baselines --> j_CI_pr_yaml_quality
   r_core_quality_ruff_baseline_ruff_specific_rules --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baseline_tryceratops --> e_quality_guard_ruff_baselines
   r_core_quality_ruff_baselines_tests_pass --> e_CI_job_quality

@@ -255,9 +255,10 @@ class Simulation(_Samples):
         try:
             return self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError(
+            msg = (
                 f"{type(self).__name__!r} object has no attribute 'tax_benefit_system'"
-            ) from None
+            )
+            raise AttributeError(msg) from None
 
     @tax_benefit_system.setter
     def tax_benefit_system(self, system: TaxBenefitSystem) -> None:
@@ -273,7 +274,8 @@ class Simulation(_Samples):
         try:
             del self.__dict__["tax_benefit_system"]
         except KeyError:
-            raise AttributeError("tax_benefit_system") from None
+            msg = "tax_benefit_system"
+            raise AttributeError(msg) from None
 
     def __init__(
         self,
@@ -342,10 +344,11 @@ class Simulation(_Samples):
 
         if situation is not None:
             if dataset is not None:
-                raise ValueError(
+                msg = (
                     "You provided both a situation and a dataset. Only one "
                     "input method is allowed."
                 )
+                raise ValueError(msg)
             self.build_from_populations(self.tax_benefit_system.instantiate_entities())
             from policyengine_core.simulations.simulation_builder import (
                 SimulationBuilder,
@@ -747,17 +750,19 @@ class Simulation(_Samples):
 
         """
         if name == self.branch_name:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: that is this "
                 "simulation's own branch name, so get_branch would return "
                 "the simulation itself."
             )
+            raise ValueError(msg)
         if name in self.branches:
-            raise ValueError(
+            msg = (
                 f"A temporary branch can't be named {name!r}: this simulation "
                 "already holds a branch with that name, which the block would "
                 "change and remove."
             )
+            raise ValueError(msg)
         try:
             branch = self.get_branch(name, clone_system=clone_system)
         except BaseException:

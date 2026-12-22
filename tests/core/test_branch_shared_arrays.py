@@ -945,7 +945,8 @@ def test_sharing_ends_when_get_branch_returns(tax_benefit_system):
 def test_sharing_ends_when_clone_raises(tax_benefit_system):
     class FailingSimulation(Simulation):
         def clone(self, debug=False, trace=False, clone_tax_benefit_system=True):
-            raise RuntimeError("clone failed")
+            msg = "clone failed"
+            raise RuntimeError(msg)
 
     simulation = build_simulation(tax_benefit_system)
     simulation.__class__ = FailingSimulation

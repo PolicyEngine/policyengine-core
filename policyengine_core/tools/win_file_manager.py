@@ -33,13 +33,14 @@ class WindowsAtomicFileManager:
 
             try:
                 temp_file_path.replace(self.target_path)
-            except Exception as e:
+            except Exception:
                 temp_file_path.unlink(missing_ok=True)
-                raise e
+                raise
 
     def read(self) -> str:
         with self.lock:
             if not self.target_path.exists():
-                raise FileNotFoundError(f"{self.target_path} does not exist.")
+                msg = f"{self.target_path} does not exist."
+                raise FileNotFoundError(msg)
             with self.target_path.open("rb") as file:
                 return file.read()

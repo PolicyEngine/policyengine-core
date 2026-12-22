@@ -553,7 +553,7 @@ def household_id_column(frame: pd.DataFrame) -> str:
 
 
 def _household_id_text(
-    household_id: Any,  # noqa: ANN401  # a data frame's value: a Python or numpy scalar
+    household_id: Any,  # noqa: ANN401  # a Python or numpy scalar; with object, Pyright rejects the .item() call hasattr guards
 ) -> str:
     """The same text for 7, 7.0 and numpy's 7, so a change of the ID column's
     data type does not change which households are chosen.

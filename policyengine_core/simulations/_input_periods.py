@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from policyengine_core.periods import Instant, Period
 
 
-def _uprating_index_value(parameter: Parameter, instant: Instant) -> float | None:
+def _uprating_index_value(parameter: Parameter, instant: Instant | str) -> float | None:
     """Value of a variable's uprating index at ``instant``, held flat where
     the index has no value.
 

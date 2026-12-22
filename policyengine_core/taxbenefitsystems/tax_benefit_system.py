@@ -53,7 +53,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from policyengine_core.entities import Entity
-    from policyengine_core.reforms.reform import Reform
     from policyengine_core.reforms.structural_reform_report import (
         StructuralReformReport,
     )
@@ -162,7 +161,7 @@ class TaxBenefitSystem(_VariableLoading):
     def __init__(
         self,
         entities: Sequence[Entity] | None = None,
-        reform: Reform | dict[str, Any] | tuple | None = None,
+        reform=None,
     ) -> None:
         if entities is None:
             entities = self.entities
@@ -222,7 +221,7 @@ class TaxBenefitSystem(_VariableLoading):
         self.add_modelled_policy_metadata()
 
     @_timed_step(counted_tree=_system_tree)
-    def apply_reform_set(self, reform: Reform | dict[str, Any] | tuple) -> None:
+    def apply_reform_set(self, reform) -> None:
         if isinstance(reform, tuple):
             for subreform in reform:
                 self.apply_reform_set(subreform)

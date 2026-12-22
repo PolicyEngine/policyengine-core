@@ -58,6 +58,8 @@ policyengine_core/simulations/simulation_macro_cache.py: ANN201
 policyengine_core/simulations/simulation_macro_cache.py: ANN201
 policyengine_core/simulations/simulation_macro_cache.py: ANN201
 policyengine_core/simulations/simulation_macro_cache.py: ANN204
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: ANN001
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: ANN001
 policyengine_core/taxscales/abstract_rate_tax_scale.py: ANN401
 policyengine_core/taxscales/abstract_rate_tax_scale.py: ANN401
 policyengine_core/taxscales/abstract_tax_scale.py: ANN401

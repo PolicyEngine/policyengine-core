@@ -1,11 +1,13 @@
 """This file defines a reform.
 
-A reform is a set of modifications to be applied to a reference tax and benefit system to carry out experiments.
+A reform is a set of modifications to be applied to a reference tax and benefit system
+to carry out experiments.
 
 See https://openfisca.org/doc/key-concepts/reforms.html
 """
 
-# Import from openfisca-core the Python objects used to code the legislation in OpenFisca
+# Import from openfisca-core the Python objects used to code the legislation in
+# OpenFisca
 from policyengine_core.parameters import ParameterScaleBracket
 from policyengine_core.reforms import Reform
 
@@ -14,11 +16,14 @@ class modify_social_security_taxation(Reform):
     def apply(self):
         """Apply reform.
 
-        A reform always defines an `apply` method that builds the reformed tax and benefit system from the reference one.
+        A reform always defines an `apply` method that builds the reformed tax and
+        benefit system from the reference one.
         See https://openfisca.org/doc/coding-the-legislation/reforms.html#writing-a-reform
 
-        Our reform modifies the `social_security_contribution` parameter, which is a scale.
-        This parameter is declared in `parameters/taxes/social_security_contribution.yaml`.
+        Our reform modifies the `social_security_contribution` parameter, which is a
+        scale.
+        This parameter is declared in
+        `parameters/taxes/social_security_contribution.yaml`.
 
         See https://openfisca.org/doc/coding-the-legislation/legislation_parameters.html
         """

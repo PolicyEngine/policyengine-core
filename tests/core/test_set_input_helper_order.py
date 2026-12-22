@@ -937,7 +937,7 @@ def test_a_helper_called_directly_stores_inputs(on_disk):
 
 
 @pytest.mark.parametrize(
-    "name, month_value, year_value",
+    ("name", "month_value", "year_value"),
     [
         ("flow_m", [300.0, 600.0], YEARLY_INPUT),
         ("count_m", [3, 4], [7, 9]),
@@ -964,7 +964,7 @@ def test_helper_ignores_unregistered_carry_over_cache(
 
 
 @pytest.mark.parametrize(
-    "name, month_value, year_value",
+    ("name", "month_value", "year_value"),
     [
         ("flow_m", [300.0, 600.0], YEARLY_INPUT),
         ("count_m", [3, 4], [7, 9]),
@@ -999,7 +999,7 @@ def test_helper_ignores_a_record_after_cache_replaced_the_only_input(
 
 
 @pytest.mark.parametrize(
-    "name, month_value, year_value",
+    ("name", "month_value", "year_value"),
     [
         ("flow_m", [300.0, 600.0], YEARLY_INPUT),
         ("count_m", [3, 4], [7, 9]),
@@ -1044,7 +1044,7 @@ def test_helper_keeps_disk_input_hidden_by_memory_cache(
 
 
 @pytest.mark.parametrize(
-    "name, year_value",
+    ("name", "year_value"),
     [("flow_m", YEARLY_INPUT), ("count_m", [7, 9])],
 )
 def test_repeated_helper_clears_cache_shadow_when_every_month_has_a_disk_input(
@@ -1166,7 +1166,7 @@ def test_input_on_a_nested_branch_drops_the_sum_its_parent_branch_calculated():
 
 
 @pytest.mark.parametrize(
-    "name, month, month_value, year_value, later, later_value",
+    ("name", "month", "month_value", "year_value", "later", "later_value"),
     [
         ("flow_m", "2013-01", [300.0, 600.0], YEARLY_INPUT, "2013-02", None),
         ("count_m", "2013-03", [3, 4], [7, 9], "2013-04", [3, 4]),

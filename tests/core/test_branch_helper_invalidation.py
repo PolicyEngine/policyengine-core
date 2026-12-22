@@ -18,7 +18,7 @@ from policyengine_core.variables import Variable
 
 
 @pytest.mark.parametrize(
-    "helper,year_input",
+    ("helper", "year_input"),
     [
         pytest.param(set_input_divide_by_period, [120.0, 240.0], id="divide"),
         pytest.param(set_input_dispatch_by_period, [10.0, 20.0], id="dispatch"),

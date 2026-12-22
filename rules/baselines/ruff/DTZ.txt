@@ -7,5 +7,5 @@ policyengine_core/periods/helpers.py: DTZ007
 policyengine_core/periods/helpers.py: DTZ007
 policyengine_core/periods/helpers.py: DTZ007
 policyengine_core/simulations/simulation_builder.py: DTZ005
-policyengine_core/variables/variable.py: DTZ007
-policyengine_core/variables/variable.py: DTZ007
+policyengine_core/variables/_variable_attributes.py: DTZ007
+policyengine_core/variables/_variable_attributes.py: DTZ007

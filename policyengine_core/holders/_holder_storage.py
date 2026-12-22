@@ -11,6 +11,13 @@ if TYPE_CHECKING:
     from policyengine_core.variables import Variable
 
 
+def _memory_used_percent() -> float:
+    """Return the share of the machine's memory in use, in percent."""
+    import psutil
+
+    return psutil.virtual_memory().percent
+
+
 class _HolderState:
     """Declare the attributes of ``Holder`` that its parts use."""
 
@@ -127,7 +134,7 @@ class _HolderStorage(_HolderState):
     def _evict_fast_cache(
         self, period: Period, branch_name: str, contained: bool = False
     ) -> None:
-        """Drop the simulation's ``_fast_cache`` entries a storage write or delete makes stale.
+        """Drop the simulation's ``_fast_cache`` entries a storage change makes stale.
 
         ``Simulation.calculate`` answers a repeated request from
         ``_fast_cache``, keyed by ``(variable name, requested period)``,

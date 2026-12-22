@@ -24,7 +24,7 @@ def _store_on_disk(simulation):
 
 
 @pytest.mark.parametrize(
-    "definition_period, native, target, option, expected",
+    ("definition_period", "native", "target", "option", "expected"),
     [
         (MONTH, "2012-01", "2012", "add", [12.0]),
         (YEAR, "2012", "2012-01", "divide", [1.0]),
@@ -76,7 +76,7 @@ def test_option_cache_is_never_registered_exported_or_replayed_as_input(
 
 
 @pytest.mark.parametrize(
-    "definition_period, native, target, option, expected",
+    ("definition_period", "native", "target", "option", "expected"),
     [
         (MONTH, "2012-01", "2012", "add", [12.0]),
         (YEAR, "2012", "2012-01", "divide", [1.0]),

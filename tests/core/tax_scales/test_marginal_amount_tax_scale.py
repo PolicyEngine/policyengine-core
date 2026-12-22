@@ -1,10 +1,10 @@
+import pytest
 from numpy import array
-from pytest import fixture
 
 from policyengine_core import parameters, periods, taxscales, tools
 
 
-@fixture
+@pytest.fixture
 def data():
     return {
         "description": "Social security contribution tax scale",
@@ -31,7 +31,7 @@ def test_calc():
     tools.assert_near(result, [0, 0.23, 0.52])
 
 
-# TODO: move, as we're testing Scale, not MarginalAmountTaxScale
+# This tests ParameterScale, not MarginalAmountTaxScale.
 def test_dispatch_scale_type_on_creation(data):
     scale = parameters.ParameterScale("amount_scale", data, "")
     first_jan = periods.Instant((2017, 11, 1))

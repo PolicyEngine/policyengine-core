@@ -8,11 +8,14 @@ from tempfile import NamedTemporaryFile
 from types import ModuleType
 
 import huggingface_hub
+import numpy as np
+import pandas as pd
 import pytest
 import requests
 
 from policyengine_core import country_template
 from policyengine_core.country_template.data import CountryTemplateDataset
+from policyengine_core.data import Dataset
 from policyengine_core.data import dataset as dataset_module
 from policyengine_core.scripts import policyengine_command
 from policyengine_core.tools.win_file_manager import WindowsAtomicFileManager
@@ -231,3 +234,59 @@ def file_task(manager, contents, check_results):
         actual_content = manager.read().decode()
         expected_content = content.decode()
         check_results.append((expected_content, actual_content))
+
+
+#: For each format, a small dataset whose names are in alphabetical order,
+#: the order h5py and PyTables list a file's names in, whatever order they
+#: were written in. ``Dataset.TABLES`` names start with ``/``, as
+#: ``pd.HDFStore.keys()`` gives them.
+WRITTEN_DATASETS = {
+    Dataset.ARRAYS: {
+        "age": np.array([30, 40, 50]),
+        "income": np.array([1_000.0, 2_500.0, 0.0]),
+    },
+    Dataset.TIME_PERIOD_ARRAYS: {
+        "age": {"2023": np.array([30, 40]), "2024": np.array([31, 41])},
+        "income": {"2023": np.array([1_000.0, 0.0]), "2024": np.array([1_100.0, 5.0])},
+    },
+    Dataset.TABLES: {
+        "/household": pd.DataFrame({"household_id": [1, 2], "rent": [500.0, 0.0]}),
+        "/person": pd.DataFrame({"person_id": [1, 2, 3], "age": [30, 40, 50]}),
+    },
+}
+
+
+def assert_same_names_and_values(loaded: dict, written: dict) -> None:
+    """Check that ``loaded`` has ``written``'s names, in its order, and values."""
+    assert list(loaded) == list(written)
+    for name, value in written.items():
+        if isinstance(value, dict):
+            assert_same_names_and_values(loaded[name], value)
+        elif isinstance(value, pd.DataFrame):
+            pd.testing.assert_frame_equal(loaded[name], value)
+        else:
+            np.testing.assert_array_equal(loaded[name], value)
+
+
+@pytest.mark.parametrize(
+    "data_format",
+    list(WRITTEN_DATASETS),
+    ids=list(WRITTEN_DATASETS),
+)
+def test_load_dataset_reads_each_format_in_written_order(
+    tmp_path: Path, data_format: str
+) -> None:
+    if data_format == Dataset.TABLES:
+        # pd.HDFStore needs PyTables, which core doesn't depend on.
+        pytest.importorskip("tables")
+
+    class WrittenDataset(Dataset):
+        name = f"written_{data_format}"
+        label = f"Written {data_format}"
+        file_path = tmp_path / f"{data_format}.h5"
+
+    WrittenDataset.data_format = data_format
+    dataset = WrittenDataset()
+    dataset.save_dataset(WRITTEN_DATASETS[data_format])
+
+    assert_same_names_and_values(dataset.load_dataset(), WRITTEN_DATASETS[data_format])

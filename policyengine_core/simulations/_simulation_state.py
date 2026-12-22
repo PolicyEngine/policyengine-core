@@ -1,21 +1,22 @@
 """The attributes and members of ``Simulation`` that its parts use."""
 
-from typing import TYPE_CHECKING, Any
+from __future__ import annotations
 
-from policyengine_core.data.dataset import Dataset
-from policyengine_core.data_storage.store_history import StoreHistory
-from policyengine_core.periods import Instant, Period
-from policyengine_core.populations import Population
-from policyengine_core.simulations.current_law_values import (
-    SuppliedCurrentLawValues,
-)
-from policyengine_core.tracers import SimpleTracer
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from policyengine_core.data.dataset import Dataset
+    from policyengine_core.data_storage.store_history import StoreHistory
+    from policyengine_core.periods import Instant, Period
+    from policyengine_core.populations import Population
+    from policyengine_core.simulations.current_law_values import (
+        SuppliedCurrentLawValues,
+    )
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
+    from policyengine_core.tracers import SimpleTracer
 
 
 class _SimulationState:
@@ -42,7 +43,7 @@ class _SimulationState:
     _trace: bool | SimpleTracer
     _user_input_keys: set[tuple[str, str, Period]]
     branch_name: str
-    branches: dict[str, "Simulation"]
+    branches: dict[str, Simulation]
     dataset: Dataset
     default_calculation_period: str
     default_input_period: str
@@ -64,7 +65,7 @@ class _SimulationState:
         def read_only(self) -> bool: ...
 
         @property
-        def tax_benefit_system(self) -> "TaxBenefitSystem": ...
+        def tax_benefit_system(self) -> TaxBenefitSystem: ...
 
         def _get_visible_branch_names(self) -> list[str]: ...
 
@@ -84,4 +85,4 @@ class _SimulationState:
             self, variable_name: str, period: Period = ...
         ) -> ArrayLike: ...
 
-        def get_branch(self, name: str = ...) -> "Simulation": ...
+        def get_branch(self, name: str = ...) -> Simulation: ...

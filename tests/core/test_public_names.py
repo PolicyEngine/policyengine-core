@@ -2,14 +2,17 @@
 
 ``policyengine_core/_public_names/public_names.json`` lists the names of core's
 public modules and the public members of their classes. The first test fails
-when the file and the code differ (rule core.quality.public-names-snapshot);
-the others test the collector on small packages written for the test.
+when the file and the code differ (rule core.quality.public-names-snapshot),
+and the second checks that it reads this checkout's code. The others test the
+collector on small packages written for the test, and how a difference is
+named.
 """
 
 from __future__ import annotations
 
 import importlib
 import json
+import os
 import subprocess
 import sys
 import textwrap
@@ -57,29 +60,65 @@ def write_package(
             del sys.modules[module_name]
 
 
-def test_public_names_file_matches_the_code():
-    relative_file = PUBLIC_NAMES_FILE.relative_to(ROOT).as_posix()
-    assert PUBLIC_NAMES_FILE.is_file(), (
-        f"{relative_file} is missing: run make public-names and commit it."
-    )
-    # A fresh interpreter imports only the public modules, so another test's
-    # change to a core class can't reach the names.
+def collect_in_new_process(environment: dict[str, str] | None = None) -> dict:
+    """Return the names the collector finds in a new Python process.
+
+    A fresh interpreter imports only the public modules, so another test's
+    change to a core class can't reach the names.
+    """
     collected = subprocess.run(
         [sys.executable, str(SCRIPT), "--print"],
         capture_output=True,
         text=True,
         check=False,
         cwd=ROOT,
+        env=environment,
     )
     assert collected.returncode == 0, collected.stderr
+    return json.loads(collected.stdout)
 
-    found = public_names.differences(read_public_names(), json.loads(collected.stdout))
+
+def test_public_names_file_matches_the_code():
+    relative_file = PUBLIC_NAMES_FILE.relative_to(ROOT).as_posix()
+    assert PUBLIC_NAMES_FILE.is_file(), (
+        f"{relative_file} is missing: run make public-names and commit it."
+    )
+
+    found = public_names.differences(read_public_names(), collect_in_new_process())
 
     assert found == [], (
         f"The public names in the code differ from {relative_file}:\n"
         + "\n".join(found)
         + "\nIf the change is intended, run make public-names and commit the file."
     )
+
+
+def test_the_check_collects_the_checkouts_names(tmp_path):
+    """The collector reads this checkout's core, whatever else is importable.
+
+    The test compares the names with this checkout's file, so they must come
+    from this checkout's code, not from another copy of core that the
+    interpreter's environment or PYTHONPATH holds.
+    """
+    elsewhere = tmp_path / "policyengine_core"
+    (elsewhere / "_public_names").mkdir(parents=True)
+    (elsewhere / "__init__.py").write_text("Elsewhere = 1\n", encoding="utf-8")
+    (elsewhere / "_public_names" / "__init__.py").write_text(
+        textwrap.dedent(
+            """
+            from pathlib import Path
+
+            PUBLIC_MODULES = ("policyengine_core",)
+            PUBLIC_NAMES_FILE = Path(__file__).parent / "public_names.json"
+            """
+        ),
+        encoding="utf-8",
+    )
+
+    names = collect_in_new_process({**os.environ, "PYTHONPATH": str(tmp_path)})
+
+    assert "Simulation" in names["modules"]["policyengine_core"]
+    assert "Elsewhere" not in names["modules"]["policyengine_core"]
 
 
 def test_members_of_private_bases_are_listed(write_package):

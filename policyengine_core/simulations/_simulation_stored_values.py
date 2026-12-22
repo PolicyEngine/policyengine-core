@@ -179,7 +179,9 @@ class _StoredValues(_SimulationState):
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
-        >>> simulation = Simulation(CountryTaxBenefitSystem())
+        >>> simulation = Simulation(
+        ...     CountryTaxBenefitSystem(), situation={'persons': {'Ari': {}, 'Bo': {}}}
+        ... )
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.set_input('age', '2018-05', [13, 14])
         >>> simulation.get_array('age', '2018-05')
@@ -252,11 +254,13 @@ class _StoredValues(_SimulationState):
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
-        >>> simulation = Simulation(CountryTaxBenefitSystem())
+        >>> simulation = Simulation(
+        ...     CountryTaxBenefitSystem(), situation={'persons': {'Ari': {}, 'Bo': {}}}
+        ... )
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.set_input('age', '2018-05', [13, 14])
         >>> [str(period) for period in simulation.get_known_periods('age')]
-        ['2018-05', '2018-04']
+        ['2018-04', '2018-05']
 
         """
         return self.get_holder(variable).get_known_periods()
@@ -270,7 +274,9 @@ class _StoredValues(_SimulationState):
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
-        >>> simulation = Simulation(CountryTaxBenefitSystem())
+        >>> simulation = Simulation(
+        ...     CountryTaxBenefitSystem(), situation={'persons': {'Ari': {}, 'Bo': {}}}
+        ... )
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.get_array('age', '2018-04')
         array([12, 14], dtype=int32)

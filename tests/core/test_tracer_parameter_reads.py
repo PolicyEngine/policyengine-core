@@ -617,8 +617,9 @@ def test_key_look_up_before_a_parameter_starts_records_that_parameter(
     ]
 
 
-# A str and Enum subclass, not a StrEnum, whose str() would be the value: the
-# functional form builds the same class as `class Zone(str, enum.Enum)`.
+# The same str and Enum class as `class Zone(str, enum.Enum)`, built with the
+# functional form, which Ruff's UP042 doesn't report: as a StrEnum, str() of a
+# member would be its value, and the test needs one where it isn't.
 Zone = enum.Enum("Zone", {"NORTH": "north"}, type=str)
 
 
@@ -633,6 +634,7 @@ def test_key_look_up_by_a_string_enum_member_records_the_member_as_a_path(
         taxes = parameters(period).taxes
         return person.filled_array(read_rate_by_key_with_default(taxes, Zone.NORTH))
 
+    assert str(Zone.NORTH) != Zone.NORTH.value
     define_variable(system, "rate_by_zone", formula)
     simulation = traced_simulation()
 

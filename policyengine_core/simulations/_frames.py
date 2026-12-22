@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import Lock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import numpy as np
 
@@ -290,7 +290,7 @@ class _Frame:
         # its epoch, so it still records every source of the reused value.
         return cached.array
 
-    def __enter__(self) -> _Frame:
+    def __enter__(self) -> Self:
         simulation = self.simulation
         self.restart()
         self.outer = outer = _calculation_frames.get()

@@ -44,7 +44,7 @@
     "_stored_value": "function",
     "_stores": "function",
     "_stores_user_input": "function",
-    "_supplied_records": "function",
+    "_supply_masks": "function",
     "_to_array": "function",
     "check_partial_input": "function",
     "clone": "function",

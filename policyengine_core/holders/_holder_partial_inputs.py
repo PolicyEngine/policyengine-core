@@ -377,7 +377,7 @@ class _HolderPartialInputs(_HolderInputs):
             )
         )
 
-    def _supplied_records(self) -> list[dict]:
+    def _supply_masks(self) -> list[dict]:
         # The records of which records supplied an input, where there are any.
         return [
             records
@@ -395,7 +395,7 @@ class _HolderPartialInputs(_HolderInputs):
 
         Only those for periods within ``period``, or every one without it.
         """
-        stores = self._supplied_records()
+        stores = self._supply_masks()
         if not stores:
             # Nothing to forget: ``period`` need not even parse.
             return

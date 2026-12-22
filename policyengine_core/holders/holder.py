@@ -609,7 +609,7 @@ class Holder(_HolderPartialInputs):
         if not derived:
             # The value stored replaces what some records supplied before. Only
             # now: an input refused above changes nothing.
-            for records in self._supplied_records():
+            for records in self._supply_masks():
                 records.pop((self._storage_period(period), branch_name), None)
         earlier_setting = None
         if recorder is not None:

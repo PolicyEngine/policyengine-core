@@ -521,6 +521,7 @@ def test_retry_can_cache_a_formula_result_after_an_uncached_fallback():
         original(person, period)
         if len(calls) > 1:
             return np.full(person.count, 7.0)
+        return None
 
     simulation.tax_benefit_system.update_variable(
         _variable("carried", periods.YEAR, carried)
@@ -541,6 +542,7 @@ def test_converted_retry_can_cache_a_real_result_after_fallback(method):
         original(person, period)
         if len(calls) > 1:
             return np.full(person.count, 84.0)
+        return None
 
     simulation.tax_benefit_system.update_variable(
         _variable("carried", periods.YEAR, carried)

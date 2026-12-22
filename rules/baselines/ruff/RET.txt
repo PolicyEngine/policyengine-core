@@ -8,6 +8,3 @@ policyengine_core/simulations/individual_sim.py: RET503
 policyengine_core/simulations/individual_sim.py: RET504
 policyengine_core/simulations/individual_sim.py: RET504
 policyengine_core/simulations/individual_sim.py: RET504
-tests/core/test_branch_input_fixed_point.py: RET503
-tests/core/test_branch_input_fixed_point.py: RET503
-tests/core/test_dependency_recorder_reads.py: RET504

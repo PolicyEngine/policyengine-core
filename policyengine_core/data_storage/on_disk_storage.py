@@ -105,7 +105,7 @@ def encode_array(value: ArrayLike, context: str) -> numpy.ndarray:
     for item in array.flat:
         if item is None or type(item) in (str, bool, int, float):
             items.append(item)
-        elif isinstance(item, numpy.longdouble):
+        elif isinstance(item, numpy.generic) and item.dtype.char == "g":
             items.append({"longdouble": str(item)})
         elif isinstance(item, numpy.generic) and item.dtype.kind in "biufU":
             items.append(item.item())
@@ -344,10 +344,9 @@ class OnDiskStorage:
 
     def _decode_file(self, file: str) -> ArrayLike:
         enum = self._enums.get(file)
-        array = load_array(file)
         if enum is not None:
-            return EnumArray(array, enum)
-        return array
+            return EnumArray(numpy.load(file), enum)
+        return load_array(file)
 
     def get(self, period: Period, branch_name: str = "default") -> ArrayLike:
         if self.is_eternal:

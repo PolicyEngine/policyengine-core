@@ -46,8 +46,10 @@ class VariableGraph:
         self,
         aggregate: bool = False,
         max_depth: int | None = None,
-        output_vars: list[str] = [],
+        output_vars: list[str] | None = None,
     ) -> VisualizeNode:
+        if output_vars is None:
+            output_vars = []
         depth = 1
         is_root = True
 
@@ -61,12 +63,14 @@ class VariableGraph:
     def visualize(
         self,
         name: str,
-        output_vars: list[str] = [],
+        output_vars: list[str] | None = None,
         aggregate=False,
         max_depth: int | None = None,
         dir="_variable_graphs",
     ) -> None:
         """Visualize the computation log of a simulation as a relationship graph in the web browser."""
+        if output_vars is None:
+            output_vars = []
         try:
             os.mkdir(dir)
         except FileExistsError:
@@ -175,8 +179,10 @@ class VisualizeNode:
         children: list[VisualizeNode],
         is_leaf=False,
         aggregate=False,
-        output_vars: list[str] = [],
+        output_vars: list[str] | None = None,
     ):
+        if output_vars is None:
+            output_vars = []
         self.node = node
         self.name = node.name
         self.children = children

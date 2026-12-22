@@ -409,7 +409,7 @@ def test_lookups_on_an_unfilled_wrapper_raise_attribute_error(wrapper_class):
     unfilled = wrapper_class.__new__(wrapper_class)
 
     with pytest.raises(AttributeError):
-        unfilled.taxes
+        _ = unfilled.taxes
     assert getattr(unfilled, "__setstate__", None) is None
     assert not hasattr(unfilled, "parameter_node_at_instant")
     assert not hasattr(unfilled, "parameter_node")

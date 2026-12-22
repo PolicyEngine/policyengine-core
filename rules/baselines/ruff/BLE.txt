@@ -5,7 +5,6 @@
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
 policyengine_core/_step_timings.py: BLE001
 policyengine_core/holders/holder.py: BLE001
-policyengine_core/parameters/helpers.py: BLE001
 policyengine_core/simulations/_simulation_cached_calculation.py: BLE001
 policyengine_core/simulations/helpers.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_population.py: BLE001
@@ -25,7 +24,6 @@ policyengine_core/tools/_version_comparison/command.py: BLE001
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/dependency_map.py: BLE001
 policyengine_core/tools/dependency_map.py: BLE001
-policyengine_core/tools/hugging_face.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001

@@ -216,7 +216,9 @@ def _differing_elements(baseline: dict, candidate: dict, limit: int = 10):
         return None
     differing = [
         {"index": index, "baseline": left_value, "candidate": right_value}
-        for index, (left_value, right_value) in enumerate(zip(left, right))
+        for index, (left_value, right_value) in enumerate(
+            zip(left, right, strict=False)
+        )
         if canonical_text(left_value) != canonical_text(right_value)
     ]
     return {"count": len(differing), "first": differing[:limit]}

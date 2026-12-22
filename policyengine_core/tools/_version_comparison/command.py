@@ -361,7 +361,7 @@ def _read_inputs(arguments) -> tuple:
     try:
         reform_definitions = reforms.read_reform_files(arguments.reform or [])
     except (OSError, ValueError) as error:
-        raise UsageError(f"--reform: {error}")
+        raise UsageError(f"--reform: {error}") from error
     path = arguments.households or households.default_households_file(
         arguments.country_package
     )
@@ -380,7 +380,7 @@ def _read_inputs(arguments) -> tuple:
     try:
         household_contents = households.read_households(path)
     except (OSError, ValueError) as error:
-        raise UsageError(f"--households: {error}")
+        raise UsageError(f"--households: {error}") from error
     return Path(path), household_contents, reform_definitions
 
 
@@ -549,7 +549,7 @@ def _prepare_output(output: Path) -> None:
             if path.exists():
                 path.unlink()
     except OSError as error:
-        raise UsageError(f"--output {output} cannot be used: {error}")
+        raise UsageError(f"--output {output} cannot be used: {error}") from error
 
 
 def run_comparison(arguments, run_side=None) -> int:

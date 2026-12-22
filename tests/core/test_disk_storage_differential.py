@@ -203,7 +203,9 @@ def test_disk_storage_gives_the_results_memory_storage_gives(operations):
             assert on_disk.apply(operation) == expected, operation
             assert on_disk.missing_files() == [], operation
 
-        for member_in_memory, member_on_disk in zip(in_memory.members, on_disk.members):
+        for member_in_memory, member_on_disk in zip(
+            in_memory.members, on_disk.members, strict=False
+        ):
             for variable in CALCULATED:
                 for period in MONTHS:
                     assert _outcome(

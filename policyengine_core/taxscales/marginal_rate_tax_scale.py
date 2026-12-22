@@ -21,6 +21,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
                 tax_scale.thresholds[:-1],
                 tax_scale.thresholds[1:],
                 tax_scale.rates,
+                strict=False,
             ):
                 self.combine_bracket(rate, threshold_low, threshold_high)
 
@@ -233,7 +234,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
             unit=self.unit,
         )
 
-        for threshold, rate in zip(self.thresholds, self.rates):
+        for threshold, rate in zip(self.thresholds, self.rates, strict=False):
             if threshold == 0:
                 previous_rate = 0
                 theta = 0
@@ -314,7 +315,7 @@ class MarginalRateTaxScale(RateTaxScaleLike):
         previous_rate = self.rates[0]
 
         for threshold, rate in itertools.islice(
-            zip(self.thresholds, self.rates),
+            zip(self.thresholds, self.rates, strict=False),
             1,
             None,
         ):

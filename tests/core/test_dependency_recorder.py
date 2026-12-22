@@ -364,7 +364,7 @@ def test_recorded_run_matches_an_unrecorded_run_and_leaves_nothing_behind():
     with _recording(recorded) as recorder:
         recorded_values = [recorded.calculate(name, JANUARY) for name in variables]
 
-    for name, value in zip(variables, recorded_values):
+    for name, value in zip(variables, recorded_values, strict=False):
         assert np.array_equal(value, unrecorded.calculate(name, JANUARY)), name
     assert recorder.record().keys
     # Afterwards the simulation is as it was: untraced, with a plain tracer

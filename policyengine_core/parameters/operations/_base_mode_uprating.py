@@ -130,7 +130,7 @@ def parse_uprating_base(
             # ``instant`` accepts impossible dates, such as 2020-02-30 or year
             # 0, that fail only when something reads them as a date. A year
             # past the C int range overflows instead.
-            base_instant.date
+            _ = base_instant.date
         except (AssertionError, OverflowError, TypeError, ValueError):
             base_instant = None
     if not isinstance(base_instant, Instant):

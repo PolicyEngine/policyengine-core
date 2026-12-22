@@ -474,7 +474,7 @@ class _CachedCalculation(_FormulaRuns):
                 array = holder.default_array()
                 # Not stored, but what reads it is (see ``set_input``).
                 holder._record_store(period, next_sequence_number())
-            except RecursionError:
+            except RecursionError as error:
                 if isinstance(self.tracer, FullTracer):
                     self.tracer.print_computation_log()
                 stack = self.tracer.stack
@@ -486,7 +486,7 @@ class _CachedCalculation(_FormulaRuns):
                 )
                 raise Exception(
                     f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
-                )
+                ) from error
 
             # Neither cache keeps a result an input change may have made obsolete
             # (see ``_cache_result``).

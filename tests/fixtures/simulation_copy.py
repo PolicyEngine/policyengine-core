@@ -51,7 +51,8 @@ def build_simulation(
         tax_benefit_system,
         {
             "persons": {
-                name: {"salary": {JAN: salary}} for name, salary in zip(names, salaries)
+                name: {"salary": {JAN: salary}}
+                for name, salary in zip(names, salaries, strict=False)
             },
             "households": {
                 f"h{i}": {

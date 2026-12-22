@@ -105,8 +105,9 @@ def gc_calls(restore_gc, monkeypatch):
     """
     calls = []
     for name in ("disable", "enable"):
+        real = getattr(gc, name)
 
-        def spy(real=getattr(gc, name), name=name):
+        def spy(real=real, name=name):
             calls.append(name)
             return real()
 

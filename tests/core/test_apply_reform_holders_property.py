@@ -173,7 +173,7 @@ INPUT_ROWS = st.lists(
     branch=True,
 )
 def test_unchanged_recorded_inputs_survive_reforms(rows, defaults, on_disk, branch):
-    mask, incomes, eternal = zip(*rows)
+    mask, incomes, eternal = zip(*rows, strict=False)
     simulation = build(mask)
     if on_disk:
         store_on_disk(simulation, "income", "annual_value", "eternal_value")
@@ -195,7 +195,7 @@ def test_unchanged_recorded_inputs_survive_reforms(rows, defaults, on_disk, bran
 
     for default in defaults:
         simulation.apply_reform(change_default(default))
-        for member, keys in zip(members, input_keys):
+        for member, keys in zip(members, input_keys, strict=False):
             assert member._user_input_keys == keys
             for name, expected in supplied.items():
                 np.testing.assert_array_equal(member.calculate(name, YEAR), expected)

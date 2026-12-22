@@ -62,11 +62,11 @@ def download_gcs_file(
     try:
         import google.auth
         from google.cloud import storage
-    except ImportError:
+    except ImportError as error:
         raise ImportError(
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
-        )
+        ) from error
 
     credentials, project_id = _get_gcs_credentials()
 
@@ -105,11 +105,11 @@ def upload_gcs_file(
     try:
         import google.auth
         from google.cloud import storage
-    except ImportError:
+    except ImportError as error:
         raise ImportError(
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
-        )
+        ) from error
 
     credentials, project_id = _get_gcs_credentials()
 
@@ -136,11 +136,11 @@ def _get_gcs_credentials():
     try:
         import google.auth
         from google.auth import exceptions as auth_exceptions
-    except ImportError:
+    except ImportError as error:
         raise ImportError(
             "google-cloud-storage is required for gs:// URLs. "
             "Install it with: pip install google-cloud-storage"
-        )
+        ) from error
 
     # First try default credentials (e.g., from gcloud auth, service account, etc.)
     try:

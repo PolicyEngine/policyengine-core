@@ -435,7 +435,8 @@ def sum_of_variables(variables: list[str] | str) -> Callable:
 
     """
     warn(
-        "Sum-of-variables formulas are deprecated- please use `adds` or `subtracts` instead."
+        "Sum-of-variables formulas are deprecated- please use `adds` or `subtracts` instead.",
+        stacklevel=1,
     )
 
     def sum_of_variables(entity, period, parameters):

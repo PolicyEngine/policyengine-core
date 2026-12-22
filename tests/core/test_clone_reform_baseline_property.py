@@ -67,7 +67,7 @@ def _situation(salary):
     """``salary`` for each person, or, with ``None``, no one's salary."""
     persons = {person: {} for person in PEOPLE}
     if salary is not None:
-        for person, amount in zip(PEOPLE, salary):
+        for person, amount in zip(PEOPLE, salary, strict=False):
             persons[person]["salary"] = {PERIOD: amount}
     return {"persons": persons, "households": {"h": {"parents": PEOPLE}}}
 
@@ -258,7 +258,9 @@ def test_every_clone_has_a_baseline_of_its_own(reform, salary, steps_):
     sets = [id(s.invalidated_caches) for s in simulations]
     assert len(set(sets)) == len(sets)
 
-    for member, parent, made_by in zip(family.members, family.parents, family.made_by):
+    for member, parent, made_by in zip(
+        family.members, family.parents, family.made_by, strict=False
+    ):
         baseline = member.baseline
         if made_by == "branch":
             assert baseline is parent.baseline

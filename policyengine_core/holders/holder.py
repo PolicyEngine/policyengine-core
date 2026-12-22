@@ -492,7 +492,7 @@ class Holder(_HolderInputs):
         period = _input_period(self.variable, period)
         if self.variable.is_neutralized:
             warning_message = f"You cannot set a value for the variable {self.variable.name}, as it has been neutralized. The value you provided ({array}) will be ignored."
-            return warnings.warn(warning_message, Warning)
+            return warnings.warn(warning_message, Warning, stacklevel=1)
         array = parse_boolean_input(self.variable, period, array)
         if self.variable.value_type in (float, int) and isinstance(array, str):
             array = tools.eval_expression(array)
@@ -613,10 +613,10 @@ class Holder(_HolderInputs):
         if value.dtype != dtype:
             try:
                 value = value.astype(dtype)
-            except ValueError:
+            except ValueError as error:
                 raise ValueError(
                     f'Unable to set value "{value}" for variable "{self.variable.name}", as the variable dtype "{self.variable.dtype}" does not match the value dtype "{value.dtype}".'
-                )
+                ) from error
         if validate_nan:
             self._raise_if_input_contains_nan(value)
         return value

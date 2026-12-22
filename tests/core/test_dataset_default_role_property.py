@@ -381,7 +381,7 @@ def test_suffixed_entity_roles_preserve_explicit_assignment(
         expected_count = sum(index in matching_indices for index in role_indices)
         expected_sum = sum(
             value
-            for value, index in zip(values, role_indices)
+            for value, index in zip(values, role_indices, strict=False)
             if index in matching_indices
         )
         assert household.nb_persons(role=role).tolist() == [expected_count]

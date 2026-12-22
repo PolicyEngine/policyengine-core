@@ -48,20 +48,20 @@ def _load_yaml_file(file_path):
         except (
             config.yaml.scanner.ScannerError,
             config.yaml.parser.ParserError,
-        ):
+        ) as error:
             stack_trace = traceback.format_exc()
             raise ParameterParsingError(
                 "Invalid YAML. Check the traceback above for more details.",
                 file_path,
                 stack_trace,
-            )
-        except Exception:
+            ) from error
+        except Exception as error:
             stack_trace = traceback.format_exc()
             raise ParameterParsingError(
                 "Invalid parameter file content. Check the traceback above for more details.",
                 file_path,
                 stack_trace,
-            )
+            ) from error
 
 
 def _parse_child(child_name, child, child_path):

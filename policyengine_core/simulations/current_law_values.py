@@ -547,7 +547,9 @@ def check_population(simulation: Simulation, values: CurrentLawValues) -> None:
             continue
         if ids.shape == expected.shape:
             different = np.flatnonzero(
-                np.array([left != right for left, right in zip(ids, expected)])
+                np.array(
+                    [left != right for left, right in zip(ids, expected, strict=False)]
+                )
             )
             detail = (
                 f"the {len(ids)} IDs differ, first at position {int(different[0])} "

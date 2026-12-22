@@ -98,7 +98,7 @@ def download_huggingface_dataset(
             raise Exception(
                 f"Unable to download dataset {repo_filename} from Hugging Face. This may be because the repo "
                 f"is private, the URL is malformed, or the dataset does not exist. The full error is {traceback.format_exc()}"
-            )
+            ) from error
         requires_authentication = True
 
     authentication_token: str | None = None

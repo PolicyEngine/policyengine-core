@@ -86,9 +86,9 @@ def test_lookups_on_an_unfilled_population_raise_attribute_error(population_clas
     assert getattr(unfilled, "__setstate__", None) is None
     assert not hasattr(unfilled, "household")
     with pytest.raises(AttributeError):
-        unfilled.entity
+        _ = unfilled.entity
     with pytest.raises(AttributeError):
-        unfilled.simulation
+        _ = unfilled.simulation
 
 
 def test_copy_protocol_lookups_on_a_population_find_nothing():
@@ -105,7 +105,7 @@ def test_population_projector_shortcuts_still_resolve():
         simulation.persons.household("rent", JAN), simulation.household("rent", JAN)
     )
     with pytest.raises(AttributeError, match="not a known attribute"):
-        simulation.persons.not_an_entity
+        _ = simulation.persons.not_an_entity
 
 
 def test_shallow_copy_of_a_population_shares_its_holders():

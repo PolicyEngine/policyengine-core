@@ -120,7 +120,7 @@ def _by_person(simulation, variable, period):
     """What each person reads, keyed by person id."""
     ids = np.asarray(simulation.calculate("person_id", ETERNITY))
     values = np.asarray(simulation.calculate(variable, period, map_to="person"))
-    return dict(zip(ids.tolist(), values.tolist()))
+    return dict(zip(ids.tolist(), values.tolist(), strict=False))
 
 
 def _recorded_inputs(simulation):
@@ -139,7 +139,7 @@ def _check(reform, population, calculations, n, seed):
         arm = _arms(calculated)[-1] if on_baseline else calculated
         if variable in arm.tax_benefit_system.variables:
             arm.calculate(variable, period)
-    for arm, export in zip(_arms(calculated), exports):
+    for arm, export in zip(_arms(calculated), exports, strict=False):
         pd.testing.assert_frame_equal(_recorded_inputs(arm), export)
 
     subsample(calculated)
@@ -147,14 +147,16 @@ def _check(reform, population, calculations, n, seed):
     unreformed = subsample(_simulation("none", population))
 
     assert len(_arms(calculated)) == len(_arms(uncalculated)) == len(_arms(reference))
-    for arm, uncalculated_arm in zip(_arms(calculated), _arms(uncalculated)):
+    for arm, uncalculated_arm in zip(
+        _arms(calculated), _arms(uncalculated), strict=False
+    ):
         pd.testing.assert_frame_equal(
             _recorded_inputs(arm),
             _recorded_inputs(uncalculated_arm),
         )
     for variable, period in OUTPUTS:
         for arm, uncalculated_arm, reference_arm in zip(
-            _arms(calculated), _arms(uncalculated), _arms(reference)
+            _arms(calculated), _arms(uncalculated), _arms(reference), strict=False
         ):
             if variable not in arm.tax_benefit_system.variables:
                 continue

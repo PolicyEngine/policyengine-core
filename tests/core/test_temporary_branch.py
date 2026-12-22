@@ -211,7 +211,9 @@ def test_a_formula_calculates_in_a_temporary_branch_and_keeps_its_result(
     raised_situation = {
         "persons": {
             name: {**person, "salary": {PERIOD: salary + SALARY_RISE}}
-            for (name, person), salary in zip(SITUATION["persons"].items(), SALARY)
+            for (name, person), salary in zip(
+                SITUATION["persons"].items(), SALARY, strict=False
+            )
         },
         "households": SITUATION["households"],
     }

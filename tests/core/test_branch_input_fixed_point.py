@@ -728,7 +728,7 @@ def test_distinct_clones_with_the_same_branch_path_do_not_prove_a_fixed_point():
     simulation.set_input("fp_clone_x", "2020", np.array([0.0]))
     original = simulation.get_branch("same_path")
     clones.extend([original, original.clone(), original.clone()])
-    for clone, value in zip(clones, (1.0, 2.0, 3.0)):
+    for clone, value in zip(clones, (1.0, 2.0, 3.0), strict=False):
         clone.set_input("fp_clone_x", "2020", np.array([value]))
 
     assert simulation.calculate("fp_clone_outer", "2020").tolist() == [0.0]
@@ -765,7 +765,9 @@ def test_rotating_same_path_clones_do_not_prove_a_fixed_point_between_attempts()
     simulation.set_input("fp_rotate_x", "2020", np.array([0.0]))
     original = simulation.get_branch("same_path")
     clones.extend([original, original.clone(), original.clone()])
-    for next_clone, (clone, value) in enumerate(zip(clones, (1.0, 2.0, 0.0)), 1):
+    for next_clone, (clone, value) in enumerate(
+        zip(clones, (1.0, 2.0, 0.0), strict=False), 1
+    ):
         clone.set_input("fp_rotate_x", "2020", np.array([value]))
         clone.set_input("fp_rotate_next", "2020", np.array([next_clone % 3]))
 
@@ -840,7 +842,9 @@ def test_rotating_read_only_clones_do_not_prove_a_fixed_point_between_attempts(
             clones.append(simulation.get_branch("same_path"))
         else:
             clones.append(original.clone())
-    for next_clone, (clone, value) in enumerate(zip(clones, (1.0, 2.0, 0.0)), 1):
+    for next_clone, (clone, value) in enumerate(
+        zip(clones, (1.0, 2.0, 0.0), strict=False), 1
+    ):
         clone.set_input("fp_rotate_x", "2020", np.array([value]))
         clone.set_input("fp_rotate_next", "2020", np.array([min(next_clone, 2)]))
     simulation.branches["same_path"] = original

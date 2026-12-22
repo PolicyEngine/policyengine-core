@@ -52,8 +52,8 @@ DUPLICATES = {
 def partly_read_tree():
     tree = build_tree()
     held = tree(INSTANT)
-    held.group.x
-    held.by_zone.z1.amount
+    _ = held.group.x
+    _ = held.by_zone.z1.amount
     return tree, held
 
 
@@ -290,7 +290,7 @@ SLOTTED_PARAMETER_NODE_DUPLICATES = {
 def test_a_slotted_parameter_node_keeps_its_slots(duplicate):
     parameter_node = SlottedParameterNode("", data=TREE)
     parameter_node.marker = "parameter node"
-    parameter_node(INSTANT).group.x
+    _ = parameter_node(INSTANT).group.x
 
     copied = duplicate(parameter_node)
 
@@ -329,7 +329,7 @@ def tree_with_an_unrelated_branch():
 def test_a_pickled_node_leaves_the_parameter_tree_behind(protocol):
     tree = tree_with_an_unrelated_branch()
     group = tree(INSTANT).group
-    group.x
+    _ = group.x
 
     data = pickle.dumps(group, protocol=protocol)
 
@@ -342,7 +342,7 @@ def test_a_pickled_node_leaves_the_parameter_tree_behind(protocol):
 def test_a_deep_copied_node_leaves_the_parameter_tree_behind():
     tree = tree_with_an_unrelated_branch()
     group = tree(INSTANT).group
-    group.x
+    _ = group.x
     RecordsDeepCopies.copies = 0
 
     copied = copy.deepcopy(group)
@@ -388,7 +388,7 @@ def test_add_child_on_a_copy_of_a_fully_read_node_changes_only_shared_items(
     assert held["x"] == 99 and held.x == 10
     assert held["extra"] == 77
     with pytest.raises(ParameterNotFoundError):
-        held.extra
+        _ = held.extra
     assert duplicate.x == 99 and duplicate.extra == 77
     assert list(held._children) == ["x", "y", "extra"]
 
@@ -490,7 +490,7 @@ def test_children_written_directly_are_items_and_not_attributes():
     with pytest.raises(KeyError):
         held["y"]
     with pytest.raises(ParameterNotFoundError):
-        held.written
+        _ = held.written
     assert held.x == 10 and held.y == 20
 
 

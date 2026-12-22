@@ -146,14 +146,14 @@ class YamlFile(pytest.File):
     def collect(self):
         try:
             tests = yaml.load(self.path.open(), Loader=Loader)
-        except (yaml.YAMLError, TypeError):
+        except (yaml.YAMLError, TypeError) as error:
             message = os.linesep.join(
                 [
                     traceback.format_exc(),
                     f"'{self.path}' is not a valid YAML file. Check the stack trace above for more details.",
                 ]
             )
-            raise ValueError(message)
+            raise ValueError(message) from error
 
         if not isinstance(tests, list):
             tests: list[dict] = [tests]

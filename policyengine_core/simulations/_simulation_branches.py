@@ -56,10 +56,11 @@ class _Branches(_DatasetInputs):
         trace: bool = False,
         clone_tax_benefit_system: bool = True,
     ) -> Simulation:
-        """Copy the simulation just enough to be able to run the copy without modifying the original simulation.
+        """Copy the simulation just enough to run the copy.
 
-        The copy records its own cache invalidations (``invalidated_caches``,
-        starting from this simulation's pending ones). A simulation that
+        Running the copy doesn't modify the original simulation. The copy records its
+        own cache invalidations (``invalidated_caches``, starting from this
+        simulation's pending ones). A simulation that
         compares with current law gives the copy its own current-law copy
         only if it has built one (see :meth:`current_law_simulation`): if
         that is a branch of this simulation, the copy gets a copy of that

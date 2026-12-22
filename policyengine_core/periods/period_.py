@@ -17,11 +17,14 @@ if TYPE_CHECKING:
 class Period(tuple):
     """Toolbox to handle date intervals.
 
-    A period is a triple (unit, start, size), where unit is either "month" or "year", where start format is a
+    A period is a triple (unit, start, size), where unit is either "month" or "year",
+    where start format is a
     (year, month, day) triple, and where size is an integer > 1.
 
     Since a period is a triple it can be used as a dictionary key.
     """
+
+    __slots__ = ()
 
     def __repr__(self) -> str:
         """Transform period to to its Python representation as a string.
@@ -360,7 +363,10 @@ class Period(tuple):
         )
 
     def contains(self, other: Period) -> bool:
-        """Returns ``True`` if the period contains ``other``. For instance, ``period(2015)`` contains ``period(2015-01)``"""
+        """Returns ``True`` if the period contains ``other``.
+
+        For instance, ``period(2015)`` contains ``period(2015-01)``
+        """
         return self.start <= other.start and self.stop >= other.stop
 
     @property
@@ -396,7 +402,7 @@ class Period(tuple):
         >>> period('year', '2012', 1).size_in_days
         366
         """
-        unit, instant, length = self
+        unit, _instant, length = self
 
         if unit == config.DAY:
             return length

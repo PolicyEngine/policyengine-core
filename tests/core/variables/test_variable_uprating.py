@@ -186,7 +186,7 @@ YEARS = range(2008, 2023)
 PAIRS = [(known, requested) for known, requested in itertools.combinations(YEARS, 2)]
 
 
-@pytest.mark.parametrize("known,requested", PAIRS)
+@pytest.mark.parametrize(("known", "requested"), PAIRS)
 def test_uprated_value_equals_value_times_flat_index_ratio(system, known, requested):
     """For every known year before every requested year, the result is the
     known value times the ratio of the index held flat where undefined. Where
@@ -201,7 +201,7 @@ def test_uprated_value_equals_value_times_flat_index_ratio(system, known, reques
         assert result == pytest.approx(VALUE, rel=1e-6)
 
 
-@pytest.mark.parametrize("known,requested", PAIRS)
+@pytest.mark.parametrize(("known", "requested"), PAIRS)
 def test_matches_explicitly_backdated_index(system, backdated_system, known, requested):
     """Differential: holding the index flat before it starts gives the same
     result as a country package explicitly extending the index's first value

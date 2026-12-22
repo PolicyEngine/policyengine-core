@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from typing import Any, Optional
 
-import numpy
+import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 
@@ -45,16 +45,16 @@ def average_rate(
     average_rate = 1 - target / varying
 
     if trim is not None:
-        average_rate = numpy.where(
+        average_rate = np.where(
             average_rate <= max(trim),
             average_rate,
-            numpy.nan,
+            np.nan,
         )
 
-        average_rate = numpy.where(
+        average_rate = np.where(
             average_rate >= min(trim),
             average_rate,
-            numpy.nan,
+            np.nan,
         )
 
     return average_rate
@@ -99,16 +99,16 @@ def marginal_rate(
     marginal_rate = +1 - (target[:-1] - target[1:]) / (varying[:-1] - varying[1:])
 
     if trim is not None:
-        marginal_rate = numpy.where(
+        marginal_rate = np.where(
             marginal_rate <= max(trim),
             marginal_rate,
-            numpy.nan,
+            np.nan,
         )
 
-        marginal_rate = numpy.where(
+        marginal_rate = np.where(
             marginal_rate >= min(trim),
             marginal_rate,
-            numpy.nan,
+            np.nan,
         )
 
     return marginal_rate

@@ -70,7 +70,8 @@ def test_allocate_undeclared_person():
     assert exception.value.error == {
         "familles": {
             "famille1": {
-                "parents": "Unexpected value: Alicia. Alicia has been declared in famille1 parents, but has not been declared in individus."
+                "parents": "Unexpected value: Alicia. Alicia has been declared in "
+                "famille1 parents, but has not been declared in individus."
             }
         }
     }

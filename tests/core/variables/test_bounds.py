@@ -74,7 +74,8 @@ def test_variable__wrong_type():
     except ValueError as e:
         message = get_message(e)
         assert message.startswith(
-            "Invalid value 'string' for attribute 'max_value' in variable 'variable__wrong_type'. "
+            "Invalid value 'string' for attribute 'max_value' in variable "
+            "'variable__wrong_type'. "
             "Must be of type '(<class 'float'>, <class 'int'>)'."
         )
     assert not tax_benefit_system.variables.get("variable__wrong_type")

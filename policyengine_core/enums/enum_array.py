@@ -7,7 +7,7 @@ from enum import Enum as PythonEnum
 from functools import lru_cache
 from typing import Any, NoReturn, Optional, Tuple, Type
 
-import numpy
+import numpy as np
 
 if typing.TYPE_CHECKING:
     from collections.abc import Callable
@@ -18,7 +18,7 @@ if typing.TYPE_CHECKING:
 
 
 def _restore_enum_array(
-    array: numpy.ndarray,
+    array: np.ndarray,
     enum_name: tuple[str, str] | None,
     array_type: type[EnumArray] | None = None,
 ) -> EnumArray:
@@ -57,11 +57,11 @@ def _matching_enums(left: type[PythonEnum], right: type[PythonEnum]) -> bool:
     )
 
 
-def _category_storage(array: object) -> numpy.ndarray | None:
+def _category_storage(array: object) -> np.ndarray | None:
     """Find category storage exposed by an enum operand or its view."""
     boolean_view = None
     reinterpreted_storage = None
-    while isinstance(array, (numpy.ndarray, memoryview)):
+    while isinstance(array, (np.ndarray, memoryview)):
         if isinstance(array, memoryview):
             array = array.obj
             continue
@@ -80,23 +80,23 @@ def _category_storage(array: object) -> numpy.ndarray | None:
 
 def _writes_category_storage(target: object, sources: tuple[object, ...]) -> bool:
     """Check the destination and any category storage visible to the ufunc."""
-    if not isinstance(target, numpy.ndarray):
+    if not isinstance(target, np.ndarray):
         return False
     target_storage = _category_storage(target)
-    target_view = numpy.asarray(target)
+    target_view = np.asarray(target)
     if target_storage is not None and (
         isinstance(target, EnumArray)
-        or numpy.shares_memory(target_view, numpy.asarray(target_storage))
+        or np.shares_memory(target_view, np.asarray(target_storage))
     ):
         return True
     return any(
-        numpy.shares_memory(target_view, numpy.asarray(storage))
+        np.shares_memory(target_view, np.asarray(storage))
         for source in sources
         if (storage := _category_storage(source)) is not None
     )
 
 
-class EnumArray(numpy.ndarray):
+class EnumArray(np.ndarray):
     """Numpy array subclass representing an array of enum items.
 
     EnumArrays are encoded as ``int`` arrays to improve performance
@@ -109,8 +109,8 @@ class EnumArray(numpy.ndarray):
         cls,
         input_array: ArrayLike,
         possible_values: type[Enum] | None = None,
-    ) -> EnumArray:
-        obj = numpy.asarray(input_array).view(cls)
+    ) -> typing.Self:
+        obj = np.asarray(input_array).view(cls)
         obj.possible_values = possible_values
         return obj
 
@@ -129,23 +129,23 @@ class EnumArray(numpy.ndarray):
         # Legacy NumPy pickles do not restore this attribute at all.
         enum = getattr(self, "possible_values", None)
         name = None if enum is None else (enum.__module__, enum.__qualname__)
-        return _restore_enum_array, (self.view(numpy.ndarray), name, type(self))
+        return _restore_enum_array, (self.view(np.ndarray), name, type(self))
 
     def _comparison_value(self, other: object) -> object:
         enum: type[Enum] | None = getattr(self, "possible_values", None)
         if enum is not None and isinstance(other, PythonEnum):
             if type(other) is not enum and not _matching_enums(enum, type(other)):
                 # No integer category code equals NaN, even for an IntEnum.
-                return numpy.nan
+                return np.nan
             # Separate loads can assign different indices to the same name.
             return enum[other.name].index
         return other
 
-    def __eq__(self, other: object) -> numpy.ndarray | numpy.bool_:
-        return self.view(numpy.ndarray) == self._comparison_value(other)
+    def __eq__(self, other: object) -> np.ndarray | np.bool_:
+        return self.view(np.ndarray) == self._comparison_value(other)
 
-    def __ne__(self, other: object) -> numpy.ndarray | numpy.bool_:
-        return self.view(numpy.ndarray) != self._comparison_value(other)
+    def __ne__(self, other: object) -> np.ndarray | np.bool_:
+        return self.view(np.ndarray) != self._comparison_value(other)
 
     def _forbidden_operation(self, other: Any) -> NoReturn:
         raise TypeError(
@@ -154,18 +154,18 @@ class EnumArray(numpy.ndarray):
         )
 
     def __array_ufunc__(
-        self, ufunc: numpy.ufunc, method: str, *inputs: object, **kwargs: object
+        self, ufunc: np.ufunc, method: str, *inputs: object, **kwargs: object
     ) -> object:
         """Guard category codes and let NumPy dispatch supported operations."""
         outputs = typing.cast("tuple[object, ...]", kwargs.get("out") or ())
         where = kwargs.get("where")
         if (
             method == "__call__"
-            and ufunc in (numpy.equal, numpy.not_equal)
+            and ufunc in (np.equal, np.not_equal)
             and any(value is self for value in inputs)
         ):
             inputs = tuple(self._comparison_value(value) for value in inputs)
-        if ufunc in (numpy.invert, numpy.negative, numpy.subtract):
+        if ufunc in (np.invert, np.negative, np.subtract):
             operands = inputs
             targets = outputs
             if method in {"at", "reduceat"}:
@@ -193,7 +193,7 @@ class EnumArray(numpy.ndarray):
                 for out in outputs
             )
         if isinstance(where, EnumArray):
-            kwargs["where"] = where.view(numpy.ndarray)
+            kwargs["where"] = where.view(np.ndarray)
 
         result = getattr(ufunc, method)(*arguments, **kwargs)
         if not outputs:
@@ -229,7 +229,7 @@ class EnumArray(numpy.ndarray):
     __and__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
     __or__ = typing.cast("Callable[..., NoReturn]", _forbidden_operation)
 
-    def decode(self) -> NDArray[numpy.object_]:
+    def decode(self) -> NDArray[np.object_]:
         """Return the array of enum items corresponding to self.
 
         For instance:
@@ -245,13 +245,13 @@ class EnumArray(numpy.ndarray):
         # An array made by ``Enum.encode`` or a variable holds its enum; one
         # unpickled where its enum can't be found has none, and raises here.
         enum = typing.cast("type[Enum]", self.possible_values)
-        return numpy.select(
+        return np.select(
             [self == item.index for item in enum],
             # NumPy takes each enum item as a zero-dimensional object array.
             typing.cast("list[ArrayLike]", list(enum)),
         )
 
-    def decode_to_str(self) -> NDArray[numpy.str_]:
+    def decode_to_str(self) -> np.str_:
         """Return the array of string identifiers corresponding to self.
 
         For instance:
@@ -264,7 +264,7 @@ class EnumArray(numpy.ndarray):
         """
         # As in ``decode``: only an array whose enum can't be found has none.
         enum = typing.cast("type[Enum]", self.possible_values)
-        return numpy.select(
+        return np.select(
             [self == item.index for item in enum],
             [str(item.name) for item in enum],
             default="unknown",
@@ -277,7 +277,7 @@ class EnumArray(numpy.ndarray):
         return str(self.decode_to_str())
 
 
-class _EnumArrayUfuncView(numpy.ndarray):
+class _EnumArrayUfuncView(np.ndarray):
     """An operand view that uses NumPy's default ufunc dispatch."""
 
     original: EnumArray
@@ -296,10 +296,10 @@ class _EnumArrayUfuncView(numpy.ndarray):
 
     def __array_wrap__(
         self,
-        array: numpy.ndarray,
-        context: tuple[numpy.ufunc, tuple[object, ...], int] | None = None,
+        array: np.ndarray,
+        context: tuple[np.ufunc, tuple[object, ...], int] | None = None,
         return_scalar: object = None,
-    ) -> numpy.ndarray:
+    ) -> np.ndarray:
         """Let the original operand wrap newly allocated ufunc results."""
         if context is not None:
             ufunc, arguments, index = context

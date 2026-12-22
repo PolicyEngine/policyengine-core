@@ -2,10 +2,11 @@
 
 ``policyengine_core/_public_names/public_names.json`` lists the names of core's
 public modules and the public members of their classes. The first test fails
-when the file and the code differ (rule core.quality.public-names-snapshot),
-and the second checks that it reads this checkout's code. The others test the
-collector on small packages written for the test, and how a difference is
-named.
+when the file and the code differ (rule core.quality.public-names-snapshot).
+The next three check that the names come from this checkout's code: the
+environment the first test gives the collector, and the collector's refusal
+to run from another checkout or folder. The others test the collector on
+small packages written for the test, and how a difference is named.
 """
 
 from __future__ import annotations
@@ -104,12 +105,14 @@ def test_public_names_file_matches_the_code():
 
 @pytest.mark.parametrize("safe_path", [False, True], ids=["default", "safe-path"])
 def test_the_check_collects_the_checkouts_names(tmp_path, safe_path):
-    """The collector reads this checkout's core, whatever else is importable.
+    """The first test's collector process reads this checkout's core.
 
     The test compares the names with this checkout's file, so they must come
     from this checkout's code, not from another copy of core that the
-    interpreter's environment or PYTHONPATH holds, also when PYTHONSAFEPATH
-    stops Python from putting the working directory on sys.path.
+    interpreter's environment or PYTHONPATH holds, also when the caller sets
+    PYTHONSAFEPATH, which would stop Python from putting the working directory
+    on sys.path: collect_in_new_process gives the collector an environment in
+    which it does.
     """
     elsewhere = tmp_path / "policyengine_core"
     (elsewhere / "_public_names").mkdir(parents=True)
@@ -142,7 +145,7 @@ def test_the_collector_refuses_another_copy_of_core(tmp_path, monkeypatch, capsy
     Its names would then describe other code than the file it writes or the
     test compares.
     """
-    monkeypatch.setattr(public_names, "CHECKOUT", tmp_path, raising=False)
+    monkeypatch.setattr(public_names, "CHECKOUT", tmp_path)
 
     exit_status = public_names.main(["--print"])
 
@@ -150,6 +153,25 @@ def test_the_collector_refuses_another_copy_of_core(tmp_path, monkeypatch, capsy
     error = capsys.readouterr().err
     assert str(tmp_path / "policyengine_core") in error
     assert str(ROOT / "policyengine_core") in error
+
+
+def test_the_collector_refuses_to_run_outside_its_checkout(
+    tmp_path, monkeypatch, capsys
+):
+    """It stops when run from a folder other than its checkout's root.
+
+    Run as python -m from another folder, it would import scripts.public_names
+    and core from whatever copy the environment has installed, both from the
+    same other checkout, so the location check alone would pass.
+    """
+    monkeypatch.chdir(tmp_path)
+
+    exit_status = public_names.main(["--print"])
+
+    assert exit_status == 2
+    error = capsys.readouterr().err
+    assert str(Path.cwd().resolve()) in error
+    assert str(ROOT) in error
 
 
 def test_members_of_private_bases_are_listed(write_package):

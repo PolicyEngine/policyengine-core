@@ -386,7 +386,7 @@ class Holder(_HolderInputs):
         >>>    'cell_size': 8,  # Each value takes 8B of memory
         >>>    'dtype': dtype('float64')  # Each value is a float 64
         >>>    'total_nb_bytes': 9600  # 12 distinct arrays of 800B, each counted once
-        >>>    'shared_nb_bytes': 0  # Nothing it refers to was counted for another holder
+        >>>    'shared_nb_bytes': 0  # None of it was counted for another holder
         >>>    'fast_cache_nb_bytes': 0  # The fast cache holds no more than the arrays
         >>>    'nb_requests': 24  # The variable has been computed 24 times
         >>>    'nb_requests_by_array': 2  # Each array was requested twice on average

@@ -35,11 +35,12 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
 
     def add_bracket(
         self,
-        threshold: int,
+        threshold: float,
         amount: float,
     ) -> None:
         if threshold in self.thresholds:
-            i = self.thresholds.index(threshold)
+            # The last bracket there: see insert_bracket.
+            i = self.thresholds.index(threshold) + self.thresholds.count(threshold) - 1
             self.amounts[i] += amount
 
         else:
@@ -47,8 +48,20 @@ class AmountTaxScaleLike(TaxScaleLike, abc.ABC):
             self.thresholds.insert(i, threshold)
             self.amounts.insert(i, amount)
 
+    def insert_bracket(self, threshold: float, amount: float) -> None:
+        """Put a bracket after any others at its threshold.
+
+        Those others then end where they start. ``add_bracket`` adds the
+        amounts together instead.
+        """
+        i = bisect.bisect_right(self.thresholds, threshold)
+        self.thresholds.insert(i, threshold)
+        self.amounts.insert(i, amount)
+
     def to_dict(self) -> dict:
-        return {
-            str(threshold): self.amounts[index]
+        # Where brackets share a threshold, the last one applies.
+        amounts = {
+            threshold: self.amounts[index]
             for index, threshold in enumerate(self.thresholds)
         }
+        return {str(threshold): amount for threshold, amount in amounts.items()}

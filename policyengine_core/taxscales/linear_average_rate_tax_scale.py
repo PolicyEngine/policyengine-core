@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import logging
 import typing
 
@@ -17,6 +18,15 @@ if typing.TYPE_CHECKING:
 
 
 class LinearAverageRateTaxScale(RateTaxScaleLike):
+    def _check_thresholds_differ(self) -> None:
+        for low, high in itertools.pairwise(self.thresholds):
+            if low == high:
+                message = (
+                    f"{self.__class__.__name__} has two brackets at threshold "
+                    f"{low}, so it has no single average rate there."
+                )
+                raise ValueError(message)
+
     def calc(
         self,
         tax_base: NumericalArray,
@@ -46,6 +56,7 @@ class LinearAverageRateTaxScale(RateTaxScaleLike):
         if len(self.rates) == 1:
             return tax_base * self.rates[0]
 
+        self._check_thresholds_differ()
         tiled_base = numpy.tile(tax_base, (len(self.thresholds) - 1, 1)).T
         tiled_thresholds = numpy.tile(self.thresholds, (len(tax_base), 1))
 
@@ -89,6 +100,7 @@ class LinearAverageRateTaxScale(RateTaxScaleLike):
         if len(self.rates) == 0:
             return marginal_tax_scale
 
+        self._check_thresholds_differ()
         previous_i = 0
         previous_threshold = 0
         if len(self.thresholds) > 1 and self.thresholds[0] != 0 and self.rates[0] == 0:

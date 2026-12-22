@@ -69,11 +69,21 @@ The same holds within one tree: a dated value written in dictionary form (`value
 
 ## When two brackets start at the same amount
 
-If two brackets in a parameter file have the same finite threshold and both have a value on a date, reading the scale for that date raises an error.
+A reform can close a band by moving one bracket's threshold onto another's. For example, setting the UK basic rate limit to £0 leaves no income in the 20% band. The 40% rate then applies from the first pound of taxable income. Thresholds that meet through uprating or rounding follow the same rules.
 
-A reform can close a band by moving its threshold onto the next one, or vice versa. For example, setting the UK basic rate limit to £0 leaves no income in the 20% band. The later 40% rate applies from the first pound of taxable income.
+The bracket with the higher threshold in the file on that date applies. For a scale built in code, compare the thresholds it was built with. If both started with the same threshold, the one listed later applies. This holds for rates and for `single_amount`. Marginal amounts still add together. Average rates raise an error, because Core cannot interpolate between two rates at one threshold.
 
-The last bracket also wins for `single_amount`. Marginal amounts still add together, and average rates still raise an error because Core cannot interpolate between rates at the same threshold. Scales built in code follow the same rules as reforms.
+A closed band has no width, but it keeps its place. Code that reads thresholds and rates by position still finds every bracket:
+
+```python
+scale = parameters("2026-01-01").gov.example.income_tax  # its second threshold is now 0
+scale.thresholds  # [0, 0, 125_140]
+scale.rates  # [0.2, 0.4, 0.45]
+```
+
+Thresholds of `-.inf` follow the same rules. Brackets at `.inf` are retired, so they need no order: Core merges them into one.
+
+If a parameter file itself repeats a threshold below `.inf`, and both brackets have a value on a date, reading the scale for that date raises an error.
 
 ## Uprating
 

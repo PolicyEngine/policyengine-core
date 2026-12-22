@@ -56,7 +56,7 @@ import types
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any
 
 #: The package the part loads into when this file has no package of its own:
 #: when it runs as a program (``__package__`` is ``None``) or is loaded by its

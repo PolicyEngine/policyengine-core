@@ -517,7 +517,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/F.txt"
-count = 394
+count = 388
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its Pyflakes rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -997,7 +997,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/UP.txt"
-count = 94
+count = 91
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pyupgrade rules, listed so they can be fixed in later pull requests"
 issue = 732

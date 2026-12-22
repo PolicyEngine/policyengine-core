@@ -94,6 +94,3 @@ policyengine_core/tracers/simple_tracer.py: UP035
 policyengine_core/tracers/simple_tracer.py: UP035
 policyengine_core/variables/variable.py: UP035
 policyengine_core/variables/variable.py: UP035
-scripts/template_values.py: UP035
-scripts/template_values.py: UP035
-scripts/template_values.py: UP035

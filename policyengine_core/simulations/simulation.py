@@ -56,6 +56,10 @@ from policyengine_core.simulations._simulation_reforms import PreservedUserInput
 from policyengine_core.simulations._simulation_samples import NpEncoder, _Samples
 from policyengine_core.tools.google_cloud import download_gcs_file, parse_gs_url
 from policyengine_core.tools.hugging_face import *
+from policyengine_core.tools.hugging_face import (
+    download_huggingface_dataset,
+    parse_hf_url,
+)
 from policyengine_core.tracers import FullTracer, SimpleTracer
 
 if TYPE_CHECKING:

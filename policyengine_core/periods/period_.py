@@ -6,11 +6,12 @@ from typing import TYPE_CHECKING, List, Literal
 
 from policyengine_core import periods
 from policyengine_core.periods import config, helpers
-from policyengine_core.periods.instant_ import Instant
 
 if TYPE_CHECKING:
     # Inside ``Period``, ``date`` is the property that returns one.
     from datetime import date as calendar_date
+
+    from policyengine_core.periods.instant_ import Instant
 
 
 class Period(tuple):

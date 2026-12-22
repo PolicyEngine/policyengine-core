@@ -245,6 +245,12 @@ def test_disk_storage_drops_calculated_values_and_keeps_inputs(tax_benefit_syste
 def test_value_served_from_the_macro_cache_is_tracked(tax_benefit_system, monkeypatch):
     """A macro-cache read is not stored, but what reads it is."""
     import policyengine_core.simulations.simulation as simulation_module
+    from policyengine_core.simulations import (
+        _simulation_cached_calculation as cached_calculation_module,
+    )
+    from policyengine_core.simulations import (
+        _simulation_calculation as calculation_module,
+    )
 
     class CachedIncomeTax:
         def __init__(self, tax_benefit_system):
@@ -259,7 +265,10 @@ def test_value_served_from_the_macro_cache_is_tracked(tax_benefit_system, monkey
         def get_cache_value(self, path):
             return np.array([100.0, 100.0], dtype=np.float32)
 
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", CachedIncomeTax)
+    monkeypatch.setattr(calculation_module, "SimulationMacroCache", CachedIncomeTax)
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", CachedIncomeTax
+    )
     simulation = _build(tax_benefit_system)
     simulation.macro_cache_read = True
     simulation.dataset = type(

@@ -22,6 +22,10 @@ from policyengine_core.data_storage.store_history import (
 )
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations import (
+    _simulation_cached_calculation as cached_calculation_module,
+)
+from policyengine_core.simulations import _simulation_calculation as calculation_module
 from tests.fixtures.branch_input_invalidation import (
     FORMULA_RUNS,
     JANUARY,
@@ -543,7 +547,10 @@ def test_unchanged_branch_input_still_stops_macro_reads(monkeypatch):
         def set_cache_value(self, path, value):
             pass
 
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", OtherBranchesFile)
+    monkeypatch.setattr(calculation_module, "SimulationMacroCache", OtherBranchesFile)
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", OtherBranchesFile
+    )
     system = _one_person_system(
         _yearly_variable("source"),
         _yearly_variable("result", lambda person, period: person("source", period) * 2),

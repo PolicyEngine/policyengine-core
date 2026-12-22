@@ -21,6 +21,10 @@ from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem, entities
 from policyengine_core.experimental import MemoryConfig
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations import (
+    _simulation_cached_calculation as cached_calculation_module,
+)
+from policyengine_core.simulations import _simulation_calculation as calculation_module
 from policyengine_core.variables import QuantityType, Variable
 
 
@@ -226,7 +230,12 @@ def test_fixed_point_fallback_is_absent_from_every_cache(monkeypatch, tmp_path):
     simulation.dataset = SimpleNamespace(file_path=tmp_path / "dataset.h5", name="test")
     cache = Mock()
     cache.get_cache_path.return_value = tmp_path / "missing-cache.h5"
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", lambda system: cache)
+    monkeypatch.setattr(
+        calculation_module, "SimulationMacroCache", lambda system: cache
+    )
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", lambda system: cache
+    )
     monkeypatch.setattr(
         simulation, "check_macro_cache", lambda variable, period: variable == "carried"
     )
@@ -278,7 +287,12 @@ def test_converted_fixed_point_fallback_stays_out_of_every_cache(
     simulation.dataset = SimpleNamespace(file_path=tmp_path / "dataset.h5", name="test")
     cache = Mock()
     cache.get_cache_path.return_value = tmp_path / "missing-cache.h5"
-    monkeypatch.setattr(simulation_module, "SimulationMacroCache", lambda system: cache)
+    monkeypatch.setattr(
+        calculation_module, "SimulationMacroCache", lambda system: cache
+    )
+    monkeypatch.setattr(
+        cached_calculation_module, "SimulationMacroCache", lambda system: cache
+    )
     monkeypatch.setattr(
         simulation, "check_macro_cache", lambda variable, period: variable == "carried"
     )

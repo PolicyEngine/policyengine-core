@@ -18,7 +18,7 @@ policyengine_core/scripts/run_data.py: T201
 policyengine_core/scripts/run_data.py: T201
 policyengine_core/scripts/run_data.py: T201
 policyengine_core/scripts/run_data.py: T201
-policyengine_core/simulations/simulation.py: TRY002
+policyengine_core/simulations/_simulation_cached_calculation.py: TRY002
 policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
 policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
 policyengine_core/taxbenefitsystems/_variable_loading.py: TRY401

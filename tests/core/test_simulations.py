@@ -22,6 +22,10 @@ from policyengine_core.periods import ETERNITY, MONTH, YEAR, Instant, Period, pe
 from policyengine_core.populations import ADD, DIVIDE, GroupPopulation, Population
 from policyengine_core.reforms import Reform
 from policyengine_core.simulations import SimulationBuilder
+from policyengine_core.simulations import (
+    _simulation_cached_calculation as cached_calculation_module,
+)
+from policyengine_core.simulations import _simulation_calculation as calculation_module
 from policyengine_core.simulations.dependency_record import DependencyKey
 from policyengine_core.simulations.simulation_macro_cache import (
     SimulationMacroCache,
@@ -576,7 +580,10 @@ def test_calculate_without_macro_cache_does_not_build_macro_cache(
             raise AssertionError(msg)
 
     monkeypatch.setattr(
-        simulation_module,
+        calculation_module, "SimulationMacroCache", UnexpectedSimulationMacroCache
+    )
+    monkeypatch.setattr(
+        cached_calculation_module,
         "SimulationMacroCache",
         UnexpectedSimulationMacroCache,
     )

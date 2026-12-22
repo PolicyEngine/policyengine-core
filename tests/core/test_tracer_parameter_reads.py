@@ -14,7 +14,7 @@ from policyengine_core.country_template.entities import Person
 from policyengine_core.parameters import Parameter, ParameterNode
 from policyengine_core.parameters.operations.get_parameter import get_parameter
 from policyengine_core.periods import ETERNITY, MONTH, YEAR
-from policyengine_core.simulations import Simulation
+from policyengine_core.simulations._simulation_formula_runs import _FormulaRuns
 from policyengine_core.tracers import SimpleTracer
 from policyengine_core.variables import Variable
 from tests.fixtures.tracing import assert_untraced
@@ -901,7 +901,8 @@ def test_untraced_simulation_does_not_call_the_read_recorder(
     simulation = make_simulation(system, {"salary": 2000}, JANUARY)
     for input_period, input_values in earlier_inputs.items():
         simulation.set_input("core_read_case", input_period, input_values)
-    monkeypatch.delattr(Simulation, "_record_parameter_read")
+    # Deleted from the part of Simulation that defines it.
+    monkeypatch.delattr(_FormulaRuns, "_record_parameter_read")
 
     assert simulation.calculate("core_read_case", JANUARY)[0] == pytest.approx(expected)
 

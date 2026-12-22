@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from policyengine_core.simulations import Simulation
+from policyengine_core.simulations._simulation_cached_calculation import (
+    _CachedCalculation,
+)
 from tests.fixtures.network_guard import (
     CREDENTIAL_VARIABLES,
     NETWORK_RULE,
@@ -26,7 +28,9 @@ pytest_plugins = [
 
 @pytest.fixture(autouse=True)
 def reset_macro_writes(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(Simulation, "_macro_writes_stopped", False)
+    # The flag is defined on the part of Simulation that sets it: replaced on
+    # Simulation, it would hide the flag that part sets.
+    monkeypatch.setattr(_CachedCalculation, "_macro_writes_stopped", False)
 
 
 @pytest.fixture(autouse=True)

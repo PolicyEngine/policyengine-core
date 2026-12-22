@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.49.41"
+version = "3.49.42"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -159,7 +159,7 @@ ignore = [
     # ruff-baselines check compares with Ruff's (python -m scripts.ruff_baselines).
     "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "D", "DTZ", "E", "EM", "F",
     "FBT", "G", "ICN", "N", "PD", "PL", "PT", "PTH", "RET", "RUF", "S", "SIM",
-    "SLF", "T20", "TRY", "UP",
+    "SLF", "TRY", "UP",
 ]
 
 [tool.ruff.lint.per-file-ignores]

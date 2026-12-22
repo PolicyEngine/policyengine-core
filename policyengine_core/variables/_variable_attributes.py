@@ -160,16 +160,18 @@ class _VariableAttributes:
         if value is None and self.baseline_variable:
             return getattr(self.baseline_variable, attribute_name)
         if required and value is None:
-            raise ValueError(
+            msg = (
                 f"Missing attribute '{attribute_name}' in definition of "
                 f"variable '{self.name}'."
             )
+            raise ValueError(msg)
         if required and allowed_values is not None and value not in allowed_values:
-            raise ValueError(
+            msg = (
                 f"Invalid value '{value}' for attribute '{attribute_name}' "
                 f"in variable '{self.name}'. Allowed values are "
                 f"'{allowed_values}'."
             )
+            raise ValueError(msg)
         if (
             allowed_type is not None
             and value is not None
@@ -178,11 +180,12 @@ class _VariableAttributes:
             if allowed_type is float and isinstance(value, int):
                 value = float(value)
             else:
-                raise ValueError(
+                msg = (
                     f"Invalid value '{value}' for attribute "
                     f"'{attribute_name}' in variable '{self.name}'. Must "
                     f"be of type '{allowed_type}'."
                 )
+                raise ValueError(msg)
         if setter is not None:
             value = setter(value)
         if value is None and default is not None:
@@ -191,19 +194,21 @@ class _VariableAttributes:
 
     def set_entity(self, entity):
         if not isinstance(entity, Entity):
-            raise ValueError(
+            msg = (
                 f"Invalid value '{entity}' for attribute 'entity' in "
                 f"variable '{self.name}'. Must be an instance of Entity."
             )
+            raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return entity
 
     def set_possible_values(self, possible_values):
         if not issubclass(possible_values, Enum):
-            raise ValueError(
+            msg = (
                 f"Invalid value '{possible_values}' for attribute "
                 f"'possible_values' in variable '{self.name}'. Must be a "
                 f"subclass of {Enum}."
             )
+            raise ValueError(msg)  # noqa: TRY004  # TypeError would change what except ValueError clauses catch
         return possible_values
 
     def set_label(self, label):
@@ -216,11 +221,12 @@ class _VariableAttributes:
             try:
                 return datetime.datetime.strptime(end, "%Y-%m-%d").date()
             except ValueError:
-                raise ValueError(
+                msg = (
                     f"Incorrect 'end' attribute format in '{self.name}'. "
                     "'YYYY-MM-DD' expected where YYYY, MM and DD are "
                     f"year, month and day. Found: {end}"
                 )
+                raise ValueError(msg)
         return None
 
     def set_reference(self, reference):
@@ -257,13 +263,14 @@ class _VariableAttributes:
             starting_date = self.parse_formula_name(formula_name)
 
             if self.end is not None and starting_date > self.end:
-                raise ValueError(
+                msg = (
                     f'You declared that "{self.name}" ends on '
                     f'"{self.end}", but you wrote a formula to calculate '
                     f'it from "{starting_date}" ({formula_name}). The '
                     '"end" attribute of a variable must be posterior to '
                     "the start dates of all its formulas."
                 )
+                raise ValueError(msg)
 
             formulas[str(starting_date)] = formula
 
@@ -291,14 +298,16 @@ class _VariableAttributes:
     def set_min_value(self, min_value):
         if min_value is not None:
             if self.max_value is not None and min_value > self.max_value:
-                raise ValueError("min_value cannot be greater than max_value")
+                msg = "min_value cannot be greater than max_value"
+                raise ValueError(msg)
             return min_value
         return None
 
     def set_max_value(self, max_value):
         if max_value is not None:
             if self.min_value is not None and max_value < self.min_value:
-                raise ValueError("max_value cannot be smaller than min_value")
+                msg = "max_value cannot be smaller than min_value"
+                raise ValueError(msg)
             return max_value
         return None
 
@@ -315,12 +324,13 @@ class _VariableAttributes:
         """
 
         def raise_error():
-            raise ValueError(
+            msg = (
                 f'Unrecognized formula name in variable "{self.name}". '
                 'Expecting "formula_YYYY" or "formula_YYYY_MM" or '
                 '"formula_YYYY_MM_DD where YYYY, MM and DD are year, '
                 f'month and day. Found: "{attribute_name}".'
             )
+            raise ValueError(msg)
 
         if attribute_name == config.FORMULA_NAME_PREFIX:
             return datetime.date.min

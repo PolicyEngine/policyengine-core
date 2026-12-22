@@ -15,9 +15,10 @@ def refuse_on_read_only(simulation, operation: str) -> None:
     be ``None``, or a stand-in object without the flag: neither is read-only.
     """
     if getattr(simulation, "read_only", False):
-        raise ReadOnlySimulationError(
+        msg = (
             f"{operation} would change a read-only simulation. "
             "make_read_only() was called on it, so it refuses changes to its "
             "inputs, stored values and tax-benefit system. Make the change on "
             "a branch (get_branch) or a clone instead."
         )
+        raise ReadOnlySimulationError(msg)

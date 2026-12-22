@@ -328,10 +328,11 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
             input_dict, self.default_period
         )
         if not isinstance(input_dict, dict):
-            raise TypeError(
+            msg = (
                 f"{type(tax_benefit_system).__name__}.preprocess_situation must "
                 f"return a dict, not {type(input_dict).__name__}."
             )
+            raise TypeError(msg)
         axes = input_dict.pop("axes", None)
 
         unexpected_entities = [

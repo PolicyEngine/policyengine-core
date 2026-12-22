@@ -40,7 +40,8 @@ def _mapping(value, path, where: str) -> dict:
     if value is None:
         return {}
     if not isinstance(value, dict):
-        raise ReformFileError(f"{path}: {where} must be a mapping")
+        msg = f"{path}: {where} must be a mapping"
+        raise ReformFileError(msg)
     return value
 
 
@@ -48,27 +49,33 @@ def _reforms_in(path: Path) -> list:
     try:
         contents = yaml.safe_load(path.read_text())
     except yaml.YAMLError as error:
-        raise ReformFileError(f"{path}: not valid YAML: {error}") from error
+        msg = f"{path}: not valid YAML: {error}"
+        raise ReformFileError(msg) from error
     if not isinstance(contents, dict):
-        raise ReformFileError(f"{path}: expected a mapping at the top level")
+        msg = f"{path}: expected a mapping at the top level"
+        raise ReformFileError(msg)
     if "reforms" not in contents:
         return [(path.stem, {"parameters": contents, "scale": {}})]
     entries = contents["reforms"]
     if not isinstance(entries, list):
-        raise ReformFileError(f"{path}: reforms must be a list")
+        msg = f"{path}: reforms must be a list"
+        raise ReformFileError(msg)
     found = []
     for position, entry in enumerate(entries):
         if not isinstance(entry, dict):
-            raise ReformFileError(f"{path}: reform {position + 1} must be a mapping")
+            msg = f"{path}: reform {position + 1} must be a mapping"
+            raise ReformFileError(msg)
         name = entry.get("id") or entry.get("name")
         if not isinstance(name, str) or not name:
-            raise ReformFileError(f"{path}: reform {position + 1} needs an id or name")
+            msg = f"{path}: reform {position + 1} needs an id or name"
+            raise ReformFileError(msg)
         parameters = _mapping(entry.get("parameters"), path, f"{name}: parameters")
         scale = _mapping(entry.get("scale"), path, f"{name}: scale")
         try:
             scale = {key: float(factor) for key, factor in scale.items()}
         except (TypeError, ValueError):
-            raise ReformFileError(f"{path}: {name}: scale factors must be numbers")
+            msg = f"{path}: {name}: scale factors must be numbers"
+            raise ReformFileError(msg)
         found.append((name, {"parameters": parameters, "scale": scale}))
     return found
 
@@ -80,8 +87,10 @@ def read_reform_files(paths) -> dict:
         path = Path(path)
         for name, reform in _reforms_in(path):
             if not reform["parameters"] and not reform["scale"]:
-                raise ReformFileError(f"{path}: reform {name!r} changes nothing")
+                msg = f"{path}: reform {name!r} changes nothing"
+                raise ReformFileError(msg)
             if name in reforms:
-                raise ReformFileError(f"{path}: the reform name {name!r} is used twice")
+                msg = f"{path}: the reform name {name!r} is used twice"
+                raise ReformFileError(msg)
             reforms[name] = _json_ready(reform)
     return reforms

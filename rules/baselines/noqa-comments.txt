@@ -8,6 +8,18 @@
 policyengine_core/_step_timings.py: return-value (type: ignore)
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/data/dataset.py: T201
+policyengine_core/parameters/operations/uprate_parameters.py: TRY004
+policyengine_core/populations/population.py: TRY002
+policyengine_core/reforms/reform.py: TRY002
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/scripts/run_data.py: T201
+policyengine_core/simulations/_simulation_cached_calculation.py: TRY002
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_samples.py: NPY002
@@ -15,7 +27,23 @@ policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/simulation.py: NPY002
 policyengine_core/simulations/simulation.py: NPY002
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY400
+policyengine_core/taxbenefitsystems/_variable_loading.py: TRY401
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY002
+policyengine_core/taxbenefitsystems/tax_benefit_system.py: TRY004
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/_version_comparison/command.py: T201
+policyengine_core/tools/dependency_map.py: T201
+policyengine_core/tools/hugging_face.py: TRY002
 policyengine_core/tools/test_runner.py: T201
+policyengine_core/tools/test_runner.py: TRY004
+policyengine_core/tools/test_runner.py: TRY004
+policyengine_core/tracers/computation_log.py: T201
+policyengine_core/variables/_variable_attributes.py: TRY004
+policyengine_core/variables/_variable_attributes.py: TRY004
 scripts/benchmark_country_packages.py: import-untyped (type: ignore)
 scripts/rules/model.py: ANN401
 scripts/run_quality_guards.py: E402

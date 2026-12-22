@@ -241,7 +241,8 @@ def _waits_then_reads(person, period, parameters):
 
 def _raises(person, period, parameters):
     person.simulation.calculate("yearly_grant", period.this_year)
-    raise RuntimeError("probe error")
+    msg = "probe error"
+    raise RuntimeError(msg)
 
 
 class ProbeInterrupt(BaseException):

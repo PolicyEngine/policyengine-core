@@ -636,7 +636,7 @@ def run_comparison(arguments, run_side=None) -> int:
     except environments.SideError as error:
         print(f"compare-versions: {error}", file=sys.stderr)
         return 3
-    except Exception:
+    except Exception:  # noqa: BLE001  # prints the traceback of any fault and stops with an error code
         traceback.print_exc()
         print(
             "compare-versions: stopped on the error above, a fault in "

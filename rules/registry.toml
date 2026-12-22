@@ -317,30 +317,6 @@ invocation = "make quality-check"
 
 
 [[rule]]
-id = "core.quality.ruff-baseline-flake8-blind-except"
-category = "quality"
-statement = "Ruff's flake8-blind-except rules (BLE) are ignored by ruff check only while rules/baselines/ruff/BLE.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
-rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
-scope = ["**/*.py", "**/*.ipynb"]
-tier = "mechanical"
-status = "ratcheted"
-autofix = false
-[rule.enforcer]
-kind = "quality-guard"
-name = "ruff-baselines"
-[rule.baseline]
-file = "rules/baselines/ruff/BLE.txt"
-count = 46
-[rule.downgrade]
-reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-blind-except rules, listed so they can be fixed in later pull requests"
-issue = 732
-[[rule.ci]]
-workflow = ".github/workflows/pr.yaml"
-job = "quality"
-invocation = "make quality-check"
-
-
-[[rule]]
 id = "core.quality.ruff-baseline-flake8-comprehensions"
 category = "quality"
 statement = "Ruff's flake8-comprehensions rules (C4) are ignored by ruff check only while rules/baselines/ruff/C4.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
@@ -2304,7 +2280,7 @@ job = "quality"
 invocation = "make quality-check"
 [rule.baseline]
 file = "rules/baselines/noqa-comments.txt"
-count = 76
+count = 122
 [rule.downgrade]
 reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
 issue = 699

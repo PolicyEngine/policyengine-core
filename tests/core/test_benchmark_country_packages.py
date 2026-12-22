@@ -946,7 +946,7 @@ def test_a_file_that_cannot_be_decoded_is_an_unusable_argument(benchmark, tmp_pa
         outcome = "read"
     except benchmark.PlanError:
         outcome = "refused as an argument"
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # any other error is the outcome the assertion compares
         outcome = f"failed with {type(error).__name__}"
     assert outcome == "refused as an argument"
 

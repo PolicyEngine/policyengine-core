@@ -206,7 +206,7 @@ def run_test_cases(package, tests_root, cases) -> dict:
             builder.set_default_period(period)
             simulation = builder.build_from_dict(system, inputs)
             simulation.default_calculation_period = builder.default_period
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
             result["error"] = describe_error(error)
             continue
         for variable_name, output_period in _output_variables(
@@ -219,7 +219,7 @@ def run_test_cases(package, tests_root, cases) -> dict:
                     simulation.calculate(variable_name, calculation_period),
                     keep_values=True,
                 )
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # records any error the country package raises as the result it compares
                 result["outputs"][key] = {"error": describe_error(error)}
     return results
 

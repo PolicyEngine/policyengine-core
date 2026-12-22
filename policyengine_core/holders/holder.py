@@ -304,7 +304,7 @@ class Holder(_HolderInputs):
                 numpy.array_equal(stored, given)
                 and numpy.array_equal(numpy.signbit(stored), numpy.signbit(given))
             )
-        except Exception:  # values that cannot be compared are not equal
+        except Exception:  # noqa: BLE001  # values that cannot be compared are not equal
             return False
 
     def _get_array_from_storage(

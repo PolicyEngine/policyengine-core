@@ -452,7 +452,7 @@ def test_a_calculation_still_running_when_the_block_ends_is_not_counted():
     def calculate_in_thread():
         try:
             simulation.calculate("cc_waits", "2017-01")
-        except BaseException as error:  # pragma: no cover - reported below
+        except BaseException as error:  # noqa: BLE001  # reported below  # pragma: no cover
             errors.append(error)
 
     worker = threading.Thread(target=calculate_in_thread)

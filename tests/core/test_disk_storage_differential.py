@@ -130,7 +130,7 @@ class _Family:
 def _outcome(calculate):
     try:
         return np.asarray(calculate()).tolist()
-    except Exception as error:  # Both storages must fail the same way.
+    except Exception as error:  # noqa: BLE001  # Both storages must fail the same way.
         return type(error).__name__
 
 

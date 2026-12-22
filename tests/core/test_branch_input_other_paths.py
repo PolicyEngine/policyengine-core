@@ -298,7 +298,7 @@ def _in_thread(call, copy_context=False):
     def target():
         try:
             returned.append(call())
-        except BaseException as error:  # re-raised in the caller
+        except BaseException as error:  # noqa: BLE001  # re-raised in the caller
             failures.append(error)
 
     context = contextvars.copy_context() if copy_context else contextvars.Context()

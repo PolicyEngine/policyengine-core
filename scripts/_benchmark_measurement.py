@@ -207,7 +207,7 @@ def _resident_bytes():
         import psutil
 
         return int(psutil.Process().memory_info().rss)
-    except Exception:
+    except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown
         return None
 
 
@@ -230,7 +230,7 @@ def _peak_resident_bytes():
 
             peak = getattr(psutil.Process().memory_info(), "peak_wset", None)
             return None if peak is None else int(peak)
-        except Exception:
+        except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown
             return None
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # Bytes on macOS, kilobytes on Linux.
@@ -443,7 +443,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         gc.collect()
         record["rss_before_bytes"] = _resident_bytes()
         built = STAGE_RUNNERS[stage](plan, package, sample, record, counted)
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records any error the stage raises as the stage's result
         record["error"] = _describe_error(error)
     # Read while what the stage built is still held, so the growth counts it.
     record["rss_after_bytes"] = _resident_bytes()

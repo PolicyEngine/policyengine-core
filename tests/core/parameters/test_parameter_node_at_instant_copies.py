@@ -235,7 +235,7 @@ def test_a_process_forked_during_a_resolution_can_resolve_children():
             signal.alarm(10)
             try:
                 os._exit(0 if held.other == 2 else 1)
-            except BaseException:
+            except BaseException:  # noqa: BLE001  # any error in the forked child ends it with a failure code
                 os._exit(2)
         _, status = os.waitpid(pid, 0)
     finally:

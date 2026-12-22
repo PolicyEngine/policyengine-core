@@ -212,7 +212,7 @@ def _machine_description() -> dict:
         import psutil
 
         memory_bytes = int(psutil.virtual_memory().total)
-    except Exception:
+    except Exception:  # noqa: BLE001  # memory that can't be read is reported as unknown
         memory_bytes = None
     return {
         "cpu": cpu,
@@ -626,7 +626,7 @@ def main(argv=None) -> int:
             plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
             try:
                 record = write_population_sample(plan, arguments.output)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # records any error as the run's result
                 record = {"error": _describe_error(error)}
             Path(arguments.record).write_text(
                 json.dumps(record, indent=2), encoding="utf-8"
@@ -635,7 +635,7 @@ def main(argv=None) -> int:
         if arguments.command == "describe":
             try:
                 record = describe_environment(arguments.country_package)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001  # records any error as the run's result
                 record = {"error": _describe_error(error)}
             Path(arguments.record).write_text(
                 json.dumps(record, indent=2), encoding="utf-8"
@@ -647,7 +647,7 @@ def main(argv=None) -> int:
     except SideError as error:
         print(f"error: {error}", file=sys.stderr)
         return 3
-    except Exception:
+    except Exception:  # noqa: BLE001  # prints the traceback of any fault and exits with code 4
         traceback.print_exc()
         return 4
     return 4

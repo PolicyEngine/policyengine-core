@@ -47,7 +47,7 @@ def _in_thread(call):
     def target():
         try:
             values.append(call())
-        except BaseException as error:
+        except BaseException as error:  # noqa: BLE001  # passes any error from the other context to the test
             errors.append(error)
 
     context = contextvars.Context()

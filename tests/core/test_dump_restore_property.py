@@ -141,7 +141,7 @@ def _build(person_count, household_count, memberships, roles, id_kind):
 def _result(function):
     try:
         value = function()
-    except Exception as error:  # Compare failures as well as values.
+    except Exception as error:  # noqa: BLE001  # Compare failures as well as values.
         return ("error", type(error).__name__, str(error))
     if isinstance(value, EnumArray):
         value = value.view(np.ndarray)

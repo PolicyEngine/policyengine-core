@@ -106,7 +106,7 @@ def _result(call):
     """What a call returns, or the type of error it raises."""
     try:
         value = call()
-    except Exception as error:  # Compared across simulations, not hidden.
+    except Exception as error:  # noqa: BLE001  # Compared across simulations, not hidden.
         return ("raised", type(error).__name__)
     if value is None:
         return ("none",)

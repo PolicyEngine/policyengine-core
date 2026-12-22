@@ -295,7 +295,7 @@ def test_concurrent_loads_compile_once_and_share_the_code(tmp_path, monkeypatch)
         try:
             barrier.wait(timeout=10)
             codes[i] = tbs_module._compiled_variable_file(loader)
-        except BaseException as error:  # reported below, not lost in a thread
+        except BaseException as error:  # noqa: BLE001  # reported below, not lost in a thread
             errors.append(error)
 
     workers = [threading.Thread(target=load, args=(i,)) for i in range(threads)]

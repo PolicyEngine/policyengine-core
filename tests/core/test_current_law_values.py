@@ -706,7 +706,7 @@ def test_a_subsampled_reform_simulation_drops_its_supplied_values_and_logs_it(
 def _result_or_error(action):
     try:
         return action(), None
-    except Exception as error:  # reported by the assertion that follows
+    except Exception as error:  # noqa: BLE001  # reported by the assertion that follows
         return None, error
 
 

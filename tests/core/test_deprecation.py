@@ -290,24 +290,23 @@ def test_retired_tax_scales_warn_through_the_helper(name):
     assert type(instance) is tax_scale_class
 
 
-def test_record_and_decorators_agree():
-    """Every @deprecated in core has a record entry; every entry it can mark has one.
+def decorator_problems(record: dict[str, DeprecatedName]) -> list[str]:
+    """Return where core's @deprecated definitions and ``record`` disagree.
 
     Each decorator passes the message the record gives, as a literal string
     that type checkers read, with category=CoreDeprecationWarning. A record
     entry of a kind a decorator marks either resolves to a marked definition
     or names in covered_by the entry whose warning reaches its users.
     """
-    record = deprecation.deprecated_names()
     decorators = deprecated_definitions()
     problems = []
-    recorded_paths = {}
+    recorded_paths = set()
     for name, entry in record.items():
         if entry.kind not in DECORATED_KINDS or entry.covered_by is not None:
             continue
         definition = definition_of(resolve(name))
         path = defining_path(definition)
-        recorded_paths[path] = name
+        recorded_paths.add(path)
         if path not in decorators:
             problems.append(f"{name} is recorded, but {path} has no @deprecated")
             continue
@@ -333,8 +332,46 @@ def test_record_and_decorators_agree():
             problems.append(
                 f"{path}'s @deprecated doesn't pass category=CoreDeprecationWarning"
             )
-    assert problems == []
-    assert set(RETIRED_TAX_SCALES) <= set(recorded_paths.values())
+    return problems
+
+
+def test_record_and_decorators_agree():
+    """Every @deprecated in core has a record entry, and the reverse."""
+    record = deprecation.deprecated_names()
+    assert decorator_problems(dict(record)) == []
+    assert set(RETIRED_TAX_SCALES) <= set(record)
+
+
+def deprecated_class_names(record: dict[str, DeprecatedName]) -> set[str]:
+    """Return the last part of the name of each class ``record`` deprecates."""
+    return {
+        name.rpartition(".")[2]
+        for name, entry in record.items()
+        if entry.kind == "class"
+    }
+
+
+def warn_deprecated_problems(
+    record: dict[str, DeprecatedName], sources: dict[str, str]
+) -> list[str]:
+    """Return where the warn_deprecated calls in ``sources`` and ``record`` disagree.
+
+    An entry of a kind no decorator marks, without covered_by, needs a
+    warn_deprecated call that names it as a literal string.
+    """
+    names, problems = warn_deprecated_calls(sources)
+    problems += [
+        f"warn_deprecated is passed {name}, which the record doesn't have"
+        for name in sorted(names - set(record))
+    ]
+    problems += [
+        f"{name} is recorded as a {entry.kind}, but no warn_deprecated call names it"
+        for name, entry in record.items()
+        if entry.kind not in DECORATED_KINDS
+        and entry.covered_by is None
+        and name not in names
+    ]
+    return problems
 
 
 EXAMPLE_SOURCES = {
@@ -377,12 +414,8 @@ def test_core_declares_no_subclass_of_a_deprecated_class():
     warning is attributed to the abc module, which pytest.ini's error filter
     doesn't match. So this test reads core's source instead.
     """
-    deprecated_classes = {
-        name.rpartition(".")[2]
-        for name, entry in deprecation.deprecated_names().items()
-        if entry.kind == "class"
-    }
-    assert subclasses_of(deprecated_classes, core_sources()) == []
+    record = dict(deprecation.deprecated_names())
+    assert subclasses_of(deprecated_class_names(record), core_sources()) == []
 
 
 WARN_SOURCES = {
@@ -423,20 +456,89 @@ def test_record_and_warn_deprecated_calls_agree():
     without covered_by, needs a warn_deprecated call that names it as a
     literal string, which this test reads.
     """
-    record = deprecation.deprecated_names()
-    names, problems = warn_deprecated_calls(core_sources())
-    problems += [
-        f"warn_deprecated is passed {name}, which the record doesn't have"
-        for name in sorted(names - set(record))
-    ]
-    problems += [
-        f"{name} is recorded as a {entry.kind}, but no warn_deprecated call names it"
-        for name, entry in record.items()
-        if entry.kind not in DECORATED_KINDS
-        and entry.covered_by is None
-        and name not in names
-    ]
-    assert problems == []
+    record = dict(deprecation.deprecated_names())
+    assert warn_deprecated_problems(record, core_sources()) == []
+
+
+# Entries for names whose use core can't detect: nothing warns about them.
+UNWARNED_ENTRIES = {
+    entry.name: entry
+    for entry in (
+        DeprecatedName(
+            name="policyengine_core.projectors.Projector",
+            kind="class",
+            replacement="the projections that entities give",
+            first_release=None,
+            covered_by=None,
+        ),
+        DeprecatedName(
+            name="policyengine_core.model_api.DAY",
+            kind="constant",
+            replacement='the period string "day"',
+            first_release=None,
+            covered_by=None,
+        ),
+    )
+}
+
+
+def test_an_entry_without_first_release_needs_no_warning():
+    """An entry without first_release records a name whose use core can't detect.
+
+    Nothing warns about it, so neither agreement test asks for a warning, and
+    core's own projectors may subclass such a class.
+    """
+    record = {**deprecation.deprecated_names(), **UNWARNED_ENTRIES}
+    sources = core_sources()
+    assert decorator_problems(record) == []
+    assert warn_deprecated_problems(record, sources) == []
+    assert subclasses_of(deprecated_class_names(record), sources) == []
+
+
+def test_a_name_that_warns_needs_a_first_release():
+    """A name that warns has first_release: next until the release writes it in.
+
+    Without it, the record would say nothing warns, and the removal check
+    would refuse the name's removal for ever.
+    """
+    record = dict(deprecation.deprecated_names())
+    retired = record[RETIRED_TAX_SCALES[1]]
+    record[retired.name] = retired._replace(first_release=None)
+    assert any(
+        retired.name in problem and "first_release" in problem
+        for problem in decorator_problems(record)
+    )
+    constant = DeprecatedName(
+        name="policyengine_core.example.OLD_CONSTANT",
+        kind="constant",
+        replacement="policyengine_core.example.NEW_CONSTANT",
+        first_release=None,
+        covered_by=None,
+    )
+    assert any(
+        constant.name in problem and "first_release" in problem
+        for problem in warn_deprecated_problems({constant.name: constant}, WARN_SOURCES)
+    )
+
+
+def test_the_decorator_scan_reads_a_decorator_applied_by_assignment():
+    """A decorator applied as name = deprecated(...)(name) counts as @deprecated."""
+    source = (
+        "def dump_simulation(): ...\n"
+        "\n"
+        "\n"
+        "dump_simulation = deprecated(\n"
+        '    "Use another.", category=CoreDeprecationWarning\n'
+        ")(dump_simulation)\n"
+    )
+    found: dict[str, ast.Call] = {}
+    find_deprecated_definitions(
+        ast.parse(source).body, "policyengine_core.example", found
+    )
+    assert list(found) == ["policyengine_core.example.dump_simulation"]
+    assert decorator_name(found["policyengine_core.example.dump_simulation"]) == (
+        "deprecated"
+    )
 
 
 def test_warn_deprecated_takes_the_message_from_the_record(monkeypatch):
@@ -563,6 +665,12 @@ def test_the_record_refuses_a_covered_by_that_has_one_of_its_own(text):
     """covered_by names the entry whose own warning reaches the users."""
     with pytest.raises(ValueError, match="covered_by of its own"):
         read_record(text)
+
+
+def test_a_warning_entry_cant_be_covered_by_one_that_doesnt_warn():
+    unwarned = SECOND_ENTRY.replace('first_release = "3.50.0"\n', "")
+    with pytest.raises(ValueError, match="no first_release"):
+        read_record(f"{covered(RECORD_ENTRY, 'older')}\n{unwarned}")
 
 
 @pytest.mark.parametrize(

@@ -228,6 +228,12 @@ def entries(*pairs: tuple[str, str | None]) -> dict:
             False,
             id="released-to-next",
         ),
+        pytest.param(
+            [("policyengine_core.old_name", "3.49.0")],
+            [(OLD_FUNCTION, "3.49.0")],
+            True,
+            id="renamed-with-its-release",
+        ),
     ],
 )
 def test_a_new_or_changed_entry_must_say_next(base, head, refused):
@@ -473,3 +479,97 @@ def test_on_a_merge_commit_only_the_pull_requests_fragments_count(
 
     assert result.returncode == expected_status, result.stdout + result.stderr
     assert OLD_FUNCTION in result.stdout
+
+
+RECORD_FILE = PUBLIC_NAMES / "deprecated_names.toml"
+SNAPSHOT_FILE = PUBLIC_NAMES / "public_names.json"
+
+
+def test_the_check_refuses_a_pull_request_that_deletes_the_record(tmp_path):
+    repository = repository_with_base(
+        tmp_path,
+        {
+            SNAPSHOT_FILE: json.dumps(BASE_SNAPSHOT),
+            RECORD_FILE: record_text((OLD_FUNCTION, "3.49.0")),
+        },
+    )
+    (repository / RECORD_FILE).unlink()
+
+    result = run_check(repository)
+
+    assert result.returncode == 1
+    assert "deprecated_names.toml" in result.stdout
+
+
+def test_the_check_reads_a_base_record_that_this_reader_refuses(tmp_path):
+    """The merge base's record passed its own tests when it merged.
+
+    A pull request that makes the reader stricter, and corrects the record,
+    is still compared with the base's record, which its reader refuses: here
+    two entries whose covered_by name each other.
+    """
+    kept = "policyengine_core.kept_function"
+    base_record = (
+        f'{record_text((OLD_FUNCTION, "3.49.0"))}covered_by = "{kept}"\n\n'
+        f'{record_text((kept, "3.49.0"))}covered_by = "{OLD_FUNCTION}"\n'
+    )
+    repository = repository_with_base(
+        tmp_path,
+        {SNAPSHOT_FILE: json.dumps(BASE_SNAPSHOT), RECORD_FILE: base_record},
+    )
+    head = without(BASE_SNAPSHOT, "policyengine_core", "old_function")
+    write_files(
+        repository,
+        {
+            SNAPSHOT_FILE: json.dumps(head),
+            RECORD_FILE: record_text((kept, "3.49.0")),
+            Path("changelog.d") / "drop-old.breaking.md": "Removed old_function.\n",
+        },
+    )
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "Remove old_function")
+
+    result = run_check(repository)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert OLD_FUNCTION in result.stdout
+
+
+@pytest.mark.parametrize("checkout", ["merge-commit", "branch-that-merged-the-base"])
+def test_a_release_on_the_base_branch_isnt_the_pull_requests_change(tmp_path, checkout):
+    """The release fills next on the base branch after the pull request left it.
+
+    The pull request adds an entry with next. Whether CI checks out the merge
+    commit, or the branch merges the base branch in, the filled entry is the
+    same at the merge base and in the pull request.
+    """
+    repository = repository_with_base(
+        tmp_path,
+        {
+            SNAPSHOT_FILE: json.dumps(BASE_SNAPSHOT),
+            RECORD_FILE: record_text((OLD_FUNCTION, "next")),
+        },
+    )
+    kept = "policyengine_core.kept_function"
+    write_files(
+        repository, {RECORD_FILE: record_text((kept, "next"), (OLD_FUNCTION, "next"))}
+    )
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "Deprecate kept_function")
+    released = {RECORD_FILE: record_text((OLD_FUNCTION, "3.50.0"))}
+    if checkout == "merge-commit":
+        merge_into_moved_base(repository, released)
+    else:
+        git(repository, "switch", "--quiet", "master")
+        write_files(repository, released)
+        git(repository, "add", ".")
+        git(repository, "commit", "--quiet", "-m", "Release 3.50.0")
+        git(repository, "update-ref", "refs/remotes/origin/master", "HEAD")
+        git(repository, "switch", "--quiet", "pull-request")
+        git(repository, "merge", "--quiet", "--no-edit", "master")
+
+    result = run_check(repository)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    merged = (repository / RECORD_FILE).read_text(encoding="utf-8")
+    assert merged == record_text((kept, "next"), (OLD_FUNCTION, "3.50.0"))

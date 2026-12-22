@@ -3,7 +3,7 @@
 Country packages start their variable files with
 ``from policyengine_core.model_api import *`` and read some names only through
 it: policyengine-us reads ``List`` and ``Type`` that way, and policyengine-uk
-reads ``numpy``. ``model_api`` has no ``__all__`` and ends with a star import of
+reads ``numpy``. ``model_api`` has no ``__all__`` and star-imports
 ``policyengine_core.commons.formulas``, so every name either module binds
 reaches them, imports included. Style fixes in either module must keep each
 name, bound to the same object.

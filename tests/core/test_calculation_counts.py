@@ -1,11 +1,10 @@
 """Counters for caches and formulas, kept while ``count_calculations`` runs.
 
 ``Simulation.count_calculations`` counts, for a simulation and its branches
-(its current-law copy among them), the calculations and formula runs per variable,
-period
-and branch with their times, and the hits and misses of the caches a
-calculation reads. It keeps no arrays. Peak memory per formula is counted
-only when asked for.
+(its current-law copy among them), the calculations and formula runs per
+variable, period and branch with their times, and the hits and misses of the
+caches a calculation reads. It keeps no arrays. Peak memory per formula is
+counted only when asked for.
 """
 
 import copy

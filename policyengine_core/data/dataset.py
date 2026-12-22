@@ -62,9 +62,8 @@ def atomic_write(file: Path, content: bytes) -> None:
 class Dataset:
     """The `Dataset` class is a base class for datasets used directly or indirectly
     for microsimulation models.
-    A dataset defines a generation function to create it from other data, and this class
-    provides common features
-    like storage, metadata and loading.
+    A dataset defines a generation function to create it from other data, and this
+    class provides common features like storage, metadata and loading.
     """
 
     name: str = None

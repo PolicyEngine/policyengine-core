@@ -1,7 +1,7 @@
 """Loading variables from a directory passes the same files in the same order.
 
 ``TaxBenefitSystem.add_variables_from_directory`` reads a folder with
-``glob.glob`` and ``os.listdir``, which list a folder in the order
+``glob.glob`` and ``Path.iterdir``, which list a folder in the order
 ``os.scandir`` gives. That order differs between file systems, so the
 expected calls are computed from ``os.scandir`` of the folder the test builds.
 The expected paths are spelled as ``os.path.join`` and ``glob.glob`` spell

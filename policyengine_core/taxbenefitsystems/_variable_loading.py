@@ -175,7 +175,7 @@ class _VariableLoading(_SystemState):
     def add_variables_from_file(self, file_path: str) -> None:
         """Adds all OpenFisca variables contained in a given file to the tax and benefit system."""
         try:
-            file_name = os.path.splitext(os.path.basename(file_path))[0]  # noqa: PTH119, PTH122  # splits names such as '..yaml' as os.path.splitext does, which Path.stem and Path.suffix don't before Python 3.14
+            file_name = os.path.splitext(os.path.basename(file_path))[0]  # noqa: PTH119, PTH122  # os.path.splitext splits names such as '..py', which Path.stem doesn't before Python 3.14, and os.path.basename gives '' for a path ending in a separator, where Path.name gives the last part
 
             path = Path(file_path)
 

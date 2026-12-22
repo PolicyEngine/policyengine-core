@@ -38,8 +38,11 @@ from tests.fixtures.dependency_recorder import (
 
 
 def test_calculation_in_a_simulation_another_recorder_records_is_flagged():
-    """A formula that calculates in a simulation recorded by another
-    recorder used a simulation its own recorder does not record.
+    """Check that a calculation in another recorder's simulation is flagged.
+
+    The formula's record gets ``created_simulation``: a formula that
+    calculates in a simulation recorded by another recorder used a simulation
+    its own recorder does not record.
     """
     other = _simulation()
 
@@ -54,10 +57,12 @@ def test_calculation_in_a_simulation_another_recorder_records_is_flagged():
 
 
 def test_result_another_simulation_already_calculated_is_flagged():
-    """A formula that reads a result an unrecorded simulation already
-    calculated (served without calculating again, before the block or
-    during it, alone or through ``calculate_add``) used a simulation its
-    recorder does not record.
+    """Check that reading a result another simulation already calculated is flagged.
+
+    The formula's record gets ``created_simulation``. A formula that reads a
+    result an unrecorded simulation already calculated (served without
+    calculating again, before the block or during it, alone or through
+    ``calculate_add``) used a simulation its recorder does not record.
     """
     other = _simulation()
     other.calculate("income_tax", JANUARY)
@@ -140,7 +145,9 @@ def test_stored_value_read_recorded_and_order_only_marker():
 
 
 def test_calculation_inside_order_only_check_records_its_own_reads():
-    """Only the reads the code inside ``order_only_check`` makes itself are
+    """Check that a calculation started in ``order_only_check`` records its own reads.
+
+    Only the reads the code inside ``order_only_check`` makes itself are
     order-only: a calculation it starts is recorded as usual.
     """
     order_only_check = _recorder_module().order_only_check
@@ -349,7 +356,9 @@ def test_tracer_stack_kept():
 
 
 def test_memory_usage_while_recording():
-    """A traced simulation reports how often each variable was requested;
+    """Check that a recorded simulation reports how often each variable was requested.
+
+    A traced simulation reports how often each variable was requested;
     a recorded one too.
     """
     simulation = _simulation()
@@ -360,7 +369,9 @@ def test_memory_usage_while_recording():
 
 
 def test_recorded_run_keeps_each_untraced_branch_stack_apart():
-    """Each branch ``get_branch`` makes of an untraced simulation has its own
+    """Check that recording keeps each untraced branch's tracer stack apart.
+
+    Each branch ``get_branch`` makes of an untraced simulation has its own
     tracer stack, so a branch named as one it was made under, calculating
     the same variable, is no cycle. Recording must not change that.
     """
@@ -388,7 +399,9 @@ def test_recorded_run_keeps_each_untraced_branch_stack_apart():
 
 
 def test_repeated_runs_after_input_change():
-    """A calculation run again after its formula changed an input keeps
+    """Check what is recorded for a calculation run again after an input change.
+
+    A calculation run again after its formula changed an input keeps
     every run's reads, and the result kept has a key.
     """
 
@@ -428,7 +441,9 @@ def test_repeated_runs_after_input_change():
 
 
 def test_values_stored_through_method_replacements_get_keys(monkeypatch):
-    """A country package may replace core's methods with wrappers that call
+    """Check that values stored through replaced core methods get keys.
+
+    A country package may replace core's methods with wrappers that call
     them, and store values through a wrapper of its own that never enters
     core's ``_calculate`` (policyengine-us does both).
     """
@@ -550,7 +565,9 @@ def test_values_stored_through_method_replacements_get_keys(monkeypatch):
 
 
 def test_parameter_reads_through_a_traced_root_reach_the_recorder():
-    """A country package may trace reads made on its parameter tree's root,
+    """Check that parameter reads through a traced root reach the recorder.
+
+    A country package may trace reads made on its parameter tree's root,
     giving the root the tracer its ``trace`` setter sees (policyengine-us's
     per-simulation root tracing, which leaves the root as it is when
     ``trace`` is set false): the root's tracer must pass them on.

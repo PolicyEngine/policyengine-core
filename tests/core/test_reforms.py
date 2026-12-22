@@ -206,9 +206,12 @@ def test_update_variable(make_simulation, tax_benefit_system):
 
 
 def test_update_variable_from_formula_to_adds(tax_benefit_system):
-    """Updating a formula variable with an adds declaration is not a
-    mixed-mode authoring error: the baseline formulas are inherited and
-    keep their runtime precedence.
+    """Check that a reform can update a formula variable with ``adds``.
+
+    Updating a formula variable with an ``adds`` declaration does not raise
+    the error for a variable that mixes computation modes (formulas,
+    ``adds`` or ``subtracts``, ``uprating``): the baseline formulas are
+    inherited and keep their runtime precedence.
     """
 
     class disposable_income(Variable):

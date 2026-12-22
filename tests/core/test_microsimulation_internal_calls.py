@@ -450,7 +450,7 @@ def stored_arrays(simulation_under_test) -> dict:
 
 
 def describe(array) -> tuple:
-    """The type, shape, contents and writability of an array."""
+    """Return the type, shape, contents and writability of an array."""
     array = np.asarray(array)
     # An object array's bytes are the addresses of its items.
     contents = array.tolist() if array.dtype == object else array.tobytes()

@@ -66,8 +66,10 @@ def system():
 
 @pytest.fixture(scope="module")
 def backdated_system():
-    """The same index with its first value explicitly extended back to 2000,
-    the way a country package backdates parameters.
+    """Return a system whose index has its first value explicitly extended back to 2000.
+
+    The rest of the index is the same. A country package backdates
+    parameters this way.
     """
     system = build_system(INDEX)
     index = system.parameters.test_uprating.index
@@ -92,7 +94,11 @@ def calculate(system, inputs: dict, period, variable: str = "uprated_income"):
 
 
 def index_at(year: int) -> float:
-    """The index held flat before INDEX_START, as the fix reads it."""
+    """Return the index at ``year``, held flat before ``INDEX_START``.
+
+    That is how the fix reads the index. After 2020, the index's last year,
+    it keeps its 2020 value.
+    """
     return INDEX[f"{min(max(year, INDEX_START), 2020)}-01-01"]
 
 
@@ -188,7 +194,9 @@ PAIRS = [(known, requested) for known, requested in itertools.combinations(YEARS
 
 @pytest.mark.parametrize("known,requested", PAIRS)
 def test_uprated_value_equals_value_times_flat_index_ratio(system, known, requested):
-    """For every known year before every requested year, the result is the
+    """Check that an uprated value is the known value times the flat index's ratio.
+
+    For every known year before every requested year, the result is the
     known value times the ratio of the index held flat where undefined. Where
     the index is defined at both years this is the ratio uprating always
     used; where it is undefined at both the value carries over unchanged.
@@ -203,7 +211,9 @@ def test_uprated_value_equals_value_times_flat_index_ratio(system, known, reques
 
 @pytest.mark.parametrize("known,requested", PAIRS)
 def test_matches_explicitly_backdated_index(system, backdated_system, known, requested):
-    """Differential: holding the index flat before it starts gives the same
+    """Check that holding the index flat matches an explicitly backdated index.
+
+    Differential: holding the index flat before it starts gives the same
     result as a country package explicitly extending the index's first value
     backward and uprating through the ordinary defined-index path.
     """
@@ -214,7 +224,9 @@ def test_matches_explicitly_backdated_index(system, backdated_system, known, req
 
 @pytest.mark.parametrize("known", range(2008, 2016))
 def test_result_does_not_depend_on_intermediate_years_computed(system, known):
-    """Path independence: computing every year in turn first gives exactly
+    """Check that the result does not depend on the intermediate years computed.
+
+    Path independence: computing every year in turn first gives exactly
     the value uprated straight from the known year. Each year uprates from
     the input, not from the year before (see test_uprating_order.py); chained
     from the year before, float32 rounding compounded.
@@ -230,7 +242,9 @@ def test_result_does_not_depend_on_intermediate_years_computed(system, known):
     "stored_years", list(itertools.permutations([2015, 2017, 2019]))
 )
 def test_latest_earlier_period_wins_regardless_of_storage_order(system, stored_years):
-    """Order independence: for any insertion order of the known periods, each
+    """Check that the latest earlier period wins whatever the storage order.
+
+    Order independence: for any insertion order of the known periods, each
     requested year uprates from the latest known year before it. All years
     are inside the index's range, so only the choice of base period is
     tested here.

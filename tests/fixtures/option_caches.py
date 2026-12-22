@@ -19,7 +19,7 @@ PROBE = "probe"
 
 
 def period_code(period) -> float:
-    """A value that differs for every month and year, for probe formulas."""
+    """Return a value that differs for every month and year, for probe formulas."""
     start = period.start
     if period.unit == periods.YEAR:
         return 1000.0 + start.year % 100
@@ -33,7 +33,7 @@ def make_probe(
     with_formula: bool = False,
     set_input: Any | None = "default",
 ) -> type:
-    """A Person variable named ``probe`` with the given time behaviour.
+    """Build a Person variable named ``probe`` with the given time behaviour.
 
     With ``with_formula``, its formula returns ``period_code(period)``, so
     sums over months and twelfths of years are easy to tell apart from

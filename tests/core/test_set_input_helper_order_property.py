@@ -100,8 +100,11 @@ SETTINGS = dict(
 
 
 def _run(first_inputs, requests_by_level, later_inputs, on_disk, depth):
-    """Run the example; return the simulation the later inputs were set on,
-    each later input's outcome, and the model's.
+    """Run the example and return its simulation and the later inputs' outcomes.
+
+    The return value holds the simulation the later inputs were set on, each
+    later input's outcome, the reference model's outcome for each, the
+    reference model, and the name of the branch the later inputs were set on.
 
     ``depth`` branches are created one inside the other, and each list of
     ``requests_by_level`` is calculated before the next branch is created
@@ -187,10 +190,11 @@ def test_inputs_do_not_depend_on_what_was_calculated_before(
     data=st.data(),
 )
 def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name, data):
-    """Conservation: a divided input is accepted while a sub-period is left
-    without an input, the variable's inputs over the period then add up to
-    it, and a plain read of the period returns that sum, whatever was
-    calculated before.
+    """Check that a divided input adds up to the value given (conservation).
+
+    A divided input is accepted while a sub-period is left without an input,
+    the variable's inputs over the period then add up to it, and a plain read
+    of the period returns that sum, whatever was calculated before.
     """
     period = data.draw(st.sampled_from(HELPER_PERIODS[name]))
     values = data.draw(_values(name))
@@ -235,7 +239,9 @@ def test_a_divided_input_adds_up_to_the_value_given(first_inputs, requests, name
 def test_a_helper_leaves_the_inputs_it_finds_unchanged(
     first_inputs, requests, later_input
 ):
-    """An input already set for one of the variable's own periods is never
+    """Check that an input set over a longer period leaves existing inputs alone.
+
+    An input already set for one of the variable's own periods is never
     changed by an input set over a longer period, and every sub-period of
     that longer period holds an input afterwards.
     """

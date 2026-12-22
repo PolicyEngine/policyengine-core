@@ -53,8 +53,10 @@ def _one_person_simulation(tax_benefit_system):
 
 
 def _formula_record(counts, variable, period, branch="default", parent_branches=None):
-    """The one record for a variable, period and branch; ``parent_branches``
-    also picks the branches it was made from, outermost first.
+    """Return the one formula record for a variable, period and branch.
+
+    ``parent_branches`` also picks the branches it was made from, outermost
+    first. The test fails unless exactly one record matches.
     """
     matching = [
         record

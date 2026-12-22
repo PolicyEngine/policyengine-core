@@ -93,7 +93,7 @@ def index_paths(draw, first_year: int, last_year: int) -> dict:
 
 @st.composite
 def roundings(draw):
-    """A ``rounding`` block in one of the forms chained mode also reads."""
+    """Draw a ``rounding`` block in one of the forms chained mode also reads."""
     interval = draw(INTERVALS)
     form = draw(st.sampled_from(["mapping", "bare"]))
     if form == "bare":
@@ -289,7 +289,7 @@ FLOAT_NOISE_UP_CASE = BaseModeCase(
 
 
 def decimal(number) -> Fraction:
-    """The exact value of the decimal a number prints as."""
+    """Return the exact value of the decimal a number prints as."""
     if isinstance(number, float):
         return Fraction(repr(number))
     return Fraction(number)
@@ -304,7 +304,7 @@ def round_intervals(intervals: Fraction, rounding_type: str) -> int:
 
 
 def exact_value(case: BaseModeCase, instant_str: str) -> float:
-    """The unique rounded value of the recorded decimal inputs."""
+    """Return the unique rounded value of the recorded decimal inputs."""
     rounding_type, interval = rounding_rule(case.rounding)
     step = decimal(interval)
     base = decimal(case.base_value)
@@ -776,7 +776,7 @@ CHAINED_NEAREST_UP = chained_case(
 
 
 def uprating_outcome(data: dict, uprate) -> object:
-    """The values each parameter ends up with, or the error uprating raises."""
+    """Return the values each parameter ends up with, or the error uprating raises."""
     try:
         root = uprate(ParameterNode(data=copy.deepcopy(data)))
     except Exception as error:  # noqa: BLE001 - the error is the outcome
@@ -812,7 +812,9 @@ def test_chained_mode_matches_the_implementation_before_base_mode(case):
     ],
 )
 def test_chained_mode_keeps_its_float_rounding(case, expected):
-    """Whole intervals in chained mode retain float products and half-to-even
+    """Check that chained mode keeps its float rounding of whole intervals.
+
+    Whole intervals in chained mode retain float products and half-to-even
     rounding.
     """
     root = uprate_parameters(ParameterNode(data=copy.deepcopy(case.data)))

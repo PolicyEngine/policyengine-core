@@ -179,9 +179,12 @@ class replacement_payment(Variable):
 def test_formula_reading_another_variables_abolition_switch_keeps_its_edge(
     system, make_simulation
 ):
-    """A formula that reads another variable's switch changes with it. Core's
-    check of each variable's own switch is not the formula's read, and is not
-    recorded.
+    """Check that reading another variable's abolition parameter keeps the edge.
+
+    A formula that reads another variable's ``gov.abolitions`` parameter
+    changes with it, so the map records the formula among that parameter's
+    readers. Core's check of each variable's own abolition parameter is not
+    the formula's read, and is not recorded.
     """
     system.parameters.add_child(
         "gov",
@@ -569,8 +572,10 @@ class rate_read_through_the_root(Variable):
 
 
 class RootTracingMicrosimulation(Microsimulation):
-    """Hands its tracer to its own parameter root when tracing is switched on,
-    as policyengine-us's simulations do.
+    """A microsimulation that gives its tracer to its own parameter root.
+
+    Setting ``trace`` hands the tracer, the trace setting and the branch name
+    to the root, as policyengine-us's simulations do.
     """
 
     @property

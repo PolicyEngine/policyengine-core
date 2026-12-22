@@ -38,7 +38,11 @@ ENUMS = (Family, Housing, None)
 
 @st.composite
 def _paths(draw):
-    """Steps for the three levels, and how many to take before copying."""
+    """Draw the array size, steps for the three levels, and when to copy.
+
+    Return the size of the key arrays, one step per level, and how many steps
+    to take before copying the vectorial node.
+    """
     size = draw(st.integers(1, 6))
     steps = []
     for children, enum in zip(LEVELS, ENUMS):

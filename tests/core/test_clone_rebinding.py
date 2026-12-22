@@ -37,7 +37,7 @@ CLONE_SALARY = [1000.0, 3000.0]
 
 
 def _source() -> Simulation:
-    """A simulation of ``couple`` with a system of its own.
+    """Build a simulation of ``couple`` with a system of its own.
 
     A shared system (the country's default instance, or a module fixture)
     names the last simulation built with it, which would keep that one
@@ -150,7 +150,9 @@ def test_a_clone_does_not_keep_its_source_alive(depth):
 
 
 def test_a_clone_of_a_reform_simulation_is_bound_to_itself():
-    """A reform simulation's clone shares the source's ``baseline`` branch,
+    """Check that the method aliases of a reform simulation's clone are bound to it.
+
+    A reform simulation's clone shares the source's ``baseline`` branch,
     so it keeps the source alive through it; its aliases are still its own.
     """
     source = Simulation(situation=couple, reform=add_doubled_salary)
@@ -166,8 +168,10 @@ def test_a_clone_of_a_reform_simulation_is_bound_to_itself():
 
 
 def test_bound_methods_a_subclass_keeps_are_rebound_too():
-    """Every alias of a method of the source, not only ``calc`` and ``df``,
-    and only those: a bound method of another object stays as it is.
+    """Check that a clone rebinds the source's bound methods that a subclass keeps.
+
+    Every alias of a method of the source is rebound, not only ``calc`` and
+    ``df``, and only those: a bound method of another object stays as it is.
     """
 
     class Helper:
@@ -243,7 +247,9 @@ def test_a_clone_with_its_own_system_looks_variables_up_in_it():
     ],
 )
 def test_a_clone_sharing_its_sources_system_leaves_it_alone(make):
-    """A shared system still names, and its entities still belong to, the
+    """Check that a clone that shares its source's system leaves that system alone.
+
+    A shared system still names, and its entities still belong to, the
     simulation that built it.
     """
     source = _source()

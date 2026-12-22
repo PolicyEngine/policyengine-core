@@ -72,8 +72,10 @@ def _calculate_then_set_months(holder, period, array):
 
 
 class quarterly_rent(Variable):
-    """Set for a year through a custom handler that calculates income tax
-    first, then stores the first quarter's months under string periods.
+    """Rent for the first quarter, set for a year through a custom handler.
+
+    The handler calculates income tax first, then stores the first quarter's
+    months under string periods.
     """
 
     value_type = float
@@ -249,7 +251,9 @@ class _Family:
             self._assert_export_matches(simulation, model)
 
     def _assert_export_matches(self, simulation, model):
-        """``to_input_dataframe`` exports the inputs of the branches the
+        """Check what ``to_input_dataframe`` exports, and that it stores nothing.
+
+        ``to_input_dataframe`` exports the inputs of the branches the
         simulation reads (for each period, the first such branch's), for
         periods of the variable's own unit, and stores nothing.
         """
@@ -385,7 +389,9 @@ def test_user_input_keys_match_reference_model(operations):
 def test_period_normalization_matches_storage_strings(
     unit, year, month, day, size, eternal
 ):
-    """Normalization preserves storage keys and agrees with the old parser
+    """Check that period normalization matches the storage's period strings.
+
+    Normalization preserves storage keys and agrees with the old parser
     where it accepts the year, while accepting early and late years too.
     """
     from policyengine_core.data_storage import InMemoryStorage
@@ -410,8 +416,10 @@ DISK_INPUTS = ["salary", "income_tax", "rent", "birth"]
 
 
 class _Storages:
-    """One simulation whose holders store in memory or on disk, and the
-    input values independently tracked in each storage tier.
+    """A simulation storing in memory or on disk, and a model of its stored inputs.
+
+    The model tracks the input values of the memory storage and of the disk
+    storage independently.
 
     A surviving calculation for the same key cannot replace a deleted
     tier's input in the model. The model retains both copies when both

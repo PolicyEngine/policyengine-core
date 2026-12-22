@@ -4,8 +4,11 @@ from openfisca_web_api import app
 
 @pytest.fixture(scope="module")
 def test_client(tax_benefit_system):
-    """This module-scoped fixture creates an API client for the TBS defined in the `tax_benefit_system`
-        fixture. This `tax_benefit_system` is mutable, so you can add/update variables.
+    """Create a test client of the web API serving the fixture's tax-benefit system.
+
+    The client is the Flask test client of the app ``openfisca_web_api``
+    creates for the system from the ``tax_benefit_system`` fixture, once per
+    module. That system is mutable, so you can add or update variables.
 
     Example:
 

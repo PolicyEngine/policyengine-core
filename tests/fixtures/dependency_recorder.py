@@ -28,7 +28,10 @@ SITUATION = {
 
 
 def _module(name):
-    """A module this change adds; an assertion fails while it does not exist."""
+    """Import and return the module ``name``, which this change adds.
+
+    An assertion fails while the module does not exist.
+    """
     spec = importlib.util.find_spec(name)
     assert spec is not None, f"{name} does not exist"
     return importlib.import_module(name)

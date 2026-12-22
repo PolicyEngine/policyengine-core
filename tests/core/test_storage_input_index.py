@@ -189,7 +189,11 @@ def test_copied_or_unpickled_storage_keeps_the_marks(duplicate):
 
 
 def _older_state(storage, **extra):
-    """The state a version that recorded no inputs pickled."""
+    """Return the pickled state of a storage from a version that recorded no inputs.
+
+    The state holds the storage's arrays and ``is_eternal``, updated with
+    ``extra``.
+    """
     state = {"_arrays": dict(storage._arrays), "is_eternal": storage.is_eternal}
     state.update(extra)
     return state

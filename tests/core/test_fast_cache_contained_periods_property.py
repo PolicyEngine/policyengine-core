@@ -101,7 +101,7 @@ _operations = st.one_of(
 
 
 def _result(call):
-    """What a call returns, or the type of error it raises."""
+    """Return what a call returns, or the type of error it raises."""
     try:
         value = call()
     except Exception as error:  # Compared across simulations, not hidden.

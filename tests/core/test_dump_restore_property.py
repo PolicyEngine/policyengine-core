@@ -116,7 +116,11 @@ def _simulations(draw):
 
 
 def _build(person_count, household_count, memberships, roles, id_kind):
-    """A simulation with this structure, set as ``SimulationBuilder`` sets one."""
+    """Build a simulation with this structure.
+
+    The person and household IDs, memberships and roles are set as
+    ``SimulationBuilder`` sets them.
+    """
     simulation = SimulationBuilder().build_default_simulation(
         SYSTEM, count=person_count
     )

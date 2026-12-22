@@ -273,9 +273,10 @@ def _period(unit, start, size):
 
 
 def _numpy_day_after(period):
-    """The day after the period's last day, on numpy's calendar, which runs
-    past year 9999: an implementation that shares nothing with
-    ``_end_order`` or ``Period.stop``.
+    """Return the day after the period's last day, on numpy's calendar.
+
+    Numpy's calendar runs past year 9999. This is an implementation that
+    shares nothing with ``_end_order`` or ``Period.stop``.
     """
     unit, (year, month, day), size = period
     if unit == periods.DAY:
@@ -294,8 +295,10 @@ def _numpy_day_after(period):
 @example(unit=periods.YEAR, start=date(2012, 2, 29), size=1)
 @example(unit=periods.MONTH, start=date(9999, 2, 1), size=24)
 def test_end_order_is_the_day_after_the_last_day(unit, start, size):
-    """Against two other implementations: ``Period.stop`` where it has a
-    value, and numpy's calendar everywhere.
+    """Check that ``_end_order`` gives the day after the period's last day.
+
+    It is checked against two other implementations: ``Period.stop`` where it
+    has a value, and numpy's calendar everywhere.
     """
     period = _period(unit, start, size)
     day_one = np.datetime64("0001-01-01")

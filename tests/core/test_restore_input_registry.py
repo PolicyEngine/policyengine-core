@@ -180,8 +180,9 @@ def test_an_input_set_on_a_branch_is_not_recorded_for_the_default_value(
 
 
 def _dump_as_written_before_3_32_16(simulation, directory):
-    """A dump as policyengine-core wrote it before 3.32.16: the arrays and
-    nothing else.
+    """Dump ``simulation`` to ``directory`` as policyengine-core did before 3.32.16.
+
+    That format holds the arrays and nothing else.
     """
     dump_simulation(simulation, str(directory))
     (directory / DUMP_FORMAT_FILE).unlink(missing_ok=True)
@@ -194,7 +195,10 @@ def _dump_as_written_before_3_32_16(simulation, directory):
 
 
 def _dump_with_derived_marks_without_a_format_marker(simulation, directory):
-    """The earlier format: calculated periods listed, with no format marker."""
+    """Dump ``simulation`` to ``directory`` in the earlier format.
+
+    That format lists the calculated periods, with no format marker.
+    """
     dump_simulation(simulation, str(directory))
     (directory / DUMP_FORMAT_FILE).unlink(missing_ok=True)
     for variable in os.listdir(directory):

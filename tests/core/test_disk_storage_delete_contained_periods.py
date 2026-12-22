@@ -1,11 +1,11 @@
-"""``OnDiskStorage.delete(period, branch_name)`` deletes the periods within
-``period`` (policyengine-core#564).
+"""``OnDiskStorage.delete(period, branch_name)`` deletes the periods within ``period``.
 
-``Holder.delete_arrays`` documents that deleting a period removes "all values
-for any period included in period", and ``InMemoryStorage.delete`` does that
-(deleting ``2025`` removes ``2025-01`` ... ``2025-12``). ``OnDiskStorage.delete``
-used to remove only the file keyed exactly ``f"{branch_name}_{period}"``, so a
-disk-backed simulation kept values the caller had deleted.
+See policyengine-core#564. ``Holder.delete_arrays`` documents that deleting a
+period removes "all values for any period included in period", and
+``InMemoryStorage.delete`` does that (deleting ``2025`` removes
+``2025-01`` ... ``2025-12``). ``OnDiskStorage.delete`` used to remove only
+the file keyed exactly ``f"{branch_name}_{period}"``, so a disk-backed
+simulation kept values the caller had deleted.
 
 Each example runs on both backends. ``test_disk_and_memory_delete_the_same_keys``
 checks every pair of a stored and a deleted period on a small grid, and
@@ -48,7 +48,7 @@ def put_all(storage, keys):
 
 
 def known(storage):
-    """The stored (branch name, period string) pairs, sorted."""
+    """Return the stored (branch name, period string) pairs, sorted."""
     return sorted(
         (branch_name, str(period))
         for branch_name, period in storage.get_known_branch_periods()

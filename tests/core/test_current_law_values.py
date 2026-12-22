@@ -234,7 +234,11 @@ def _system_class(band_class):
 
 
 def _values_module():
-    """The new module; fail on an assertion, not an error, while it is missing."""
+    """Import and return the new ``current_law_values`` module.
+
+    Fail on an assertion, not an error, while the module, or the names it adds
+    to ``errors`` and ``Simulation``, are missing.
+    """
     try:
         module = importlib.import_module(
             "policyengine_core.simulations.current_law_values"

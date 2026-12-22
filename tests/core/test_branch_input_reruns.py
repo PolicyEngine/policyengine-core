@@ -588,7 +588,12 @@ def test_caller_in_the_same_family_runs_again_after_the_change():
 
 
 def _worker_and_consumer(leaf, auto_carry_over=False, worker_inputs=()):
-    """A worker family whose ``worker_outer`` calls back into a consumer's ``from_worker``."""
+    """Return ``run``, which builds a worker family that calls into a consumer.
+
+    The worker family's ``worker_outer`` calls back into the consumer's
+    ``from_worker``. ``run(input_first)`` builds both, calculates the
+    consumer's ``result`` for 2020 twice, and returns both results as lists.
+    """
     from policyengine_core.country_template import entities
     from policyengine_core.variables import Variable
 

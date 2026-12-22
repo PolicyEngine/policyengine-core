@@ -60,7 +60,8 @@ def run_script(*arguments, timeout=600):
 
 
 def measurement(stage, side, repeat, wall_seconds, result_sum=10.0, error=None):
-    """A record as ``measure`` writes it, with the figures the summary reads.
+    """Return a record as ``measure`` writes it, with the figures the summary reads.
+
     A failed measurement (``error``) has no figures.
     """
     if error is not None:

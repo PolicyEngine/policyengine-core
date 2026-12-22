@@ -111,20 +111,20 @@ def _simulation(reform, population) -> Microsimulation:
 
 
 def _arms(simulation):
-    """The simulation, and its baseline arm if it has a reform."""
+    """Return a list of the simulation and, if it has a reform, its baseline."""
     baseline = getattr(simulation, "baseline", None)
     return [simulation] if baseline is None else [simulation, baseline]
 
 
 def _by_person(simulation, variable, period):
-    """What each person reads, keyed by person id."""
+    """Return each person's value of ``variable`` at ``period``, keyed by person id."""
     ids = np.asarray(simulation.calculate("person_id", ETERNITY))
     values = np.asarray(simulation.calculate(variable, period, map_to="person"))
     return dict(zip(ids.tolist(), values.tolist()))
 
 
 def _recorded_inputs(simulation):
-    """The input export ``subsample`` uses, including formula-backed inputs."""
+    """Return the input export ``subsample`` uses, including formula-backed inputs."""
     return simulation._to_person_dataframe(simulation._get_set_input_periods)
 
 

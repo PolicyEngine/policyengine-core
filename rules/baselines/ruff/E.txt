@@ -489,7 +489,6 @@ tests/core/test_branch_input_reruns.py: E501
 tests/core/test_branch_input_reruns.py: E501
 tests/core/test_branch_input_reruns.py: E501
 tests/core/test_branch_input_reruns.py: E501
-tests/core/test_branch_input_reruns.py: E501
 tests/core/test_branch_shared_arrays_differential.py: E402
 tests/core/test_branch_shared_arrays_differential.py: E402
 tests/core/test_calculation_counts.py: E501
@@ -516,7 +515,6 @@ tests/core/test_known_periods_branch_visibility_property.py: E402
 tests/core/test_known_periods_branch_visibility_property.py: E402
 tests/core/test_known_periods_branch_visibility_property.py: E402
 tests/core/test_known_periods_branch_visibility_property.py: E402
-tests/core/test_memory_usage.py: E501
 tests/core/test_microsimulation_weights.py: E501
 tests/core/test_microsimulation_weights.py: E501
 tests/core/test_parameters.py: E501
@@ -583,6 +581,5 @@ tests/core/variables/test_variables.py: E501
 tests/core/variables/test_variables.py: E501
 tests/core/variables/test_variables.py: E501
 tests/core/variables/test_variables.py: E501
-tests/fixtures/appclient.py: E501
 tests/fixtures/appclient.py: E501
 tests/fixtures/dependency_recorder.py: E501

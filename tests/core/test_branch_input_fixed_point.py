@@ -171,7 +171,16 @@ def _input_first_result(values):
 
 
 def _fallback_simulation(cache_mode="memory", definition_period=periods.YEAR):
-    """The review's branch reset, whose formula selects cross-period fallback."""
+    """Build a simulation whose ``carried`` formula resets a branch's input.
+
+    This is the review's branch reset, whose formula selects cross-period
+    fallback. The formula of ``carried`` reads ``cap``, deletes ``cap`` on the
+    ``worker`` branch, sets it there as an input equal to ``work``, and returns
+    ``None``, which selects the default or a real input to carry. Return the
+    simulation and the list of periods the formula ran for. ``cache_mode``
+    chooses how values are stored: in memory, on disk, with ``carried``
+    dropped, or with ``carried`` kept out of the cache.
+    """
     calls = []
 
     def cap(person, period):

@@ -136,7 +136,9 @@ def _requests_on(variable):
 
     The requests are plain calculations in either unit (a yearly flow asked
     for a month caches a twelfth there, a monthly flow asked for a year caches
-    the sum of its months), and the ADD and DIVIDE options.
+    the sum of its months), and the ADD option. A yearly variable gets ADD
+    only for years, and DIVIDE for years or months; ``uprated_monthly`` gets
+    ADD for years or months, and no DIVIDE.
     """
     years = st.sampled_from(YEARS)
     any_periods = st.sampled_from(YEARS + REQUEST_MONTHS)

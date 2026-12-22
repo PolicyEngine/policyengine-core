@@ -58,7 +58,9 @@ class basic_income(Variable):
 class housing_allowance(Variable):
     """Monthly housing allowance of a household: its rent times the allowance rate.
 
-    It applies from 1980-01-01 to 2016-11-30.
+    Its formula applies from 1980-01-01 to 2016-11-30, but the allowance rate
+    parameter starts on 2010-01-01, so a month from 1980 to 2009 raises
+    ``ParameterNotFoundError``.
     """
 
     value_type = float

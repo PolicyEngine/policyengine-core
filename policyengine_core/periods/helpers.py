@@ -108,7 +108,9 @@ def _parse_simple_period(value: str):
     """Parse a simple period respecting the ISO format, caching the result.
 
     ``YYYY`` gives a year, ``YYYY-MM`` a month and ``YYYY-MM-DD`` a day, each of
-    size 1. Returns ``None`` for anything else.
+    size 1. As ``strptime`` reads them, the month and the day may also have one
+    digit (``2014-2``, ``2014-2-3``), and the day a space before one digit.
+    Returns ``None`` for anything else.
     """
     try:
         date = datetime.datetime.strptime(value, "%Y")

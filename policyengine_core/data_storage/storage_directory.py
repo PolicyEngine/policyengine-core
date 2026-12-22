@@ -102,8 +102,10 @@ _LIVE: "weakref.WeakValueDictionary[str, TemporaryStorageDirectory]" = (
 
 
 def directory_containing(path: str) -> Optional["TemporaryStorageDirectory"]:
-    """Return the live directory made in this process that is or contains ``path``.
+    """Return the live directory object that is or contains ``path``.
 
+    The directory objects searched are those made in this process and, in a
+    process forked from another, its copies of those made before the fork.
     The innermost is returned if several do; ``None`` if none does.
     """
     key = path_key(path)

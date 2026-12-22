@@ -298,7 +298,8 @@ class ParameterNodeAtInstant:
         this node the first time, then cached.
         A child given with ``add_child`` comes before one from the parameters.
         Raises ``KeyError`` when the node has no child ``key`` with a value at the
-        instant.
+        instant. An array holding a key that names no child raises
+        ``ParameterNotFoundError``, an ``AttributeError``, not ``KeyError``.
         """
         # If fancy indexing is used, cast to a vectorial node
         # Convert pandas arrays (e.g., StringArray from pandas 3) to numpy

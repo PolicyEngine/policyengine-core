@@ -337,13 +337,17 @@ def run_compare(
 ):
     """Run the ``compare`` subcommand on the release run's and this Core's reports.
 
-    Prints an error and returns 1 when either path holds no report, the release
-    run's reports record no tests, or this Core's reports record none. Otherwise
-    sorts the results with ``compare``, prints a GitHub Actions warning or error
-    for each test it lists and prints the Markdown summary. Appends the summary
-    to ``summary_path`` and writes the result, the summary and ``baseline`` as
-    JSON to ``json_path``, when they are given. Returns 1 when a test that
-    passed in the release run is missing with this Core, and 0 otherwise.
+    Prints an error and returns 1 when either path holds no report, when the
+    release run's reports record no test other than collection-failure and
+    collection-skip entries, or when this Core's reports record no entry at
+    all. For this Core's run those entries count, so a run whose reports hold
+    only collection failures goes on to the comparison and can return 0.
+    Otherwise sorts the results with ``compare``, prints a GitHub Actions
+    warning or error for each test it lists and prints the Markdown summary.
+    Appends the summary to ``summary_path`` and writes the result, the summary
+    and ``baseline`` as JSON to ``json_path``, when they are given. Returns 1
+    when a test that passed in the release run is missing with this Core
+    (``compare``'s ``missing``), and 0 otherwise.
     """
     released_reports = reports(released_path)
     candidate_reports = reports(candidate_path)

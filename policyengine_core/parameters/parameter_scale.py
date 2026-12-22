@@ -116,6 +116,8 @@ class ParameterScale(AtInstantLike):
         """Return the bracket at index ``key``.
 
         Raises ``KeyError`` when ``key`` is not an int below the number of brackets.
+        A negative int counts from the end, as for a list, and raises
+        ``IndexError`` when it is below minus the number of brackets.
         """
         if isinstance(key, int) and key < len(self.brackets):
             return self.brackets[key]

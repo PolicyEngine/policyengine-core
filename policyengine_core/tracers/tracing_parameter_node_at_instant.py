@@ -1,7 +1,9 @@
 """Record the parameters the formulas of a traced simulation read.
 
 The classes here wrap the parameter tree, its nodes at an instant and their
-``_children`` mappings, and record each read in a ``FullTracer``.
+``_children`` mappings, and record each read in the tracer they are given:
+the simulation's ``FullTracer``, or its ``RecordingTracer`` while
+``Simulation.record_dependencies`` runs.
 """
 
 from __future__ import annotations
@@ -307,9 +309,13 @@ class TracingParameterNodeAtInstant:
     ) -> TracingParameterNodeAtInstant | Child:
         """Return the child ``key`` of the wrapped node, recording the read.
 
-        The child is returned as ``get_traced_child`` describes. A key that
-        finds no child is recorded as ``_record_missing_key_read`` describes,
-        and raises ``KeyError``.
+        The child is returned as ``get_traced_child`` describes. A string key
+        that finds no child of a ``ParameterNodeAtInstant`` is recorded as
+        ``_record_missing_key_read`` describes, and raises ``KeyError``. Two
+        other keys that find nothing raise an ``AttributeError`` instead and
+        are not recorded: an array holding a name of no child raises
+        ``ParameterNotFoundError``, and a string key that names no child of a
+        vectorial node raises NumPy's plain ``AttributeError``.
         """
         try:
             child = self.parameter_node_at_instant[key]

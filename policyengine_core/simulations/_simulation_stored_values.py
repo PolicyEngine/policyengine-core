@@ -268,7 +268,11 @@ class _StoredValues(_SimulationState):
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.set_input('age', '2018-05', [13, 14])
         >>> simulation.get_known_periods('age')
-        [Period((u'month', Instant((2018, 5, 1)), 1)), Period((u'month', Instant((2018, 4, 1)), 1))]
+        [Period(('month', Instant((2018, 4, 1)), 1)),
+         Period(('month', Instant((2018, 5, 1)), 1))]
+
+        The periods come in the order their values were first stored, those in
+        memory before those on disk.
 
         """
         return self.get_holder(variable).get_known_periods()

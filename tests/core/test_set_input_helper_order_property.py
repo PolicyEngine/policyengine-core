@@ -106,9 +106,12 @@ def _run(first_inputs, requests_by_level, later_inputs, on_disk, depth):
     later input's outcome, the reference model's outcome for each, the
     reference model, and the name of the branch the later inputs were set on.
 
-    ``depth`` branches are created one inside the other, and each list of
-    ``requests_by_level`` is calculated before the next branch is created
-    (the last one on the simulation the later inputs are set on).
+    ``depth`` branches are created one inside the other. The first
+    ``depth + 1`` lists of ``requests_by_level`` are calculated, each before
+    the next branch is created (the last on the simulation the later inputs
+    are set on). Any further list is not calculated, and with storage on
+    disk, nor is a request whose period has a colon (see
+    ``storable_on_disk``).
     """
     simulation = build_simulation(SYSTEM, on_disk=on_disk)
     reference = Reference()

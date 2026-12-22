@@ -152,8 +152,9 @@ def test_a_clone_does_not_keep_its_source_alive(depth):
 def test_a_clone_of_a_reform_simulation_is_bound_to_itself():
     """Check that the method aliases of a reform simulation's clone are bound to it.
 
-    A reform simulation's clone shares the source's ``baseline`` branch,
-    so it keeps the source alive through it; its aliases are still its own.
+    A reform simulation's clone does not share the source's ``baseline``:
+    ``_CurrentLawSource.for_clone`` gives it its own copy, or none until it
+    needs one. Its aliases are its own too.
     """
     source = Simulation(situation=couple, reform=add_doubled_salary)
     clone = source.clone()

@@ -25,9 +25,13 @@ class VariableGraph:
     """The graph of the variables a ``FullTracer``'s calculations read.
 
     ``visualize`` writes it as an HTML page with pyvis. Each variable is a
-    graph node whose hover text lists its traced values by period, and each
-    edge points from a variable read to the variable whose calculation read
-    it.
+    graph node, and each edge points from a variable read to the variable
+    whose calculation read it. A node's hover text lists, by period, the
+    values of the variable's calculations the drawing reaches. Only the first
+    calculation of a variable it reaches has its reads followed: a later one
+    adds its value to the hover text, but the calculations it read get no
+    values or edges from it, and are missing unless another calculation
+    reached reads them.
     """
 
     _full_tracer: tracers.FullTracer

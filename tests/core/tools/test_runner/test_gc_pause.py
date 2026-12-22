@@ -221,7 +221,12 @@ def test_the_pause_restores_the_callers_state_when_the_body_raises(gc_calls):
 
 
 def miss(baseline, number):
-    """Return the system for a reform key the cache has not seen (a cache miss)."""
+    """Return the system the cache gives for the reform key ``gov.rate:<number>``.
+
+    It is built when the cache doesn't hold that key (a cache miss), and the
+    cached system is returned when it does, as for ``miss(baseline, 0)``
+    called a second time.
+    """
     return _get_tax_benefit_system(baseline, [], [], reform_key=f"gov.rate:{number}")
 
 

@@ -154,10 +154,11 @@ class Population:
         The message names the file, the line number and the code of the
         call two frames up the stack. That is the formula that asked for
         ``variable_name`` without a period only when it called a person
-        population directly. A call through a group population, a projector
-        or a ``PopulationSubset`` passes through core's own frames, so the
-        message names core's code (``GroupPopulation.__call__`` for a group
-        population).
+        population, ``current_law`` on any population, or
+        ``Simulation.supplied_current_law_value`` directly. A call of a group
+        population, or a call through a projector or a ``PopulationSubset``,
+        passes through core's own frames, so the message names core's code
+        (``GroupPopulation.__call__`` for a group population).
         """
         if period is None:
             stack = traceback.extract_stack()

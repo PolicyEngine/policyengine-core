@@ -19,7 +19,13 @@ PROBE = "probe"
 
 
 def period_code(period) -> float:
-    """Return a value that differs for every month and year, for probe formulas."""
+    """Return a value computed from the period's start, for probe formulas.
+
+    A year period gives ``1000 + year % 100``, any other period
+    ``100 * (year % 100) + month``. The values repeat every hundred years, and
+    a month of a year ending in 10 gives a year's value: 2010-05 and 2005 both
+    give 1005.
+    """
     start = period.start
     if period.unit == periods.YEAR:
         return 1000.0 + start.year % 100

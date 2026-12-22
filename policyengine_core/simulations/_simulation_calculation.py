@@ -332,9 +332,19 @@ class _Calculation(_CachedCalculation):
             source_entity (str): The source entity key.
             target_entity (str): The target entity key.
             how (str, optional): A function to use when mapping. Defaults to None.
+                From persons to a group: ``"sum"`` (used when ``how`` is
+                ``None``), ``"any"``, ``"min"``, ``"max"``, ``"all"`` or
+                ``"value_from_first_person"``. From a group to persons:
+                ``None`` gives each person their group's value, ``"mean"``
+                divides it equally among the group's persons, and any other
+                value makes the method return ``None``. Between two group
+                entities, ``how`` is ignored: each group's value is divided
+                equally among its persons, then summed in the target group.
+                Between an entity and itself, ``values`` is returned as is.
 
         Raises:
-            ValueError: If an invalid (dis)aggregation function is passed.
+            ValueError: If ``how`` is not one of the functions above, only when
+                mapping from persons to a group. No other mapping checks ``how``.
 
         Returns:
             np.array: The mapped values.

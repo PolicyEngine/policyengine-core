@@ -10,8 +10,9 @@ def propagate_parameter_metadata(root: ParameterNode) -> ParameterNode:
     """Pass parameter metadata to descendents where this is specified.
 
     A node passes its metadata on when it has a true
-    ``propagate_metadata_to_children`` key. The ``breakdown``, ``label``, ``name``
-    and ``description`` metadata are not passed on.
+    ``propagate_metadata_to_children`` key. Only ``root``'s descendants are
+    checked: ``root`` itself never passes its metadata on. The ``breakdown``,
+    ``label``, ``name`` and ``description`` metadata are not passed on.
 
     Args:
         root (ParameterNode): The root node.

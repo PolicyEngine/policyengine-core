@@ -41,7 +41,9 @@ def _same_array(first: Any, second: Any) -> bool:
 class _Data:
     """What a calculation, or a key, read and noted.
 
-    Each field is an ordered set (a dict whose values are ``None``).
+    Each field but one is an ordered set (a dict whose values are ``None``).
+    ``created_simulation`` is a boolean: whether the calculation built or
+    calculated a simulation that is not recorded with it.
     """
 
     __slots__ = (

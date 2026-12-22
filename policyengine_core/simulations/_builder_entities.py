@@ -337,7 +337,8 @@ class _EntityDeclaration(_BuilderState):
 
         A key of ``input_dict`` that is an entity's singular name describes
         that entity's only instance: the result lists it under the entity's
-        plural name, with the singular name as its ID. The result keeps the
+        plural name, with the singular name as its ID, replacing any entry
+        ``input_dict`` has under that plural name. The result keeps the other
         keys that are plural entity names, and ``axes``, and drops any other
         key. ``input_dict`` is returned unchanged when it has no singular key.
 
@@ -591,7 +592,10 @@ class _EntityDeclaration(_BuilderState):
         variable is one, checked with the variable's ``check_set_value``, and
         written at ``instance_index`` of the buffered array for
         ``period_str``, which starts from the variable's default values.
-        Raise ``SituationParsingError`` if the period or the value is invalid.
+        Raise ``SituationParsingError`` if the period is invalid, or if the value
+        fails the boolean parsing or the check. A value that passes them but
+        that NumPy can't write into one element of the array, such as a list,
+        raises NumPy's own error (``ValueError`` for a list) instead.
         """
         path_in_json = [entity.plural, instance_id, variable.name, period_str]
 

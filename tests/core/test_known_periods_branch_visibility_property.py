@@ -1,10 +1,12 @@
 """``Holder.get_known_periods(branch_name)`` agrees with ``get_array``.
 
 It agrees for any stored values. Random values are stored, in memory or on
-disk, as inputs or derived, under the branches of one lineage: ``default``,
-its branch ``a``, ``a``'s branch ``a_b``, ``default``'s other branch ``c``,
-and a branch named ``default`` nested under ``a``. Each branch of the lineage,
-reading its own holder, sees:
+disk, as inputs or derived, under the branch names ``default``, ``a``,
+``a_b``, ``c`` and ``unrelated``, a name no reader has. The readers are the
+branches of one lineage: ``default``, its branch ``a``, ``a``'s branch
+``a_b``, ``default``'s other branch ``c``, and a branch named ``default``
+nested under ``a``. Each reader, with the values stored in its own holder,
+sees:
 
 * ``get_known_periods(branch_name)`` lists each period ``get_array(period,
   branch_name)`` reads a stored value for, once, and no other period: the

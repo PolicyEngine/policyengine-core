@@ -462,7 +462,13 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
 
             - There are ``count`` persons
             - There are ``count`` instances of each group entity, containing one person
-            - Every person has, in each entity, the first role
+
+        Roles are not set. In a new simulation, every person gets, in each
+        entity, the default ``GroupPopulation.members_role`` gives on first read:
+        ``flattened_roles[0]`` (``first_parent`` in the country template). A
+        ``simulation`` passed in keeps any ``members_role`` array it already has:
+        persons keep their earlier roles, and when ``count`` differs from the
+        earlier number of persons, the array keeps the earlier length.
 
         Raises:
             TypeError: if ``count`` is not an integer, as ``range(count)``

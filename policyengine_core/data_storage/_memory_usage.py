@@ -159,8 +159,9 @@ def _add_fast_cache_bytes(
     the memory counted is memory no block counted before holds, and it is
     added to both ``fast_cache_nb_bytes`` and ``total_nb_bytes``. The fast
     cache normally holds the stored arrays themselves, which add nothing. The
-    default value a variable gets when its calculation requests the same
-    variable for earlier periods too many times (a ``SpiralError``) is kept
+    default value a variable gets when a calculation of it starts while
+    ``max_spiral_loops`` or more calculations of it for other periods, earlier
+    or later, are still running in the same branch (a ``SpiralError``) is kept
     there without being stored.
     """
     nb_bytes = counter.count_new(arrays)

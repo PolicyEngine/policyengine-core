@@ -496,9 +496,10 @@ def test_on_disk_delete_branch_leaves_branches_sharing_its_prefix(disk_storage):
 def test_disk_backed_branch_with_underscore_uprates(branch_name):
     """Check that a disk-backed branch with an underscore in its name uprates.
 
-    The test uses only the public API: a variable added after
-    ``memory_config`` is set gets disk storage, and the branch's input is
-    uprated from its disk key.
+    A variable added after ``memory_config`` is set gets disk storage, and
+    the branch's input is uprated from its disk key. The test sets this up
+    through the public API, but reads the holder's private
+    ``_disk_storage._files`` to check the disk key.
     """
     tax_benefit_system = build_system()
     simulation = new_simulation(tax_benefit_system)

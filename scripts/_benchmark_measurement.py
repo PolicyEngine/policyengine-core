@@ -421,7 +421,9 @@ def _describe_error(error: BaseException) -> dict:
 def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> dict:
     """Measure one stage in this process and return its record.
 
-    An error is recorded, not raised; a record with an error has no times.
+    An ``Exception`` is recorded, not raised; other exceptions, such as
+    ``KeyboardInterrupt``, propagate. A record with an error has no total
+    times, but keeps the times of any parts that finished before the error.
     """
     record: dict = {
         "stage": stage,

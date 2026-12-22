@@ -347,7 +347,8 @@ def read_all(
 
     The reads are each variable's own periods, then, for those in
     ``other_periods_of``, the periods of another size (with ``on_disk``, only
-    those disk storage can hold).
+    those whose string form has no colon, a narrower choice than what disk
+    storage can hold; see ``storable_on_disk``).
     """
     result = {}
     for name in names:

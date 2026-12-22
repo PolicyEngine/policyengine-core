@@ -186,7 +186,11 @@ def for_each_variable(
         options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
 
     Raises:
-        ValueError: If any target variable is not at or below the target entity level.
+        ValueError: If ``entity`` is the person entity and a variable belongs to a
+            group entity. Other mixes don't raise: a person variable requested for
+            a group is combined over each group's persons with ``group_agg_func``,
+            and a variable of another group entity is divided equally among its
+            group's persons, then summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.  With an empty list of variables,
@@ -241,7 +245,11 @@ def add(
         options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
 
     Raises:
-        ValueError: If any target variable is not at or below the target entity level.
+        ValueError: If ``entity`` is the person entity and a variable belongs to a
+            group entity. Other mixes don't raise: a person variable requested for
+            a group is summed over each group's persons, and a variable of another
+            group entity is divided equally among its group's persons, then
+            summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.
@@ -265,7 +273,11 @@ def and_(
         options (List[str], optional): Options to pass to the `entity(variable, period)` call. Defaults to None.
 
     Raises:
-        ValueError: If any target variable is not at the target entity level.
+        ValueError: If ``entity`` is the person entity and a variable belongs to a
+            group entity. Other mixes don't raise: a person variable requested for
+            a group is summed, not combined with a logical and, over each group's
+            persons, and a variable of another group entity is divided equally
+            among its group's persons, then summed in each target group.
 
     Returns:
         ArrayLike: The result of the operation.

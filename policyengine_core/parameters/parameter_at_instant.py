@@ -58,7 +58,8 @@ class ParameterAtInstant:
         """Check that ``data`` is a dictionary with a ``value`` of an allowed type.
 
         Raises ``ParameterParsingError`` otherwise, or for invalid uprating
-        metadata, and warns about keys other than ``value`` and ``metadata``.
+        metadata, and warns about keys other than ``value`` and ``metadata``,
+        except ``reference`` and ``unit``, which pass without a warning.
         """
         _validate_parameter(self, data, data_type=dict, allowed_keys=self._allowed_keys)
         try:

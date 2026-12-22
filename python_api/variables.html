@@ -248,8 +248,8 @@
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.variables.variable.</span></span><span class="sig-name descname"><span class="pre">Variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">baseline_variable</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable" title="Permalink to this definition">#</a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>A <a class="reference external" href="https://openfisca.org/doc/key-concepts/variables.html">variable</a> of the legislation.</p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_VariableAttributes</span></code></p>
+<p>A <a class="reference internal" href="#variable">variable</a> of the legislation.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.check_defined_for_variable">
 <span class="sig-name descname"><span class="pre">check_defined_for_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">defined_for_variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.check_defined_for_variable" title="Permalink to this definition">#</a></dt>
@@ -308,7 +308,8 @@ authoring error.</p>
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.get_formula">
 <span class="sig-name descname"><span class="pre">get_formula</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.get_formula" title="Permalink to this definition">#</a></dt>
 <dd><p>Returns the formula used to compute the variable at the given period.</p>
-<p>If no period is given and the variable has several formula, return the oldest formula.</p>
+<p>If no period is given and the variable has several formula, return the oldest
+formula.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Formula used to compute the variable</p>
@@ -346,7 +347,8 @@ authoring error.</p>
 <dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.parse_formula_name">
 <span class="sig-name descname"><span class="pre">parse_formula_name</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">attribute_name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.parse_formula_name" title="Permalink to this definition">#</a></dt>
 <dd><p>Returns the starting date of a formula based on its name.</p>
-<p>Valid dated name formats are : ‘formula’, ‘formula_YYYY’, ‘formula_YYYY_MM’ and ‘formula_YYYY_MM_DD’ where YYYY, MM and DD are a year, month and day.</p>
+<p>Valid dated name formats are : ‘formula’, ‘formula_YYYY’, ‘formula_YYYY_MM’ and
+‘formula_YYYY_MM_DD’ where YYYY, MM and DD are a year, month and day.</p>
 <dl class="simple">
 <dt>By convention, the starting date of:</dt><dd><ul class="simple">
 <li><p><cite>formula</cite> is <cite>0001-01-01</cite> (minimal date in Python)</p></li>
@@ -355,6 +357,22 @@ authoring error.</p>
 </ul>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="policyengine_core.variables.variable.Variable.uprating">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">uprating</span></span><a class="headerlink" href="#policyengine_core.variables.variable.Variable.uprating" title="Permalink to this definition">#</a></dt>
+<dd><p>Name of a parameter used to uprate the variable.</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">bool</span></code>, <code class="docutils literal notranslate"><span class="pre">int</span></code> and <code class="docutils literal notranslate"><span class="pre">float</span></code> variables can be uprated; <code class="docutils literal notranslate"><span class="pre">uprating</span></code> on
+an Enum, <code class="docutils literal notranslate"><span class="pre">str</span></code> or date variable raises a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when the variable is
+defined or the attribute is assigned. When the variable has no value for a
+requested period, its value in the latest earlier input period this branch reads
+is multiplied by the ratio of this parameter at the two period starts, or
+carried over unchanged if the parameter is zero at the earlier start. Calculated
+and defaulted cached values are not used as sources. Where the parameter has no
+value it is held flat: before its first value it takes that first value, and
+after an explicit null it keeps the last value before the null. The variable
+therefore carries over unchanged across any span the parameter does not cover.</p>
 </dd></dl>
 
 </dd></dl>

@@ -249,11 +249,11 @@
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.holders.holder.</span></span><span class="sig-name descname"><span class="pre">Holder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">population</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.holders.holder.Holder" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_HolderInputs</span></code></p>
-<p>A holder keeps tracks of a variable values after they have been calculated, or set as an input.</p>
+<p>A holder keeps a variable’s values once calculated or set as an input.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.clone">
 <span class="sig-name descname"><span class="pre">clone</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">population</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="populations.html#policyengine_core.populations.population.Population" title="policyengine_core.populations.population.Population"><span class="pre">Population</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">share_arrays</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.holders.holder.Holder" title="policyengine_core.holders.holder.Holder"><span class="pre">Holder</span></a></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.clone" title="Permalink to this definition">#</a></dt>
-<dd><p>Copy the holder just enough to be able to run a new simulation without modifying the original simulation.</p>
+<dd><p>Copy the holder just enough to run a new simulation, leaving this one as is.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">share_arrays</span></code>, the new holder’s in-memory storage shares
 this holder’s arrays and copies each one when it is first read,
 instead of copying them all now (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">InMemoryStorage.clone()</span></code>).</p>
@@ -261,7 +261,7 @@ instead of copying them all now (see <code class="xref py py-meth docutils liter
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.create_disk_storage">
-<span class="sig-name descname"><span class="pre">create_disk_storage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">preserve</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="data_storage.html#policyengine_core.data_storage.on_disk_storage.OnDiskStorage" title="policyengine_core.data_storage.on_disk_storage.OnDiskStorage"><span class="pre">OnDiskStorage</span></a></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.create_disk_storage" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">create_disk_storage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">preserve</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="data_storage.html#policyengine_core.data_storage.on_disk_storage.OnDiskStorage" title="policyengine_core.data_storage.on_disk_storage.OnDiskStorage"><span class="pre">OnDiskStorage</span></a></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.create_disk_storage" title="Permalink to this definition">#</a></dt>
 <dd><p>Create storage for this holder, or a named directory for a dump.</p>
 <p>Independently created temporary storages have distinct directories,
 even when a clone still reads an earlier holder for this variable.
@@ -271,14 +271,16 @@ Explicit or preserved storages keep the <code class="docutils literal notranslat
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.default_array">
 <span class="sig-name descname"><span class="pre">default_array</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ArrayLike</span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.default_array" title="Permalink to this definition">#</a></dt>
-<dd><p>Return a new array of the appropriate length for the entity, filled with the variable default values.</p>
+<dd><p>Return a new array of the entity’s length holding the variable’s default.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.delete_arrays">
 <span class="sig-name descname"><span class="pre">delete_arrays</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">period</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">Period</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'default'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.delete_arrays" title="Permalink to this definition">#</a></dt>
 <dd><p>If <code class="docutils literal notranslate"><span class="pre">period</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code>, remove all known values of the variable.</p>
-<p>If <code class="docutils literal notranslate"><span class="pre">period</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code>, only remove all values for any period included in period (e.g. if period is “2017”, values for “2017-01”, “2017-07”, etc. would be removed)</p>
+<p>If <code class="docutils literal notranslate"><span class="pre">period</span></code> is not <code class="docutils literal notranslate"><span class="pre">None</span></code>, only remove all values for any period included in
+period (e.g. if period is “2017”, values for “2017-01”, “2017-07”, etc. would be
+removed)</p>
 <p>A deleted value set with <code class="docutils literal notranslate"><span class="pre">set_input</span></code> stops counting as an input, so
 a value calculated later for the same period is not taken for one.</p>
 <p>Raises <code class="docutils literal notranslate"><span class="pre">ReadOnlySimulationError</span></code> for a read-only simulation’s
@@ -318,7 +320,7 @@ reads first (the branch before its ancestors, memory before disk).</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.holders.holder.Holder.get_known_periods">
-<span class="sig-name descname"><span class="pre">get_known_periods</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">policyengine_core.periods.period_.Period</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_known_periods" title="Permalink to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">get_known_periods</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">branch_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Optional</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="periods.html#policyengine_core.periods.period_.Period" title="policyengine_core.periods.period_.Period"><span class="pre">policyengine_core.periods.period_.Period</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#policyengine_core.holders.holder.Holder.get_known_periods" title="Permalink to this definition">#</a></dt>
 <dd><p>Get the list of periods the variable value is known for.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">branch_name</span></code>, list each period <code class="docutils literal notranslate"><span class="pre">get_array(period,</span>
 <span class="pre">branch_name)</span></code> reads a stored value for, once: those stored under
@@ -354,15 +356,15 @@ refer to in the first holder’s <code class="docutils literal notranslate"><spa
 <p>Example:
 &gt;&gt;&gt; holder.get_memory_usage()
 &gt;&gt;&gt; {
-&gt;&gt;&gt;    ‘nb_arrays’: 12,  # The holder contains the variable values for 12 different periods
-&gt;&gt;&gt;    ‘nb_cells_by_array’: 100, # There are 100 entities (e.g. persons) in our simulation
+&gt;&gt;&gt;    ‘nb_arrays’: 12,  # Values for 12 different periods
+&gt;&gt;&gt;    ‘nb_cells_by_array’: 100, # 100 entities (e.g. persons) in the simulation
 &gt;&gt;&gt;    ‘cell_size’: 8,  # Each value takes 8B of memory
 &gt;&gt;&gt;    ‘dtype’: dtype(‘float64’)  # Each value is a float 64
-&gt;&gt;&gt;    ‘total_nb_bytes’: 9600  # 12 distinct arrays of 800B; an array stored for several periods counts once
-&gt;&gt;&gt;    ‘shared_nb_bytes’: 0  # No memory it refers to was counted for another holder
-&gt;&gt;&gt;    ‘fast_cache_nb_bytes’: 0  # The fast cache holds nothing beyond the stored arrays
+&gt;&gt;&gt;    ‘total_nb_bytes’: 9600  # 12 distinct arrays of 800B, each counted once
+&gt;&gt;&gt;    ‘shared_nb_bytes’: 0  # None of it was counted for another holder
+&gt;&gt;&gt;    ‘fast_cache_nb_bytes’: 0  # The fast cache holds no more than the arrays
 &gt;&gt;&gt;    ‘nb_requests’: 24  # The variable has been computed 24 times
-&gt;&gt;&gt;    ‘nb_requests_by_array’: 2  # Each array stored has been on average requested twice
+&gt;&gt;&gt;    ‘nb_requests_by_array’: 2  # Each array was requested twice on average
 &gt;&gt;&gt;    }</p>
 </dd></dl>
 
@@ -409,7 +411,9 @@ period) key written, and any later write to that key replaces it.</p>
 <span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="mi">12</span><span class="p">,</span> <span class="mi">14</span><span class="p">]</span>
 </pre></div>
 </div>
-<p>If a <code class="docutils literal notranslate"><span class="pre">set_input</span></code> property has been set for the variable, this method may accept inputs for periods not matching the <code class="docutils literal notranslate"><span class="pre">definition_period</span></code> of the variable. To read more about this, check the <a class="reference external" href="https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period">documentation</a>.</p>
+<p>If a <code class="docutils literal notranslate"><span class="pre">set_input</span></code> property has been set for the variable, this method may
+accept inputs for periods not matching the <code class="docutils literal notranslate"><span class="pre">definition_period</span></code> of the
+variable. To read more about this, check the <a class="reference external" href="https://openfisca.org/doc/coding-the-legislation/35_periods.html#set-input-automatically-process-variable-inputs-defined-for-periods-not-matching-the-definition-period">documentation</a>.</p>
 <p>Custom handlers store replayable inputs with <code class="docutils literal notranslate"><span class="pre">holder._set</span></code> or
 <code class="docutils literal notranslate"><span class="pre">holder.set_input</span></code>. Values written through <code class="docutils literal notranslate"><span class="pre">put_in_cache</span></code> are
 excluded from input export and reform replay.</p>

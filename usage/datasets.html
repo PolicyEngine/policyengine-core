@@ -248,7 +248,8 @@
 <p>Here’s the Country Template’s default example for a dataset.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">COUNTRY_DIR</span>
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template</span><span class="w"> </span><span class="kn">import</span> <span class="n">Simulation</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">COUNTRY_DIR</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.periods</span><span class="w"> </span><span class="kn">import</span> <span class="n">ETERNITY</span><span class="p">,</span> <span class="n">period</span>
 
@@ -281,8 +282,6 @@
         <span class="p">}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">save_dataset</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
 
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template</span><span class="w"> </span><span class="kn">import</span> <span class="n">Simulation</span>
 
 <span class="n">CountryTemplateDataset</span><span class="p">()</span><span class="o">.</span><span class="n">generate</span><span class="p">()</span>
 

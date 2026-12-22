@@ -243,12 +243,12 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">typing</span>
 
-<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.taxscales</span><span class="w"> </span><span class="kn">import</span> <span class="n">AmountTaxScaleLike</span>
 
 <span class="k">if</span> <span class="n">typing</span><span class="o">.</span><span class="n">TYPE_CHECKING</span><span class="p">:</span>
-    <span class="n">NumericalArray</span> <span class="o">=</span> <span class="n">typing</span><span class="o">.</span><span class="n">Union</span><span class="p">[</span><span class="n">numpy</span><span class="o">.</span><span class="n">int_</span><span class="p">,</span> <span class="n">numpy</span><span class="o">.</span><span class="n">float64</span><span class="p">]</span>
+    <span class="n">NumericalArray</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">int_</span> <span class="o">|</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span>
 
 
 <div class="viewcode-block" id="SingleAmountTaxScale"><a class="viewcode-back" href="../../../python_api/taxscales.html#policyengine_core.taxscales.single_amount_tax_scale.SingleAmountTaxScale">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">SingleAmountTaxScale</span><span class="p">(</span><span class="n">AmountTaxScaleLike</span><span class="p">):</span>
@@ -256,7 +256,7 @@
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">tax_base</span><span class="p">:</span> <span class="n">NumericalArray</span><span class="p">,</span>
         <span class="n">right</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">numpy</span><span class="o">.</span><span class="n">float64</span><span class="p">:</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">&quot;&quot;&quot;Matches the input amount to a set of brackets and returns the single</span>
 <span class="sd">        cell value that fits within that bracket.</span>
 
@@ -269,9 +269,9 @@
 <span class="sd">        whereas ``~`` on a bool array is the intended element-wise logical</span>
 <span class="sd">        negation.</span>
 <span class="sd">        &quot;&quot;&quot;</span>
-        <span class="n">guarded_thresholds</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="o">-</span><span class="n">numpy</span><span class="o">.</span><span class="n">inf</span><span class="p">]</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">thresholds</span> <span class="o">+</span> <span class="p">[</span><span class="n">numpy</span><span class="o">.</span><span class="n">inf</span><span class="p">])</span>
+        <span class="n">guarded_thresholds</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">,</span> <span class="o">*</span><span class="bp">self</span><span class="o">.</span><span class="n">thresholds</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">])</span>
 
-        <span class="n">bracket_indices</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">digitize</span><span class="p">(</span>
+        <span class="n">bracket_indices</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">digitize</span><span class="p">(</span>
             <span class="n">tax_base</span><span class="p">,</span>
             <span class="n">guarded_thresholds</span><span class="p">,</span>
             <span class="n">right</span><span class="o">=</span><span class="n">right</span><span class="p">,</span>
@@ -285,11 +285,11 @@
         <span class="c1"># coerced the whole array to int64 and silently dropped a boolean dtype.</span>
         <span class="c1"># With no amounts, fall back to the historical int64 zero array.</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">amounts</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="n">guarded_amounts</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+            <span class="n">guarded_amounts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">amounts</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">amounts</span><span class="p">)</span>
-            <span class="n">sentinel</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">amounts</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
-            <span class="n">guarded_amounts</span> <span class="o">=</span> <span class="n">numpy</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">sentinel</span><span class="p">,</span> <span class="n">amounts</span><span class="p">,</span> <span class="n">sentinel</span><span class="p">])</span>
+            <span class="n">amounts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">amounts</span><span class="p">)</span>
+            <span class="n">sentinel</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">amounts</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+            <span class="n">guarded_amounts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">sentinel</span><span class="p">,</span> <span class="n">amounts</span><span class="p">,</span> <span class="n">sentinel</span><span class="p">])</span>
 
         <span class="k">return</span> <span class="n">guarded_amounts</span><span class="p">[</span><span class="n">bracket_indices</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span></div></div>
 </pre></div>

@@ -333,7 +333,7 @@ and by its next calculation once its parameters have changed (see
 <dt class="sig sig-object py" id="policyengine_core.errors.situation_parsing_error.SituationParsingError">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.errors.situation_parsing_error.</span></span><span class="sig-name descname"><span class="pre">SituationParsingError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">code</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.errors.situation_parsing_error.SituationParsingError" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
-<p>Exception raised when the situation provided as an input for a simulation cannot be parsed</p>
+<p>Exception raised when a simulation’s input situation cannot be parsed</p>
 </dd></dl>
 
 </section>
@@ -369,7 +369,8 @@ values a simulation may need.</p>
 <dt class="sig sig-object py" id="policyengine_core.errors.variable_name_conflict_error.VariableNameConflictError">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.errors.variable_name_conflict_error.</span></span><span class="sig-name descname"><span class="pre">VariableNameConflictError</span></span><a class="reference internal" href="../_modules/policyengine_core/errors/variable_name_conflict_error.html#VariableNameConflictError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#policyengine_core.errors.variable_name_conflict_error.VariableNameConflictError" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
-<p>Exception raised when two variables with the same name are added to a tax and benefit system.</p>
+<p>Exception raised when two variables with the same name are added.</p>
+<p>They are added to the same tax and benefit system.</p>
 </dd></dl>
 
 </section>
@@ -379,7 +380,7 @@ values a simulation may need.</p>
 <dt class="sig sig-object py" id="policyengine_core.errors.variable_not_found_error.VariableNotFoundError">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.errors.variable_not_found_error.</span></span><span class="sig-name descname"><span class="pre">VariableNotFoundError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tax_benefit_system</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.errors.variable_not_found_error.VariableNotFoundError" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Exception</span></code></p>
-<p>Exception raised when a variable has been queried but is not defined in the TaxBenefitSystem.</p>
+<p>Exception raised when a queried variable is not in the TaxBenefitSystem.</p>
 </dd></dl>
 
 </section>

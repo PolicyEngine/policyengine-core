@@ -243,9 +243,7 @@
           <section class="tex2jax_ignore mathjax_ignore" id="creating-a-country-package">
 <h1>Creating a country package<a class="headerlink" href="#creating-a-country-package" title="Permalink to this heading">#</a></h1>
 <p>Most use cases won’t interact with this package directly, but will instead use a country package, which is a Python package that contains a country’s policy logic and parameters. The country package is responsible for defining the variables that are available in the simulation, and for defining the logic that calculates the values of those variables. The country package also defines the parameters that are used in the logic, and the default values of those parameters. Each country package has the same API:</p>
-<div class="cell docutils container">
-<div class="cell_input docutils container">
-<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">policyengine_core.country_template</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">COUNTRY_DIR</span><span class="p">,</span>  <span class="c1"># Path to the country directory.</span>
     <span class="n">DATASETS</span><span class="p">,</span>  <span class="c1"># List of datasets available for this country (to use with `Microsimulation`).</span>
     <span class="n">CountryTaxBenefitSystem</span><span class="p">,</span>  <span class="c1"># Holds all policy-related data.</span>
@@ -253,8 +251,6 @@
     <span class="n">Simulation</span><span class="p">,</span>  <span class="c1"># General purpose: enables users to simulate policy on new data.</span>
 <span class="p">)</span>
 </pre></div>
-</div>
-</div>
 </div>
 <section id="building-the-repo">
 <h2>Building the repo<a class="headerlink" href="#building-the-repo" title="Permalink to this heading">#</a></h2>

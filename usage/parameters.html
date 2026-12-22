@@ -412,7 +412,8 @@
 <dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_metadata.SelfUprating">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_metadata.</span></span><span class="sig-name descname"><span class="pre">SelfUprating</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_metadata.SelfUprating" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#policyengine_core.data_structures.parameter_metadata.UpratingIndex" title="policyengine_core.data_structures.parameter_metadata.UpratingIndex"><code class="xref py py-class docutils literal notranslate"><span class="pre">UpratingIndex</span></code></a></p>
-<p>A special value (“self”) that indicates that the parameter node should be uprated based on the fixed rate increase between two points in its history.</p>
+<p>A special value (“self”) that indicates that the parameter node is uprated.</p>
+<p>It is uprated based on the fixed rate increase between two points in its history.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -446,14 +447,15 @@
 <dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_node_metadata.DynamicBreakdown">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_node_metadata.</span></span><span class="sig-name descname"><span class="pre">DynamicBreakdown</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_node_metadata.DynamicBreakdown" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></p>
-<p>A Python expression that evaluates to a list of child nodes in a parameter node.</p>
+<p>A Python expression evaluating to a list of child nodes in a parameter node.</p>
 </dd></dl>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.data_structures.parameter_node_metadata.VariableBreakdown">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.data_structures.parameter_node_metadata.</span></span><span class="sig-name descname"><span class="pre">VariableBreakdown</span></span><a class="headerlink" href="#policyengine_core.data_structures.parameter_node_metadata.VariableBreakdown" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></p>
-<p>The name of a variable with Enum type, whose possible values form the child nodes in a parameter node.</p>
+<p>The name of a variable with Enum type.</p>
+<p>Its possible values form the child nodes in a parameter node.</p>
 </dd></dl>
 
 </section>

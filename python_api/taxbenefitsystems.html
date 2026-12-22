@@ -247,10 +247,11 @@
 <h2>TaxBenefitSystem<a class="headerlink" href="#taxbenefitsystem" title="Permalink to this heading">#</a></h2>
 <dl class="py class">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxbenefitsystems.tax_benefit_system.</span></span><span class="sig-name descname"><span class="pre">TaxBenefitSystem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entities</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">Entity</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="Permalink to this definition">#</a></dt>
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">policyengine_core.taxbenefitsystems.tax_benefit_system.</span></span><span class="sig-name descname"><span class="pre">TaxBenefitSystem</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entities</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><span class="pre">Entity</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reform</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="Permalink to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_VariableLoading</span></code></p>
 <p>Represents the legislation.</p>
-<p>It stores parameters (values defined for everyone) and variables (values defined for some given entity e.g. a person).</p>
+<p>It stores parameters (values defined for everyone) and variables (values defined for
+some given entity e.g. a person).</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.parameters">
 <span class="sig-name descname"><span class="pre">parameters</span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.parameters" title="Permalink to this definition">#</a></dt>
@@ -277,7 +278,8 @@
 <dd class="field-odd"><p><strong>variable</strong> – The variable class to add. Must be a subclass of Variable.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
-<dd class="field-even"><p><strong>policyengine_core.errors.VariableNameConflictError</strong> – if a variable with the same name have previously been added to the tax and benefit system.</p>
+<dd class="field-even"><p><strong>policyengine_core.errors.VariableNameConflictError</strong> – if a variable with the
+    same name have previously been added to the tax and benefit system.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -298,23 +300,25 @@
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables_from_directory">
 <span class="sig-name descname"><span class="pre">add_variables_from_directory</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables_from_directory" title="Permalink to this definition">#</a></dt>
-<dd><p>Recursively explores a directory, and adds all OpenFisca variables found there to the tax and benefit system.</p>
+<dd><p>Recursively explores a directory and adds the variables found there.</p>
+<p>Each variable is added to the tax and benefit system.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables_from_file">
 <span class="sig-name descname"><span class="pre">add_variables_from_file</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">file_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.add_variables_from_file" title="Permalink to this definition">#</a></dt>
-<dd><p>Adds all OpenFisca variables contained in a given file to the tax and benefit system.</p>
+<dd><p>Adds all variables a given file contains to the tax and benefit system.</p>
 </dd></dl>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.apply_reform">
 <span class="sig-name descname"><span class="pre">apply_reform</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reform_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem" title="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem"><span class="pre">TaxBenefitSystem</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.apply_reform" title="Permalink to this definition">#</a></dt>
-<dd><p>Generates a new tax and benefit system applying a reform to the tax and benefit system.</p>
+<dd><p>Generates a new tax and benefit system that applies a reform to this one.</p>
 <p>The current tax and benefit system is <strong>not</strong> mutated.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>reform_path</strong> – The reform to apply. Must respect the format <em>installed_package.sub_module.reform</em></p>
+<dd class="field-odd"><p><strong>reform_path</strong> – The reform to apply. Must respect the format
+<em>installed_package.sub_module.reform</em></p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>A reformed tax and benefit system.</p>
@@ -332,7 +336,7 @@
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.get_package_metadata">
 <span class="sig-name descname"><span class="pre">get_package_metadata</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.get_package_metadata" title="Permalink to this definition">#</a></dt>
-<dd><p>Gets metatada relative to the country package the tax and benefit system is built from.</p>
+<dd><p>Gets metadata on the country package this tax and benefit system comes from.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
 <dd class="field-odd"><p>Country package metadata</p>
@@ -357,7 +361,8 @@
 <dd><p>Get the parameters of the legislation at a given instant</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>instant</strong> – <code class="xref py py-obj docutils literal notranslate"><span class="pre">str</span></code> of the format ‘YYYY-MM-DD’ or <a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><code class="xref py py-class docutils literal notranslate"><span class="pre">Instant</span></code></a> instance.</p>
+<dd class="field-odd"><p><strong>instant</strong> – <code class="xref py py-obj docutils literal notranslate"><span class="pre">str</span></code> of the format ‘YYYY-MM-DD’ or <a class="reference internal" href="periods.html#policyengine_core.periods.instant_.Instant" title="policyengine_core.periods.instant_.Instant"><code class="xref py py-class docutils literal notranslate"><span class="pre">Instant</span></code></a>
+instance.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>The parameters of the legislation at a given instant.</p>
@@ -376,7 +381,8 @@
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>variable_name</strong> – Name of the requested variable.</p></li>
-<li><p><strong>check_existence</strong> – If True, raise an error if the requested variable does not exist.</p></li>
+<li><p><strong>check_existence</strong> – If True, raise an error if the requested variable does
+not exist.</p></li>
 </ul>
 </dd>
 </dl>
@@ -388,7 +394,8 @@
 <dd><p>Gets all variables contained in a tax and benefit system.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>entity</strong> (<a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><em>Entity</em></a>) – If set, returns only the variable defined for the given entity.</p>
+<dd class="field-odd"><p><strong>entity</strong> (<a class="reference internal" href="entities.html#policyengine_core.entities.entity.Entity" title="policyengine_core.entities.entity.Entity"><em>Entity</em></a>) – If set, returns only the variable defined for the given
+entity.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>A dictionary, indexed by variable names.</p>
@@ -405,7 +412,9 @@
 <dd><p>Loads an extension to the tax and benefit system.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>extension</strong> (<em>str</em>) – The extension to load. Can be an absolute path pointing to an extension directory, or the name of an OpenFisca extension installed as a pip package.</p>
+<dd class="field-odd"><p><strong>extension</strong> (<em>str</em>) – The extension to load. Can be an absolute path pointing to
+an extension directory, or the name of an OpenFisca extension installed as a
+pip package.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -413,7 +422,7 @@
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.load_parameters">
 <span class="sig-name descname"><span class="pre">load_parameters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path_to_yaml_dir</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.load_parameters" title="Permalink to this definition">#</a></dt>
-<dd><p>Loads the legislation parameter for a directory containing YAML parameters files.</p>
+<dd><p>Loads the legislation parameters from a directory of YAML parameter files.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>path_to_yaml_dir</strong> – Absolute path towards the YAML parameter directory.</p>
@@ -427,10 +436,12 @@
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.modify_parameters">
 <span class="sig-name descname"><span class="pre">modify_parameters</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">modifier_function</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><span class="pre">ParameterNode</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.modify_parameters" title="Permalink to this definition">#</a></dt>
 <dd><p>Make modifications on the parameters of the legislation.</p>
-<p>Call this function in <cite>apply()</cite> if the reform asks for legislation parameter modifications.</p>
+<p>Call this function in <cite>apply()</cite> if the reform asks for legislation parameter
+modifications.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>modifier_function</strong> – A function that takes a <a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParameterNode</span></code></a> and should return an object of the same type.</p>
+<dd class="field-odd"><p><strong>modifier_function</strong> – A function that takes a <a class="reference internal" href="parameters.html#policyengine_core.parameters.parameter_node.ParameterNode" title="policyengine_core.parameters.parameter_node.ParameterNode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ParameterNode</span></code></a> and should
+return an object of the same type.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -440,7 +451,8 @@
 <span class="sig-name descname"><span class="pre">neutralize_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.neutralize_variable" title="Permalink to this definition">#</a></dt>
 <dd><p>Neutralizes an OpenFisca variable existing in the tax and benefit system.</p>
 <p>A neutralized variable always returns its default value when computed.</p>
-<p>Trying to set inputs for a neutralized variable has no effect except raising a warning.</p>
+<p>Trying to set inputs for a neutralized variable has no effect except raising a
+warning.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -468,12 +480,14 @@ variable-only inputs do not use this hook.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.replace_variable">
 <span class="sig-name descname"><span class="pre">replace_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">policyengine_core.variables.variable.Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.replace_variable" title="Permalink to this definition">#</a></dt>
-<dd><p>Replaces an existing OpenFisca variable in the tax and benefit system by a new one.</p>
+<dd><p>Replaces an existing variable in the tax and benefit system by a new one.</p>
 <p>The new variable must have the same name than the replaced one.</p>
-<p>If no variable with the given name exists in the tax and benefit system, no error will be raised and the new variable will be simply added.</p>
+<p>If no variable with the given name exists in the tax and benefit system, no
+error will be raised and the new variable will be simply added.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>variable</strong> (<a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><em>Variable</em></a>) – New variable class to add. Must be a subclass of Variable.</p>
+<dd class="field-odd"><p><strong>variable</strong> (<a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><em>Variable</em></a>) – New variable class to add. Must be a subclass of
+Variable.</p>
 </dd>
 </dl>
 </dd></dl>
@@ -500,9 +514,11 @@ default.</p>
 <dt class="sig sig-object py" id="policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.update_variable">
 <span class="sig-name descname"><span class="pre">update_variable</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">variable</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">type</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">policyengine_core.variables.variable.Variable</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><span class="pre">Variable</span></a></span></span><a class="headerlink" href="#policyengine_core.taxbenefitsystems.tax_benefit_system.TaxBenefitSystem.update_variable" title="Permalink to this definition">#</a></dt>
 <dd><p>Updates an existing OpenFisca variable in the tax and benefit system.</p>
-<p>All attributes of the updated variable that are not explicitely overridden by the new <code class="docutils literal notranslate"><span class="pre">variable</span></code> will stay unchanged.</p>
+<p>All attributes of the updated variable that are not explicitely overridden by
+the new <code class="docutils literal notranslate"><span class="pre">variable</span></code> will stay unchanged.</p>
 <p>The new variable must have the same name than the updated one.</p>
-<p>If no variable with the given name exists in the tax and benefit system, no error will be raised and the new variable will be simply added.</p>
+<p>If no variable with the given name exists in the tax and benefit system, no
+error will be raised and the new variable will be simply added.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>variable</strong> (<a class="reference internal" href="variables.html#policyengine_core.variables.variable.Variable" title="policyengine_core.variables.variable.Variable"><em>Variable</em></a>) – Variable class to add. Must be a subclass of Variable.</p>

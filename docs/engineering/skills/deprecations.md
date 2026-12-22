@@ -30,9 +30,9 @@ replacement = "policyengine_core.Simulation.new_method"
 | --- | --- |
 | `name` | The name's full path. For a name of a public module, its path in that module (`policyengine_core.model_api.where`); for a member of a public class, the class's path in a public module and the member (`policyengine_core.Simulation.derivative`). The removal check matches these paths with the snapshot of public names as text, and `test_recorded_public_names_use_their_public_path` fails on an entry that names a public object by another path. |
 | `kind` | `function`, `class`, `method`, `property`, `attribute`, `constant`, `module`, `call` (a way of calling a method, such as an argument) or `parameter key` (a key in a parameter file). |
-| `first_release` | The first release that warns. Write `first_release = "next"` on a text line of its own: the release's version script (`.github/bump_version.py`) writes its version in, and `test_the_release_can_fill_every_unreleased_entry_of_the_record` fails on a `"next"` written in a form it can't rewrite. Leave the key out while nothing warns. A pull request that adds an entry, or changes an entry's `first_release`, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. |
+| `first_release` | The first release that warns. Write `first_release = "next"` on a text line of its own: the release's version script (`.github/bump_version.py`) writes its version in, and `test_the_release_can_fill_every_unreleased_entry_of_the_record` fails on a `"next"` written in a form it can't rewrite. Leave the key out for a name whose use core can't detect, such as one that only a star import hands over: nothing warns about it, the tests ask for no decorator or `warn_deprecated` call, and the removal check refuses its removal. A pull request that adds an entry, or changes an entry's `first_release`, with a release fails the removal check: only the pull request that added the record gave the releases of earlier warnings. Renaming an entry, for example to follow a name's new public path, counts as adding one, so its `first_release` goes back to `"next"` and its 90 days start again. |
 | `replacement` | What to use instead, as it reads after "use": a full path, or a short phrase. |
-| `covered_by` | Optional: for a function, class, method or property without a decorator of its own, the name of the entry whose warning reaches its users, such as its deprecated class. That entry can't have a `covered_by` itself: the record refuses entries that name each other or form a chain. |
+| `covered_by` | Optional: for a name without a warning of its own, of any kind, the name of the entry whose warning reaches its users, such as its deprecated class for a method. That entry can't have a `covered_by` itself: the record refuses entries that name each other or form a chain. An entry with a `first_release` can't name one without. |
 
 The wheel ships the record (`.github/check_distributions.py` refuses a wheel
 without it): `warn_deprecated` reads each message from it. Each warning says:
@@ -60,7 +60,9 @@ using core can filter it.
 
 Mark it with `deprecated`, which is `typing_extensions.deprecated`. Pass the
 message `deprecation_message` prints, written out as a literal string, since
-type checkers read only a literal, and `category=CoreDeprecationWarning`:
+type checkers read only a literal, and `category=CoreDeprecationWarning`.
+Apply it as a decorator, or as `name = deprecated(...)(name)`, at module or
+class level: the test reads only these two forms there.
 
 ```python
 from policyengine_core._public_names.deprecation import (
@@ -82,7 +84,8 @@ A function or method warns when it is called; a class when it is called and
 when a subclass is declared; a property, with `@property` above
 `@deprecated`, when it is read. Pyright and mypy report every use of a marked
 name. `test_record_and_decorators_agree` fails when a decorator and the record
-disagree: a decorator without an entry, an entry of these kinds without a
+disagree: a decorator without an entry, or whose entry has no
+`first_release`, an entry of these kinds with a `first_release` but without a
 decorator or `covered_by`, a message other than the record's, a message that
 isn't a literal, or another category.
 
@@ -115,8 +118,9 @@ It warns with the record's message, attributed to the caller of the function
 that calls it; pass `stacklevel` to point further out. It raises `KeyError` for
 a name the record doesn't have. Pass the name as a literal string:
 `test_record_and_warn_deprecated_calls_agree` reads each call in core, and
-fails on a name the record doesn't have, on a name that isn't a literal, and on
-an entry of these kinds, without `covered_by`, that no call names.
+fails on a name the record doesn't have, or whose entry has no
+`first_release`, on a name that isn't a literal, and on an entry of these
+kinds, with a `first_release` and without `covered_by`, that no call names.
 
 Don't deprecate a key in a parameter file before deciding how its warning is
 attributed and tested. Core's parameter loader would call `warn_deprecated`, so

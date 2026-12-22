@@ -131,8 +131,16 @@ def decorator_name(decorator: ast.expr) -> str | None:
 def find_deprecated_definitions(
     statements: list[ast.stmt], prefix: str, found: dict[str, ast.Call]
 ) -> None:
-    """Add to ``found`` each definition under ``prefix`` that @deprecated marks."""
+    """Add to ``found`` each definition under ``prefix`` that @deprecated marks.
+
+    The decorator counts as @deprecated(...) above a definition, or applied
+    as ``name = deprecated(...)(name)``.
+    """
     for statement in statements:
+        applied = assigned_decorator(statement)
+        if applied is not None:
+            found[f"{prefix}.{applied[0]}"] = applied[1]
+            continue
         if not isinstance(
             statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
         ):
@@ -144,6 +152,21 @@ def find_deprecated_definitions(
                 found[qualified_name] = decorator
         if isinstance(statement, ast.ClassDef):
             find_deprecated_definitions(statement.body, qualified_name, found)
+
+
+def assigned_decorator(statement: ast.stmt) -> tuple[str, ast.Call] | None:
+    """Return the name and deprecated(...) call of name = deprecated(...)(name)."""
+    if not (
+        isinstance(statement, ast.Assign)
+        and len(statement.targets) == 1
+        and isinstance(statement.targets[0], ast.Name)
+        and isinstance(statement.value, ast.Call)
+        and decorator_name(statement.value.func) == "deprecated"
+    ):
+        return None
+    decorator = statement.value.func
+    assert isinstance(decorator, ast.Call)
+    return statement.targets[0].id, decorator
 
 
 def core_sources() -> dict[str, str]:
@@ -290,13 +313,31 @@ def test_retired_tax_scales_warn_through_the_helper(name):
     assert type(instance) is tax_scale_class
 
 
+def decorator_call_problems(path: str, decorator: ast.Call) -> list[str]:
+    """Return what is wrong with the @deprecated(...) call that marks ``path``."""
+    problems = []
+    if not (
+        decorator.args
+        and isinstance(decorator.args[0], ast.Constant)
+        and isinstance(decorator.args[0].value, str)
+    ):
+        problems.append(f"{path}'s @deprecated message is not a literal string")
+    if keyword_value_name(decorator, "category") != "CoreDeprecationWarning":
+        problems.append(
+            f"{path}'s @deprecated doesn't pass category=CoreDeprecationWarning"
+        )
+    return problems
+
+
 def decorator_problems(record: dict[str, DeprecatedName]) -> list[str]:
     """Return where core's @deprecated definitions and ``record`` disagree.
 
     Each decorator passes the message the record gives, as a literal string
     that type checkers read, with category=CoreDeprecationWarning. A record
     entry of a kind a decorator marks either resolves to a marked definition
-    or names in covered_by the entry whose warning reaches its users.
+    or names in covered_by the entry whose warning reaches its users. An
+    entry without first_release records a name whose use core can't detect:
+    it has no decorator.
     """
     decorators = deprecated_definitions()
     problems = []
@@ -307,6 +348,13 @@ def decorator_problems(record: dict[str, DeprecatedName]) -> list[str]:
         definition = definition_of(resolve(name))
         path = defining_path(definition)
         recorded_paths.add(path)
+        if entry.first_release is None:
+            if path in decorators:
+                problems.append(
+                    f"{path} is marked @deprecated, but its entry {name} has no "
+                    'first_release: write first_release = "next"'
+                )
+            continue
         if path not in decorators:
             problems.append(f"{name} is recorded, but {path} has no @deprecated")
             continue
@@ -322,16 +370,7 @@ def decorator_problems(record: dict[str, DeprecatedName]) -> list[str]:
                 f"{path} is marked @deprecated, but no entry in "
                 "deprecated_names.toml resolves to it"
             )
-        if not (
-            decorator.args
-            and isinstance(decorator.args[0], ast.Constant)
-            and isinstance(decorator.args[0].value, str)
-        ):
-            problems.append(f"{path}'s @deprecated message is not a literal string")
-        if keyword_value_name(decorator, "category") != "CoreDeprecationWarning":
-            problems.append(
-                f"{path}'s @deprecated doesn't pass category=CoreDeprecationWarning"
-            )
+        problems.extend(decorator_call_problems(path, decorator))
     return problems
 
 
@@ -347,7 +386,7 @@ def deprecated_class_names(record: dict[str, DeprecatedName]) -> set[str]:
     return {
         name.rpartition(".")[2]
         for name, entry in record.items()
-        if entry.kind == "class"
+        if entry.kind == "class" and entry.first_release is not None
     }
 
 
@@ -356,8 +395,10 @@ def warn_deprecated_problems(
 ) -> list[str]:
     """Return where the warn_deprecated calls in ``sources`` and ``record`` disagree.
 
-    An entry of a kind no decorator marks, without covered_by, needs a
-    warn_deprecated call that names it as a literal string.
+    An entry of a kind no decorator marks, with first_release and without
+    covered_by, needs a warn_deprecated call that names it as a literal
+    string; an entry without first_release records a name whose use core
+    can't detect, which nothing warns about.
     """
     names, problems = warn_deprecated_calls(sources)
     problems += [
@@ -365,9 +406,16 @@ def warn_deprecated_problems(
         for name in sorted(names - set(record))
     ]
     problems += [
+        f"warn_deprecated is passed {name}, whose entry has no first_release: "
+        'write first_release = "next"'
+        for name in sorted(names & set(record))
+        if record[name].first_release is None
+    ]
+    problems += [
         f"{name} is recorded as a {entry.kind}, but no warn_deprecated call names it"
         for name, entry in record.items()
         if entry.kind not in DECORATED_KINDS
+        and entry.first_release is not None
         and entry.covered_by is None
         and name not in names
     ]

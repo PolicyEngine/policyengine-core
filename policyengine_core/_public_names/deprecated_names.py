@@ -70,7 +70,7 @@ class DeprecatedName(NamedTuple):
     kind: str
     replacement: str
     # The first release that warns: UNRELEASED until it is released, or None
-    # while nothing warns.
+    # for a name whose use core can't detect, which nothing warns about.
     first_release: str | None
     # The entry whose warning reaches this name's users, if this name has no
     # warning of its own. That entry has no covered_by.
@@ -113,10 +113,10 @@ def _table_problems(number: int, table: Mapping[str, object]) -> list[str]:
 
 
 def _covered_by_problems(entries: Mapping[str, DeprecatedName]) -> list[str]:
-    """Return each covered_by that names no other entry, or one with a covered_by.
+    """Return each covered_by that names no entry that warns itself.
 
-    The entry that covered_by names must warn itself: a covered_by of its own
-    would let entries name each other, and none of them warn.
+    A covered_by of its own would let entries name each other, and none of
+    them warn; an entry without first_release doesn't warn.
     """
     problems = []
     for entry in entries.values():
@@ -133,6 +133,11 @@ def _covered_by_problems(entries: Mapping[str, DeprecatedName]) -> list[str]:
                 f"{entry.name} has the covered_by {entry.covered_by}, which has a "
                 "covered_by of its own: name the entry whose own warning reaches "
                 "the users"
+            )
+        elif entry.first_release is not None and covering.first_release is None:
+            problems.append(
+                f"{entry.name} has the covered_by {entry.covered_by}, which has no "
+                "first_release, so nothing warns about it"
             )
     return problems
 
@@ -176,6 +181,37 @@ def read_record(text: str) -> dict[str, DeprecatedName]:
     problems.extend(_covered_by_problems(entries))
     if problems:
         raise ValueError("\n".join(problems))
+    return entries
+
+
+def _text_or_none(value: object) -> str | None:
+    """Return ``value`` if it is a string, or None."""
+    return value if isinstance(value, str) else None
+
+
+def read_record_unchecked(text: str) -> dict[str, DeprecatedName]:
+    """Return the record's entries as written, without read_record's checks.
+
+    The removal check reads the merge base's record with this: that record
+    passed its own tests when it merged, and a pull request that makes
+    read_record stricter is still compared with it. A table without a
+    string name is left out, and the first table of a name counts.
+    """
+    tables = tomllib.loads(text).get(TABLE, [])
+    entries: dict[str, DeprecatedName] = {}
+    for table in tables if isinstance(tables, list) else []:
+        if not (isinstance(table, dict) and isinstance(table.get("name"), str)):
+            continue
+        entries.setdefault(
+            table["name"],
+            DeprecatedName(
+                name=table["name"],
+                kind=str(table.get("kind", "")),
+                replacement=str(table.get("replacement", "")),
+                first_release=_text_or_none(table.get("first_release")),
+                covered_by=_text_or_none(table.get("covered_by")),
+            ),
+        )
     return entries
 
 

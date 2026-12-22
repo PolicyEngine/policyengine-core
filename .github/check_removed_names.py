@@ -272,24 +272,34 @@ def first_release_problems(
     return found
 
 
-def record_problems(root: Path, base: str) -> list[str]:
+def record_problems(
+    root: Path, base_record: Mapping[str, DeprecatedName] | None
+) -> list[str]:
     """Return why the pull request's changes to the record are refused.
 
-    While the merge base has no record, the pull request adds it, with the
-    releases of warnings that shipped before it, so nothing is compared.
+    ``base_record`` is the merge base's record, or None while it has none:
+    then the pull request adds the record, with the releases of warnings that
+    shipped before it, and nothing is compared.
     """
-    base_text = read_at(root, base, RECORD)
-    head_file = root / RECORD
-    if base_text is None or not head_file.is_file():
+    if base_record is None:
         return []
+    head_file = root / RECORD
+    if not head_file.is_file():
+        deleted = (
+            f"The pull request deletes {RECORD}, the record of deprecated names, "
+            "from which warnings take their messages."
+        )
+        return [deleted]
     try:
         head = deprecated_names.read_record(head_file.read_text(encoding="utf-8"))
     except ValueError as error:
         return [f"{RECORD} can't be read: {error}"]
-    return first_release_problems(deprecated_names.read_record(base_text), head)
+    return first_release_problems(base_record, head)
 
 
-def removal_problems(root: Path, base: str, today: date) -> list[str]:
+def removal_problems(
+    root: Path, base: str, base_record: Mapping[str, DeprecatedName], today: date
+) -> list[str]:
     """Return why the pull request may not yet remove the public names it removes."""
     base_text = read_at(root, base, SNAPSHOT)
     if base_text is None:
@@ -310,10 +320,9 @@ def removal_problems(root: Path, base: str, today: date) -> list[str]:
         print("The pull request removes no public name.")
         return []
     print(f"The pull request removes these public names: {', '.join(removed)}")
-    record = deprecated_names.read_record(read_at(root, base, RECORD) or "")
     found = problems(
         removed,
-        deprecated_names.public_entries(record, base_snapshot),
+        deprecated_names.public_entries(base_record, base_snapshot),
         release_dates((root / CHANGELOG).read_text(encoding="utf-8")),
         today,
         breaking=adds_breaking_fragment(root, base),
@@ -333,9 +342,17 @@ def main(root: Path = ROOT, today: date | None = None) -> int:
         print("::error::BASE_REF, the branch the pull request merges into, is unset")
         return 1
     base = merge_base(root, base_ref)
+    # The merge base's record passed its own tests when it merged, so it is
+    # read as written: a pull request may make the reader stricter.
+    base_text = read_at(root, base, RECORD)
+    base_record = (
+        None if base_text is None else deprecated_names.read_record_unchecked(base_text)
+    )
     found = [
-        *record_problems(root, base),
-        *removal_problems(root, base, today or datetime.now(tz=UTC).date()),
+        *record_problems(root, base_record),
+        *removal_problems(
+            root, base, base_record or {}, today or datetime.now(tz=UTC).date()
+        ),
     ]
     for problem in found:
         print(f"::error::{problem}")

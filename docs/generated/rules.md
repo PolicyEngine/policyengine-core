@@ -84,7 +84,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 
 - `core.quality.inline-suppressions-only-shrink`: 35 remaining in `rules/baselines/noqa-comments.txt`
 - `core.quality.pyright`: 8255 remaining in `rules/baselines/pyright-policyengine-core.txt`
-- `core.quality.python-file-length`: 4 remaining in `rules/baselines/long-files.txt`
+- `core.quality.python-file-length`: 1 remaining in `rules/baselines/long-files.txt`
 - `core.quality.ruff-baseline-flake8-annotations`: 1078 remaining in `rules/baselines/ruff/ANN.txt`
 - `core.quality.ruff-baseline-flake8-bandit`: 87 remaining in `rules/baselines/ruff/S.txt`
 - `core.quality.ruff-baseline-flake8-blind-except`: 52 remaining in `rules/baselines/ruff/BLE.txt`
@@ -105,7 +105,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-flake8-self`: 288 remaining in `rules/baselines/ruff/SLF.txt`
 - `core.quality.ruff-baseline-flake8-simplify`: 8 remaining in `rules/baselines/ruff/SIM.txt`
 - `core.quality.ruff-baseline-flake8-todos`: 11 remaining in `rules/baselines/ruff/TD.txt`
-- `core.quality.ruff-baseline-flake8-type-checking`: 28 remaining in `rules/baselines/ruff/TC.txt`
+- `core.quality.ruff-baseline-flake8-type-checking`: 27 remaining in `rules/baselines/ruff/TC.txt`
 - `core.quality.ruff-baseline-flake8-unused-arguments`: 31 remaining in `rules/baselines/ruff/ARG.txt`
 - `core.quality.ruff-baseline-flake8-use-pathlib`: 216 remaining in `rules/baselines/ruff/PTH.txt`
 - `core.quality.ruff-baseline-flynt`: 1 remaining in `rules/baselines/ruff/FLY.txt`
@@ -115,7 +115,7 @@ Every rule that governs `policyengine-core` is listed here with how it is enforc
 - `core.quality.ruff-baseline-pep8-naming`: 603 remaining in `rules/baselines/ruff/N.txt`
 - `core.quality.ruff-baseline-perflint`: 3 remaining in `rules/baselines/ruff/PERF.txt`
 - `core.quality.ruff-baseline-pycodestyle-errors`: 189 remaining in `rules/baselines/ruff/E.txt`
-- `core.quality.ruff-baseline-pydocstyle`: 1450 remaining in `rules/baselines/ruff/D.txt`
+- `core.quality.ruff-baseline-pydocstyle`: 1433 remaining in `rules/baselines/ruff/D.txt`
 - `core.quality.ruff-baseline-pyflakes`: 433 remaining in `rules/baselines/ruff/F.txt`
 - `core.quality.ruff-baseline-pylint`: 338 remaining in `rules/baselines/ruff/PL.txt`
 - `core.quality.ruff-baseline-pyupgrade`: 95 remaining in `rules/baselines/ruff/UP.txt`

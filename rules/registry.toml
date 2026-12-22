@@ -1422,6 +1422,7 @@ nodes = [
   "tests/core/test_public_names.py::test_public_names_file_matches_the_code",
   "tests/core/test_public_names.py::test_the_check_collects_the_checkouts_names",
   "tests/core/test_public_names.py::test_the_collector_refuses_another_copy_of_core",
+  "tests/core/test_public_names.py::test_the_collector_refuses_to_run_outside_its_checkout",
   "tests/core/test_check_distributions.py::test_a_wheel_without_the_public_names_file_is_refused",
 ]
 [[rule.ci]]

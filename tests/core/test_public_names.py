@@ -145,13 +145,16 @@ def test_the_collector_refuses_another_copy_of_core(tmp_path, monkeypatch, capsy
     Its names would then describe other code than the file it writes or the
     test compares.
     """
-    monkeypatch.setattr(public_names, "CHECKOUT", tmp_path)
+    monkeypatch.setattr(public_names, "CHECKOUT", tmp_path.resolve())
+    # It runs from the root of the stand-in checkout, so only the core it
+    # imported is out of place.
+    monkeypatch.chdir(tmp_path)
 
     exit_status = public_names.main(["--print"])
 
     assert exit_status == 2
     error = capsys.readouterr().err
-    assert str(tmp_path / "policyengine_core") in error
+    assert str(tmp_path.resolve() / "policyengine_core") in error
     assert str(ROOT / "policyengine_core") in error
 
 

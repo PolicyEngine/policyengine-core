@@ -465,10 +465,12 @@ set on `self`, but code sets on an instance from outside, such as
 `Parameter.clone` on its copy, or one whose name comes from data, such as a
 simulation's entity attributes. The file holds names only, not signatures. The
 test collects the names in a new Python process, which imports only the public
-modules, so a change another test makes to a core class can't reach them; the
-collector stops when the core it imported isn't its own checkout's. The file
-ships in the wheel, where core's own code reads it with `read_public_names()`,
-and `.github/check_distributions.py` refuses a wheel without it.
+modules, so a change another test makes to a core class can't reach them. The
+collector stops unless it runs from the root of its own checkout and has
+imported that checkout's core, so it can't describe another copy's code. The
+file ships in the wheel, where core's own code reads it with
+`read_public_names()`, and `.github/check_distributions.py` refuses a wheel
+without it.
 
 The file lists what is public today, not what should be: a pull request can
 still add a public name by regenerating the file, and the reviewer sees it in

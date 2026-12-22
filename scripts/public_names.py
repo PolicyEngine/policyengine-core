@@ -28,10 +28,11 @@ Usage, from the root of the checkout:
     python -m scripts.public_names            # write the file
     python -m scripts.public_names --print    # print the names as JSON
 
-Run as a module, it puts the checkout first on sys.path, so it reads this
-checkout's core rather than another copy the environment has installed. It
-stops when the core it imported lives anywhere but in its own checkout, as it
-does when PYTHONSAFEPATH keeps the working directory off sys.path.
+Run as a module from the checkout's root, it puts the checkout first on
+sys.path, so it reads this checkout's core rather than another copy the
+environment has installed. It stops when it runs from any other folder, or
+when this script or the core it imported lives outside that folder, as they
+can when PYTHONSAFEPATH keeps the working directory off sys.path.
 """
 
 from __future__ import annotations
@@ -272,24 +273,40 @@ def differences(recorded: dict, current: dict) -> list[str]:
     )
 
 
-def imported_core_problem() -> str | None:
-    """Say why the core this process imported isn't its checkout's, or None."""
-    imported = Path(policyengine_core.__file__).resolve().parent
-    expected = CHECKOUT / CORE_PACKAGE
-    if imported == expected:
-        return None
-    return (
-        f"This process imported core from {imported}, not from {expected} "
-        "in this script's checkout, so its names would describe other code. "
+def checkout_problem() -> str | None:
+    """Say why this process can't collect its checkout's names, or None.
+
+    It must run from the root of the checkout that holds this script, and
+    must have imported that checkout's core. Run from another folder, or with
+    PYTHONSAFEPATH set, it can import both this script and core from another
+    copy the environment has installed.
+    """
+    advice = (
         "Run python -m scripts.public_names from the checkout's root, without "
         f"PYTHONSAFEPATH set, or {REGENERATE_COMMAND}."
     )
+    working_directory = Path.cwd().resolve()
+    if working_directory != CHECKOUT:
+        return (
+            f"This process runs from {working_directory}, not from {CHECKOUT}, "
+            "the checkout this script is in, so its names may describe other "
+            f"code. {advice}"
+        )
+    imported = Path(policyengine_core.__file__).resolve().parent
+    expected = CHECKOUT / CORE_PACKAGE
+    if imported != expected:
+        return (
+            f"This process imported core from {imported}, not from {expected} "
+            "in this script's checkout, so its names would describe other "
+            f"code. {advice}"
+        )
+    return None
 
 
 def main(arguments: list[str]) -> int:
     """Write the snapshot, or print the names with --print.
 
-    Return 2 without collecting when the imported core isn't this checkout's.
+    Return 2 without collecting when ``checkout_problem`` finds a problem.
     """
     parser = argparse.ArgumentParser(
         description="Write the snapshot of core's public names."
@@ -301,7 +318,7 @@ def main(arguments: list[str]) -> int:
         help="print the names as JSON instead of writing the file",
     )
     options = parser.parse_args(arguments)
-    problem = imported_core_problem()
+    problem = checkout_problem()
     if problem is not None:
         print(problem, file=sys.stderr)
         return 2

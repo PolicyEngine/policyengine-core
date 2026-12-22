@@ -1,3 +1,5 @@
+"""The ``Role`` class: a role, such as parent or child, in a group entity."""
+
 import textwrap
 
 
@@ -5,6 +7,13 @@ class Role:
     """The type of the relation between an entity instance and a group entity instance."""
 
     def __init__(self, description, entity):
+        """Read the role from its ``description`` dictionary, for the group ``entity``.
+
+        ``description`` needs a ``key``, and may give a ``label``, ``plural``,
+        ``doc`` and ``max`` (the most members the role can have), which are
+        otherwise ``None`` (``doc`` an empty string). ``doc`` is stored without its
+        common indentation. ``subroles`` starts as ``None``.
+        """
         self.entity = entity
         self.key = description["key"]
         self.label = description.get("label")
@@ -14,4 +23,5 @@ class Role:
         self.subroles = None
 
     def __repr__(self) -> str:
+        """Return ``Role(<key>)``."""
         return f"Role({self.key})"

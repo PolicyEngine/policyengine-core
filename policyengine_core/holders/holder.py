@@ -1,3 +1,8 @@
+"""Keep one variable's values for a population, by branch and period.
+
+The module's functions check the inputs a holder or a situation builder receives.
+"""
+
 import os
 import tempfile
 import warnings
@@ -151,6 +156,13 @@ class Holder(_HolderInputs):
     _conversion_inputs: frozenset[tuple[str, str, str]] = frozenset()
 
     def __init__(self, variable: "Variable", population: "Population"):
+        """Create the storage for ``variable``'s values for ``population``.
+
+        Under the simulation's ``memory_config``, a variable outside its
+        ``priority_variables`` also gets disk storage, and ``put_in_cache``
+        stores nothing for one in its ``variables_to_drop``. A read-only
+        simulation's holder starts read-only.
+        """
         self.population = population
         self.variable = variable
         self.simulation = population.simulation
@@ -175,8 +187,9 @@ class Holder(_HolderInputs):
             self._make_read_only()
 
     def _make_read_only(self) -> None:
-        """Make every array this holder stores non-writable, now and from
-        here on (see ``Simulation.make_read_only``).
+        """Make every array this holder stores non-writable, now and from here on.
+
+        See ``Simulation.make_read_only``.
         """
         self._memory_storage.make_read_only()
         if self._disk_storage is not None:
@@ -277,9 +290,10 @@ class Holder(_HolderInputs):
     def _input_unchanged(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
     ) -> bool:
-        """Whether :meth:`set_input` would store, for ``period`` itself, the
-        input :meth:`get_array` already reads there for ``branch_name``.
+        """Return whether ``array`` is the input already read for ``period``.
 
+        That is, whether :meth:`set_input` would store, for ``period`` itself,
+        the input :meth:`get_array` already reads there for ``branch_name``.
         Then nothing calculated from that input changes. An input a
         ``set_input`` helper spreads over other periods never counts, nor
         does a value equal only after conversion to the variable's type (a
@@ -403,8 +417,9 @@ class Holder(_HolderInputs):
         return usage
 
     def _memory_usage(self, counter: _ByteCounter) -> dict:
-        """:meth:`get_memory_usage` for the stored values alone, counting
-        with ``counter``: memory it counted before is reported in
+        """Return :meth:`get_memory_usage`'s dictionary for the stored values alone.
+
+        Count with ``counter``: memory it counted before is reported in
         ``shared_nb_bytes`` (see :meth:`InMemoryStorage._memory_usage`).
         ``fast_cache_nb_bytes`` starts at zero; the caller adds the fast
         cache's arrays.
@@ -466,7 +481,7 @@ class Holder(_HolderInputs):
     def set_input(
         self, period: Period, array: ArrayLike, branch_name: str = "default"
     ) -> None:
-        """Set a variable's value (``array``) for a given period (``period``)
+        """Set a variable's value (``array``) for a given period (``period``).
 
         :param array: the input value for the variable
         :param period: the period at which the value is setted
@@ -731,8 +746,9 @@ class Holder(_HolderInputs):
             )
 
     def _stored_value(self, period: Period, branch_name: str) -> ArrayLike | None:
-        """The value stored for ``period`` under ``branch_name`` itself, in
-        memory or on disk, or ``None``.
+        """Return the value stored for ``period`` under ``branch_name`` itself.
+
+        Read memory, then disk, and return ``None`` if neither holds one.
         """
         value = self._memory_storage.get(period, branch_name)
         if value is None and self._disk_storage is not None:

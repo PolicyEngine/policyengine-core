@@ -1,3 +1,9 @@
+"""The ``ReadOnlySimulationError`` exception, for a change to a read-only simulation.
+
+``refuse_on_read_only`` raises it when given a read-only simulation.
+"""
+
+
 class ReadOnlySimulationError(RuntimeError):
     """An operation would change a simulation made read-only.
 

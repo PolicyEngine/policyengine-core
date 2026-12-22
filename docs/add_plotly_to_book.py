@@ -1,3 +1,10 @@
+"""Make Plotly charts show in a built Jupyter Book's HTML pages.
+
+Takes the book's folder as its one command-line argument. In every ``.html``
+file under it, rewrites each ``<head>`` tag to start with a ``<script>`` tag that
+loads require.js 2.3.4 from cdnjs, and writes the file back in place.
+"""
+
 import argparse
 from pathlib import Path
 

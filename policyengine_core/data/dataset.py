@@ -1,3 +1,12 @@
+"""The ``Dataset`` base class: input data for simulations, kept in a local file.
+
+A dataset's file holds arrays (HDF5, by variable, or by variable and time
+period), tables (an HDF5 store of DataFrames) or one CSV table. ``Dataset``
+reads and writes that file, downloads it (from a GitHub release, Hugging Face,
+Google Cloud Storage or any HTTP address) and uploads it (to Hugging Face or
+Google Cloud Storage).
+"""
+
 import os
 import shutil
 import sys
@@ -50,9 +59,10 @@ def atomic_write(file: Path, content: bytes) -> None:
 
 
 class Dataset:
-    """The `Dataset` class is a base class for datasets used directly or indirectly for microsimulation models.
-    A dataset defines a generation function to create it from other data, and this class provides common features
-    like storage, metadata and loading.
+    """Base class for datasets used directly or indirectly by microsimulation models.
+
+    A dataset defines a generation function to create it from other data, and
+    this class provides common features like storage, metadata and loading.
     """
 
     name: str = None
@@ -77,6 +87,15 @@ class Dataset:
     _table_cache: dict[str, pd.DataFrame] = None
 
     def __init__(self, require: bool = False):
+        """Check the class attributes and create the folder that holds the file.
+
+        Raises ``ValueError`` if ``file_path`` is not set, and
+        ``AssertionError`` if ``name`` or ``label`` is empty or ``data_format``
+        is not one of the four formats. A string ``file_path`` is converted to
+        a ``Path``. With ``require``, a dataset whose file does not exist is
+        downloaded from ``url``, or made with ``generate`` if it has no
+        ``url``.
+        """
         # Setup dataset
         if self.file_path is None:
             raise ValueError(
@@ -114,8 +133,15 @@ class Dataset:
     def load(
         self, key: str = None, mode: str = "r"
     ) -> h5py.File | np.ndarray | pd.DataFrame | pd.HDFStore:
-        """Loads the dataset for a given year, returning a H5 file reader. You can then access the
-        dataset like a dictionary (e.g.e Dataset.load(2022)["variable"]).
+        """Open the dataset's file, or read the value stored under ``key``.
+
+        With no ``key``, return a reader for the whole file, which can be
+        accessed like a dictionary (for example
+        ``dataset.load()["variable"]``): an open ``h5py.File`` for the array
+        formats, a ``pd.HDFStore`` for tables, or the CSV file read into a
+        DataFrame for a flat file. With ``key``, return that array (as a numpy
+        array) or that table; a table read is cached until the next ``save``.
+        A flat file raises ``ValueError`` when given a key.
 
         Args:
             key (str, optional): The key to load. Defaults to None.
@@ -156,7 +182,7 @@ class Dataset:
         )
 
     def save(self, key: str, values: np.ndarray | pd.DataFrame):
-        """Overwrites the values for `key` with `values`.
+        """Overwrite the values for ``key`` with ``values``.
 
         Args:
             key (str): The key to save.
@@ -182,10 +208,12 @@ class Dataset:
             )
 
     def save_dataset(self, data, file_path: str = None) -> None:
-        """Writes a complete dataset to disk.
+        """Write a complete dataset to disk.
 
         Args:
             data: The data to save.
+            file_path: Not used: the data is always written to the dataset's
+                own ``file_path``.
 
         >>> example_data: Dict[str, Dict[str, Sequence]] = {
         ...     "employment_income": {
@@ -235,7 +263,7 @@ class Dataset:
     def load_dataset(
         self,
     ):
-        """Loads a complete dataset from disk.
+        """Load a complete dataset from disk.
 
         Returns:
             Dict[str, Dict[str, Sequence]]: The dataset.
@@ -259,7 +287,7 @@ class Dataset:
         return data
 
     def generate(self):
-        """Generates the dataset for a given year (all datasets should implement this method).
+        """Generate the dataset (all datasets should implement this method).
 
         Raises:
             NotImplementedError: If the function has not been overriden.
@@ -301,7 +329,10 @@ class Dataset:
             )
 
     def __getattr__(self, name):
-        """Allows the dataset to be accessed like a dictionary.
+        """Load the key ``name``, so that a dataset's keys can be read as attributes.
+
+        A name that starts with an underscore raises ``AttributeError``
+        instead.
 
         Args:
             name (str): The key to access.
@@ -321,10 +352,13 @@ class Dataset:
         return self.load(name)
 
     def store_file(self, file_path: str):
-        """Moves a file to the dataset's file path.
+        """Move a file to the dataset's file path.
 
         Args:
             file_path (str): The file path to move.
+
+        Raises:
+            FileNotFoundError: If no file exists at ``file_path``.
 
         """
         file_path = Path(file_path)
@@ -333,10 +367,13 @@ class Dataset:
         shutil.move(file_path, self.file_path)
 
     def download(self, url: str = None, version: str = None) -> None:
-        """Downloads a file to the dataset's file path.
+        """Download a file to the dataset's file path.
 
         Args:
-            url (str): The url to download.
+            url (str): The url to download. Defaults to the dataset's ``url``.
+            version (str): The revision (Hugging Face) or generation (Google
+                Cloud Storage) to download when ``url`` names none. Not used
+                for other URLs.
 
         """
         if url is None:
@@ -417,7 +454,10 @@ class Dataset:
         atomic_write(self.file_path, response.content)
 
     def upload(self, url: str = None):
-        """Uploads the dataset to a URL.
+        """Upload the dataset to a URL.
+
+        Only ``hf://`` and ``gs://`` URLs upload anything: any other URL does
+        nothing.
 
         Args:
             url (str): The url to upload.
@@ -442,16 +482,19 @@ class Dataset:
             )
 
     def remove(self):
-        """Removes the dataset from disk."""
+        """Remove the dataset's file from disk, if it exists."""
         if self.exists:
             self.file_path.unlink()
 
     @staticmethod
     def from_file(file_path: str, time_period: str = None):
-        """Creates a dataset from a file.
+        """Create a dataset from a file.
 
         Args:
             file_path (str): The file path to create the dataset from.
+            time_period (str): The dataset's time period. For an HDF5 file of
+                arrays by time period, the first time period stored under the
+                file's first key replaces it.
 
         Returns:
             Dataset: The dataset.
@@ -490,7 +533,7 @@ class Dataset:
 
     @staticmethod
     def from_dataframe(dataframe: pd.DataFrame, time_period: str = None):
-        """Creates a dataset from a DataFrame.
+        """Create a dataset from a DataFrame.
 
         Returns:
             Dataset: The dataset.
@@ -512,11 +555,12 @@ class Dataset:
         return dataset
 
     def upload_to_huggingface(self, owner_name: str, model_name: str, file_name: str):
-        """Uploads the dataset to HuggingFace.
+        """Upload the dataset to HuggingFace.
 
         Args:
             owner_name (str): The owner name.
             model_name (str): The model name.
+            file_name (str): The path of the file in the repository.
 
         """
         print(
@@ -542,11 +586,15 @@ class Dataset:
         file_name: str,
         version: str = None,
     ):
-        """Downloads the dataset from HuggingFace.
+        """Download the dataset from HuggingFace.
 
         Args:
             owner_name (str): The owner name.
             model_name (str): The model name.
+            file_name (str): The path of the file in the repository. The file
+                is saved at that path in the folder of the dataset's file.
+            version (str): The revision to download (a branch, tag or commit
+                hash). Defaults to the repository's default revision.
 
         """
         print(

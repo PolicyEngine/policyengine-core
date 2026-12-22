@@ -160,7 +160,11 @@ class _FormulaRuns(_ReformApplication):
         return array
 
     def _check_period_consistency(self, period: Period, variable: Variable) -> None:
-        """Check that a period matches the variable definition_period"""
+        """Check that a period matches the variable definition_period.
+
+        Raise ``ValueError`` if it doesn't. A variable defined for eternity
+        accepts every period.
+        """
         if variable.definition_period == periods.ETERNITY:
             return  # For variables which values are constant in time, all periods are accepted
 
@@ -203,10 +207,16 @@ class _FormulaRuns(_ReformApplication):
     # ----- Handle circular dependencies in a calculation ----- #
 
     def _check_for_cycle(self, variable: str, period: Period) -> None:
-        """Raise an exception in the case of a circular definition, where evaluating a variable for
-        a given period loops around to evaluating the same variable/period pair. Also guards, as
-        a heuristic, against "quasicircles", where the evaluation of a variable at a period involves
-        the same variable at a different period.
+        """Raise an error if calculating ``variable`` for ``period`` runs in a circle.
+
+        A circular definition, where evaluating a variable for a given period
+        loops around to evaluating the same variable/period pair, raises
+        ``CycleError``. Also guards, as a heuristic, against "quasicircles",
+        where the evaluation of a variable at a period involves the same
+        variable at a different period: once the variable is already being
+        calculated at least ``max_spiral_loops`` times in this branch, the
+        values calculated in the spiral are marked for deletion and
+        ``SpiralError`` is raised.
         """
         # The last frame is the current calculation, so it should be ignored from cycle detection
         previous_periods = [

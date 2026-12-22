@@ -1,3 +1,5 @@
+"""Build a simulation of a given number of people, spread at random among groups."""
+
 import random
 
 import numpy as np

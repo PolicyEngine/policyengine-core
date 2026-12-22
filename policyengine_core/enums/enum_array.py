@@ -1,3 +1,10 @@
+"""The ``EnumArray`` class: a NumPy array of the indices of enum items.
+
+``==`` and ``!=`` compare the indices with enum items, while arithmetic and order
+operators such as ``+`` and ``<`` raise ``TypeError``. The array pickles its enum by
+module and name.
+"""
+
 from __future__ import annotations
 
 import importlib
@@ -106,18 +113,33 @@ class EnumArray(numpy.ndarray):
         input_array: numpy.int_,
         possible_values: type[Enum] | None = None,
     ) -> EnumArray:
+        """Return ``input_array`` as an ``EnumArray`` of the enum ``possible_values``.
+
+        The array is a view of ``input_array`` when that is already a NumPy array.
+        """
         obj = numpy.asarray(input_array).view(cls)
         obj.possible_values = possible_values
         return obj
 
     # See previous comment
     def __array_finalize__(self, obj: numpy.int_ | None) -> None:
+        """Copy ``possible_values`` from ``obj``, the array this one is made from.
+
+        ``possible_values`` is ``None`` when ``obj`` has none. Does nothing when
+        ``obj`` is ``None``, as for an array built by ``__new__``.
+        """
         if obj is None:
             return
 
         self.possible_values = getattr(obj, "possible_values", None)
 
     def __reduce__(self) -> tuple:
+        """Return the function and arguments that rebuild the array when unpickled.
+
+        The arguments are the indices as a plain NumPy array, the enum's module and
+        qualified name (``None`` without an enum) and the array's class, which
+        ``_restore_enum_array`` receives.
+        """
         # ndarray's own ``__reduce__`` rebuilds the array without
         # ``possible_values``, so an unpickled EnumArray could be neither
         # decoded nor compared with an enum item. The enum travels by name
@@ -138,9 +160,19 @@ class EnumArray(numpy.ndarray):
         return other
 
     def __eq__(self, other: object) -> numpy.ndarray | numpy.bool_:
+        """Return, item by item, whether the indices equal ``other``.
+
+        An enum item of the array's enum, or of an enum with the same class name
+        and member names, is replaced by the index its name has in the array's enum;
+        an item of any other enum equals nothing.
+        """
         return self.view(numpy.ndarray) == self._comparison_value(other)
 
     def __ne__(self, other: object) -> numpy.ndarray | numpy.bool_:
+        """Return, item by item, whether the indices differ from ``other``.
+
+        ``other`` is read as ``__eq__`` reads it.
+        """
         return self.view(numpy.ndarray) != self._comparison_value(other)
 
     def _forbidden_operation(self, other: Any) -> NoReturn:
@@ -259,9 +291,11 @@ class EnumArray(numpy.ndarray):
         )
 
     def __repr__(self) -> str:
+        """Return the class name and the array of the decoded enum items."""
         return f"{self.__class__.__name__}({self.decode()!s})"
 
     def __str__(self) -> str:
+        """Return the array of the items' names, as ``decode_to_str`` gives it."""
         return str(self.decode_to_str())
 
 

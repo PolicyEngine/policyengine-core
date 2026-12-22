@@ -33,8 +33,10 @@ class _StoredValues(_SimulationState):
     """Read, set and delete stored values, and describe the entities."""
 
     def invalidate_cache_entry(self, variable: str, period: Period) -> None:
-        """Delete the value of ``variable`` for ``period`` once the running
-        calculation ends (see :meth:`purge_cache_of_invalid_values`).
+        """Delete the value of ``variable`` for ``period`` once calculations end.
+
+        The value is deleted once the running calculation ends (see
+        :meth:`purge_cache_of_invalid_values`).
 
         Raises ``ReadOnlySimulationError`` on a read-only simulation (see
         :meth:`make_read_only`). Core's own handling of a spiral, which is
@@ -51,6 +53,13 @@ class _StoredValues(_SimulationState):
         invalidated_caches.add((variable, period))
 
     def invalidate_spiral_variables(self, variable: str) -> None:
+        """Mark the values calculated in a spiral of ``variable`` for deletion.
+
+        Each calculation on the tracer's stack, from the most recent back, is
+        marked to be deleted once the running calculation ends (see
+        :meth:`invalidate_cache_entry`), until ``variable`` has been met more
+        than ``max_spiral_loops`` times. The values stay usable until then.
+        """
         # Visit the stack, from the bottom (most recent) up; we know that we'll find
         # the variable implicated in the spiral (max_spiral_loops+1) times; we keep the
         # intermediate values computed (to avoid impacting performance) but we mark them
@@ -75,7 +84,7 @@ class _StoredValues(_SimulationState):
         return self.get_holder(variable_name).get_array(period, self.branch_name)
 
     def get_holder(self, variable_name: str) -> Holder:
-        """Get the :obj:`.Holder` associated with the variable ``variable_name`` for the simulation"""
+        """Get the :obj:`.Holder` of the variable ``variable_name``."""
         return self.get_variable_population(variable_name).get_holder(variable_name)
 
     def get_memory_usage(self, variables: list[str] = None) -> dict:
@@ -117,8 +126,10 @@ class _StoredValues(_SimulationState):
         variables: list[str] | None,
         reported: set[int],
     ) -> dict:
-        """:meth:`get_memory_usage`, counting with ``counter``. ``reported``
-        holds the ``id`` of each simulation reported so far in the call.
+        """Return what :meth:`get_memory_usage` returns, counting with ``counter``.
+
+        ``reported`` holds the ``id`` of each simulation reported so far in the
+        call.
         """
         reported.add(id(self))
         by_variable = {}
@@ -243,9 +254,12 @@ class _StoredValues(_SimulationState):
         return self._drop_computed()
 
     def get_known_periods(self, variable: str) -> list[Period]:
-        """Get a list variable's known period, i.e. the periods where a value has been initialized and
+        """Get a variable's known periods, the periods where it holds a value.
 
-        :param variable: the variable to be set
+        Those are the periods of every value stored for it, set as an input or
+        calculated, under any branch (see ``Holder.get_known_periods``).
+
+        :param variable: the name of the variable
 
         Example:
         >>> from policyengine_core.country_template import CountryTaxBenefitSystem
@@ -259,9 +273,9 @@ class _StoredValues(_SimulationState):
         return self.get_holder(variable).get_known_periods()
 
     def set_input(self, variable_name: str, period: Period, value: ArrayLike) -> None:
-        """Set a variable's value for a given period
+        """Set a variable's value for a given period.
 
-        :param variable: the variable to be set
+        :param variable_name: the variable to be set
         :param value: the input value for the variable
         :param period: the period for which the value is setted
 
@@ -428,12 +442,17 @@ class _StoredValues(_SimulationState):
         return dropped
 
     def get_variable_population(self, variable_name: str) -> Population:
+        """Return the population of the entity that ``variable_name`` belongs to.
+
+        Raise ``VariableNotFoundError`` if the system has no such variable.
+        """
         variable = self.tax_benefit_system.get_variable(
             variable_name, check_existence=True
         )
         return self.populations[variable.entity.key]
 
     def get_population(self, plural: str = None) -> Population:
+        """Return the population whose entity's plural is ``plural``, or ``None``."""
         return next(
             (
                 population
@@ -444,10 +463,12 @@ class _StoredValues(_SimulationState):
         )
 
     def get_entity(self, plural: str = None) -> Entity:
+        """Return the entity whose plural is ``plural``, or ``None``."""
         population = self.get_population(plural)
         return population and population.entity
 
     def describe_entities(self) -> dict:
+        """Return each population's IDs, by its entity's plural."""
         return {
             population.entity.plural: population.ids
             for population in self.populations.values()

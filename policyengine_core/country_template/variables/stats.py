@@ -1,4 +1,4 @@
-"""This file defines variables for the modelled legislation.
+"""Summary variables of the country template: a household's total benefits and taxes.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -14,6 +14,12 @@ from policyengine_core.variables import Variable
 
 
 class total_benefits(Variable):
+    """Monthly sum of a household's benefits.
+
+    It is the sum of the members' basic incomes, plus the household's housing
+    allowance.
+    """
+
     value_type = float
     entity = Household
     definition_period = MONTH
@@ -34,6 +40,12 @@ class total_benefits(Variable):
 
 
 class total_taxes(Variable):
+    """Monthly sum of a household's taxes.
+
+    It is the sum of the members' income tax and social security contributions,
+    plus a twelfth of the household's yearly housing tax.
+    """
+
     value_type = float
     entity = Household
     definition_period = MONTH

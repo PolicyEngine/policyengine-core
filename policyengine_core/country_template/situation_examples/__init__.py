@@ -1,4 +1,4 @@
-"""This file provides a function to load json example situations."""
+"""Example situations of the country template, read from this folder's JSON files."""
 
 import json
 import os

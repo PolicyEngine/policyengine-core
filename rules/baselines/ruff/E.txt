@@ -25,8 +25,6 @@ policyengine_core/commons/formulas.py: E501
 policyengine_core/commons/formulas.py: E501
 policyengine_core/commons/formulas.py: E501
 policyengine_core/commons/formulas.py: E501
-policyengine_core/commons/formulas.py: E501
-policyengine_core/commons/formulas.py: E501
 policyengine_core/country_template/entities.py: E501
 policyengine_core/country_template/entities.py: E501
 policyengine_core/country_template/entities.py: E501
@@ -89,15 +87,8 @@ policyengine_core/data/dataset.py: E501
 policyengine_core/data/dataset.py: E501
 policyengine_core/data/dataset.py: E501
 policyengine_core/data/dataset.py: E501
-policyengine_core/data/dataset.py: E501
-policyengine_core/data/dataset.py: E501
-policyengine_core/data/dataset.py: E501
-policyengine_core/data/dataset.py: E501
 policyengine_core/data/dataset.py: E722
 policyengine_core/data/dataset.py: E722
-policyengine_core/data_storage/in_memory_storage.py: E501
-policyengine_core/data_storage/in_memory_storage.py: E501
-policyengine_core/data_storage/store_history.py: E501
 policyengine_core/data_structures/parameter_metadata.py: E501
 policyengine_core/data_structures/parameter_metadata.py: E501
 policyengine_core/data_structures/parameter_metadata.py: E501
@@ -125,7 +116,6 @@ policyengine_core/entities/role.py: E501
 policyengine_core/enums/enum.py: E501
 policyengine_core/errors/parameter_not_found_error.py: E501
 policyengine_core/errors/parameter_not_found_error.py: E501
-policyengine_core/errors/situation_parsing_error.py: E501
 policyengine_core/errors/variable_name_conflict_error.py: E501
 policyengine_core/errors/variable_not_found_error.py: E501
 policyengine_core/errors/variable_not_found_error.py: E501
@@ -197,8 +187,6 @@ policyengine_core/parameters/parameter_node.py: E501
 policyengine_core/parameters/parameter_node.py: E501
 policyengine_core/parameters/parameter_node.py: E501
 policyengine_core/parameters/parameter_node.py: E501
-policyengine_core/parameters/parameter_node.py: E501
-policyengine_core/parameters/parameter_node.py: E501
 policyengine_core/parameters/parameter_node.py: E722
 policyengine_core/parameters/parameter_node.py: E722
 policyengine_core/parameters/parameter_node_at_instant.py: E501
@@ -207,11 +195,8 @@ policyengine_core/parameters/vectorial_parameter_node_at_instant.py: E501
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: E501
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: E501
 policyengine_core/parameters/vectorial_parameter_node_at_instant.py: E501
-policyengine_core/parameters/vectorial_parameter_node_at_instant.py: E501
 policyengine_core/periods/helpers.py: E501
 policyengine_core/periods/helpers.py: E501
-policyengine_core/periods/helpers.py: E501
-policyengine_core/periods/period_.py: E501
 policyengine_core/periods/period_.py: E501
 policyengine_core/populations/group_population.py: E501
 policyengine_core/populations/group_population.py: E501
@@ -231,7 +216,6 @@ policyengine_core/populations/group_population.py: E501
 policyengine_core/populations/group_population.py: E501
 policyengine_core/populations/group_population.py: E501
 policyengine_core/populations/group_population.py: E501
-policyengine_core/populations/group_population.py: E501
 policyengine_core/populations/population.py: E501
 policyengine_core/populations/population.py: E501
 policyengine_core/populations/population.py: E501
@@ -244,8 +228,6 @@ policyengine_core/populations/population.py: E501
 policyengine_core/populations/population.py: E501
 policyengine_core/populations/population.py: E501
 policyengine_core/populations/population.py: E501
-policyengine_core/projectors/helpers.py: E501
-policyengine_core/projectors/helpers.py: E501
 policyengine_core/reforms/reform.py: E501
 policyengine_core/reforms/reform.py: E501
 policyengine_core/reforms/reform.py: E501
@@ -270,8 +252,6 @@ policyengine_core/scripts/policyengine_command.py: E501
 policyengine_core/scripts/policyengine_command.py: E501
 policyengine_core/scripts/simulation_generator.py: E501
 policyengine_core/scripts/simulation_generator.py: E501
-policyengine_core/simulations/_builder_entities.py: E501
-policyengine_core/simulations/_builder_entities.py: E501
 policyengine_core/simulations/_builder_entities.py: E501
 policyengine_core/simulations/_builder_entities.py: E501
 policyengine_core/simulations/_builder_entities.py: E501
@@ -317,9 +297,6 @@ policyengine_core/simulations/_simulation_formula_runs.py: E501
 policyengine_core/simulations/_simulation_formula_runs.py: E501
 policyengine_core/simulations/_simulation_formula_runs.py: E501
 policyengine_core/simulations/_simulation_formula_runs.py: E501
-policyengine_core/simulations/_simulation_formula_runs.py: E501
-policyengine_core/simulations/_simulation_formula_runs.py: E501
-policyengine_core/simulations/_simulation_formula_runs.py: E501
 policyengine_core/simulations/_simulation_formula_runs.py: E722
 policyengine_core/simulations/_simulation_formula_runs.py: E722
 policyengine_core/simulations/_simulation_formula_runs.py: E722
@@ -331,8 +308,6 @@ policyengine_core/simulations/_simulation_samples.py: E501
 policyengine_core/simulations/_simulation_samples.py: E501
 policyengine_core/simulations/_simulation_samples.py: E501
 policyengine_core/simulations/_simulation_samples.py: E721
-policyengine_core/simulations/_simulation_stored_values.py: E501
-policyengine_core/simulations/_simulation_stored_values.py: E501
 policyengine_core/simulations/_simulation_stored_values.py: E501
 policyengine_core/simulations/_simulation_stored_values.py: E501
 policyengine_core/simulations/_simulation_stored_values.py: E501
@@ -382,13 +357,8 @@ policyengine_core/taxbenefitsystems/_variable_loading.py: E501
 policyengine_core/taxbenefitsystems/_variable_loading.py: E501
 policyengine_core/taxbenefitsystems/_variable_loading.py: E501
 policyengine_core/taxbenefitsystems/_variable_loading.py: E501
-policyengine_core/taxbenefitsystems/_variable_loading.py: E501
-policyengine_core/taxbenefitsystems/_variable_loading.py: E501
 policyengine_core/taxbenefitsystems/_variable_loading.py: E722
 policyengine_core/taxbenefitsystems/_variable_loading.py: E722
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: E501
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: E501
-policyengine_core/taxbenefitsystems/tax_benefit_system.py: E501
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: E501
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: E501
 policyengine_core/taxbenefitsystems/tax_benefit_system.py: E501
@@ -441,9 +411,6 @@ policyengine_core/tools/test_runner.py: E501
 policyengine_core/tools/test_runner.py: E501
 policyengine_core/tracers/computation_log.py: E501
 policyengine_core/tracers/variable_graph.py: E501
-policyengine_core/variables/helpers.py: E501
-policyengine_core/variables/helpers.py: E501
-policyengine_core/variables/helpers.py: E501
 policyengine_core/variables/variable.py: E501
 policyengine_core/variables/variable.py: E501
 policyengine_core/variables/variable.py: E501

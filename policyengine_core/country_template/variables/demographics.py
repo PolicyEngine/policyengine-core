@@ -1,4 +1,4 @@
-"""This file defines variables for the modelled legislation.
+"""Demographic variables of the country template: birth date and age.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -19,6 +19,11 @@ from policyengine_core.variables import Variable
 
 # This variable is a pure input: it doesn't have a formula
 class birth(Variable):
+    """Person's birth date: an input that does not change over time.
+
+    It is 1970-01-01 by default.
+    """
+
     value_type = date
     default_value = date(
         1970, 1, 1
@@ -30,6 +35,8 @@ class birth(Variable):
 
 
 class age(Variable):
+    """Person's age in whole years on the month's first day, from the birth date."""
+
     value_type = int
     entity = Person
     definition_period = MONTH

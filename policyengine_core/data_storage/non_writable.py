@@ -1,3 +1,5 @@
+"""Mark a stored numpy array, and a masked array's mask, non-writable."""
+
 import numpy
 
 

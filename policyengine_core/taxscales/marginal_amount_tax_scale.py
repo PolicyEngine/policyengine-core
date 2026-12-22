@@ -1,3 +1,5 @@
+"""Tax scale that adds up the amounts of the brackets a tax base reaches."""
+
 from __future__ import annotations
 
 import typing
@@ -11,13 +13,19 @@ if typing.TYPE_CHECKING:
 
 
 class MarginalAmountTaxScale(AmountTaxScaleLike):
+    """Tax scale that adds up the amounts of the brackets a tax base reaches."""
+
     def calc(
         self,
         tax_base: NumericalArray,
         right: bool = False,
     ) -> numpy.float64:
-        """Matches the input amount to a set of brackets and returns the sum of
-        cell values from the lowest bracket to the one containing the input.
+        """Return the sum of the bracket amounts up to the bracket holding each base.
+
+        Matches the input amount to a set of brackets and returns the sum of
+        cell values from the lowest bracket to the one containing the input: a
+        bracket counts when the base is above its threshold. ``right`` is not
+        used.
         """
         base1 = numpy.tile(tax_base, (len(self.thresholds), 1)).T
 

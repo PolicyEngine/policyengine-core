@@ -39,8 +39,9 @@ def _same_array(first: Any, second: Any) -> bool:
 
 
 class _Data:
-    """What a calculation, or a key, read and noted. Each field is an
-    ordered set (a dict whose values are ``None``).
+    """What a calculation, or a key, read and noted.
+
+    Each field is an ordered set (a dict whose values are ``None``).
     """
 
     __slots__ = (
@@ -83,7 +84,11 @@ class _Data:
         self.order_only_known_periods.update(other.order_only_known_periods)
 
     def take_reads_so_far(self, other: _Data, key: DependencyKey) -> None:
-        """What a value stored by ``other``'s calculation was calculated from."""
+        """Add what a value stored by ``other``'s calculation was calculated from.
+
+        That is ``other``'s reads so far, leaving out reads of ``key``, with
+        its parameter paths and its reads of known periods.
+        """
         for read in other.reads:
             if read != key:
                 self.reads[read] = None
@@ -92,8 +97,10 @@ class _Data:
 
 
 class _Frame:
-    """A calculation running: its simulation, variable and period, the key
-    it stored its value under (once stored), and what it read.
+    """A calculation running, with what it read.
+
+    It holds the calculation's simulation, variable and period, the key it
+    stored its value under (once stored), and what it read.
     """
 
     __slots__ = (

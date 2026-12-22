@@ -1,4 +1,4 @@
-"""This file defines variables for the modelled legislation.
+"""Income variables of the country template: salary and disposable income.
 
 A variable is a property of an Entity such as a Person, a Household…
 
@@ -16,6 +16,11 @@ from policyengine_core.variables import Variable
 
 # This variable is a pure input: it doesn't have a formula
 class salary(Variable):
+    """Person's monthly salary: an input.
+
+    A value given for a year is divided evenly over the year's months.
+    """
+
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -25,6 +30,12 @@ class salary(Variable):
 
 
 class disposable_income(Variable):
+    """Monthly amount left to the person after taxes.
+
+    It is the salary plus the basic income, less the income tax and the social
+    security contribution.
+    """
+
     value_type = float
     entity = Person
     definition_period = MONTH

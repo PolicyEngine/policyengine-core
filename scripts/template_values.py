@@ -477,6 +477,10 @@ def _describe(entry: dict[str, Any] | None) -> str:
 
 
 def write_document(document: dict[str, Any], path: Path) -> None:
+    """Write ``document`` to ``path`` as indented JSON with sorted keys.
+
+    Raises ``CommandError`` when the file can't be written.
+    """
     try:
         path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n")
     except OSError as error:
@@ -484,6 +488,11 @@ def write_document(document: dict[str, Any], path: Path) -> None:
 
 
 def read_document(path: Path) -> dict[str, Any]:
+    """Read a values document from the JSON file at ``path``.
+
+    Raises ``CommandError`` when the file can't be read or parsed, or when it
+    isn't a JSON object of format ``FORMAT_VERSION``.
+    """
     try:
         document = json.loads(path.read_text())
     except (OSError, ValueError) as error:
@@ -567,6 +576,14 @@ def run(base: str | None, output_directory: Path | None) -> int:
 
 
 def main(arguments: list[str] | None = None) -> int:
+    """Run the ``write``, ``compare`` or ``run`` subcommand and return its exit status.
+
+    Parses ``arguments``, or the command-line arguments when it is ``None``.
+    ``compare`` and ``run`` return 1 when a value differs and 0 otherwise.
+    A failure of the command itself (a ``CommandError``, a failed git or uv
+    command, a file error, a missing package or an archive that can't be
+    unpacked) is printed to stderr and returns 2.
+    """
     parser = argparse.ArgumentParser(
         description=(
             "Compare the country template's calculated values between two "

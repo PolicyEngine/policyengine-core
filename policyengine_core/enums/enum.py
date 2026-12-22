@@ -1,3 +1,5 @@
+"""The ``Enum`` class, whose items have an index and encode into ``EnumArray``."""
+
 from __future__ import annotations
 
 import enum
@@ -14,8 +16,10 @@ log = logging.getLogger(__name__)
 
 
 class Enum(enum.Enum):
-    """Enum based on `enum34 <https://pypi.python.org/pypi/enum34/>`_, whose items
-    have an index.
+    """Enum whose items have an index.
+
+    Based on `enum34 <https://pypi.python.org/pypi/enum34/>`_. Each item's index is
+    its position in the order the items are defined.
     """
 
     def __init__(self, name: str) -> None:

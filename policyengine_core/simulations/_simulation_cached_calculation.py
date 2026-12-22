@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 
 def _untraced(parameters_at_instant: object) -> object:
-    """The parameter tree at an instant, without a tracing view around it.
+    """Return the parameter tree at an instant, without a tracing view around it.
 
     A country package can trace its own parameter root, so reading it gives a
     tracing view. Core's own checks read the tree through this, so that they
@@ -520,8 +520,11 @@ class _CachedCalculation(_FormulaRuns):
         return not frames or frames[-1].may_keep()
 
     def _calculation_start(self) -> tuple[int, int, int]:
-        """When a calculation begins: how many drops ran here (``_input_epoch``)
-        and inputs were set here (``_inputs_set``), and a sequence number.
+        """Return the state a calculation begins at, with a new sequence number.
+
+        The tuple holds how many drops ran here (``_input_epoch``), how many
+        inputs were set here (``_inputs_set``), and a sequence number
+        (``next_sequence_number``).
         """
         return self._input_epoch, self._inputs_set, next_sequence_number()
 
@@ -636,6 +639,14 @@ class _CachedCalculation(_FormulaRuns):
         )
 
     def purge_cache_of_invalid_values(self) -> None:
+        """Delete the values marked for deletion, once no calculation is running.
+
+        Does nothing while the tracer's stack holds a calculation. Otherwise,
+        for each ``(variable, period)`` in ``invalidated_caches`` (marked by
+        :meth:`invalidate_cache_entry` or by a spiral), delete the holder's
+        values for the period (a core holder also deletes any input that won
+        the conversion) and the fast-cache entry, then clear the marks.
+        """
         # Wait for the outermost calculate() to finish before purging the cache.
         if self.tracer.stack:
             return
@@ -657,7 +668,13 @@ class _CachedCalculation(_FormulaRuns):
         self.invalidated_caches = set()
 
     def check_macro_cache(self, variable_name: str, period: str) -> bool:
-        """Check if the variable is able to have cached value"""
+        """Check if the variable is able to have cached value.
+
+        Return ``True`` only if macro cache reading is on, the simulation runs
+        over a dataset that isn't a flat file, and the variable lists its
+        parameter dependencies (``exhaustive_parameter_dependencies``), none
+        of them modified.
+        """
         if not self.macro_cache_read:
             return False
 

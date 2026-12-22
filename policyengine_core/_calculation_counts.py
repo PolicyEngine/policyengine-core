@@ -59,7 +59,7 @@ _in_progress = threading.local()
 
 
 def _period_parsing_caches() -> dict[str, Any]:
-    """The functions of ``periods.helpers`` cached with ``lru_cache``."""
+    """Return the ``lru_cache`` functions of ``periods.helpers``, keyed by name."""
     from policyengine_core.periods import helpers
 
     return {
@@ -79,8 +79,10 @@ def _period_cache_figures() -> dict[str, tuple[int, int]]:
 
 
 def _branch_path(simulation: Simulation) -> BranchPath:
-    """The branch names from the outermost simulation ``simulation`` was
-    branched from (through ``parent_branch``) down to its own.
+    """Return the branch names from the outermost simulation down to ``simulation``.
+
+    The path starts at the outermost simulation ``simulation`` was branched from
+    (through ``parent_branch``) and ends with ``simulation``'s own branch name.
     """
     names = [simulation.branch_name]
     seen = {id(simulation)}
@@ -111,9 +113,9 @@ def _remove(entry: _InProgress) -> list[_InProgress]:
 
 
 def count_parameter_cache(cache: str, hit: bool) -> None:
-    """Count a parameter-cache lookup for the innermost counted calculation
-    in this thread. A lookup made outside any counted calculation is not
-    counted.
+    """Count a parameter-cache lookup for this thread's innermost counted calculation.
+
+    A lookup made outside any counted calculation is not counted.
     """
     stack = getattr(_in_progress, "stack", None)
     if stack:
@@ -215,7 +217,7 @@ class CalculationCounts:
         self._finished = True
 
     def to_dict(self) -> dict[str, list[dict[str, Any]]]:
-        """The figures so far, as lists of records of plain values.
+        """Return the figures so far, as lists of records of plain values.
 
         ``formulas`` has one record per variable, period and branch that
         was calculated or ran a formula: ``variable``, ``period`` (as
@@ -288,7 +290,7 @@ class CalculationCounts:
     # ----- Start and end of the block ----- #
 
     def _start(self) -> None:
-        """Counts from now on. Raising, it leaves ``open_blocks`` as it was."""
+        """Start counting. If this raises, ``open_blocks`` is left as it was."""
         global open_blocks, _peak_memory_blocks, _started_tracemalloc
         self._period_caches_at_start = _period_cache_figures()
         with _blocks_lock:
@@ -317,9 +319,11 @@ class CalculationCounts:
     # ----- What the counted places in a calculation call ----- #
 
     def _is_finished_for(self, simulation: Simulation) -> bool:
-        """Whether the block has ended. A simulation still holding the
-        counts then (one not reached at the end of the block, such as a
-        branch of a read-only simulation) lets go of them.
+        """Return whether the block has ended.
+
+        A simulation still holding the counts then (one not reached at the end
+        of the block, such as a branch of a read-only simulation) lets go of
+        them.
         """
         if self._finished:
             if simulation.__dict__.get("_calculation_counts") is self:
@@ -345,7 +349,10 @@ class CalculationCounts:
     def _totals_for(
         self, variable: str, period: Period | None, branch: BranchPath
     ) -> _Totals:
-        """Called with ``_lock`` held."""
+        """Return the totals for a variable, period and branch, adding them if missing.
+
+        Called with ``_lock`` held.
+        """
         key = (variable, period, branch)
         totals = self._totals.get(key)
         if totals is None:
@@ -377,9 +384,11 @@ class CalculationCounts:
     def _start_formula(
         self, simulation: Simulation, variable: Variable, period: Period
     ) -> _InProgress | None:
-        """Begin timing a formula run, or ``None`` if nothing runs: the
-        variable has no formula for the period, and nothing to add or
-        subtract (as for the tracer's ``record_formula_run``).
+        """Begin timing a formula run, or return ``None`` if nothing is timed.
+
+        Nothing is timed when the block has ended, or when nothing runs: the
+        variable has no formula for the period, and nothing to add or subtract
+        (as for the tracer's ``record_formula_run``).
         """
         if self._is_finished_for(simulation):
             return None

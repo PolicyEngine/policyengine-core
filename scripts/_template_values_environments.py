@@ -35,7 +35,10 @@ def _git(repository: Path, *arguments: str) -> str:
 
 
 def default_base() -> str:
-    """The commit where this branch left ``origin/master``."""
+    """Return the commit where this branch left ``origin/master``.
+
+    Raises ``CommandError`` when git can't find their merge base.
+    """
     try:
         return _git(_repository_root(), "merge-base", "HEAD", "origin/master")
     except CommandError as error:
@@ -218,7 +221,11 @@ def prepare_output_directory(output_directory: Path) -> None:
 
 
 def working_tree_label(repository: Path) -> str:
-    """The checkout's commit, and whether files differ from it."""
+    """Return the checkout's commit, and whether files differ from it.
+
+    The label is the ``HEAD`` commit, followed by "with uncommitted changes"
+    when ``git status --porcelain`` lists any file.
+    """
     head = _git(repository, "rev-parse", "HEAD")
     if _git(repository, "status", "--porcelain"):
         return f"{head} with uncommitted changes"

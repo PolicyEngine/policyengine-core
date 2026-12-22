@@ -1,3 +1,9 @@
+"""The ``Microsimulation`` class, a simulation whose entities carry weights.
+
+Its ``calculate`` methods return values with entity weights (a weighted
+``MicroSeries`` or ``MicroDataFrame``) to a caller outside a calculation.
+"""
+
 from contextvars import ContextVar, Token
 from typing import Dict, Optional, Tuple, Type
 

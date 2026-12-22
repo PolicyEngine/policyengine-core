@@ -1,5 +1,7 @@
-"""``policyengine-core compare-versions``: compare a country package under
-two environments, such as two versions of core or of the country package.
+"""The ``policyengine-core compare-versions`` command.
+
+It compares a country package under two environments, such as two versions
+of core or of the country package.
 
 Each side records its results in its own Python process
 (``recorder.py``), since two versions of a package cannot be imported in
@@ -198,8 +200,10 @@ def _estimated_seconds(job: dict) -> float:
 
 
 def _job_groups(jobs: list, workers: int) -> list:
-    """Share the jobs between at most ``workers`` processes: longest first,
-    each to the process with the least estimated time so far.
+    """Share the jobs between at most ``workers`` processes, longest first.
+
+    Each job goes to the process with the least estimated time so far. The
+    result lists each process's job IDs, sorted.
     """
     count = max(1, min(workers, len(jobs)))
     groups = [[] for _ in range(count)]
@@ -308,8 +312,9 @@ def _household_groups(names: list, count: int) -> list:
 
 
 def _record_jobs(parts, reform_names, household_names, workers) -> list:
-    """The record stage's jobs. Each reform's households are split into
-    jobs the workers share.
+    """Return the record stage's jobs.
+
+    Each reform's households are split into jobs the workers share.
     """
     jobs = []
     if "systems" in parts:
@@ -348,7 +353,12 @@ def _record_jobs(parts, reform_names, household_names, workers) -> list:
 
 
 def _read_inputs(arguments) -> tuple:
-    """The households file's contents and the reforms, or a UsageError."""
+    """Return the households file's path and contents, and the reforms.
+
+    Raises ``UsageError`` for an invalid option, or for a file that cannot be
+    read. With no households file, and none needed, the path is ``None`` and
+    the contents are empty.
+    """
     parts = set(arguments.parts)
     if "tests" in parts and not parts & {"households", "population"}:
         raise UsageError(
@@ -426,8 +436,10 @@ def _case_order(seed: str, case: dict) -> str:
 def _run_tests_part(
     arguments, base, comparison, pythons, output, run_side, timings
 ) -> dict:
-    """List the baseline's YAML test cases that check a variable whose values
-    differ, run them on both sides and add their differences.
+    """List the baseline's YAML test cases that check a variable whose values differ.
+
+    Then run them (at most ``--max-test-cases`` of them) on both sides, add
+    their differences to ``comparison``, and return a summary of the cases.
     """
     summary = {"variables": [], "tests_root": None, "listed": 0, "run": 0, "cases": []}
     changed = sorted(comparison.changed_variables)

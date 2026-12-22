@@ -1,3 +1,5 @@
+"""Loading parameter files into parameter objects, and checking what they hold."""
+
 import os
 import re
 import traceback
@@ -12,6 +14,7 @@ from policyengine_core.warnings import ParameterKeyWarning
 
 
 def contains_nan(vector):
+    """Return whether the NumPy array ``vector`` holds a NaN, in any of its fields."""
     if numpy.issubdtype(vector.dtype, numpy.record) or numpy.issubdtype(
         vector.dtype, numpy.void
     ):

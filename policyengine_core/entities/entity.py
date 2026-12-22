@@ -1,3 +1,5 @@
+"""The ``Entity`` class: a kind of unit, such as a person, that variables describe."""
+
 import os
 import textwrap
 from typing import Any
@@ -9,6 +11,12 @@ class Entity:
     """Represents an entity (e.g. a person, a household, etc.) on which calculations can be run."""
 
     def __init__(self, key: str, plural: str, label: str, doc: str):
+        """Store the entity's key, plural, label and documentation.
+
+        ``doc`` is stored without its common indentation. The entity is a person
+        entity (``is_person``) and has no tax-benefit system until
+        ``set_tax_benefit_system`` is called.
+        """
         self.key = key
         self.label = label
         self.plural = plural
@@ -17,16 +25,28 @@ class Entity:
         self._tax_benefit_system = None
 
     def set_tax_benefit_system(self, tax_benefit_system) -> None:
+        """Store the tax-benefit system that ``get_variable`` looks variables up in."""
         self._tax_benefit_system = tax_benefit_system
 
     def check_role_validity(self, role: Any) -> None:
+        """Raise ``ValueError`` unless ``role`` is ``None`` or a ``Role``."""
         if role is not None and not type(role) == Role:
             raise ValueError(f"{role} is not a valid role")
 
     def get_variable(self, variable_name: str, check_existence: bool = False):
+        """Return the variable named ``variable_name`` from the tax-benefit system.
+
+        Returns ``None`` when no variable has that name, or raises
+        ``VariableNotFoundError`` instead when ``check_existence`` is true.
+        """
         return self._tax_benefit_system.get_variable(variable_name, check_existence)
 
     def check_variable_defined_for_entity(self, variable_name: str) -> None:
+        """Raise ``ValueError`` if the variable ``variable_name`` is for another entity.
+
+        The entities are compared by key. Raises ``VariableNotFoundError`` when the
+        tax-benefit system has no variable with that name.
+        """
         variable_entity = self.get_variable(variable_name, check_existence=True).entity
         # Should be this:
         # if variable_entity is not self:

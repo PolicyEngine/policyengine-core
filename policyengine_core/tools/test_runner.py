@@ -1,3 +1,11 @@
+"""Run YAML tests of a tax-benefit system with pytest.
+
+A YAML test file holds one test or a list of tests: a situation (``input``),
+the values expected (``output``), and optionally a period, reforms,
+extensions and error margins. ``run_tests`` runs pytest with a plugin that
+collects ``.yaml`` and ``.yml`` files and runs each test as a pytest item.
+"""
+
 import gc
 import logging
 import os
@@ -37,6 +45,11 @@ log = logging.getLogger(__name__)
 
 
 def import_yaml():
+    """Return the ``yaml`` module and the safe loader to read tests with.
+
+    The C loader (``CSafeLoader``) is used when libyaml is installed;
+    otherwise a warning is logged and the slower ``SafeLoader`` is used.
+    """
     import yaml
 
     try:
@@ -94,7 +107,7 @@ def _inline_parameter_modifiers(
 
 
 def run_tests(tax_benefit_system, paths, options=None):
-    """Runs all the YAML tests contained in a file or a directory.
+    """Run all the YAML tests contained in a file or a directory.
 
     If `path` is a directory, subdirectories will be recursively explored.
 
@@ -102,9 +115,8 @@ def run_tests(tax_benefit_system, paths, options=None):
     :param (str/list) paths: A path, or a list of paths, towards the files or directories containing the tests to run. If a path is a directory, subdirectories will be recursively explored.
     :param dict options: See more details below.
 
-    :raises AssertionError: if a test does not pass
-
-    :return: the number of sucessful tests excecuted
+    :return: pytest's exit code (a ``pytest.ExitCode``), 0 when every test
+        passed. A test that does not pass is reported by pytest, not raised.
 
     **Testing options**:
 
@@ -138,12 +150,24 @@ def run_tests(tax_benefit_system, paths, options=None):
 
 
 class YamlFile(pytest.File):
+    """A YAML file of tests, which pytest collects as one ``YamlItem`` per test."""
+
     def __init__(self, *, tax_benefit_system, options, **kwargs):
+        """Create the collector for one file, passing ``**kwargs`` to ``pytest.File``.
+
+        Its tests run on ``tax_benefit_system`` with ``options`` (see
+        ``run_tests``).
+        """
         super().__init__(**kwargs)
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
     def collect(self):
+        """Read the file and yield a ``YamlItem`` for each test not ignored.
+
+        The file holds one test (a mapping) or a list of them. Raises
+        ``ValueError`` if it is not valid YAML or a test is not a mapping.
+        """
         try:
             tests = yaml.load(self.path.open(), Loader=Loader)
         except (yaml.YAMLError, TypeError):
@@ -174,6 +198,13 @@ class YamlFile(pytest.File):
                 )
 
     def should_ignore(self, test):
+        """Return whether the ``name_filter`` option leaves ``test`` out.
+
+        With a ``name_filter``, a test is kept only if the filter's text is in
+        the file's name (without its extension) or in the test's ``name``, or
+        is one of its ``keywords``. Raises ``ValueError`` if ``keywords`` is
+        not a list.
+        """
         name_filter = self.options.get("name_filter")
         keywords = test.get("keywords", [])
         if keywords is None:
@@ -212,6 +243,11 @@ class YamlItem(pytest.Item):
     """Terminal nodes of the test collection tree."""
 
     def __init__(self, *, baseline_tax_benefit_system, test, options, **kwargs):
+        """Create the item for one YAML ``test``, run on the baseline system.
+
+        ``**kwargs`` are passed to ``pytest.Item``. The system with the test's
+        reforms and the simulation are made when the test runs.
+        """
         super().__init__(**kwargs)
         self.baseline_tax_benefit_system = baseline_tax_benefit_system
         self.options = options
@@ -220,6 +256,19 @@ class YamlItem(pytest.Item):
         self.tax_benefit_system = None
 
     def runtest(self):
+        """Build the test's system and simulation, and check its expected output.
+
+        Raises ``ValueError`` if the test has no ``output`` or has a key not
+        in ``TEST_KEYWORDS``. An input key that contains a dot is a parameter
+        path, set to its value at every period by an inline reform; the
+        test's ``reforms`` and ``extensions`` are applied too (see
+        ``_get_tax_benefit_system``). An error building the simulation other
+        than ``VariableNotFoundError`` or ``SituationParsingError`` is raised
+        again as a ``ValueError`` that names the file. With the ``verbose``,
+        ``performance_graph``, ``performance_tables`` or ``visualize`` option,
+        the simulation is traced, and the computation log is printed or the
+        graph or tables written afterwards, even if a check fails.
+        """
         self.name = self.test.get("name", "")
         if not self.test.get("output"):
             raise ValueError(
@@ -320,16 +369,23 @@ class YamlItem(pytest.Item):
         self.tax_benefit_system = None
 
     def print_computation_log(self, tracer):
+        """Print ``tracer``'s computation log, after a heading."""
         print("Computation log:")  # noqa T001
         tracer.print_computation_log()
 
     def generate_performance_graph(self, tracer):
+        """Write ``tracer``'s performance graph to the current folder."""
         tracer.generate_performance_graph(".")
 
     def generate_performance_tables(self, tracer):
+        """Write ``tracer``'s performance tables to the current folder."""
         tracer.generate_performance_tables(".")
 
     def generate_variable_graph(self, tracer):
+        """Write an HTML graph of the calculations behind the test's outputs.
+
+        ``tracer`` writes it, named after the test, to ``_variable_graphs``.
+        """
         tracer.generate_variable_graph(self.test.get("name"), self._all_output_vars())
 
     def _all_output_vars(self):
@@ -346,6 +402,14 @@ class YamlItem(pytest.Item):
         return keys
 
     def check_output(self):
+        """Check each value in the test's ``output`` against the simulation.
+
+        A key of ``output`` is a variable, checked for the whole population;
+        an entity's key, mapping its variables to values checked for the whole
+        population; or an entity's plural, mapping instance IDs to variables
+        and values checked for that instance. Any other key raises
+        ``VariableNotFoundError``.
+        """
         output = self.test.get("output")
 
         if output is None:
@@ -391,6 +455,18 @@ class YamlItem(pytest.Item):
         *,
         scope: tuple[Entity, str] | None = None,
     ):
+        """Assert that ``variable_name`` at ``period`` has the ``expected_value``.
+
+        A mapping ``expected_value`` holds expected values by period, each
+        checked in turn. With ``entity_index``, only that instance's value is
+        compared. ``scope`` is the entity and assertion path of a check
+        written under an entity: a variable defined for another entity raises
+        ``_VariableOwnershipError``. A variable the ``only_variables`` or
+        ``ignore_variables`` options leave out is not checked. Raises
+        ``AssertionError`` if the result is empty or has the wrong shape for
+        its population, or if it is outside the test's error margins (see
+        ``assert_near``).
+        """
         if self.should_ignore_variable(variable_name):
             return None
         if scope is not None:
@@ -443,6 +519,11 @@ class YamlItem(pytest.Item):
         )
 
     def should_ignore_variable(self, variable_name):
+        """Return whether the options leave ``variable_name`` out of the checks.
+
+        It is left out if ``ignore_variables`` lists it, or if
+        ``only_variables`` is given and does not list it.
+        """
         only_variables = self.options.get("only_variables")
         ignore_variables = self.options.get("ignore_variables")
         variable_ignored = (
@@ -455,6 +536,13 @@ class YamlItem(pytest.Item):
         return variable_ignored or variable_not_tested
 
     def repr_failure(self, excinfo):
+        """Return the report pytest shows when this test fails.
+
+        For an assertion, a variable not found, a situation that cannot be
+        parsed or a variable checked under the wrong entity, the report is
+        the file, the test's name and the error message, indented. Any other
+        exception gets pytest's own report.
+        """
         if not isinstance(
             excinfo.value,
             (
@@ -480,12 +568,19 @@ class YamlItem(pytest.Item):
 
 
 class OpenFiscaPlugin:
+    """A pytest plugin that collects YAML test files for one tax-benefit system."""
+
     def __init__(self, tax_benefit_system, options):
+        """Collect tests to run on ``tax_benefit_system`` with ``options``."""
         self.tax_benefit_system = tax_benefit_system
         self.options = options
 
     def pytest_collect_file(self, parent, file_path):
-        """Called by pytest for all plugins.
+        """Return a ``YamlFile`` collector for a ``.yaml`` or ``.yml`` file.
+
+        Called by pytest for all plugins, for each file it finds; any other
+        file returns ``None``.
+
         :return: The collector for test methods.
         """
         if file_path.suffix in [".yaml", ".yml"]:
@@ -601,7 +696,17 @@ def assert_near(
     message="",
     relative_error_margin=None,
 ):
-    """:param value: Value returned by the test
+    """Assert that ``value`` is within the error margins of ``target_value``.
+
+    With neither margin given, the absolute margin is 0.001. An empty
+    ``value``, or a non-scalar ``target_value`` of another shape, raises
+    ``AssertionError``. An ``EnumArray`` is compared by item name, datetime
+    values must also be equal, and a string ``target_value`` is first
+    evaluated with ``eval_expression``. Values are compared as float32 when
+    ``value`` is float32, and as float64 otherwise; values that cannot be
+    converted to floating point must be equal.
+
+    :param value: Value returned by the test
     :param target_value: Value that the test should return to pass
     :param absolute_error_margin: Absolute error margin authorized
     :param message: Error message to be displayed if the test fails

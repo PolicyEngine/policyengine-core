@@ -1,3 +1,5 @@
+"""Write a YAML test file whose input is a given situation."""
+
 import json
 from pathlib import Path
 
@@ -8,9 +10,13 @@ import yaml
 def generate_test_from_situation(situation: dict, file_path: str):
     """Generate a test from a situation.
 
+    The test is written as YAML to ``file_path``, replacing any file there: a
+    list holding one test, with ``situation`` as its ``input`` and an empty
+    ``output``.
+
     Args:
         situation (dict): The situation to generate the test from.
-        test_name (str): The name of the test.
+        file_path (str): The path of the YAML file to write.
 
     """
     yaml_contents = [

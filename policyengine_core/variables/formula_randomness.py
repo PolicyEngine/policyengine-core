@@ -40,12 +40,12 @@ _cache: dict = {}
 
 
 def _is_random_module(obj: object) -> bool:
-    """True if ``obj`` is the ``numpy.random`` or stdlib ``random`` module."""
+    """Return whether ``obj`` is the ``numpy.random`` or stdlib ``random`` module."""
     return any(obj is module for module in _RANDOM_MODULES)
 
 
 def _is_random_member(obj: object) -> bool:
-    """True if ``obj`` is a callable / generator that belongs to a random module.
+    """Return whether ``obj`` is a callable or generator from a random module.
 
     Catches ``from numpy.random import default_rng`` / ``from random import
     random`` (imported drawing callables), pre-built ``Generator`` /
@@ -68,7 +68,7 @@ def _is_random_member(obj: object) -> bool:
 
 
 def _describe(obj: object) -> str:
-    """A short, human-readable name for the offending reference."""
+    """Return a short, human-readable name for the offending reference."""
     if isinstance(obj, ModuleType):
         return obj.__name__
     module = getattr(obj, "__module__", None)
@@ -149,8 +149,11 @@ def formula_uses_randomness(formula) -> str | None:
 
 
 def check_formula_determinism(variable) -> None:
-    """Raise ``NonDeterministicFormulaError`` if any of a variable's formulas
-    references randomness.
+    """Raise an error if any of a variable's formulas references randomness.
+
+    The error is a ``NonDeterministicFormulaError`` that names the variable
+    and what the formula references, as ``formula_uses_randomness``
+    describes it.
 
     Intended to be called from ``Variable.__init__`` alongside
     ``check_computation_modes`` so a randomness-using formula fails fast, at

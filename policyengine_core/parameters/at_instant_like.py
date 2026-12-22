@@ -1,3 +1,5 @@
+"""The ``AtInstantLike`` base class for parameter objects read at an instant."""
+
 import abc
 from typing import Any
 
@@ -12,9 +14,17 @@ class AtInstantLike(abc.ABC):
     """Base class for various types of parameters implementing the at instant protocol."""
 
     def __call__(self, instant: Instant) -> Any:
+        """Return the value at ``instant``, as ``get_at_instant`` does."""
         return self.get_at_instant(instant)
 
     def get_at_instant(self, instant: Instant) -> Any:
+        """Return the value at ``instant``.
+
+        ``instant`` may be an ``Instant``, or anything ``periods.instant`` reads,
+        such as a string, a tuple, a year as an int, a date or a ``Period``. The
+        string form of a string, tuple, int or date is cached in a module-level
+        dictionary, keyed by that input.
+        """
         # Fast path for Instant objects - use their __str__ which is cached
         if isinstance(instant, Instant):
             return self._get_at_instant(str(instant))

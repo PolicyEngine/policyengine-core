@@ -1,3 +1,5 @@
+"""The ``build_entity`` function, which makes a person entity or a group entity."""
+
 from typing import List, Union
 
 from policyengine_core import entities
@@ -13,6 +15,10 @@ def build_entity(
     is_person: bool = False,
     containing_entities: list[str] = (),
 ) -> Entity:
+    """Return an ``Entity`` if ``is_person`` is true, else a ``GroupEntity``.
+
+    ``roles`` and ``containing_entities`` are passed only to the ``GroupEntity``.
+    """
     if is_person:
         return entities.Entity(key, plural, label, doc)
     return entities.GroupEntity(

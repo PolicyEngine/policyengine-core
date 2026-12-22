@@ -1,3 +1,5 @@
+"""The ``Simulation`` class, which calculates a country model's variables."""
+
 from __future__ import annotations
 
 import hashlib
@@ -116,7 +118,7 @@ def _stable_hash_to_seed(value: str) -> int:
 
 
 class Simulation(_Samples):
-    """Represents a simulation, and handles the calculation logic"""
+    """Represents a simulation, and handles the calculation logic."""
 
     default_tax_benefit_system: type[TaxBenefitSystem] = None
     """The default tax-benefit system class to use if none is provided."""
@@ -182,8 +184,10 @@ class Simulation(_Samples):
 
     @property
     def read_only(self) -> bool:
-        """Whether the simulation refuses changes to its inputs, stored values
-        and tax-benefit system. Only :meth:`make_read_only` sets it, and it is
+        """Whether the simulation refuses changes (see :meth:`make_read_only`).
+
+        A read-only simulation refuses changes to its inputs, stored values and
+        tax-benefit system. Only :meth:`make_read_only` sets it, and it is
         copied to nothing else: a clone or branch of a read-only simulation is
         not read-only.
         """
@@ -207,8 +211,9 @@ class Simulation(_Samples):
 
     @property
     def _data_storage_dir(self) -> str | None:
-        """The folder this simulation stores values on disk in, once it has
-        one. Set it to choose the folder (see ``data_storage_dir``).
+        """The folder this simulation stores values on disk in, once it has one.
+
+        Set it to choose the folder (see ``data_storage_dir``).
         """
         # Kept in the instance's ``__dict__`` under the same name, which
         # this property takes precedence over.
@@ -268,6 +273,24 @@ class Simulation(_Samples):
         default_calculation_period: str = None,
         current_law_values: CurrentLawValues | None = None,
     ):
+        """Build a simulation from a situation, populations or a dataset.
+
+        Without ``tax_benefit_system``, the class's
+        ``default_tax_benefit_system_instance`` is used if it is set and there
+        is no ``reform``; otherwise a new ``default_tax_benefit_system`` is
+        built with ``reform``. ``situation`` is a situation dictionary, read
+        by ``SimulationBuilder``. ``populations`` are populations already
+        built. ``dataset`` is a ``Dataset`` class or instance, a data frame,
+        or a dataset name, file path, ``hf://`` URL or ``gs://`` URL; without
+        one, the class's ``default_dataset`` is used. A situation together
+        with a dataset (given, or the class's default) raises ``ValueError``.
+        ``reform`` is applied to the system (``apply_reform_set``) and makes
+        the simulation compare with current law. ``trace`` turns on a
+        ``FullTracer``, ``default_input_period`` and
+        ``default_calculation_period`` replace the class's defaults, and
+        ``current_law_values`` are supplied with
+        :meth:`supply_current_law_values`.
+        """
         self.default_input_period = default_input_period or self.default_input_period
         self.default_calculation_period = (
             default_calculation_period or self.default_calculation_period
@@ -469,6 +492,13 @@ class Simulation(_Samples):
 
     @property
     def trace(self) -> bool:
+        """Whether the simulation traces its calculations.
+
+        Assigning it replaces ``tracer``: with a new ``FullTracer`` when true,
+        a new ``SimpleTracer`` when false. While :meth:`record_dependencies`
+        runs, the simulation stays traced and keeps its recording tracer,
+        whatever is assigned.
+        """
         return self._trace
 
     @trace.setter
@@ -488,17 +518,20 @@ class Simulation(_Samples):
             self.tracer = SimpleTracer()
 
     def create_shortcuts(self) -> None:
+        """Make each population an attribute named after its entity's key.
+
+        For example, ``simulation.person`` and ``simulation.household``.
+        """
         for _key, population in self.populations.items():
             # create shortcut simulation.person and simulation.household (for instance)
             setattr(self, population.entity.key, population)
 
     @property
     def data_storage_dir(self) -> str:
-        """Folder in which this simulation stores values on disk when memory is
-        short (see ``MemoryConfig``).
+        """The folder this simulation stores values on disk in when memory is short.
 
-        Set ``_data_storage_dir`` to choose the folder: it is created on first
-        use if it does not exist. Nothing removes it,
+        See ``MemoryConfig``. Set ``_data_storage_dir`` to choose the folder:
+        it is created on first use if it does not exist. Nothing removes it,
         unless it is in a temporary folder a simulation made, which this
         simulation then keeps alive, and which removes it with everything else
         in it once nothing keeps it. Otherwise this is a new temporary folder,

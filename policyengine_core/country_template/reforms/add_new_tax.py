@@ -1,4 +1,4 @@
-"""This file defines a reform.
+"""Reform that adds the ``has_car`` and ``new_tax`` variables.
 
 A reform is a set of modifications to be applied to a reference tax and benefit system to carry out experiments.
 
@@ -15,6 +15,8 @@ from policyengine_core.variables import Variable
 
 
 class has_car(Variable):
+    """Whether the person has a car: a monthly boolean input, ``True`` by default."""
+
     value_type = bool
     entity = Person
     default_value = True
@@ -24,6 +26,8 @@ class has_car(Variable):
 
 
 class new_tax(Variable):
+    """Monthly new tax on a person, which applies only to a person with a car."""
+
     value_type = float
     entity = Person
     definition_period = MONTH
@@ -31,7 +35,7 @@ class new_tax(Variable):
     reference = "https://law.gov.example/new_tax"  # Always use the most official source
 
     def formula(person, period, _parameters):
-        """New tax reform.
+        """Return ``income_tax`` plus 100 for a person with a car, and 0 otherwise.
 
         Our reform adds a new variable `new_tax` that is calculated based on
         the current `income_tax`, if the person has a car.
@@ -43,6 +47,8 @@ class new_tax(Variable):
 
 
 class add_new_tax(Reform):
+    """Reform that adds the ``has_car`` and ``new_tax`` variables."""
+
     def apply(self):
         """Apply reform.
 

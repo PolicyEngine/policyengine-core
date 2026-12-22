@@ -1,3 +1,12 @@
+"""The ``policyengine-core`` command-line program.
+
+Its subcommands are ``test`` (run YAML tests), ``data`` (manage a country
+package's datasets), ``dependency-map`` (trace which variables read each
+parameter and which variables feed which) and ``compare-versions`` (compare a
+country package's parameters, variables and calculated values under two
+environments).
+"""
+
 import argparse
 import sys
 import warnings
@@ -10,6 +19,7 @@ from policyengine_core.scripts import add_tax_benefit_system_arguments
 
 
 def get_parser():
+    """Build the command's argument parser, with a subparser for each subcommand."""
     parser = argparse.ArgumentParser()
 
     subparsers = parser.add_subparsers(help="Available commands", dest="command")
@@ -156,6 +166,7 @@ def get_parser():
 
 
 def main():
+    """Run the subcommand named in the command's arguments, and exit with its result."""
     parser = get_parser()
 
     args, _ = parser.parse_known_args()

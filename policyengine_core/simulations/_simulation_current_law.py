@@ -55,7 +55,7 @@ class _CurrentLawSource:
         self.building = False
 
     def get(self, make_read_only: bool) -> Simulation:
-        """The current-law copy, built first if there is none yet.
+        """Return the current-law copy, building it first if there is none yet.
 
         With ``make_read_only``, as for a declared call, a copy core built is
         made read-only (see ``Simulation.make_read_only``).
@@ -86,7 +86,7 @@ class _CurrentLawSource:
     def for_announced_branch(
         self, source: Simulation, clone: Simulation
     ) -> _CurrentLawSource:
-        """The record for a clone of ``source`` announced as a branch.
+        """Return the record for a clone of ``source`` announced as a branch.
 
         ``get_branch`` replaces it with ``source``'s own record once the
         clone is made, so its branches read ``source``'s copy. A caller that
@@ -114,7 +114,7 @@ class _CurrentLawSource:
         debug: bool,
         trace: bool,
     ) -> _CurrentLawSource:
-        """The record for a clone of ``source``, whose record this is.
+        """Return the record for a clone of ``source``, whose record this is.
 
         A copy not built yet is not shared: the clone builds its own from its
         own inputs when it needs one. A built copy that is a branch of
@@ -146,7 +146,7 @@ class _CurrentLawReads(_Measurements):
     """Read current-law values: supplied ones, or a copy under current law."""
 
     def _current_law_source(self) -> _CurrentLawSource:
-        """This simulation's record of where its current-law values come from.
+        """Return this simulation's record of where its current-law values come from.
 
         A simulation that core's ``__init__`` did not build (a country
         package may build its own) gets one when first asked: it compares
@@ -219,7 +219,7 @@ class _CurrentLawReads(_Measurements):
         return source.owner.default_tax_benefit_system_instance
 
     def current_law_simulation(self) -> Simulation:
-        """The simulation that calculates this simulation's current-law values.
+        """Return the simulation that calculates this simulation's current-law values.
 
         For a simulation that compares with current law, the current-law
         copy, built on the first call (by :meth:`_build_current_law_simulation`)
@@ -325,7 +325,7 @@ class _CurrentLawReads(_Measurements):
     def supplied_current_law_value(
         self, variable_name: str, period: Period | str | None = None
     ) -> ArrayLike | None:
-        """The supplied current-law value of ``variable_name``, or ``None``.
+        """Return the supplied current-law value of ``variable_name``, or ``None``.
 
         For helpers that have a cheaper way to proceed than calculating
         current law: it never builds the current-law copy. ``None`` when the
@@ -333,9 +333,9 @@ class _CurrentLawReads(_Measurements):
         supplied (see :meth:`supply_current_law_values`), when they hold
         nothing for that period, or when the simulation held an input for the
         variable and period when they were supplied. The array is not
-        writable. The variable must
-        declare ``current_law_read = True``, as for ``Population.current_law``.
-        A declared call, reported to the simulation's tracer.
+        writable. The variable must declare ``current_law_read = True``, as
+        for ``Population.current_law``. A declared call, reported to the
+        simulation's tracer.
         """
         variable = self._declared_current_law_variable(
             variable_name, "supplied_current_law_value"
@@ -353,7 +353,7 @@ class _CurrentLawReads(_Measurements):
     def _supplied_current_law_array(
         self, variable: Variable, period: Period | str | None
     ) -> ArrayLike | None:
-        """The supplied value for a declared read, or ``None`` to calculate it."""
+        """Return a declared read's supplied value, or ``None`` to calculate it."""
         supplied = self._supplied_current_law
         if supplied is None:
             return None
@@ -490,7 +490,7 @@ class _CurrentLawReads(_Measurements):
         )
 
     def _make_current_law_branch(self, system: TaxBenefitSystem) -> Simulation:
-        """A new branch named ``baseline`` that calculates under ``system``.
+        """Return a new branch named ``baseline`` that calculates under ``system``.
 
         Registered in ``branches`` under the name, also on a read-only
         simulation, whose other branches are not (see :meth:`make_read_only`):

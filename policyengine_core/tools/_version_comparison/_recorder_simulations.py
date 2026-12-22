@@ -12,8 +12,11 @@ from ._recorder_values import _digest, _period_unit, describe_array, describe_er
 
 
 class _CloneLog:
-    """Keeps each simulation ``Simulation.clone`` makes while installed, so
-    branches a formula makes and drops are recorded too.
+    """Keeps each simulation ``Simulation.clone`` makes while installed.
+
+    Used as a context manager, it replaces ``Simulation.clone`` with a function
+    that also appends each copy to ``clones``, so branches a formula makes and
+    drops are recorded too.
     """
 
     def __init__(self):
@@ -44,13 +47,13 @@ EQUAL_TO_FIRST = "arrays equal to the first simulation's"
 
 
 def _same_array(left, right) -> bool:
-    """Whether two arrays held in this process are equal by the equality rule
-    of ``describe_array``, comparing bytes where it can instead of hashing.
+    """Return whether two arrays in this process are equal by ``describe_array``'s rule.
 
-    For fixed-size data types, equal type, shape and bytes is exactly what
-    equal digests mean; enum arrays of one enum class have equal member names
-    exactly when their indices are equal. Anything else falls back to the
-    digests, so this can only be stricter than ``describe_array``.
+    Bytes are compared where they can be, instead of hashing. For fixed-size
+    data types, equal type, shape and bytes is exactly what equal digests mean;
+    enum arrays of one enum class have equal member names exactly when their
+    indices are equal. Anything else falls back to the digests, so this can
+    only be stricter than ``describe_array``.
     """
     if left is right:
         return True
@@ -69,12 +72,12 @@ def _same_array(left, right) -> bool:
 def _record_holders(
     simulation, label: str, arrays: dict, keep_values: bool, first_seen: dict
 ) -> None:
-    """Record ``simulation``'s stored arrays under ``label``. ``first_seen``
-    holds the array each earlier simulation stored for a variable, branch and
-    period; an equal array is not recorded again (see
+    """Record ``simulation``'s stored arrays under ``label``.
+
+    ``first_seen`` holds the array each earlier simulation stored for a
+    variable, branch and period; an equal array is not recorded again (see
     ``record_simulation_arrays``), but its key is listed under
-    ``EQUAL_TO_FIRST``, so which arrays a simulation stores is still
-    compared.
+    ``EQUAL_TO_FIRST``, so which arrays a simulation stores is still compared.
     """
     stored_here: dict = {}
     equal_to_first: list = []
@@ -125,11 +128,12 @@ def _record_holders(
 
 
 def record_simulation_arrays(root, clones=(), keep_values: bool = False) -> dict:
-    """Every array stored in ``root``, in its branches and baseline, and in
-    each clone that neither reaches, keyed ``simulation|variable|branch|period``.
+    """Return every array stored in ``root``, its branches and baseline, and ``clones``.
 
-    Branches are named by their path from the root; a clone nothing reaches
-    by its branch name and the order it was made in.
+    A clone is recorded when neither ``root`` nor its branches reach it. Arrays
+    are keyed ``simulation|variable|branch|period``. Branches are named by
+    their path from the root; a clone nothing reaches by its branch name and
+    the order it was made in.
 
     A branch or clone starts as a copy of the simulation it was made from, so
     most of its arrays equal ones already recorded. An array equal to the one
@@ -223,8 +227,9 @@ def situation_for_year(situation: dict, system, year: int) -> dict:
 
 
 def situation_for_years(situation: dict, system, years) -> dict:
-    """Date each value in a households file's situation for every year in
-    ``years``, as ``situation_for_year`` dates it for one.
+    """Date each value in a households file's situation for every year in ``years``.
+
+    Each year's values are dated as ``situation_for_year`` dates them.
     """
     merged: dict = {}
     for year in years:
@@ -246,8 +251,11 @@ def situation_for_years(situation: dict, system, years) -> dict:
 
 
 def _child(node, name: str):
-    """A node's child, looked up among its children: a child named like a
-    node attribute, such as ``parent``, is not reachable as an attribute.
+    """Return a node's child, looked up among its children.
+
+    A child named like a node attribute, such as ``parent``, is not reachable
+    as an attribute. A node without a ``children`` dictionary is read by
+    attribute; a missing child raises ``LookupError``.
     """
     children = getattr(node, "children", None)
     if isinstance(children, dict):
@@ -258,7 +266,10 @@ def _child(node, name: str):
 
 
 def _parameter_at_path(root, path: str):
-    """The parameter at ``a.b[0].c``."""
+    """Return the parameter at a path such as ``a.b[0].c``.
+
+    An index in square brackets picks a bracket of a scale.
+    """
     node = root
     for part in path.split("."):
         match = re.fullmatch(r"(?P<name>[^\[\]]+)\[(?P<index>\d+)\]", part)
@@ -270,9 +281,10 @@ def _parameter_at_path(root, path: str):
 
 
 def reform_changes(reform: dict, baseline_parameters, years) -> dict:
-    """The parameter changes a reform makes, in the form ``Reform.from_dict``
-    reads. A ``scale`` entry sets each compared year to that year's baseline
-    value, read at 1 January, times its factor.
+    """Return a reform's parameter changes, in the form ``Reform.from_dict`` reads.
+
+    A ``scale`` entry sets each compared year to that year's baseline value,
+    read at 1 January, times its factor.
     """
     changes = dict(reform.get("parameters") or {})
     for path, factor in (reform.get("scale") or {}).items():
@@ -310,10 +322,12 @@ def _reform_for(plan: dict, reform_name, system):
 
 
 def _run_households(plan: dict, package, reform_name, names=None) -> dict:
-    """Run each household (or each one in ``names``) in one simulation that
-    holds its values for every compared year, calculating each year in turn.
-    Building a country package's simulation can take longer than its
-    calculations, so one simulation serves all the years.
+    """Run each household (or each one in ``names``), and return their record.
+
+    Each household runs in one simulation that holds its values for every
+    compared year, calculating each year in turn. Building a country package's
+    simulation can take longer than its calculations, so one simulation serves
+    all the years.
     """
     system = _default_system(package)
     record = {"kind": "households", "reform": reform_name, "runs": {}, "error": None}

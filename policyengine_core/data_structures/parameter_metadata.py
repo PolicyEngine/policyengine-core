@@ -1,3 +1,5 @@
+"""Schema for a parameter's metadata, including its uprating settings."""
+
 from typing import List, Union
 
 from .reference import Reference
@@ -12,6 +14,8 @@ class SelfUprating(UpratingIndex):
 
 
 class UpratingRoundingConfig(dict):
+    """Rounding of uprated values: a rounding direction and an interval to round to."""
+
     type: str
     """Either 'nearest', 'upwards' or 'downwards'."""
 

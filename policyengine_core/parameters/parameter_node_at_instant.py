@@ -1,3 +1,9 @@
+"""The ``ParameterNodeAtInstant`` class: a parameter node's values at one instant.
+
+A node at instant gets each child's value from its parameter node the first time
+the child is read, holding a lock that all threads share.
+"""
+
 import os
 import sys
 import threading
@@ -32,10 +38,11 @@ _RESOLUTION_LOCK = threading.RLock()
 
 
 def _replace_resolution_lock() -> None:
-    """Give a forked process a lock that no thread holds. A thread that held
-    the lock when another thread forked does not exist in the forked process,
-    so nothing there would release it, and the first resolution would wait for
-    ever.
+    """Give a forked process a lock that no thread holds.
+
+    A thread that held the lock when another thread forked does not exist in the
+    forked process, so nothing there would release it, and the first resolution
+    would wait for ever.
     """
     global _RESOLUTION_LOCK
     _RESOLUTION_LOCK = threading.RLock()
@@ -46,9 +53,10 @@ if hasattr(os, "register_at_fork"):
 
 
 def _copied_state(instance):
-    """What ``object.__getstate__`` gives, with the instance dictionary
-    copied: a ``dict``, ``None`` when it is empty, or a ``(dict, slots)`` pair
-    for an instance with ``__slots__``.
+    """Return what ``object.__getstate__`` gives, with the instance dictionary copied.
+
+    That is a ``dict``, ``None`` when it is empty, or a ``(dict, slots)`` pair for
+    an instance with ``__slots__``.
 
     Reads change the dictionaries of parameter nodes and nodes at instant, so
     copying or pickling a dictionary itself would fail if another thread read
@@ -80,9 +88,10 @@ def _is_date(instant_str) -> bool:
 
 
 class _LazyChildren:
-    """What a node at instant knows about its children. A shallow copy of the
-    node shares it, as copies of a node that built every child up front shared
-    their ``_children`` mapping.
+    """What a node at instant knows about its children.
+
+    A shallow copy of the node shares it, as copies of a node that built every
+    child up front shared their ``_children`` mapping.
     """
 
     __slots__ = ("absent", "added", "children", "instant", "resolved", "source")
@@ -151,7 +160,16 @@ class ParameterNodeAtInstant:
     """
 
     def __init__(self, name: str, node: "ParameterNode", instant_str: str):
-        """:param name: Name of the node.
+        """Set up the node to read the children of ``node`` at ``instant_str``.
+
+        Each child's value is taken from ``node`` the first time the child is read,
+        except a child whose name is also an attribute of this node or its class,
+        which is taken now. In a subclass, or at an instant that is not a date, every
+        child is taken now. Raises
+        ``ValueError`` when a child of ``node`` is named
+        ``_ParameterNodeAtInstant__state``.
+
+        :param name: Name of the node.
         :param node: Original :any:`ParameterNode` instance.
         :param instant_str: A date in the format `YYYY-MM-DD`.
         """
@@ -194,6 +212,13 @@ class ParameterNodeAtInstant:
             _resolve_remaining(state)
 
     def add_child(self, child_name: str, child_at_instant: "ParameterNodeAtInstant"):
+        """Add ``child_at_instant`` as the child named ``child_name``.
+
+        It is set as an attribute and listed among the children, and item access
+        (``node[child_name]``) returns it in place of a child of that name from the
+        parameters. Raises ``ValueError`` for the name
+        ``_ParameterNodeAtInstant__state``.
+        """
         if child_name == _STATE:
             raise ValueError(f"{_STATE!r} cannot name a parameter.")
         state = self.__dict__[_STATE]
@@ -204,6 +229,13 @@ class ParameterNodeAtInstant:
         setattr(self, child_name, child_at_instant)
 
     def __getattr__(self, key: str):
+        """Return the child named ``key``, reading it from the parameters if needed.
+
+        For ``_children``, reads every child and returns them by name. Raises
+        ``ParameterNotFoundError`` when the node has no child ``key`` with a value
+        at the instant, and ``AttributeError`` while a copy or pickle is restoring
+        the instance.
+        """
         # Reached only for a name that is not an instance attribute: a child
         # not read yet by this instance, ``_children`` before it is set, or a
         # name this node does not have.
@@ -223,16 +255,24 @@ class ParameterNodeAtInstant:
         raise ParameterNotFoundError(param_name, self._instant_str)
 
     def __dir__(self):
+        """Return the node's attribute names and its children's names."""
         children = self._children
         names = set(super().__dir__()) | set(map(str, children))
         names.discard(_STATE)
         return list(names)
 
     def __getstate__(self):
+        """Return the state to copy or pickle, as ``_copied_state`` gives it."""
         # Reads resolve children into ``__dict__``: see ``_copied_state``.
         return _copied_state(self)
 
     def __setstate__(self, state):
+        """Restore the instance's state from a copy or pickle.
+
+        A state from a version that built every child up front has no record of
+        which children were read; it gets one that lists each of its ``_children``
+        as read.
+        """
         if isinstance(state, tuple):
             state, slots = state
             for slot_name, value in slots.items():
@@ -252,6 +292,14 @@ class ParameterNodeAtInstant:
     def __getitem__(
         self, key: str
     ) -> Union["ParameterNodeAtInstant", VectorialParameterNodeAtInstant]:
+        """Return the child named ``key``, or the children an array of keys selects.
+
+        An array of keys indexes a ``VectorialParameterNodeAtInstant`` built from
+        this node the first time, then cached.
+        A child given with ``add_child`` comes before one from the parameters.
+        Raises ``KeyError`` when the node has no child ``key`` with a value at the
+        instant.
+        """
         # If fancy indexing is used, cast to a vectorial node
         # Convert pandas arrays (e.g., StringArray from pandas 3) to numpy
         # before checking, since StringArray has __array__ but is not hashable
@@ -284,9 +332,11 @@ class ParameterNodeAtInstant:
         return child_at_instant
 
     def __iter__(self) -> Iterable:
+        """Return an iterator over the children's names, reading every child first."""
         return iter(self._children)
 
     def __repr__(self) -> str:
+        """Return each child's name, followed by its indented representation."""
         result = os.linesep.join(
             [
                 os.linesep.join(["{}:", "{}"]).format(name, tools.indent(repr(value)))
@@ -297,8 +347,9 @@ class ParameterNodeAtInstant:
 
 
 def _resolve(state: _LazyChildren, child_name):
-    """A child as the parameters give it, resolving it if no read has yet;
-    ``_MISSING`` if the node has no such child or it has no value at the
+    """Return a child as the parameters give it, resolving it if no read has yet.
+
+    Returns ``_MISSING`` if the node has no such child or it has no value at the
     instant.
     """
     with _RESOLUTION_LOCK:
@@ -329,8 +380,9 @@ def _resolve(state: _LazyChildren, child_name):
 
 
 def _complete(state: _LazyChildren):
-    """Order every child once all of ``source`` is resolved; let go of the
-    parameter nodes. The caller holds ``_RESOLUTION_LOCK``.
+    """Order every child once all of ``source`` is resolved.
+
+    Let go of the parameter nodes. The caller holds ``_RESOLUTION_LOCK``.
     """
     resolved, added = state.resolved, state.added
     children = {

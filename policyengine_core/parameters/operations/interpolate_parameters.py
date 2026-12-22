@@ -1,3 +1,9 @@
+"""Adding linearly interpolated values between the dated values of parameters.
+
+Only parameters with ``interpolation`` metadata get values, at each step of its
+``interval`` between two dated values.
+"""
+
 from policyengine_core._step_timings import _returned_tree, _timed_step
 from policyengine_core.parameters.parameter import Parameter
 from policyengine_core.parameters.parameter_at_instant import (

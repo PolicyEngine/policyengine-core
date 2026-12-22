@@ -1,3 +1,9 @@
+"""Record the parameters the formulas of a traced simulation read.
+
+The classes here wrap the parameter tree, its nodes at an instant and their
+``_children`` mappings, and record each read in a ``FullTracer``.
+"""
+
 from __future__ import annotations
 
 import typing
@@ -135,14 +141,27 @@ class TracingParameterNode:
         tracer: tracers.FullTracer,
         branch_name: str,
     ) -> None:
+        """Wrap ``parameter_node`` to record reads through it in ``tracer``.
+
+        The reads are recorded under ``branch_name``.
+        """
         self.parameter_node = parameter_node
         self.tracer = tracer
         self.branch_name = branch_name
 
     def __call__(self, instant) -> object:
+        """Return the node's value at ``instant`` (see ``get_at_instant``)."""
         return self.get_at_instant(instant)
 
     def get_at_instant(self, instant) -> object:
+        """Return the node's value at ``instant``, recording the read.
+
+        A parameter value or a tax scale is recorded at this node's name and
+        the instant. A node at the instant is returned as a
+        ``TracingParameterNodeAtInstant``, which records the reads made through
+        it. If the wrapped node returns its own tracing view (its ``trace`` flag
+        is set), the node inside that view is wrapped again for this tracer.
+        """
         value_at_instant = self.parameter_node.get_at_instant(instant)
         if isinstance(value_at_instant, TracingParameterNodeAtInstant):
             # The node traces by itself (its ``trace`` flag is set): record
@@ -174,6 +193,15 @@ class TracingParameterNode:
         )
 
     def __getattr__(self, key: str):
+        """Return the wrapped node's attribute ``key``.
+
+        A child parameter or node is returned as a ``TracingParameterNode``.
+        Reading any other attribute, or one that does not exist, is recorded
+        at this node's path for all instants (period ``eternity``, no value),
+        except special names and labels such as ``name`` and ``description``.
+        Copy and pickle protocol names raise ``AttributeError`` (see
+        ``_wrapped``).
+        """
         parameter_node = _wrapped(self, "parameter_node", key)
         try:
             attribute = getattr(parameter_node, key)
@@ -186,13 +214,16 @@ class TracingParameterNode:
         return attribute
 
     def __getitem__(self, key: object) -> object:
+        """Return the wrapped object's item ``key``, traced if a parameter or node."""
         # A tax scale gives its brackets by position.
         return self._traced_child(self.parameter_node[key])
 
     def get_child(self, path: str) -> object:
+        """Return the descendant at ``path``, traced if it is a parameter or node."""
         return self._traced_child(self.parameter_node.get_child(path))
 
     def __repr__(self) -> str:
+        """Return the ``repr`` of the wrapped node."""
         return repr(self.parameter_node)
 
 
@@ -205,7 +236,7 @@ def _node_at_instant_types() -> tuple[type, ...]:
 
 
 def _child_path(parent_path: str, key: str) -> str:
-    """The path of the child ``key`` of the node at ``parent_path``.
+    """Return the path of the child ``key`` of the node at ``parent_path``.
 
     The root of the tree has the empty path, so its children's paths are their
     keys. Joining uses the key's string value, which ``str()`` of a ``str``
@@ -215,8 +246,7 @@ def _child_path(parent_path: str, key: str) -> str:
 
 
 class TracingParameterNodeAtInstant:
-    """A parameter node at one instant, as the formulas of a traced simulation
-    see it.
+    """A parameter node at one instant, as the formulas of a traced simulation see it.
 
     Each parameter value or tax scale read through it is recorded in
     ``tracer``, under ``branch_name``, at its own path. A child node is
@@ -240,6 +270,10 @@ class TracingParameterNodeAtInstant:
         tracer: tracers.FullTracer,
         branch_name: str,
     ) -> None:
+        """Wrap ``parameter_node_at_instant`` to record reads in ``tracer``.
+
+        The reads are recorded under ``branch_name``.
+        """
         self.parameter_node_at_instant = parameter_node_at_instant
         self.tracer = tracer
         self.branch_name = branch_name
@@ -248,6 +282,13 @@ class TracingParameterNodeAtInstant:
         self,
         key: str,
     ) -> TracingParameterNodeAtInstant | Child:
+        """Return the child ``key`` of the wrapped node, recording the read.
+
+        The child is returned as ``get_traced_child`` describes. The
+        ``_children`` of a ``ParameterNodeAtInstant`` are returned as a
+        ``TracingChildren``. A look-up that finds nothing is recorded as
+        ``_record_absent_child_read`` describes, and raises ``AttributeError``.
+        """
         node_at_instant = _wrapped(self, "parameter_node_at_instant", key)
         if key == "_children" and isinstance(
             node_at_instant, parameters.ParameterNodeAtInstant
@@ -264,6 +305,12 @@ class TracingParameterNodeAtInstant:
         self,
         key: str,
     ) -> TracingParameterNodeAtInstant | Child:
+        """Return the child ``key`` of the wrapped node, recording the read.
+
+        The child is returned as ``get_traced_child`` describes. A key that
+        finds no child is recorded as ``_record_missing_key_read`` describes,
+        and raises ``KeyError``.
+        """
         try:
             child = self.parameter_node_at_instant[key]
         except KeyError:
@@ -272,6 +319,11 @@ class TracingParameterNodeAtInstant:
         return self.get_traced_child(child, key)
 
     def __iter__(self) -> Iterator:
+        """Return an iterator over the wrapped node.
+
+        For a ``ParameterNodeAtInstant``, iterate over its child names and
+        record that the formula read them (see ``_record_children_read``).
+        """
         # Without it, ``iter`` and ``in`` fall back to ``__getitem__(0)``.
         if isinstance(
             self.parameter_node_at_instant, parameters.ParameterNodeAtInstant
@@ -280,11 +332,13 @@ class TracingParameterNodeAtInstant:
         return iter(self.parameter_node_at_instant)
 
     def __repr__(self) -> str:
+        """Return the ``repr`` of the wrapped node."""
         return repr(self.parameter_node_at_instant)
 
     def _record_absent_child_read(self, key: str) -> None:
-        """Record an attribute look-up that found no child, at that child's
-        path, as a key look-up is recorded.
+        """Record an attribute look-up that found no child, at that child's path.
+
+        It is recorded as a key look-up is.
 
         Special names such as ``__array__`` are not children and are not
         recorded. The node's other children are not listed: a node at an
@@ -339,6 +393,13 @@ class TracingParameterNodeAtInstant:
         child: Child,
         key: str | ArrayLike,
     ) -> TracingParameterNodeAtInstant | Child:
+        """Return ``child``, read at ``key`` from the wrapped node, recording the read.
+
+        A child node is returned as another ``TracingParameterNodeAtInstant``,
+        which records its own reads. A parameter value or a tax scale is
+        recorded at the child's path, or at this node's path when ``key`` is
+        not a string or the node is vectorial.
+        """
         period: str = self.parameter_node_at_instant._instant_str
 
         if isinstance(child, _node_at_instant_types()):
@@ -372,6 +433,7 @@ class TracingChildren(Mapping):
     """
 
     def __init__(self, parent: TracingParameterNodeAtInstant) -> None:
+        """Wrap the ``_children`` mapping of the node ``parent`` traces."""
         self._parent = parent
         self._child_names: list[str] | None = None
 
@@ -381,6 +443,11 @@ class TracingChildren(Mapping):
         return self._child_names
 
     def __getitem__(self, key: str) -> object:
+        """Return the child ``key`` through the node's tracing.
+
+        A missing key records the read of the child names, if not recorded
+        yet, and raises ``KeyError``.
+        """
         children = self._parent.parameter_node_at_instant._children
         if key not in children:
             self._names_read()
@@ -388,10 +455,13 @@ class TracingChildren(Mapping):
         return self._parent.get_traced_child(children[key], key)
 
     def __iter__(self) -> Iterator[str]:
+        """Return an iterator over the child names, recording their read once."""
         return iter(self._names_read())
 
     def __len__(self) -> int:
+        """Return the number of children, recording the read of their names once."""
         return len(self._names_read())
 
     def __contains__(self, key: object) -> bool:
+        """Return whether ``key`` names a child, recording the names' read once."""
         return key in self._names_read()

@@ -97,14 +97,25 @@ def _is_within(key: str, branch_name: str, period: Period) -> bool:
 
 
 def encode_array(value: ArrayLike, context: str) -> numpy.ndarray:
-    """Tag JSON bytes with a field name to distinguish them from plain arrays."""
+    """Return the array to save for ``value``.
+
+    An object array becomes JSON bytes in a named field, by which
+    ``load_array`` recognizes them. So does NumPy's variable-width text, which
+    a file can't hold either. Any other array is returned unchanged. Raises
+    ``TypeError`` for a masked array and for an object JSON can't hold.
+    """
     if isinstance(value, numpy.ma.MaskedArray):
         # A file has no place for the mask, so hidden values would come back.
-        message = f"Cannot store {context} with masked values"
+        message = f"Cannot store {context}: it is a masked array"
         raise TypeError(message)
     array = numpy.asarray(value)
-    if array.dtype != object:
+    if not array.dtype.hasobject:
         return array
+    if array.dtype != object:
+        if array.dtype.kind != "T":
+            message = f"Cannot store {context} with unsupported {array.dtype}"
+            raise TypeError(message)
+        array = array.astype(object)
     items: list[object] = []
     for item in array.flat:
         if item is None or type(item) in (str, bool, int, float):

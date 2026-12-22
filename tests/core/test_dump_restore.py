@@ -188,13 +188,32 @@ def test_disk_storage_never_stores_an_array_without_its_mask(
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.parametrize(
+    ("values", "kind"),
+    [
+        (np.array(["CA", {"code": "MA"}], dtype=object), "dict"),
+        (np.array([("CA", 1)], dtype=[("state", "O"), ("count", "i8")]), "state"),
+    ],
+    ids=["dict", "structured array"],
+)
 def test_disk_storage_rejects_unsupported_objects_before_writing(
-    tmp_path: Path,
+    tmp_path: Path, values: np.ndarray, kind: str
 ) -> None:
     storage = OnDiskStorage(str(tmp_path), preserve_storage_dir=True)
-    with pytest.raises(TypeError, match=r"2026.*dict"):
-        storage.put(np.array(["CA", {"code": "MA"}], dtype=object), YEAR_2026)
-    assert not list(tmp_path.iterdir())
+    earlier = np.array([1.0, 2.0])
+    storage.put(earlier, YEAR_2026)
+    with pytest.raises(TypeError, match=rf"2026.*{kind}"):
+        storage.put(values, YEAR_2026)
+    testing.assert_array_equal(storage.get(YEAR_2026), earlier, strict=True)
+
+
+def test_disk_storage_round_trips_variable_width_text(tmp_path: Path) -> None:
+    storage = OnDiskStorage(str(tmp_path), preserve_storage_dir=True)
+    text = ["CA", "béa", "a much longer piece of text\x00"]
+    storage.put(np.array(text, dtype=np.dtypes.StringDType()), YEAR_2026)
+
+    values = storage.get(YEAR_2026)
+    testing.assert_array_equal(values, np.array(text, dtype=object), strict=True)
 
 
 JANUARY_2026 = Period((MONTH, Instant((2026, 1, 1)), 1))

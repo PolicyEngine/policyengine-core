@@ -100,8 +100,8 @@ class _DatasetInputs(_Calculation):
             and data.attrs.get(_PRESERVE_GROUP_IDS) is True
         )
         if self.dataset.data_format == Dataset.FLAT_FILE:
-            data_copy = {col: data[col].values for col in data.copy().columns}
-            data = {col: data[col].values for col in data.columns}
+            data_copy = {col: data[col].values for col in data.copy().columns}  # noqa: PD011  # to_numpy() changes categorical and other extension columns
+            data = {col: data[col].values for col in data.columns}  # noqa: PD011  # to_numpy() changes categorical and other extension columns
 
         person_entity = self.tax_benefit_system.person_entity
         entity_id_field = f"{person_entity.key}_id"

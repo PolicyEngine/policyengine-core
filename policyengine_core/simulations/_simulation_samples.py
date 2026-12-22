@@ -397,7 +397,7 @@ class _Samples(_Branches):
                 h_ids,
                 n,
                 p=(
-                    h_weights.values / h_weights.values.sum()
+                    h_weights.to_numpy() / h_weights.to_numpy().sum()
                     if quantize_weights
                     else None
                 ),
@@ -437,20 +437,20 @@ class _Samples(_Branches):
                     subset_df[col] = 0.0
                     continue
                 if not quantize_weights:
-                    subset_df[col] *= household_counts.values
+                    subset_df[col] *= household_counts.to_numpy()
                 else:
-                    subset_df[col] = household_counts.values
+                    subset_df[col] = household_counts.to_numpy()
                 if entity.is_person:
-                    selected_total = subset_df[col].values.sum()
+                    selected_total = subset_df[col].to_numpy().sum()
                 else:
                     membership_column = next(
                         column
                         for column in subset_df
                         if column.split("__")[0] == f"{person_key}_{entity.key}_id"
                     )
-                    memberships = subset_df[membership_column].values
+                    memberships = subset_df[membership_column].to_numpy()
                     _, first_retained = np.unique(memberships, return_index=True)
-                    selected_total = subset_df[col].values[first_retained].sum()
+                    selected_total = subset_df[col].to_numpy()[first_retained].sum()
                 if selected_total == 0:
                     raise ValueError(
                         f"Cannot preserve {col} total: the retained entities have "

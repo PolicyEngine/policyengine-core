@@ -8,6 +8,8 @@
 policyengine_core/_step_timings.py: return-value (type: ignore)
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
+policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
+policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002

@@ -1,11 +1,12 @@
 """The part of ``Simulation`` with the calculation methods other code calls."""
 
+from __future__ import annotations
+
 from contextlib import nullcontext
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core._calculation_counts import COMPUTED_VALUES
@@ -33,6 +34,8 @@ from policyengine_core.simulations.simulation_macro_cache import (
 from policyengine_core.variables import QuantityType, Variable
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
     from policyengine_core.simulations.simulation import Simulation
 
 

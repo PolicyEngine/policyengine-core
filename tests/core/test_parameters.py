@@ -239,3 +239,9 @@ def test_name():
     }
     parameter = ParameterNode("root", data=parameter_data)
     assert parameter.children["2010"].name == "root.2010"
+
+
+def test_an_empty_parameter_path_does_not_exist() -> None:
+    # Path("") is the current folder; os.path.exists("") was False.
+    with pytest.raises(ValueError, match="does not exist"):
+        load_parameter_file("")

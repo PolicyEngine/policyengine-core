@@ -327,3 +327,15 @@ def test_a_forked_child_gets_a_free_lock():
                 os._exit(status)
         _, status = os.waitpid(pid, 0)
     assert os.waitstatus_to_exitcode(status) == 0
+
+
+def test_a_variable_module_is_named_after_its_file_as_os_path_splitext_splits_it(
+    tmp_path,
+):
+    # Path("..py").stem is "." on Python 3.11 to 3.13; splitext keeps "..py".
+    path = tmp_path / "..py"
+    path.write_text(VARIABLE_FILE.format(value=1))
+
+    system = _system_with_probe(path)
+
+    assert type(system.variables["shared_code_probe"]).__module__.endswith("_..py")

@@ -874,3 +874,18 @@ def clean_performance_files(paths: list[str]):
     for path in paths:
         if Path(path).is_file():
             Path(path).unlink()
+
+
+def test_yaml_runner_name_filter_reads_the_file_name_as_os_path_splitext_splits_it(
+    tmp_path,
+):
+    # Path("..yaml").stem is "." on Python 3.11 to 3.13; splitext keeps "..yaml".
+    yaml_path = tmp_path / "..yaml"
+    yaml_path.write_text("name: Example\noutput: {}\n", encoding="utf-8")
+
+    yaml_file = object.__new__(YamlFile)
+    yaml_file.path = yaml_path
+    yaml_file.options = {"name_filter": ".."}
+    yaml_file.tax_benefit_system = TaxBenefitSystem()
+
+    assert not yaml_file.should_ignore({"name": "Example"})

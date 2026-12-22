@@ -866,3 +866,12 @@ def test_a_folder_object_unpickled_after_removal_never_removes_the_path(tmp_path
     assert not pickle.loads(pickled).removes_directory  # noqa: S301  # reads a pickle this test wrote itself
     assert Path(path).is_dir()
     Path(path).rmdir()
+
+
+def test_an_empty_folder_name_is_refused():
+    # Path("") is the current folder; os.makedirs("") refused it.
+    simulation = disk_simulation()
+    simulation._data_storage_dir = ""
+
+    with pytest.raises(FileNotFoundError):
+        _ = simulation.data_storage_dir

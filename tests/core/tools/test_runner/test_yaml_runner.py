@@ -113,8 +113,8 @@ class TestVariable(Variable):
 
 def test_variable_not_found(request):
     test = {"output": {"unknown_variable": 0}}
+    test_item = make_yaml_item(request.session, test)
     with pytest.raises(VariableNotFoundError) as excinfo:
-        test_item = make_yaml_item(request.session, test)
         test_item.check_output()
     assert excinfo.value.variable_name == "unknown_variable"
 
@@ -480,7 +480,7 @@ def test_yaml_runner_rejects_python_object_tags(tmp_path, monkeypatch):
     malicious_yaml_file.options = {}
     malicious_yaml_file.tax_benefit_system = TaxBenefitSystem()
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is not a valid YAML file"):
         list(malicious_yaml_file.collect())
 
     assert calls == []

@@ -18,7 +18,7 @@ Examples are in ``test_linear_average_rate_tax_scale.py``.
 
 from __future__ import annotations
 
-import numpy
+import numpy as np
 import pytest
 
 # The smoke job installs Core without the dev extra but collects every module.
@@ -48,7 +48,7 @@ def _brackets(draw, first_threshold=FIRST_THRESHOLDS, min_size=1):
             unique=True,
         )
     )
-    thresholds = [first] + sorted(upper_thresholds)
+    thresholds = [first, *sorted(upper_thresholds)]
     rates = draw(st.lists(RATES, min_size=len(thresholds), max_size=len(thresholds)))
     return thresholds, rates
 
@@ -64,12 +64,12 @@ def _bases(thresholds, extra_bases):
     # Every threshold, its neighbours on both sides, and points well above
     # the last threshold, where bases used to get 0.
     near = [
-        numpy.nextafter(threshold, direction)
+        np.nextafter(threshold, direction)
         for threshold in thresholds
-        for direction in (-numpy.inf, numpy.inf)
+        for direction in (-np.inf, np.inf)
     ]
     far = [thresholds[-1] + 1, 2 * thresholds[-1] + 1, 1e9]
-    return numpy.array(thresholds + near + far + extra_bases, dtype=float)
+    return np.array(thresholds + near + far + extra_bases, dtype=float)
 
 
 @settings(max_examples=300, deadline=None)
@@ -80,10 +80,10 @@ def test_calc_interpolates_average_rate(brackets, extra_bases):
 
     result = _scale(thresholds, rates).calc(tax_base)
 
-    expected = tax_base * numpy.interp(tax_base, thresholds, rates)
+    expected = tax_base * np.interp(tax_base, thresholds, rates)
     if len(thresholds) > 1:
-        expected = numpy.where(tax_base >= thresholds[0], expected, 0)
-    numpy.testing.assert_allclose(result, expected, rtol=1e-9, atol=1e-6)
+        expected = np.where(tax_base >= thresholds[0], expected, 0)
+    np.testing.assert_allclose(result, expected, rtol=1e-9, atol=1e-6)
 
 
 @settings(max_examples=300, deadline=None)
@@ -92,33 +92,33 @@ def test_calc_interpolates_average_rate(brackets, extra_bases):
 def test_calc_is_continuous_at_thresholds(brackets):
     thresholds, rates = brackets
     tax_scale = _scale(thresholds, rates)
-    at_threshold = numpy.array(thresholds, dtype=float)
-    below_threshold = numpy.nextafter(at_threshold, -numpy.inf)
+    at_threshold = np.array(thresholds, dtype=float)
+    below_threshold = np.nextafter(at_threshold, -np.inf)
 
     result = tax_scale.calc(at_threshold)
 
-    numpy.testing.assert_allclose(
-        result, at_threshold * numpy.array(rates), rtol=1e-9, atol=1e-6
+    np.testing.assert_allclose(
+        result, at_threshold * np.array(rates), rtol=1e-9, atol=1e-6
     )
     # Below the first threshold is outside the scale, so start at the second.
-    rates_array = numpy.array(rates)
-    slope = numpy.diff(rates_array) / numpy.diff(at_threshold)
+    rates_array = np.array(rates)
+    slope = np.diff(rates_array) / np.diff(at_threshold)
     below = below_threshold[1:]
     distance = at_threshold[1:] - below
     # For T(x) = x * r(x), T(t) - T(b) = (t-b) * (r(t) + b*slope).
     # The explicit example has distance 2**-33 and slope -1, so its tax
     # movement is (1_000_000 - 2**-33) * 2**-33 = 0.0001164153218269.
-    movement = distance * (numpy.abs(rates_array[1:]) + numpy.abs(below * slope))
+    movement = distance * (np.abs(rates_array[1:]) + np.abs(below * slope))
     # Budget interpolation arithmetic using its terms, including cancellation
     # near a zero rate, rather than only the resulting tax's magnitude.
     rounding = (
         8
-        * numpy.finfo(numpy.float64).eps
+        * np.finfo(np.float64).eps
         * at_threshold[1:]
-        * (numpy.abs(rates_array[:-1]) + numpy.abs((below - at_threshold[:-1]) * slope))
+        * (np.abs(rates_array[:-1]) + np.abs((below - at_threshold[:-1]) * slope))
     )
-    numpy.testing.assert_array_less(
-        numpy.abs(tax_scale.calc(below_threshold)[1:] - result[1:]),
+    np.testing.assert_array_less(
+        np.abs(tax_scale.calc(below_threshold)[1:] - result[1:]),
         1e-6 + movement + rounding,
     )
 
@@ -134,9 +134,9 @@ def test_infinite_last_threshold_changes_nothing(brackets, top_rate, extra_bases
         tax_base = tax_base[tax_base >= thresholds[0]]
 
     open_scale = _scale(thresholds, rates)
-    closed_scale = _scale(thresholds + [numpy.inf], rates + [top_rate])
+    closed_scale = _scale([*thresholds, np.inf], [*rates, top_rate])
 
-    numpy.testing.assert_array_equal(
+    np.testing.assert_array_equal(
         closed_scale.calc(tax_base), open_scale.calc(tax_base)
     )
 
@@ -167,29 +167,29 @@ def test_calc_agrees_with_to_marginal_at_thresholds_and_above(brackets):
     thresholds, rates = brackets
     tax_scale = _scale(thresholds, rates)
     last = thresholds[-1]
-    tax_base = numpy.array(
-        thresholds + [last + 1, last + abs(last) + 1, 1e9], dtype=float
+    tax_base = np.array(
+        [*thresholds, last + 1, last + abs(last) + 1, 1000000000.0], dtype=float
     )
 
     marginal_scale = tax_scale.to_marginal()
-    lower = numpy.array(marginal_scale.thresholds, dtype=float)
-    upper = numpy.append(lower[1:], numpy.inf)
+    lower = np.array(marginal_scale.thresholds, dtype=float)
+    upper = np.append(lower[1:], np.inf)
     # Marginal calc shifts thresholds by 1 + eps. Each active bracket's
     # endpoint magnitudes bound this shift and width subtraction; weighting
     # by |marginal rate| also covers cancellation between large bracket taxes.
-    endpoints = numpy.abs(lower) + numpy.abs(numpy.minimum(tax_base[:, None], upper))
-    endpoints = numpy.where(tax_base[:, None] >= lower, endpoints, 0)
+    endpoints = np.abs(lower) + np.abs(np.minimum(tax_base[:, None], upper))
+    endpoints = np.where(tax_base[:, None] >= lower, endpoints, 0)
     # The stored threshold*rate taxes telescope in exact arithmetic. Allow
     # rounding in secant conversion, widths, products and the bracket sum.
     rounding = (
         (len(lower) + 8)
-        * numpy.finfo(numpy.float64).eps
-        * numpy.dot(endpoints, numpy.abs(marginal_scale.rates))
+        * np.finfo(np.float64).eps
+        * np.dot(endpoints, np.abs(marginal_scale.rates))
     )
     # In the explicit example marginal rates are [1, -999_999, 0]. Shifting
     # 999_999 by 2**-32 leaves residual tax 1_000_000 * 2**-32
     # = 0.0002328306436539 at the final threshold, whose average tax is 0.
-    numpy.testing.assert_array_less(
-        numpy.abs(tax_scale.calc(tax_base) - marginal_scale.calc(tax_base)),
+    np.testing.assert_array_less(
+        np.abs(tax_scale.calc(tax_base) - marginal_scale.calc(tax_base)),
         1e-6 + rounding,
     )

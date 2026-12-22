@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from policyengine_core.model_api import *
+from policyengine_core.model_api import Enum
 from policyengine_core.parameters import (
     ParameterNode,
     ParameterNotFoundError,

@@ -327,7 +327,7 @@ UNSTORABLE_KEYS = [
 
 @pytest.mark.parametrize("backend", BACKENDS)
 @pytest.mark.parametrize(
-    "branch_name, period",
+    ("branch_name", "period"),
     UNSTORABLE_KEYS,
     ids=[
         f"{branch}-{period.unit}-{period.start}" for branch, period in UNSTORABLE_KEYS

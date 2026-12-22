@@ -18,7 +18,7 @@ from tests.fixtures.subsample_inputs import (
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
-VARIABLES = FORMULA_VARIABLES + ["base", "overridden", "household_weight"]
+VARIABLES = [*FORMULA_VARIABLES, "base", "overridden", "household_weight"]
 YEARS = ["2021", DATASET_YEAR, "2023", "2024"]
 REQUESTS = st.tuples(st.sampled_from(VARIABLES), st.sampled_from(YEARS))
 

@@ -405,7 +405,7 @@ def test_wrappers_of_a_slotted_node_can_be_pickled(protocol):
     "wrapper_class", [TracingParameterNode, TracingParameterNodeAtInstant]
 )
 def test_lookups_on_an_unfilled_wrapper_raise_attribute_error(wrapper_class):
-    """``copy`` and ``pickle`` probe instances they have only created with ``__new__``."""
+    """``copy`` and ``pickle`` probe instances they only created with ``__new__``."""
     unfilled = wrapper_class.__new__(wrapper_class)
 
     with pytest.raises(AttributeError):

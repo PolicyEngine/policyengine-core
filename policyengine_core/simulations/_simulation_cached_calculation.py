@@ -85,7 +85,7 @@ class _CachedCalculation(_FormulaRuns):
     """
 
     def _calculate(self, variable_name: str, period: Period = None) -> ArrayLike:
-        """Calculate the variable ``variable_name`` for the period ``period``, using the variable formula if it exists.
+        """Calculate ``variable_name`` for ``period``, with its formula if it has one.
 
         Args:
             variable_name (str): The name of the variable to calculate.
@@ -242,7 +242,12 @@ class _CachedCalculation(_FormulaRuns):
                     and not required_was_requested
                 ):
                     raise ValueError(
-                        f"Variable {variable_name} requires {variable.requires_computation_after} to be requested first. That variable is known in: {required_is_known_periods}. The full stack is: {variables_in_stack}. {variable_in_stack, len(required_is_known_periods) > 0}"
+                        f"Variable {variable_name} requires "
+                        f"{variable.requires_computation_after} to be "
+                        "requested first. That variable is known in: "
+                        f"{required_is_known_periods}. The full stack is: "
+                        f"{variables_in_stack}. "
+                        f"{variable_in_stack, len(required_is_known_periods) > 0}"
                     )
 
             self._check_period_consistency(period, variable)
@@ -355,10 +360,12 @@ class _CachedCalculation(_FormulaRuns):
                                 self.tax_benefit_system.parameters,
                                 variable.uprating,
                             )
-                        except:
+                        except Exception as error:
                             raise ValueError(
-                                f"Could not find uprating parameter {variable.uprating} when trying to uprate {variable_name}."
-                            )
+                                "Could not find uprating parameter "
+                                f"{variable.uprating} when trying to "
+                                f"uprate {variable_name}."
+                            ) from error
                         value_in_last_period = _uprating_index_value(
                             uprating_parameter, latest_known_period.start
                         )
@@ -482,12 +489,15 @@ class _CachedCalculation(_FormulaRuns):
                 stack = self.tracer.stack
                 stack_formatted = "\n".join(
                     [
-                        f"  - {node.get('name')} {node.get('period')}, {node.get('branch_name')}"
+                        f"  - {node.get('name')} {node.get('period')}, "
+                        f"{node.get('branch_name')}"
                         for node in stack
                     ]
                 )
                 raise Exception(
-                    f"RecursionError while calculating {variable_name} for period {period}. The full computation stack is:\n{stack_formatted}"
+                    f"RecursionError while calculating {variable_name} for "
+                    f"period {period}. The full computation stack "
+                    f"is:\n{stack_formatted}"
                 ) from error
 
             # Neither cache keeps a result an input change may have made obsolete
@@ -512,7 +522,10 @@ class _CachedCalculation(_FormulaRuns):
                 recorder._close(recording_frame)
 
     def _may_keep(self, input_state: tuple[int, int, int]) -> bool:
-        """Whether a result calculated since ``input_state`` may be kept (see ``_cache_result``)."""
+        """Whether a result calculated since ``input_state`` may be kept.
+
+        See ``_cache_result``.
+        """
         if input_state[0] != self._input_epoch or input_state[1] != self._inputs_set:
             return False
         frames = _calculation_frames.get()

@@ -57,14 +57,21 @@ def assert_near(
     value = _value_array.astype(_compare_dtype)
     diff = abs(target_value - value)
     if absolute_error_margin is not None and not (diff <= absolute_error_margin).all():
-        msg = f"{message}{value} differs from {target_value} with an absolute margin {diff} > {absolute_error_margin}"
+        msg = (
+            f"{message}{value} differs from {target_value} with an "
+            f"absolute margin {diff} > {absolute_error_margin}"
+        )
         raise AssertionError(msg)
     if (
         relative_error_margin is not None
         and not (diff <= abs(relative_error_margin * target_value)).all()
     ):
-        msg = f"{message}{value} differs from {target_value} with a relative margin {diff} > {abs(relative_error_margin * target_value)}"
+        msg = (
+            f"{message}{value} differs from {target_value} with a relative "
+            f"margin {diff} > {abs(relative_error_margin * target_value)}"
+        )
         raise AssertionError(msg)
+    return None
 
 
 def assert_datetime_equals(value, target_value, message=""):
@@ -93,7 +100,7 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
         "scenarios": [scenario_json],
         "variables": variables,
     }
-    url = (
+    return (
         trace_tool_url
         + "?"
         + urllib.urlencode(
@@ -103,7 +110,6 @@ def get_trace_tool_link(scenario, variables, api_url, trace_tool_url):
             }
         )
     )
-    return url
 
 
 def eval_expression(expression):

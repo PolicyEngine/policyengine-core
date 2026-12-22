@@ -22,15 +22,16 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core import periods
 from policyengine_core.country_template import CountryTaxBenefitSystem
 from policyengine_core.country_template.entities import Person
 from policyengine_core.model_api import YEAR, Variable
 from policyengine_core.simulations import SimulationBuilder
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 STORED_BRANCHES = ("default", "a", "a_b", "c", "unrelated")
 YEARS = (2015, 2016, 2017)

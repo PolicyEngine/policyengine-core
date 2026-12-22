@@ -49,7 +49,7 @@ FAILED_ON_BOTH_SIDES = "failed on both sides"
 _CATEGORY_ORDER = {
     category: position
     for position, category in enumerate(
-        COUNTED_CATEGORIES + (FAILED_ON_BOTH_SIDES,) + INFORMATIONAL_CATEGORIES
+        (*COUNTED_CATEGORIES, FAILED_ON_BOTH_SIDES, *INFORMATIONAL_CATEGORIES)
     )
 }
 
@@ -201,7 +201,7 @@ def _array_detail(description: dict | None):
     detail = {"dtype": description.get("dtype"), "shape": description.get("shape")}
     if "values" in description:
         values = description["values"]
-        detail["values"] = values if len(values) <= 20 else values[:20] + ["…"]
+        detail["values"] = values if len(values) <= 20 else [*values[:20], "…"]
     else:
         detail["summary"] = description.get("summary")
     return detail

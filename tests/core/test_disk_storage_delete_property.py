@@ -33,12 +33,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from policyengine_core import periods
+from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
+
 # The country-package smoke job installs no dev dependencies.
 hypothesis = pytest.importorskip("hypothesis")
 st = hypothesis.strategies
 
-from policyengine_core import periods
-from policyengine_core.data_storage import InMemoryStorage, OnDiskStorage
 
 BRANCH_NAMES = (
     "default",

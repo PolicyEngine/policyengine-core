@@ -254,7 +254,7 @@ def test_fixed_point_fallback_is_absent_from_every_cache(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("cache_mode", ["memory", "disk", "drop", "blacklist"])
 @pytest.mark.parametrize(
-    "definition_period,quantity_type,method,requested,source,expected",
+    ("definition_period", "quantity_type", "method", "requested", "source", "expected"),
     [
         (periods.YEAR, QuantityType.FLOW, "calculate", "2020-01", "2019", 10.25),
         (periods.YEAR, QuantityType.FLOW, "calculate_divide", "2020-01", "2019", 10.25),
@@ -396,7 +396,7 @@ def test_summed_fallback_yields_to_input_supplied_during_calculation(method):
 
 
 @pytest.mark.parametrize(
-    "definition_period,quantity_type,value_type,method,formula_result",
+    ("definition_period", "quantity_type", "value_type", "method", "formula_result"),
     [
         pytest.param(
             periods.YEAR, QuantityType.STOCK, float, "calculate", None, id="stock-month"
@@ -521,6 +521,7 @@ def test_retry_can_cache_a_formula_result_after_an_uncached_fallback():
         original(person, period)
         if len(calls) > 1:
             return np.full(person.count, 7.0)
+        return None
 
     simulation.tax_benefit_system.update_variable(
         _variable("carried", periods.YEAR, carried)
@@ -541,6 +542,7 @@ def test_converted_retry_can_cache_a_real_result_after_fallback(method):
         original(person, period)
         if len(calls) > 1:
             return np.full(person.count, 84.0)
+        return None
 
     simulation.tax_benefit_system.update_variable(
         _variable("carried", periods.YEAR, carried)

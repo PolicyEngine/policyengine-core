@@ -6,6 +6,8 @@ from policyengine_core.periods import config
 
 
 class Instant(tuple):
+    __slots__ = ()
+
     def __repr__(self) -> str:
         """Transform instant to to its Python representation as a string.
 
@@ -93,7 +95,7 @@ class Instant(tuple):
         ):
             msg = f"Invalid unit: {unit} of type {type(unit)}"
             raise AssertionError(msg)
-        if not (isinstance(size, int) and size >= 1):
+        if not (size >= 1 if isinstance(size, int) else False):
             msg = f"Invalid size: {size} of type {type(size)}"
             raise AssertionError(msg)
         return periods.Period((unit, self, size))

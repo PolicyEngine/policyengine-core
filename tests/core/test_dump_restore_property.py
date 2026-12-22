@@ -197,7 +197,7 @@ def _stored(simulation):
 @given(case=_simulations(), without_counts=st.booleans())
 def test_dump_then_restore_keeps_structure_and_values(case, without_counts):
     *structure, inputs, calculations = case
-    person_count, household_count, memberships, _, id_kind = structure
+    _person_count, household_count, memberships, _, id_kind = structure
     last_household_empty = (
         household_count > 0 and household_count - 1 not in memberships
     )

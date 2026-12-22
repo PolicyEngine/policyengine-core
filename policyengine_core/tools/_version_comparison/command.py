@@ -107,7 +107,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--households",
         metavar="FILE",
-        help="the households file (default: the one core ships for the country package)",
+        help="the households file (default: the one core ships for the country "
+        "package)",
     )
     parser.add_argument(
         "--variables",
@@ -149,7 +150,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--population-seed",
         default="policyengine-core compare-versions",
-        help="the text that, with each household's ID, orders households for the sample",
+        help="the text that, with each household's ID, orders households for "
+        "the sample",
     )
     parser.add_argument(
         "--max-test-cases",
@@ -166,7 +168,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     parser.add_argument(
         "--output",
         default="version-comparison",
-        help="the folder for records, logs and the report (default: version-comparison)",
+        help="the folder for records, logs and the report (default: "
+        "version-comparison)",
     )
     return parser
 

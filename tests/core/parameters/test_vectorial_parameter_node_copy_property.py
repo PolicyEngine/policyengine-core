@@ -12,10 +12,6 @@ examples.
 import numpy as np
 import pytest
 
-# The country-package smoke job installs no dev dependencies.
-hypothesis = pytest.importorskip("hypothesis")
-st = hypothesis.strategies
-
 from policyengine_core.enums import EnumArray
 from policyengine_core.parameters import VectorialParameterNodeAtInstant
 from policyengine_core.tools import assert_near
@@ -31,6 +27,11 @@ from tests.fixtures.vectorial_parameter_nodes import (
     Housing,
     fancy_indexing_parameters,
 )
+
+# The country-package smoke job installs no dev dependencies.
+hypothesis = pytest.importorskip("hypothesis")
+st = hypothesis.strategies
+
 
 LEVELS = (FAMILIES, HOUSINGS, ZONES)
 ENUMS = (Family, Housing, None)

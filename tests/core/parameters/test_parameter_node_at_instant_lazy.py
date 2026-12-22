@@ -152,10 +152,12 @@ def test_repr_shows_every_child():
 def test_add_child_before_and_after_a_full_read():
     at_instant = build_tree().get_at_instant("2017-03-01")
     at_instant.add_child("extra", 1)
-    assert at_instant.extra == 1 and at_instant["extra"] == 1
+    assert at_instant.extra == 1
+    assert at_instant["extra"] == 1
     assert list(at_instant._children)[-1] == "extra"
     at_instant.add_child("later", 2)
-    assert at_instant.later == 2 and at_instant._children["later"] == 2
+    assert at_instant.later == 2
+    assert at_instant._children["later"] == 2
 
 
 def test_a_node_asked_for_after_an_update_reads_the_update():
@@ -211,8 +213,17 @@ def test_copy_of_a_node_at_instant_reads_the_same_values():
 @pytest.mark.parametrize(
     "child_name",
     # Not ``add_child``: ParameterNode itself cannot hold a child of that name.
-    ["_name", "_instant_str", "_vectorial_node", "_node", "_resolved"]
-    + ["_resolve", "_resolve_all", "_store", "_materialise"],
+    [
+        "_name",
+        "_instant_str",
+        "_vectorial_node",
+        "_node",
+        "_resolved",
+        "_resolve",
+        "_resolve_all",
+        "_store",
+        "_materialise",
+    ],
 )
 def test_children_named_like_the_nodes_own_attributes(child_name):
     """Such a child reads as its value whatever the read order, as when every
@@ -230,9 +241,11 @@ def test_children_named_like_the_nodes_own_attributes(child_name):
         at_instant = tree.get_at_instant("2017-03-01")
         if read_name_first:
             assert getattr(at_instant, child_name) == 42
-            assert at_instant.ok == 7 and at_instant["ok"] == 7
+            assert at_instant.ok == 7
+            assert at_instant["ok"] == 7
         else:
-            assert at_instant["ok"] == 7 and at_instant.ok == 7
+            assert at_instant["ok"] == 7
+            assert at_instant.ok == 7
             assert getattr(at_instant, child_name) == 42
         assert at_instant[child_name] == 42
         assert set(at_instant._children) == {child_name, "ok"}
@@ -254,13 +267,19 @@ class BlockingChild:
         return object()
 
 
+def _read_every_child_and_return_the_first(node):
+    """Read each child of ``node`` by name, as iterating it gives them."""
+    children = [node[name] for name in node]
+    return children[0]
+
+
 @pytest.mark.parametrize(
     "second_read",
     [
         lambda node: node.slow,
         lambda node: node["slow"],
         lambda node: node._children["slow"],
-        lambda node: [node[name] for name in node][0],
+        _read_every_child_and_return_the_first,
     ],
 )
 def test_concurrent_first_reads_resolve_a_child_once(second_read):
@@ -287,7 +306,8 @@ def test_concurrent_first_reads_resolve_a_child_once(second_read):
     second.join(10)
 
     assert not errors, errors
-    assert len(results) == 2 and results[0] is results[1]
+    assert len(results) == 2
+    assert results[0] is results[1]
     assert slow.calls == 1
 
 
@@ -369,7 +389,8 @@ def test_a_node_lets_go_of_its_parameter_node_once_every_child_is_read():
         _ = group.late
     gc.collect()
     assert tree_ref() is None
-    assert group.x == 1 and list(group) == ["x"]
+    assert group.x == 1
+    assert list(group) == ["x"]
 
 
 def plain_tree(**values):
@@ -379,10 +400,10 @@ def plain_tree(**values):
 
 
 def test_the_reserved_state_name_is_rejected():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="cannot name a parameter"):
         plain_tree(_ParameterNodeAtInstant__state=1).get_at_instant("2017-01-01")
     at_instant = plain_tree(x=1).get_at_instant("2017-01-01")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="cannot name a parameter"):
         at_instant.add_child("_ParameterNodeAtInstant__state", 2)
 
 
@@ -401,7 +422,8 @@ def test_other_unusual_names_are_plain_children(child_name):
     at_instant = plain_tree(**{child_name: 42, "ok": 7}).get_at_instant("2017-01-01")
     assert getattr(at_instant, child_name) == 42
     assert at_instant[child_name] == 42
-    assert at_instant.ok == 7 and at_instant["ok"] == 7
+    assert at_instant.ok == 7
+    assert at_instant["ok"] == 7
     assert child_name in dir(at_instant)
 
 
@@ -431,14 +453,17 @@ def test_add_child_on_a_copy_changes_only_shared_items_as_before():
     duplicate.add_child("late", 88)
     duplicate.add_child("extra", 77)
     # Items are one mapping shared by copies; attributes belong to each copy.
-    assert held["x"] == 99 and held.x == 10
+    assert held["x"] == 99
+    assert held.x == 10
     assert held["late"] == 88
     with pytest.raises(ParameterNotFoundError):
         _ = held.late
     assert held["extra"] == 77
     with pytest.raises(ParameterNotFoundError):
         _ = held.extra
-    assert duplicate.x == 99 and duplicate.late == 88 and duplicate.extra == 77
+    assert duplicate.x == 99
+    assert duplicate.late == 88
+    assert duplicate.extra == 77
     assert list(held._children) == ["x", "late", "extra"]
 
 
@@ -463,9 +488,11 @@ class _DoublingAddChild(ParameterNodeAtInstant):
 def test_subclasses_keep_their_collisions_and_add_child_hooks():
     tree = plain_tree(policy=42, x=5)
     collided = _MethodCollision("", tree, "2017-01-01")
-    assert collided.policy == 42 and collided["policy"] == 42
+    assert collided.policy == 42
+    assert collided["policy"] == 42
     doubled = _DoublingAddChild("", tree, "2017-01-01")
-    assert doubled.x == 10 and doubled["x"] == 10
+    assert doubled.x == 10
+    assert doubled["x"] == 10
     assert dict(doubled._children) == {"policy": 84, "x": 10}
 
 
@@ -492,7 +519,8 @@ def test_a_reentrant_read_keeps_the_first_recorded_child():
     child.node_at_instant = at_instant
     outer = at_instant["again"]
     assert outer is child.inner
-    assert at_instant["again"] is outer and at_instant.again is outer
+    assert at_instant["again"] is outer
+    assert at_instant.again is outer
 
 
 def test_children_and_their_order_are_fixed_when_the_node_is_built():
@@ -512,9 +540,12 @@ def test_a_node_pickled_when_every_child_was_built_up_front_loads():
     restored.__setstate__(
         {"_name": "", "_instant_str": "2017-01-01", "_children": {"x": 10}, "x": 10}
     )
-    assert restored.x == 10 and restored["x"] == 10 and list(restored) == ["x"]
+    assert restored.x == 10
+    assert restored["x"] == 10
+    assert list(restored) == ["x"]
     restored.add_child("y", 2)
-    assert restored["y"] == 2 and list(restored) == ["x", "y"]
+    assert restored["y"] == 2
+    assert list(restored) == ["x", "y"]
     with pytest.raises(KeyError):
         restored["nope"]
 
@@ -547,7 +578,8 @@ def test_subclass_add_child_builds_items_and_iteration_as_before(node_class):
     node = node_class("", tree, "2017-01-01")
     node.add_child("later", 3)
 
-    assert node["x"] == 10 and node.x == 10
+    assert node["x"] == 10
+    assert node.x == 10
     assert node["later"] == 3
     assert list(node) == ["x", "y", "later"]
     with pytest.raises(ParameterNotFoundError):
@@ -559,7 +591,9 @@ def test_a_node_at_a_date_that_does_not_exist_fails_as_before(instant):
     # ``periods.instant`` reads these, but a scale's build cannot.
     tree = build_tree()
 
-    with pytest.raises(ValueError):
+    # Python 3.14 says the day or year "must be in" a range; 3.11 to 3.13 say it
+    # is "out of range".
+    with pytest.raises(ValueError, match=r"out of range|must be in"):
         tree._get_at_instant(instant)
 
     assert instant not in tree._at_instant_cache
@@ -614,5 +648,7 @@ def test_subclass_attribute_and_item_fallbacks_see_every_child_as_before():
     attributes = _FallbackAttributes("", tree, "2017-01-01")
     items = _FallbackItems("", tree, "2017-01-01")
 
-    assert attributes.x == 10 and attributes.absent == 0
-    assert items["x"] == 10 and items["absent"] == 0
+    assert attributes.x == 10
+    assert attributes.absent == 0
+    assert items["x"] == 10
+    assert items["absent"] == 0

@@ -8,7 +8,6 @@ its contract independently of that wiring.
 
 import random  # stdlib, imported at module scope on purpose (collision bait)
 
-import numpy
 import numpy as np
 import numpy.random as npr
 import pytest
@@ -31,12 +30,17 @@ MODULE_RNG = np.random.default_rng(0)
 
 
 def _np_random_seed(person, period, parameters):
-    np.random.seed(0)
+    np.random.seed(0)  # noqa: NPY002  # core must detect this formula's randomness
     return person("salary", period)
 
 
+# Country packages also read numpy under its full name, which model_api's star
+# import gives them, so one formula below does too.
+numpy = np
+
+
 def _np_random_draw(person, period, parameters):
-    return np.random.random(len(person("salary", period)))
+    return np.random.random(len(person("salary", period)))  # noqa: NPY002  # core must detect this formula's randomness
 
 
 def _numpy_random_fullname(person, period, parameters):
@@ -48,7 +52,7 @@ def _stdlib_random(person, period, parameters):
 
 
 def _aliased_numpy_random_module(person, period, parameters):
-    npr.seed(0)
+    npr.seed(0)  # noqa: NPY002  # core must detect this formula's randomness
     return person("salary", period)
 
 
@@ -57,7 +61,7 @@ def _imported_default_rng(person, period, parameters):
 
 
 def _bare_imported_drawing_function(person, period, parameters):
-    return bare_np_random(3)
+    return bare_np_random(3)  # noqa: NPY002  # core must detect this formula's randomness
 
 
 def _prebuilt_module_generator(person, period, parameters):
@@ -111,8 +115,8 @@ def _attribute_named_random(person, period, parameters):
 
 
 def _local_named_random(person, period, parameters):
-    random = 5  # a local, not the module
-    return random
+    random = person("salary", period)  # a local, not the module
+    return np.where(random > 0, random, 0)
 
 
 def _string_argument_random(person, period, parameters):
@@ -131,6 +135,12 @@ NEGATIVES = [
 @pytest.mark.parametrize("formula", NEGATIVES, ids=lambda f: f.__name__)
 def test_deterministic_formula_is_not_flagged(formula):
     assert formula_uses_randomness(formula) is None
+
+
+def test_local_named_random_case_reads_a_local_named_random():
+    # The case checks that a local variable named like the module isn't read as
+    # the module, so it must have one.
+    assert "random" in _local_named_random.__code__.co_varnames
 
 
 def test_non_function_returns_none():

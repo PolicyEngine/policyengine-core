@@ -237,7 +237,8 @@ def test_simulation_storages_have_no_sets_of_their_own(tax_benefit_system):
     simulation.get_holder("postal_code")
 
     storages = _storages(simulation)
-    assert storages and set(storages) < set(tax_benefit_system.variables)
+    assert storages
+    assert set(storages) < set(tax_benefit_system.variables)
     assert all(storage._shared is _NOTHING_SHARED for storage in storages.values())
 
     copy = simulation.clone()
@@ -256,7 +257,8 @@ def test_branch_storages_have_a_set_only_for_the_arrays_they_share(
     with_arrays = {
         name for name, storage in _storages(simulation).items() if storage._arrays
     }
-    assert with_arrays and with_arrays < set(_storages(simulation))
+    assert with_arrays
+    assert with_arrays < set(_storages(simulation))
 
     branch = simulation.get_branch("branch")
 

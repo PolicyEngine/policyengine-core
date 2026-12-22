@@ -1,11 +1,11 @@
-import numpy
+import numpy as np
 import pytest
 
 from policyengine_core import taxscales, tools
 
 
 def test_bracket_indices():
-    tax_base = numpy.array([0, 1, 2, 3, 4, 5])
+    tax_base = np.array([0, 1, 2, 3, 4, 5])
     tax_scale = taxscales.LinearAverageRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(2, 0)
@@ -17,7 +17,7 @@ def test_bracket_indices():
 
 
 def test_bracket_indices_with_factor():
-    tax_base = numpy.array([0, 1, 2, 3, 4, 5])
+    tax_base = np.array([0, 1, 2, 3, 4, 5])
     tax_scale = taxscales.LinearAverageRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(2, 0)
@@ -29,7 +29,7 @@ def test_bracket_indices_with_factor():
 
 
 def test_bracket_indices_with_round_decimals():
-    tax_base = numpy.array([0, 1, 2, 3, 4, 5])
+    tax_base = np.array([0, 1, 2, 3, 4, 5])
     tax_scale = taxscales.LinearAverageRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(2, 0)
@@ -41,7 +41,7 @@ def test_bracket_indices_with_round_decimals():
 
 
 def test_bracket_indices_without_tax_base():
-    tax_base = numpy.array([])
+    tax_base = np.array([])
     tax_scale = taxscales.LinearAverageRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(2, 0)
@@ -52,7 +52,7 @@ def test_bracket_indices_without_tax_base():
 
 
 def test_bracket_indices_without_brackets():
-    tax_base = numpy.array([0, 1, 2, 3, 4, 5])
+    tax_base = np.array([0, 1, 2, 3, 4, 5])
     tax_scale = taxscales.LinearAverageRateTaxScale()
 
     with pytest.raises(taxscales.EmptyArgumentError):
@@ -70,7 +70,7 @@ def test_to_dict():
 
 
 def test_calc():
-    tax_base = numpy.array([1, 1.5, 2, 2.5, 3.0, 4.0])
+    tax_base = np.array([1, 1.5, 2, 2.5, 3.0, 4.0])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(1, 0.1)
@@ -87,7 +87,7 @@ def test_calc():
 
 
 def test_calc_without_round():
-    tax_base = numpy.array([200, 200.2, 200.002, 200.6, 200.006, 200.5, 200.005])
+    tax_base = np.array([200, 200.2, 200.002, 200.6, 200.006, 200.5, 200.005])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(100, 0.1)
@@ -102,7 +102,7 @@ def test_calc_without_round():
 
 
 def test_calc_when_round_is_1():
-    tax_base = numpy.array([200, 200.2, 200.002, 200.6, 200.006, 200.5, 200.005])
+    tax_base = np.array([200, 200.2, 200.002, 200.6, 200.006, 200.5, 200.005])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(100, 0.1)
@@ -117,7 +117,7 @@ def test_calc_when_round_is_1():
 
 
 def test_calc_when_round_is_2():
-    tax_base = numpy.array([200, 200.2, 200.002, 200.6, 200.006, 200.5, 200.005])
+    tax_base = np.array([200, 200.2, 200.002, 200.6, 200.006, 200.5, 200.005])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(100, 0.1)
@@ -132,7 +132,7 @@ def test_calc_when_round_is_2():
 
 
 def test_calc_when_round_is_3():
-    tax_base = numpy.array([200, 200.2, 200.002, 200.6, 200.006, 200.5, 200.005])
+    tax_base = np.array([200, 200.2, 200.002, 200.6, 200.006, 200.5, 200.005])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(100, 0.1)
@@ -147,7 +147,7 @@ def test_calc_when_round_is_3():
 
 
 def test_marginal_rates():
-    tax_base = numpy.array([0, 10, 50, 125, 250])
+    tax_base = np.array([0, 10, 50, 125, 250])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(100, 0.1)
@@ -159,7 +159,7 @@ def test_marginal_rates():
 
 
 def test_inverse():
-    gross_tax_base = numpy.array([1, 2, 3, 4, 5, 6])
+    gross_tax_base = np.array([1, 2, 3, 4, 5, 6])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(1, 0)
@@ -172,7 +172,7 @@ def test_inverse():
 
 
 def test_scale_tax_scales():
-    tax_base = numpy.array([1, 2, 3])
+    tax_base = np.array([1, 2, 3])
     tax_base_scale = 12.345
     scaled_tax_base = tax_base * tax_base_scale
     tax_scale = taxscales.MarginalRateTaxScale()
@@ -186,7 +186,7 @@ def test_scale_tax_scales():
 
 
 def test_inverse_scaled_marginal_tax_scales():
-    gross_tax_base = numpy.array([1, 2, 3, 4, 5, 6])
+    gross_tax_base = np.array([1, 2, 3, 4, 5, 6])
     gross_tax_base_scale = 12.345
     scaled_gross_tax_base = gross_tax_base * gross_tax_base_scale
     tax_scale = taxscales.MarginalRateTaxScale()
@@ -204,7 +204,7 @@ def test_inverse_scaled_marginal_tax_scales():
 
 
 def test_to_average():
-    tax_base = numpy.array([1, 1.5, 2, 2.5])
+    tax_base = np.array([1, 1.5, 2, 2.5])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(1, 0.1)
@@ -213,7 +213,7 @@ def test_to_average():
     result = tax_scale.to_average()
 
     # Note: assert_near doesn't work for inf.
-    assert result.thresholds == [0, 1, 2, numpy.inf]
+    assert result.thresholds == [0, 1, 2, np.inf]
     assert result.rates == [0, 0, 0.05, 0.2]
     tools.assert_near(
         result.calc(tax_base),
@@ -233,18 +233,18 @@ def test_to_average_of_a_single_bracket(rate):
 
     # For rate 0.37: 1 * 0.37 = 0.37, 1.5 * 0.37 = 0.555,
     # and 1_000 * 0.37 = 370. Negative bases owe no marginal tax.
-    tax_base = numpy.array([-1, 0, 1, 1.5, 1_000])
+    tax_base = np.array([-1, 0, 1, 1.5, 1_000])
     tools.assert_near(
         result.calc(tax_base),
         [0, 0, rate, 1.5 * rate, 1_000 * rate],
         absolute_error_margin=1e-10,
     )
-    assert result.thresholds == [0, numpy.inf]
+    assert result.thresholds == [0, np.inf]
     assert result.rates == [rate, rate]
     assert result.to_marginal().rates == [rate]
 
 
-@pytest.mark.parametrize("rates_type", [list, numpy.array])
+@pytest.mark.parametrize("rates_type", [list, np.array])
 def test_to_average_uses_last_paired_rate(rates_type):
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.thresholds = [0, 100]
@@ -252,13 +252,13 @@ def test_to_average_uses_last_paired_rate(rates_type):
 
     result = tax_scale.to_average()
 
-    assert result.thresholds == [0, 100, numpy.inf]
+    assert result.thresholds == [0, 100, np.inf]
     # Tax at 100 is 100 * 0.1 = 10, so its average rate is 10 / 100 = 0.1.
     # The terminal marginal rate paired with threshold 100 is 0.2, not 0.8.
     assert result.rates == [0, 0.1, 0.2]
 
 
-@pytest.mark.parametrize("rates_type", [list, numpy.array])
+@pytest.mark.parametrize("rates_type", [list, np.array])
 def test_to_average_of_a_single_bracket_uses_its_paired_rate(rates_type):
     # The surplus rate 0.8 used to send one bracket down the path for longer
     # scales, which gave an average scale that levied no tax.
@@ -268,10 +268,10 @@ def test_to_average_of_a_single_bracket_uses_its_paired_rate(rates_type):
 
     result = tax_scale.to_average()
 
-    assert result.thresholds == [0, numpy.inf]
+    assert result.thresholds == [0, np.inf]
     assert result.rates == [0.3, 0.3]
     tools.assert_near(
-        result.calc(numpy.array([-1, 0, 1, 1_000])),
+        result.calc(np.array([-1, 0, 1, 1_000])),
         [0, 0, 0.3, 300],
         absolute_error_margin=1e-10,
     )
@@ -299,10 +299,10 @@ def test_to_average_of_a_single_zero_rate_bracket_away_from_0(threshold):
 
     result = tax_scale.to_average()
 
-    assert result.thresholds == [threshold, numpy.inf]
+    assert result.thresholds == [threshold, np.inf]
     assert result.rates == [0, 0]
     tools.assert_near(
-        result.calc(numpy.array([-1_000, threshold, 0, 1_000])),
+        result.calc(np.array([-1_000, threshold, 0, 1_000])),
         [0, 0, 0, 0],
         absolute_error_margin=1e-10,
     )
@@ -312,7 +312,7 @@ def test_to_average_of_a_single_zero_rate_bracket_away_from_0(threshold):
 
 
 @pytest.mark.parametrize(
-    "thresholds, average_rates",
+    ("thresholds", "average_rates"),
     [
         # Tax at 100 is 0.1 * (100 - 50) = 5, so its average rate is 0.05.
         ([50, 100], [0, 0.05, 0.2]),
@@ -330,11 +330,11 @@ def test_to_average_keeps_a_first_threshold_away_from_0(thresholds, average_rate
 
     result = tax_scale.to_average()
 
-    assert result.thresholds == [*thresholds, numpy.inf]
+    assert result.thresholds == [*thresholds, np.inf]
     tools.assert_near(result.rates, average_rates, absolute_error_margin=1e-12)
     tools.assert_near(
-        result.calc(numpy.array(thresholds)),
-        tax_scale.calc(numpy.array(thresholds)),
+        result.calc(np.array(thresholds)),
+        tax_scale.calc(np.array(thresholds)),
         absolute_error_margin=1e-10,
     )
     round_trip = result.to_marginal()
@@ -351,7 +351,7 @@ def test_to_average_with_no_tax_at_a_threshold_of_0():
     result = tax_scale.to_average()
 
     # Tax at 100 is 0.2 * 100 = 20, so its average rate is 0.2.
-    assert result.thresholds == [-50, 0, 100, numpy.inf]
+    assert result.thresholds == [-50, 0, 100, np.inf]
     tools.assert_near(result.rates, [0, 0, 0.2, 0.3], absolute_error_margin=1e-12)
     round_trip = result.to_marginal()
     assert round_trip.thresholds == [-50, 0, 100]
@@ -371,7 +371,7 @@ def test_to_average_rejects_tax_at_a_threshold_of_0():
 
 
 def test_rate_from_bracket_indice():
-    tax_base = numpy.array([0, 1_000, 1_500, 50_000])
+    tax_base = np.array([0, 1_000, 1_500, 50_000])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(400, 0.1)
@@ -380,12 +380,12 @@ def test_rate_from_bracket_indice():
     bracket_indice = tax_scale.bracket_indices(tax_base)
     result = tax_scale.rate_from_bracket_indice(bracket_indice)
 
-    assert isinstance(result, numpy.ndarray)
-    assert (result == numpy.array([0.0, 0.1, 0.1, 0.4])).all()
+    assert isinstance(result, np.ndarray)
+    assert (result == np.array([0.0, 0.1, 0.1, 0.4])).all()
 
 
 def test_rate_from_tax_base():
-    tax_base = numpy.array([0, 3_000, 15_500, 500_000])
+    tax_base = np.array([0, 3_000, 15_500, 500_000])
     tax_scale = taxscales.MarginalRateTaxScale()
     tax_scale.add_bracket(0, 0)
     tax_scale.add_bracket(400, 0.1)
@@ -394,5 +394,5 @@ def test_rate_from_tax_base():
 
     result = tax_scale.rate_from_tax_base(tax_base)
 
-    assert isinstance(result, numpy.ndarray)
-    assert (result == numpy.array([0.0, 0.1, 0.4, 0.6])).all()
+    assert isinstance(result, np.ndarray)
+    assert (result == np.array([0.0, 0.1, 0.4, 0.6])).all()

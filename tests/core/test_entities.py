@@ -716,7 +716,7 @@ def test_unordered_persons(tax_benefit_system):
     test_case["persons"]["ind5"]["salary"] = 500
     test_case["households"]["h2"]["accommodation_size"] = 60
 
-    # household.members_entity_id == [1, 0, 0, 0, 1, 0]
+    # The household's members_entity_id is [1, 0, 0, 0, 1, 0].
 
     simulation = new_simulation(tax_benefit_system, test_case, MONTH)
     household = simulation.household

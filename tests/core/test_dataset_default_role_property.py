@@ -190,13 +190,16 @@ def test_default_roles_preserve_literal_matching_and_capacity(case, default_role
     violations = []
     for entity in GROUP_ENTITIES:
         role = EXPECTED_DEFAULT_ROLES[entity.key].get(default_role)
-        if role is not None and role.max is not None:
-            if any(
+        if (
+            role is not None
+            and role.max is not None
+            and any(
                 count > role.max for count in Counter(memberships[entity.key]).values()
-            ):
-                violations.append(entity)
+            )
+        ):
+            violations.append(entity)
     if violations:
-        with pytest.raises(ValueError, match="default role.*at most") as error:
+        with pytest.raises(ValueError, match=r"default role.*at most") as error:
             simulate(SYSTEM, dataset, default_role=default_role)
         assert f"person_{violations[0].key}_role" in str(error.value)
         return

@@ -148,8 +148,7 @@ def test_calculation_inside_order_only_check_records_its_own_reads():
     def checker(person, period, parameters):
         with order_only_check():
             person.simulation.get_holder("salary").get_known_periods()
-            doubled = person("doubled_salary", period)
-        return doubled
+            return person("doubled_salary", period)
 
     system = _system_with(
         _person_variable(

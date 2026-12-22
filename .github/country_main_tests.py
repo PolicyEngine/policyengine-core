@@ -1,4 +1,3 @@
-#!/usr/bin/env python
 """Compare policyengine-us main's Python tests under this Core with its release run.
 
 The country smoke job installs a pinned policyengine-us release and checks
@@ -43,7 +42,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
-from xml.etree import ElementTree
+from xml.etree import ElementTree as ET
 
 # `check-install`'s command, run from the policyengine-us checkout.
 PIP_CHECK = ["uv", "pip", "check", "--python", ".venv/bin/python"]
@@ -141,7 +140,7 @@ def reports(path):
 def cases(paths):
     """Every testcase entry in one JUnit report or a list of them."""
     for report in [paths] if isinstance(paths, (str, Path)) else paths:
-        yield from ElementTree.parse(report).getroot().iter("testcase")  # noqa: S314  # parses JUnit reports pytest wrote in this workflow's policyengine-us jobs and in policyengine-us's latest successful release run
+        yield from ET.parse(report).getroot().iter("testcase")  # noqa: S314  # parses JUnit reports pytest wrote in this workflow's policyengine-us jobs and in policyengine-us's latest successful release run
 
 
 def outcomes(paths):
@@ -277,10 +276,12 @@ def summary(released, candidate, result, baseline=RELEASE_RUN):
     ]
     titles = {
         "broken": "**This Core breaks {}:**",
-        "uncollected": "**Passed in the release run; this Core cannot collect their file: {}**",
+        "uncollected": "**Passed in the release run; this Core cannot collect their "
+        "file: {}**",
         "missing": "**Passed in the release run but did not run with this Core: {}**",
         "skipped": "Passed in the release run; skipped with this Core: {}",
-        "unsure": "Failing with this Core in files the release run could not collect: {}",
+        "unsure": "Failing with this Core in files the release run could not "
+        "collect: {}",
         "both": "Failing in both runs: {}",
     }
     for key, title in titles.items():
@@ -399,8 +400,10 @@ def break_comment(breaks, where, baseline=RELEASE_RUN):
         MARKER,
         HEADING,
         "",
-        f"This Core breaks {len(breaks)} policyengine-us {noun} that passed in "
-        f"{baseline}:",
+        (
+            f"This Core breaks {len(breaks)} policyengine-us {noun} that passed in "
+            f"{baseline}:"
+        ),
         "",
         *(f"- `{test}`" for test in breaks[:LISTED]),
     ]
@@ -408,9 +411,11 @@ def break_comment(breaks, where, baseline=RELEASE_RUN):
         lines.append(f"- ...and {len(breaks) - LISTED} more in the job summary.")
     lines += [
         "",
-        "If the change is intended, merge it and fix these tests in "
-        "policyengine-us right after the release: policyengine-us CI installs "
-        "each new Core release.",
+        (
+            "If the change is intended, merge it and fix these tests in "
+            "policyengine-us right after the release: policyengine-us CI installs "
+            "each new Core release."
+        ),
         "",
         f"Checked at {where}.",
     ]

@@ -402,7 +402,7 @@ def record_step_timings() -> Iterator[StepTimings]:
     """
     timings = StepTimings()
     recorder = _Recorder(timings)
-    token = _active_recorders.set(_active_recorders.get() + (recorder,))
+    token = _active_recorders.set((*_active_recorders.get(), recorder))
     try:
         yield timings
     finally:

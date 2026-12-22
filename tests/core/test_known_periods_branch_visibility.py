@@ -208,7 +208,7 @@ def test_root_default_before_unreadable_future_input_does_not_hide_later_input(
 
 
 @pytest.mark.parametrize(
-    "variable, auto_carry_over",
+    ("variable", "auto_carry_over"),
     [("carried_income", True), ("uprated_income", False)],
 )
 def test_root_fallback_default_is_not_kept_in_any_cache(
@@ -301,7 +301,7 @@ def _calculate_with(system, variable, readable, unreadable, requested):
 @pytest.mark.parametrize("unreadable", UNREADABLE_YEAR_SETS)
 @pytest.mark.parametrize("readable", READABLE_YEAR_SETS)
 @pytest.mark.parametrize(
-    "variable, auto_carry_over",
+    ("variable", "auto_carry_over"),
     [("uprated_income", False), ("carried_income", True)],
 )
 def test_unreadable_branch_periods_do_not_change_results(

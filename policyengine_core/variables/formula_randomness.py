@@ -27,12 +27,12 @@ import random as _stdlib_random
 from types import ModuleType
 from typing import Optional
 
-import numpy
+import numpy as np
 
 from policyengine_core.errors import NonDeterministicFormulaError
 
-_RANDOM_MODULES = (numpy.random, _stdlib_random)
-_RNG_INSTANCE_TYPES = (numpy.random.Generator, numpy.random.RandomState)
+_RANDOM_MODULES = (np.random, _stdlib_random)
+_RNG_INSTANCE_TYPES = (np.random.Generator, np.random.RandomState)
 
 # Scanning is memoised by code object: each unique formula is inspected once,
 # no matter how many tax-benefit systems instantiate the variable.
@@ -59,12 +59,10 @@ def _is_random_member(obj: object) -> bool:
         return True
     if isinstance(obj, _RNG_INSTANCE_TYPES):
         return True
-    if (
+    return bool(
         module == "policyengine_core.commons.formulas"
         and getattr(obj, "__name__", None) == "random"
-    ):
-        return True
-    return False
+    )
 
 
 def _describe(obj: object) -> str:
@@ -128,7 +126,7 @@ def _referenced_randomness(formula) -> str | None:
             instruction.opname in ("LOAD_ATTR", "LOAD_METHOD")
             and instruction.argval == "random"
             and previous is not None
-            and _resolve_load(previous, global_namespace, freevars) is numpy
+            and _resolve_load(previous, global_namespace, freevars) is np
         ):
             return "numpy.random"
         previous = instruction

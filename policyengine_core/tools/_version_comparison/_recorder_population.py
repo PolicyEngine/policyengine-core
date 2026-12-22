@@ -165,7 +165,8 @@ def _run_population(plan: dict, package, reform_name) -> dict:
         getattr(microsimulation_class, "default_dataset", None) is None
     ):
         record["skipped"] = (
-            "the country package's Microsimulation has no default dataset; pass --dataset"
+            "the country package's Microsimulation has no default dataset; "
+            "pass --dataset"
         )
         return record
     try:

@@ -185,16 +185,16 @@ def measurement_order(stages, repeats: int) -> list:
     order = []
     for repeat in range(1, repeats + 1):
         sides = SIDES if repeat % 2 == 1 else list(reversed(SIDES))
-        for stage in stages:
-            for side in sides:
-                order.append(
-                    {"stage": stage, "side": side, "repeat": repeat, "counted": False}
-                )
-    for stage in stages:
-        for side in SIDES:
-            order.append(
-                {"stage": stage, "side": side, "repeat": None, "counted": True}
-            )
+        order.extend(
+            {"stage": stage, "side": side, "repeat": repeat, "counted": False}
+            for stage in stages
+            for side in sides
+        )
+    order.extend(
+        {"stage": stage, "side": side, "repeat": None, "counted": True}
+        for stage in stages
+        for side in SIDES
+    )
     return order
 
 
@@ -350,23 +350,29 @@ def _calculate(simulation, plan: dict, record: dict, counted: bool) -> None:
 
 
 def _run_import(plan, package, sample, record, counted):
-    with _step_timings(record, counted):
-        with _timed_part(record, "total", collect=False):
-            return importlib.import_module(plan["country_package"])
+    with (
+        _step_timings(record, counted),
+        _timed_part(record, "total", collect=False),
+    ):
+        return importlib.import_module(plan["country_package"])
 
 
 def _run_system_build(plan, package, sample, record, counted):
-    with _step_timings(record, counted):
-        with _timed_part(record, "total", collect=False):
-            return package.CountryTaxBenefitSystem()
+    with (
+        _step_timings(record, counted),
+        _timed_part(record, "total", collect=False),
+    ):
+        return package.CountryTaxBenefitSystem()
 
 
 def _run_reform(plan, package, sample, record, counted):
     situation = copy.deepcopy(plan["situation"])
     reform = copy.deepcopy(plan["reform"])
-    with _step_timings(record, counted):
-        with _timed_part(record, "total", collect=False):
-            return package.Simulation(situation=situation, reform=reform)
+    with (
+        _step_timings(record, counted),
+        _timed_part(record, "total", collect=False),
+    ):
+        return package.Simulation(situation=situation, reform=reform)
 
 
 def _run_household(plan, package, sample, record, counted):
@@ -425,6 +431,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         "memory_usage": None,
         "unavailable": {},
     }
+    built = None
     try:
         if stage not in STAGE_RUNNERS:
             raise PlanError(f"no stage named {stage!r}")
@@ -447,7 +454,7 @@ def measure_stage(plan: dict, stage: str, sample_path=None, counted=False) -> di
         record["error"] = _describe_error(error)
     # Read while what the stage built is still held, so the growth counts it.
     record["rss_after_bytes"] = _resident_bytes()
-    built = None
+    del built
     record["peak_rss_bytes"] = _peak_resident_bytes()
     if record["rss_before_bytes"] is not None and record["rss_after_bytes"] is not None:
         record["rss_growth_bytes"] = (

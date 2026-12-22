@@ -56,7 +56,7 @@ def _after(system, inputs, requests, variable, period):
 
 
 @pytest.mark.parametrize(
-    "variable,earlier_input,later_period,between",
+    ("variable", "earlier_input", "later_period", "between"),
     [
         ("carried", "2012", "2014", "2013"),
         ("carried_count", "2012", "2014", "2013"),
@@ -73,7 +73,7 @@ def test_calculated_later_period_does_not_hide_earlier_input(
 
 
 @pytest.mark.parametrize(
-    "variable,earlier,later,between",
+    ("variable", "earlier", "later", "between"),
     [
         ("carried", "2012", "2014", "2013"),
         ("carried_monthly", "2012-01", "2012-06", "2012-03"),
@@ -93,7 +93,9 @@ def test_inputs_are_stored_in_any_order(system):
 
 
 @pytest.mark.parametrize(
-    "first,second", [("2013", "2013-01"), ("2013-01", "2013")], ids=["year", "month"]
+    ("first", "second"),
+    [("2013", "2013-01"), ("2013-01", "2013")],
+    ids=["year", "month"],
 )
 def test_inputs_starting_together_carry_the_one_ending_last(system, first, second):
     values = {"2013": [1, 1], "2013-01": [2, 2]}
@@ -106,7 +108,7 @@ def test_inputs_starting_together_carry_the_one_ending_last(system, first, secon
 
 
 @pytest.mark.parametrize(
-    "first,second", [("2013", "year:2013:2"), ("year:2013:2", "2013")]
+    ("first", "second"), [("2013", "year:2013:2"), ("year:2013:2", "2013")]
 )
 def test_inputs_at_one_unit_starting_together_carry_the_one_ending_last(
     system, first, second
@@ -134,7 +136,7 @@ def test_inputs_with_the_same_extent_carry_the_larger_unit(system, reverse):
 
 
 @pytest.mark.parametrize(
-    "stored,asked",
+    ("stored", "asked"),
     [("day:9999-12-30:3", "9999-12-31"), ("day:2012-01-01:4000000", "2013-01-01")],
 )
 def test_an_input_ending_after_the_last_date_carries(system, stored, asked):
@@ -347,7 +349,7 @@ def test_add_over_an_input_period_keeps_it_an_input(system):
 
 
 @pytest.mark.parametrize(
-    "variable,input_period,kind,request_period,later_period",
+    ("variable", "input_period", "kind", "request_period", "later_period"),
     [
         # The sum over the two years would replace the two-year input.
         ("year_input_without_helper", "year:2012:2", "add", "year:2012:2", "2014"),
@@ -503,23 +505,29 @@ def test_storages_keep_the_derived_mark_with_the_value(on_disk, tmp_path):
     )
     year = periods.period("2013")
     value = np.array([1.0, 2.0])
-    assert not storage.has(year) and not storage.is_derived(year)
+    assert not storage.has(year)
+    assert not storage.is_derived(year)
     storage.put(value, year, derived=True)
-    assert storage.has(year) and storage.is_derived(year)
-    assert not storage.has(year, "reform") and not storage.is_derived(year, "reform")
+    assert storage.has(year)
+    assert storage.is_derived(year)
+    assert not storage.has(year, "reform")
+    assert not storage.is_derived(year, "reform")
     clone = storage.clone()
     assert clone.is_derived(year)
     storage.put(value, year)
-    assert storage.has(year) and not storage.is_derived(year)
+    assert storage.has(year)
+    assert not storage.is_derived(year)
     assert clone.is_derived(year)
     storage.put(value, year, derived=True)
     storage.delete(year)
-    assert not storage.has(year) and not storage.is_derived(year)
+    assert not storage.has(year)
+    assert not storage.is_derived(year)
     assert not _marks(storage)
     storage.put(value, year, derived=True)
     storage.put(value, year, "reform", derived=True)
     storage.delete(branch_name="reform")
-    assert storage.is_derived(year) and not storage.has(year, "reform")
+    assert storage.is_derived(year)
+    assert not storage.has(year, "reform")
     storage.delete()
     assert not _marks(storage)
     storage.put(value, year)
@@ -721,7 +729,8 @@ def test_storages_pickled_without_marks_still_work(on_disk, tmp_path):
     old = type(storage).__new__(type(storage))
     old.__setstate__(state)
     restored = pickle.loads(pickle.dumps(old))  # noqa: S301  # reads a pickle this test wrote itself
-    assert restored.has(year) and not restored.is_derived(year)
+    assert restored.has(year)
+    assert not restored.is_derived(year)
     restored.clone()
     restored.put(np.array([20.0]), periods.period("2013"), derived=True)
     assert restored.is_derived(periods.period("2013"))

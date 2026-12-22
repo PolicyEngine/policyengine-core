@@ -59,7 +59,7 @@ with warnings.catch_warnings():
     STORE_ON_DISK = MemoryConfig(max_memory_occupation=0)
 
 
-def disk_simulation(data_storage_dir: str = None):
+def disk_simulation(data_storage_dir: str | None = None):
     """A simulation of ``PEOPLE`` people that stores every value on disk.
 
     With ``data_storage_dir``, the simulation stores them in that folder.

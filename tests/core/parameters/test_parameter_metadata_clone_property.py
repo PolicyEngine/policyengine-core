@@ -123,7 +123,7 @@ def _fresh(history):
     return tree
 
 
-_SETTINGS = dict(max_examples=300, deadline=None, derandomize=True)
+_SETTINGS = {"max_examples": 300, "deadline": None, "derandomize": True}
 
 
 @settings(**_SETTINGS)

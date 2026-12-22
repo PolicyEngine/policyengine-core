@@ -180,12 +180,15 @@ NAMES_KEPT = [
     ),
 ]
 
+VARIABLE = "policyengine_core.variables.variable.Variable"
+
 #: The classes split into private base classes, as ``module.ClassName``.
 CLASSES_KEPT = [
     f"{HOLDER}.Holder",
     f"{SIMULATION_BUILDER}.SimulationBuilder",
     f"{TAX_BENEFIT_SYSTEM}.TaxBenefitSystem",
     f"{SIMULATION}.Simulation",
+    VARIABLE,
 ]
 
 SPLIT_CLASS_MEMBERS = (
@@ -195,6 +198,48 @@ SPLIT_CLASS_MEMBERS = (
 #: Functions Python 3.14 adds to a class with annotations, and earlier
 #: versions don't.
 VERSION_DEPENDENT_NAMES = {"__annotate__", "__annotate_func__"}
+
+#: Each class attribute ``Variable`` gives a value, with that value, as they
+#: were before part of the class moved into a private base class. Country
+#: packages' variables, and core, read them from the class when a variable
+#: leaves them unset. ``uprating`` is left out: a property replaces it.
+VARIABLE_ATTRIBUTE_DEFAULTS = {
+    "adds": None,
+    "current_law_read": False,
+    "defined_for": None,
+    "exhaustive_parameter_dependencies": None,
+    "hidden_input": False,
+    "index_in_module": None,
+    "max_value": None,
+    "metadata": None,
+    "min_value": None,
+    "module_name": None,
+    "requires_computation_after": None,
+    "subtracts": None,
+}
+
+#: The class attributes ``Variable`` declares without a value.
+VARIABLE_ATTRIBUTES_WITHOUT_DEFAULT = [
+    "baseline_variable",
+    "default_value",
+    "definition_period",
+    "documentation",
+    "dtype",
+    "end",
+    "entity",
+    "formulas",
+    "is_neutralized",
+    "json_type",
+    "label",
+    "max_length",
+    "name",
+    "possible_values",
+    "quantity_type",
+    "reference",
+    "set_input",
+    "unit",
+    "value_type",
+]
 
 
 @pytest.mark.parametrize(
@@ -257,3 +302,19 @@ def write_split_class_members() -> None:
 def test_split_classes_keep_their_members(qualified_name):
     expected = json.loads(SPLIT_CLASS_MEMBERS.read_text())[qualified_name]
     assert members_of(split_class(qualified_name)) == expected
+
+
+def test_variable_keeps_its_attribute_defaults():
+    variable_class = split_class(VARIABLE)
+    changed = {
+        name: getattr(variable_class, name, "missing")
+        for name, default in VARIABLE_ATTRIBUTE_DEFAULTS.items()
+        if getattr(variable_class, name, "missing") is not default
+    }
+    assert changed == {}
+    gained = [
+        name
+        for name in VARIABLE_ATTRIBUTES_WITHOUT_DEFAULT
+        if hasattr(variable_class, name)
+    ]
+    assert gained == []

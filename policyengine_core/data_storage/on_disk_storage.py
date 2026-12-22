@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import tempfile
@@ -28,6 +29,8 @@ from policyengine_core.periods import Period
 # ``restore`` reads only the files directly in the directory, so it never
 # reads these.
 REPLACEMENTS_DIR = "replaced"
+
+_OBJECT_JSON = numpy.dtype([("policyengine_object_json", "u1")])
 
 # The storage that removes each storage directory when collected (the last
 # one made without ``preserve_storage_dir`` or set to remove it), by
@@ -91,6 +94,60 @@ def _is_within(key: str, branch_name: str, period: Period) -> bool:
     return key_branch_name == branch_name and period.contains(
         periods.period(key_period)
     )
+
+
+def encode_array(value: ArrayLike, context: str) -> numpy.ndarray:
+    """Return the array to save for ``value``.
+
+    An object array becomes JSON bytes in a named field, by which
+    ``load_array`` recognizes them. So does NumPy's variable-width text, which
+    a file can't hold either. Any other array is returned unchanged. Raises
+    ``TypeError`` for a masked array and for an object JSON can't hold.
+    """
+    if isinstance(value, numpy.ma.MaskedArray):
+        # A file has no place for the mask, so hidden values would come back.
+        message = f"Cannot store {context}: it is a masked array"
+        raise TypeError(message)
+    array = numpy.asarray(value)
+    if not array.dtype.hasobject:
+        return array
+    if array.dtype != object:
+        if array.dtype.kind != "T":
+            message = f"Cannot store {context} with unsupported {array.dtype}"
+            raise TypeError(message)
+        array = array.astype(object)
+    items: list[object] = []
+    for item in array.flat:
+        if item is None or type(item) in (str, bool, int, float):
+            items.append(item)
+        elif isinstance(item, numpy.generic) and item.dtype.char == "g":
+            items.append({"longdouble": str(item)})
+        elif isinstance(item, numpy.str_):
+            # NumPy's own conversions drop trailing NUL characters.
+            items.append(str.__str__(item))
+        elif isinstance(item, numpy.generic) and item.dtype.kind in "biuf":
+            items.append(item.item())
+        else:
+            message = f"Cannot store {context} with unsupported {type(item).__name__}"
+            raise TypeError(message)
+    data = json.dumps((array.shape, items)).encode("ascii")
+    return numpy.frombuffer(data, dtype=_OBJECT_JSON)
+
+
+def load_array(path: str) -> numpy.ndarray:
+    """Restore an encoded object array or read a regular NumPy file."""
+    array = numpy.load(path, allow_pickle=False)
+    if array.dtype != _OBJECT_JSON:
+        return array
+    shape, items = json.loads(
+        array.tobytes(), object_hook=lambda x: numpy.longdouble(x["longdouble"])
+    )
+    return numpy.array(items, dtype=object).reshape(shape)
+
+
+def _can_hold_enum_codes(array: numpy.ndarray) -> bool:
+    """Whether ``array`` holds integers. An enum's codes are always integers."""
+    return array.dtype.kind in "iu"
 
 
 class OnDiskStorage:
@@ -309,10 +366,14 @@ class OnDiskStorage:
         self.read_only = True
 
     def _decode_file(self, file: str) -> ArrayLike:
+        array = load_array(file)
         enum = self._enums.get(file)
-        if enum is not None:
-            return EnumArray(numpy.load(file), enum)
-        return numpy.load(file)
+        # Another storage may have written something else over the enum.
+        if enum is None or not _can_hold_enum_codes(array):
+            return array
+        codes = array.view(EnumArray)
+        codes.possible_values = enum
+        return codes
 
     def get(self, period: Period, branch_name: str = "default") -> ArrayLike:
         if self.is_eternal:
@@ -367,17 +428,18 @@ class OnDiskStorage:
         # ``InMemoryStorage.put`` rejects. A month anchored mid-month, say,
         # would be stored under the key of the calendar month.
         check_storable(branch_name, period)
+        array = encode_array(value, str(period))
         if self.read_only:
             make_non_writable(value)
 
         filename = f"{branch_name}_{period}"
         path = self._path_to_write(filename)
-        if isinstance(value, EnumArray):
+        # An enum's ``astype(str)`` is still an ``EnumArray``, but holds text.
+        if isinstance(value, EnumArray) and _can_hold_enum_codes(array):
             self._enums[path] = value.possible_values
-            value = value.view(numpy.ndarray)
         else:
             self._enums.pop(path, None)
-        numpy.save(path, value)
+        numpy.save(path, array, allow_pickle=False)
         self._files[filename] = path
         self._own_paths[filename] = path
         self._family_files.add(path)

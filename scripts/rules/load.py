@@ -86,9 +86,13 @@ _RULE_KEYS = {
     "exception",
     "downgrade",
 }
-_DOWNGRADE_KEYS = {"reason", "issue"}
+_DOWNGRADE_KEYS = {"reason", "issue", "max_count"}
 DOWNGRADE_ISSUE_FIX = (
     "write issue = <number of the open issue that tracks restoring the rule>"
+)
+DOWNGRADE_MAX_COUNT_FIX = (
+    "write max_count = <the highest count a pull request may raise the "
+    "rule's count to>, or remove it"
 )
 _DISCOVERY_KEYS = {
     "workflows",
@@ -444,7 +448,9 @@ def _downgrade(
 
     It needs a reason and the number of the issue that tracks restoring the
     rule. A section without both is reported and read as absent, so it never
-    allows a weaker rule.
+    allows a weaker rule. Its optional ``max_count`` must be a whole number of
+    at least 0; any other value is reported and read as absent, so it never
+    allows a rise.
     """
     if "downgrade" not in raw:
         return None
@@ -466,9 +472,31 @@ def _downgrade(
             f"{where}.issue must be a positive issue number",
             DOWNGRADE_ISSUE_FIX,
         )
+    max_count = _read_max_count(c, rule_id, downgrade_raw, where)
     if not reason or issue is None:
         return None
-    return Downgrade(reason, issue)
+    return Downgrade(reason, issue, max_count)
+
+
+def _read_max_count(
+    c: _Collector, rule_id: str | None, downgrade_raw: dict[str, Any], where: str
+) -> int | None:
+    """Read ``max_count``, which is optional, from a ``[rule.downgrade]`` table.
+
+    TOML's ``true`` reads as a Python ``bool``, which is an ``int``; it is no
+    count.
+    """
+    if "max_count" not in downgrade_raw:
+        return None
+    value = downgrade_raw["max_count"]
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    c.add(
+        rule_id,
+        f"{where}.max_count must be a whole number of at least 0",
+        DOWNGRADE_MAX_COUNT_FIX,
+    )
+    return None
 
 
 def _autofix(

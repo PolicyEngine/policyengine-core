@@ -10,13 +10,3 @@ policyengine_core/taxscales/abstract_tax_scale.py: EM102
 policyengine_core/taxscales/abstract_tax_scale.py: EM102
 policyengine_core/taxscales/abstract_tax_scale.py: EM102
 policyengine_core/tools/simulation_dumper.py: EM102
-scripts/template_values.py: EM101
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102
-scripts/template_values.py: EM102

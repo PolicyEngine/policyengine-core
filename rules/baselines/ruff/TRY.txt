@@ -6,13 +6,3 @@
 policyengine_core/experimental/memory_config.py: TRY003
 policyengine_core/simulations/individual_sim.py: TRY003
 policyengine_core/tools/simulation_dumper.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003
-scripts/template_values.py: TRY003

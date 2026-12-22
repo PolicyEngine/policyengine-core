@@ -1,19 +1,17 @@
 """Group positions, and the part of ``SimulationBuilder`` that declares entities."""
 
+from __future__ import annotations
+
 import typing
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
-from policyengine_core.entities import Entity, Role
 from policyengine_core.errors import SituationParsingError, VariableNotFoundError
 from policyengine_core.holders import set_input_divide_by_period as divide
 from policyengine_core.holders.holder import parse_boolean_input
-from policyengine_core.periods import Period
-from policyengine_core.populations import GroupPopulation, Population
 from policyengine_core.simulations.helpers import (
     check_type,
     transform_to_strict_syntax,
@@ -21,6 +19,11 @@ from policyengine_core.simulations.helpers import (
 from policyengine_core.variables import Variable
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.entities import Entity, Role
+    from policyengine_core.periods import Period
+    from policyengine_core.populations import GroupPopulation, Population
     from policyengine_core.taxbenefitsystems.tax_benefit_system import (
         TaxBenefitSystem,
     )
@@ -300,7 +303,7 @@ class _EntityDeclaration(_BuilderState):
             )
 
     def explicit_singular_entities(
-        self, tax_benefit_system: "TaxBenefitSystem", input_dict: dict
+        self, tax_benefit_system: TaxBenefitSystem, input_dict: dict
     ) -> dict:
         """Preprocess ``input_dict`` to explicit entities defined using the single-entity shortcut
 

@@ -1,19 +1,24 @@
 """The part of ``Simulation`` that runs formulas and checks their results."""
 
-from typing import Any
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core import periods
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import CycleError, SpiralError
 from policyengine_core.parameters import get_parameter
-from policyengine_core.periods import Instant, Period
-from policyengine_core.populations import Population
 from policyengine_core.simulations._simulation_reforms import _ReformApplication
 from policyengine_core.tracers import TracingParameterNode
-from policyengine_core.variables import Variable
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.periods import Instant, Period
+    from policyengine_core.populations import Population
+    from policyengine_core.variables import Variable
 
 
 class _FormulaRuns(_ReformApplication):

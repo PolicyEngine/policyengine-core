@@ -13,8 +13,10 @@ changes a parameter path that decides it.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Iterable
-from typing import FrozenSet
+from typing import TYPE_CHECKING, FrozenSet
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 @dataclasses.dataclass(frozen=True)

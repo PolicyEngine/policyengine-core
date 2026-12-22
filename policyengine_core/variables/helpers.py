@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import sortedcontainers
 
-from policyengine_core.periods import Period
+if TYPE_CHECKING:
+    from policyengine_core.periods import Period
 
-from .. import variables
+    from .. import variables
 
 
 def get_annualized_variable(

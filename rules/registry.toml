@@ -450,7 +450,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/E.txt"
-count = 616
+count = 615
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its pycodestyle errors rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -474,7 +474,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/EM.txt"
-count = 17
+count = 7
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-errmsg rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1133,30 +1133,6 @@ invocation = "make quality-check"
 
 
 [[rule]]
-id = "core.quality.ruff-baseline-flake8-type-checking"
-category = "quality"
-statement = "Ruff's flake8-type-checking rules (TC) are ignored by ruff check only while rules/baselines/ruff/TC.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
-rationale = "docs/engineering/skills/rules-registry.md#ruff-baselines"
-scope = ["**/*.py", "**/*.ipynb"]
-tier = "mechanical"
-status = "ratcheted"
-autofix = false
-[rule.enforcer]
-kind = "quality-guard"
-name = "ruff-baselines"
-[rule.baseline]
-file = "rules/baselines/ruff/TC.txt"
-count = 28
-[rule.downgrade]
-reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-type-checking rules, listed so they can be fixed in later pull requests"
-issue = 732
-[[rule.ci]]
-workflow = ".github/workflows/pr.yaml"
-job = "quality"
-invocation = "make quality-check"
-
-
-[[rule]]
 id = "core.quality.ruff-baseline-flake8-todos"
 category = "quality"
 statement = "Ruff's flake8-todos rules (TD) are ignored by ruff check only while rules/baselines/ruff/TD.txt lists their findings: the ruff-baselines check fails on a finding the file doesn't list and on a listed finding that is gone, and the count may only fall."
@@ -1218,7 +1194,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/TRY.txt"
-count = 13
+count = 3
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its tryceratops rules, listed so they can be fixed in later pull requests"
 issue = 732
@@ -1822,7 +1798,7 @@ kind = "none"
 [[rule]]
 id = "core.process.agents-suppress-as-last-resort"
 category = "process"
-statement = "Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows is core.quality.inline-suppressions-only-shrink."
+statement = "Agents add an inline suppression (noqa, type: ignore or pyright: ignore) only when neither a code change nor a checker setting removes the finding, and a pull request lists every inline suppression it adds, with the reason. That each suppression names its codes and gives its reason is the mechanical rule core.quality.suppressions-explained, and that their number never grows, except up to a maximum a person recorded on the base branch, is core.quality.inline-suppressions-only-shrink."
 rationale = "docs/engineering/skills/rules-registry.md#suppression-comments-are-a-last-resort"
 scope = ["**/*.py"]
 tier = "judgment"
@@ -2260,12 +2236,12 @@ workflow = ".github/workflows/pr.yaml"
 job = "PolicyEngineUSCompare"
 invocation = "country_main_tests.py compare"
 
-# Inline suppressions: the total may not grow, and each new one names its
-# codes and gives a reason.
+# Inline suppressions: the total may not grow, except up to the max_count the
+# base branch records, and each new one names its codes and gives a reason.
 [[rule]]
 id = "core.quality.inline-suppressions-only-shrink"
 category = "quality"
-statement = "The total number of inline suppressions may not grow. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch: a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment."
+statement = "The total number of inline suppressions may not grow, except up to a maximum a person recorded. Every suppression directive in a tracked Python file (a # noqa; Ruff's ruff: ignore, disable and file-ignore forms; a file-level ruff: noqa or flake8: noqa on its own line; the isort directives that switch off import sorting; and a type: ignore or pyright: ignore comment) is listed in rules/baselines/noqa-comments.txt, one entry per directive as `<path>: <codes>`, and the total may not grow against the base branch, except up to the `max_count` a person recorded in the rule's `[rule.downgrade]` section on the base branch; otherwise a pull request may add a suppression only by removing another. The check counts directives only, so it does not stop a swap at the same total, a rename, or a code added to an existing comment."
 rationale = "docs/engineering/skills/rules-registry.md#inline-suppressions"
 scope = ["**/*.py", "rules/baselines/noqa-comments.txt"]
 tier = "mechanical"
@@ -2282,8 +2258,9 @@ invocation = "make quality-check"
 file = "rules/baselines/noqa-comments.txt"
 count = 52
 [rule.downgrade]
-reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them."
+reason = "The rule starts ratcheted with the inline suppressions core had when the check was added, rather than enforced at zero; the issue tracks removing them. max_count: stage 1.5's fix tasks add the explained suppressions Anthony approved on 2026-12-16 (question 7 of 1.5); 1.5 · 20 removes it."
 issue = 699
+max_count = 363
 [rule.proof]
 bad_fixture = "scripts/rules/tests/fixtures/noqa_comments/bad.toml"
 good_fixture = "scripts/rules/tests/fixtures/noqa_comments/good.toml"

@@ -233,7 +233,8 @@ class Proof:
 class Baseline:
     """A ratcheted rule's file of tolerated violations and the number it lists.
 
-    The count must match the file and may never grow relative to the base branch.
+    The count must match the file and may not grow relative to the base branch,
+    except up to a ``max_count`` the base branch's ``[rule.downgrade]`` records.
     """
 
     file: str
@@ -265,11 +266,14 @@ class Downgrade:
     """A ``[rule.downgrade]``: why a person weakened the rule, and its tracking issue.
 
     ``issue`` is the number of the open issue, in ``Registry.issue_repository``,
-    that tracks restoring the rule.
+    that tracks restoring the rule. ``max_count``, when a person records it,
+    is the highest count a pull request may raise the rule's baseline count
+    to; the rules guard reads it from the base branch's registry.
     """
 
     reason: str
     issue: int
+    max_count: int | None = None
 
 
 @dataclass(frozen=True)

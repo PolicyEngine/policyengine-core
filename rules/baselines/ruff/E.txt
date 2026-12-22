@@ -536,7 +536,6 @@ tests/core/test_data_storage_dir.py: E501
 tests/core/test_disk_storage_delete_property.py: E402
 tests/core/test_disk_storage_delete_property.py: E402
 tests/core/test_disk_storage_differential.py: E402
-tests/core/test_disk_storage_differential.py: E402
 tests/core/test_fast_cache_contained_periods.py: E501
 tests/core/test_fast_cache_contained_periods_property.py: E402
 tests/core/test_fast_cache_contained_periods_property.py: E402

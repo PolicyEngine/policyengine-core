@@ -1,6 +1,7 @@
 """The part of ``Simulation`` that counts calculations and records their reads."""
 
-from collections.abc import Iterator
+from __future__ import annotations
+
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, cast
 
@@ -12,6 +13,8 @@ from policyengine_core.simulations._frames import (
 from policyengine_core.simulations._simulation_stored_values import _StoredValues
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.tracers.dependency_recorder import DependencyRecorder
 
@@ -131,7 +134,7 @@ class _Measurements(_StoredValues):
                     simulation.__dict__.pop("_calculation_counts", None)
 
     @contextmanager
-    def record_dependencies(self) -> Iterator["DependencyRecorder"]:
+    def record_dependencies(self) -> Iterator[DependencyRecorder]:
         """Record what each value stored during a ``with`` block was
         calculated from::
 

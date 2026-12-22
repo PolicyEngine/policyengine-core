@@ -1,9 +1,10 @@
 """The part of ``Simulation`` that calculates a variable through its caches."""
 
+from __future__ import annotations
+
 from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from policyengine_core._calculation_counts import RETRY_RESULTS, STORED_VALUES
 from policyengine_core.data.dataset import Dataset
@@ -11,9 +12,7 @@ from policyengine_core.data_storage.non_writable import make_non_writable
 from policyengine_core.data_storage.store_history import next_sequence_number
 from policyengine_core.enums import Enum, EnumArray
 from policyengine_core.errors import SpiralError
-from policyengine_core.holders.holder import Holder
 from policyengine_core.parameters import get_parameter
-from policyengine_core.periods import Period
 from policyengine_core.periods.config import MONTH, YEAR
 from policyengine_core.simulations._frames import (
     _calculation_frames,
@@ -32,6 +31,10 @@ from policyengine_core.tracers import FullTracer, TracingParameterNodeAtInstant
 from policyengine_core.variables import QuantityType, Variable
 
 if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from policyengine_core.holders.holder import Holder
+    from policyengine_core.periods import Period
     from policyengine_core.simulations.simulation import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
@@ -49,7 +52,7 @@ def _untraced(parameters_at_instant: object) -> object:
 
 
 def _is_abolished(
-    system: "TaxBenefitSystem", name: str, requested: Period | None
+    system: TaxBenefitSystem, name: str, requested: Period | None
 ) -> bool:
     """Check the switch without recording it as a formula parameter."""
     try:

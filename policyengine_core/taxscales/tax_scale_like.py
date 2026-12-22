@@ -4,11 +4,11 @@ import abc
 import copy
 import typing
 
-import numpy
-
 from policyengine_core import commons
 
 if typing.TYPE_CHECKING:
+    import numpy
+
     NumericalArray = typing.Union[numpy.int_, numpy.float64]
 
 

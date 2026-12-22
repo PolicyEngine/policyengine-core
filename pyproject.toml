@@ -1,6 +1,6 @@
 [project]
 name = "policyengine-core"
-version = "3.49.38"
+version = "3.49.39"
 description = "Core microsimulation engine enabling country-specific policy models."
 readme = "README.md"
 authors = [
@@ -160,7 +160,7 @@ ignore = [
     "A", "ANN", "ARG", "B", "BLE", "C4", "C90", "D", "DTZ", "E", "EM", "ERA",
     "EXE", "F", "FBT", "FIX", "FLY", "G", "ICN", "INP", "ISC", "LOG", "N",
     "NPY", "PD", "PERF", "PGH", "PIE", "PL", "PT", "PTH", "PYI", "RET", "RUF",
-    "S", "SIM", "SLF", "SLOT", "TC", "TD", "TID", "TRY", "UP", "W",
+    "S", "SIM", "SLF", "SLOT", "TD", "TID", "TRY", "UP", "W",
 ]
 
 [tool.ruff.lint.per-file-ignores]

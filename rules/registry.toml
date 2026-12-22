@@ -426,7 +426,7 @@ kind = "quality-guard"
 name = "ruff-baselines"
 [rule.baseline]
 file = "rules/baselines/ruff/DTZ.txt"
-count = 6
+count = 2
 [rule.downgrade]
 reason = "Starts ratcheted with the findings Ruff 0.16.10 reports in core for its flake8-datetimez rules, listed so they can be fixed in later pull requests"
 issue = 732

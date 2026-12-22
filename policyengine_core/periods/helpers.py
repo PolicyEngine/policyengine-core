@@ -97,13 +97,17 @@ def instant_date(instant):
 def _parse_simple_period(value: str):
     """Cached parsing of simple periods respecting the ISO format."""
     try:
-        date = datetime.datetime.strptime(value, "%Y")
+        date = datetime.datetime.strptime(value, "%Y").replace(tzinfo=datetime.UTC)
     except ValueError:
         try:
-            date = datetime.datetime.strptime(value, "%Y-%m")
+            date = datetime.datetime.strptime(value, "%Y-%m").replace(
+                tzinfo=datetime.UTC
+            )
         except ValueError:
             try:
-                date = datetime.datetime.strptime(value, "%Y-%m-%d")
+                date = datetime.datetime.strptime(value, "%Y-%m-%d").replace(
+                    tzinfo=datetime.UTC
+                )
             except ValueError:
                 return None
             else:

@@ -3,9 +3,5 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-policyengine_core/periods/helpers.py: DTZ007
-policyengine_core/periods/helpers.py: DTZ007
-policyengine_core/periods/helpers.py: DTZ007
-policyengine_core/simulations/simulation_builder.py: DTZ005
 policyengine_core/variables/variable.py: DTZ007
 policyengine_core/variables/variable.py: DTZ007

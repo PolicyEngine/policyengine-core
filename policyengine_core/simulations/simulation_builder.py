@@ -489,7 +489,7 @@ class SimulationBuilder(_EntityDeclaration, _AxisExpansion):
         else:
             # If at absolute worst, no period is specified anywhere,
             # use current year
-            self.default_period = periods.period(datetime.now().year)
+            self.default_period = periods.period(datetime.now().astimezone().year)
 
     def finalize_variables_init(self, population):
         # Due to set_input mechanism, we must bufferize all inputs, then actually set them,

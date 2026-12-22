@@ -8,7 +8,9 @@
 # pytest exits 1 when a test fails, which compare sorts out. Any other failing
 # status means the tests stopped before they all ran, and the release run kept
 # no record of its YAML tests from which compare could find the rest missing,
-# so the script fails then. `--frozen --no-sync` keeps policyengine-uk's lock
+# so the script fails then. When the command exits 1 before pytest starts, as
+# when it can't load policyengine-uk, it writes no outcome log, and compare
+# fails for want of one. `--frozen --no-sync` keeps policyengine-uk's lock
 # unread and this Core in place of the locked one.
 set -euo pipefail
 

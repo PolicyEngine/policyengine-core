@@ -78,7 +78,7 @@ class CountryPackage:
     # How a new Core release reaches the package, for the comment.
     release_reaches_it: str
     # Tests these jobs leave out, with the reason; compare drops them from
-    # the release run's results.
+    # both runs' results.
     left_out: dict[str, str] = field(default_factory=dict)
     # A note for the summary on what the release run kept.
     note: str = ""
@@ -395,8 +395,10 @@ def failure_kind(
     """Return which of compare's lists a test that fails with this Core goes in."""
     if released.get(test) == "failed":
         return "both"
-    # The release run's own record of a module it did not collect has the
-    # module's node ID, like a failure to collect it with this Core.
+    # In an outcome log, the release run's own record of a module it did not
+    # collect has the module's node ID, like a failure to collect it with this
+    # Core. A JUnit report names the module's record "::<module>", so
+    # policyengine-us lists that failure as a break, as it did before.
     if test in uncollected or (test not in released and in_modules(test, uncollected)):
         return "unsure"
     return "broken"

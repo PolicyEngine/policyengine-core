@@ -9,9 +9,9 @@ on:
 # A new push to a pull request supersedes the run on its previous head. Cancel
 # that run instead of letting its jobs (8 Test, 8 smoke, 4 checks, and on a PR
 # that isn't a draft about 12 policyengine-us main jobs and 12 policyengine-uk
-# main jobs) keep holding org-wide shared runners. From 2026-10-06 to 10-08, 21 of 55 PR runs were superseded while
-# still running, and finishing them used 850 runner-minutes (26% of this
-# workflow).
+# main jobs) keep holding org-wide shared runners. From 2026-10-06 to 10-08,
+# 21 of 55 PR runs were superseded while still running, and finishing them
+# used 850 runner-minutes (26% of this workflow).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -189,8 +189,7 @@ jobs:
   # The one check of this workflow for master's ruleset to require by name.
   # It needs every other job but the policyengine-us and policyengine-uk jobs,
   # whose rules are advisory, and passes only when each of them succeeded: a
-  # skipped job counts
-  # as a failure, as a failed or cancelled one does (rule
+  # skipped job counts as a failure, as a failed or cancelled one does (rule
   # core.ci.required-checks). always() runs it even when a job it needs
   # failed, since GitHub counts a skipped required check as passed. A job
   # added to this workflow is added to its needs.

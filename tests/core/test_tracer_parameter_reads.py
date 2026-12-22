@@ -617,8 +617,9 @@ def test_key_look_up_before_a_parameter_starts_records_that_parameter(
     ]
 
 
-class Zone(str, enum.Enum):  # noqa: UP042  # the test needs str() to differ from the value
-    NORTH = "north"
+# A str and Enum subclass, not a StrEnum, whose str() would be the value: the
+# functional form builds the same class as `class Zone(str, enum.Enum)`.
+Zone = enum.Enum("Zone", {"NORTH": "north"}, type=str)
 
 
 def test_key_look_up_by_a_string_enum_member_records_the_member_as_a_path(

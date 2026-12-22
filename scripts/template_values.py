@@ -14,8 +14,7 @@ any difference, however small.
 
 Run it from the repository root:
 
-    make compare-template-values                 # base: where this branch left
-    origin/master
+    make compare-template-values                 # base: merge base with origin/master
     make compare-template-values BASE=<git ref>  # any other commit, branch or tag
 
 It installs the base version and this working tree (uncommitted changes

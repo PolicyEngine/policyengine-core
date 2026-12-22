@@ -1,1 +1,1 @@
-Fix Ruff's style findings in core, keeping every name country packages import.
+Fix Ruff's style findings in core, keeping every name country packages import. Bare `except:` blocks now catch `Exception`, so `KeyboardInterrupt` and `SystemExit` pass through instead of becoming a `ValueError` or a fallback value, and warnings that used the root logger now use module loggers, so core no longer runs `logging.basicConfig` on the root logger.

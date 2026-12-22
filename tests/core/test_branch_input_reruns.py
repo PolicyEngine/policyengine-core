@@ -551,7 +551,7 @@ def test_refused_result_is_not_kept_by_a_caller_in_another_family():
 
 
 def test_caller_in_the_same_family_runs_again_after_the_change():
-    """A parent read its branch, then a branch formula it called changed that input."""
+    """A parent read its branch; a formula it then called changed the branch's input."""
 
     def run(input_first):
         def changes_source(person, period):

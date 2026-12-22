@@ -414,11 +414,11 @@ class Simulation(_Samples):
             if original_input.get("axes") is not None:
                 original_input["axes"] = {}
             # Hash the situation input to a random number, so situations with axes
-            # behave the
-            # same ways as the same situations without axes. ``sort_keys=True``
-            # keeps the hash stable across equivalent inputs built from differently
-            # ordered dicts, and ``_stable_hash_to_seed`` keeps it stable across
-            # Python processes (built-in ``hash`` is randomized per process).
+            # behave the same ways as the same situations without axes.
+            # ``sort_keys=True`` keeps the hash stable across equivalent inputs built
+            # from differently ordered dicts, and ``_stable_hash_to_seed`` keeps it
+            # stable across Python processes (built-in ``hash`` is randomized per
+            # process).
             hashed_input = _stable_hash_to_seed(
                 json.dumps(original_input, sort_keys=True)
             )

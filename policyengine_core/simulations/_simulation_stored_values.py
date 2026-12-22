@@ -255,9 +255,8 @@ class _StoredValues(_SimulationState):
         >>> simulation = Simulation(CountryTaxBenefitSystem())
         >>> simulation.set_input('age', '2018-04', [12, 14])
         >>> simulation.set_input('age', '2018-05', [13, 14])
-        >>> simulation.get_known_periods('age')
-        [Period((u'month', Instant((2018, 5, 1)), 1)), Period((u'month', Instant((2018,
-        4, 1)), 1))]
+        >>> [str(period) for period in simulation.get_known_periods('age')]
+        ['2018-05', '2018-04']
 
         """
         return self.get_holder(variable).get_known_periods()
@@ -281,27 +280,25 @@ class _StoredValues(_SimulationState):
         variable. To read more about this, check the `documentation
         <https://openfisca.org/doc/coding-the-legislation/35_periods.html#automatically-process-variable-inputs-defined-for-periods-not-matching-the-definitionperiod>`_.
 
-        On a branch (see :meth:`get_branch`), the input also drops what the
-        branch holds that may have been calculated from the value it
-        replaces, so what the branch calculates next uses the input, as a
-        simulation given the input before calculating anything would. Every
-        value is stored after everything it was calculated from, and each
-        simulation records the first stores its values may have been
-        calculated from (see :mod:`policyengine_core.data_storage.store_history`):
-        its own, its parent's when it was created, and those of simulations
-        its formulas calculated in. The branch drops each value it holds,
-        other than an input, stored at or after the earliest recorded store of
-        ``variable_name`` for a period that shares a day with ``period``, or
-        the earliest recorded value of ``variable_name`` uprated or carried
-        over from another period (or given the default for want of one), or
-        the first value that may depend on anything (restored from a dump,
-        or calculated from a macro-cache read). If there is none of these,
-        nothing it holds depends on the value and nothing is dropped. That is the case
-        when a formula creates the branch while
-        still calculating the variable it overrides, unless another branch
-        it created for the same comparison already returned a value
-        calculated from the variable; then only what came back from there,
-        and what was calculated after, is dropped.
+        On a branch (see :meth:`get_branch`), the input also drops what the branch holds
+        that may have been calculated from the value it replaces, so what the branch
+        calculates next uses the input, as a simulation given the input before
+        calculating anything would. Every value is stored after everything it was
+        calculated from, and each simulation records the first stores its values may
+        have been calculated from (see
+        :mod:`policyengine_core.data_storage.store_history`): its own, its parent's when
+        it was created, and those of simulations its formulas calculated in. The branch
+        drops each value it holds, other than an input, stored at or after the earliest
+        recorded store of ``variable_name`` for a period that shares a day with
+        ``period``, or the earliest recorded value of ``variable_name`` uprated or
+        carried over from another period (or given the default for want of one), or the
+        first value that may depend on anything (restored from a dump, or calculated
+        from a macro-cache read). If there is none of these, nothing it holds depends on
+        the value and nothing is dropped. That is the case when a formula creates the
+        branch while still calculating the variable it overrides, unless another branch
+        it created for the same comparison already returned a value calculated from the
+        variable; then only what came back from there, and what was calculated after, is
+        dropped.
 
         Once an input is set on it, the branch stops reading macro-cache
         files, which are keyed by branch name and period but not by inputs.

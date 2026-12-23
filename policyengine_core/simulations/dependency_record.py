@@ -32,7 +32,7 @@ from policyengine_core import periods
 from policyengine_core.simulations.current_law_values import PeriodKey
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from pathlib import Path
 
     from policyengine_core.periods import Period
@@ -484,7 +484,7 @@ class DependencyRecord:
             for path, variable, period in data["keys"]
         ]
 
-        def known(items):
+        def known(items: Iterable[Sequence[Any]]) -> tuple[KnownPeriodsRead, ...]:
             return tuple(
                 KnownPeriodsRead(path_list[path], str(variable))
                 for path, variable in items

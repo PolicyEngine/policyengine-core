@@ -17,7 +17,7 @@ MAX_DYNAMIC_BREAKDOWN_VALUES = 10_000
 
 @_timed_step(counted_tree=_returned_tree)
 def homogenize_parameter_structures(
-    root: ParameterNode, variables: dict[str, Variable], default_value: Any = 0
+    root: ParameterNode, variables: dict[str, Variable], default_value: object = 0
 ) -> ParameterNode:
     """Homogenize a parameter tree's structure to match the structure of the variables.
 
@@ -67,7 +67,7 @@ def homogenize_parameter_node(
     node: ParameterNode,
     breakdown: list[str],
     variables: dict[str, Variable],
-    default_value: Any,
+    default_value: object,
 ) -> ParameterNode:
     """Give ``node`` a child for each value of each breakdown in ``breakdown``.
 
@@ -239,7 +239,7 @@ def validate_dynamic_breakdown_range_cardinality(
     validate_dynamic_breakdown_cardinality(count, expression)
 
 
-def evaluate_dynamic_breakdown_node(node: ast.AST) -> Any:
+def evaluate_dynamic_breakdown_node(node: ast.AST) -> Any:  # noqa: ANN401  # literal, collection or range
     """Return the value of ``node``, a node of a parsed breakdown expression.
 
     Allows constants; lists, tuples and sets of allowed nodes; a sign (``+`` or

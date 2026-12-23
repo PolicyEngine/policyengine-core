@@ -5,12 +5,16 @@ A variable is a property of an Entity such as a Person, a Household…
 See https://openfisca.org/doc/key-concepts/variables.html
 """
 
+import numpy as np
+
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Household, Person
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.periods import MONTH
+from policyengine_core.parameters import ParameterNode
+from policyengine_core.periods import MONTH, Period
+from policyengine_core.tracers import TracingParameterNode
 from policyengine_core.variables import Variable
 
 # The parenting allowance goes to a single parent with someone in the household
@@ -35,7 +39,9 @@ class basic_income(Variable):
         "https://law.gov.example/basic_income"  # Always use the most official source
     )
 
-    def formula_2016_12(person, period, parameters):
+    def formula_2016_12(
+        person, period: Period, parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Return the basic income for every adult, whatever their income.
 
         Since Dec 1st 2016, the basic income is provided to any adult, without
@@ -48,7 +54,9 @@ class basic_income(Variable):
             age_condition * parameters(period).benefits.basic_income
         )  # This '*' is a vectorial 'if'. See https://openfisca.org/doc/coding-the-legislation/25_vectorial_computing.html#control-structures
 
-    def formula_2015_12(person, period, parameters):
+    def formula_2015_12(
+        person, period: Period, parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Return the basic income for every adult with no salary.
 
         From Dec 1st 2015 to Nov 30 2016, the basic income is provided to adults who
@@ -88,7 +96,9 @@ class housing_allowance(Variable):
     It disappeared in Dec 2016.
     """
 
-    def formula_1980(household, period, parameters):
+    def formula_1980(
+        household, period: Period, parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Housing allowance.
 
         This allowance was introduced on the 1st of Jan 1980.
@@ -115,7 +125,9 @@ class pension(Variable):
         "https://ar.wikipedia.org/wiki/تقاعد",
     ]
 
-    def formula(person, period, parameters):
+    def formula(
+        person, period: Period, parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Pension for the elderly.
 
         A person's pension depends on their birth date.
@@ -139,7 +151,9 @@ class parenting_allowance(Variable):
     documentation = "Loosely based on the Australian parenting pension."
     reference = "https://www.servicesaustralia.gov.au/individuals/services/centrelink/parenting-payment/who-can-get-it"
 
-    def formula(household, period, parameters):
+    def formula(
+        household, period: Period, parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Parenting allowance for households.
 
         A person's parenting allowance depends on how many dependents they have,
@@ -172,7 +186,9 @@ class household_income(Variable):
     definition_period = MONTH
     label = "The sum of the salaries of those living in a household"
 
-    def formula(household, period, _parameters):
+    def formula(
+        household, period: Period, _parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Return the sum of the salaries of the household's members."""
         salaries = household.members("salary", period)
         return household.sum(salaries)

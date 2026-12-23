@@ -11,6 +11,7 @@ import sys
 import weakref
 from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
@@ -29,6 +30,9 @@ from policyengine_core.tools._version_comparison import (
     recorder,
     reforms,
 )
+
+if TYPE_CHECKING:
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 TEMPLATE = "policyengine_core.country_template"
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "version_comparison"
@@ -1115,7 +1119,7 @@ def test_parameter_paths_are_looked_up_among_a_nodes_children():
     )
     assert recorder._parameter_at_path(root, "tax[0].rate")("2021-01-01") == 0.1
     assert recorder._boolean_leaves(
-        SimpleNamespace(parameters=root), "medicaid.parent"
+        cast("TaxBenefitSystem", SimpleNamespace(parameters=root)), "medicaid.parent"
     ) == ["medicaid.parent.in_effect"]
     assert recorder.reform_changes(
         {"scale": {"medicaid.parent.income_limit": 2}}, root, [2025]

@@ -36,7 +36,7 @@ class _BranchClone:
     shares.
     """
 
-    def __init__(self, simulation: Simulation):
+    def __init__(self, simulation: Simulation) -> None:
         self.simulation = simulation
         self.pending = True
 

@@ -77,7 +77,7 @@ import sys
 import traceback
 import types
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 #: The package the parts load into when this file has no package of its own:
 #: when it runs as a program (``__package__`` is ``None``) or is loaded by its
@@ -104,6 +104,8 @@ def _part(name: str) -> types.ModuleType:
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from scripts import _benchmark_measurement as _measurement
     from scripts import _benchmark_report as _report
     from scripts._benchmark_measurement import (
@@ -226,7 +228,7 @@ def _machine_description() -> dict:
     }
 
 
-def _load_average():
+def _load_average() -> list[float] | None:
     try:
         return [round(value, 2) for value in os.getloadavg()]
     except (AttributeError, OSError):
@@ -267,7 +269,9 @@ def _tail(text: str, lines: int = 20) -> str:
     return "\n".join((text or "").strip().splitlines()[-lines:])
 
 
-def _run_in_side(python: str, arguments: list, workdir: Path):
+def _run_in_side(
+    python: str, arguments: list, workdir: Path
+) -> subprocess.CompletedProcess[str]:
     """Run one subcommand of this file with a side's Python.
 
     ``-I`` keeps ``PYTHONPATH``, user site-packages and this file's folder out
@@ -285,7 +289,9 @@ def _run_in_side(python: str, arguments: list, workdir: Path):
     )
 
 
-def _read_record(path: Path, completed, description: dict) -> dict:
+def _read_record(
+    path: Path, completed: subprocess.CompletedProcess[str], description: dict
+) -> dict:
     """Return the record a subcommand wrote, or one describing why it wrote none."""
     if completed.returncode == 0 and path.is_file():
         return json.loads(path.read_text(encoding="utf-8"))
@@ -299,7 +305,13 @@ def _read_record(path: Path, completed, description: dict) -> dict:
     }
 
 
-def _resolve_side_python(side: str, python, install, output: Path, python_version):
+def _resolve_side_python(
+    side: str,
+    python: str | None,
+    install: list[str] | None,
+    output: Path,
+    python_version: str,
+) -> str:
     try:
         from policyengine_core.tools._version_comparison.environments import (  # noqa: PLC0415  # would load core before the timed import
             SideEnvironment,
@@ -323,7 +335,7 @@ def _resolve_side_python(side: str, python, install, output: Path, python_versio
         raise SideError(str(error)) from error
 
 
-def _with_text_dates(value):
+def _with_text_dates(value: Any) -> Any:  # noqa: ANN401  # YAML or JSON of any shape
     """Return the value with every date YAML read written as ISO text.
 
     A date YAML read is an unquoted ``2026-01-01``. ISO text is how
@@ -370,7 +382,9 @@ def _read_mapping_file(path: str, option: str) -> dict:
     return contents
 
 
-def _refuse_an_environment_being_rebuilt(arguments, output: Path) -> None:
+def _refuse_an_environment_being_rebuilt(
+    arguments: argparse.Namespace, output: Path
+) -> None:
     """Refuse a side's ``--*-python`` inside an environment the other side rebuilds.
 
     The other side's ``--*-install`` makes that environment again, in place, in
@@ -578,7 +592,7 @@ def _write_reports(output: Path, report: dict) -> None:
     print(f"Wrote {output / 'report.md'} and {output / 'report.json'}", file=sys.stderr)
 
 
-def run(arguments) -> int:
+def run(arguments: argparse.Namespace) -> int:
     stages = list(dict.fromkeys(arguments.stages or STAGES))
     if arguments.repeats < 1:
         msg = "--repeats must be at least 1"
@@ -700,7 +714,9 @@ def _write_record(record: dict, path: str) -> None:
 
 def _measure_command(arguments: argparse.Namespace) -> int:
     plan = json.loads(Path(arguments.plan).read_text(encoding="utf-8"))
-    record = measure_stage(plan, arguments.stage, arguments.sample, arguments.counted)
+    record = measure_stage(
+        plan, arguments.stage, arguments.sample, counted=arguments.counted
+    )
     _write_record(record, arguments.record)
     return 0
 
@@ -737,7 +753,7 @@ def _run_subcommand(arguments: argparse.Namespace) -> int:
     return 4
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     try:
         return _run_subcommand(arguments)

@@ -9,13 +9,12 @@ import sys
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Any, Union
 
 import numpy as np
 
 from policyengine_core import parameters, periods, tools
 from policyengine_core.errors import ParameterNotFoundError
-from policyengine_core.parameters import helpers
 
 if TYPE_CHECKING:
     from policyengine_core.parameters.parameter_node import ParameterNode
@@ -61,7 +60,7 @@ if hasattr(os, "register_at_fork"):
     os.register_at_fork(after_in_child=_replace_resolution_lock)
 
 
-def _copied_state(instance):
+def _copied_state(instance: object) -> dict | tuple[dict | None, dict] | None:
     """Return what ``object.__getstate__`` gives, with the instance dictionary copied.
 
     That is a ``dict``, ``None`` when it is empty, or a ``(dict, slots)`` pair for
@@ -82,7 +81,7 @@ def _copied_state(instance):
 _DATES = set()
 
 
-def _is_date(instant_str) -> bool:
+def _is_date(instant_str: object) -> bool:
     if not isinstance(instant_str, str):
         return False
     if instant_str in _DATES:
@@ -105,7 +104,7 @@ class _LazyChildren:
 
     __slots__ = ("absent", "added", "children", "instant", "resolved", "source")
 
-    def __init__(self, instant: str, source: dict):
+    def __init__(self, instant: str, source: dict) -> None:
         self.instant = instant
         # Each child's parameter node as at construction, in order; None once
         # every child is resolved.
@@ -133,7 +132,7 @@ class _LazyChildren:
             _resolve_remaining(self)
             return {name: getattr(self, name) for name in self.__slots__}
 
-    def __setstate__(self, state) -> None:
+    def __setstate__(self, state: dict | tuple[None, dict]) -> None:
         if isinstance(state, tuple):
             # ``(None, slots)``, as ``object.__getstate__`` gives for a class
             # with ``__slots__``.
@@ -168,7 +167,7 @@ class ParameterNodeAtInstant:
     every child is built up front, as before.
     """
 
-    def __init__(self, name: str, node: "ParameterNode", instant_str: str):
+    def __init__(self, name: str, node: "ParameterNode", instant_str: str) -> None:
         """Set up the node to read the children of ``node`` at ``instant_str``.
 
         Each child's value is taken from ``node`` the first time the child is read,
@@ -222,7 +221,9 @@ class ParameterNodeAtInstant:
             # still does that, and otherwise holds what that build held.
             _resolve_remaining(state)
 
-    def add_child(self, child_name: str, child_at_instant: "ParameterNodeAtInstant"):
+    def add_child(
+        self, child_name: str, child_at_instant: "ParameterNodeAtInstant"
+    ) -> None:
         """Add ``child_at_instant`` as the child named ``child_name``.
 
         It is set as an attribute and listed among the children, and item access
@@ -240,7 +241,7 @@ class ParameterNodeAtInstant:
                 state.children[child_name] = child_at_instant
         setattr(self, child_name, child_at_instant)
 
-    def __getattr__(self, key: str):
+    def __getattr__(self, key: str) -> Any:  # noqa: ANN401  # child node, scale or YAML value
         """Return the child named ``key``, reading it from the parameters if needed.
 
         For ``_children``, reads every child and returns them by name. Raises
@@ -263,22 +264,23 @@ class ParameterNodeAtInstant:
             # another copy changes only that copy's attribute, as before.
             self.__dict__.setdefault(key, child_at_instant)
             return child_at_instant
-        param_name = helpers._compose_name(self._name, item_name=key)
+        # A root node has no name: the error names the child alone.
+        param_name = f"{self._name}[{key}]" if self._name else key
         raise ParameterNotFoundError(param_name, self._instant_str)
 
-    def __dir__(self):
+    def __dir__(self) -> list[str]:
         """Return the node's attribute names and its children's names."""
         children = self._children
         names = set(super().__dir__()) | set(map(str, children))
         names.discard(_STATE)
         return list(names)
 
-    def __getstate__(self):
+    def __getstate__(self) -> dict | tuple[dict | None, dict] | None:
         """Return the state to copy or pickle, as ``_copied_state`` gives it."""
         # Reads resolve children into ``__dict__``: see ``_copied_state``.
         return _copied_state(self)
 
-    def __setstate__(self, state):
+    def __setstate__(self, state: dict | tuple[dict | None, dict] | None) -> None:
         """Restore the instance's state from a copy or pickle.
 
         A state from a version that built every child up front has no record of
@@ -358,7 +360,7 @@ class ParameterNodeAtInstant:
         )
 
 
-def _resolve(state: _LazyChildren, child_name):
+def _resolve(state: _LazyChildren, child_name: str) -> object:
     """Return a child as the parameters give it, resolving it if no read has yet.
 
     Returns ``_MISSING`` if the node has no such child or it has no value at the
@@ -391,7 +393,7 @@ def _resolve(state: _LazyChildren, child_name):
         return _MISSING if child_at_instant is None else child_at_instant
 
 
-def _complete(state: _LazyChildren):
+def _complete(state: _LazyChildren) -> None:
     """Order every child once all of ``source`` is resolved.
 
     Let go of the parameter nodes. The caller holds ``_resolution_state.lock``.
@@ -414,7 +416,7 @@ def _complete(state: _LazyChildren):
     state.absent = set()
 
 
-def _resolve_remaining(state: _LazyChildren):
+def _resolve_remaining(state: _LazyChildren) -> None:
     """Resolve every child not read yet, and order every child."""
     with _resolution_state.lock:
         if state.children is None:

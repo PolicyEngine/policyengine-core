@@ -86,6 +86,7 @@ def _part(name: str) -> types.ModuleType:
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from policyengine_core.simulations import Microsimulation, Simulation
     from scripts._template_values_environments import (
         CommandError,
         _install,
@@ -170,7 +171,9 @@ class Difference:
     after: dict[str, Any] | None
 
 
-def encode_values(array: Any) -> dict[str, Any]:
+def encode_values(
+    array: Any,  # noqa: ANN401  # any calculation result, checked with hasattr
+) -> dict[str, Any]:
     """Return a calculation result as JSON-ready data that keeps its exact value.
 
     Floats are converted to Python floats, which hold every float32 and
@@ -207,14 +210,18 @@ def encode_values(array: Any) -> dict[str, Any]:
     return {"dtype": str(array.dtype), "values": array.tolist()}
 
 
-def _text(item: Any) -> str:
+def _text(item: object) -> str:
     # Text with a maximum length is stored as bytes.
     if isinstance(item, bytes):
         return item.decode("utf-8", errors="backslashreplace")
     return str(item)
 
 
-def calculate_entry(simulation: Any, variable_name: str, period: str) -> dict[str, Any]:
+def calculate_entry(
+    simulation: Simulation,
+    variable_name: str,
+    period: str,
+) -> dict[str, Any]:
     """Calculate one variable for one period, or record which error it raised.
 
     Only the error's type is recorded: its message can name objects by their
@@ -243,7 +250,7 @@ def _situation(file_name: str) -> dict[str, Any]:
     return copy.deepcopy(situation_examples.parse(file_name))
 
 
-def _reform(name: str) -> Any:
+def _reform(name: str) -> Any:  # noqa: ANN401  # Reform class; core types it as Reform
     if name == PARAMETER_REFORM_NAME:
         from policyengine_core.reforms import (  # noqa: PLC0415  # only the write subcommand needs core
             Reform,
@@ -287,7 +294,9 @@ def record_scenario(
 
 
 def _calculate_microsimulation_entry(
-    simulation: Any, variable_name: str, period: str
+    simulation: Microsimulation,
+    variable_name: str,
+    period: str,
 ) -> dict[str, Any]:
     return _encode_calculation(
         lambda: simulation.calculate(
@@ -306,17 +315,17 @@ class _ScenarioBuilders:
     def __init__(
         self,
         system_class: Callable[[], Any],
-        simulation_class: Callable[..., Any],
-        microsimulation_class: Callable[..., Any],
+        simulation_class: Callable[..., Simulation],
+        microsimulation_class: Callable[..., Microsimulation],
     ) -> None:
         self.system_class = system_class
         self.simulation_class = simulation_class
         self.microsimulation_class = microsimulation_class
         # The household the branch scenario branched, once it is built.
-        self.branch_parents: list[Any] = []
+        self.branch_parents: list[Simulation] = []
 
     def household(self, file_name: str) -> Callable[[], Any]:
-        def build() -> Any:
+        def build() -> Simulation:
             return self.simulation_class(
                 tax_benefit_system=self.system_class(),
                 situation=_situation(file_name),
@@ -325,7 +334,7 @@ class _ScenarioBuilders:
         return build
 
     def couple_with_reformed_system(self, reform_name: str) -> Callable[[], Any]:
-        def build() -> Any:
+        def build() -> Simulation:
             reformed_system = _reform(reform_name)(self.system_class())
             return self.simulation_class(
                 tax_benefit_system=reformed_system,
@@ -338,14 +347,14 @@ class _ScenarioBuilders:
         self,
         reform_name: str,
     ) -> Callable[[], Any]:
-        def build() -> Any:
+        def build() -> Simulation:
             return self.simulation_class(
                 situation=_situation("couple.json"), reform=_reform(reform_name)
             )
 
         return build
 
-    def couple_branch(self) -> Any:
+    def couple_branch(self) -> Simulation:
         parent = self.household("couple.json")()
         self.branch_parents.append(parent)
         # Calculated before branching, so that the branch starts from values
@@ -355,12 +364,12 @@ class _ScenarioBuilders:
         branch.set_input("salary", BRANCH_SALARY_PERIOD, BRANCH_SALARIES)
         return branch
 
-    def couple_after_branch(self) -> Any:
+    def couple_after_branch(self) -> Simulation:
         if self.branch_parents:
             return self.branch_parents[0]
         return self.household("couple.json")()
 
-    def template_dataset(self) -> Any:
+    def template_dataset(self) -> Microsimulation:
         return self.microsimulation_class(tax_benefit_system=self.system_class())
 
 

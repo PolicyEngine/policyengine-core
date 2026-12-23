@@ -8,7 +8,10 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class SideError(Exception):
@@ -45,10 +48,10 @@ class SideEnvironment:
 
 def resolve_python(
     environment: SideEnvironment,
-    workdir,
+    workdir: str | Path,
     python_version: str,
-    run=subprocess.run,
-    which=shutil.which,
+    run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    which: Callable[[str], str | None] = shutil.which,
 ) -> str:
     """Return the Python interpreter for one side.
 

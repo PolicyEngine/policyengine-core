@@ -6,7 +6,7 @@ value forms, recorded before those functions were split into smaller ones.
 
 import math
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType
 
 import numpy as np
 import pytest
@@ -90,9 +90,17 @@ def fresh_samples(monkeypatch):
 # The population run
 
 
+def stand_in_package(name: str, **attributes: object) -> ModuleType:
+    """Return a module named ``name`` that holds only ``attributes``."""
+    package = ModuleType(name)
+    for attribute, value in attributes.items():
+        setattr(package, attribute, value)
+    return package
+
+
 def test_a_package_without_microsimulation_skips_the_population():
     record = _recorder_population._run_population(
-        population_plan(), SimpleNamespace(), None
+        population_plan(), stand_in_package("package_without_microsimulation"), None
     )
     assert record == {
         **EMPTY_RECORD,
@@ -104,7 +112,9 @@ def test_a_microsimulation_without_a_default_dataset_needs_one():
     class MicrosimulationWithoutDataset:
         default_dataset = None
 
-    package = SimpleNamespace(Microsimulation=MicrosimulationWithoutDataset)
+    package = stand_in_package(
+        "package_without_dataset", Microsimulation=MicrosimulationWithoutDataset
+    )
     record = _recorder_population._run_population(
         population_plan(), package, "higher rate"
     )
@@ -126,8 +136,8 @@ def test_a_dataset_that_cannot_be_loaded_is_the_records_error(fresh_samples):
             message = f"cannot read {dataset}"
             raise OSError(message)
 
-    package = SimpleNamespace(
-        __name__="failing_package", Microsimulation=MicrosimulationThatFails
+    package = stand_in_package(
+        "failing_package", Microsimulation=MicrosimulationThatFails
     )
     plan = {**population_plan("missing.h5"), "country_package": "failing_package"}
     record = _recorder_population._run_population(plan, package, None)

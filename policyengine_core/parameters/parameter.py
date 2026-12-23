@@ -2,7 +2,8 @@
 
 import copy
 import os
-from typing import Dict, List, Optional
+from collections.abc import Iterator
+from typing import Dict, List, Never, Optional, Self
 
 from policyengine_core.commons.misc import empty_clone
 from policyengine_core.errors import ParameterParsingError
@@ -163,7 +164,7 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
 
         self.modified: bool = False
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Return one text line per value, ``<date>: <value>``, newest first.
 
         A null value prints as ``null``.
@@ -178,11 +179,11 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
             ]
         )
 
-    def __eq__(self, other):
+    def __eq__(self, other) -> bool:
         """Return whether ``other`` has the same name and the same values."""
         return (self.name == other.name) and (self.values_list == other.values_list)
 
-    def clone(self):
+    def clone(self) -> Self:
         """Copy this parameter and its values, with no parent.
 
         See ``ParameterNode.clone``.
@@ -200,12 +201,12 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
 
     def update(
         self,
-        value=None,
-        period=None,
-        start=None,
+        value: float | list | None = None,
+        period: Period | str | None = None,
+        start: Instant | str | None = None,
         stop=None,
         remove_after: bool = False,
-    ):
+    ) -> Self:
         """Change the value for a given period.
 
         :param period: Period where the value is modified. If set, `start` and `stop`
@@ -278,7 +279,7 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
             value_name, stop_str, data={"value": overlapped_value}
         )
 
-    def mark_as_modified(self):
+    def mark_as_modified(self) -> None:
         """Set ``modified`` on this parameter and on each node above it.
 
         Each ``ParameterNode`` above, brackets included, also adds one to its
@@ -288,17 +289,19 @@ class Parameter(AtInstantLike):  # noqa: PLW1641  # compared by name and values,
         if getattr(self, "parent", None) is not None:
             self.parent.mark_as_modified()
 
-    def get_descendants(self):
+    def get_descendants(self) -> Iterator[Never]:
         """Return an empty iterator: a parameter has no descendants."""
         return iter(())
 
-    def _get_at_instant(self, instant):
+    def _get_at_instant(self, instant: str) -> float | None:
         for value_at_instant in self.values_list:
             if value_at_instant.instant_str <= instant:
                 return value_at_instant.value
         return None
 
-    def relative_change(self, start_instant, end_instant):
+    def relative_change(
+        self, start_instant: Instant | str, end_instant: Instant | str
+    ) -> float | None:
         """Return the change in value from ``start_instant`` to ``end_instant``.
 
         The change is relative: ``end / start - 1``. Returns ``None`` when the

@@ -6,9 +6,9 @@
 # the total may not grow against the base branch. Remove an entry when its
 # directive goes, and lower the rule's baseline count.
 .github/country_main_tests.py: S314
+policyengine_core/_step_timings.py: ANN401
 policyengine_core/_step_timings.py: BLE001
 policyengine_core/_step_timings.py: PLC0415
-policyengine_core/_step_timings.py: return-value (type: ignore)
 policyengine_core/country_template/situation_examples/__init__.py: PTH100
 policyengine_core/country_template/variables/benefits.py: RUF012
 policyengine_core/country_template/variables/ids.py: F403, F405 (ruff: noqa)
@@ -21,14 +21,28 @@ policyengine_core/holders/_holder_inputs.py: PLC0415
 policyengine_core/holders/_holder_storage.py: PTH118
 policyengine_core/holders/holder.py: BLE001
 policyengine_core/holders/holder.py: PLC0415
+policyengine_core/parameters/at_instant_like.py: ANN401
+policyengine_core/parameters/at_instant_like.py: ANN401
+policyengine_core/parameters/helpers.py: ANN401
+policyengine_core/parameters/operations/homogenize_parameters.py: ANN401
 policyengine_core/parameters/operations/uprate_parameters.py: TRY004
 policyengine_core/parameters/parameter.py: PLW1641
 policyengine_core/parameters/parameter_at_instant.py: PLW1641
 policyengine_core/parameters/parameter_node.py: PTH118
 policyengine_core/parameters/parameter_node.py: PTH122
+policyengine_core/parameters/parameter_node_at_instant.py: ANN401
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: ANN401
+policyengine_core/parameters/vectorial_parameter_node_at_instant.py: ANN401
 policyengine_core/periods/helpers.py: TRY004
+policyengine_core/populations/population.py: ANN401
 policyengine_core/populations/population.py: PLC0415
 policyengine_core/populations/population.py: TRY002
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/projectors/projector.py: ANN401
+policyengine_core/reforms/reform.py: ANN401
 policyengine_core/reforms/reform.py: TRY002
 policyengine_core/scripts/__init__.py: PLC0415
 policyengine_core/scripts/policyengine_command.py: PLC0415
@@ -44,6 +58,7 @@ policyengine_core/scripts/run_test.py: PTH100
 policyengine_core/simulations/_parameter_trees.py: PLR0124
 policyengine_core/simulations/_simulation_cached_calculation.py: TRY002
 policyengine_core/simulations/_simulation_construction.py: PLC0415
+policyengine_core/simulations/_simulation_dataset_inputs.py: ANN401
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_dataset_inputs.py: PD011
 policyengine_core/simulations/_simulation_dataset_inputs.py: PLC0415
@@ -52,6 +67,7 @@ policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: NPY002
 policyengine_core/simulations/_simulation_samples.py: S311
+policyengine_core/simulations/helpers.py: ANN401
 policyengine_core/simulations/helpers.py: BLE001
 policyengine_core/simulations/simulation.py: NPY002
 policyengine_core/simulations/simulation.py: NPY002
@@ -78,6 +94,8 @@ policyengine_core/tools/_version_comparison/_recorder_population.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_population.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_population.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_population.py: PLC0415
+policyengine_core/tools/_version_comparison/_recorder_simulations.py: ANN401
+policyengine_core/tools/_version_comparison/_recorder_simulations.py: ANN401
 policyengine_core/tools/_version_comparison/_recorder_simulations.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_simulations.py: BLE001
 policyengine_core/tools/_version_comparison/_recorder_simulations.py: BLE001
@@ -93,6 +111,7 @@ policyengine_core/tools/_version_comparison/_recorder_test_cases.py: PLC0415
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: PLC0415
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: PLC0415
 policyengine_core/tools/_version_comparison/_recorder_test_cases.py: PLC0415
+policyengine_core/tools/_version_comparison/_recorder_values.py: ANN401
 policyengine_core/tools/_version_comparison/command.py: BLE001
 policyengine_core/tools/_version_comparison/command.py: S603
 policyengine_core/tools/_version_comparison/command.py: T201
@@ -111,17 +130,27 @@ policyengine_core/tools/google_cloud.py: PLC0415
 policyengine_core/tools/google_cloud.py: PLC0415
 policyengine_core/tools/google_cloud.py: PLC0415
 policyengine_core/tools/hugging_face.py: TRY002
+policyengine_core/tools/test_runner.py: ANN401
 policyengine_core/tools/test_runner.py: PTH122
 policyengine_core/tools/test_runner.py: T201
 policyengine_core/tools/test_runner.py: TRY004
 policyengine_core/tools/test_runner.py: TRY004
+policyengine_core/tracers/__init__.py: ANN401
 policyengine_core/tracers/_recorder_records.py: BLE001
 policyengine_core/tracers/_recorder_records.py: BLE001
 policyengine_core/tracers/computation_log.py: T201
 policyengine_core/tracers/dependency_recorder.py: BLE001
 policyengine_core/tracers/dependency_recorder.py: BLE001
+policyengine_core/tracers/tracing_parameter_node_at_instant.py: ANN401
+policyengine_core/tracers/tracing_parameter_node_at_instant.py: ANN401
+policyengine_core/tracers/tracing_parameter_node_at_instant.py: ANN401
+policyengine_core/variables/_variable_attributes.py: ANN401
 policyengine_core/variables/_variable_attributes.py: TRY004
 policyengine_core/variables/_variable_attributes.py: TRY004
+policyengine_core/variables/defined_for.py: ANN401
+policyengine_core/variables/defined_for.py: ANN401
+policyengine_core/variables/defined_for.py: ANN401
+scripts/_benchmark_measurement.py: ANN401
 scripts/_benchmark_measurement.py: BLE001
 scripts/_benchmark_measurement.py: BLE001
 scripts/_benchmark_measurement.py: BLE001
@@ -135,6 +164,7 @@ scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PLC0415
 scripts/_benchmark_measurement.py: PTH100
 scripts/_benchmark_measurement.py: S301
+scripts/benchmark_country_packages.py: ANN401
 scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: BLE001
 scripts/benchmark_country_packages.py: BLE001
@@ -148,6 +178,8 @@ scripts/benchmark_country_packages.py: import-untyped (type: ignore)
 scripts/rules/model.py: ANN401
 scripts/run_quality_guards.py: E402
 scripts/run_quality_guards.py: E402
+scripts/template_values.py: ANN401
+scripts/template_values.py: ANN401
 scripts/template_values.py: BLE001
 scripts/template_values.py: BLE001
 scripts/template_values.py: PLC0415

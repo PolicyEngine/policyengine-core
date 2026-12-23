@@ -37,7 +37,7 @@ class PreservedUserInput:
 class _ReformApplication(_CurrentLawReads):
     """Apply reforms, and bind the populations and the tax-benefit system."""
 
-    def apply_reform(self, reform: tuple | Reform):
+    def apply_reform(self, reform: tuple | Reform) -> None:
         """Apply ``reform`` to this simulation's tax-benefit system, in place.
 
         ``reform`` is a ``Reform`` subclass (the class, not an instance), a
@@ -295,7 +295,7 @@ class _ReformApplication(_CurrentLawReads):
         dropped = self._bind_populations_to_system(system)
         variables = system.variables
 
-        def kept(name):
+        def kept(name: str) -> bool:
             # A reform may supply a new entity's input before we drop the old holder.
             return name in variables and (
                 name not in dropped

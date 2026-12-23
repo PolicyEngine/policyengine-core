@@ -4,7 +4,8 @@ It holds a node's values at an instant in a NumPy record array, so that an array
 keys selects one child's value for each element.
 """
 
-from typing import TYPE_CHECKING, Any, NoReturn
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -18,7 +19,13 @@ if TYPE_CHECKING:
     from policyengine_core.parameters.parameter_node import ParameterNode
 
 
-def _build_enum_lut(enum, name_to_child_idx, sentinel, stringify_names=False):
+def _build_enum_lut(
+    enum: type[Enum],
+    name_to_child_idx: Mapping[str, int],
+    sentinel: int,
+    *,
+    stringify_names: bool = False,
+) -> np.ndarray:
     """Build a lookup table mapping enum int codes to child indices."""
     enum_items = list(enum)
     max_code = max(item.index for item in enum_items) + 1
@@ -31,7 +38,7 @@ def _build_enum_lut(enum, name_to_child_idx, sentinel, stringify_names=False):
     return lut
 
 
-def _unify_structured_dtypes(values):
+def _unify_structured_dtypes(values) -> tuple[np.dtype, list[str], list[np.ndarray]]:
     """Compute a unified dtype across structured arrays, and cast all values to it.
 
     The arrays may have different fields. The unified dtype has all of them, as
@@ -411,13 +418,13 @@ class VectorialParameterNodeAtInstant:
         """Check that a node can be casted to a vectorial node, for fancy indexing."""
         _check_nodes_homogeneous(node, _extract_named_children(node))
 
-    def __init__(self, name: str, vector: ArrayLike, instant_str: str):
+    def __init__(self, name: str, vector: ArrayLike, instant_str: str) -> None:
         """Store the record array ``vector`` with the node's name and instant."""
         self.vector = vector
         self._name = name
         self._instant_str = instant_str
 
-    def __getattr__(self, attribute: str) -> Any:
+    def __getattr__(self, attribute: str) -> Any:  # noqa: ANN401  # attribute of the wrapped NumPy record array
         """Return the attribute ``attribute`` of the record array.
 
         A child that is itself a node comes back as a vectorial node with this
@@ -442,7 +449,7 @@ class VectorialParameterNodeAtInstant:
         state.pop("_enum_lut_cache", None)
         return state
 
-    def __getitem__(self, key: str) -> Any:
+    def __getitem__(self, key: str) -> Any:  # noqa: ANN401  # a str key reads through __getattr__
         """Return the child named ``key``, or one child's value per key of an array.
 
         An array of keys holds child names, or is an ``EnumArray`` or an array of
@@ -492,7 +499,8 @@ class VectorialParameterNodeAtInstant:
         if isinstance(key, EnumArray):
             # EnumArray: map enum int codes -> child indices via
             # a pre-built lookup table (O(N), no string comparison).
-            lut = self._enum_lut(key.possible_values, sentinel)
+            # As before, an array with no enum fails in ``_build_enum_lut``.
+            lut = self._enum_lut(cast("type[Enum]", key.possible_values), sentinel)
             return lut[np.asarray(key)]
         if key.dtype == object and len(key) > 0 and issubclass(type(key[0]), Enum):
             # Object array of Enum instances
@@ -504,7 +512,7 @@ class VectorialParameterNodeAtInstant:
 
     def _enum_lut(
         self,
-        enum: type[Enum] | None,
+        enum: type[Enum],
         sentinel: int,
         *,
         stringify_names: bool = False,

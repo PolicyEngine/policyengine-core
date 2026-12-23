@@ -152,7 +152,7 @@ class Period(tuple):
         """
         return (self.stop.date - self.start.date).days + 1
 
-    def intersection(self, start: Instant, stop: Instant):
+    def intersection(self, start: Instant, stop: Instant) -> Period | None:
         """Return the part of the period from ``start`` to ``stop``, both included.
 
         A ``None`` bound sets no limit. Returns ``None`` when the period and the

@@ -6,13 +6,17 @@ to carry out experiments.
 See https://openfisca.org/doc/key-concepts/reforms.html
 """
 
+import numpy as np
+
 # Import the Entities specifically defined for this tax and benefit system
 from policyengine_core.country_template.entities import Person
 
 # Import from openfisca-core the Python objects used to code the legislation in
 # OpenFisca
-from policyengine_core.periods import MONTH
+from policyengine_core.parameters import ParameterNode
+from policyengine_core.periods import MONTH, Period
 from policyengine_core.reforms import Reform
+from policyengine_core.tracers import TracingParameterNode
 from policyengine_core.variables import Variable
 
 
@@ -36,7 +40,9 @@ class new_tax(Variable):
     label = "New tax"
     reference = "https://law.gov.example/new_tax"  # Always use the most official source
 
-    def formula(person, period, _parameters):
+    def formula(
+        person, period: Period, _parameters: ParameterNode | TracingParameterNode
+    ) -> np.ndarray:
         """Return ``income_tax`` plus 100 for a person with a car, and 0 otherwise.
 
         Our reform adds a new variable `new_tax` that is calculated based on
@@ -51,7 +57,7 @@ class new_tax(Variable):
 class add_new_tax(Reform):
     """Reform that adds the ``has_car`` and ``new_tax`` variables."""
 
-    def apply(self):
+    def apply(self) -> None:
         """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax

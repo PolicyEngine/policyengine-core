@@ -2,7 +2,7 @@
 
 import os
 import warnings
-from typing import TYPE_CHECKING, Any, List, Optional, Tuple
+from typing import TYPE_CHECKING, List, Optional, Tuple
 
 import numpy as np
 import psutil
@@ -26,6 +26,8 @@ from policyengine_core.periods import Period
 from policyengine_core.simulations._frames import _note_input_change
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from policyengine_core.populations import Population
     from policyengine_core.variables import Variable
 
@@ -153,7 +155,7 @@ class Holder(_HolderInputs):
     # even though it assigns the inputs new store sequence numbers.
     _conversion_inputs: frozenset[tuple[str, str, str]] = frozenset()
 
-    def __init__(self, variable: "Variable", population: "Population"):
+    def __init__(self, variable: "Variable", population: "Population") -> None:
         """Create the storage for ``variable``'s values for ``population``.
 
         Under ``simulation.memory_config``, a variable outside ``priority_variables``
@@ -500,7 +502,9 @@ class Holder(_HolderInputs):
                         self, period, array, before_store=invalidate
                     )
                 invalidate()
-                return self._run_custom_input_handler(period, array)
+                return self._run_custom_input_handler(
+                    self.variable.set_input, period, array
+                )
             # Refuse a bad value before anything changes. Countries replace
             # ``_set``, so it takes the same arguments as ever.
             value = self._to_array(array, validate_nan=True)
@@ -551,8 +555,10 @@ class Holder(_HolderInputs):
         # period (``Simulation._cache_result``).
         simulation._inputs_set += 1
 
-    def _run_custom_input_handler(self, period: Period, array: ArrayLike) -> None:
-        """Run the variable's own ``set_input`` handler; return what it returns.
+    def _run_custom_input_handler(
+        self, handler: "Callable[..., None]", period: Period, array: ArrayLike
+    ) -> None:
+        """Run ``handler``, the variable's own ``set_input``; return what it returns.
 
         If the handler calculated, maybe between its stores, from inputs it
         had not yet replaced, drop what may depend on the variable at
@@ -561,7 +567,7 @@ class Holder(_HolderInputs):
         simulation = getattr(self, "simulation", None)
         started = getattr(simulation, "_calculations_started", 0)
         try:
-            return self.variable.set_input(self, period, array)
+            return handler(self, period, array)
         finally:
             if simulation is not None and simulation._calculations_started != started:
                 simulation._drop_values_that_may_depend_on(self.variable.name, period)
@@ -584,7 +590,7 @@ class Holder(_HolderInputs):
             raise ValueError(msg)
 
     def _to_array(
-        self, value: Any, validate_nan: bool = False, *, divide: bool = False
+        self, value: ArrayLike, validate_nan: bool = False, *, divide: bool = False
     ) -> np.ndarray:
         if validate_nan and self.variable.value_type is bool:
             value = self.variable.parse_boolean_input(value)

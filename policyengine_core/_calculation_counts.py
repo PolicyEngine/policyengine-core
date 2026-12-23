@@ -150,7 +150,7 @@ class _InProgress:
         "started",
     )
 
-    def __init__(self, counts: CalculationCounts, branch: BranchPath):
+    def __init__(self, counts: CalculationCounts, branch: BranchPath) -> None:
         self.counts = counts
         self.branch = branch
         # Time spent in counted calculations run from inside this one.
@@ -194,7 +194,7 @@ class CalculationCounts:
     Read them with :meth:`to_dict`, during the block or after it.
     """
 
-    def __init__(self, peak_memory: bool = False):
+    def __init__(self, peak_memory: bool = False) -> None:
         self._peak_memory = peak_memory
         self._lock = threading.Lock()
         self._totals: dict[tuple[str, Period | None, BranchPath], _Totals] = {}

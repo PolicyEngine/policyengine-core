@@ -7,13 +7,23 @@ a variable with changed formulas or behaviour; ``Variable.__init__`` uses
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, TypeVar
 
 import sortedcontainers
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from numpy.typing import ArrayLike
+
     from policyengine_core import variables
+    from policyengine_core.parameters import ParameterNode
     from policyengine_core.periods import Period
+    from policyengine_core.populations import Population
+    from policyengine_core.tracers import TracingParameterNode
+
+_Key = TypeVar("_Key")
+_Value = TypeVar("_Value")
 
 # A formula with this many arguments takes a population and a period but no
 # parameters.
@@ -33,8 +43,15 @@ def get_annualized_variable(
     takes two arguments is called without the parameters.
     """
 
-    def make_annual_formula(original_formula, annualization_period=None):
-        def annual_formula(population, period, parameters):
+    def make_annual_formula(
+        original_formula: Callable[..., ArrayLike],
+        annualization_period: Period | None = None,
+    ) -> Callable[..., ArrayLike]:
+        def annual_formula(
+            population: Population,
+            period: Period,
+            parameters: ParameterNode | TracingParameterNode,
+        ) -> ArrayLike:
             if period.start.month != 1 and (
                 annualization_period is None or annualization_period.contains(period)
             ):
@@ -59,7 +76,7 @@ def get_annualized_variable(
     return new_variable
 
 
-def get_neutralized_variable(variable):
+def get_neutralized_variable(variable: variables.Variable) -> variables.Variable:
     """Return a new neutralized variable (to be used by reforms).
 
     The variable is a clone of ``variable`` with ``is_neutralized`` set. A
@@ -69,17 +86,15 @@ def get_neutralized_variable(variable):
     result = variable.clone()
     result.is_neutralized = True
     result.label = (
-        (
-            "[Neutralized]"
-            if variable.label is None
-            else f"[Neutralized] {variable.label}"
-        ),
+        "[Neutralized]" if variable.label is None else f"[Neutralized] {variable.label}"
     )
 
     return result
 
 
-def _partition(dict, predicate):
+def _partition(
+    dict: Mapping[_Key, _Value], predicate: Callable[[_Key, _Value], bool]
+) -> tuple[dict[_Key, _Value], dict[_Key, _Value]]:
     """Split ``dict`` into the items ``predicate(key, value)`` accepts and the rest.
 
     Returns the two new dicts, accepted items first.

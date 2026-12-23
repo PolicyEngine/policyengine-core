@@ -101,6 +101,7 @@ from policyengine_core.tracers import FullTracer, TraceNode
 
 if TYPE_CHECKING:
     import argparse
+    from _hashlib import HASH
 
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
@@ -267,7 +268,7 @@ def iter_yaml_tests(
 
 
 def _formula_key(
-    system: TaxBenefitSystem, variable_name: str, period: object
+    system: TaxBenefitSystem, variable_name: str, period: YamlPeriod | None
 ) -> FormulaKey:
     variable = system.get_variable(variable_name)
     if variable is None:
@@ -417,7 +418,7 @@ def _hashable_files(root: Path) -> list[Path]:
     )
 
 
-def _hash_files(digest: Any, root: Path, files: Iterable[Path], label: str) -> None:
+def _hash_files(digest: HASH, root: Path, files: Iterable[Path], label: str) -> None:
     for file in files:
         digest.update(f"{label}/{file.relative_to(root).as_posix()}".encode())
         digest.update(b"\0")

@@ -78,7 +78,7 @@ def _axis_row(index: int | None, size: int, count: int) -> int | None:
 class _AxisExpansion(_BuilderState):
     """Add axes, and repeat the situation's entities and inputs along them."""
 
-    def add_parallel_axis(self, axis):
+    def add_parallel_axis(self, axis: dict[str, Any]) -> None:
         """Append ``axis`` to the first group of axes, which change in step.
 
         Axes in one group share the count of the group's first axis.
@@ -87,7 +87,7 @@ class _AxisExpansion(_BuilderState):
         # variable of its own entity.
         self.axes[0].append(axis)
 
-    def add_perpendicular_axis(self, axis):
+    def add_perpendicular_axis(self, axis: dict[str, Any]) -> None:
         """Add ``axis`` as a new group of axes, a dimension of its own."""
         # This adds an axis perpendicular to all previous dimensions
         self.axes.append([axis])
@@ -112,7 +112,7 @@ class _AxisExpansion(_BuilderState):
                 break
         return in_cells
 
-    def expand_axes(self):
+    def expand_axes(self) -> None:
         """Repeat the situation once per cell of the axes, and set the axis inputs.
 
         The number of cells is the product of the groups' counts. Each

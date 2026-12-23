@@ -13,7 +13,12 @@ from policyengine_core.tools._version_comparison.compare import (
 )
 
 if TYPE_CHECKING:
-    from policyengine_core.tools._version_comparison.compare import Comparison
+    from collections.abc import Iterable, Sequence
+
+    from policyengine_core.tools._version_comparison.compare import (
+        Comparison,
+        Difference,
+    )
 
 REPORT_FORMAT = 1
 ENTRIES_PER_CATEGORY = 20
@@ -46,14 +51,14 @@ def _job_seconds(output: Path, side: str) -> dict:
     return seconds
 
 
-def _short(value) -> str:
+def _short(value: object) -> str:
     text = json.dumps(value, sort_keys=True, default=str)
     if len(text) > DETAIL_CHARACTERS:
         return text[:DETAIL_CHARACTERS] + "…"
     return text
 
 
-def _difference_line(difference) -> str:
+def _difference_line(difference: Difference) -> str:
     line = f"- {difference.part}: `{difference.key}` ({difference.reason})"
     if difference.baseline is not None or difference.candidate is not None:
         line += (
@@ -63,7 +68,9 @@ def _difference_line(difference) -> str:
     return line
 
 
-def _category_sections(differences, categories) -> list:
+def _category_sections(
+    differences: Sequence[Difference], categories: Iterable[str]
+) -> list:
     lines = []
     for category in categories:
         entries = [
@@ -235,7 +242,7 @@ def _notes_and_run_times(report: dict, comparison: Comparison) -> list[str]:
     return lines
 
 
-def _markdown(report: dict, comparison) -> str:
+def _markdown(report: dict, comparison: Comparison) -> str:
     lines = [*_version_table(report), *_compared_inputs(report), ""]
     failed = comparison.failed_on_both_sides
     lines += _counted_differences(report, comparison, failed)
@@ -245,7 +252,7 @@ def _markdown(report: dict, comparison) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_report(comparison, context: dict, output) -> dict:
+def write_report(comparison: Comparison, context: dict, output: str | Path) -> dict:
     """Write ``report.json`` and ``report.md`` into ``output``."""
     output = Path(output)
     sides = {

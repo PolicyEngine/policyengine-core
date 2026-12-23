@@ -16,12 +16,15 @@ import gzip
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from policyengine_core.tools._version_comparison.recorder import (
     CURRENT_LAW,
     canonical_text,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
 
 # Differences in these categories count: any one makes the command exit 1.
 COUNTED_CATEGORIES = (
@@ -142,7 +145,7 @@ class Comparison:
 # The equality rule
 
 
-def array_difference(baseline: dict | None, candidate: dict | None):
+def array_difference(baseline: dict | None, candidate: dict | None) -> str | None:
     """Why two array descriptions differ, or ``None`` if they are equal.
 
     Equal means the same ``digest``: the same data type, shape and bytes, with
@@ -219,7 +222,7 @@ def _add_error_comparison(
 # What a report shows for a difference
 
 
-def _array_detail(description: dict | None):
+def _array_detail(description: dict | None) -> dict | None:
     if description is None:
         return None
     detail = {"dtype": description.get("dtype"), "shape": description.get("shape")}
@@ -235,7 +238,9 @@ def _array_detail(description: dict | None):
     return detail
 
 
-def _differing_elements(baseline: dict, candidate: dict, limit: int = 10):
+def _differing_elements(
+    baseline: dict, candidate: dict, limit: int = 10
+) -> dict | None:
     """Return the first elements that differ, when both sides kept their values.
 
     The result gives how many elements differ and the first ``limit`` of them;
@@ -261,7 +266,7 @@ def _add_array_differences(
     part: str,
     baseline_arrays: dict,
     candidate_arrays: dict,
-    category_for=None,
+    category_for: Callable[[str | None], str] | None = None,
 ) -> None:
     for key in sorted(set(baseline_arrays) | set(candidate_arrays)):
         left, right = baseline_arrays.get(key), candidate_arrays.get(key)
@@ -423,7 +428,7 @@ def _compare_variables(
                 )
 
 
-def _reformed_entries(changes: dict, current_law: dict, keys) -> dict:
+def _reformed_entries(changes: dict, current_law: dict, keys: Iterable[str]) -> dict:
     """Return the reformed system's entries for ``keys``.
 
     Each comes from what the reform changes and, for the rest, that side's
@@ -679,7 +684,7 @@ def _compare_test_cases(
                 )
 
 
-def read_record(path) -> dict:
+def read_record(path: str | Path) -> dict:
     with gzip.open(path, "rt", encoding="utf-8") as handle:
         return json.load(handle)
 
@@ -688,7 +693,9 @@ def _record_names(directory: Path) -> set:
     return {path.name[: -len(".json.gz")] for path in directory.glob("*.json.gz")}
 
 
-def compare_records(baseline_directory, candidate_directory) -> Comparison:
+def compare_records(
+    baseline_directory: str | Path, candidate_directory: str | Path
+) -> Comparison:
     """Compare every record the two sides wrote into these directories."""
     baseline_directory, candidate_directory = (
         Path(baseline_directory),

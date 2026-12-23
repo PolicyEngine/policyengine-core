@@ -16,7 +16,7 @@ import operator
 import typing
 from enum import Enum as PythonEnum
 from functools import lru_cache
-from typing import Any, NoReturn, Optional, Tuple, Type
+from typing import NoReturn, Optional, Tuple, Type
 
 import numpy as np
 
@@ -185,7 +185,7 @@ class EnumArray(np.ndarray):
     # already sets this for a class that defines __eq__ without __hash__.
     __hash__ = None
 
-    def _forbidden_operation(self, other: Any) -> NoReturn:
+    def _forbidden_operation(self, other: object) -> NoReturn:
         msg = (
             "Forbidden operation. The only operations allowed on EnumArrays "
             "are '==' and '!='."
@@ -286,7 +286,7 @@ class EnumArray(np.ndarray):
             list(self.possible_values),
         )
 
-    def decode_to_str(self) -> np.str_:
+    def decode_to_str(self) -> np.ndarray:
         """Return the array of string identifiers corresponding to self.
 
         For instance:

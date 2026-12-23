@@ -16,7 +16,7 @@ from policyengine_core.reforms import Reform
 from policyengine_core.variables import Variable
 
 
-def create_dynamic_variable(name, **variable):
+def create_dynamic_variable(name: str, **variable: object) -> type[Variable]:
     """Create new variable dynamically."""
     return type(
         name,
@@ -38,7 +38,7 @@ class add_dynamic_variable(Reform):
     The variable is a monthly boolean for each person, ``True`` by default.
     """
 
-    def apply(self):
+    def apply(self) -> None:
         """Apply reform.
 
         A reform always defines an `apply` method that builds the reformed tax

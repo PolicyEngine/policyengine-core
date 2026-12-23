@@ -18,7 +18,7 @@ from policyengine_core.scripts import add_tax_benefit_system_arguments
 """
 
 
-def get_parser():
+def get_parser() -> argparse.ArgumentParser:
     """Build the command's argument parser, with a subparser for each subcommand."""
     parser = argparse.ArgumentParser()
 
@@ -27,7 +27,7 @@ def get_parser():
         True  # Can be added as an argument of add_subparsers in Python 3
     )
 
-    def build_test_parser(parser):
+    def build_test_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         parser.add_argument(
             "path",
             help="paths (files or directories) of tests to execute",
@@ -110,7 +110,7 @@ def get_parser():
 
         return parser
 
-    def build_data_parser(parser):
+    def build_data_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
         parser.add_argument("dataset", help="The dataset to focus on.")
         parser = add_tax_benefit_system_arguments(parser, country_only=True)
         parser.add_argument(
@@ -122,7 +122,9 @@ def get_parser():
 
         return parser
 
-    def build_dependency_map_parser(parser):
+    def build_dependency_map_parser(
+        parser: argparse.ArgumentParser,
+    ) -> argparse.ArgumentParser:
         parser = add_tax_benefit_system_arguments(parser, country_only=True)
         parser.add_argument(
             "--population",
@@ -175,7 +177,7 @@ def get_parser():
     return parser
 
 
-def main():
+def main() -> None:
     """Run the subcommand named in the command's arguments, and exit with its result."""
     parser = get_parser()
 

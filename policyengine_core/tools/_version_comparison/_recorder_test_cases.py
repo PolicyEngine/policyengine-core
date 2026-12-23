@@ -11,7 +11,10 @@ from ._recorder_simulations import _default_system
 from ._recorder_values import canonical, canonical_text, describe_array, describe_error
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Collection, Iterable, Iterator
+    from types import ModuleType
+
+    from policyengine_core.taxbenefitsystems import TaxBenefitSystem
 
 # YAML test cases
 
@@ -33,7 +36,7 @@ def _load_yaml_tests(path: Path) -> list:
     return tests if isinstance(tests, list) else [tests]
 
 
-def _checked_names(output, entity_keys) -> set:
+def _checked_names(output: object, entity_keys: Collection[str]) -> set:
     """Return each name a test's ``output`` block checks.
 
     That is its keys, and the keys one and two levels inside an entity's key
@@ -53,7 +56,9 @@ def _checked_names(output, entity_keys) -> set:
     return names
 
 
-def find_test_cases(tests_root, variables, entity_keys) -> list:
+def find_test_cases(
+    tests_root: str | Path, variables: Iterable[str], entity_keys: Iterable[str]
+) -> list:
     """Return the YAML test cases under ``tests_root`` that check one of ``variables``.
 
     A test checks a variable when its output does. Each case is given as
@@ -109,7 +114,9 @@ def _entity_block_variables(block: dict) -> Iterator[tuple[str, Any]]:
         yield from _variable_periods(name, expected)
 
 
-def _output_variables(output, system):
+def _output_variables(
+    output: object, system: TaxBenefitSystem
+) -> Iterator[tuple[str, Any]]:
     """Yield ``(variable, period or None)`` for each variable a test's output checks.
 
     The output is read as core's YAML runner reads it.
@@ -131,7 +138,9 @@ def _output_variables(output, system):
             yield key, None
 
 
-def _test_system(baseline, test: dict, systems: dict):
+def _test_system(
+    baseline: TaxBenefitSystem, test: dict, systems: dict
+) -> TaxBenefitSystem:
     """Return the system core's YAML runner builds for a test.
 
     That is the baseline with the test's named reforms, then its inline
@@ -176,7 +185,7 @@ def _test_system(baseline, test: dict, systems: dict):
             modifiers = make_modifiers(inline)
 
         class InlineReform(Reform):
-            def apply(self):
+            def apply(self) -> None:
                 for modifier in modifiers:
                     self.parameters = modifier(self.parameters)
 
@@ -204,7 +213,9 @@ def _check_case_exists(tests_root: Path, case: dict, tests: list | None) -> None
         raise LookupError(msg)
 
 
-def run_test_cases(package, tests_root, cases) -> dict:
+def run_test_cases(
+    package: ModuleType, tests_root: str | Path, cases: Iterable[dict]
+) -> dict:
     """Build each case as core's YAML runner does, and calculate each output it checks.
 
     The values are kept, by case (``file#index``) and by ``variable|period``.
@@ -264,7 +275,7 @@ def _tests_root(package) -> Path:
     return Path(package.__file__).resolve().parent / "tests"
 
 
-def _entity_keys(package) -> set:
+def _entity_keys(package: ModuleType) -> set:
     system = _default_system(package)
     return {entity.key for entity in system.entities} | {
         entity.plural for entity in system.entities

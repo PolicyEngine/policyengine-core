@@ -182,7 +182,7 @@ class _Samples(_Branches):
                     inputs[variable] = {str(known_periods[0]): value}
         return inputs
 
-    def _subsample_weight_period(self, time_period) -> Period:
+    def _subsample_weight_period(self, time_period: str | int | Period) -> Period:
         """Use dataset input weights if the requested period has no source.
 
         A calculated default is not evidence of available sampling weights.
@@ -247,10 +247,10 @@ class _Samples(_Branches):
 
     def subsample(
         self,
-        n=None,
-        frac=None,
-        seed=None,
-        time_period=None,
+        n: int | None = None,
+        frac: float | None = None,
+        seed: int | str | None = None,
+        time_period: str | int | Period | None = None,
         quantize_weights: bool = True,
     ) -> Simulation:
         """Quantize the simulation to a smaller size by sampling households.
@@ -584,7 +584,7 @@ class _Samples(_Branches):
 
 
 class NpEncoder(json.JSONEncoder):
-    def default(self, obj):
+    def default(self, obj: object) -> object:
         if isinstance(obj, np.integer):
             return int(obj)
         if isinstance(obj, np.floating):

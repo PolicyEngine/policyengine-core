@@ -137,14 +137,20 @@ def _seconds(value, sign: str = "") -> str:
     return f"{value:{sign}.2f} s"
 
 
+# The units the report writes byte counts in.
+_BYTES_PER_GIGABYTE = 1e9
+_BYTES_PER_MEGABYTE = 1e6
+_BYTES_PER_KILOBYTE = 1e3
+
+
 def _bytes(value) -> str:
     if value is None:
         return "n/a"
-    if abs(value) >= 1e9:
-        return f"{value / 1e9:.2f} GB"
-    if abs(value) >= 1e6:
-        return f"{value / 1e6:.1f} MB"
-    return f"{value / 1e3:.1f} kB"
+    if abs(value) >= _BYTES_PER_GIGABYTE:
+        return f"{value / _BYTES_PER_GIGABYTE:.2f} GB"
+    if abs(value) >= _BYTES_PER_MEGABYTE:
+        return f"{value / _BYTES_PER_MEGABYTE:.1f} MB"
+    return f"{value / _BYTES_PER_KILOBYTE:.1f} kB"
 
 
 def _signed_seconds(value) -> str:
@@ -286,11 +292,10 @@ def _times(count) -> str:
     return "once" if count == 1 else f"{count} times"
 
 
-def render_report(report: dict) -> str:
-    """The Markdown report."""
+def _introduction(report: dict) -> list[str]:
+    """Return the title, how to read the figures and the versions heading."""
     package = report["country_package"]
-    sides = report.get("sides", {})
-    lines = [
+    return [
         f"# Benchmark of {package}: baseline and candidate",
         "",
         (
@@ -306,13 +311,19 @@ def render_report(report: dict) -> str:
         "## Versions",
         "",
     ]
+
+
+def _versions_table(sides: dict) -> list[str]:
+    """Return the table of each side's Python and package versions."""
     names = []
     for side in SIDES:
         for name in sides.get(side, {}).get("versions") or {}:
             if name not in names:
                 names.append(name)
-    lines.append("| | Python | " + " | ".join(names) + " |")
-    lines.append("|---|---|" + "---|" * len(names))
+    lines = [
+        "| | Python | " + " | ".join(names) + " |",
+        "|---|---|" + "---|" * len(names),
+    ]
     for side in SIDES:
         description = sides.get(side, {})
         versions = description.get("versions") or {}
@@ -321,8 +332,12 @@ def render_report(report: dict) -> str:
             + " | ".join(str(versions.get(name) or "n/a") for name in names)
             + " |"
         )
-    machine = report.get("machine", {})
-    lines += [
+    return lines
+
+
+def _machine_and_table_heading(machine: dict) -> list[str]:
+    """Return the machine's description and the heading of the time table."""
+    return [
         "",
         (
             f"Machine: {machine.get('cpu', 'unknown CPU')}, "
@@ -338,10 +353,11 @@ def render_report(report: dict) -> str:
         "| Stage | Measure | Baseline | Candidate | Difference |",
         "|---|---|---|---|---|",
     ]
-    summary = report.get("summary", {})
-    for stage, figures in summary.items():
-        lines += _time_and_memory_rows(stage, figures)
-    lines += ["", "## Calculated results", ""]
+
+
+def _results_section(summary: dict) -> list[str]:
+    """Return whether each stage's sides calculated the same values."""
+    lines = ["", "## Calculated results", ""]
     for stage, figures in summary.items():
         equal = figures["difference"]["results_equal"]
         if equal is None:
@@ -358,85 +374,110 @@ def render_report(report: dict) -> str:
                 f"candidate {figures['candidate']['result_nan_counts']}."
             )
         )
-    samples = report.get("samples") or {}
-    if samples:
-        lines += ["", "## Population sample", ""]
-        for side in SIDES:
-            sample = samples.get(side) or {}
-            if sample.get("error"):
-                lines.append(
-                    f"- {side}: could not be made: {sample['error']['message']}"
-                )
-            else:
-                lines.append(
-                    f"- {side}: {sample.get('households')} households, "
-                    f"{sample.get('people')} people."
-                )
-        digests = {
-            (samples.get(side) or {}).get("household_ids_sha256") for side in SIDES
-        }
-        if len(digests) == 1 and None not in digests:
-            lines.append("- Both sides chose the same households.")
-        elif None not in digests:
-            lines.append("- **The sides chose different households.**")
+    return lines
+
+
+def _sample_section(samples: dict) -> list[str]:
+    """Return each side's population sample, or nothing without samples."""
+    if not samples:
+        return []
+    lines = ["", "## Population sample", ""]
+    for side in SIDES:
+        sample = samples.get(side) or {}
+        if sample.get("error"):
+            lines.append(f"- {side}: could not be made: {sample['error']['message']}")
+        else:
+            lines.append(
+                f"- {side}: {sample.get('households')} households, "
+                f"{sample.get('people')} people."
+            )
+    digests = {(samples.get(side) or {}).get("household_ids_sha256") for side in SIDES}
+    if len(digests) == 1 and None not in digests:
+        lines.append("- Both sides chose the same households.")
+    elif None not in digests:
+        lines.append("- **The sides chose different households.**")
+    return lines
+
+
+def _counted_rows(records: dict) -> dict:
+    """Return each measure of the counted runs, by name, with each side's value."""
+    rows: dict = {}
+    for side, record in records.items():
+        if record is None:
+            continue
+        for name, seconds in _top_level_steps(record.get("step_timings")).items():
+            rows.setdefault(f"step: {name}", {})[side] = _seconds(seconds)
+        for name, value in _counter_totals(record.get("calculation_counts")).items():
+            rows.setdefault(name, {})[side] = _format_count(value)
+        memory = record.get("memory_usage")
+        if memory:
+            rows.setdefault("memory kept by the simulation", {})[side] = _bytes(
+                memory.get("total_nb_bytes")
+            )
+        for name, reason in (record.get("unavailable") or {}).items():
+            rows.setdefault(name.replace("_", " "), {})[side] = f"unavailable: {reason}"
+    return rows
+
+
+def _counted_section(report: dict, summary: dict) -> list[str]:
+    """Return core's own measurements from the counted runs, if any stage has one."""
     counted_stages = [
         stage
         for stage in summary
         if any(_counted_record(report, stage, side) for side in SIDES)
     ]
-    if counted_stages:
-        lines += [
-            "",
-            "## Core's measurements (one more run per stage and side)",
-            "",
-            "| Stage | Measure | Baseline | Candidate |",
-            "|---|---|---|---|",
-        ]
-        for stage in counted_stages:
-            records = {side: _counted_record(report, stage, side) for side in SIDES}
-            rows: dict = {}
-            for side, record in records.items():
-                if record is None:
-                    continue
-                for name, seconds in _top_level_steps(
-                    record.get("step_timings")
-                ).items():
-                    rows.setdefault(f"step: {name}", {})[side] = _seconds(seconds)
-                for name, value in _counter_totals(
-                    record.get("calculation_counts")
-                ).items():
-                    rows.setdefault(name, {})[side] = _format_count(value)
-                memory = record.get("memory_usage")
-                if memory:
-                    rows.setdefault("memory kept by the simulation", {})[side] = _bytes(
-                        memory.get("total_nb_bytes")
-                    )
-                for name, reason in (record.get("unavailable") or {}).items():
-                    rows.setdefault(name.replace("_", " "), {})[side] = (
-                        f"unavailable: {reason}"
-                    )
-            for name, values in rows.items():
-                lines.append(
-                    f"| {STAGE_TITLES.get(stage, stage)} | {name} | "
-                    f"{values.get('baseline', 'n/a')} | "
-                    f"{values.get('candidate', 'n/a')} |"
-                )
+    if not counted_stages:
+        return []
+    lines = [
+        "",
+        "## Core's measurements (one more run per stage and side)",
+        "",
+        "| Stage | Measure | Baseline | Candidate |",
+        "|---|---|---|---|",
+    ]
+    for stage in counted_stages:
+        records = {side: _counted_record(report, stage, side) for side in SIDES}
+        for name, values in _counted_rows(records).items():
+            lines.append(
+                f"| {STAGE_TITLES.get(stage, stage)} | {name} | "
+                f"{values.get('baseline', 'n/a')} | "
+                f"{values.get('candidate', 'n/a')} |"
+            )
+    return lines
+
+
+def _failures_section(report: dict) -> list[str]:
+    """Return each failed measurement, timed or counted, if any failed."""
     failures = [
         record
         for record in [*report.get("measurements", []), *report.get("counted", [])]
         if record.get("error")
     ]
-    if failures:
-        lines += ["", "## Failures", ""]
-        for record in failures:
-            run = (
-                "counted run"
-                if record.get("counted")
-                else f"repeat {record.get('repeat')}"
-            )
-            lines.append(
-                f"- {STAGE_TITLES.get(record['stage'], record['stage'])}, "
-                f"{record.get('side')}, {run}: {record['error']['type']}: "
-                f"{record['error']['message']}"
-            )
+    if not failures:
+        return []
+    lines = ["", "## Failures", ""]
+    for record in failures:
+        run = (
+            "counted run" if record.get("counted") else f"repeat {record.get('repeat')}"
+        )
+        lines.append(
+            f"- {STAGE_TITLES.get(record['stage'], record['stage'])}, "
+            f"{record.get('side')}, {run}: {record['error']['type']}: "
+            f"{record['error']['message']}"
+        )
+    return lines
+
+
+def render_report(report: dict) -> str:
+    """The Markdown report."""
+    lines = _introduction(report)
+    lines += _versions_table(report.get("sides", {}))
+    lines += _machine_and_table_heading(report.get("machine", {}))
+    summary = report.get("summary", {})
+    for stage, figures in summary.items():
+        lines += _time_and_memory_rows(stage, figures)
+    lines += _results_section(summary)
+    lines += _sample_section(report.get("samples") or {})
+    lines += _counted_section(report, summary)
+    lines += _failures_section(report)
     return "\n".join(lines) + "\n"

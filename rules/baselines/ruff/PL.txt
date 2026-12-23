@@ -3,8 +3,6 @@
 # The ruff-baselines check fails on a finding this file doesn't list and
 # on a listed finding that is gone; the count may only fall.
 # Update with `python -m scripts.ruff_baselines --write`, then `python -m scripts.rules render`.
-.github/country_main_tests.py: PLR2004
-.github/country_main_tests.py: PLW1510
 policyengine_core/_calculation_counts.py: PLC0415
 policyengine_core/_calculation_counts.py: PLW0603
 policyengine_core/_calculation_counts.py: PLW0603
@@ -201,39 +199,7 @@ policyengine_core/tracers/dependency_recorder.py: PLR0913
 policyengine_core/tracers/dependency_recorder.py: PLR0917
 policyengine_core/variables/_variable_attributes.py: PLR0913
 policyengine_core/variables/_variable_attributes.py: PLR0917
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLC0415
-scripts/_benchmark_measurement.py: PLR0913
-scripts/_benchmark_measurement.py: PLR0917
-scripts/_benchmark_report.py: PLR0912
-scripts/_benchmark_report.py: PLR0915
-scripts/_benchmark_report.py: PLR2004
-scripts/_benchmark_report.py: PLR2004
-scripts/_template_values_environments.py: PLW1510
-scripts/_template_values_environments.py: PLW1510
 scripts/benchmark_country_packages.py: PLC0415
-scripts/benchmark_country_packages.py: PLC0415
-scripts/benchmark_country_packages.py: PLC0415
-scripts/benchmark_country_packages.py: PLC0415
-scripts/benchmark_country_packages.py: PLR0911
-scripts/benchmark_country_packages.py: PLR0915
-scripts/benchmark_country_packages.py: PLW1510
-scripts/benchmark_country_packages.py: PLW1510
-scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
-scripts/template_values.py: PLC0415
 tests/core/tools/test_version_comparison.py: PLR0913
 tests/core/tools/test_version_comparison.py: PLR0913
 tests/core/tools/test_version_comparison.py: PLR0917

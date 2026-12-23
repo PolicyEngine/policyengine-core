@@ -40,14 +40,17 @@ test: test-country-template
 # COVERAGE_REPORTS defaults to the coverage.xml that make test writes, and
 # COMPARE_WITH to origin/master, the branch's base after git fetch origin
 # master. make test adds to an earlier .coverage file, so run
-# uv run --frozen --all-extras coverage erase before it. pr.yaml's
-# Changed-line coverage job passes the four Ubuntu Test runs' reports and
-# HEAD^1, the base branch in the merge commit CI checks out.
+# uv run --frozen --all-extras coverage erase before it. coverage.py names
+# each module relative to policyengine_core, and diff-cover also looks a
+# changed file up by that name, so --include counts only changed files under
+# policyengine_core. pr.yaml's Changed-line coverage job passes the four
+# Ubuntu Test runs' reports and HEAD^1, the base branch in the merge commit
+# CI checks out.
 COVERAGE_REPORTS ?= coverage.xml
 COMPARE_WITH ?= origin/master
 
 changed-line-coverage:
-	uv run --frozen --all-extras diff-cover $(COVERAGE_REPORTS) --compare-branch=$(COMPARE_WITH) --fail-under=80
+	uv run --frozen --all-extras diff-cover $(COVERAGE_REPORTS) --compare-branch=$(COMPARE_WITH) --include 'policyengine_core/**/*.py' --fail-under=80
 
 # The quality checks, the same in the pre-commit hook and in pr.yaml's Quality
 # checks job (core.quality.make-quality): Ruff's fixes first, then every check.

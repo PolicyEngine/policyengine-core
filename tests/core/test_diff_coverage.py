@@ -447,6 +447,9 @@ def test_pull_requests_check_the_coverage_of_their_changed_lines():
     # diff-cover compares with the merge commit's first parent, which a
     # depth-1 clone lacks.
     assert _step(job, "Checkout repo")["with"]["fetch-depth"] == 0
+    assert _step(job, "Install uv")["with"] == {
+        "version-file": ".github/uv-version.txt"
+    }
     assert download["uses"] == "actions/download-artifact@v4"
     assert download["with"] == {
         "pattern": "coverage-ubuntu-*",

@@ -203,9 +203,10 @@ relative_files = true
 # imports under `if TYPE_CHECKING:`, where Ruff's TC rules move them, and `...`
 # alone on a line, the body of a Protocol method or another stub.
 # exclude_also keeps coverage.py's default patterns, `# pragma: no cover`
-# among them. coverage.py 7.13's defaults already match these two lines; they
-# are listed so that what the rule leaves out doesn't depend on a release's
-# defaults.
+# among them. coverage.py 7.13's defaults already match these two kinds of
+# line, and more (`if typing.TYPE_CHECKING:`, `def f(): ...` on one line);
+# the two patterns are listed so that these two stay left out whatever a later
+# release's defaults are.
 [tool.coverage.report]
 exclude_also = ['^\s*if TYPE_CHECKING:', '^\s*\.\.\.\s*(#.*)?$']
 

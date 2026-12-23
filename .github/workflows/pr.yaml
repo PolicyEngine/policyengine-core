@@ -137,8 +137,10 @@ jobs:
   # Rule core.quality.diff-coverage: at least 80% of the lines a pull request
   # changes in policyengine_core that coverage.py measures ran in the Test
   # job's four Ubuntu runs (Python 3.11 to 3.14), a line counting as run if
-  # any of them ran it. The Windows runs are left out: policyengine_core has
-  # no Windows-only code.
+  # any of them ran it. The Windows runs are left out, so lines that run only
+  # on Windows count as not run: atomic_write's win32 branch in
+  # policyengine_core/data/dataset.py and _environment_python's nt branch in
+  # policyengine_core/tools/_version_comparison/environments.py.
   diff-coverage:
     name: Changed-line coverage
     runs-on: ubuntu-latest

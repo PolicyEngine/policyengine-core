@@ -454,12 +454,22 @@ What counts:
   A changed line in a module no test imports counts as not run. The one
   Python file outside a package directory,
   `policyengine_core/country_template/tests/test_microsimulation.py`, isn't
-  measured, and changes to it aren't counted.
+  measured (`make test-country-template` runs it, outside `coverage run`),
+  and changes to it aren't counted.
+- **Only files under `policyengine_core`.** coverage.py names each module
+  relative to `policyengine_core`, and diff-cover also looks a changed file
+  up by that name, so the target passes `--include 'policyengine_core/**/*.py'`:
+  a changed `scripts/run_test.py` at the root isn't counted with
+  `policyengine_core/scripts/run_test.py`'s figures.
 - **Not the lines `[tool.coverage.report]` leaves out:** imports under
   `if TYPE_CHECKING:`, `...` alone on a line (the body of a Protocol method
   or another stub), and lines marked `# pragma: no cover`, with the other
   patterns coverage.py leaves out by default.
 - **A line counts as run if any of the four runs ran it.**
+- **Lines that run only on Windows count as not run,** because the job reads
+  only the Ubuntu runs' reports: `atomic_write`'s `win32` branch in
+  `policyengine_core/data/dataset.py`, and `_environment_python`'s `nt`
+  branch in `policyengine_core/tools/_version_comparison/environments.py`.
 - **Code that runs only in a subprocess counts as not run,** because
   coverage.py measures only the test process: for example the recorder that
   `policyengine-core compare-versions` runs in a Python process of its own for

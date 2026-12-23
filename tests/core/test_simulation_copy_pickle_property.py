@@ -131,7 +131,7 @@ def test_enum_array_copy_and_pickle_preserve_numpy_values(
     for restored in (
         copy.copy(original),
         copy.deepcopy(original),
-        pickle.loads(pickle.dumps(original, protocol=protocol)),
+        pickle.loads(pickle.dumps(original, protocol=protocol)),  # noqa: S301  # reads a pickle this test wrote itself
     ):
         assert type(restored) is array_class
         assert restored.possible_values is CopyEnum

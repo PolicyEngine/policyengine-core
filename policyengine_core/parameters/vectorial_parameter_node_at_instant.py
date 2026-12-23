@@ -133,7 +133,9 @@ class VectorialParameterNodeAtInstant:
                     subnode_name,
                     (subnode.dtype if isinstance(subnode, np.recarray) else "float"),
                 )
-                for (subnode_name, subnode) in zip(subnodes_name, vectorial_subnodes)
+                for (subnode_name, subnode) in zip(
+                    subnodes_name, vectorial_subnodes, strict=False
+                )
             ],
         )
 
@@ -201,7 +203,7 @@ class VectorialParameterNodeAtInstant:
             first_name = names[0]
             if isinstance(first_node, parameters.ParameterNodeAtInstant):
                 children = extract_named_children(first_node)
-                for node, name in list(zip(nodes, names))[1:]:
+                for node, name in list(zip(nodes, names, strict=False))[1:]:
                     if not isinstance(node, parameters.ParameterNodeAtInstant):
                         raise_type_inhomogeneity_error(first_name, name)
                     first_node_keys = first_node._children.keys()
@@ -220,7 +222,7 @@ class VectorialParameterNodeAtInstant:
                     children.update(extract_named_children(node))
                 check_nodes_homogeneous(children)
             elif isinstance(first_node, (float, int)):
-                for node, name in list(zip(nodes, names))[1:]:
+                for node, name in list(zip(nodes, names, strict=False))[1:]:
                     if isinstance(node, (int, float)):
                         pass
                     elif isinstance(node, parameters.ParameterNodeAtInstant):

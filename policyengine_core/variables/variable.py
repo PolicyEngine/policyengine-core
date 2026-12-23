@@ -529,23 +529,23 @@ class Variable(_VariableAttributes):
         if self.value_type == Enum and isinstance(value, str):
             try:
                 value = self.possible_values[value].index
-            except KeyError:
+            except KeyError as error:
                 possible_values = [item.name for item in self.possible_values]
                 msg = (
                     "'{}' is not a known value for '{}'. Possible values "
                     "are ['{}'].".format(value, self.name, "', '".join(possible_values))
                 )
-                raise ValueError(msg)
+                raise ValueError(msg) from error
         if self.value_type in (float, int) and isinstance(value, str):
             try:
                 value = tools.eval_expression(value)
-            except (SyntaxError, ArithmeticError):
+            except (SyntaxError, ArithmeticError) as error:
                 msg = f"I couldn't understand '{value}' as a value for '{self.name}'"
-                raise ValueError(msg)
+                raise ValueError(msg) from error
 
         try:
             value = np.array([value], dtype=dtype or self.dtype)[0]
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as error:
             if self.value_type == datetime.date:
                 error_message = f"Can't deal with date: '{value}'."
             else:
@@ -553,13 +553,13 @@ class Variable(_VariableAttributes):
                     f"Can't deal with value: expected type {self.json_type}, "
                     f"received '{value}'."
                 )
-            raise ValueError(error_message)
-        except OverflowError:
+            raise ValueError(error_message) from error
+        except OverflowError as error:
             error_message = (
                 f"Can't deal with value: '{value}', it's too large for type "
                 f"'{self.json_type}'."
             )
-            raise ValueError(error_message)
+            raise ValueError(error_message) from error
 
         return value
 

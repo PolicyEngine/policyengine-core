@@ -53,7 +53,7 @@ def resolve_python(
                 msg = f"{side}: {python} is not executable"
                 raise SideError(msg)
             # A bare name would be looked up on PATH when the side is run.
-            return os.path.abspath(python)
+            return os.path.abspath(python)  # noqa: PTH100  # Path.resolve() would turn a virtual environment's interpreter into its base one
         if Path(python).is_dir():
             msg = (
                 f"{side}: {python} is a folder; pass the Python interpreter "

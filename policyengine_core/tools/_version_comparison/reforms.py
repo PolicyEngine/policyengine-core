@@ -77,9 +77,9 @@ def _reforms_in(path: Path) -> list:
         scale = _mapping(entry.get("scale"), path, f"{name}: scale")
         try:
             scale = {key: float(factor) for key, factor in scale.items()}
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as error:
             msg = f"{path}: {name}: scale factors must be numbers"
-            raise ReformFileError(msg)
+            raise ReformFileError(msg) from error
         found.append((name, {"parameters": parameters, "scale": scale}))
     return found
 

@@ -56,7 +56,7 @@ def _compiled_variable_file(loader: SourceFileLoader) -> types.CodeType:
     # Preserve the loader's spelling in the absolute cache key and co_filename
     # too, so files that the OS opens differently cannot collide.
     filename = loader.get_filename()
-    path = filename if os.path.isabs(filename) else os.path.join(os.getcwd(), filename)
+    path = filename if os.path.isabs(filename) else os.path.join(os.getcwd(), filename)  # noqa: PTH109, PTH117, PTH118  # keeps the loader's spelling, which the code cache key and co_filename store
     source = loader.get_data(filename)
     digest = hashlib.sha256(source).digest()
     with _variable_file_code_lock:
@@ -184,7 +184,7 @@ class _VariableLoading(_SystemState):
     def add_variables_from_file(self, file_path: str) -> None:
         """Adds all variables a given file contains to the tax and benefit system."""
         try:
-            file_name = os.path.splitext(os.path.basename(file_path))[0]
+            file_name = os.path.splitext(os.path.basename(file_path))[0]  # noqa: PTH119, PTH122  # os.path.splitext splits names such as '..py', which Path.stem doesn't before Python 3.14, and os.path.basename gives '' for a path ending in a separator, where Path.name gives the last part
 
             path = Path(file_path)
 
@@ -205,7 +205,7 @@ class _VariableLoading(_SystemState):
             #   module name.
             # - The same file, loaded by different tax and benefit systems, has
             #   distinct module names. Hence the `id(self)` in the module name.
-            module_name = f"{id(self)}_{hash(os.path.abspath(file_path))}_{file_name}"
+            module_name = f"{id(self)}_{hash(os.path.abspath(file_path))}_{file_name}"  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 
             try:
                 spec = importlib.util.spec_from_file_location(module_name, file_path)
@@ -213,7 +213,7 @@ class _VariableLoading(_SystemState):
                 sys.modules[module_name] = module
                 if isinstance(spec.loader, SourceFileLoader):
                     code = _compiled_variable_file(spec.loader)
-                    exec(code, module.__dict__)
+                    exec(code, module.__dict__)  # noqa: S102  # runs the country package's own variable file, as importing it does
                 else:
                     spec.loader.exec_module(module)
             except NameError as e:
@@ -269,7 +269,7 @@ class _VariableLoading(_SystemState):
 
             metadata = {}
 
-            with open(file_path) as f:
+            with path.open() as f:
                 # Get the header as the label (making sure to remove the leading hash),
                 # and the rest as the description
                 lines = f.readlines()

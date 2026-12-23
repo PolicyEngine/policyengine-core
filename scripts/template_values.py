@@ -232,7 +232,7 @@ def calculate_entry(
 def _encode_calculation(calculate: Callable[[], Any]) -> dict[str, Any]:
     try:
         result = calculate()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records the error's type as the value compared between versions
         return {"error": type(error).__name__}
     return encode_values(result)
 
@@ -273,7 +273,7 @@ def record_scenario(
     """
     try:
         simulation = build()
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  # records the error's type as the value compared between versions
         values[f"{scenario}/{CONSTRUCTION_KEY}"] = {"error": type(error).__name__}
         return
     for variable_name in sorted(simulation.tax_benefit_system.variables):

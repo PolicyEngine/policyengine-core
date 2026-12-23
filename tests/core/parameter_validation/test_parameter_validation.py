@@ -14,12 +14,12 @@ from policyengine_core.parameters import (
 )
 from policyengine_core.periods import Instant
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = str(Path(os.path.abspath(__file__)).parent)  # noqa: PTH100  # abspath keeps links, which Path.resolve() follows, and drops '..', which Path.absolute() keeps
 year = 2016
 
 
 def check_fails_with_message(file_name, keywords):
-    path = os.path.join(BASE_DIR, file_name) + ".yaml"
+    path = str(Path(BASE_DIR) / file_name) + ".yaml"
     try:
         load_parameter_file(path, file_name)
     except ParameterParsingError as e:
@@ -67,7 +67,7 @@ def test_parsing_errors(test):
 
 
 def test_array_type():
-    path = os.path.join(BASE_DIR, "array_type.yaml")
+    path = str(Path(BASE_DIR) / "array_type.yaml")
     parameter = load_parameter_file(path, "array_type")
 
     assert parameter(Instant((2015, 1, 1))) == ["FR"]
@@ -75,14 +75,14 @@ def test_array_type():
 
 
 def test_filesystem_hierarchy():
-    path = os.path.join(BASE_DIR, "filesystem_hierarchy")
+    path = str(Path(BASE_DIR) / "filesystem_hierarchy")
     parameters = ParameterNode("", directory_path=path)
     parameters_at_instant = parameters("2016-01-01")
     assert parameters_at_instant.node1.param == 1.0
 
 
 def test_yaml_hierarchy():
-    path = os.path.join(BASE_DIR, "yaml_hierarchy")
+    path = str(Path(BASE_DIR) / "yaml_hierarchy")
     parameters = ParameterNode("", directory_path=path)
     parameters_at_instant = parameters("2016-01-01")
     assert parameters_at_instant.node1.param == 1.0

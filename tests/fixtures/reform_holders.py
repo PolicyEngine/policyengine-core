@@ -82,7 +82,7 @@ def build(mask=(False, True)):
         situation={
             "persons": {
                 name: {"eligible": {YEAR: bool(value)}}
-                for name, value in zip(names, mask)
+                for name, value in zip(names, mask, strict=False)
             },
             "households": {"h": {"members": names}},
         },

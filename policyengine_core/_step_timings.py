@@ -321,7 +321,7 @@ def _run_step(
             counting_token = _active_recorders.set(())
             try:
                 counts = _count_parameter_tree(counted_tree(arguments, result))
-            except Exception:
+            except Exception:  # noqa: BLE001  # any error while counting leaves the step's size unknown
                 # The step itself completed; only its size is unknown.
                 counts = None
             finally:

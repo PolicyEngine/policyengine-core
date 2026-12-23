@@ -239,7 +239,7 @@ def run_side_processes(
         log_path = log_directory / f"worker-{worker}.log"
         log = log_path.open("w")
         try:
-            process = subprocess.Popen(
+            process = subprocess.Popen(  # noqa: S603  # runs the recorder script with arguments built here, without a shell
                 [
                     python,
                     "-I",
@@ -379,7 +379,7 @@ def _read_inputs(arguments: argparse.Namespace) -> tuple:
         reform_definitions = reforms.read_reform_files(arguments.reform or [])
     except (OSError, ValueError) as error:
         msg = f"--reform: {error}"
-        raise UsageError(msg)
+        raise UsageError(msg) from error
     path = arguments.households or households.default_households_file(
         arguments.country_package
     )
@@ -400,7 +400,7 @@ def _read_inputs(arguments: argparse.Namespace) -> tuple:
         household_contents = households.read_households(path)
     except (OSError, ValueError) as error:
         msg = f"--households: {error}"
-        raise UsageError(msg)
+        raise UsageError(msg) from error
     return Path(path), household_contents, reform_definitions
 
 
@@ -584,7 +584,7 @@ def _prepare_output(output: Path) -> None:
                 path.unlink()
     except OSError as error:
         msg = f"--output {output} cannot be used: {error}"
-        raise UsageError(msg)
+        raise UsageError(msg) from error
 
 
 def run_comparison(
@@ -674,7 +674,7 @@ def run_comparison(
     except environments.SideError as error:
         print(f"compare-versions: {error}", file=sys.stderr)  # noqa: T201  # compare-versions' output, which users read
         return 3
-    except Exception:
+    except Exception:  # noqa: BLE001  # prints the traceback of any fault and stops with an error code
         traceback.print_exc()
         print(  # noqa: T201  # compare-versions' output, which users read
             "compare-versions: stopped on the error above, a fault in "

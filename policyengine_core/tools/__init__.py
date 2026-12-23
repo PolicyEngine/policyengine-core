@@ -61,34 +61,39 @@ def assert_near(
     target_value = np.array(target_value).astype(_compare_dtype)
     value = _value_array.astype(_compare_dtype)
     diff = abs(target_value - value)
-    if absolute_error_margin is not None:
-        assert (diff <= absolute_error_margin).all(), (
+    if absolute_error_margin is not None and not (diff <= absolute_error_margin).all():
+        msg = (
             f"{message}{value} differs from {target_value} with an "
             f"absolute margin {diff} > {absolute_error_margin}"
         )
-    if relative_error_margin is not None:
-        assert (diff <= abs(relative_error_margin * target_value)).all(), (
+        raise AssertionError(msg)
+    if (
+        relative_error_margin is not None
+        and not (diff <= abs(relative_error_margin * target_value)).all()
+    ):
+        msg = (
             f"{message}{value} differs from {target_value} with a relative "
             f"margin {diff} > {abs(relative_error_margin * target_value)}"
         )
+        raise AssertionError(msg)
     return None
 
 
 def assert_datetime_equals(
     value: np.ndarray, target_value: ArrayLike, message: str = ""
 ) -> None:
-    assert (value == target_value).all(), (
-        f"{message}{value} differs from {target_value}."
-    )
+    if not (value == target_value).all():
+        msg = f"{message}{value} differs from {target_value}."
+        raise AssertionError(msg)
 
 
 def assert_enum_equals(
     value: EnumArray, target_value: object, message: str = ""
 ) -> None:
     decoded = value.decode_to_str()
-    assert (decoded == target_value).all(), (
-        f"{message}{decoded} differs from {target_value}."
-    )
+    if not (decoded == target_value).all():
+        msg = f"{message}{decoded} differs from {target_value}."
+        raise AssertionError(msg)
 
 
 def indent(text: str) -> str:

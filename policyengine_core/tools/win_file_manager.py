@@ -32,7 +32,7 @@ class WindowsAtomicFileManager:
                 temp_file_path = Path(temp_file.name)
 
             try:
-                os.replace(temp_file_path, self.target_path)
+                temp_file_path.replace(self.target_path)
             except Exception:
                 temp_file_path.unlink(missing_ok=True)
                 raise
@@ -42,5 +42,5 @@ class WindowsAtomicFileManager:
             if not self.target_path.exists():
                 msg = f"{self.target_path} does not exist."
                 raise FileNotFoundError(msg)
-            with open(self.target_path, "rb") as file:
+            with self.target_path.open("rb") as file:
                 return file.read()

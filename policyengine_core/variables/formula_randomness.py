@@ -87,7 +87,9 @@ def _freevars(formula: Callable[..., object]) -> dict:
     """Map each of a formula's closure variable names to its current value."""
     result: dict = {}
     if formula.__closure__:
-        for name, cell in zip(formula.__code__.co_freevars, formula.__closure__):
+        for name, cell in zip(
+            formula.__code__.co_freevars, formula.__closure__, strict=False
+        ):
             try:
                 result[name] = cell.cell_contents
             except ValueError:

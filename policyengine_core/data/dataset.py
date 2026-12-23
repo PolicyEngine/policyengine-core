@@ -52,7 +52,7 @@ def atomic_write(file: Path, content: bytes) -> None:
             try:
                 f.write(content)
                 f.close()
-                os.rename(f.name, file.absolute().as_posix())
+                Path(f.name).rename(file.absolute().as_posix())
             except:
                 f.delete = True
                 f.close()
@@ -112,22 +112,30 @@ class Dataset:
 
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        assert self.name, (
-            "You tried to instantiate a Dataset object, but no name has been provided."
-        )
-        assert self.label, (
-            "You tried to instantiate a Dataset object, but no label has been provided."
-        )
+        if not self.name:
+            msg = (
+                "You tried to instantiate a Dataset object, "
+                "but no name has been provided."
+            )
+            raise AssertionError(msg)
+        if not self.label:
+            msg = (
+                "You tried to instantiate a Dataset object, "
+                "but no label has been provided."
+            )
+            raise AssertionError(msg)
 
-        assert self.data_format in [
+        if self.data_format not in [
             Dataset.TABLES,
             Dataset.ARRAYS,
             Dataset.TIME_PERIOD_ARRAYS,
             Dataset.FLAT_FILE,
-        ], (
-            "You tried to instantiate a Dataset object, but your "
-            f"data_format attribute is invalid ({self.data_format})."
-        )
+        ]:
+            msg = (
+                "You tried to instantiate a Dataset object, but your "
+                f"data_format attribute is invalid ({self.data_format})."
+            )
+            raise AssertionError(msg)
 
         self._table_cache = {}
 
